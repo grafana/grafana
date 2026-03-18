@@ -3164,6 +3164,19 @@ For example:
 allowed_origins = "https://*.example.com"
 ```
 
+#### `csrf_additional_headers` {#live-csrf_additional_headers}
+
+List the headers whose host values Grafana Live can match against the WebSocket request's `Origin` host for CSRF protection. Separate header names with commas. Only list headers that your trusted reverse proxy overwrites.
+
+By default, this list is empty.
+
+For example:
+
+```ini
+[live]
+csrf_additional_headers = "X-Forwarded-Host,X-Original-Host"
+```
+
 #### `ha_engine`
 
 **Experimental**

@@ -597,6 +597,8 @@ type Cfg struct {
 	// LiveAllowedOrigins is a set of origins accepted by Live. If not provided
 	// then Live uses AppURL as the only allowed origin.
 	LiveAllowedOrigins []string
+	// LiveCSRFAdditionalHeaders lists request headers whose host values can match the Origin for CSRF protection.
+	LiveCSRFAdditionalHeaders []string
 	// LiveMessageSizeLimit is the maximum size in bytes of Websocket messages
 	// from clients. Defaults to 64KB.
 	LiveMessageSizeLimit int
@@ -2632,6 +2634,18 @@ func (cfg *Cfg) readLiveSettings(iniFile *ini.File) error {
 	}
 
 	cfg.LiveAllowedOrigins = originPatterns
+
+	csrfAdditionalHeaders := section.Key("csrf_additional_headers").MustString("")
+	headers := strings.Split(csrfAdditionalHeaders, ",")
+	headerList := make([]string, 0, len(headers))
+	for _, header := range headers {
+		header = strings.TrimSpace(header)
+		if header != "" {
+			headerList = append(headerList, header)
+		}
+	}
+	cfg.LiveCSRFAdditionalHeaders = headerList
+
 	return nil
 }
 
