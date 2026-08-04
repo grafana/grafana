@@ -478,7 +478,14 @@ export type ObjectMeta = {
     Populated by the system. Read-only. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#uids */
   uid?: string;
 };
+export type PlaylistDashboardView = {
+  /** Normalized URL query string containing dashboard variables, time range, and other
+    view state. It does not include a leading question mark, URL fragment, host, or path.
+    +k8s:validation:minLength=1 */
+  queryString: string;
+};
 export type PlaylistPlaylistItem = {
+  dashboardView?: PlaylistDashboardView;
   /** Optional per-item display interval (e.g. "30s", "2m"). When unset, the
     playlist's global spec.interval is used. */
   interval?: string;
