@@ -1,5 +1,13 @@
 import { useId, useMemo, useState } from 'react';
-import { type Control, type FieldErrors, type UseFormRegister, useFieldArray } from 'react-hook-form';
+import {
+  type Control,
+  type FieldErrors,
+  type UseFormGetValues,
+  type UseFormRegister,
+  type UseFormSetValue,
+  useFieldArray,
+  useWatch,
+} from 'react-hook-form';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -17,7 +25,7 @@ import { getGrafanaSearcher } from '../search/service/searcher';
 
 import { PlaylistTable } from './PlaylistTable';
 import { usePlaylistItems } from './usePlaylistItems';
-import { isValidInterval } from './utils';
+import { isValidInterval, normalizeDashboardViewQueryString } from './utils';
 
 const DEFAULT_INTERVAL = '5m';
 
@@ -45,13 +53,23 @@ interface ItemsSectionProps {
   control: Control<PlaylistSpec>;
   register: UseFormRegister<PlaylistSpec>;
   errors: FieldErrors<PlaylistSpec>;
+  getValues: UseFormGetValues<PlaylistSpec>;
+  setValue: UseFormSetValue<PlaylistSpec>;
   /** Interval shown on rows without an override, until the global interval is edited. */
   defaultInterval: string;
 }
 
 // Owns the field array so rows keep their interval (and validation) when reordered or removed.
-const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: ItemsSectionProps) => {
-  const { fields, append, remove, move } = useFieldArray({ control, name: 'items' });
+const PlaylistItemsSection = ({
+  control,
+  register,
+  errors,
+  defaultInterval,
+  getValues,
+  setValue,
+}: ItemsSectionProps) => {
+  const { fields, append, insert, remove, move } = useFieldArray({ control, name: 'items' });
+  const playlistTitle = useWatch({ control, name: 'title' });
   const dashboards = usePlaylistItems(fields);
   const tagOptions = useMemo(() => {
     return () => getGrafanaSearcher().tags({ kind: ['dashboard'] });
@@ -70,6 +88,14 @@ const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: It
     }
   };
 
+  const duplicateItem = (index: number) => {
+    insert(index + 1, getValues(`items.${index}`), { shouldFocus: false });
+  };
+
+  const updateDashboardView = (index: number, queryString: string) => {
+    setValue(`items.${index}.dashboardView`, { queryString }, { shouldDirty: true });
+  };
+
   const moveItem = (src: number, dst: number) => {
     if (src !== dst && fields[src]) {
       move(src, dst);
@@ -84,6 +110,9 @@ const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: It
         register={register}
         errors={errors}
         deleteItem={remove}
+        duplicateItem={duplicateItem}
+        playlistTitle={playlistTitle}
+        updateDashboardView={updateDashboardView}
         moveItem={moveItem}
         control={control}
         defaultInterval={defaultInterval}
@@ -136,7 +165,14 @@ export const PlaylistForm = ({
   const doSubmit = async (specUpdates: Playlist['spec']) => {
     setSaving(true);
     // A cleared per-item interval means "use the playlist interval", so don't persist an empty string.
-    const apiItems = (specUpdates?.items ?? []).map((item) => ({ ...item, interval: item.interval || undefined }));
+    const apiItems = (specUpdates?.items ?? []).map((item) => {
+      const queryString = normalizeDashboardViewQueryString(item.dashboardView?.queryString);
+      return {
+        ...item,
+        interval: item.interval || undefined,
+        dashboardView: queryString ? { queryString } : undefined,
+      };
+    });
     try {
       // The direct-save path navigates away; the provisioned path returns after opening the drawer,
       // so reset `saving` here or the Save button would keep spinning behind the drawer.
@@ -155,8 +191,13 @@ export const PlaylistForm = ({
   };
 
   return (
-    <Form<PlaylistSpec> onSubmit={doSubmit} validateOn="onChange" defaultValues={{ items: propItems ?? [] }}>
-      {({ register, errors, watch, control }) => {
+    <Form<PlaylistSpec>
+      onSubmit={doSubmit}
+      validateOn="onChange"
+      defaultValues={{ title: name, items: propItems ?? [] }}
+      maxWidth={800}
+    >
+      {({ register, errors, watch, control, getValues, setValue }) => {
         const isDisabled = !watch('items')?.length || Object.keys(errors).length > 0;
         return (
           <>
@@ -217,6 +258,8 @@ export const PlaylistForm = ({
               register={register}
               errors={errors}
               defaultInterval={interval || DEFAULT_INTERVAL}
+              getValues={getValues}
+              setValue={setValue}
             />
 
             <Stack>
