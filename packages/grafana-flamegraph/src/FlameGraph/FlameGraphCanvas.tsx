@@ -3,7 +3,8 @@ import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useRef, use
 import * as React from 'react';
 import { useMeasure } from 'react-use';
 
-import { PIXELS_PER_LEVEL } from '../constants';
+import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
+import { MUTE_THRESHOLD, PIXELS_PER_LEVEL, UNRESOLVED_REPORT_DELAY } from '../constants';
 import {
   type ClickedItemData,
   type ColorScheme,
@@ -17,7 +18,7 @@ import {
 import FlameGraphContextMenu, { type GetExtraContextMenuButtonsFunction } from './FlameGraphContextMenu';
 import FlameGraphTooltip from './FlameGraphTooltip';
 import { type CollapsedMap, type FlameGraphDataContainer, type LevelItem } from './dataTransform';
-import { getBarX, useFlameRender } from './rendering';
+import { getBarX, type RenderedItem, useFlameRender } from './rendering';
 
 type Props = {
   data: FlameGraphDataContainer;
@@ -53,6 +54,7 @@ type Props = {
   paneView: PaneView;
   search: string;
   sandwichItem?: string;
+  loadsUnresolved?: boolean;
 };
 
 const FlameGraphCanvas = ({
@@ -83,6 +85,7 @@ const FlameGraphCanvas = ({
   paneView,
   search,
   sandwichItem,
+  loadsUnresolved = true,
 }: Props) => {
   const styles = getStyles();
 
@@ -91,6 +94,8 @@ const FlameGraphCanvas = ({
   const [tooltipItem, setTooltipItem] = useState<LevelItem>();
 
   const [clickedItemData, setClickedItemData] = useState<ClickedItemData>();
+
+  const onRendered = useUnresolvedDemand(data, graphRef, loadsUnresolved);
 
   useFlameRender({
     canvasRef: graphRef,
@@ -111,6 +116,7 @@ const FlameGraphCanvas = ({
     totalTicksRight: totalProfileTicksRight,
     wrapperWidth,
     collapsedMap,
+    onRendered,
   });
 
   const onGraphClick = useCallback(
@@ -217,6 +223,9 @@ const FlameGraphCanvas = ({
             setClickedItemData(undefined);
           }}
           onItemFocus={() => {
+            if (data instanceof ProgressiveDataContainer) {
+              data.retry(clickedItemData.item.itemIndexes[0]);
+            }
             setRangeMin(clickedItemData.item.start / totalViewTicks);
             setRangeMax((clickedItemData.item.start + clickedItemData.item.value) / totalViewTicks);
             onItemFocused(clickedItemData);
@@ -248,6 +257,107 @@ const FlameGraphCanvas = ({
     </div>
   );
 };
+
+let nextDemandKey = 0;
+
+function useUnresolvedDemand(
+  data: FlameGraphDataContainer,
+  canvasRef: React.RefObject<HTMLCanvasElement | null>,
+  enabled: boolean
+) {
+  const progressive = data instanceof ProgressiveDataContainer ? data : undefined;
+  const model = progressive?.model;
+  const [key] = useState(() => `flame-graph-canvas-${nextDemandKey++}`);
+  const renderedRef = useRef<{ container: ProgressiveDataContainer; items: RenderedItem[] } | undefined>(undefined);
+
+  const report = useCallback(() => {
+    const rendered = renderedRef.current;
+    const canvas = canvasRef.current;
+    if (!rendered || !canvas) {
+      return;
+    }
+    if (!enabled) {
+      rendered.container.reportUnresolved(key, []);
+      return;
+    }
+    measureVisibleArea(canvas).then((area) => {
+      if (renderedRef.current !== rendered) {
+        return;
+      }
+      const visible = [];
+      if (area) {
+        for (const item of rendered.items) {
+          const visibleWidth = Math.min(item.x + item.width, area.right) - Math.max(item.x, area.left);
+          if (visibleWidth > MUTE_THRESHOLD && item.y < area.bottom && item.y + PIXELS_PER_LEVEL > area.top) {
+            visible.push({ index: item.index, weight: visibleWidth });
+          }
+        }
+      }
+      rendered.container.reportUnresolved(key, visible);
+    });
+  }, [canvasRef, key, enabled]);
+
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scheduleReport = useCallback(
+    (delay: number) => {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = setTimeout(report, delay);
+    },
+    [report]
+  );
+  const onViewportChange = useCallback(() => scheduleReport(UNRESOLVED_REPORT_DELAY), [scheduleReport]);
+
+  useEffect(() => {
+    if (!model) {
+      return;
+    }
+    window.addEventListener('scroll', onViewportChange, { capture: true, passive: true });
+    window.addEventListener('resize', onViewportChange);
+    return () => {
+      clearTimeout(timeoutRef.current);
+      window.removeEventListener('scroll', onViewportChange, { capture: true });
+      window.removeEventListener('resize', onViewportChange);
+      renderedRef.current = undefined;
+      model.setDemand(key, []);
+    };
+  }, [model, key, onViewportChange]);
+
+  return useCallback(
+    (items: RenderedItem[]) => {
+      if (progressive) {
+        renderedRef.current = { container: progressive, items };
+        scheduleReport(0);
+      }
+    },
+    [progressive, scheduleReport]
+  );
+}
+
+type VisibleArea = { left: number; right: number; top: number; bottom: number };
+
+function measureVisibleArea(element: HTMLElement): Promise<VisibleArea | undefined> {
+  if (typeof IntersectionObserver === 'undefined') {
+    return Promise.resolve(undefined);
+  }
+  return new Promise((resolve) => {
+    const observer = new IntersectionObserver((entries) => {
+      observer.disconnect();
+      const entry = entries[entries.length - 1];
+      if (!entry?.isIntersecting) {
+        resolve(undefined);
+        return;
+      }
+      const { intersectionRect: visible, boundingClientRect: rect } = entry;
+      resolve({
+        left: visible.left - rect.left,
+        right: visible.right - rect.left,
+        top: visible.top - rect.top,
+        bottom: visible.bottom - rect.top,
+      });
+    });
+    observer.observe(element);
+  });
+}
 
 const getStyles = () => ({
   graph: css({

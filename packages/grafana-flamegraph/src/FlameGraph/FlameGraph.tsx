@@ -17,13 +17,14 @@
 // TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 // THIS SOFTWARE.
 import { css, cx } from '@emotion/css';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Button, ButtonGroup, Icon, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 
 import { ColorSchemeButton } from '../ColorSchemeButton';
 import { alignOptions, symbolLabelOptions } from '../FlameGraphHeader';
+import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
 import { PIXELS_PER_LEVEL } from '../constants';
 import {
   type ClickedItemData,
@@ -102,22 +103,32 @@ const FlameGraph = ({
 }: Props) => {
   const styles = useStyles2(getStyles);
 
-  const { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks } = useMemo(() => {
-    let levels = data.getLevels();
-    let totalProfileTicks = levels.length ? levels[0][0].value : 0;
-    let totalProfileTicksRight = levels.length ? levels[0][0].valueRight : undefined;
-    let totalViewTicks = totalProfileTicks;
-    let levelsCallers: LevelItem[][] | undefined = undefined;
-
-    if (sandwichItem) {
-      const [callers, callees] = data.getSandwichLevels(sandwichItem);
-      levels = callees;
-      levelsCallers = callers;
-      // We need this separate as in case of diff profile we want to compute diff colors based on the original ticks.
-      totalViewTicks = callees[0]?.[0]?.value ?? 0;
+  const model = data instanceof ProgressiveDataContainer ? data.model : undefined;
+  useEffect(() => {
+    if (model && sandwichItem) {
+      model.requestChain(sandwichItem);
     }
-    return { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks };
-  }, [data, sandwichItem]);
+  }, [model, sandwichItem]);
+
+  const { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks, provisionalSandwich } =
+    useMemo(() => {
+      let levels = data.getLevels();
+      let totalProfileTicks = levels.length ? levels[0][0].value : 0;
+      let totalProfileTicksRight = levels.length ? levels[0][0].valueRight : undefined;
+      let totalViewTicks = totalProfileTicks;
+      let levelsCallers: LevelItem[][] | undefined = undefined;
+      let provisionalSandwich = false;
+
+      if (sandwichItem) {
+        const [callers, callees] = data.getSandwichLevels(sandwichItem);
+        levels = callees;
+        levelsCallers = callers;
+        // We need this separate as in case of diff profile we want to compute diff colors based on the original ticks.
+        totalViewTicks = callees[0]?.[0]?.value ?? 0;
+        provisionalSandwich = data instanceof ProgressiveDataContainer && !data.getLoadedSandwichLevels(sandwichItem);
+      }
+      return { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks, provisionalSandwich };
+    }, [data, sandwichItem]);
 
   if (!levels) {
     return null;
@@ -166,6 +177,7 @@ const FlameGraph = ({
             direction={'parents'}
             // We do not support collapsing in sandwich view for now.
             collapsing={false}
+            loadsUnresolved={!provisionalSandwich}
           />
         </div>
 
@@ -180,6 +192,7 @@ const FlameGraph = ({
             depth={levels.length}
             direction={'children'}
             collapsing={false}
+            loadsUnresolved={!provisionalSandwich}
           />
         </div>
       </>

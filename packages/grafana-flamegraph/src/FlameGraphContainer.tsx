@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import uFuzzy from '@leeoniya/ufuzzy';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as React from 'react';
 import { useMeasure, usePrevious } from 'react-use';
 
@@ -11,6 +11,9 @@ import { type GetExtraContextMenuButtonsFunction } from './FlameGraph/FlameGraph
 import { FlameGraphDataContainer } from './FlameGraph/dataTransform';
 import FlameGraphHeader from './FlameGraphHeader';
 import FlameGraphPane from './FlameGraphPane';
+import { ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
+import { ProgressiveModel } from './Progressive/ProgressiveModel';
+import { type ProfileProjectionSource } from './Progressive/types';
 import { MIN_WIDTH_FOR_SPLIT_VIEW, FLAMEGRAPH_CONTAINER_HEIGHT } from './constants';
 import { PaneView, ViewMode } from './types';
 import { getAssistantContextFromDataFrame } from './utils';
@@ -116,6 +119,8 @@ export type Props = {
    */
   tableRefreshEnabled?: boolean;
   contentAwareWidthsEnabled?: boolean;
+
+  projectionSource?: ProfileProjectionSource;
 };
 
 const FlameGraphContainer = ({
@@ -137,6 +142,7 @@ const FlameGraphContainer = ({
   useTableNG,
   tableRefreshEnabled,
   contentAwareWidthsEnabled,
+  projectionSource,
 }: Props) => {
   const theme = useMemo(() => getTheme(), [getTheme]);
 
@@ -148,7 +154,7 @@ const FlameGraphContainer = ({
   const [panesSwapped, setPanesSwapped] = useState(false);
   const [sizeRef, { width: containerWidth }] = useMeasure<HTMLDivElement>();
   const [resetKey, setResetKey] = useState(0);
-  const [focusedItemIndexes, setFocusedItemIndexes] = useState<number[] | undefined>(undefined);
+  const [focusedItems, setFocusedItems] = useState<FocusedItems>();
   const [sharedSandwichItem, setSharedSandwichItem] = useState<string | undefined>(undefined);
 
   const canShowSplitView = containerWidth > 0 && (containerWidth >= MIN_WIDTH_FOR_SPLIT_VIEW || Boolean(vertical));
@@ -175,13 +181,37 @@ const FlameGraphContainer = ({
     onTableSortRef.current?.(sort);
   }, []);
 
+  const model = useMemo(
+    () => (data && projectionSource ? ProgressiveModel.create(data, projectionSource) : undefined),
+    [data, projectionSource]
+  );
+  const getProgressiveContainer = useCallback(
+    () => model?.getContainer({ collapsing: !disableCollapsing }, theme),
+    [model, disableCollapsing, theme]
+  );
+  const progressiveContainer = useSyncExternalStore(model?.subscribe ?? subscribeToNothing, getProgressiveContainer);
+
   const dataContainer = useMemo((): FlameGraphDataContainer | undefined => {
     if (!data) {
       return;
     }
 
-    return new FlameGraphDataContainer(data, { collapsing: !disableCollapsing }, theme);
-  }, [data, theme, disableCollapsing]);
+    return progressiveContainer ?? new FlameGraphDataContainer(data, { collapsing: !disableCollapsing }, theme);
+  }, [data, theme, disableCollapsing, progressiveContainer]);
+
+  const dataContainerRef = useRef(dataContainer);
+  useLayoutEffect(() => {
+    dataContainerRef.current = dataContainer;
+  }, [dataContainer]);
+
+  const setFocusedItemIndexes = useCallback((itemIndexes: number[] | undefined) => {
+    setFocusedItems(itemIndexes ? { itemIndexes, container: dataContainerRef.current } : undefined);
+  }, []);
+
+  const focusedItemIndexes = useMemo(
+    () => getFocusedItemIndexes(focusedItems, dataContainer),
+    [focusedItems, dataContainer]
+  );
 
   const styles = getStyles(theme, Boolean(fillHeight));
   const matchedLabels = useLabelSearch(search, dataContainer);
@@ -330,7 +360,7 @@ const FlameGraphContainer = ({
             onSwapPanes={() => setPanesSwapped((s) => !s)}
             onReset={() => {
               setSearch('');
-              setFocusedItemIndexes(undefined);
+              setFocusedItems(undefined);
               setSharedSandwichItem(undefined);
               setResetKey((k) => k + 1);
             }}
@@ -346,6 +376,38 @@ const FlameGraphContainer = ({
     </ThemeContext.Provider>
   );
 };
+
+type FocusedItems = { itemIndexes: number[]; container: FlameGraphDataContainer | undefined };
+
+const subscribeToNothing = () => () => {};
+
+function getFocusedItemIndexes(
+  focusedItems: FocusedItems | undefined,
+  dataContainer: FlameGraphDataContainer | undefined
+): number[] | undefined {
+  if (!focusedItems) {
+    return undefined;
+  }
+  const { itemIndexes, container } = focusedItems;
+  if (
+    container === dataContainer ||
+    !(dataContainer instanceof ProgressiveDataContainer) ||
+    !dataContainer.isRevisionOf(container)
+  ) {
+    return itemIndexes;
+  }
+
+  const remapped: number[] = [];
+  for (const index of itemIndexes) {
+    const key = container.getKey(index);
+    const current = key === undefined ? undefined : dataContainer.getIndex(key);
+    if (current === undefined) {
+      return undefined;
+    }
+    remapped.push(current);
+  }
+  return remapped;
+}
 
 /**
  * Based on the search string it does a fuzzy search over all the unique labels, so we can highlight them later.

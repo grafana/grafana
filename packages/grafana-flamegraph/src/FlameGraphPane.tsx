@@ -1,5 +1,6 @@
 import { css } from '@emotion/css';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePrevious } from 'react-use';
 
 import { escapeStringForRegex } from '@grafana/data';
 
@@ -7,6 +8,7 @@ import FlameGraphCallTreeContainer from './CallTree/FlameGraphCallTreeContainer'
 import FlameGraph from './FlameGraph/FlameGraph';
 import { type GetExtraContextMenuButtonsFunction } from './FlameGraph/FlameGraphContextMenu';
 import { type FlameGraphDataContainer } from './FlameGraph/dataTransform';
+import { ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
 import FlameGraphTopTableContainer from './TopTable/FlameGraphTopTableContainer';
 import { FLAMEGRAPH_CONTAINER_HEIGHT } from './constants';
 import { useColorScheme } from './hooks';
@@ -89,10 +91,20 @@ const FlameGraphPane = ({
 
   const styles = getStyles(Boolean(fillHeight));
 
+  const previousDataContainer = usePrevious(dataContainer);
+  const previousRevision =
+    dataContainer instanceof ProgressiveDataContainer && dataContainer.isRevisionOf(previousDataContainer)
+      ? previousDataContainer
+      : undefined;
+
   const [prevDataContainer, setPrevDataContainer] = useState(dataContainer);
   if (prevDataContainer !== dataContainer) {
     setPrevDataContainer(dataContainer);
-    setCollapsedMap(dataContainer.getCollapsedMap());
+    setCollapsedMap((previousMap) =>
+      dataContainer instanceof ProgressiveDataContainer && dataContainer.isRevisionOf(prevDataContainer)
+        ? dataContainer.carryCollapsedState(prevDataContainer, previousMap)
+        : dataContainer.getCollapsedMap()
+    );
   }
 
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
@@ -107,6 +119,19 @@ const FlameGraphPane = ({
   }
 
   useEffect(() => {
+    if (dataContainer instanceof ProgressiveDataContainer && previousRevision) {
+      if (focusedItemData && previousRevision !== dataContainer) {
+        const item = dataContainer.findItem(previousRevision, focusedItemData.item);
+        const total = item ? dataContainer.getTreeTotal(item) : 0;
+        if (item && total > 0) {
+          setFocusedItemData({ ...focusedItemData, item });
+          setRangeMin(item.start / total);
+          setRangeMax((item.start + item.value) / total);
+        }
+      }
+      return;
+    }
+
     if (!keepFocusOnDataChange) {
       setFocusedItemData(undefined);
       setRangeMin(0);

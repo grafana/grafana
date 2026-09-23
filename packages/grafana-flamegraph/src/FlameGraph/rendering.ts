@@ -4,6 +4,7 @@ import color from 'tinycolor2';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { useTheme2 } from '@grafana/ui';
 
+import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
 import {
   BAR_BORDER_WIDTH,
   BAR_TEXT_PADDING_LEFT,
@@ -55,7 +56,10 @@ type RenderOptions = {
   colorScheme: ColorScheme | ColorSchemeDiff;
   focusedItemData?: ClickedItemData;
   collapsedMap: CollapsedMap;
+  onRendered?: (unresolved: RenderedItem[]) => void;
 };
+
+export type RenderedItem = { index: number; x: number; y: number; width: number };
 
 export function useFlameRender(options: RenderOptions) {
   const {
@@ -76,6 +80,7 @@ export function useFlameRender(options: RenderOptions) {
     colorScheme,
     focusedItemData,
     collapsedMap,
+    onRendered,
   } = options;
   const theme = useTheme2();
   const { ctx, devicePixelRatio } = useSetupCanvas(canvasRef, wrapperWidth, depth, theme);
@@ -110,6 +115,8 @@ export function useFlameRender(options: RenderOptions) {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
     const mutedPath2D = new Path2D();
+    const progressive = data instanceof ProgressiveDataContainer ? data : undefined;
+    const unresolved: RenderedItem[] = [];
 
     //
     // Walk the tree and compute the dimensions for each item in the flamegraph.
@@ -124,6 +131,14 @@ export function useFlameRender(options: RenderOptions) {
       wrapperWidth,
       collapsedMap,
       (item, x, y, width, height, label, muted) => {
+        if (progressive?.isUnresolvedRow(item.itemIndexes[0])) {
+          unresolved.push({
+            index: item.itemIndexes[0],
+            x: x / devicePixelRatio,
+            y: y / devicePixelRatio,
+            width: width / devicePixelRatio,
+          });
+        }
         if (muted) {
           // We do a bit of optimization for muted regions, and we render them all in single fill later on as they don't
           // have labels and are the same color.
@@ -138,6 +153,8 @@ export function useFlameRender(options: RenderOptions) {
     // Only fill the muted rects
     ctx.fillStyle = mutedColor;
     ctx.fill(mutedPath2D);
+
+    onRendered?.(unresolved);
   }, [
     ctx,
     data,
@@ -151,6 +168,7 @@ export function useFlameRender(options: RenderOptions) {
     collapsedMap,
     mutedColor,
     devicePixelRatio,
+    onRendered,
   ]);
 }
 

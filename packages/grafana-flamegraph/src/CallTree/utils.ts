@@ -16,6 +16,7 @@ export interface CallTreeNode {
   subtreeSize: number;
   levelItem: LevelItem;
   children?: CallTreeNode[];
+  unresolved?: boolean;
 
   selfRight?: number;
   totalRight?: number;
@@ -23,6 +24,11 @@ export interface CallTreeNode {
   totalPercentRight?: number;
   diffPercent?: number;
 }
+
+export type CallTreeOptions = {
+  getId?: (item: LevelItem) => string | undefined;
+  isUnresolved?: (item: LevelItem) => boolean;
+};
 
 function computeDiffPercent(totalPercent: number, totalPercentRight: number): number {
   if (totalPercent > 0) {
@@ -42,7 +48,7 @@ function computeDiffPercent(totalPercent: number, totalPercentRight: number): nu
  * For diff flame graphs, separates left (baseline) and right (comparison) totals
  * to match the Flame Graph's calculation method.
  */
-export function buildAllCallTreeNodes(data: FlameGraphDataContainer): CallTreeNode[] {
+export function buildAllCallTreeNodes(data: FlameGraphDataContainer, options?: CallTreeOptions): CallTreeNode[] {
   const levels = data.getLevels();
   if (levels.length === 0) {
     return [];
@@ -61,7 +67,7 @@ export function buildAllCallTreeNodes(data: FlameGraphDataContainer): CallTreeNo
   }
 
   return levels[0].map((item, index) =>
-    buildCallTreeNode(data, item, rootTotalLeft, rootTotalRight, undefined, -1, index)
+    buildCallTreeNode(data, item, rootTotalLeft, rootTotalRight, undefined, -1, index, options)
   );
 }
 
@@ -76,9 +82,10 @@ function buildCallTreeNode(
   rootTotalRight: number,
   parentId?: string,
   parentDepth = -1,
-  childIndex = 0
+  childIndex = 0,
+  options?: CallTreeOptions
 ): CallTreeNode {
-  const nodeId = parentId ? `${parentId}.${childIndex}` : `${childIndex}`;
+  const nodeId = options?.getId?.(rootItem) ?? (parentId ? `${parentId}.${childIndex}` : `${childIndex}`);
   const depth = parentDepth + 1;
 
   const label = data.getLabel(rootItem.itemIndexes[0]);
@@ -119,7 +126,7 @@ function buildCallTreeNode(
   const children =
     rootItem.children.length > 0
       ? rootItem.children.map((child, index) => {
-          return buildCallTreeNode(data, child, rootTotalLeft, rootTotalRight, nodeId, depth, index);
+          return buildCallTreeNode(data, child, rootTotalLeft, rootTotalRight, nodeId, depth, index, options);
         })
       : undefined;
 
@@ -137,6 +144,7 @@ function buildCallTreeNode(
     subtreeSize,
     levelItem: rootItem,
     children,
+    unresolved: options?.isUnresolved?.(rootItem),
     selfRight,
     totalRight,
     selfPercentRight,
@@ -180,7 +188,11 @@ function collectExpandedByDepth(node: CallTreeNode, levelsToExpand: number, expa
  * - Values come directly from item.value (already transformed by sandwich transformation)
  * - Percentages are relative to the target's total (target = 100%), matching sandwich view
  */
-export function buildCallersTree(levels: LevelItem[][], data: FlameGraphDataContainer): CallTreeNode[] {
+export function buildCallersTree(
+  levels: LevelItem[][],
+  data: FlameGraphDataContainer,
+  options?: CallTreeOptions
+): CallTreeNode[] {
   if (levels.length === 0) {
     return [];
   }
@@ -240,7 +252,7 @@ export function buildCallersTree(levels: LevelItem[][], data: FlameGraphDataCont
     const children =
       callers.length > 0
         ? callers.map((caller, idx) => {
-            return buildNode(caller, `${nodeId}.${idx}`, depth + 1, nodeId);
+            return buildNode(caller, options?.getId?.(caller) ?? `${nodeId}.${idx}`, depth + 1, nodeId);
           })
         : undefined;
 
@@ -258,6 +270,7 @@ export function buildCallersTree(levels: LevelItem[][], data: FlameGraphDataCont
       subtreeSize,
       levelItem: item,
       children,
+      unresolved: options?.isUnresolved?.(item),
       selfRight,
       totalRight,
       selfPercentRight,
@@ -266,7 +279,9 @@ export function buildCallersTree(levels: LevelItem[][], data: FlameGraphDataCont
     };
   };
 
-  return targetLevel.map((targetItem, index) => buildNode(targetItem, `${index}`, 0, undefined));
+  return targetLevel.map((targetItem, index) =>
+    buildNode(targetItem, options?.getId?.(targetItem) ?? `${index}`, 0, undefined)
+  );
 }
 
 type Span = { left: number; right: number };

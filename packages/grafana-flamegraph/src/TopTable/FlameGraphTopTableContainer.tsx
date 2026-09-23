@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import AutoSizer from 'react-virtualized-auto-sizer';
 
 import {
@@ -30,6 +30,8 @@ import { diffColorBlindColors, diffDefaultColors } from '../FlameGraph/colors';
 import { type FlameGraphDataContainer } from '../FlameGraph/dataTransform';
 import { ProfileTooltipContent } from '../ProfileTooltipContent';
 import { ProfileTooltipDetails } from '../ProfileTooltipDetails';
+import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
+import { type FunctionsResponse } from '../Progressive/types';
 import { TOP_TABLE_COLUMN_WIDTH } from '../constants';
 import { type ColorScheme, ColorSchemeDiff, type TableData } from '../types';
 import { getProfileTooltipData } from '../utils';
@@ -68,7 +70,16 @@ const FlameGraphTopTableContainer = memo(
     tableRefreshEnabled,
     contentAwareWidthsEnabled,
   }: Props) => {
-    const table = useMemo(() => buildFilteredTable(data, matchedLabels), [data, matchedLabels]);
+    const model = data instanceof ProgressiveDataContainer ? data.model : undefined;
+    useEffect(() => {
+      model?.requestFunctions();
+    }, [model]);
+
+    const functions = data instanceof ProgressiveDataContainer ? data.getFunctionTable() : undefined;
+    const table = useMemo(
+      () => (functions ? buildFunctionsTable(functions, matchedLabels) : buildFilteredTable(data, matchedLabels)),
+      [data, functions, matchedLabels]
+    );
 
     const styles = useStyles2(getStyles, Boolean(useTableNG), tableRefreshEnabled);
     const theme = useTheme2();
@@ -86,6 +97,7 @@ const FlameGraphTopTableContainer = memo(
             const frame = buildTableDataFrame(
               data,
               table,
+              functions,
               width,
               onSymbolClick,
               onSearch,
@@ -184,9 +196,33 @@ function buildFilteredTable(data: FlameGraphDataContainer, matchedLabels?: Set<s
   return filteredTable;
 }
 
+function buildFunctionsTable(functions: FunctionsResponse, matchedLabels?: Set<string>) {
+  const table: { [key: string]: TableData } = Object.create(null);
+  const rows: Array<[FunctionsResponse['left'] | undefined, 'left' | 'right']> = [
+    [functions.left, 'left'],
+    [functions.right, 'right'],
+  ];
+  for (const [side, name] of rows) {
+    for (const f of side?.functions ?? []) {
+      if (matchedLabels && !matchedLabels.has(f.name)) {
+        continue;
+      }
+      const row = (table[f.name] ??= { self: 0, total: 0, totalRight: 0 });
+      if (name === 'left') {
+        row.self = f.self;
+        row.total = f.total;
+      } else {
+        row.totalRight = f.total;
+      }
+    }
+  }
+  return table;
+}
+
 function buildTableDataFrame(
   data: FlameGraphDataContainer,
   table: { [key: string]: TableData },
+  functions: FunctionsResponse | undefined,
   width: number,
   onSymbolClick: (str: string) => void,
   onSearch: (str: string) => void,
@@ -251,8 +287,12 @@ function buildTableDataFrame(
 
     // For this we don't really consider sandwich view even though you can switch it on.
     const levels = data.getLevels();
-    const totalTicks = levels.length ? levels[0][0].value : 0;
-    const totalTicksRight = levels.length ? levels[0][0].valueRight : undefined;
+    let totalTicks = levels.length ? levels[0][0].value : 0;
+    let totalTicksRight = levels.length ? levels[0][0].valueRight : undefined;
+    if (functions) {
+      totalTicksRight = functions.right?.total ?? 0;
+      totalTicks = functions.left.total + totalTicksRight;
+    }
 
     for (let key in table) {
       actionField.values.push(null);
@@ -264,10 +304,17 @@ function buildTableDataFrame(
       // We are iterating over table of the data so totalTicksRight needs to be defined
       const totalTicksLeft = totalTicks - totalTicksRight!;
 
-      const percentageLeft = Math.round((10000 * ticksLeft) / totalTicksLeft) / 100;
-      const percentageRight = Math.round((10000 * ticksRight) / totalTicksRight!) / 100;
+      const percentageLeft = functions
+        ? percentage(ticksLeft, totalTicksLeft)
+        : Math.round((10000 * ticksLeft) / totalTicksLeft) / 100;
+      const percentageRight = functions
+        ? percentage(ticksRight, totalTicksRight!)
+        : Math.round((10000 * ticksRight) / totalTicksRight!) / 100;
 
-      const diff = ((percentageRight - percentageLeft) / percentageLeft) * 100;
+      const diff =
+        functions && percentageLeft === 0 && percentageRight === 0
+          ? 0
+          : ((percentageRight - percentageLeft) / percentageLeft) * 100;
 
       diffField.values.push(diff);
       baselineField.values.push(percentageLeft);
@@ -317,6 +364,10 @@ function buildTableDataFrame(
   });
 
   return dataFrames[0];
+}
+
+function percentage(ticks: number, total: number) {
+  return total > 0 ? Math.round((10000 * ticks) / total) / 100 : 0;
 }
 
 function createNumberField(name: string, unit?: string): Field {

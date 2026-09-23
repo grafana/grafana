@@ -8,6 +8,7 @@ import { Button, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafa
 
 import { type GetExtraContextMenuButtonsFunction } from '../FlameGraph/FlameGraphContextMenu';
 import { type FlameGraphDataContainer } from '../FlameGraph/dataTransform';
+import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
 import { ColorScheme, ColorSchemeDiff, type PaneView, type ViewMode } from '../types';
 
 import { ActionsCell } from './ActionsCell';
@@ -19,6 +20,7 @@ import {
   buildAllCallTreeNodes,
   buildCallersTree,
   type CallTreeNode,
+  type CallTreeOptions,
   getInitialExpandedState,
   getScrollLeftToReveal,
 } from './utils';
@@ -79,23 +81,53 @@ const FlameGraphCallTreeContainer = memo(
       toggleRowExpanded: (id: string[], value?: boolean) => void;
     }>({ toggleRowExpanded: () => {} });
 
+    const progressive = data instanceof ProgressiveDataContainer ? data : undefined;
+    const model = progressive?.model;
+
+    const [pendingExpansions, setPendingExpansions] = useState<ReadonlySet<string>>(() => new Set());
+    const failedExpansionsRef = useRef(new Set<string>());
+    const loadsRef = useRef(new AbortController());
+    const loadChildren = useCallback(
+      (node: CallTreeNode) => {
+        if (!progressive) {
+          return;
+        }
+        const { signal } = loadsRef.current;
+        failedExpansionsRef.current.delete(node.id);
+        setPendingExpansions((pending) => new Set(pending).add(node.id));
+        progressive.loadChildren(node.levelItem.itemIndexes[0], signal).then((loaded) => {
+          if (!loaded && !signal.aborted) {
+            failedExpansionsRef.current.add(node.id);
+            setPendingExpansions((pending) => {
+              const next = new Set(pending);
+              next.delete(node.id);
+              return next;
+            });
+          }
+        });
+      },
+      [progressive]
+    );
+
     const handleRowClick = useCallback(
       (row: Row<CallTreeNode>) => {
         const { toggleRowExpanded } = tableInstanceRef.current;
         if (row.original.children?.length) {
           const expand = !('isExpanded' in row && row.isExpanded);
-          toggleRowExpanded([row.id], expand);
-          let node = row.original;
-          let rowId = row.id;
-          while (expand && node.children?.length === 1) {
-            node = node.children[0];
-            rowId = `${rowId}.0`;
-            toggleRowExpanded([rowId], true);
+          if (expand && row.original.unresolved) {
+            loadChildren(row.original);
+          } else {
+            toggleRowExpanded([row.id], expand);
+            let node = row.original;
+            while (expand && node.children?.length === 1 && !node.children[0].unresolved) {
+              node = node.children[0];
+              toggleRowExpanded([node.id], true);
+            }
           }
         }
         onSymbolClick(row.original.label);
       },
-      [onSymbolClick]
+      [onSymbolClick, loadChildren]
     );
 
     const [focusedNodeId, setFocusedNodeId] = useState<string | undefined>(undefined);
@@ -144,7 +176,23 @@ const FlameGraphCallTreeContainer = memo(
       [onSandwich]
     );
 
-    const allNodes = useMemo(() => buildAllCallTreeNodes(data), [data]);
+    const treeOptions = useMemo((): CallTreeOptions | undefined => {
+      if (!progressive) {
+        return undefined;
+      }
+      return {
+        getId: (item) => progressive.getKey(item.itemIndexes[0]),
+        isUnresolved: (item) => progressive.hasUnresolvedChildren(item.itemIndexes[0]),
+      };
+    }, [progressive]);
+
+    useEffect(() => {
+      if (model && callersNodeLabel) {
+        model.requestChain(callersNodeLabel);
+      }
+    }, [model, callersNodeLabel]);
+
+    const allNodes = useMemo(() => buildAllCallTreeNodes(data, treeOptions), [data, treeOptions]);
 
     const { nodes, focusedNode, callersNode } = useMemo(() => {
       let nodesToUse = allNodes;
@@ -163,6 +211,7 @@ const FlameGraphCallTreeContainer = memo(
               const modifiedParent: CallTreeNode = {
                 ...parent,
                 children: [focusedNode],
+                unresolved: false,
               };
               nodesToUse = [modifiedParent];
             } else {
@@ -175,10 +224,11 @@ const FlameGraphCallTreeContainer = memo(
       }
 
       if (callersNodeLabel) {
-        const [callers] = data.getSandwichLevels(callersNodeLabel);
+        const loaded = progressive?.getLoadedSandwichLevels(callersNodeLabel);
+        const [callers] = loaded ?? data.getSandwichLevels(callersNodeLabel);
 
         if (callers.length > 0) {
-          nodesToUse = buildCallersTree(callers, data);
+          nodesToUse = buildCallersTree(callers, data, loaded ? treeOptions : undefined);
           callersTargetNode = nodesToUse.length > 0 ? nodesToUse[0] : undefined;
         } else {
           nodesToUse = [];
@@ -187,7 +237,7 @@ const FlameGraphCallTreeContainer = memo(
       }
 
       return { nodes: nodesToUse, focusedNode: focusedNode, callersNode: callersTargetNode };
-    }, [allNodes, data, focusedNodeId, callersNodeLabel]);
+    }, [allNodes, data, progressive, treeOptions, focusedNodeId, callersNodeLabel]);
 
     const resolvedFocusNodeId = useMemo(() => {
       if (!focusedNodeId?.startsWith('label:')) {
@@ -272,29 +322,7 @@ const FlameGraphCallTreeContainer = memo(
         return;
       }
 
-      const itemIndexesMatch = (a: number[], b: number[]): boolean => {
-        if (a.length !== b.length) {
-          return false;
-        }
-        return a.every((val, idx) => val === b[idx]);
-      };
-
-      const findExactMatch = (nodesToSearch: CallTreeNode[]): string | undefined => {
-        for (const node of nodesToSearch) {
-          if (itemIndexesMatch(node.levelItem.itemIndexes, focusedItemIndexes)) {
-            return node.id;
-          }
-          if (node.children) {
-            const found = findExactMatch(node.children);
-            if (found) {
-              return found;
-            }
-          }
-        }
-        return undefined;
-      };
-
-      const matchedNodeId = findExactMatch(allNodes);
+      const matchedNodeId = findNodeIdByItemIndexes(allNodes, focusedItemIndexes);
       if (matchedNodeId) {
         setFocusedNodeId(matchedNodeId);
       }
@@ -392,13 +420,13 @@ const FlameGraphCallTreeContainer = memo(
         const searchLabel = isLabelSearch ? focusedNodeId.substring(6) : undefined;
 
         if (rootNode.children && rootNode.children.length > 0) {
-          baseExpanded['0'] = true;
+          baseExpanded[rootNode.id] = true;
         }
 
         const isRootTheFocusedNode = isLabelSearch ? rootNode.label === searchLabel : rootNode.id === focusedNodeId;
 
         if (!isRootTheFocusedNode && rootNode.children && rootNode.children.length > 0) {
-          baseExpanded['0.0'] = true;
+          baseExpanded[rootNode.children[0].id] = true;
         }
       }
 
@@ -412,6 +440,34 @@ const FlameGraphCallTreeContainer = memo(
 
       return baseExpanded;
     }, [nodes, focusedNodeId, callersNodeLabel, callersNode, currentSearchMatchId]);
+
+    const userExpandedRef = useRef<{ context: string; expanded: Record<string, boolean> } | undefined>(undefined);
+    const expansionContext = `${focusedNodeId}\u0000${callersNodeLabel}\u0000${currentSearchMatchId}`;
+    const expansionContextRef = useRef(expansionContext);
+    expansionContextRef.current = expansionContext;
+
+    const nodesById = useMemo(() => (progressive ? indexNodes(nodes) : undefined), [progressive, nodes]);
+
+    const { initialExpanded, unresolvedExpansions } = useMemo(() => {
+      if (!nodesById) {
+        return { initialExpanded: expandedState, unresolvedExpansions: [] };
+      }
+      const initialExpanded: Record<string, boolean> = {};
+      const unresolvedExpansions: string[] = [];
+      const userExpanded =
+        userExpandedRef.current?.context === expansionContext ? userExpandedRef.current.expanded : undefined;
+      for (const [id, expanded] of Object.entries(userExpanded ?? expandedState)) {
+        if (!expanded) {
+          continue;
+        }
+        if (nodesById.get(id)?.unresolved) {
+          unresolvedExpansions.push(id);
+        } else {
+          initialExpanded[id] = true;
+        }
+      }
+      return { initialExpanded, unresolvedExpansions };
+    }, [nodesById, expandedState, expansionContext]);
 
     const ACTIONS_WIDTH = 30;
     const COLOR_BAR_WIDTH = 200;
@@ -639,18 +695,74 @@ const FlameGraphCallTreeContainer = memo(
         columns,
         data: tableNodes,
         getSubRows: (row) => row.children || [],
+        getRowId: (row) => row.id,
         initialState: {
           sortBy: [{ id: 'total', desc: true }],
-          expanded: expandedState,
+          expanded: initialExpanded,
         },
         autoResetExpanded: true,
         autoResetSortBy: false,
+        stateReducer: (newState, action) => {
+          if (progressive && (action.type === 'toggleRowExpanded' || action.type === 'toggleAllRowsExpanded')) {
+            userExpandedRef.current = { context: expansionContextRef.current, expanded: newState.expanded };
+          }
+          return newState;
+        },
       },
       useSortBy,
       useExpanded
     );
 
     tableInstanceRef.current = tableInstance;
+
+    const requestedExpansionsRef = useRef(new Set<string>());
+    useEffect(() => {
+      setPendingExpansions(new Set());
+      failedExpansionsRef.current.clear();
+      requestedExpansionsRef.current.clear();
+      const loads = new AbortController();
+      loadsRef.current = loads;
+      return () => loads.abort();
+    }, [expansionContext]);
+
+    const focusToApply = useMemo(
+      () => (focusedItemIndexes?.length ? findNodeIdByItemIndexes(allNodes, focusedItemIndexes) : undefined),
+      [allNodes, focusedItemIndexes]
+    );
+    useEffect(() => {
+      if (focusToApply && focusToApply !== focusedNodeId) {
+        return;
+      }
+      const toLoad = [];
+      for (const id of unresolvedExpansions) {
+        const node = nodesById?.get(id);
+        if (node && !requestedExpansionsRef.current.has(id) && !failedExpansionsRef.current.has(id)) {
+          requestedExpansionsRef.current.add(id);
+          toLoad.push(node);
+        }
+      }
+      toLoad.sort((a, b) => a.depth - b.depth).forEach(loadChildren);
+    }, [unresolvedExpansions, nodesById, loadChildren, focusToApply, focusedNodeId]);
+
+    useEffect(() => {
+      if (!pendingExpansions.size) {
+        return;
+      }
+      const remaining = new Set(pendingExpansions);
+      for (const id of pendingExpansions) {
+        const node = nodesById?.get(id);
+        if (!node || node.unresolved) {
+          continue;
+        }
+        remaining.delete(id);
+        for (const expandId of getExpansionChain(node)) {
+          tableInstanceRef.current.toggleRowExpanded([expandId], true);
+        }
+      }
+      if (remaining.size !== pendingExpansions.size) {
+        setPendingExpansions(remaining);
+      }
+    }, [nodesById, pendingExpansions]);
     const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } = tableInstance;
 
     return (
@@ -761,6 +873,45 @@ const FlameGraphCallTreeContainer = memo(
 );
 
 FlameGraphCallTreeContainer.displayName = 'FlameGraphCallTreeContainer';
+
+function findNodeIdByItemIndexes(nodes: CallTreeNode[], itemIndexes: number[]): string | undefined {
+  for (const node of nodes) {
+    const indexes = node.levelItem.itemIndexes;
+    if (indexes.length === itemIndexes.length && indexes.every((value, i) => value === itemIndexes[i])) {
+      return node.id;
+    }
+    if (node.children) {
+      const found = findNodeIdByItemIndexes(node.children, itemIndexes);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}
+
+function indexNodes(nodes: CallTreeNode[]): Map<string, CallTreeNode> {
+  const byId = new Map<string, CallTreeNode>();
+  const stack = [...nodes];
+  while (stack.length) {
+    const node = stack.pop()!;
+    byId.set(node.id, node);
+    if (node.children) {
+      stack.push(...node.children);
+    }
+  }
+  return byId;
+}
+
+function getExpansionChain(node: CallTreeNode): string[] {
+  const ids = [node.id];
+  let current = node;
+  while (current.children?.length === 1 && !current.children[0].unresolved) {
+    current = current.children[0];
+    ids.push(current.id);
+  }
+  return ids;
+}
 
 export default FlameGraphCallTreeContainer;
 
