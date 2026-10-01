@@ -83,7 +83,7 @@ pnpm e2e:playwright path/to/test.spec.ts           # Specific test
 make lint-go                      # Go linter
 pnpm lint                         # ESLint
 pnpm lint:fix                     # ESLint auto-fix
-pnpm prettier:write               # Prettier auto-format
+pnpm format:write                 # oxfmt auto-format
 pnpm typecheck                    # TypeScript check
 ```
 
