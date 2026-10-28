@@ -32,10 +32,17 @@ func NewFederatedClient(base resource.ResourceClient, sql legacysql.LegacyDataba
 	for _, opt := range opts {
 		opt(stats)
 	}
-	return &federatedClient{
+	client := &federatedClient{
 		ResourceClient: base,
 		stats:          stats,
 	}
+	if stopper, ok := base.(resource.ResourceServerStopper); ok {
+		return struct {
+			resource.ResourceClient
+			resource.ResourceServerStopper
+		}{client, stopper}
+	}
+	return client
 }
 
 type federatedClient struct {

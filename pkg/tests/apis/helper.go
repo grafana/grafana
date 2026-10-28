@@ -56,12 +56,14 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/quota/quotaimpl"
+	"github.com/grafana/grafana/pkg/services/quota/quotatest"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlestest"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/team/teamimpl"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/userimpl"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -918,17 +920,15 @@ func (c *K8sTestHelper) CreateOrg(name string) int64 {
 		return 1
 	}
 
-	oldAssing := c.env.Cfg.AutoAssignOrg
-	defer func() {
-		c.env.Cfg.AutoAssignOrg = oldAssing
-	}()
-
-	c.env.Cfg.AutoAssignOrg = false
 	o, err := c.orgSvc.GetByName(context.Background(), &org.GetOrgByNameQuery{
 		Name: name,
 	})
 	if goerrors.Is(err, org.ErrOrgNotFound) {
-		id, err := c.orgSvc.GetOrCreate(context.Background(), name)
+		// GetOrCreate needs auto-assignment disabled. Authentication reads the
+		// running server's config concurrently, so use a separate fixture config.
+		orgs, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(c.env.SQLStore), setting.NewCfg(), quotatest.New(false, nil))
+		require.NoError(c.t, err)
+		id, err := orgs.GetOrCreate(context.Background(), name)
 		require.NoError(c.t, err)
 		return id
 	}
