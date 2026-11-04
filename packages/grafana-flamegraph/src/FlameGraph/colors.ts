@@ -58,11 +58,21 @@ export function getBarColorByValue(value: number, totalTicks: number, rangeMin: 
   return color({ h, s: 100, l });
 }
 
+const MAX_CACHED_PACKAGE_COLORS = 100_000;
+const packageColorIndexes = new Map<string, number>();
+
 export function getBarColorByPackage(label: string, theme: GrafanaTheme2) {
-  const packageName = getPackageName(label);
-  // TODO: similar thing happens in trace view with selecting colors of the spans, so maybe this could be unified.
-  const hash = murmurhash3_32_gc(packageName || '', 0);
-  const colorIndex = hash % packageColors.length;
+  let colorIndex = packageColorIndexes.get(label);
+  if (colorIndex === undefined) {
+    const packageName = getPackageName(label);
+    // TODO: similar thing happens in trace view with selecting colors of the spans, so maybe this could be unified.
+    const hash = murmurhash3_32_gc(packageName || '', 0);
+    colorIndex = hash % packageColors.length;
+    if (packageColorIndexes.size >= MAX_CACHED_PACKAGE_COLORS) {
+      packageColorIndexes.clear();
+    }
+    packageColorIndexes.set(label, colorIndex);
+  }
   let packageColor = packageColors[colorIndex].clone();
   if (theme.isLight) {
     packageColor = packageColor.brighten(15);

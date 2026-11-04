@@ -116,7 +116,8 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
   private chainLevels = new Map<string, [LevelItem[][], LevelItem[][]]>();
   private labels: string[];
   private collapsed: CollapsedMap | undefined;
-  private keyIndex: Map<string, number> | undefined;
+  private nodeRows: Int32Array | undefined;
+  private markerRows: Int32Array | undefined;
 
   static build(model: ProgressiveModel, options: Options, theme: GrafanaTheme2) {
     const rows = new RowsBuilder(model.isDiff);
@@ -240,13 +241,14 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
   }
 
   getIndex(key: string): number | undefined {
-    if (!this.keyIndex) {
-      this.keyIndex = new Map();
-      for (let row = 0; row < this.rows.nodes.length; row++) {
-        this.keyIndex.set(this.getKey(row)!, row);
-      }
+    const id = Number(key.slice(1));
+    switch (key[0]) {
+      case 'n':
+        return this.nodeRow(id);
+      case 'm':
+        return this.markerRow(id);
     }
-    return this.keyIndex.get(key);
+    return undefined;
   }
 
   getItem(index: number): LevelItem | undefined {
@@ -254,14 +256,56 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
   }
 
   findItem(previous: ProgressiveDataContainer, item: LevelItem): LevelItem | undefined {
-    const index = item.itemIndexes[0];
-    const key = previous.getKey(index);
-    let found = key === undefined ? undefined : this.getIndex(key);
-    if (found === undefined) {
-      const markerOf = previous.rows.markerOf[index];
-      found = markerOf ? this.getIndex(`n${markerOf.id}`) : undefined;
-    }
+    const found = this.findRow(previous, item.itemIndexes[0]);
     return found === undefined ? undefined : this.rows.items[found];
+  }
+
+  private findRow(previous: ProgressiveDataContainer, index: number): number | undefined {
+    const found = this.sameRow(previous, index);
+    const markerOf = previous.rows.markerOf[index];
+    return found === undefined && markerOf ? this.nodeRow(markerOf.id) : found;
+  }
+
+  private sameRow(other: ProgressiveDataContainer, index: number): number | undefined {
+    const node = other.rows.nodes[index];
+    if (node) {
+      return this.nodeRow(node.id);
+    }
+    const markerOf = other.rows.markerOf[index];
+    return markerOf ? this.markerRow(markerOf.id) : undefined;
+  }
+
+  private nodeRow(id: number): number | undefined {
+    this.indexRows();
+    const row = this.nodeRows![id];
+    return row ? row - 1 : undefined;
+  }
+
+  private markerRow(id: number): number | undefined {
+    this.indexRows();
+    const row = this.markerRows![id];
+    return row ? row - 1 : undefined;
+  }
+
+  private indexRows() {
+    if (this.nodeRows) {
+      return;
+    }
+    const { nodes, markerOf } = this.rows;
+    let maxId = 0;
+    for (let row = 0; row < nodes.length; row++) {
+      maxId = Math.max(maxId, nodes[row]?.id ?? markerOf[row]!.id);
+    }
+    this.nodeRows = new Int32Array(maxId + 1);
+    this.markerRows = new Int32Array(maxId + 1);
+    for (let row = 0; row < nodes.length; row++) {
+      const node = nodes[row];
+      if (node) {
+        this.nodeRows[node.id] = row + 1;
+      } else {
+        this.markerRows[markerOf[row]!.id] = row + 1;
+      }
+    }
   }
 
   getTreeTotal(item: LevelItem): number {
@@ -283,8 +327,7 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
       }
       done.add(config);
       const first = config.items[0];
-      const key = this.getKey(first.itemIndexes[0]);
-      const previousIndex = key === undefined ? undefined : previous.getIndex(key);
+      const previousIndex = previous.sameRow(this, first.itemIndexes[0]);
       const previousItem = previousIndex === undefined ? undefined : previous.getItem(previousIndex);
       const previousConfig = previousItem ? previousMap.get(previousItem) : undefined;
       const next = previousConfig ? { ...config, collapsed: previousConfig.collapsed } : config;

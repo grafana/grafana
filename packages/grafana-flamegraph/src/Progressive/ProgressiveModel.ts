@@ -15,6 +15,7 @@ import {
 
 export const BATCH_DEPTH = 4;
 export const MAX_TREE_REQUESTS = 4;
+export const MAX_NOTIFY_DELAY = 100;
 
 export type TreeKind = 'root' | 'callees' | 'callers';
 
@@ -59,6 +60,8 @@ export class ProgressiveModel {
   revision = 0;
 
   private listeners = new Set<() => void>();
+  private notification: ReturnType<typeof setTimeout> | undefined;
+  private notifyAt = 0;
   private active = false;
   private chains = new Map<string, FunctionChain>();
   private functions: { status: 'idle' | 'loading' | 'ready' | 'failed'; result?: FunctionsResponse } = {
@@ -283,6 +286,8 @@ export class ProgressiveModel {
 
   private deactivate() {
     this.active = false;
+    clearTimeout(this.notification);
+    this.notification = undefined;
     for (const task of [...this.running, ...this.queue]) {
       task.controller?.abort();
       this.settle(task, false);
@@ -304,11 +309,20 @@ export class ProgressiveModel {
     }
   }
 
-  private bump() {
+  private bump(delay = 0) {
     this.revision++;
-    for (const listener of [...this.listeners]) {
-      listener();
+    const at = Date.now() + delay;
+    if (this.notification !== undefined && this.notifyAt <= at) {
+      return;
     }
+    clearTimeout(this.notification);
+    this.notifyAt = at;
+    this.notification = setTimeout(() => {
+      this.notification = undefined;
+      for (const listener of [...this.listeners]) {
+        listener();
+      }
+    }, delay);
   }
 
   private refreshAutomaticTasks() {
@@ -479,9 +493,10 @@ export class ProgressiveModel {
         if (controller.signal.aborted || !this.active) {
           return;
         }
+        this.running.delete(task);
         const ok = this.apply(task, response);
         if (ok) {
-          this.bump();
+          this.bump(this.running.size > 0 ? MAX_NOTIFY_DELAY : 0);
         } else {
           this.markFailed(task);
         }

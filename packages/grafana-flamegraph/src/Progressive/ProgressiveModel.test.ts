@@ -1,7 +1,7 @@
 import { createTheme } from '@grafana/data';
 
 import { type ProgressiveDataContainer } from './ProgressiveDataContainer';
-import { BATCH_DEPTH, MAX_TREE_REQUESTS, ProgressiveModel } from './ProgressiveModel';
+import { BATCH_DEPTH, MAX_NOTIFY_DELAY, MAX_TREE_REQUESTS, ProgressiveModel } from './ProgressiveModel';
 import { FakeSource, flush, fnode, seedFrame, type SeedNode } from './testHelpers';
 
 const theme = createTheme();
@@ -134,6 +134,71 @@ describe('ProgressiveModel', () => {
     await source.respond(first, { left: { callees: fnode(first[first.length - 1], 10, 0, [], true) } });
 
     expect(source.pending.map((p) => p.request.path)).toEqual(running);
+  });
+
+  it('notifies once for tree responses that arrive while others are in flight', async () => {
+    jest.useFakeTimers();
+    try {
+      const source = new FakeSource();
+      const model = ProgressiveModel.create(seedFrame(wideSeed), source)!;
+      let notifications = 0;
+      model.subscribe(() => notifications++);
+      const container = () => model.getContainer({ collapsing: false }, theme);
+      container().reportUnresolved('view', unresolvedRows(container()));
+      container().reportUnresolved('view', []);
+      const paths = source.pending.map((p) => p.request.path);
+      const respond = (path: string[]) =>
+        source.respond(path, { left: { callees: fnode(path[path.length - 1], 10, 0, [], true) } });
+
+      await respond(paths[0]);
+      jest.advanceTimersByTime(MAX_NOTIFY_DELAY - 1);
+      expect(notifications).toBe(0);
+      jest.advanceTimersByTime(1);
+      expect(notifications).toBe(1);
+
+      for (const path of paths.slice(1, -1)) {
+        await respond(path);
+      }
+      jest.advanceTimersByTime(0);
+      expect(notifications).toBe(1);
+      await respond(paths[paths.length - 1]);
+      jest.advanceTimersByTime(0);
+      expect(notifications).toBe(2);
+      expect(model.revision).toBe(paths.length);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('maps rows of the previous revision to the next one', async () => {
+    const { source, model } = setup();
+    const container = () => model.getContainer({ collapsing: true }, theme);
+    container().reportUnresolved('view', unresolvedRows(container()));
+    const previous = container();
+    const x5Marker = unresolvedRows(previous)[0].index;
+    await source.respond(['x1', 'x2', 'x3', 'x4'], {
+      left: { callees: fnode('x4', 60, 0, [fnode('x5', 60, 40, [fnode('z', 20, 20)])]) },
+    });
+    const next = container();
+    const rows = (c: ProgressiveDataContainer) => c.data.fields[0].values.length;
+
+    for (let i = 0; i < rows(next); i++) {
+      expect(next.getIndex(next.getKey(i)!)).toBe(i);
+    }
+    for (let i = 0; i < rows(previous); i++) {
+      if (previous.isUnresolvedRow(i)) {
+        continue;
+      }
+      const found = next.findItem(previous, previous.getItem(i)!)!;
+      expect(next.getKey(found.itemIndexes[0])).toBe(previous.getKey(i));
+    }
+    const x5 = next.findItem(previous, previous.getItem(x5Marker)!)!;
+    expect(next.getLabel(x5.itemIndexes[0])).toBe('x5');
+
+    const expanded = previous.getCollapsedMap().setAllCollapsedStatus(false);
+    const carried = next.carryCollapsedState(previous, expanded);
+    expect([...next.getCollapsedMap().values()].some((config) => config.collapsed)).toBe(true);
+    expect([...carried.values()].every((config) => !config.collapsed)).toBe(true);
   });
 
   it('merges responses into a new revision', async () => {
