@@ -799,6 +799,16 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
 		return models.AlertRule{}, validation.MakeErrRuleProvenanceMismatch("update", storedManager, manager)
 	}
+	// Provisioning writers pass CanWriteAllRules, so they skip the empty-delta return above.
+	// A source URL is not part of the rule diff. Persist it without writing alert_rule unless the manager is changing.
+	// The ignored fields match the group delta, which also treats those as non-changes.
+	if canWriteAllRules && !updateChangesManager(storedManager, manager) && len(storedRule.Diff(&rule, "ID", "Version", "Updated", "UpdatedBy", "FolderFullpath")) == 0 {
+		if err := service.persistSourceURL(ctx, rule.OrgID, &rule); err != nil {
+			return models.AlertRule{}, err
+		}
+		storedRule.SourceURL = rule.SourceURL
+		return *storedRule, nil
+	}
 	if rule.NotificationSettings != nil {
 		// The receivers are authorized, and then validated, against the same configuration. In that order so that who
 		// cannot use a receiver is not told whether it exists.
@@ -876,17 +886,24 @@ func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, r
 	if err != nil {
 		return false, err
 	}
-	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
+	if !updateChangesManager(storedManager, manager) {
 		return false, nil
+	}
+	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
+	return true, nil
+}
+
+func updateChangesManager(storedManager, manager utils.ManagerProperties) bool {
+	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
+		return false
 	}
 	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
 	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
 	// A release never matches: managers such as plugin also map to provenance none, and file-provisioning maps to file.
 	if manager.Kind != utils.ManagerKindUnknown && models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
-		return false, nil
+		return false
 	}
-	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
-	return true, nil
+	return true
 }
 
 func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties) error {

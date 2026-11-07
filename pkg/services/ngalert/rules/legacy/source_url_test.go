@@ -37,6 +37,25 @@ func TestAlertRuleSourceURLRoundTrip(t *testing.T) {
 	require.NotContains(t, unchanged.Annotations, utils.AnnoKeySourcePath)
 }
 
+func TestAlertRuleSourcePathWithoutURLDoesNotWrite(t *testing.T) {
+	mapper := nsMapperForTest()
+	rule := alertingRuleForSourceURLTest()
+	k8sRule, err := AlertRuleToK8s(rule.OrgID, rule, ngmodels.ProvenanceToManagerProperties(ngmodels.ProvenanceAPI), mapper)
+	require.NoError(t, err)
+
+	domain, _, err := AlertRuleFromK8sForWrite(rule.OrgID, k8sRule)
+	require.NoError(t, err)
+	require.Nil(t, domain.SourceURL)
+
+	if k8sRule.Annotations == nil {
+		k8sRule.Annotations = map[string]string{}
+	}
+	k8sRule.Annotations[utils.AnnoKeySourcePath] = "alerts/rule.json"
+	domain, _, err = AlertRuleFromK8sForWrite(rule.OrgID, k8sRule)
+	require.NoError(t, err)
+	require.Nil(t, domain.SourceURL)
+}
+
 func TestAlertRuleSourceURLRejectedWhenProvenanceNone(t *testing.T) {
 	mapper := nsMapperForTest()
 	rule := alertingRuleForSourceURLTest()
@@ -71,6 +90,25 @@ func TestRecordingRuleSourceURLRoundTrip(t *testing.T) {
 	cleared, err := RecordingRuleToK8s(rule.OrgID, domain, ngmodels.ProvenanceToManagerProperties(ngmodels.ProvenanceAPI), mapper)
 	require.NoError(t, err)
 	require.NotContains(t, cleared.Annotations, utils.AnnoKeySourcePath)
+}
+
+func TestRecordingRuleSourcePathWithoutURLDoesNotWrite(t *testing.T) {
+	mapper := nsMapperForTest()
+	rule := recordingRuleForSourceURLTest()
+	k8sRule, err := RecordingRuleToK8s(rule.OrgID, rule, ngmodels.ProvenanceToManagerProperties(ngmodels.ProvenanceAPI), mapper)
+	require.NoError(t, err)
+
+	domain, _, err := RecordingRuleFromK8sForWrite(rule.OrgID, k8sRule)
+	require.NoError(t, err)
+	require.Nil(t, domain.SourceURL)
+
+	if k8sRule.Annotations == nil {
+		k8sRule.Annotations = map[string]string{}
+	}
+	k8sRule.Annotations[utils.AnnoKeySourcePath] = "alerts/rule.json"
+	domain, _, err = RecordingRuleFromK8sForWrite(rule.OrgID, k8sRule)
+	require.NoError(t, err)
+	require.Nil(t, domain.SourceURL)
 }
 
 func TestRecordingRuleSourceURLRejectedWhenProvenanceNone(t *testing.T) {
