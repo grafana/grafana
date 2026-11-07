@@ -191,6 +191,8 @@ Use the YAML output for [file provisioning](/docs/grafana/<GRAFANA_VERSION>/aler
 
 To export alert rules, notification routing trees, time intervals, and template groups as manifest files, use `gcx resources pull`. For details, refer to [Use gcx to manage alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/gcx-provisioning/).
 
+Exported alert rules include `sourceUrl` when a source URL is stored for the rule. Grafana omits the field when no URL is stored. Keep the field in the exported file so that re-applying the file keeps the URL. Refer to [Source URL](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/#source-url) for the rules that apply to the field.
+
 <!-- prettier-ignore-start -->
 
 
