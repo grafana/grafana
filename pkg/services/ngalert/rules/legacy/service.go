@@ -74,6 +74,7 @@ type ProvenanceStore interface {
 	provenancestore.ProvenanceReader
 	provenancestore.ProvenanceWriter
 	provenancestore.ManagerPropertiesStore
+	provenancestore.SourceURLStore
 }
 
 type legacyRuleService struct {
@@ -532,12 +533,58 @@ func (service *legacyRuleService) CreateAlertRule(ctx context.Context, user iden
 			return err
 		}
 
-		return service.provenanceStore.SetManagerProperties(ctx, &rule, rule.OrgID, manager)
+		if err = service.provenanceStore.SetManagerProperties(ctx, &rule, rule.OrgID, manager); err != nil {
+			return err
+		}
+		// The provenance row is written above, and the source URL is stored on it.
+		return service.persistSourceURL(ctx, &rule)
 	})
 	if err != nil {
 		return models.AlertRule{}, err
 	}
 	return rule, nil
+}
+
+// persistSourceURL writes the rule's source URL when the caller set the write-intent pointer. A nil pointer is not a
+// write, and an empty URL clears the stored one. The URL is kept on the provenance row, not on alert_rule.
+func (service *legacyRuleService) persistSourceURL(ctx context.Context, rule *models.AlertRule) error {
+	if rule.SourceURL == nil {
+		return nil
+	}
+	return service.provenanceStore.SetSourceURL(ctx, rule, rule.OrgID, *rule.SourceURL)
+}
+
+// attachSourceURL sets the stored source URL on the rule. A rule without one keeps a nil SourceURL.
+func (service *legacyRuleService) attachSourceURL(ctx context.Context, orgID int64, rule *models.AlertRule) error {
+	sourceURL, err := service.provenanceStore.GetSourceURL(ctx, rule, orgID)
+	if err != nil {
+		return err
+	}
+	if sourceURL != "" {
+		rule.SourceURL = &sourceURL
+	}
+	return nil
+}
+
+// attachSourceURLs sets the stored source URLs on the rules in one lookup. Rules without one keep a nil SourceURL.
+func (service *legacyRuleService) attachSourceURLs(ctx context.Context, orgID int64, rules []*models.AlertRule) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	uids := make([]string, 0, len(rules))
+	for _, rule := range rules {
+		uids = append(uids, rule.UID)
+	}
+	urls, err := service.provenanceStore.GetSourceURLsByUIDs(ctx, orgID, (&models.AlertRule{}).ResourceType(), uids)
+	if err != nil {
+		return err
+	}
+	for _, rule := range rules {
+		if sourceURL, ok := urls[rule.UID]; ok && sourceURL != "" {
+			rule.SourceURL = &sourceURL
+		}
+	}
+	return nil
 }
 
 // dryRunCreate makes the checks a create makes while writing, without writing, and returns the would-be rule.
@@ -604,6 +651,12 @@ func (service *legacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 				return models.AlertRule{}, err
 			}
 			if !write {
+				// The source URL is not part of the rule diff, so a URL-only change is stored without writing the rule.
+				if !dryRun {
+					if err := service.persistSourceURL(ctx, &rule); err != nil {
+						return models.AlertRule{}, err
+					}
+				}
 				return rule, nil
 			}
 		}
@@ -688,7 +741,10 @@ func (service *legacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 		if err != nil {
 			return err
 		}
-		return service.provenanceStore.SetManagerProperties(ctx, &rule, rule.OrgID, manager)
+		if err := service.provenanceStore.SetManagerProperties(ctx, &rule, rule.OrgID, manager); err != nil {
+			return err
+		}
+		return service.persistSourceURL(ctx, &rule)
 	})
 	if err != nil {
 		return models.AlertRule{}, err

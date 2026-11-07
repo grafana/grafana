@@ -34,6 +34,9 @@ func (r *AlertRules) List(ctx context.Context, user identity.Requester, orgID in
 	if err != nil {
 		return nil, err
 	}
+	if err := r.service.attachSourceURLs(ctx, orgID, rules); err != nil {
+		return nil, err
+	}
 	return AlertRulesToK8s(orgID, rules, managers, r.namespacer, next)
 }
 
@@ -45,6 +48,9 @@ func (r *AlertRules) Get(ctx context.Context, user identity.Requester, orgID int
 	}
 	if rule.Type() != models.RuleTypeAlerting {
 		return nil, models.ErrAlertRuleNotFound
+	}
+	if err := r.service.attachSourceURL(ctx, orgID, &rule); err != nil {
+		return nil, err
 	}
 	return AlertRuleToK8s(orgID, &rule, managerProps, r.namespacer)
 }

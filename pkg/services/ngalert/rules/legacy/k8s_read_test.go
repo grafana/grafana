@@ -51,6 +51,7 @@ func TestAlertRuleFromK8sRoundTrip(t *testing.T) {
 	src.NotificationSettings = &ngmodels.NotificationSettings{
 		ContactPointRouting: &ngmodels.ContactPointRouting{Receiver: "recv", GroupBy: []string{"alertname"}},
 	}
+	src.SourceURL = new("https://example.com/alerts/rule.yaml")
 	src.K8sStatus = mustMarshal(t, v1beta1.AlertRuleStatus{LastError: new("boom")})
 	managerProps := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf"}
 
@@ -69,6 +70,7 @@ func TestRecordingRuleFromK8sRoundTrip(t *testing.T) {
 	for field := range notInRecordingRuleSpec {
 		reflect.ValueOf(src).Elem().FieldByName(field).SetZero()
 	}
+	src.SourceURL = new("https://example.com/alerts/recording.yaml")
 	src.K8sStatus = mustMarshal(t, v1beta1.RecordingRuleStatus{LastError: new("boom")})
 	managerProps := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf"}
 

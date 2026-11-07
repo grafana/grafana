@@ -109,6 +109,9 @@ func RecordingRuleToK8s(
 	if managerProps.Kind != utils.ManagerKindUnknown {
 		meta.SetManagerProperties(managerProps)
 	}
+	if rule.SourceURL != nil {
+		meta.SetSourceProperties(utils.SourceProperties{Path: *rule.SourceURL})
+	}
 
 	if def, err := rule.PrometheusRuleDefinition(); err == nil {
 		if k8sRule.Annotations == nil {
@@ -276,6 +279,9 @@ func RecordingRuleFromK8sForWrite(orgID int64, k8sRule *v1beta1.RecordingRule) (
 						mp.Kind, sourceProv, derivedProv)
 			}
 		}
+		if err := setRuleSourceURL(domainRule, meta, ngmodels.ManagerPropertiesToProvenance(mp)); err != nil {
+			return nil, utils.ManagerProperties{}, err
+		}
 		return domainRule, mp, nil
 	}
 
@@ -284,7 +290,11 @@ func RecordingRuleFromK8sForWrite(orgID int64, k8sRule *v1beta1.RecordingRule) (
 	if !slices.Contains(v1beta1.AcceptedProvenanceStatuses, sourceProv) {
 		return nil, utils.ManagerProperties{}, fmt.Errorf("invalid provenance status: %s", sourceProv)
 	}
-	return domainRule, ngmodels.ProvenanceToManagerProperties(ngmodels.Provenance(sourceProv)), nil
+	provenance := ngmodels.Provenance(sourceProv)
+	if err := setRuleSourceURL(domainRule, meta, provenance); err != nil {
+		return nil, utils.ManagerProperties{}, err
+	}
+	return domainRule, ngmodels.ProvenanceToManagerProperties(provenance), nil
 }
 
 func recordingRuleBaseToModel(orgID int64, k8sRule *v1beta1.RecordingRule) (*ngmodels.AlertRule, error) {
