@@ -1093,4 +1093,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesQueryServiceRawResponseProxy
+	// Query service forwards single-query datasource responses without decoding them
+	FlagDatasourcesQueryServiceRawResponseProxy = "datasources.queryServiceRawResponseProxy"
 )
