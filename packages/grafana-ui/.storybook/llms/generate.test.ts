@@ -1,0 +1,105 @@
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { generateLlmsFiles } from './generate';
+
+let buildDir: string;
+
+function readBuildFile(relativePath: string): string {
+  return readFileSync(join(buildDir, relativePath), 'utf8');
+}
+
+beforeEach(() => {
+  buildDir = mkdtempSync(join(tmpdir(), 'llms-test-'));
+  cpSync(join(__dirname, '__fixtures__'), buildDir, { recursive: true });
+});
+
+afterEach(() => {
+  rmSync(buildDir, { recursive: true, force: true });
+});
+
+describe('generateLlmsFiles', () => {
+  it('writes llms.txt with the title, summary and link sections', async () => {
+    await generateLlmsFiles({ buildDir });
+
+    const llmsTxt = readBuildFile('llms.txt');
+
+    expect(llmsTxt.startsWith('# Grafana UI\n\n> ')).toBe(true);
+    expect(llmsTxt).toContain('\n## Guides\n');
+    expect(llmsTxt).toContain('\n## Inputs\n');
+    expect(llmsTxt).toContain('- [Text](llms/foundations-text.md): The Text component can be used');
+  });
+
+  it('writes a page for every link in llms.txt', async () => {
+    await generateLlmsFiles({ buildDir });
+
+    const linkedPaths = [...readBuildFile('llms.txt').matchAll(/\]\((llms\/[^)]+)\)/g)].map((match) => match[1]);
+
+    expect(linkedPaths).toHaveLength(6);
+    for (const linkedPath of linkedPaths) {
+      expect(existsSync(join(buildDir, linkedPath))).toBe(true);
+    }
+  });
+
+  it('writes component and guide pages', async () => {
+    await generateLlmsFiles({ buildDir });
+
+    expect(readBuildFile('llms/foundations-text.md').startsWith('# Text\n')).toBe(true);
+    expect(readBuildFile('llms/docs-overview-intro--docs.md').startsWith('# Grafana React Components\n')).toBe(true);
+  });
+
+  it('writes llms-full.txt with guides first, then components, separated by rules', async () => {
+    await generateLlmsFiles({ buildDir });
+
+    const full = readBuildFile('llms-full.txt');
+    const order = [
+      '## @grafana/alerting',
+      '## Grafana React Components',
+      '## StateIcon',
+      '## Text',
+      '## Button',
+      '## useSplitter',
+    ].map((heading) => full.indexOf(`\n${heading}\n`));
+
+    expect(order.every((position) => position > -1)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(full).toContain('\n\n---\n\n');
+  });
+
+  it('reports how many pages it wrote', async () => {
+    await expect(generateLlmsFiles({ buildDir })).resolves.toEqual({ componentPages: 4, guidePages: 2 });
+  });
+
+  it('uses the base URL for links', async () => {
+    await generateLlmsFiles({ buildDir, baseUrl: 'https://example.test/storybook/canary/' });
+
+    expect(readBuildFile('llms.txt')).toContain(
+      '- [Text](https://example.test/storybook/canary/llms/foundations-text.md)'
+    );
+    expect(existsSync(join(buildDir, 'llms', 'foundations-text.md'))).toBe(true);
+  });
+
+  it('fails and writes nothing when the manifests are missing', async () => {
+    rmSync(join(buildDir, 'manifests'), { recursive: true });
+
+    await expect(generateLlmsFiles({ buildDir })).rejects.toThrow(/components\.json/);
+    expect(existsSync(join(buildDir, 'llms.txt'))).toBe(false);
+  });
+
+  it('fails when a manifest does not have the expected shape', async () => {
+    writeFileSync(join(buildDir, 'manifests', 'components.json'), '{"v":1}');
+
+    await expect(generateLlmsFiles({ buildDir })).rejects.toThrow(/components\.json.*"components"/);
+  });
+
+  it('fails on a page id that could write outside the output folder', async () => {
+    const manifestPath = join(buildDir, 'manifests', 'components.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.components['foundations-text'].id = '../evil';
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+
+    await expect(generateLlmsFiles({ buildDir })).rejects.toThrow(/unsafe page id/i);
+    expect(existsSync(join(buildDir, 'llms.txt'))).toBe(false);
+  });
+});

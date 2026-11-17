@@ -1,4 +1,12 @@
-import { ComponentManifestEntry, ComponentsManifest, DocgenProp, DocsManifest, StoryIndex } from './types';
+import { cleanMdx, firstParagraph } from './clean-mdx';
+import {
+  ComponentManifestEntry,
+  ComponentsManifest,
+  DocgenProp,
+  DocsManifest,
+  DocsManifestEntry,
+  StoryIndex,
+} from './types';
 
 const GUIDES_HEADING = 'Guides';
 const FALLBACK_GROUP_HEADING = 'Components';
@@ -71,9 +79,13 @@ export function pickDescription(entry: DescribedEntry): string {
   return '';
 }
 
+export interface SectionLink extends LinkLineInput {
+  pageId?: string;
+}
+
 export interface LlmsSection {
   heading: string;
-  links: LinkLineInput[];
+  links: SectionLink[];
 }
 
 export interface BuildSectionsInput {
@@ -105,16 +117,29 @@ function groupOfTitle(storyTitle: string): string {
   return storyTitle.split('/')[0];
 }
 
+function guideTitle(doc: DocsManifestEntry): string {
+  return doc.title.split('/').join(': ');
+}
+
+export function renderGuidePage(doc: DocsManifestEntry): string {
+  const cleaned = cleanMdx(doc.content);
+  if (cleaned.startsWith('# ')) {
+    return `${cleaned}\n`;
+  }
+  return `# ${guideTitle(doc)}\n\n${cleaned}\n`;
+}
+
 export function buildSections({ components, docs, index, baseUrl }: BuildSectionsInput): LlmsSection[] {
   const guideLinks = Object.values(docs.docs)
     .map((doc) => ({
-      title: doc.title.split('/').join(': '),
+      title: guideTitle(doc),
       url: pageUrl(doc.id, baseUrl),
-      description: '',
+      description: truncateDescription(firstParagraph(cleanMdx(doc.content))),
+      pageId: doc.id,
     }))
     .sort(byTitle);
 
-  const linksByGroup = new Map<string, LinkLineInput[]>();
+  const linksByGroup = new Map<string, SectionLink[]>();
   for (const component of Object.values(components.components)) {
     const firstStoryId = component.stories[0]?.id;
     const storyTitle = firstStoryId ? index.entries[firstStoryId]?.title : undefined;
@@ -125,6 +150,7 @@ export function buildSections({ components, docs, index, baseUrl }: BuildSection
       title: component.name,
       url: pageUrl(component.id, baseUrl),
       description: truncateDescription(pickDescription(component)),
+      pageId: component.id,
     });
     linksByGroup.set(group, links);
   }

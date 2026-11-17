@@ -7,6 +7,7 @@ import {
   demoteHeadings,
   pickDescription,
   renderComponentPage,
+  renderGuidePage,
   renderLinkLine,
   renderLlmsFullTxt,
   renderLlmsTxt,
@@ -146,6 +147,21 @@ describe('buildSections', () => {
 
     expect(guides.links.map((link) => link.title)).toEqual(['Alerting: Intro', 'Docs Overview: Intro']);
     expect(guides.links[1].url).toBe('llms/docs-overview-intro--docs.md');
+  });
+
+  it('describes a guide with the first paragraph of its cleaned content', () => {
+    const [guides] = buildSections({ components, docs, index });
+
+    expect(guides.links[0].description).toBe(
+      'This is the alerting package for Grafana. It provides components and utilities for creating and managing alerts within Grafana.'
+    );
+  });
+
+  it('records the page id of every link so pages can be written in the same order', () => {
+    const sections = buildSections({ components, docs, index });
+
+    expect(sections[0].links.map((link) => link.pageId)).toEqual(['alerting-intro--docs', 'docs-overview-intro--docs']);
+    expect(sections.flatMap((section) => section.links).every((link) => Boolean(link.pageId))).toBe(true);
   });
 
   it('links each component to its own page with a cleaned description', () => {
@@ -309,6 +325,27 @@ describe('renderComponentPage', () => {
     const page = renderComponentPage({ id: 'x', name: 'Bare', path: './Bare.story.tsx', stories: [] });
 
     expect(page).toBe('# Bare\n');
+  });
+});
+
+describe('renderGuidePage', () => {
+  it('uses the cleaned content when it already starts with a heading', () => {
+    const page = renderGuidePage(docs.docs['docs-overview-intro--docs']);
+
+    expect(page.startsWith('# Grafana React Components\n')).toBe(true);
+    expect(page.endsWith('\n')).toBe(true);
+  });
+
+  it('adds a title from the sidebar path when the content has no heading', () => {
+    const page = renderGuidePage({
+      id: 'docs-overview-notes--docs',
+      name: 'Docs',
+      path: './Notes.mdx',
+      title: 'Docs Overview/Notes',
+      content: "import { Meta } from '@storybook/addon-docs/blocks';\n\nSome notes.",
+    });
+
+    expect(page).toBe('# Docs Overview: Notes\n\nSome notes.\n');
   });
 });
 
