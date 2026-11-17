@@ -1,3 +1,7 @@
+import { ComponentsManifest, DocsManifest, StoryIndex } from './types';
+
+const GUIDES_HEADING = 'Guides';
+const FALLBACK_GROUP_HEADING = 'Components';
 const MAX_DESCRIPTION_LENGTH = 150;
 const ELLIPSIS = '...';
 const LINK_ONLY_PATTERN = /^https?:\/\/\S+$/;
@@ -65,4 +69,88 @@ export function pickDescription(entry: DescribedEntry): string {
   }
 
   return '';
+}
+
+export interface LlmsSection {
+  heading: string;
+  links: LinkLineInput[];
+}
+
+export interface BuildSectionsInput {
+  components: ComponentsManifest;
+  docs: DocsManifest;
+  index: StoryIndex;
+  baseUrl?: string;
+}
+
+export interface RenderLlmsTxtInput {
+  title: string;
+  summary: string;
+  sections: LlmsSection[];
+}
+
+export function pageUrl(pageId: string, baseUrl = ''): string {
+  const path = `llms/${pageId}.md`;
+  if (!baseUrl) {
+    return path;
+  }
+  return `${baseUrl.replace(/\/+$/, '')}/${path}`;
+}
+
+function byTitle(a: LinkLineInput, b: LinkLineInput): number {
+  return a.title.localeCompare(b.title);
+}
+
+function groupOfTitle(storyTitle: string): string {
+  return storyTitle.split('/')[0];
+}
+
+export function buildSections({ components, docs, index, baseUrl }: BuildSectionsInput): LlmsSection[] {
+  const guideLinks = Object.values(docs.docs)
+    .map((doc) => ({
+      title: doc.title.split('/').join(': '),
+      url: pageUrl(doc.id, baseUrl),
+      description: '',
+    }))
+    .sort(byTitle);
+
+  const linksByGroup = new Map<string, LinkLineInput[]>();
+  for (const component of Object.values(components.components)) {
+    const firstStoryId = component.stories[0]?.id;
+    const storyTitle = firstStoryId ? index.entries[firstStoryId]?.title : undefined;
+    const group = storyTitle ? groupOfTitle(storyTitle) : FALLBACK_GROUP_HEADING;
+
+    const links = linksByGroup.get(group) ?? [];
+    links.push({
+      title: component.name,
+      url: pageUrl(component.id, baseUrl),
+      description: truncateDescription(pickDescription(component)),
+    });
+    linksByGroup.set(group, links);
+  }
+
+  const componentSections = [...linksByGroup.entries()]
+    .sort(([groupA], [groupB]) => groupA.localeCompare(groupB))
+    .map(([heading, links]) => ({ heading, links: links.sort(byTitle) }));
+
+  return [{ heading: GUIDES_HEADING, links: guideLinks }, ...componentSections];
+}
+
+export function renderLlmsTxt({ title, summary, sections }: RenderLlmsTxtInput): string {
+  const lines = [`# ${title}`, '', `> ${summary}`, ''];
+
+  for (const { heading, links } of sections) {
+    if (links.length === 0) {
+      continue;
+    }
+    const uniqueTitles = dedupeTitles(links.map((link) => link.title));
+    lines.push(
+      `## ${heading}`,
+      '',
+      ...links.map((link, position) => renderLinkLine({ ...link, title: uniqueTitles[position] })),
+      ''
+    );
+  }
+
+  return lines.join('\n');
 }
