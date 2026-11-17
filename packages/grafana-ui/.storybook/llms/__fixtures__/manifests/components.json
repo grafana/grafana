@@ -1,0 +1,505 @@
+{
+  "v": 0,
+  "components": {
+    "foundations-text": {
+      "id": "foundations-text",
+      "name": "Text",
+      "path": "./src/components/Text/Text.story.tsx",
+      "jsDocTags": {},
+      "description": "The Text component can be used to apply typography styles in a simple way, without the need of extra css.\n\nhttps://developers.grafana.com/ui/latest/index.html?path=/docs/foundations-text--docs",
+      "reactDocgenTypescript": {
+        "tags": {},
+        "filePath": "<repo>/packages/grafana-ui/src/components/Text/Text.tsx",
+        "description": "The Text component can be used to apply typography styles in a simple way, without the need of extra css.\n\nhttps://developers.grafana.com/ui/latest/index.html?path=/docs/foundations-text--docs",
+        "displayName": "Text",
+        "methods": [],
+        "props": {
+          "element": {
+            "defaultValue": {
+              "value": "span"
+            },
+            "description": "Defines what HTML element is defined underneath. \"span\" by default",
+            "name": "element",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"h1\" | \"h2\" | \"h3\" | \"h4\" | \"h5\" | \"h6\" | \"span\" | \"p\" | \"li\"",
+              "value": [
+                {
+                  "value": "\"h1\""
+                },
+                {
+                  "value": "\"h2\""
+                },
+                {
+                  "value": "\"h3\""
+                },
+                {
+                  "value": "\"h4\""
+                },
+                {
+                  "value": "\"h5\""
+                },
+                {
+                  "value": "\"h6\""
+                },
+                {
+                  "value": "\"span\""
+                },
+                {
+                  "value": "\"p\""
+                },
+                {
+                  "value": "\"li\""
+                }
+              ]
+            }
+          },
+          "variant": {
+            "defaultValue": null,
+            "description": "What typograpy variant should be used for the component. Only use if default variant for the defined element is not what is needed",
+            "name": "variant",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "keyof ThemeTypographyVariantTypes",
+              "value": [
+                {
+                  "value": "\"h1\""
+                },
+                {
+                  "value": "\"h2\""
+                },
+                {
+                  "value": "\"h3\""
+                },
+                {
+                  "value": "\"h4\""
+                },
+                {
+                  "value": "\"h5\""
+                },
+                {
+                  "value": "\"h6\""
+                },
+                {
+                  "value": "\"xxl\""
+                },
+                {
+                  "value": "\"xl\""
+                },
+                {
+                  "value": "\"lg\""
+                },
+                {
+                  "value": "\"md\""
+                },
+                {
+                  "value": "\"base\""
+                },
+                {
+                  "value": "\"sm\""
+                },
+                {
+                  "value": "\"code\""
+                },
+                {
+                  "value": "\"body\""
+                },
+                {
+                  "value": "\"bodySmall\""
+                }
+              ]
+            }
+          },
+          "weight": {
+            "defaultValue": null,
+            "description": "Override the default weight for the used variant",
+            "name": "weight",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"light\" | \"regular\" | \"medium\" | \"bold\"",
+              "value": [
+                {
+                  "value": "\"light\""
+                },
+                {
+                  "value": "\"regular\""
+                },
+                {
+                  "value": "\"medium\""
+                },
+                {
+                  "value": "\"bold\""
+                }
+              ]
+            }
+          },
+          "color": {
+            "defaultValue": null,
+            "description": "Color to use for text",
+            "name": "color",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "\"link\" | \"primary\" | \"secondary\" | \"info\" | \"error\" | \"success\" | \"warning\" | \"disabled\" | \"maxContrast\"",
+              "value": [
+                {
+                  "value": "\"link\""
+                },
+                {
+                  "value": "\"primary\""
+                },
+                {
+                  "value": "\"secondary\""
+                },
+                {
+                  "value": "\"info\""
+                },
+                {
+                  "value": "\"error\""
+                },
+                {
+                  "value": "\"success\""
+                },
+                {
+                  "value": "\"warning\""
+                },
+                {
+                  "value": "\"disabled\""
+                },
+                {
+                  "value": "\"maxContrast\""
+                }
+              ]
+            }
+          },
+          "truncate": {
+            "defaultValue": null,
+            "description": "Use to cut the text off with ellipsis if there isn't space to show all of it. On hover shows the rest of the text",
+            "name": "truncate",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "boolean"
+            }
+          },
+          "italic": {
+            "defaultValue": null,
+            "description": "If true, show the text as italic. False by default",
+            "name": "italic",
+            "parent": {
+              "fileName": "grafana-ui/src/components/Text/Text.tsx",
+              "name": "TextProps"
+            },
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Text/Text.tsx",
+                "name": "TextProps"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "boolean"
+            }
+          }
+        },
+        "exportName": "Text"
+      },
+      "stories": [
+        {
+          "id": "foundations-text--example",
+          "name": "Example",
+          "snippet": "const Example = () => {\n    return (\n        <Stack direction=\"column\">\n            <StoryExample name=\"Header, paragraph and span\">\n                <Text\n                    variant={undefined}\n                    weight=\"light\"\n                    textAlignment=\"left\"\n                    truncate={false}\n                    italic={false}\n                    color=\"primary\"\n                    element=\"h1\">This is a header</Text>\n                <Text\n                    variant={undefined}"
+        },
+        {
+          "id": "foundations-text--basic",
+          "name": "Basic",
+          "snippet": "const Basic = () => {\n    return (\n        <div style={{ width: '300px' }}>\n            <Text\n                element=\"h1\"\n                variant={undefined}\n                weight=\"light\"\n                textAlignment=\"left\"\n                truncate={false}\n                italic={false}\n                color=\"primary\">\n                {`This is an example of a Text component`}\n            </Text>\n        </div>"
+        }
+      ],
+      "import": "import { Button, Stack, StoryExample, Text } from '@grafana/ui';"
+    },
+    "inputs-button": {
+      "id": "inputs-button",
+      "name": "Button",
+      "path": "./src/components/Button/Button.story.tsx",
+      "jsDocTags": {},
+      "description": "https://developers.grafana.com/ui/latest/index.html?path=/docs/inputs-button--docs",
+      "reactDocgenTypescript": {
+        "tags": {},
+        "filePath": "<repo>/packages/grafana-ui/src/components/Button/Button.tsx",
+        "description": "https://developers.grafana.com/ui/latest/index.html?path=/docs/inputs-button--docs",
+        "displayName": "Button",
+        "methods": [],
+        "props": {
+          "size": {
+            "defaultValue": {
+              "value": "md"
+            },
+            "description": "",
+            "name": "size",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "ComponentSize",
+              "value": [
+                {
+                  "value": "\"lg\""
+                },
+                {
+                  "value": "\"md\""
+                },
+                {
+                  "value": "\"sm\""
+                },
+                {
+                  "value": "\"xs\""
+                }
+              ]
+            }
+          },
+          "variant": {
+            "defaultValue": {
+              "value": "primary"
+            },
+            "description": "",
+            "name": "variant",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "ButtonVariant",
+              "value": [
+                {
+                  "value": "\"primary\""
+                },
+                {
+                  "value": "\"secondary\""
+                },
+                {
+                  "value": "\"accent\""
+                },
+                {
+                  "value": "\"success\""
+                },
+                {
+                  "value": "\"destructive\""
+                }
+              ]
+            }
+          },
+          "fill": {
+            "defaultValue": {
+              "value": "solid"
+            },
+            "description": "",
+            "name": "fill",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "enum",
+              "raw": "ButtonFill",
+              "value": [
+                {
+                  "value": "\"text\""
+                },
+                {
+                  "value": "\"outline\""
+                },
+                {
+                  "value": "\"solid\""
+                }
+              ]
+            }
+          },
+          "icon": {
+            "defaultValue": null,
+            "description": "",
+            "name": "icon",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "\"enter\" | \"search\" | \"grid\" | \"link\" | \"table\" | \"copy\" | \"info\" | \"message\" | \"filter\" | \"columns\" | \"font\" | \"at\" | \"google\" | \"microsoft\" | \"github\" | \"github-enterprise\" | \"gitlab\" | \"okta\" | \"scim\" | \"discord\" | \"hipchat\" | \"amazon\" | \"google-hangouts-alt\" | \"pagerduty\" | \"line\" | \"anchor\" | \"adjust-circle\" | \"angle-double-down\" | \"angle-double-right\" | \"angle-double-left\" | \"angle-double-up\" | \"angle-down\" | \"angle-left\" | \"angle-right\" | \"angle-up\" | \"align-left\" | \"align-right\" | \"api-endpoint\" | \"application-observability\" | \"apps\" | \"archive-alt\" | \"arrow\" | \"arrow-circle-right\" | \"arrow-down\" | \"arrow-from-right\" | \"arrow-left\" | \"arrow-random\" | \"arrow-right\" | \"arrow-to-right\" | \"arrow-up\" | \"arrows-h\" | \"arrows-v\" | \"asserts\" | \"expand-arrows\" | \"expand-arrows-alt\" | \"ai\" | \"backward\" | \"bars\" | \"bars-clock\" | \"bell\" | \"bell-slash\" | \"bolt\" | \"book\" | \"bookmark\" | \"book-open\" | \"brackets-curly\" | \"brain\" | \"browser-alt\" | \"bug\" | \"building\" | \"calculator-alt\" | \"calendar-alt\" | \"calendar-slash\" | \"camera\" | \"capture\" | \"channel-add\" | \"chart-line\" | \"check\" | \"check-circle\" | \"check-square\" | \"checkbox-multiple\" | \"circle\" | \"circle-mono\" | \"clipboard-alt\" | \"clock-nine\" | \"cloud\" | \"cloud-database-tree\" | \"cloud-download\" | \"cloud-exclamation\" | \"cloud-info\" | \"cloud-provider\" | \"cloud-upload\" | \"code-branch\" | \"cog\" | \"comment-alt\" | \"comment-alt-message\" | \"comment-alt-share\" | \"comments-alt\" | \"compass\" | \"compress-arrows\" | \"compress-alt\" | \"compress-alt-left\" | \"corner-up-left\" | \"corner-up-right\" | \"corner-down-right-alt\" | \"create-dashboard\" | \"credit-card\" | \"crosshair\" | \"cube\" | \"dashboard\" | \"database\" | \"database-observability\" | \"dice-three\" | \"docker\" | \"document-info\" | \"document-layout-left\" | \"download-alt\" | \"draggabledots\" | \"drilldown\" | \"adaptive-telemetry\" | \"edit\" | \"ellipsis-v\" | \"envelope\" | \"exchange-alt\" | \"exclamation-triangle\" | \"exclamation-circle\" | \"exclamation\" | \"external-link-alt\" | \"eye\" | \"eye-slash\" | \"ellipsis-h\" | \"expand-alt\" | \"fa fa-spinner\" | \"favorite\" | \"file-alt\" | \"file-blank\" | \"file-copy-alt\" | \"file-download\" | \"file-edit-alt\" | \"file-export\" | \"file-landscape-alt\" | \"flask\" | \"flask-bubbling\" | \"filter-plus\" | \"filter-minus\" | \"fjord\" | \"flip\" | \"folder\" | \"fire\" | \"folder-open\" | \"folder-plus\" | \"folder-upload\" | \"forward\" | \"frontend-observability\" | \"gf-bar-alignment-after\" | \"gf-bar-alignment-before\" | \"gf-bar-alignment-center\" | \"gf-floating-panel\" | \"gf-glue\" | \"gf-grid\" | \"gf-grotfood\" | \"gf-interpolation-linear\" | \"gf-interpolation-smooth\" | \"gf-interpolation-step-after\" | \"gf-interpolation-step-before\" | \"gf-landscape\" | \"gf-layout-simple\" | \"gf-logs\" | \"gf-ml\" | \"gf-ml-alt\" | \"gf-movepane-left\" | \"gf-movepane-right\" | \"gf-notebook\" | \"gf-portrait\" | \"gf-service-account\" | \"gf-show-context\" | \"gf-pin\" | \"gf-pin-filled\" | \"gf-pin-unfilled\" | \"gf-prometheus\" | \"gf-traces\" | \"gf-variable\" | \"globe\" | \"grafana\" | \"graph-bar\" | \"hand-pointer\" | \"heart\" | \"heart-rate\" | \"heart-break\" | \"history\" | \"history-alt\" | \"home\" | \"home-alt\" | \"horizontal-align-center\" | \"horizontal-align-left\" | \"horizontal-align-right\" | \"hourglass\" | \"import\" | \"info-circle\" | \"k6\" | \"k6-rounded\" | \"key-skeleton-alt\" | \"keyboard\" | \"kubernetes\" | \"laptop-cloud\" | \"layer-group\" | \"layers-alt\" | \"layers\" | \"layers-slash\" | \"legend-hide\" | \"legend-show\" | \"library-panel\" | \"line-alt\" | \"link-broken\" | \"list-ui-alt\" | \"list-ul\" | \"list-ol\" | \"lock\" | \"map-marker\" | \"map-marker-plus\" | \"map-marker-minus\" | \"maximize-left\" | \"minus\" | \"minus-circle\" | \"mobile-android\" | \"monitor\" | \"multi-step\" | \"open-telemetry\" | \"pages\" | \"palette\" | \"panel-add\" | \"paragraph\" | \"pathfinder-unite\" | \"pause\" | \"pause-circle\" | \"pen\" | \"percentage\" | \"play\" | \"plug\" | \"plus\" | \"plus-circle\" | \"plus-square\" | \"power\" | \"presentation-play\" | \"process\" | \"question-circle\" | \"record-audio\" | \"redo\" | \"repeat\" | \"rocket\" | \"ruler-combined\" | \"save\" | \"search-minus\" | \"search-plus\" | \"share-alt\" | \"shield\" | \"shield-exclamation\" | \"sigil\" | \"signal\" | \"signin\" | \"signout\" | \"sitemap\" | \"slack\" | \"sliders-v-alt\" | \"spinner\" | \"sort-amount-down\" | \"sort-amount-up\" | \"square-shape\" | \"star\" | \"step-backward\" | \"stopwatch\" | \"stopwatch-slash\" | \"sync\" | \"sync-slash\" | \"table-collapse-all\" | \"table-expand-all\" | \"tag-alt\" | \"telegram-alt\" | \"text-fields\" | \"thumbs-down\" | \"thumbs-up\" | \"times\" | \"times-circle\" | \"toggle-on\" | \"toggle-off\" | \"trash-alt\" | \"unarchive\" | \"unlock\" | \"upload\" | \"user\" | \"ban\" | \"window\" | \"window-grid\" | \"users-alt\" | \"user-arrows\" | \"vertical-align-bottom\" | \"vertical-align-center\" | \"vertical-align-top\" | \"web-section\" | \"web-section-alt\" | \"wrap-text\" | \"wrench\" | \"rss\" | \"x\" | \"add-user\" | \"attach\" | \"dollar-alt\" | \"ai-sparkle\" | \"message-sparkles\" | \"ai-select\" | \"marquee-select\" | \"eraser\" | \"bitbucket\" | \"git\" | \"tachometer-fast\" | \"tachometer-empty\" | \"cmab-logo\" | \"lightbulb-alt\" | \"vial\" | \"anthropic-logo\" | \"cursor-logo\" | \"github-copilot-logo\" | \"robot\" | \"workflows\" | ReactElement<IconElementProps, string | JSXElementConstructor<any>>"
+            }
+          },
+          "className": {
+            "defaultValue": null,
+            "description": "",
+            "name": "className",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              },
+              {
+                "fileName": "storybook-llms-txt/node_modules/.pnpm/@types+react@19.2.18/node_modules/@types/react/index.d.ts",
+                "name": "HTMLAttributes"
+              },
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              },
+              {
+                "fileName": "storybook-llms-txt/node_modules/.pnpm/@types+react@19.2.18/node_modules/@types/react/index.d.ts",
+                "name": "HTMLAttributes"
+              },
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              },
+              {
+                "fileName": "storybook-llms-txt/node_modules/.pnpm/@types+react@19.2.18/node_modules/@types/react/index.d.ts",
+                "name": "HTMLAttributes"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "string"
+            }
+          },
+          "fullWidth": {
+            "defaultValue": null,
+            "description": "",
+            "name": "fullWidth",
+            "declarations": [
+              {
+                "fileName": "grafana-ui/src/components/Button/Button.tsx",
+                "name": "TypeLiteral"
+              }
+            ],
+            "required": false,
+            "type": {
+              "name": "boolean"
+            }
+          }
+        },
+        "exportName": "Button"
+      },
+      "stories": [
+        {
+          "id": "inputs-button--examples",
+          "name": "Examples",
+          "snippet": "const Examples = () => {\n  return (\n    <Stack direction=\"column\">\n      {allButtonFills.map((buttonFill) => (\n        <Stack direction=\"column\" key={buttonFill}>\n          <Stack gap={3}>\n            {allButtonVariants.map((variant) => (\n              <Stack direction=\"column\" gap={3} alignItems=\"flex-start\" key={`${buttonFill}-${variant}`}>\n                {sizes.map((size) => (\n                  <Button variant={variant} fill={buttonFill} size={size} key={size}>\n                    {variant} {size}\n                  </Button>\n                ))}\n                <Button variant={variant} fill={buttonFill} disabled>"
+        },
+        {
+          "id": "inputs-button--basic",
+          "name": "Basic",
+          "snippet": "const Basic = () => <Button\n    onClick={action('clicked button')}\n    size=\"md\"\n    variant=\"primary\"\n    fill=\"solid\"\n    type=\"button\">Example button</Button>;"
+        }
+      ],
+      "import": "import { Button, ButtonGroup, Card, Stack } from '@grafana/ui';"
+    },
+    "utilities-usesplitter": {
+      "id": "utilities-usesplitter",
+      "name": "useSplitter",
+      "path": "./src/components/Splitter/useSplitter.story.tsx",
+      "jsDocTags": {},
+      "error": {
+        "name": "No component found",
+        "message": "We could not detect the component from your story file. Specify meta.component.\n   7 | import mdx from './useSplitter.mdx';\n   8 |\n>  9 | const meta: Meta = {\n     | ^\n  10 |   title: 'Utilities/useSplitter',\n  11 |   parameters: {\n  12 |     docs: { page: mdx },\n\n./src/components/Splitter/useSplitter.story.tsx:\nimport { type Meta, type StoryFn } from '@storybook/react';\n\nimport { DashboardStoryCanvas } from '../../utils/storybook/DashboardStoryCanvas';\nimport { Box } from '../Layout/Box/Box';\n\nimport { type UseSplitterOptions, useSplitter } from './useSplitter';\nimport mdx from './useSplitter.mdx';\n\nconst meta: Meta = {\n  title: 'Utilities/useSplitter',\n  parameters: {\n    docs: { page: mdx },\n    controls: {\n      exclude: [],\n    },\n  },\n  argTypes: {\n    initialSize: { control: { type: 'number', min: 0.1, max: 1 } },\n    direction: { control: { type: 'radio' }, options: ['row', 'column'] },\n    dragPosition: { control: { type: 'radio' }, options: ['start', 'middle', 'end'] },\n    hasSecondPane: { type: 'boolean', options: [true, false] },\n  },\n};\n\ninterface StoryOptions extends UseSplitterOptions {\n  hasSecondPane: boolean;\n}\n\nexport const Basic: StoryFn<StoryOptions> = (options) => {\n  const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({\n    ...options,\n  });\n\n  const primaryStyle = options.hasSecondPane ? primaryProps.style : { ...primaryProps.style, flexGrow: 1 };\n\n  return (\n    <DashboardStoryCanvas>\n      <div style={{ display: 'flex', width: '700px', height: '500px' }}>\n        <div {...containerProps}>\n          <div {...primaryProps} style={primaryStyle}>\n            <Box display=\"flex\" grow={1} backgroundColor=\"primary\" padding={2}>\n              Primary\n            </Box>\n          </div>\n          {options.hasSecondPane && (\n            <>\n              <div {...splitterProps} />\n              <div {...secondaryProps}>\n                <Box display=\"flex\" grow={1} backgroundColor=\"primary\" padding={2}>\n                  Secondary\n                </Box>\n              </div>\n            </>\n          )}\n        </div>\n      </div>\n    </DashboardStoryCanvas>\n  );\n};\n\nBasic.args = {\n  direction: 'row',\n  dragPosition: 'middle',\n  hasSecondPane: true,\n};\n\nexport default meta;\n"
+      },
+      "stories": [
+        {
+          "id": "utilities-usesplitter--basic",
+          "name": "Basic",
+          "snippet": "const Basic = (options) => {\n  const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({\n    ...options,\n  });\n\n  const primaryStyle = options.hasSecondPane ? primaryProps.style : { ...primaryProps.style, flexGrow: 1 };\n\n  return (\n    <DashboardStoryCanvas>\n      <div style={{ display: 'flex', width: '700px', height: '500px' }}>\n        <div {...containerProps}>\n          <div {...primaryProps} style={primaryStyle}>\n            <Box display=\"flex\" grow={1} backgroundColor=\"primary\" padding={2}>\n              Primary"
+        }
+      ],
+      "import": "import { Box, DashboardStoryCanvas } from '@grafana/ui';"
+    },
+    "alerting-rules-stateicon": {
+      "id": "alerting-rules-stateicon",
+      "name": "StateIcon",
+      "path": "../grafana-alerting/src/grafana/rules/components/state/StateIcon.story.tsx",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen-typescript found no component docs",
+        "message": "File: <repo>/packages/grafana-alerting/src/grafana/rules/components/state/StateIcon.tsx\nreact-docgen-typescript did not return any component docs for this file."
+      },
+      "stories": [
+        {
+          "id": "alerting-rules-stateicon--basic",
+          "name": "Basic",
+          "snippet": "const Basic = () => {\n    return <StateIcon />;\n};"
+        }
+      ],
+      "import": "import { StateIcon } from '@grafana/alerting';"
+    }
+  },
+  "meta": {
+    "docgen": "react-docgen-typescript",
+    "durationMs": 4064
+  }
+}
