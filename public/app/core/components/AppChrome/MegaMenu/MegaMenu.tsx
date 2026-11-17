@@ -5,7 +5,11 @@ import { memo, forwardRef, useId } from 'react';
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { useFlagGrafanaScopesDashboardsMegaMenu, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaMegaMenuPeekAndDock,
+  useFlagGrafanaScopesDashboardsMegaMenu,
+  useFlagGrafanaVisualDesignRefresh,
+} from '@grafana/runtime/internal';
 import { ErrorBoundaryAlert, ScrollContainer, Text, useStyles2, IconButton } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { ScopesDashboardsMegaMenuSection } from 'app/features/scopes/dashboards/ScopesDashboardsMegaMenuSection';
@@ -43,13 +47,15 @@ export const MegaMenu = memo(
       isSaving,
     } = useMegaMenuNavigation();
 
+    const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+
     const handleDockedMenu = () => {
       chrome.setMegaMenuDocked(!state.megaMenuDocked);
       if (state.megaMenuDocked) {
         chrome.setMegaMenuOpen(false);
       }
     };
-    const onNavigate = state.megaMenuDocked && !state.fullscreenWorkspace ? undefined : onClose;
+    const onNavigate = state.megaMenuDocked ? undefined : onClose;
     const renderNavItem = (link: NavModelItem, key: string = link.text, pinnedSection = false) => (
       <MegaMenuItem
         key={key}
@@ -127,9 +133,9 @@ export const MegaMenu = memo(
               <MegaMenuExtensionPoint />
             </ScrollContainer>
           </div>
-          <hr className={styles.dividerLine} />
-          <div className={styles.footer}>
-            {!state.fullscreenWorkspace && (
+          {!peekAndDock && <hr className={styles.dividerLine} />}
+          {!peekAndDock && (
+            <div className={styles.footer}>
               <IconButton
                 id={DOCK_MENU_BUTTON_ID}
                 className={styles.dockMenuButton}
@@ -142,8 +148,8 @@ export const MegaMenu = memo(
                 onClick={handleDockedMenu}
                 variant="secondary"
               />
-            )}
-          </div>
+            </div>
+          )}
         </nav>
       </div>
     );
