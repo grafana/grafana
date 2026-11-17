@@ -312,6 +312,60 @@ describe('renderComponentPage', () => {
     expect(page).toContain('| `label` | `string` | yes |  | First line. Second line \\| with a pipe. |');
   });
 
+  it('shows the first twelve values of a long enum and counts the rest', () => {
+    const iconNames = Array.from({ length: 15 }, (_, position) => `"icon-${position + 1}"`);
+    const entry: ComponentManifestEntry = {
+      id: 'inputs-example',
+      name: 'Example',
+      path: './Example.story.tsx',
+      stories: [],
+      reactDocgenTypescript: {
+        props: {
+          icon: {
+            name: 'icon',
+            type: { name: 'enum', raw: 'IconName', value: iconNames.map((value) => ({ value })) },
+          },
+        },
+      },
+    };
+
+    const page = renderComponentPage(entry);
+
+    expect(page).toContain(`${iconNames.slice(0, 12).join(' \\| ')} \\| ... (3 more)`);
+    expect(page).not.toContain('"icon-13"');
+  });
+
+  it('shows a short enum in full', () => {
+    const page = renderComponentPage(components.components['inputs-button']);
+
+    expect(page).toContain('`"lg" \\| "md" \\| "sm" \\| "xs"`');
+    expect(page).not.toContain('more)');
+  });
+
+  it('replaces absolute import paths in prop types with the package name', () => {
+    const monacoType =
+      '((monaco: typeof import("/Users/someone/work/node_modules/.pnpm/monaco-editor@0.34.1/node_modules/monaco-editor/esm/vs/editor/editor.api")) => void)';
+    const localType = '(value: import("/Users/someone/work/src/internal/types").Value) => void';
+    const entry: ComponentManifestEntry = {
+      id: 'inputs-editor',
+      name: 'Editor',
+      path: './Editor.story.tsx',
+      stories: [],
+      reactDocgenTypescript: {
+        props: {
+          onMount: { name: 'onMount', type: { name: monacoType } },
+          onChange: { name: 'onChange', type: { name: localType } },
+        },
+      },
+    };
+
+    const page = renderComponentPage(entry);
+
+    expect(page).toContain('typeof import("monaco-editor")');
+    expect(page).toContain('import("...").Value');
+    expect(page).not.toContain('/Users/');
+  });
+
   it('skips the props table for a component docgen could not read, without leaking the error', () => {
     const page = renderComponentPage(components.components['utilities-usesplitter']);
 

@@ -13,6 +13,8 @@ const FALLBACK_GROUP_HEADING = 'Components';
 const MAX_DESCRIPTION_LENGTH = 150;
 const ELLIPSIS = '...';
 const LINK_ONLY_PATTERN = /^https?:\/\/\S+$/;
+const ABSOLUTE_IMPORT_PATTERN = /import\("\/[^"]*"\)/g;
+const MAX_ENUM_VALUES_SHOWN = 12;
 const UNFINISHED_LINK_AT_END_PATTERN = /\[[^\]]*(\](\([^)]*)?)?$/;
 
 export interface DescribedEntry {
@@ -176,14 +178,24 @@ function toTableCell(text: string): string {
   return text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
 }
 
+function hideAbsolutePath(importExpression: string): string {
+  const packageName = importExpression.match(/.*node_modules\/((?:@[^/"]+\/)?[^/"]+)/)?.[1];
+  return `import("${packageName ?? '...'}")`;
+}
+
 function formatPropType(type: DocgenProp['type']): string {
   if (!type) {
     return '';
   }
   if (type.name === 'enum' && type.value?.length) {
-    return type.value.map(({ value }) => value).join(' | ');
+    const values = type.value.map(({ value }) => value);
+    if (values.length <= MAX_ENUM_VALUES_SHOWN) {
+      return values.join(' | ');
+    }
+    const hiddenCount = values.length - MAX_ENUM_VALUES_SHOWN;
+    return `${values.slice(0, MAX_ENUM_VALUES_SHOWN).join(' | ')} | ... (${hiddenCount} more)`;
   }
-  return type.name;
+  return type.name.replace(ABSOLUTE_IMPORT_PATTERN, hideAbsolutePath);
 }
 
 function renderPropRow(prop: DocgenProp): string {
