@@ -45,7 +45,8 @@ describe('FolderParent', () => {
   it('shows every visible ancestor when showFullPath is on', async () => {
     render(<FolderParent item={searchItem('teamA', 'Org')} showFullPath />);
 
-    expect(await screen.findByText('/Public/Org')).toBeInTheDocument();
+    expect(await screen.findByText('/Public')).toBeInTheDocument();
+    expect(screen.getByText('/Org')).toBeInTheDocument();
   });
 
   it('falls back to the immediate parent for a root-level folder', async () => {
@@ -57,13 +58,14 @@ describe('FolderParent', () => {
   it('marks an ancestor the user cannot see', async () => {
     render(<FolderParent item={searchItem('deep', 'Orphan')} showFullPath />);
 
-    expect(await screen.findByText('/[Unknown folder]/Orphan')).toBeInTheDocument();
+    expect(await screen.findByText('/[Unknown folder]')).toBeInTheDocument();
+    expect(screen.getByText('/Orphan')).toBeInTheDocument();
   });
 
   it('explains the unknown folder in the tooltip', async () => {
     const { user } = render(<FolderParent item={searchItem('deep', 'Orphan')} showFullPath />);
 
-    await user.hover(await screen.findByText('/[Unknown folder]/Orphan'));
+    await user.hover(await screen.findByText('/Orphan'));
 
     expect(await screen.findByText(/may not have access to one or more of the parent folders/)).toBeInTheDocument();
   });
@@ -71,7 +73,7 @@ describe('FolderParent', () => {
   it('shows the full path in the tooltip', async () => {
     const { user } = render(<FolderParent item={searchItem('teamA', 'Org')} showFullPath />);
 
-    await user.hover(await screen.findByText('/Public/Org'));
+    await user.hover(await screen.findByText('/Org'));
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('/Public/Org');
   });

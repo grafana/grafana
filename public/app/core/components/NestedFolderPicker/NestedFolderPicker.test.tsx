@@ -650,7 +650,9 @@ describe('NestedFolderPicker', () => {
       await user.click(await screen.findByRole('button', { name: 'Select folder' }));
       fireEvent.change(screen.getByPlaceholderText('Search folders'), { target: { value: 'Team' } });
 
-      expect(await screen.findByText('/Public/Org')).toBeInTheDocument();
+      const row = await screen.findByRole('treeitem', { name: 'Team A' });
+      expect(within(row).getByText('/Public')).toBeInTheDocument();
+      expect(within(row).getByText('/Org')).toBeInTheDocument();
     });
 
     it('shows only the immediate parent when the flag is off', async () => {
@@ -658,8 +660,9 @@ describe('NestedFolderPicker', () => {
       await user.click(await screen.findByRole('button', { name: 'Select folder' }));
       fireEvent.change(screen.getByPlaceholderText('Search folders'), { target: { value: 'Team' } });
 
-      expect(await screen.findByText('/Org')).toBeInTheDocument();
-      expect(screen.queryByText('/Public/Org')).not.toBeInTheDocument();
+      const row = await screen.findByRole('treeitem', { name: 'Team A' });
+      expect(within(row).getByText('/Org')).toBeInTheDocument();
+      expect(within(row).queryByText('/Public')).not.toBeInTheDocument();
     });
   });
 

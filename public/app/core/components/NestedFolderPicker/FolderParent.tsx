@@ -104,13 +104,14 @@ function FullFolderPath({ folder, treeParentUID }: FolderParentLookupProps) {
   return (
     <Box marginLeft={1} minWidth={0}>
       <Tooltip content={<span className={styles.tooltip}>{tooltip}</span>} placement="bottom-start">
-        {/* rtl puts the ellipsis on the left, so the immediate parent stays visible */}
         <div className={styles.path}>
-          <bdi>
-            <Text variant={'bodySmall'} color={'secondary'}>
-              {fullPath}
-            </Text>
-          </bdi>
+          {path.titles.map((title, index) => (
+            <span key={index} className={index === path.titles.length - 1 ? styles.parent : styles.ancestor}>
+              <Text variant={'bodySmall'} color={'secondary'}>
+                /{title}
+              </Text>
+            </span>
+          ))}
         </div>
       </Tooltip>
     </Box>
@@ -119,13 +120,22 @@ function FullFolderPath({ folder, treeParentUID }: FolderParentLookupProps) {
 
 const getStyles = () => ({
   path: css({
-    direction: 'rtl',
-    textAlign: 'left',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
+    display: 'flex',
+    minWidth: 0,
   }),
+  // Ancestors shrink with an ellipsis first, so the immediate parent stays readable
+  ancestor: segment({ flexShrink: 1 }),
+  parent: segment({ flexShrink: 0, maxWidth: '100%' }),
   tooltip: css({
     whiteSpace: 'pre-line',
   }),
 });
+
+const segment = (flex: { flexShrink: number; maxWidth?: string }) =>
+  css({
+    ...flex,
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  });
