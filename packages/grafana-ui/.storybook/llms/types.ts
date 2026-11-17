@@ -25,7 +25,7 @@ export interface DocgenProp {
   description?: string;
   required?: boolean;
   defaultValue?: { value: string } | null;
-  type?: { name: string; raw?: string; value?: unknown };
+  type?: { name: string; raw?: string; value?: Array<{ value: string }> };
 }
 
 export interface ComponentsManifest {

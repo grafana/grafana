@@ -1,4 +1,4 @@
-import { ComponentsManifest, DocsManifest, StoryIndex } from './types';
+import { ComponentManifestEntry, ComponentsManifest, DocgenProp, DocsManifest, StoryIndex } from './types';
 
 const GUIDES_HEADING = 'Guides';
 const FALLBACK_GROUP_HEADING = 'Components';
@@ -134,6 +134,102 @@ export function buildSections({ components, docs, index, baseUrl }: BuildSection
     .map(([heading, links]) => ({ heading, links: links.sort(byTitle) }));
 
   return [{ heading: GUIDES_HEADING, links: guideLinks }, ...componentSections];
+}
+
+export interface RenderLlmsFullTxtInput {
+  title: string;
+  summary: string;
+  pages: string[];
+}
+
+function codeBlock(code: string): string {
+  return `\`\`\`tsx\n${code}\n\`\`\``;
+}
+
+function toTableCell(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+}
+
+function formatPropType(type: DocgenProp['type']): string {
+  if (!type) {
+    return '';
+  }
+  if (type.name === 'enum' && type.value?.length) {
+    return type.value.map(({ value }) => value).join(' | ');
+  }
+  return type.name;
+}
+
+function renderPropRow(prop: DocgenProp): string {
+  const type = toTableCell(formatPropType(prop.type));
+  const defaultValue = prop.defaultValue ? toTableCell(prop.defaultValue.value) : '';
+  const cells = [
+    `\`${prop.name}\``,
+    type ? `\`${type}\`` : '',
+    prop.required ? 'yes' : 'no',
+    defaultValue ? `\`${defaultValue}\`` : '',
+    toTableCell(prop.description ?? ''),
+  ];
+  return `| ${cells.join(' | ')} |`;
+}
+
+function renderPropsTable(props: DocgenProp[]): string {
+  return [
+    '| Prop | Type | Required | Default | Description |',
+    '| --- | --- | --- | --- | --- |',
+    ...props.map(renderPropRow),
+  ].join('\n');
+}
+
+export function renderComponentPage(component: ComponentManifestEntry): string {
+  const blocks = [`# ${component.name}`];
+
+  const description = pickDescription(component);
+  if (description) {
+    blocks.push(description);
+  }
+
+  if (component.import) {
+    blocks.push(`## Import\n\n${codeBlock(component.import)}`);
+  }
+
+  const props = Object.values(component.reactDocgenTypescript?.props ?? {});
+  if (props.length > 0) {
+    blocks.push(`## Props\n\n${renderPropsTable(props)}`);
+  }
+
+  if (component.stories.length > 0) {
+    const examples = component.stories.map((story) => `### ${story.name}\n\n${codeBlock(story.snippet)}`);
+    blocks.push(`## Examples\n\n${examples.join('\n\n')}`);
+  }
+
+  return `${blocks.join('\n\n')}\n`;
+}
+
+export function demoteHeadings(markdown: string): string {
+  let insideCodeFence = false;
+
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('```')) {
+        insideCodeFence = !insideCodeFence;
+        return line;
+      }
+      if (insideCodeFence) {
+        return line;
+      }
+      if (!/^#{1,5}\s/.test(line)) {
+        return line;
+      }
+      return `#${line}`;
+    })
+    .join('\n');
+}
+
+export function renderLlmsFullTxt({ title, summary, pages }: RenderLlmsFullTxtInput): string {
+  const body = pages.map((page) => demoteHeadings(page.trim())).join('\n\n---\n\n');
+  return `# ${title}\n\n> ${summary}\n\n${body}\n`;
 }
 
 export function renderLlmsTxt({ title, summary, sections }: RenderLlmsTxtInput): string {

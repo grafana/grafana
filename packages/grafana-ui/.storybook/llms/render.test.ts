@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import {
   buildSections,
   dedupeTitles,
+  demoteHeadings,
   pickDescription,
+  renderComponentPage,
   renderLinkLine,
+  renderLlmsFullTxt,
   renderLlmsTxt,
   truncateDescription,
 } from './render';
-import { ComponentsManifest, DocsManifest, StoryIndex } from './types';
+import { ComponentManifestEntry, ComponentsManifest, DocsManifest, StoryIndex } from './types';
 
 function readFixture<T>(relativePath: string): T {
   return JSON.parse(readFileSync(join(__dirname, '__fixtures__', relativePath), 'utf8'));
@@ -241,5 +244,119 @@ describe('renderLlmsTxt', () => {
 
     expect(result).toContain('- [Select](llms/a.md)');
     expect(result).toContain('- [Select (2)](llms/b.md)');
+  });
+});
+
+describe('renderComponentPage', () => {
+  it('writes the name, description, import line and examples for a documented component', () => {
+    const text = components.components['foundations-text'];
+
+    const page = renderComponentPage(text);
+
+    expect(page.startsWith('# Text\n\nThe Text component can be used')).toBe(true);
+    expect(page).toContain(`## Import\n\n\`\`\`tsx\n${text.import}\n\`\`\``);
+    expect(page).toContain('## Examples');
+    expect(page).toContain(`### ${text.stories[0].name}\n\n\`\`\`tsx\n${text.stories[0].snippet}\n\`\`\``);
+  });
+
+  it('leaves out a description that is only a link to the hosted docs', () => {
+    const page = renderComponentPage(components.components['inputs-button']);
+
+    expect(page).not.toContain('https://developers.grafana.com');
+  });
+
+  it('lists props in a table with enum values, defaults and escaped pipes', () => {
+    const page = renderComponentPage(components.components['inputs-button']);
+    const sizeRow = page.split('\n').find((line) => line.startsWith('| `size`'));
+
+    expect(page).toContain('## Props\n\n| Prop | Type | Required | Default | Description |');
+    expect(sizeRow?.startsWith('| `size` | `"lg" \\| "md" \\| "sm" \\| "xs"` | no | `md` |')).toBe(true);
+  });
+
+  it('marks required props and flattens multi-line descriptions', () => {
+    const entry: ComponentManifestEntry = {
+      id: 'inputs-example',
+      name: 'Example',
+      path: './Example.story.tsx',
+      stories: [],
+      reactDocgenTypescript: {
+        props: {
+          label: {
+            name: 'label',
+            required: true,
+            type: { name: 'string' },
+            description: 'First line.\nSecond line | with a pipe.',
+          },
+        },
+      },
+    };
+
+    const page = renderComponentPage(entry);
+
+    expect(page).toContain('| `label` | `string` | yes |  | First line. Second line \\| with a pipe. |');
+  });
+
+  it('skips the props table for a component docgen could not read, without leaking the error', () => {
+    const page = renderComponentPage(components.components['utilities-usesplitter']);
+
+    expect(page).toContain('## Examples');
+    expect(page).not.toContain('## Props');
+    expect(page).not.toContain('No component found');
+    expect(page).not.toContain('/Users/');
+  });
+
+  it('skips sections that have no content', () => {
+    const page = renderComponentPage({ id: 'x', name: 'Bare', path: './Bare.story.tsx', stories: [] });
+
+    expect(page).toBe('# Bare\n');
+  });
+});
+
+describe('demoteHeadings', () => {
+  it('moves every heading down one level', () => {
+    expect(demoteHeadings('# A\n\ntext\n\n## B')).toBe('## A\n\ntext\n\n### B');
+  });
+
+  it('leaves headings inside code fences alone', () => {
+    const markdown = '# A\n\n```sh\n# a comment\n```\n';
+
+    expect(demoteHeadings(markdown)).toBe('## A\n\n```sh\n# a comment\n```\n');
+  });
+
+  it('stops at level six', () => {
+    expect(demoteHeadings('###### Deep')).toBe('###### Deep');
+  });
+
+  it('ignores hash signs that are not headings', () => {
+    expect(demoteHeadings('#hashtag')).toBe('#hashtag');
+  });
+});
+
+describe('renderLlmsFullTxt', () => {
+  it('writes the header, then each page with demoted headings, separated by rules', () => {
+    const result = renderLlmsFullTxt({
+      title: 'Grafana UI',
+      summary: 'React components for Grafana.',
+      pages: ['# Intro\n\nStart here.', '# Button\n\n## Props'],
+    });
+
+    expect(result).toBe(
+      [
+        '# Grafana UI',
+        '',
+        '> React components for Grafana.',
+        '',
+        '## Intro',
+        '',
+        'Start here.',
+        '',
+        '---',
+        '',
+        '## Button',
+        '',
+        '### Props',
+        '',
+      ].join('\n')
+    );
   });
 });
