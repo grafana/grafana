@@ -31,7 +31,7 @@ export const MegaMenu = memo(
     const { chrome } = useGrafana();
     const state = chrome.useState();
     const {
-      navigationInfoArchRefresh,
+      pinnedNavigationEnabled,
       isLoading,
       navItems,
       starredItemsLoading,
@@ -58,7 +58,7 @@ export const MegaMenu = memo(
         onClick={onNavigate}
         activeItem={activeItem}
         onPin={onPinItem}
-        navigationInfoArchRefresh={navigationInfoArchRefresh}
+        pinnedNavigationEnabled={pinnedNavigationEnabled}
         tightLabelGap={pinnedSection}
         isPinnedSection={pinnedSection}
         expandKeyPrefix={pinnedSection ? 'pinned/' : undefined}

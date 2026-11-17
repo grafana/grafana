@@ -37,7 +37,7 @@ interface Props {
   /** Initial collapse state when nothing is stored yet (defaults to "expanded if a child is active"). */
   defaultExpanded?: boolean;
   /** Use the refreshed pin icons and eligibility instead of legacy bookmarks. */
-  navigationInfoArchRefresh?: boolean;
+  pinnedNavigationEnabled?: boolean;
   /** Section-level only: children are being fetched, show placeholders instead of the empty message */
   loadingChildren?: boolean;
   /** Section-level only: fetching children failed, show an error instead of the empty message */
@@ -59,7 +59,7 @@ export function MegaMenuItem({
   isPinned,
   expandKeyPrefix = '',
   defaultExpanded,
-  navigationInfoArchRefresh,
+  pinnedNavigationEnabled,
   loadingChildren,
   childrenLoadError,
   disabled,
@@ -146,7 +146,7 @@ export function MegaMenuItem({
   }
 
   const isPinnableItem = link.id !== 'home' && !link.id?.startsWith(STARRED_ID_PREFIX);
-  const showPin = !navigationInfoArchRefresh || (isPinnableItem && !link.isCreateAction);
+  const showPin = !pinnedNavigationEnabled || (isPinnableItem && !link.isCreateAction);
 
   return (
     <li ref={item} className={styles.listItem} data-nav-id={hiddenKey(link)}>
@@ -166,7 +166,7 @@ export function MegaMenuItem({
             isPinned={isPinned(link.url)}
             showPin={showPin}
             itemName={link.text}
-            navigationInfoArchRefresh={navigationInfoArchRefresh}
+            pinnedNavigationEnabled={pinnedNavigationEnabled}
             disabled={disabled}
           >
             {/* labelWrapperWithIcon spacing is a top-level alignment concern; starred leaves are a
@@ -225,7 +225,7 @@ export function MegaMenuItem({
                   level={level + 1}
                   onPin={onPin}
                   isPinned={isPinned}
-                  navigationInfoArchRefresh={navigationInfoArchRefresh}
+                  pinnedNavigationEnabled={pinnedNavigationEnabled}
                   tightLabelGap={tightLabelGap}
                   disabled={disabled}
                 />

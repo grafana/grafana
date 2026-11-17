@@ -18,7 +18,7 @@ export interface Props {
   onPin: (id?: string) => void;
   isPinned?: boolean;
   showPin?: boolean;
-  navigationInfoArchRefresh?: boolean;
+  pinnedNavigationEnabled?: boolean;
   itemName: string;
   disabled?: boolean;
 }
@@ -32,7 +32,7 @@ export function MegaMenuItemText({
   onPin,
   isPinned,
   showPin = true,
-  navigationInfoArchRefresh,
+  pinnedNavigationEnabled,
   itemName,
   disabled,
 }: Props) {
@@ -41,7 +41,7 @@ export function MegaMenuItemText({
   const styles = getStyles(theme, isActive, visualRefreshEnabled);
   const LinkComponent = !target && url.startsWith('/') ? Link : 'a';
   const interpolation = { itemName, interpolation: { escapeValue: false } };
-  const pinTooltip = navigationInfoArchRefresh
+  const pinTooltip = pinnedNavigationEnabled
     ? isPinned
       ? t('navigation.item.unpin.tooltip', 'Unpin {{itemName}}', interpolation)
       : t('navigation.item.pin.tooltip', 'Pin {{itemName}}', interpolation)
@@ -66,7 +66,7 @@ export function MegaMenuItemText({
       {showPinControl && (
         <span className={styles.controlSlot}>
           <IconButton
-            name={navigationInfoArchRefresh ? (isPinned ? 'gf-pin-filled' : 'gf-pin-unfilled') : 'bookmark'}
+            name={pinnedNavigationEnabled ? (isPinned ? 'gf-pin-filled' : 'gf-pin-unfilled') : 'bookmark'}
             className="pin-icon"
             iconType={isPinned ? 'solid' : 'default'}
             onClick={() => onPin(url)}

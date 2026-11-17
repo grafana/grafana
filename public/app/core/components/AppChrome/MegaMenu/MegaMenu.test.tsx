@@ -50,7 +50,7 @@ const setupSearcher = (items = [STARRED_DASHBOARD]) => {
 setBackendSrv(backendSrv);
 setupMockServer();
 const IA_FLAG = 'grafana.navigationInfoArchRefresh';
-const OLD_FLAG = 'grafana.customizableMegaMenu';
+const PINNED_FLAG = 'grafana.customizableMegaMenu';
 const HIDDEN_KEY = 'grafana.navigation.megamenu.hidden-items';
 const ORDER_KEY = 'grafana.navigation.megamenu.section-order';
 
@@ -80,7 +80,7 @@ describe('MegaMenu', () => {
   beforeEach(() => {
     contextSrv.isSignedIn = true;
     contextSrv.user.isSignedIn = true;
-    setTestFlags({ [IA_FLAG]: true });
+    setTestFlags({ [PINNED_FLAG]: true });
     setMockStarredDashboards([STARRED_DASHBOARD.uid]);
     setupSearcher();
   });
@@ -110,8 +110,8 @@ describe('MegaMenu', () => {
     expect(screen.queryByLabelText('Pin Explore')).not.toBeInTheDocument();
   });
 
-  it.each([false, true])('uses IA presentation independently of the old flag (%s)', async (oldFlag) => {
-    setTestFlags({ [IA_FLAG]: true, [OLD_FLAG]: oldFlag });
+  it.each([false, true])('uses the pinned presentation independently of IA refresh (%s)', async (iaEnabled) => {
+    setTestFlags({ [PINNED_FLAG]: true, [IA_FLAG]: iaEnabled });
     const { user } = renderMegaMenu({ bookmarkUrls: ['/explore'] });
     expect(await screen.findByRole('list', { name: 'Pinned items' })).toBeInTheDocument();
     await user.hover(pinnedRegion().getByRole('link', { name: 'Explore' }));
@@ -123,8 +123,8 @@ describe('MegaMenu', () => {
     expect(reportExperimentView).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('keeps legacy bookmarks when IA is off and the old flag is %s', async (oldFlag) => {
-    setTestFlags({ [IA_FLAG]: false, [OLD_FLAG]: oldFlag });
+  it.each([false, true])('keeps legacy bookmarks when pinning is off and IA refresh is %s', async (iaEnabled) => {
+    setTestFlags({ [PINNED_FLAG]: false, [IA_FLAG]: iaEnabled });
     const { user } = renderMegaMenu({ bookmarkUrls: ['/explore', '/orphaned-not-in-nav'] });
     await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
     const bookmarks = within(screen.getByRole('link', { name: 'Bookmarks' }).closest('li')!);
@@ -138,7 +138,7 @@ describe('MegaMenu', () => {
   });
 
   it('toggles legacy bookmarks immediately', async () => {
-    setTestFlags({ [IA_FLAG]: false });
+    setTestFlags({ [PINNED_FLAG]: false });
     const { user } = renderMegaMenu();
     await user.hover(await screen.findByRole('link', { name: 'Explore' }));
     await user.click(pinControl('Bookmark Explore'));
@@ -327,6 +327,7 @@ describe('MegaMenu', () => {
 
     it.each(['', '/grafana'])('excludes URL and ID keys under subpath "%s", including pins', async (appSubUrl) => {
       config.appSubUrl = appSubUrl;
+      setTestFlags({ [PINNED_FLAG]: true, [IA_FLAG]: true });
       const { user } = renderMegaMenu({
         bookmarkUrls: [`${appSubUrl}/playlists`],
         navBarTree: [
@@ -350,12 +351,62 @@ describe('MegaMenu', () => {
     });
 
     it.each([false, true])('applies hard-coded exclusions only with IA refresh: %s', async (enabled) => {
-      setTestFlags({ [IA_FLAG]: enabled });
+      setTestFlags({ [PINNED_FLAG]: true, [IA_FLAG]: enabled });
       const { user } = renderMegaMenu({ navBarTree: nestedNavTree });
       await user.click(await screen.findByRole('button', { name: 'Expand section: Section name' }));
       await user.click(screen.getByRole('button', { name: 'Expand section: Child1' }));
       expect(screen.getByRole('link', { name: 'Grandchild1' })).toBeInTheDocument();
       expect(Boolean(screen.queryByRole('link', { name: 'Child2' }))).toBe(!enabled);
+    });
+  });
+
+  describe('empty Starred and Bookmarks sections', () => {
+    beforeEach(() => {
+      setTestFlags({ [IA_FLAG]: true, [PINNED_FLAG]: false });
+      setMockStarredFolders([]);
+    });
+
+    it('keeps both empty sections when IA refresh is off', async () => {
+      setTestFlags({ [IA_FLAG]: false, [PINNED_FLAG]: false });
+      setMockStarredDashboards([]);
+      renderMegaMenu();
+      expect(await screen.findByRole('link', { name: 'Bookmarks' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Starred' })).toBeInTheDocument();
+    });
+
+    it('hides both sections when nothing is starred or bookmarked', async () => {
+      setMockStarredDashboards([]);
+      renderMegaMenu();
+      expect(await screen.findByRole('link', { name: 'Explore' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Starred' })).not.toBeInTheDocument());
+      expect(screen.queryByRole('link', { name: 'Bookmarks' })).not.toBeInTheDocument();
+    });
+
+    it('shows Starred when something is starred', async () => {
+      renderMegaMenu();
+      expect(await screen.findByRole('button', { name: 'Expand section: Starred' })).toBeInTheDocument();
+    });
+
+    it('keeps Starred visible with its error state when the starred fetch fails', async () => {
+      jest.mocked(getGrafanaSearcher).mockReturnValue({
+        search: jest.fn(() => Promise.reject(new Error('boom'))),
+      } as unknown as ReturnType<typeof getGrafanaSearcher>);
+      const { user } = renderMegaMenu({
+        navBarTree: customisableNavTree.map((item) => (item.id === 'starred' ? { ...item, children: [] } : item)),
+      });
+      await user.click(await screen.findByRole('button', { name: 'Expand section: Starred' }));
+      expect(await screen.findByText('Failed to load items')).toBeInTheDocument();
+    });
+
+    it('shows Bookmarks when a bookmark matches a nav item', async () => {
+      renderMegaMenu({ bookmarkUrls: ['/explore'] });
+      expect(await screen.findByRole('button', { name: 'Expand section: Bookmarks' })).toBeInTheDocument();
+    });
+
+    it('hides Bookmarks when the only bookmarks match no nav item', async () => {
+      renderMegaMenu({ bookmarkUrls: ['/orphaned-not-in-nav'] });
+      expect(await screen.findByRole('link', { name: 'Explore' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Bookmarks' })).not.toBeInTheDocument());
     });
   });
 

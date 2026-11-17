@@ -6,7 +6,7 @@ import { useListPreferencesQuery, useUpdatePreferencesMutation } from '@grafana/
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
-import { useFlagGrafanaNavigationInfoArchRefresh } from '@grafana/runtime/internal';
+import { useFlagGrafanaCustomizableMegaMenu, useFlagGrafanaNavigationInfoArchRefresh } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { useNavTree } from 'app/core/navtree/useNavTree';
@@ -90,6 +90,7 @@ export const useMegaMenuNavigation = () => {
   const { chrome } = useGrafana();
   const state = chrome.useState();
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
+  const pinnedNavigationEnabled = useFlagGrafanaCustomizableMegaMenu();
   const { pinnedUrls, isLoading, isSaving, isPinned, onPinItem } = usePinning();
   // Re-search on each open to pick up renames and deletes from other tabs.
   const { loading: starredItemsLoading, error: starredItemsError } = useStarredSearch({
@@ -102,9 +103,9 @@ export const useMegaMenuNavigation = () => {
     )
   );
   const baseItems = removeHiddenItems(navTree, hiddenNavItems).filter(
-    (item) => !(navigationInfoArchRefresh && item.id === 'bookmarks')
+    (item) => !(pinnedNavigationEnabled && item.id === 'bookmarks')
   );
-  const pinnedEntries = (navigationInfoArchRefresh ? getPinnedEntries(baseItems, pinnedUrls) : []).map((entry) =>
+  const pinnedEntries = (pinnedNavigationEnabled ? getPinnedEntries(baseItems, pinnedUrls) : []).map((entry) =>
     entry.section
       ? { ...entry, section: enrichWithInteractionTracking(entry.section, state.megaMenuDocked) }
       : {
@@ -114,7 +115,7 @@ export const useMegaMenuNavigation = () => {
   );
   const enrichedNavItems = baseItems.map((item) => enrichWithInteractionTracking(item, state.megaMenuDocked));
 
-  if (!navigationInfoArchRefresh) {
+  if (!pinnedNavigationEnabled) {
     const bookmarksItem = enrichedNavItems.find((item) => item.id === 'bookmarks');
     if (bookmarksItem) {
       bookmarksItem.children = pinnedUrls.reduce<NavModelItem[]>((acc, url) => {
@@ -145,9 +146,9 @@ export const useMegaMenuNavigation = () => {
   const activeItem = getActiveItem([...navItems, ...pinnedLeafItems], state.sectionNav.node, location.pathname);
 
   return {
-    navigationInfoArchRefresh,
+    pinnedNavigationEnabled,
     isSaving,
-    isLoading: navigationInfoArchRefresh && isLoading,
+    isLoading: pinnedNavigationEnabled && isLoading,
     navItems,
     starredItemsLoading,
     starredItemsError,
