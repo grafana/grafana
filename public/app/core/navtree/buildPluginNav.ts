@@ -295,11 +295,12 @@ function cleanNavUrl(url: string | undefined): string {
 }
 
 /**
- * Whether a relocated page's section will be there to receive it: either it is
- * already in the tree, or an app is about to build it from its shell.
+ * Whether a relocated page's section is there to receive it. A section an app
+ * builds later does not count: the page is placed after its app, but this
+ * decision is made before either lands.
  */
 function isSectionReachable(tree: NavModelItem[], sectionId: string): boolean {
-  return sectionId === NavID.root || Boolean(findNavById(tree, sectionId)) || sectionId in PLUGIN_SECTION_SHELLS;
+  return sectionId === NavID.root || Boolean(findNavById(tree, sectionId));
 }
 
 /** A page lifted out of its app, with the section it belongs in */
@@ -321,10 +322,17 @@ function placeStandalonePage(tree: NavModelItem[], { sectionId, link }: Standalo
     return updateNavById(tree, sectionId, (node) => ({
       ...node,
       children: (node.children ?? []).map((child) =>
-        // Only the fields the server copies (applinks.go): the core page keeps its
-        // own text, subtitle, keywords and flags, the plugin takes over the routing
+        // Only the fields the server copies: the core page keeps its own text,
+        // subtitle, keywords and flags, the plugin takes over the routing — and
+        // brings any pages nested under it, which would be lost otherwise
         child === replaced
-          ? { ...child, id: link.id, sortWeight: link.sortWeight, pluginId: link.pluginId, children: [] }
+          ? {
+              ...child,
+              id: link.id,
+              sortWeight: link.sortWeight,
+              pluginId: link.pluginId,
+              children: link.children ?? [],
+            }
           : child
       ),
     }));

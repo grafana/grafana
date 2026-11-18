@@ -741,14 +741,14 @@ describe('applyPluginNav', () => {
       expect(childTexts(merged, 'some-app')).toEqual(['Page']);
     });
 
-    // The Assistant case: /pages is relocated out of the app, and its own pages
+    // The Assistant case: /pages is relocated to the top level, and its own pages
     // nest under it there rather than being left behind in the app section
     it('nests under a relocated page in the section it moved to', () => {
       nesting(true);
       jest
         .spyOn(appNavConfig, 'appNavPathConfigFor')
         .mockImplementation((includePath) =>
-          includePath === '/a/some-app/pages' ? { sectionId: NavID.apps, sortWeight: 0 } : undefined
+          includePath === '/a/some-app/pages' ? { sectionId: NavID.root, sortWeight: 0 } : undefined
         );
 
       const merged = merge(
@@ -762,6 +762,24 @@ describe('applyPluginNav', () => {
       const relocated = findById(merged, 'standalone-plugin-page-/a/some-app/pages');
       expect((relocated?.children ?? []).map((child) => child.text)).toEqual(['Lab']);
       expect(childTexts(merged, 'some-app')).toEqual(['Other']);
+    });
+
+    // A section only an app can create is not in the tree when this is decided,
+    // so Lab would follow Pages into nothing. It stays where it can be reached.
+    it('does not nest under a relocated page whose section nothing has built', () => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavPathConfigFor')
+        .mockImplementation((includePath) =>
+          includePath === '/a/some-app/pages' ? { sectionId: NavID.observability, sortWeight: 0 } : undefined
+        );
+
+      const merged = merge(
+        app('some-app', 'Some app', [page('Pages', '/a/some-app/pages'), page('Lab', '/a/some-app/pages/lab')])
+      );
+
+      expect(findById(merged, NavID.observability)).toBeUndefined();
+      expect(childTexts(merged, 'some-app')).toEqual(['Lab']);
     });
 
     // 'nonexistent' is how an operator hides a page. Lab would go down with the
@@ -974,6 +992,36 @@ describe('applyPluginNav', () => {
       // the core page keeps what the server leaves alone
       expect(children[0].text).toBe('Infrastructure');
       expect(children[0].keywords).toEqual(['cloud', 'hosts']);
+    });
+
+    it('keeps the pages nested under a replacing plugin page', () => {
+      setup({
+        config: {
+          navigation: { appStandalonePages: { '/connections/infrastructure': { sectionId: NavID.connections } } },
+        },
+        openFeatureFlags: { 'grafana.pluginPathNesting': true },
+        permissions: ['datasources:read', 'datasources:create'],
+      });
+      const existing: NavModelItem[] = [
+        {
+          id: NavID.connections,
+          text: 'Connections',
+          url: '/connections',
+          children: [{ id: 'connections-infrastructure', text: 'Infrastructure', url: '/connections/infrastructure' }],
+        },
+      ];
+
+      const merged = applyPluginNav(existing, [
+        app('some-app', 'Some app', [
+          page('Infra from the plugin', '/connections/infrastructure'),
+          page('Details', '/connections/infrastructure/details'),
+        ]),
+      ]);
+
+      // Details nested under the relocated page, so taking the core page's place
+      // has to bring it along rather than drop it
+      const children = findById(merged, NavID.connections)?.children ?? [];
+      expect((children[0].children ?? []).map((child) => child.text)).toEqual(['Details']);
     });
   });
 });
