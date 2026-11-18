@@ -35,7 +35,7 @@ describe('cleanMdx', () => {
   });
 
   it('strips other tags and keeps their text', () => {
-    expect(cleanMdx('Use <b>bold</b> words and <Callout>a note</Callout>.')).toBe('Use bold words and a note.');
+    expect(cleanMdx('Use <span>plain</span> words and <Callout>a note</Callout>.')).toBe('Use plain words and a note.');
   });
 
   it('removes comments', () => {
@@ -54,6 +54,95 @@ describe('cleanMdx', () => {
     expect(cleanMdx('Wrap inputs in `<Field>` and `<a href="x">`.')).toBe(
       'Wrap inputs in `<Field>` and `<a href="x">`.'
     );
+  });
+
+  it('drops self-closing demo components', () => {
+    expect(cleanMdx('Intro.\n\n<Canvas of={ButtonStories.Basic} />\n\n<ArgTypes of={Button} />\n\nOutro.')).toBe(
+      'Intro.\n\nOutro.'
+    );
+  });
+
+  it('drops demo blocks with children, even when attributes contain a greater-than sign', () => {
+    const mdx = [
+      'Before.',
+      '',
+      '<Button variant="primary" onClick={() => doSomething()} style={{ margin: 5 }}>',
+      "  {'Small'}",
+      '</Button>',
+      '',
+      'After.',
+    ].join('\n');
+
+    expect(cleanMdx(mdx)).toBe('Before.\n\nAfter.');
+  });
+
+  it('drops a demo block that contains another component with the same name', () => {
+    const mdx = 'Before.\n\n<Stack2>\n<Stack2>inner</Stack2>\n</Stack2>\n\nAfter.';
+
+    expect(cleanMdx(mdx)).toBe('Before.\n\nAfter.');
+  });
+
+  it('keeps the prose inside layout wrappers and drops the demos inside them', () => {
+    const mdx = [
+      '<Stack direction="row" gap={4}>',
+      '  <div>',
+      '',
+      '#### Icon Button',
+      '',
+      '**Note:** use IconButton instead.',
+      '',
+      '  </div>',
+      '  <Button size="sm">',
+      "    {'Small'}",
+      '  </Button>',
+      '</Stack>',
+    ].join('\n');
+
+    expect(cleanMdx(mdx)).toBe('#### Icon Button\n\n**Note:** use IconButton instead.');
+  });
+
+  it('turns an HTML table into a markdown table', () => {
+    const mdx = [
+      '<table>',
+      '  <thead>',
+      '    <tr>',
+      '      <th scope="col">Size</th>',
+      '      <th scope="col">Font</th>',
+      '    </tr>',
+      '  </thead>',
+      '  <tbody>',
+      '    <tr>',
+      '      <th scope="row">Small</th>',
+      '      <td>',
+      '        <p>12px</p>',
+      '        <p>or <code>sm | xs</code></p>',
+      '      </td>',
+      '    </tr>',
+      '  </tbody>',
+      '</table>',
+    ].join('\n');
+
+    expect(cleanMdx(mdx)).toBe(['| Size | Font |', '| --- | --- |', '| Small | 12px or `sm \\| xs` |'].join('\n'));
+  });
+
+  it('drops images, whose files are not part of the output', () => {
+    expect(cleanMdx("Text.\n\n![button sizes](./images/button.sizes.png 'Visual representation')\n\nMore.")).toBe(
+      'Text.\n\nMore.'
+    );
+  });
+
+  it('drops lines that only hold a JSX expression', () => {
+    expect(cleanMdx("Text.\n\n{' '}\n\nMore.")).toBe('Text.\n\nMore.');
+  });
+
+  it('turns code, strong and line break tags into markdown', () => {
+    expect(cleanMdx('Use <code>fill</code> and <strong>never</strong> mix.<br />Next line.')).toBe(
+      'Use `fill` and **never** mix. Next line.'
+    );
+  });
+
+  it('keeps the text after an unclosed component tag', () => {
+    expect(cleanMdx('<Widget>\nsome text')).toBe('some text');
   });
 
   it('collapses runs of blank lines and trims the ends', () => {
