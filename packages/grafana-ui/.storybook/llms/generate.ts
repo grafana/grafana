@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { loadGuidance } from './guidance';
 import { buildSections, renderComponentPage, renderGuidePage, renderLlmsFullTxt, renderLlmsTxt } from './render';
 import { ComponentsManifest, DocsManifest, StoryIndex } from './types';
 
@@ -12,6 +13,7 @@ const SAFE_PAGE_ID_PATTERN = /^[A-Za-z0-9][\w.-]*$/;
 export interface GenerateLlmsFilesOptions {
   buildDir: string;
   baseUrl?: string;
+  packageDir?: string;
   title?: string;
   summary?: string;
 }
@@ -19,6 +21,7 @@ export interface GenerateLlmsFilesOptions {
 export interface GenerateLlmsFilesResult {
   componentPages: number;
   guidePages: number;
+  guidancePages: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -59,6 +62,26 @@ async function readJsonFile<T>(
   return parsed;
 }
 
+async function loadAllGuidance(components: ComponentsManifest, packageDir?: string): Promise<Map<string, string>> {
+  const guidance = new Map<string, string>();
+  if (!packageDir) {
+    return guidance;
+  }
+
+  const loaded = await Promise.all(
+    Object.values(components.components).map(async (component) => ({
+      id: component.id,
+      text: await loadGuidance(component, packageDir),
+    }))
+  );
+  for (const { id, text } of loaded) {
+    if (text) {
+      guidance.set(id, text);
+    }
+  }
+  return guidance;
+}
+
 function assertSafePageId(pageId: string): void {
   if (!SAFE_PAGE_ID_PATTERN.test(pageId)) {
     throw new Error(`Unsafe page id "${pageId}" in the manifests.`);
@@ -68,6 +91,7 @@ function assertSafePageId(pageId: string): void {
 export async function generateLlmsFiles({
   buildDir,
   baseUrl,
+  packageDir,
   title = DEFAULT_TITLE,
   summary = DEFAULT_SUMMARY,
 }: GenerateLlmsFilesOptions): Promise<GenerateLlmsFilesResult> {
@@ -77,7 +101,8 @@ export async function generateLlmsFiles({
     readJsonFile(join(buildDir, 'index.json'), 'index.json', 'entries', isStoryIndex),
   ]);
 
-  const sections = buildSections({ components, docs, index, baseUrl });
+  const guidance = await loadAllGuidance(components, packageDir);
+  const sections = buildSections({ components, docs, index, baseUrl, guidance });
 
   const componentsById = new Map(Object.values(components.components).map((component) => [component.id, component]));
   const guidesById = new Map(Object.values(docs.docs).map((doc) => [doc.id, doc]));
@@ -94,7 +119,7 @@ export async function generateLlmsFiles({
     const component = componentsById.get(pageId);
     const guide = guidesById.get(pageId);
     if (component) {
-      pages.push({ pageId, markdown: renderComponentPage(component) });
+      pages.push({ pageId, markdown: renderComponentPage(component, guidance.get(pageId)) });
       componentPages += 1;
     } else if (guide) {
       pages.push({ pageId, markdown: renderGuidePage(guide) });
@@ -112,5 +137,5 @@ export async function generateLlmsFiles({
     ...pages.map(({ pageId, markdown }) => writeFile(join(buildDir, 'llms', `${pageId}.md`), markdown)),
   ]);
 
-  return { componentPages, guidePages };
+  return { componentPages, guidePages, guidancePages: guidance.size };
 }

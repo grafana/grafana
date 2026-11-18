@@ -95,6 +95,7 @@ export interface BuildSectionsInput {
   docs: DocsManifest;
   index: StoryIndex;
   baseUrl?: string;
+  guidance?: ReadonlyMap<string, string>;
 }
 
 export interface RenderLlmsTxtInput {
@@ -131,7 +132,7 @@ export function renderGuidePage(doc: DocsManifestEntry): string {
   return `# ${guideTitle(doc)}\n\n${cleaned}\n`;
 }
 
-export function buildSections({ components, docs, index, baseUrl }: BuildSectionsInput): LlmsSection[] {
+export function buildSections({ components, docs, index, baseUrl, guidance }: BuildSectionsInput): LlmsSection[] {
   const guideLinks = Object.values(docs.docs)
     .map((doc) => ({
       title: guideTitle(doc),
@@ -151,7 +152,7 @@ export function buildSections({ components, docs, index, baseUrl }: BuildSection
     links.push({
       title: component.name,
       url: pageUrl(component.id, baseUrl),
-      description: truncateDescription(pickDescription(component)),
+      description: truncateDescription(pickDescription(component) || firstParagraph(guidance?.get(component.id) ?? '')),
       pageId: component.id,
     });
     linksByGroup.set(group, links);
@@ -219,12 +220,25 @@ function renderPropsTable(props: DocgenProp[]): string {
   ].join('\n');
 }
 
-export function renderComponentPage(component: ComponentManifestEntry): string {
+function renderGuidance(guidance: string): string {
+  const withoutTitle = guidance.replace(/^# .*\n?/, '').trim();
+  if (!withoutTitle) {
+    return '';
+  }
+  return `## Guidance\n\n${demoteHeadings(withoutTitle)}`;
+}
+
+export function renderComponentPage(component: ComponentManifestEntry, guidance?: string): string {
   const blocks = [`# ${component.name}`];
 
   const description = pickDescription(component);
   if (description) {
     blocks.push(description);
+  }
+
+  const guidanceBlock = guidance ? renderGuidance(guidance) : '';
+  if (guidanceBlock) {
+    blocks.push(guidanceBlock);
   }
 
   if (component.import) {

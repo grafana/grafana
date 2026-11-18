@@ -157,6 +157,26 @@ describe('buildSections', () => {
     );
   });
 
+  it('describes a component with the first paragraph of its guidance when the manifest has no description', () => {
+    const guidance = new Map([
+      ['inputs-button', '# Button\n\nClickable elements that trigger actions.\n\n## Emphasis'],
+    ]);
+
+    const sections = buildSections({ components, docs, index, guidance });
+    const inputs = sections.find((section) => section.heading === 'Inputs');
+
+    expect(inputs?.links[0].description).toBe('Clickable elements that trigger actions.');
+  });
+
+  it('prefers the manifest description over the guidance', () => {
+    const guidance = new Map([['foundations-text', '# Text\n\nSomething else entirely.']]);
+
+    const sections = buildSections({ components, docs, index, guidance });
+    const foundations = sections.find((section) => section.heading === 'Foundations');
+
+    expect(foundations?.links[0].description.startsWith('The Text component can be used')).toBe(true);
+  });
+
   it('records the page id of every link so pages can be written in the same order', () => {
     const sections = buildSections({ components, docs, index });
 
@@ -373,6 +393,25 @@ describe('renderComponentPage', () => {
     expect(page).not.toContain('## Props');
     expect(page).not.toContain('No component found');
     expect(page).not.toContain('/Users/');
+  });
+
+  it('adds a Guidance section after the description, without the guide title and with nested headings', () => {
+    const text = components.components['foundations-text'];
+    const guidance = '# Text\n\nUse Text for copy.\n\n## Do\n\n- Keep it short.\n\n### Detail\n\nMore.';
+
+    const page = renderComponentPage(text, guidance);
+
+    expect(page).toContain(
+      '## Guidance\n\nUse Text for copy.\n\n### Do\n\n- Keep it short.\n\n#### Detail\n\nMore.\n\n## Import'
+    );
+    expect(page.split('\n').filter((line) => line === '# Text')).toHaveLength(1);
+  });
+
+  it('leaves out the Guidance section when there is no guidance or only a title', () => {
+    const text = components.components['foundations-text'];
+
+    expect(renderComponentPage(text)).not.toContain('## Guidance');
+    expect(renderComponentPage(text, '# Text')).not.toContain('## Guidance');
   });
 
   it('skips sections that have no content', () => {

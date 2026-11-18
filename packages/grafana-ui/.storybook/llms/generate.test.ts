@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { generateLlmsFiles } from './generate';
 
@@ -68,7 +68,11 @@ describe('generateLlmsFiles', () => {
   });
 
   it('reports how many pages it wrote', async () => {
-    await expect(generateLlmsFiles({ buildDir })).resolves.toEqual({ componentPages: 4, guidePages: 2 });
+    await expect(generateLlmsFiles({ buildDir })).resolves.toEqual({
+      componentPages: 4,
+      guidePages: 2,
+      guidancePages: 0,
+    });
   });
 
   it('uses the base URL for links', async () => {
@@ -101,5 +105,58 @@ describe('generateLlmsFiles', () => {
 
     await expect(generateLlmsFiles({ buildDir })).rejects.toThrow(/unsafe page id/i);
     expect(existsSync(join(buildDir, 'llms.txt'))).toBe(false);
+  });
+});
+
+describe('generateLlmsFiles with a package folder', () => {
+  let packageDir: string;
+
+  function writePackageFile(relativePath: string, content: string): void {
+    const fullPath = join(packageDir, relativePath);
+    mkdirSync(dirname(fullPath), { recursive: true });
+    writeFileSync(fullPath, content);
+  }
+
+  beforeEach(() => {
+    packageDir = mkdtempSync(join(tmpdir(), 'llms-package-'));
+    writePackageFile('src/components/Text/Text.story.tsx', "import mdx from './Text.mdx';");
+    writePackageFile('src/components/Text/Text.mdx', '# Text\n\nUse Text for all copy.\n\n## Do\n\nKeep it short.');
+    writePackageFile('src/components/Button/Button.story.tsx', "import mdx from './Button.mdx';");
+    writePackageFile('src/components/Button/Button.mdx', '# Button\n\nClickable elements that trigger actions.');
+  });
+
+  afterEach(() => {
+    rmSync(packageDir, { recursive: true, force: true });
+  });
+
+  it('adds the guidance to component pages', async () => {
+    await generateLlmsFiles({ buildDir, packageDir });
+
+    expect(readBuildFile('llms/foundations-text.md')).toContain(
+      '## Guidance\n\nUse Text for all copy.\n\n### Do\n\nKeep it short.'
+    );
+    expect(readBuildFile('llms/utilities-usesplitter.md')).not.toContain('## Guidance');
+  });
+
+  it('includes the guidance in llms-full.txt', async () => {
+    await generateLlmsFiles({ buildDir, packageDir });
+
+    expect(readBuildFile('llms-full.txt')).toContain('\n### Guidance\n\nUse Text for all copy.');
+  });
+
+  it('describes a component in llms.txt from its guidance when the manifest has no description', async () => {
+    await generateLlmsFiles({ buildDir, packageDir });
+
+    expect(readBuildFile('llms.txt')).toContain(
+      '- [Button](llms/inputs-button.md): Clickable elements that trigger actions.'
+    );
+  });
+
+  it('reports how many components had guidance', async () => {
+    await expect(generateLlmsFiles({ buildDir, packageDir })).resolves.toEqual({
+      componentPages: 4,
+      guidePages: 2,
+      guidancePages: 2,
+    });
   });
 });
