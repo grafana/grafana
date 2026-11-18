@@ -2,7 +2,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { loadGuidance } from './guidance';
-import { buildSections, renderComponentPage, renderGuidePage, renderLlmsFullTxt, renderLlmsTxt } from './render';
+import {
+  buildSections,
+  getDeprecation,
+  renderComponentPage,
+  renderGuidePage,
+  renderLlmsFullTxt,
+  renderLlmsTxt,
+} from './render';
 import { ComponentsManifest, DocsManifest, StoryIndex } from './types';
 
 const DEFAULT_TITLE = 'Grafana UI';
@@ -119,7 +126,10 @@ export async function generateLlmsFiles({
     const component = componentsById.get(pageId);
     const guide = guidesById.get(pageId);
     if (component) {
-      pages.push({ pageId, markdown: renderComponentPage(component, guidance.get(pageId)) });
+      pages.push({
+        pageId,
+        markdown: renderComponentPage(component, guidance.get(pageId), getDeprecation(component, index)),
+      });
       componentPages += 1;
     } else if (guide) {
       pages.push({ pageId, markdown: renderGuidePage(guide) });

@@ -5,6 +5,7 @@ import {
   buildSections,
   dedupeTitles,
   demoteHeadings,
+  getDeprecation,
   pickDescription,
   renderComponentPage,
   renderGuidePage,
@@ -175,6 +176,30 @@ describe('buildSections', () => {
     const foundations = sections.find((section) => section.heading === 'Foundations');
 
     expect(foundations?.links[0].description.startsWith('The Text component can be used')).toBe(true);
+  });
+
+  it('starts the description of a deprecated component with the deprecation note', () => {
+    const deprecatedComponents: ComponentsManifest = structuredClone(components);
+    deprecatedComponents.components['foundations-text'].reactDocgenTypescript = {
+      ...deprecatedComponents.components['foundations-text'].reactDocgenTypescript,
+      tags: { deprecated: 'use Box instead\n\nhttps://developers.grafana.com/ui/latest/index.html?path=/docs/x--docs' },
+    };
+
+    const sections = buildSections({ components: deprecatedComponents, docs, index });
+    const foundations = sections.find((section) => section.heading === 'Foundations');
+
+    expect(foundations?.links[0].title).toBe('Text');
+    expect(foundations?.links[0].description.startsWith('Deprecated: use Box instead. The Text component')).toBe(true);
+  });
+
+  it('writes only the Deprecated marker for a deprecated component with no note and no description', () => {
+    const deprecatedComponents: ComponentsManifest = structuredClone(components);
+    deprecatedComponents.components['utilities-usesplitter'].reactDocgenTypescript = { tags: { deprecated: '' } };
+
+    const sections = buildSections({ components: deprecatedComponents, docs, index });
+    const utilities = sections.find((section) => section.heading === 'Utilities');
+
+    expect(utilities?.links[0].description).toBe('Deprecated.');
   });
 
   it('records the page id of every link so pages can be written in the same order', () => {
@@ -414,6 +439,69 @@ describe('renderComponentPage', () => {
     expect(renderComponentPage(text, '# Text')).not.toContain('## Guidance');
   });
 
+  it('puts a deprecation notice right under the title', () => {
+    const text = components.components['foundations-text'];
+
+    const withNote = renderComponentPage(text, undefined, { note: 'Use Box instead' });
+    const withoutNote = renderComponentPage(text, undefined, { note: '' });
+
+    expect(withNote.startsWith('# Text\n\n> **Deprecated:** Use Box instead.\n\nThe Text component')).toBe(true);
+    expect(withoutNote.startsWith('# Text\n\n> **Deprecated.**\n\n')).toBe(true);
+    expect(renderComponentPage(text)).not.toContain('Deprecated');
+  });
+
+  it('turns JSDoc links in prop descriptions into plain text', () => {
+    const entry: ComponentManifestEntry = {
+      id: 'inputs-combobox',
+      name: 'Combobox',
+      path: './Combobox.story.tsx',
+      stories: [],
+      reactDocgenTypescript: {
+        props: {
+          isOpen: {
+            name: 'isOpen',
+            type: { name: 'boolean' },
+            description: 'Use with {@link onIsOpenChange} or see {@link https://example.test/docs the docs}.',
+          },
+        },
+      },
+    };
+
+    const page = renderComponentPage(entry);
+
+    expect(page).toContain('Use with onIsOpenChange or see the docs.');
+    expect(page).not.toContain('{@link');
+  });
+
+  it('shows a deprecated prop as Deprecated instead of the raw tag', () => {
+    const entry: ComponentManifestEntry = {
+      id: 'overlays-drawer',
+      name: 'Drawer',
+      path: './Drawer.story.tsx',
+      stories: [],
+      reactDocgenTypescript: {
+        props: {
+          width: { name: 'width', type: { name: 'string' }, description: '@deprecated use the size property instead' },
+          confirm: {
+            name: 'confirm',
+            type: { name: 'string' },
+            description: 'Confirm variant\n@deprecated Use `confirmVariant` instead.',
+          },
+          inline: { name: 'inline', type: { name: 'boolean' }, description: '@deprecated' },
+        },
+      },
+    };
+
+    const page = renderComponentPage(entry);
+
+    expect(page).toContain('| `width` | `string` | no |  | Deprecated: use the size property instead |');
+    expect(page).toContain(
+      '| `confirm` | `string` | no |  | Confirm variant Deprecated: Use `confirmVariant` instead. |'
+    );
+    expect(page).toContain('| `inline` | `boolean` | no |  | Deprecated. |');
+    expect(page).not.toContain('@deprecated');
+  });
+
   it('skips sections that have no content', () => {
     const page = renderComponentPage({ id: 'x', name: 'Bare', path: './Bare.story.tsx', stories: [] });
 
@@ -439,6 +527,87 @@ describe('renderGuidePage', () => {
     });
 
     expect(page).toBe('# Docs Overview: Notes\n\nSome notes.\n');
+  });
+});
+
+describe('getDeprecation', () => {
+  function componentWithDeprecatedTag(deprecated: string): ComponentManifestEntry {
+    return {
+      id: 'layout-groups',
+      name: 'Groups',
+      path: './Groups.story.tsx',
+      stories: [{ id: 'layout-groups--basic', name: 'Basic', snippet: '' }],
+      reactDocgenTypescript: { tags: { deprecated } },
+    };
+  }
+  const plainIndex: StoryIndex = {
+    entries: { 'layout-groups--basic': { id: 'layout-groups--basic', title: 'Layout/Groups', type: 'story' } },
+  };
+
+  it('returns nothing for a component that is not deprecated', () => {
+    expect(getDeprecation(components.components['foundations-text'], index)).toBeUndefined();
+  });
+
+  it('uses the @deprecated tag as the note and drops the hosted docs link', () => {
+    const component = componentWithDeprecatedTag(
+      'use Stack component instead\n\nhttps://developers.grafana.com/ui/latest/index.html?path=/docs/layout-groups--docs'
+    );
+
+    expect(getDeprecation(component, plainIndex)).toEqual({ note: 'use Stack component instead' });
+  });
+
+  it('turns JSDoc link syntax into plain text and drops links to the hosted Storybook', () => {
+    const component = componentWithDeprecatedTag(
+      'Please use the {@link Field } component, {@link https://developers.grafana.com/ui/latest/index.html?path=/story/forms-field--simple See Storybook}.'
+    );
+
+    expect(getDeprecation(component, plainIndex)?.note).toBe('Please use the Field component.');
+  });
+
+  it('removes a hosted docs link that is glued to the end of the note', () => {
+    const component = componentWithDeprecatedTag(
+      'Use {@link SecretInput } instead, {@link https://developers.grafana.com/ui/latest/index.html?path=/story/a--b as seen in Storybook}https://developers.grafana.com/ui/latest/index.html?path=/docs/c--docs'
+    );
+
+    expect(getDeprecation(component, plainIndex)?.note).toBe('Use SecretInput instead');
+  });
+
+  it('keeps links to other sites', () => {
+    const component = componentWithDeprecatedTag('Use X, see [the guide](https://github.com/grafana/x/guide.md).');
+
+    expect(getDeprecation(component, plainIndex)?.note).toBe(
+      'Use X, see [the guide](https://github.com/grafana/x/guide.md).'
+    );
+  });
+
+  it('treats a tag with no note, or only a hosted docs link, as deprecated without a note', () => {
+    expect(getDeprecation(componentWithDeprecatedTag(''), plainIndex)).toEqual({ note: '' });
+    expect(
+      getDeprecation(
+        componentWithDeprecatedTag('https://developers.grafana.com/ui/latest/index.html?path=/docs/a--docs'),
+        plainIndex
+      )
+    ).toEqual({ note: '' });
+  });
+
+  it('treats a component in a Deprecated story folder as deprecated even without a tag', () => {
+    const component: ComponentManifestEntry = {
+      id: 'inputs-deprecated-buttonselect',
+      name: 'ButtonSelect',
+      path: './ButtonSelect.story.tsx',
+      stories: [{ id: 'inputs-deprecated-buttonselect--basic', name: 'Basic', snippet: '' }],
+    };
+    const folderIndex: StoryIndex = {
+      entries: {
+        'inputs-deprecated-buttonselect--basic': {
+          id: 'inputs-deprecated-buttonselect--basic',
+          title: 'Inputs/Deprecated/ButtonSelect',
+          type: 'story',
+        },
+      },
+    };
+
+    expect(getDeprecation(component, folderIndex)).toEqual({ note: '' });
   });
 });
 

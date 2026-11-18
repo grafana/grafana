@@ -15,6 +15,9 @@ const ELLIPSIS = '...';
 const LINK_ONLY_PATTERN = /^https?:\/\/\S+$/;
 const ABSOLUTE_IMPORT_PATTERN = /import\("\/[^"]*"\)/g;
 const MAX_ENUM_VALUES_SHOWN = 12;
+const JSDOC_LINK_PATTERN = /\{@link\s+([^\s}]+)(?:\s+([^}]*))?\}/g;
+const HOSTED_DOCS_URL_PATTERN = /https:\/\/developers\.grafana\.com\/ui\/\S*/g;
+const HOSTED_DOCS_TARGET_PATTERN = /^https:\/\/developers\.grafana\.com\/ui\//;
 const UNFINISHED_LINK_AT_END_PATTERN = /\[[^\]]*(\](\([^)]*)?)?$/;
 
 export interface DescribedEntry {
@@ -120,6 +123,55 @@ function groupOfTitle(storyTitle: string): string {
   return storyTitle.split('/')[0];
 }
 
+export interface Deprecation {
+  note: string;
+}
+
+function findStoryTitle(component: ComponentManifestEntry, index: StoryIndex): string | undefined {
+  const firstStoryId = component.stories[0]?.id;
+  return firstStoryId ? index.entries[firstStoryId]?.title : undefined;
+}
+
+function replaceJsDocLinks(text: string): string {
+  return text.replace(JSDOC_LINK_PATTERN, (_match, target: string, label?: string) => {
+    if (HOSTED_DOCS_TARGET_PATTERN.test(target)) {
+      return '';
+    }
+    return label?.trim() || target;
+  });
+}
+
+function cleanDeprecationNote(text: string): string {
+  return replaceJsDocLinks(text)
+    .replace(HOSTED_DOCS_URL_PATTERN, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*(?=[.!?]|$)/g, '')
+    .trim();
+}
+
+function endWithPeriod(sentence: string): string {
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
+export function getDeprecation(component: ComponentManifestEntry, index: StoryIndex): Deprecation | undefined {
+  const deprecatedTag = component.reactDocgenTypescript?.tags?.deprecated;
+  const storyTitle = findStoryTitle(component, index);
+  const isInDeprecatedFolder = storyTitle?.split('/').some((segment) => segment.toLowerCase() === 'deprecated');
+
+  if (deprecatedTag === undefined && !isInDeprecatedFolder) {
+    return undefined;
+  }
+  return { note: cleanDeprecationNote(deprecatedTag ?? '') };
+}
+
+function summariseDeprecation({ note }: Deprecation): string {
+  return note ? `Deprecated: ${endWithPeriod(note)}` : 'Deprecated.';
+}
+
+function renderDeprecationNotice({ note }: Deprecation): string {
+  return note ? `> **Deprecated:** ${endWithPeriod(note)}` : '> **Deprecated.**';
+}
+
 function guideTitle(doc: DocsManifestEntry): string {
   return doc.title.split('/').join(': ');
 }
@@ -144,15 +196,20 @@ export function buildSections({ components, docs, index, baseUrl, guidance }: Bu
 
   const linksByGroup = new Map<string, SectionLink[]>();
   for (const component of Object.values(components.components)) {
-    const firstStoryId = component.stories[0]?.id;
-    const storyTitle = firstStoryId ? index.entries[firstStoryId]?.title : undefined;
+    const storyTitle = findStoryTitle(component, index);
     const group = storyTitle ? groupOfTitle(storyTitle) : FALLBACK_GROUP_HEADING;
+
+    const deprecation = getDeprecation(component, index);
+    const description = pickDescription(component) || firstParagraph(guidance?.get(component.id) ?? '');
+    const descriptionWithDeprecation = [deprecation && summariseDeprecation(deprecation), description]
+      .filter(Boolean)
+      .join(' ');
 
     const links = linksByGroup.get(group) ?? [];
     links.push({
       title: component.name,
       url: pageUrl(component.id, baseUrl),
-      description: truncateDescription(pickDescription(component) || firstParagraph(guidance?.get(component.id) ?? '')),
+      description: truncateDescription(descriptionWithDeprecation),
       pageId: component.id,
     });
     linksByGroup.set(group, links);
@@ -199,6 +256,10 @@ function formatPropType(type: DocgenProp['type']): string {
   return type.name.replace(ABSOLUTE_IMPORT_PATTERN, hideAbsolutePath);
 }
 
+function markPropDeprecation(description: string): string {
+  return description.replace(/@deprecated\b[:\s]*/i, 'Deprecated: ').replace(/Deprecated:\s*$/, 'Deprecated.');
+}
+
 function renderPropRow(prop: DocgenProp): string {
   const type = toTableCell(formatPropType(prop.type));
   const defaultValue = prop.defaultValue ? toTableCell(prop.defaultValue.value) : '';
@@ -207,7 +268,7 @@ function renderPropRow(prop: DocgenProp): string {
     type ? `\`${type}\`` : '',
     prop.required ? 'yes' : 'no',
     defaultValue ? `\`${defaultValue}\`` : '',
-    toTableCell(prop.description ?? ''),
+    toTableCell(markPropDeprecation(replaceJsDocLinks(prop.description ?? ''))),
   ];
   return `| ${cells.join(' | ')} |`;
 }
@@ -228,8 +289,16 @@ function renderGuidance(guidance: string): string {
   return `## Guidance\n\n${demoteHeadings(withoutTitle)}`;
 }
 
-export function renderComponentPage(component: ComponentManifestEntry, guidance?: string): string {
+export function renderComponentPage(
+  component: ComponentManifestEntry,
+  guidance?: string,
+  deprecation?: Deprecation
+): string {
   const blocks = [`# ${component.name}`];
+
+  if (deprecation) {
+    blocks.push(renderDeprecationNotice(deprecation));
+  }
 
   const description = pickDescription(component);
   if (description) {

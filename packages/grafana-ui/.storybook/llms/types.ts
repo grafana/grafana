@@ -15,6 +15,7 @@ export interface ComponentManifestEntry {
   reactDocgenTypescript?: {
     description?: string;
     displayName?: string;
+    tags?: Record<string, string>;
     props?: Record<string, DocgenProp>;
   };
   error?: { name: string; message: string };

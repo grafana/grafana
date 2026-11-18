@@ -18,6 +18,15 @@ Run `pnpm storybook:llms` to generate the files again from an existing build wit
 
 The build fails if a manifest is missing or has a different shape than expected. Storybook marks the manifest format as unstable, so check this script first after you upgrade Storybook.
 
+## Deprecated components and props
+
+A component counts as deprecated if its source has a `@deprecated` tag, or if its stories sit in a `Deprecated` folder in the Storybook sidebar. Either signal is enough, because the two do not always match. A deprecated component:
+
+- starts its `llms.txt` description with `Deprecated:` and the replacement note, for example `Deprecated: use Stack component instead.`
+- gets a `> **Deprecated:** …` line under the title of its page.
+
+The note comes from the `@deprecated` tag. The script turns `{@link Field}` into `Field` and removes links to the hosted Storybook. A deprecated prop shows `Deprecated: …` in the props table instead of the raw `@deprecated` tag.
+
 ## Links
 
 Links are relative to `llms.txt` by default. To write absolute links, set `STORYBOOK_LLMS_BASE_URL`, for example `STORYBOOK_LLMS_BASE_URL=https://example.test/ui/latest pnpm storybook:build`.

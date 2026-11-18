@@ -75,6 +75,24 @@ describe('generateLlmsFiles', () => {
     });
   });
 
+  it('marks a deprecated component in llms.txt, on its page and in llms-full.txt', async () => {
+    const manifestPath = join(buildDir, 'manifests', 'components.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.components['foundations-text'].reactDocgenTypescript.tags = {
+      deprecated: 'use Box instead\n\nhttps://developers.grafana.com/ui/latest/index.html?path=/docs/x--docs',
+    };
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+
+    await generateLlmsFiles({ buildDir });
+
+    expect(readBuildFile('llms.txt')).toContain(
+      '- [Text](llms/foundations-text.md): Deprecated: use Box instead. The Text component'
+    );
+    expect(readBuildFile('llms/foundations-text.md')).toContain('# Text\n\n> **Deprecated:** use Box instead.\n\n');
+    expect(readBuildFile('llms-full.txt')).toContain('## Text\n\n> **Deprecated:** use Box instead.\n\n');
+    expect(readBuildFile('llms/inputs-button.md')).not.toContain('Deprecated');
+  });
+
   it('uses the base URL for links', async () => {
     await generateLlmsFiles({ buildDir, baseUrl: 'https://example.test/storybook/canary/' });
 
