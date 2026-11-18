@@ -114,8 +114,7 @@ describe('cleanMdx', () => {
       '    <tr>',
       '      <th scope="row">Small</th>',
       '      <td>',
-      '        <p>12px</p>',
-      '        <p>or <code>sm | xs</code></p>',
+      '        <p>12px or <code>sm | xs</code></p>',
       '      </td>',
       '    </tr>',
       '  </tbody>',
@@ -123,6 +122,23 @@ describe('cleanMdx', () => {
     ].join('\n');
 
     expect(cleanMdx(mdx)).toBe(['| Size | Font |', '| --- | --- |', '| Small | 12px or `sm \\| xs` |'].join('\n'));
+  });
+
+  it('separates the paragraphs of one table cell with semicolons', () => {
+    const mdx = [
+      '<table>',
+      '  <tr><th>Type</th><th>Examples</th></tr>',
+      '  <tr>',
+      '    <td>Primary</td>',
+      '    <td>',
+      '      <p>Filled with Label</p>',
+      '      <p>Filled with Icon + Label</p>',
+      '    </td>',
+      '  </tr>',
+      '</table>',
+    ].join('\n');
+
+    expect(cleanMdx(mdx)).toContain('| Primary | Filled with Label; Filled with Icon + Label |');
   });
 
   it('drops images, whose files are not part of the output', () => {

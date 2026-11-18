@@ -130,8 +130,10 @@ function htmlTableToMarkdown(table: string, restore: (text: string) => string): 
   const toCellText = (cellHtml: string) =>
     restore(
       cellHtml
+        .replace(/<\/p>\s*<p\b/gi, '; <p')
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
+        .replace(/ ;/g, ';')
         .trim()
     ).replace(/\|/g, '\\|');
 
