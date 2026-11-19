@@ -54,6 +54,7 @@ import {
   useColumnBuilderFromFields,
   useDataGridRows,
 } from './render-hooks';
+import { useTableScrollHandle } from './scrollApi';
 import { getGridStyles, IS_SAFARI_26 } from './styles';
 import {
   type CellRootRenderer,
@@ -82,6 +83,7 @@ type OnCellClick = NonNullable<DataGridProps<TableRow, TableSummaryRow>['onCellC
 
 export function TableNested(props: TableNGProps & { nestedFramesField: Field<DataFrame[]> }) {
   const {
+    ref,
     cellHeight,
     data,
     disableKeyboardEvents,
@@ -400,6 +402,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     tableRefreshEnabled,
     transparent,
   });
+  useTableScrollHandle(ref, gridRef, paginatedRows.length);
 
   const displayedParentRowNumbers = useMemo(
     () => getDisplayedParentRowNumbers(paginatedRows, pageRangeStart),

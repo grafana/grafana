@@ -42,6 +42,7 @@ import {
   useColumnBuilderFromFields,
   useDataGridRows,
 } from './render-hooks';
+import { useTableScrollHandle } from './scrollApi';
 import { shouldReserveScrollbarGutter } from './scrollbar';
 import { getGridStyles } from './styles';
 import {
@@ -83,6 +84,7 @@ const COLUMN_VISIBILITY_TABLE_BORDER_WIDTH = 1;
 
 export function TableFlat(props: TableNGProps) {
   const {
+    ref,
     cellHeight,
     data,
     disableKeyboardEvents,
@@ -528,6 +530,7 @@ export function TableFlat(props: TableNGProps) {
     tableRefreshEnabled,
     transparent,
   });
+  useTableScrollHandle(ref, gridRef, paginatedRows.length);
   const showPagination = enablePagination && numRows > 0;
   const scrollbarWidth = useNativeScrollbarWidth(gridRef);
   const needsScrollbarSpace = useMemo(
