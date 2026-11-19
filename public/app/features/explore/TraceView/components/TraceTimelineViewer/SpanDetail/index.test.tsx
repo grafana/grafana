@@ -386,6 +386,57 @@ describe('<SpanDetail>', () => {
       expect(screen.queryByText('End Time:')).not.toBeInTheDocument();
       expect(screen.queryByText('(inherited from slowest span)')).not.toBeInTheDocument();
     });
+
+    describe('unprune button', () => {
+      const parentSpan = { ...span, spanID: 'abc123', references: [] };
+      const withParent = {
+        ...summarySpan,
+        references: [{ refType: 'CHILD_OF', spanID: 'abc123', traceID: span.traceID, span: parentSpan }],
+      };
+
+      it('is not shown without onUnprune', () => {
+        render(<SpanDetail {...({ ...summaryProps, span: withParent } as unknown as SpanDetailProps)} />);
+        expect(screen.queryByRole('button', { name: 'Show 3 spans' })).not.toBeInTheDocument();
+      });
+
+      it('is not shown for non-summary spans', () => {
+        render(<SpanDetail {...({ ...props, onUnprune: jest.fn() } as unknown as SpanDetailProps)} />);
+        expect(screen.queryByRole('button', { name: 'Show 3 spans' })).not.toBeInTheDocument();
+      });
+
+      it('calls onUnprune with the summary and real parent details', async () => {
+        const onUnprune = jest.fn();
+        render(<SpanDetail {...({ ...summaryProps, span: withParent, onUnprune } as unknown as SpanDetailProps)} />);
+        await userEvent.click(screen.getByRole('button', { name: 'Show 3 spans' }));
+        expect(onUnprune).toHaveBeenCalledWith(
+          expect.objectContaining({
+            summarySpanId: span.spanID,
+            summaryName: span.operationName,
+            spanCount: 3,
+            parentSpanId: 'abc123',
+            parentService: parentSpan.process.serviceName,
+            parentOperation: parentSpan.operationName,
+          })
+        );
+      });
+
+      it('falls back to a generic label without a span count', () => {
+        const noCount = { ...withParent, aggregation: { ...summarySpan.aggregation, spanCount: undefined } };
+        render(
+          <SpanDetail {...({ ...summaryProps, span: noCount, onUnprune: jest.fn() } as unknown as SpanDetailProps)} />
+        );
+        expect(screen.getByRole('button', { name: 'Show spans' })).toBeInTheDocument();
+      });
+
+      it('is disabled when the parent is missing', async () => {
+        const onUnprune = jest.fn();
+        render(<SpanDetail {...({ ...summaryProps, onUnprune } as unknown as SpanDetailProps)} />);
+        const button = screen.getByRole('button', { name: 'Show 3 spans' });
+        expect(button).toHaveAttribute('aria-disabled', 'true');
+        await userEvent.click(button);
+        expect(onUnprune).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('summary attribute tags', () => {
