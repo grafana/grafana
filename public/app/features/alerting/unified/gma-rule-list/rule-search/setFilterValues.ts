@@ -66,7 +66,7 @@ function toTokens(filterKey: string, newValues: string[]): RawToken[] {
 
 // shortcut: a value with a double quote can't be written, since the syntax has no escapes; add one if users need it.
 /** Writes a token so it reads back the same, quoting the value only when it would read differently bare. */
-function formatToken({ key, value, closed }: RawToken): string {
+export function formatToken({ key, value, closed }: RawToken): string {
   const prefix = key === null ? '' : `${key}:`;
   // Left unclosed, so the search still reports the quote.
   if (!closed) {

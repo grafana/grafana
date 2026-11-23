@@ -20,6 +20,10 @@ export function useRuleListSavedSearches(kind: RuleKind): UseGenericSavedSearche
   return useGenericSavedSearches(CONFIGS[kind]);
 }
 
+export function savedSearchesStorageKey(kind: RuleKind): string {
+  return CONFIGS[kind].storageKey;
+}
+
 export function loadDefaultSavedSearch(kind: RuleKind): Promise<SavedSearch | null> {
   return createDefaultLoader(CONFIGS[kind])();
 }
