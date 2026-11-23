@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from 'test/test-utils';
+import { act, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 import { byPlaceholderText, byRole } from 'testing-library-selector';
 
 import { locationService } from '@grafana/runtime';
@@ -6,6 +6,8 @@ import { UserStorage } from '@grafana/runtime/internal';
 
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
 import { setupMswServer } from '../../mockApi';
+import { setupDataSources } from '../../testSetup/datasources';
+import { mockDataSource } from '../../testSetup/mockDataSource';
 import AlertRulesPage from '../alert-rules/AlertRulesPage';
 import { alertRuleFactory, folderFactory } from '../mocks/factories';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
@@ -43,6 +45,10 @@ const STORAGE_KEYS: Record<RuleKind, string> = {
 
 function saveCollection(kind: RuleKind, searches: SavedSearch[]) {
   return new UserStorage('alerting').setItem(STORAGE_KEYS[kind], JSON.stringify(searches));
+}
+
+function saveOldSearches(searches: SavedSearch[]) {
+  return new UserStorage('alerting').setItem('savedSearches', JSON.stringify(searches));
 }
 
 function searchParam() {
@@ -189,5 +195,96 @@ describe('GMA rule list saved searches', () => {
     expect(await ui.searchInput.find()).toHaveValue('disk');
     expect(searchParam()).toBe('disk');
     expect(screen.getByText('Disk ratios (default)')).toBeInTheDocument();
+  });
+});
+
+describe('GMA rule list saved searches copied from the old rule list', () => {
+  const OLD_SEARCHES: SavedSearch[] = [
+    { id: 'a', name: 'Busy CPUs', query: 'namespace:"Team Alerts" state:inactive cpu', isDefault: true },
+    { id: 'b', name: 'Ratios', query: 'type:recording state:firing ratio', isDefault: false },
+  ];
+
+  beforeEach(() => {
+    localStorage.clear();
+    setupBackend();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function savedSearchNames() {
+    await userEvent.click(await ui.savedSearchesButton.find());
+    const list = await ui.savedSearchesList.find();
+    return within(list)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+  }
+
+  it('copies each search to its page, converted, and applies the copied default', async () => {
+    await saveOldSearches(OLD_SEARCHES);
+
+    const { unmount } = renderAlertRules('/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('folder:"Team Alerts" state:normal cpu');
+    expect(screen.getByText('Busy CPUs (default)')).toBeInTheDocument();
+    expect(await savedSearchNames()).toEqual(['Busy CPUs']);
+    unmount();
+
+    render(<RecordingRulesPage />, { historyOptions: { initialEntries: ['/?view=list'] } });
+
+    expect(await ui.searchInput.find()).toHaveValue('');
+    expect(await savedSearchNames()).toEqual(['Ratios']);
+  });
+
+  it('replaces data-source names with their UIDs', async () => {
+    setupDataSources(mockDataSource({ name: 'Prometheus', uid: 'prom-uid' }));
+    await saveOldSearches([{ id: 'a', name: 'Prometheus rules', query: 'datasource:Prometheus', isDefault: true }]);
+
+    renderAlertRules('/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('datasource:prom-uid');
+  });
+
+  it("leaves the old rule list's collection unchanged", async () => {
+    await saveOldSearches(OLD_SEARCHES);
+
+    renderAlertRules('/?view=list');
+    await ui.searchInput.find();
+
+    expect(JSON.parse((await new UserStorage('alerting').getItem('savedSearches')) ?? '')).toEqual(OLD_SEARCHES);
+  });
+
+  it('keeps a default set on the new page', async () => {
+    await saveOldSearches(OLD_SEARCHES);
+    await saveCollection('alert', [{ id: 'n', name: 'Full disks', query: 'disk', isDefault: true }]);
+
+    renderAlertRules('/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('disk');
+    expect(screen.getByText('Full disks (default)')).toBeInTheDocument();
+    expect(await savedSearchNames()).toEqual(['Full disks', 'Busy CPUs']);
+  });
+
+  it('copies only once, so a deleted copy does not come back', async () => {
+    await saveOldSearches(OLD_SEARCHES);
+    const { unmount } = renderAlertRules('/?view=list');
+    await ui.searchInput.find();
+    unmount();
+
+    await saveCollection('alert', []);
+    renderAlertRules('/?view=list&search=');
+
+    await userEvent.click(await ui.savedSearchesButton.find());
+    expect(await screen.findByText(/no saved searches yet/i)).toBeInTheDocument();
+  });
+
+  it('adds no duplicate when a copy is retried after its marker failed to save', async () => {
+    await saveOldSearches(OLD_SEARCHES);
+    await saveCollection('alert', [{ ...OLD_SEARCHES[0], query: 'folder:"Team Alerts" state:normal cpu' }]);
+
+    renderAlertRules('/?view=list');
+
+    expect(await savedSearchNames()).toEqual(['Busy CPUs']);
   });
 });
