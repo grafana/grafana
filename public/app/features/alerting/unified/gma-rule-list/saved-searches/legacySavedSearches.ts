@@ -3,7 +3,7 @@ import { UserStorage } from '@grafana/runtime/internal';
 
 import { logWarning } from '../../Analytics';
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
-import { createStorageLoader } from '../../hooks/useGenericSavedSearches';
+import { validateSavedSearches } from '../../hooks/useGenericSavedSearches';
 import { formatToken } from '../rule-search/setFilterValues';
 import { type RawToken, tokenize } from '../rule-search/tokenizer';
 import { type RuleKind } from '../shared/ruleKind';
@@ -12,46 +12,53 @@ import { savedSearchesStorageKey } from './useRuleListSavedSearches';
 
 // The old rule list's single collection; it is read, never written.
 const LEGACY_STORAGE_KEY = 'savedSearches';
+const COPIED_MARKER_KEY = 'gmaRuleListSavedSearchesCopied';
 const KINDS: RuleKind[] = ['alert', 'recording'];
 
 /**
- * Copies the old rule list's saved searches into the Alert and Recording collections, once per kind.
- * A kind's marker is set only after its collection is written, so a failed write is retried on the next visit;
- * ids already in the collection are skipped, so a retry adds no duplicates. Once the marker is set, searches the
- * user deletes or edits stay that way.
+ * Copies the old rule list's saved searches into the Alert and Recording collections, once.
+ * Throws when storage fails, leaving the marker unset so the next visit tries again; copies already made are skipped
+ * by id, so a retry adds no duplicates. Once the marker is set, searches the user deletes or edits stay that way.
  */
 export async function copyLegacySavedSearches(): Promise<void> {
   const storage = new UserStorage('alerting');
-  const pending: RuleKind[] = [];
-  for (const kind of KINDS) {
-    if ((await storage.getItem(markerKey(kind))) !== 'true') {
-      pending.push(kind);
-    }
-  }
-  if (pending.length === 0) {
+  if ((await storage.getItem(COPIED_MARKER_KEY)) === 'true') {
     return;
   }
 
-  const legacy = await createStorageLoader({ storageKey: LEGACY_STORAGE_KEY })();
-  const dataSourceUidsByName =
-    legacy.length > 0
-      ? new Map((await getDataSourceInstanceList({ all: true })).map(({ name, uid }) => [name, uid]))
-      : new Map();
+  // getItem answers a failed read from browser storage, which would look like no searches at all and overwrite the
+  // collection with the copies alone. updateItem reads fresh, throws on failure, and writes nothing when given back
+  // undefined.
+  let legacyRaw: string | null = null;
+  await storage.updateItem(LEGACY_STORAGE_KEY, (raw) => {
+    legacyRaw = raw;
+    return undefined;
+  });
+  const legacy = parseSavedSearches(legacyRaw, LEGACY_STORAGE_KEY);
+  const dataSourceUidsByName = new Map(
+    (await getDataSourceInstanceList({ all: true })).map(({ name, uid }) => [name, uid])
+  );
 
-  for (const kind of pending) {
-    try {
-      const storageKey = savedSearchesStorageKey(kind);
-      const destination = await createStorageLoader({ storageKey })();
-      const copies = legacy.filter((search) => legacyKind(search.query) === kind);
-      const merged = mergeCopies(destination, copies, (query) => convertLegacyQuery(query, kind, dataSourceUidsByName));
-      if (merged.length > destination.length) {
-        await storage.setItem(storageKey, JSON.stringify(merged));
+  for (const kind of KINDS) {
+    const storageKey = savedSearchesStorageKey(kind);
+    await storage.updateItem(storageKey, (raw) => {
+      const destination = parseSavedSearches(raw, storageKey);
+      const ids = new Set(destination.map(({ id }) => id));
+      // A copied default stays the default only when the collection has none, so a default set on the new page wins.
+      let hasDefault = destination.some(({ isDefault }) => isDefault);
+      const copies: SavedSearch[] = [];
+      for (const search of legacy) {
+        if (legacyKind(search.query) !== kind || ids.has(search.id)) {
+          continue;
+        }
+        const isDefault = search.isDefault && !hasDefault;
+        hasDefault = hasDefault || isDefault;
+        copies.push({ ...search, query: convertLegacyQuery(search.query, kind, dataSourceUidsByName), isDefault });
       }
-      await storage.setItem(markerKey(kind), 'true');
-    } catch (error) {
-      logWarning('Failed to copy the old rule list saved searches', { kind });
-    }
+      return copies.length > 0 ? JSON.stringify([...destination, ...copies]) : undefined;
+    });
   }
+  await storage.setItem(COPIED_MARKER_KEY, 'true');
 }
 
 /** Rewrites an old rule list query in the GMA rule list syntax. Unknown data-source names stay as typed. */
@@ -91,31 +98,12 @@ const RENAMED_VALUES: Record<string, Record<string, string>> = {
   health: { err: 'error' },
 };
 
-function markerKey(kind: RuleKind): string {
-  return `${savedSearchesStorageKey(kind)}Migrated`;
-}
-
 /** The old list has no GMA/DMA split: only `type:recording` goes to Recording rules. */
 function legacyKind(query: string): RuleKind {
   return tokenize(query).some(({ key, value }) => key === 'type' && value === 'recording') ? 'recording' : 'alert';
 }
 
-/** A copied default stays the default only when the collection has none, so a default set on the new page wins. */
-function mergeCopies(
-  destination: SavedSearch[],
-  copies: SavedSearch[],
-  convert: (query: string) => string
-): SavedSearch[] {
-  const ids = new Set(destination.map(({ id }) => id));
-  let hasDefault = destination.some(({ isDefault }) => isDefault);
-  const added: SavedSearch[] = [];
-  for (const search of copies) {
-    if (ids.has(search.id)) {
-      continue;
-    }
-    const isDefault = search.isDefault && !hasDefault;
-    hasDefault = hasDefault || isDefault;
-    added.push({ ...search, query: convert(search.query), isDefault });
-  }
-  return [...destination, ...added];
+/** Throws on malformed JSON, so a collection that can't be read is never overwritten. */
+function parseSavedSearches(raw: string | null, storageKey: string): SavedSearch[] {
+  return raw === null ? [] : validateSavedSearches(JSON.parse(raw), storageKey);
 }

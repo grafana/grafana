@@ -91,7 +91,7 @@ function createTrackingFunctions(context: Record<string, unknown> = {}) {
  * Validates and parses an array of saved searches using zod schema.
  * Returns valid entries and logs warnings for invalid data.
  */
-function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
+export function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
   const result = savedSearchesArraySchema.safeParse(data);
 
   if (result.success) {
