@@ -8,7 +8,7 @@ import { replaceCachedPromise } from '../../utils/getCachedPromise';
 import { invalidateAPIDiscovery } from '../apiDiscovery/discovery';
 import { getBackendSrv } from '../backendSrv';
 import { refetchPluginMeta } from '../pluginMeta/plugins';
-import { assertPluginIdFormat, getApiVersion, getCacheKey, getNamespace } from '../pluginUtils';
+import { assertPluginIdFormat, getCacheKey, getNamespace, resolveAppPluginAPIVersion } from '../pluginUtils';
 
 import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
@@ -35,8 +35,11 @@ async function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>)
   invalidateAPIDiscovery();
 }
 
-async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<v0alpha1Settings> {
-  const apiVersion = await getApiVersion();
+async function internalUpdateAppPluginSettings(
+  pluginId: string,
+  apiVersion: string,
+  data: Partial<PluginMeta>
+): Promise<v0alpha1Settings> {
   const { metadata, ...stored } = await refetchCachedAppSettings(pluginId, false, apiVersion);
 
   // compare() emits a remove op for every stored field missing from the update, so the update
@@ -107,8 +110,17 @@ export async function updateAppPluginSettings(pluginId: string, data: Partial<Pl
     return mapper(meta.spec);
   }
 
-  const updatedSettings = await internalUpdateAppPluginSettings(pluginId, data);
-  const cacheKey = getCacheKey(pluginId);
+  const apiVersion = await resolveAppPluginAPIVersion(pluginId);
+  if (!apiVersion) {
+    logPluginSettingsDebug('PluginSettings: API not served, falling back to updating legacy plugin settings', {
+      pluginId,
+    });
+    await updateLegacySettings(pluginId, data);
+    return refetchCachedLegacySettings(pluginId, false);
+  }
+
+  const updatedSettings = await internalUpdateAppPluginSettings(pluginId, apiVersion, data);
+  const cacheKey = getCacheKey(pluginId, apiVersion);
   replaceCachedPromise(cacheKey, updatedSettings); // add updated settings to cache
   const mapper = getSettingsMapper();
   return mapper(meta.spec, updatedSettings);
