@@ -83,7 +83,8 @@ import {
 } from './core/context/GrafanaContext';
 import { createErrorNotification } from './core/copy/appNotification';
 import { initializeCrashDetection } from './core/crash';
-import { NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
+import { getEnterpriseRemoteEntry } from './core/federation/remoteEntry';
+import { LANGUAGES, NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
 import { setMonacoEnv } from './core/monacoEnv';
@@ -159,6 +160,9 @@ const extensionsExports = extensionsIndex.keys().map((key) => {
   return extensionsIndex(key);
 });
 
+// Set when the Enterprise frontend was loaded as a Module Federation remote (GF_MF_HOST builds only).
+let enterpriseRemote: { addExtensionReducers(): Promise<void>; init(): Promise<void> } | undefined;
+
 export interface AppInitOptions {
   // Preferences fetched during boot (see initPreferences). Passed through so we
   // can seed the RTK Query cache and avoid a duplicate preferences/merged request.
@@ -185,6 +189,18 @@ export class GrafanaApp {
       } catch (err) {
         openFeatureError = err;
         console.error('Failed to initialize OpenFeature provider', err);
+      }
+
+      // The remote registers its locales, so it has to load before i18n initialises and after OpenFeature,
+      // which Enterprise reads while registering. A failure leaves enterpriseRemote undefined (OSS-only).
+      const enterpriseRemoteEntry = getEnterpriseRemoteEntry();
+      if (enterpriseRemoteEntry) {
+        const { loadEnterpriseRemote } = await import('./core/federation/enterpriseRemote');
+        enterpriseRemote = await loadEnterpriseRemote({
+          entry: enterpriseRemoteEntry,
+          languages: LANGUAGES,
+          namespaces: NAMESPACES,
+        });
       }
 
       const initI18nPromise = initializeI18n({
@@ -285,13 +301,15 @@ export class GrafanaApp {
       await Promise.all(bootTasks);
 
       // Important that extension reducers are initialized before store
-      addExtensionReducers();
+      await addExtensionReducers();
       configureStore(undefined, { mergedPreferences: options?.mergedPreferences });
       if (appPluginMetasError !== undefined) {
         notifyAppPluginMetasError(appPluginMetasError);
       }
 
-      initExtensions();
+      // Started here, as before. Enterprise registers the rest of its routes and components asynchronously, so
+      // the promise is awaited before the first render, when the UI that reads those registrations mounts.
+      const extensionsReady = initExtensions();
 
       initAlerting();
 
@@ -423,6 +441,11 @@ export class GrafanaApp {
         sceneUtils.registerVariableMacro('__to', DashboardLevelTimeMacro, true);
       }
 
+      // Never rejects. A failed or slow Enterprise init is logged and the app renders without what it did not register.
+      if (extensionsReady) {
+        await extensionsReady;
+      }
+
       const root = createRoot(document.getElementById('reactRoot')!);
       root.render(createElement(AppWrapper, { context: this.context }));
 
@@ -443,16 +466,29 @@ function notifyAppPluginMetasError(err: unknown) {
   );
 }
 
-function addExtensionReducers() {
-  if (extensionsExports.length > 0) {
-    extensionsExports[0].addExtensionReducers();
+async function addExtensionReducers() {
+  if (enterpriseRemote) {
+    await enterpriseRemote.addExtensionReducers();
+  } else if (extensionsExports.length > 0) {
+    await extensionsExports[0].addExtensionReducers();
   }
 }
 
-function initExtensions() {
-  if (extensionsExports.length > 0) {
-    extensionsExports[0].init();
+function initExtensions(): Promise<void> | undefined {
+  if (enterpriseRemote) {
+    return enterpriseRemote.init();
   }
+  if (extensionsExports.length > 0) {
+    // In-tree Enterprise: init may return a promise for its deferred registrations. A synchronous throw still
+    // fails the boot, as it always did.
+    const ready: unknown = extensionsExports[0].init();
+    if (ready instanceof Promise) {
+      return ready.catch((err) =>
+        console.warn('Enterprise init failed. Continuing without its deferred registrations.', err)
+      );
+    }
+  }
+  return undefined;
 }
 
 export default new GrafanaApp();

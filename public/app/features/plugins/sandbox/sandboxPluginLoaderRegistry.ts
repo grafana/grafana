@@ -4,21 +4,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 
 import { getPluginDetails } from '../admin/api';
 
-type SandboxEligibilityCheckParams = {
-  pluginId: string;
-};
-
-type SandboxEnabledCheck = (params: SandboxEligibilityCheckParams) => Promise<boolean>;
-
-/**
- * We allow core extensions to register their own
- * sandbox enabled checks.
- */
-let sandboxEnabledCheck: SandboxEnabledCheck = isPluginFrontendSandboxEnabled;
-
-export function setSandboxEnabledCheck(checker: SandboxEnabledCheck) {
-  sandboxEnabledCheck = checker;
-}
+import { type SandboxEligibilityCheckParams, getSandboxEnabledCheck } from './sandboxEnabledCheck';
 
 export async function shouldLoadPluginInFrontendSandbox({ pluginId }: SandboxEligibilityCheckParams): Promise<boolean> {
   // basic check if the plugin is eligible for the sandbox
@@ -26,7 +12,7 @@ export async function shouldLoadPluginInFrontendSandbox({ pluginId }: SandboxEli
     return false;
   }
 
-  return sandboxEnabledCheck({ pluginId });
+  return (getSandboxEnabledCheck() ?? isPluginFrontendSandboxEnabled)({ pluginId });
 }
 
 /**

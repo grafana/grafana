@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import { t } from '@grafana/i18n';
 import { type SceneComponentProps, SceneObjectBase, type SceneObjectRef, type VizPanel } from '@grafana/scenes';
 import { Spinner } from '@grafana/ui';
-import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
+import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/shareDashboardType';
 
 import { type SceneShareTabState } from './types';
 

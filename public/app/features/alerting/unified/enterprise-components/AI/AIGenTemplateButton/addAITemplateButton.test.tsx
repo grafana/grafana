@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { type ComponentType } from 'react';
 
-import { AITemplateButtonComponent, type GenAITemplateButtonProps, addAITemplateButton } from './addAITemplateButton';
+import { AITemplateButtonComponent, type GenAITemplateButtonProps } from './addAITemplateButton';
+import { addAITemplateButton } from './aiTemplateButtonRegistry';
 
 // Component that throws an error for testing
 const ThrowingComponent: ComponentType<GenAITemplateButtonProps> = () => {

@@ -5,40 +5,20 @@ import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
 import { type VizPanel } from '@grafana/scenes';
-import { type IconName, Menu, ModalsContext } from '@grafana/ui';
+import { Menu, ModalsContext } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { isPublicDashboardsEnabled } from '../../../dashboard/components/ShareModal/SharePublicDashboard/SharePublicDashboardUtils';
-import { getTrackingSource, shareDashboardType } from '../../../dashboard/components/ShareModal/utils';
+import { shareDashboardType } from '../../../dashboard/components/ShareModal/shareDashboardType';
+import { getTrackingSource } from '../../../dashboard/components/ShareModal/utils';
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { DashboardInteractions } from '../../utils/interactions';
 import { SaveBeforeShareModal } from '../SaveBeforeShareModal';
 
+import { type ShareDrawerMenuItem, customShareDrawerItems } from './shareDrawerItems';
+
 const newShareButtonSelector = e2eSelectors.pages.Dashboard.DashNav.newShareButton.menu;
-
-export interface ShareDrawerMenuItem {
-  shareId: string;
-  testId: string;
-  label: string;
-  description?: string;
-  icon: IconName;
-  renderCondition: boolean;
-  onClick: (d: DashboardScene) => void;
-  renderDividerAbove?: boolean;
-  component?: React.ComponentType;
-  className?: string;
-}
-
-let customShareDrawerItems: ShareDrawerMenuItem[] = [];
-
-export function addDashboardShareDrawerItem(item: ShareDrawerMenuItem) {
-  customShareDrawerItems.push(item);
-}
-
-export function resetDashboardShareDrawerItems() {
-  customShareDrawerItems = [];
-}
 
 export default function ShareMenu({ dashboard, panel }: { dashboard: DashboardScene; panel?: VizPanel }) {
   const { showModal, hideModal } = useContext(ModalsContext);

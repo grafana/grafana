@@ -2,6 +2,7 @@ import rspack, { type Chunk, type Compiler, type Configuration } from '@rspack/c
 import { RspackManifestPlugin } from 'rspack-manifest-plugin';
 import { merge } from 'webpack-merge';
 
+import { withFederationHost } from './federation/config.ts';
 import FeatureFlaggedSRIPlugin from './plugins/FeatureFlaggedSriPlugin.ts';
 import { createAssetsManifestOptions } from './plugins/assetsManifest.ts';
 import bootConfig from './rspack.boot.ts';
@@ -81,6 +82,6 @@ export default (env: Env = {}) => {
     ],
   };
 
-  const mergedProdConfig = merge(common(env), prodConfig);
+  const mergedProdConfig = withFederationHost(merge(common(env), prodConfig));
   return Object.assign([mergedProdConfig, swaggerConfig(env), bootConfig(env)], { parallelism: 2 });
 };

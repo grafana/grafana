@@ -27,6 +27,8 @@ import { type RouteDescriptor } from '../core/navigation/types';
 import { getPublicDashboardRoutes } from '../features/dashboard/routes';
 import { getProvisioningRoutes } from '../features/provisioning/utils/routes';
 
+import { extraRoutes } from './extraRoutes';
+
 const isDevEnv = config.buildInfo.env === 'development';
 const LazyConfigureIRM = lazy(() =>
   import(/* webpackChunkName: "ConfigureIRM" */ 'app/features/gops/configuration-tracker/components/ConfigureIRM').then(
@@ -45,7 +47,6 @@ const LazyConfigureIRM = lazy(() =>
 const NotebookPageComponent = SafeDynamicImport(
   () => import(/* webpackChunkName: "NotebookScenePage" */ '../features/notebook/pages/NotebookScenePage')
 );
-export const extraRoutes: RouteDescriptor[] = [];
 
 export function getAppRoutes(): RouteDescriptor[] {
   const routes: Array<RouteDescriptor | undefined | false> = [

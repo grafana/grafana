@@ -6,7 +6,7 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { testWithFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
 
-import { addAlertRulesTab } from './extensions';
+import { addAlertRulesTab } from './alertRulesTabs';
 import { useAlertRulesNav, useRecordingRulesNav } from './useAlertRulesNav';
 
 const TabSuffix = () => null;

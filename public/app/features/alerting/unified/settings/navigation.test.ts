@@ -1,8 +1,8 @@
 import { renderHook } from '@testing-library/react';
 import { getWrapper } from 'test/test-utils';
 
-import { addSettingsSection } from './extensions';
 import { useSettingsPageNav } from './navigation';
+import { addSettingsSection } from './settingsSections';
 
 describe('useSettingsPageNav', () => {
   const mockNavIndex = {

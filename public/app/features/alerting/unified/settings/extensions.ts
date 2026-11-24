@@ -1,12 +1,8 @@
 import { createTabExtensionRegistry } from '../extensions/tabExtensionRegistry';
 
-const settingsSections = createTabExtensionRegistry<`/alerting/admin/${string}`>('alerting-admin');
+import { settingsSectionStore } from './settingsSections';
 
-/**
- * Registers a new settings section that will appear as a tab in the alerting settings page.
- * @param pageNav - The navigation configuration for the settings section
- */
-export const addSettingsSection = settingsSections.addTab;
+const settingsSections = createTabExtensionRegistry('alerting-admin', settingsSectionStore);
 
 /**
  * Returns the navigation configuration for all settings extensions.

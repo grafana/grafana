@@ -7,7 +7,7 @@ import DataSourcesResponse from './components/settings/mocks/api/datasources.jso
 import { setupGrafanaManagedServer, withExternalOnlySetting } from './components/settings/mocks/server';
 import { setupMswServer } from './mockApi';
 import { grantUserRole } from './mocks';
-import { addSettingsSection } from './settings/extensions';
+import { addSettingsSection } from './settings/settingsSections';
 import { setupPrometheusAlertingPlugin } from './testSetup/prometheusAlertingPlugin';
 
 jest.mock('@grafana/runtime', () => ({

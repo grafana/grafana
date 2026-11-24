@@ -4,32 +4,19 @@ import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { type IconName, Menu, ModalsContext } from '@grafana/ui';
+import { Menu, ModalsContext } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isOnPrem } from 'app/core/utils/isOnPrem';
-import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
+import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/shareDashboardType';
+import { getTrackingSource } from 'app/features/dashboard/components/ShareModal/utils';
 
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { DashboardInteractions } from '../../utils/interactions';
 import { SaveBeforeShareModal } from '../SaveBeforeShareModal';
 
+import { type ExportDrawerMenuItem, customShareDrawerItem } from './exportDrawerItems';
+
 const newExportButtonSelector = e2eSelectors.pages.Dashboard.DashNav.NewExportButton.Menu;
-
-export interface ExportDrawerMenuItem {
-  shareId: string;
-  testId?: string;
-  label: string;
-  description?: string;
-  icon: IconName;
-  renderCondition: boolean;
-  onClick: (d: DashboardScene) => void;
-}
-
-const customShareDrawerItem: ExportDrawerMenuItem[] = [];
-
-export function addDashboardExportDrawerItem(item: ExportDrawerMenuItem) {
-  customShareDrawerItem.push(item);
-}
 
 export default function ExportMenu({ dashboard }: { dashboard: DashboardScene }) {
   const { showModal, hideModal } = useContext(ModalsContext);

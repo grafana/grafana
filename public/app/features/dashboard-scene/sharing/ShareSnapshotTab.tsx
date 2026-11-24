@@ -13,7 +13,8 @@ import { type Dashboard } from '@grafana/schema';
 import { Spinner } from '@grafana/ui';
 import { createErrorNotification, createSuccessNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
-import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
+import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/shareDashboardType';
+import { getTrackingSource } from 'app/features/dashboard/components/ShareModal/utils';
 import { getDashboardSnapshotSrv, type SnapshotSharingOptions } from 'app/features/dashboard/services/SnapshotSrv';
 import { dispatch } from 'app/store/store';
 

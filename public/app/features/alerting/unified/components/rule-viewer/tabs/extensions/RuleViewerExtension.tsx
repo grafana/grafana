@@ -5,13 +5,14 @@ import { withErrorBoundary } from '@grafana/ui';
 
 import { logError } from '../../../../Analytics';
 
+import { getRulePageEnrichmentSection } from './ruleViewerExtensionRegistry';
+
 export interface RuleViewerExtensionProps {
   ruleUid: string;
 }
 
-let InternalRulePageEnrichmentSection: ComponentType<RuleViewerExtensionProps> | null = null;
-
 export const RulePageEnrichmentSectionExtension: ComponentType<RuleViewerExtensionProps> = (props) => {
+  const InternalRulePageEnrichmentSection = getRulePageEnrichmentSection();
   if (!InternalRulePageEnrichmentSection) {
     return null;
   }
@@ -27,7 +28,3 @@ export const RulePageEnrichmentSectionExtension: ComponentType<RuleViewerExtensi
 
   return <WrappedComponent {...props} />;
 };
-
-export function addRulePageEnrichmentSection(component: ComponentType<RuleViewerExtensionProps>) {
-  InternalRulePageEnrichmentSection = component;
-}

@@ -9,7 +9,7 @@ import { AnnoKeyFolder, AnnoKeyFolderTitle, AnnoKeyFolderUrl, type ObjectMeta } 
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { ExportFormat } from 'app/features/dashboard/api/types';
 import { isDashboardNewLayoutsEnabled, isDashboardV2Spec } from 'app/features/dashboard/api/utils';
-import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
+import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/shareDashboardType';
 import { DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DashboardJson } from 'app/features/manage-dashboards/types';
 

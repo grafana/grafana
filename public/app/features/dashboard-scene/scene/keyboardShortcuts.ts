@@ -14,7 +14,7 @@ import { InspectTab } from 'app/features/inspector/types';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { shareDashboardType } from '../../dashboard/components/ShareModal/utils';
+import { shareDashboardType } from '../../dashboard/components/ShareModal/shareDashboardType';
 import { duplicatePanel } from '../actions/layout/duplicatePanel';
 import { openPanelInspector } from '../inspect/panelInspectorOpener';
 import { buildShareUrl } from '../sharing/ShareButton/utils';

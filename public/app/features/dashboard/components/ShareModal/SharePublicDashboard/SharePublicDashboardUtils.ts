@@ -3,7 +3,7 @@ import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { getConfig } from 'app/core/config';
 
 import { type PanelModel } from '../../../state/PanelModel';
-import { shareDashboardType } from '../utils';
+import { shareDashboardType } from '../shareDashboardType';
 
 import { supportedDatasources } from './SupportedPubdashDatasources';
 

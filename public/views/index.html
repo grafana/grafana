@@ -27,7 +27,9 @@
     <link rel="stylesheet" href="[[.Assets.Light]]" />
     [[ else if eq .ThemeType "dark" ]]
     <link rel="stylesheet" href="[[.Assets.Dark]]" />
-    [[ end ]]
+    [[ end ]][[- range $url := .RemotePreloads]]
+    <link rel="modulepreload" href="[[$url]]" />
+    [[- end]]
 
     <script nonce="[[.Nonce]]">
       performance.mark('frontend_boot_css_time_seconds');

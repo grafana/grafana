@@ -3,36 +3,20 @@ import { useLocation } from 'react-router-dom-v5-compat';
 import { type NavModelItem } from '@grafana/data';
 import { useSelector } from 'app/types/store';
 
-import { logWarning } from '../Analytics';
-
-export type TabExtensionNav<Url extends string> = Pick<NavModelItem, 'id' | 'text' | 'icon' | 'tabSuffix'> & {
-  url: Url;
-};
+import { createTabExtensionStore } from './tabExtensionStore';
 
 /**
  * Creates a registry that lets code compiled into the core bundle (e.g. Grafana Enterprise)
  * register extra tabs under an alerting nav section. Tabs are keyed by url; registering the
  * same url twice is ignored.
  * @param parentNavId - The navIndex id of the nav section the tabs belong to
+ * @param store - The tab store to read from, created here when the caller does not need to register tabs separately
  */
-export function createTabExtensionRegistry<Url extends string>(parentNavId: string) {
-  const tabExtensions: Map<Url, { nav: TabExtensionNav<Url> }> = new Map();
-
-  /**
-   * Registers a new tab. The tab nav must have a unique url.
-   * Returns a function that unregisters the tab.
-   */
-  function addTab(tabNav: TabExtensionNav<Url>) {
-    if (tabExtensions.has(tabNav.url)) {
-      logWarning('Unable to add tab extension, tab must have a unique url', { parentNavId, url: tabNav.url });
-      return () => undefined;
-    }
-    tabExtensions.set(tabNav.url, { nav: tabNav });
-
-    return () => {
-      tabExtensions.delete(tabNav.url);
-    };
-  }
+export function createTabExtensionRegistry<Url extends string>(
+  parentNavId: string,
+  store = createTabExtensionStore<Url>(parentNavId)
+) {
+  const { tabExtensions, addTab } = store;
 
   /**
    * Returns the navigation configuration for all registered extension tabs.

@@ -7,14 +7,15 @@ import { withErrorBoundary } from '@grafana/ui';
 import { logError } from '../../../Analytics';
 import { type LogRecord } from '../../../components/rules/state-history/common';
 
+import { getAITriageButton } from './aiTriageButtonRegistry';
+
 export interface GenAITriageButtonProps {
   logRecords: LogRecord[];
   timeRange: TimeRange;
 }
 
-let InternalAITriageButtonComponent: ComponentType<GenAITriageButtonProps> | null = null;
-
 export const AITriageButtonComponent: ComponentType<GenAITriageButtonProps> = (props) => {
+  const InternalAITriageButtonComponent = getAITriageButton();
   if (!InternalAITriageButtonComponent) {
     return null;
   }
@@ -28,7 +29,3 @@ export const AITriageButtonComponent: ComponentType<GenAITriageButtonProps> = (p
 
   return createElement(WrappedComponent, props);
 };
-
-export function addAITriageButton(component: ComponentType<GenAITriageButtonProps> | null) {
-  InternalAITriageButtonComponent = component;
-}

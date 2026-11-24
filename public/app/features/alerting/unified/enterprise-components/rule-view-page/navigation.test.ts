@@ -1,6 +1,7 @@
-import { addRulePageEnrichmentSection } from '../../components/rule-viewer/tabs/extensions/RuleViewerExtension';
+import { addRulePageEnrichmentSection } from '../../components/rule-viewer/tabs/extensions/ruleViewerExtensionRegistry';
 import { useEnrichmentAbility } from '../../hooks/useAbilities';
 
+import { __resetEnrichmentSectionForTests, enableEnrichmentSection } from './enrichmentSectionRegistry';
 import { __clearRuleViewTabsForTests, addEnrichmentSection, getRuleViewExtensionTabs } from './extensions';
 
 jest.mock('../../hooks/useAbilities');
@@ -12,6 +13,7 @@ const mocks = {
 describe('rule-view-page navigation', () => {
   beforeEach(() => {
     __clearRuleViewTabsForTests();
+    __resetEnrichmentSectionForTests();
     mocks.useEnrichmentAbility.mockReturnValue([false, true]);
   });
 
@@ -19,6 +21,15 @@ describe('rule-view-page navigation', () => {
     const tabs = getRuleViewExtensionTabs({ activeTab: 'query', setActiveTab: () => {} }, true);
     const hasEnrichment = tabs.some((t) => t.text === 'Alert enrichment');
     expect(hasEnrichment).toBe(false);
+  });
+
+  it('adds the Alert enrichment tab once the section is enabled, without registering the builder first', () => {
+    enableEnrichmentSection();
+    const tabs = getRuleViewExtensionTabs({ activeTab: 'query', setActiveTab: () => {} }, true);
+    expect(tabs.some((t) => t.text === 'Alert enrichment')).toBe(true);
+    // A second call must not register a second builder.
+    const again = getRuleViewExtensionTabs({ activeTab: 'query', setActiveTab: () => {} }, true);
+    expect(again.filter((t) => t.text === 'Alert enrichment')).toHaveLength(1);
   });
 
   it('includes Alert enrichment tab when registered (enterprise + toggle on)', () => {

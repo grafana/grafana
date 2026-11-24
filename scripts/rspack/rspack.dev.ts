@@ -12,6 +12,7 @@ import WebpackBar from 'webpackbar';
 
 import { getEnvConfig } from '../cli/env-util.ts';
 
+import { withFederationHost } from './federation/config.ts';
 import { createAssetsManifestOptions } from './plugins/assetsManifest.ts';
 import common, { PUBLIC_PATH, type Env } from './rspack.common.ts';
 
@@ -270,5 +271,5 @@ export default (env: Env = {}) => {
     );
   }
 
-  return merge(common(env, { hmr }), devConfig);
+  return withFederationHost(merge(common(env, { hmr }), devConfig));
 };

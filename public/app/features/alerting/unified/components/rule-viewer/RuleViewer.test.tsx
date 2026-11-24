@@ -44,7 +44,7 @@ import { stringifyIdentifier } from '../../utils/rule-id';
 import { AlertRuleProvider } from './RuleContext';
 import RuleViewer from './RuleViewer';
 import { ActiveTab } from './activeTab';
-import { addRulePageEnrichmentSection } from './tabs/extensions/RuleViewerExtension';
+import { addRulePageEnrichmentSection } from './tabs/extensions/ruleViewerExtensionRegistry';
 
 jest.mock('@grafana/assistant', () => ({
   useAssistant: () => ({ isAvailable: false, openAssistant: jest.fn() }),

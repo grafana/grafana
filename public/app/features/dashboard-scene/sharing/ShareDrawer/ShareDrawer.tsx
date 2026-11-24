@@ -8,7 +8,7 @@ import {
 } from '@grafana/scenes';
 import { Drawer } from '@grafana/ui';
 
-import { shareDashboardType } from '../../../dashboard/components/ShareModal/utils';
+import { shareDashboardType } from '../../../dashboard/components/ShareModal/shareDashboardType';
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { getDashboardSceneFor } from '../../utils/utils';
 import { DownloadDashboardDiagnostics } from '../DownloadDashboardDiagnostics';
@@ -21,21 +21,15 @@ import { ShareSnapshot } from '../ShareButton/share-snapshot/ShareSnapshot';
 import { ShareLibraryPanelTab } from '../ShareLibraryPanelTab';
 import { SharePanelEmbedTab } from '../SharePanelEmbedTab';
 import { SharePanelInternally } from '../panel-share/SharePanelInternally';
-import { type ModalSceneObjectLike, type SceneShareTabState, type ShareView } from '../types';
+import { type ModalSceneObjectLike, type ShareView } from '../types';
 
 import { ShareDrawerContext } from './ShareDrawerContext';
+import { customShareViewOptions } from './customShareViews';
 
 export interface ShareDrawerState extends SceneObjectState {
   panelRef?: SceneObjectRef<VizPanel>;
   shareView: string;
   activeShare?: ShareView;
-}
-
-type CustomShareViewType = { id: string; shareOption: new (...args: SceneShareTabState[]) => ShareView };
-const customShareViewOptions: CustomShareViewType[] = [];
-
-export function addDashboardShareView(shareView: CustomShareViewType) {
-  customShareViewOptions.push(shareView);
 }
 
 export class ShareDrawer extends SceneObjectBase<ShareDrawerState> implements ModalSceneObjectLike {

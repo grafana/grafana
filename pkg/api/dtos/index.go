@@ -46,6 +46,10 @@ type IndexViewData struct {
 	// ESModuleAssetsEnabled mirrors Assets.ESModule — the template uses it to pick the
 	// matching <script type>.
 	ESModuleAssetsEnabled bool `json:"-"`
+
+	// RemotePreloads are absolute URLs rendered as <link rel="modulepreload">. Empty unless
+	// frontend_federation.enterprise_remote_manifest_url is set and its manifest was readable.
+	RemotePreloads []string `json:"-"`
 }
 
 type EntryPointAssets struct {

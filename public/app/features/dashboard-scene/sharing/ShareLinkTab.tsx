@@ -13,7 +13,8 @@ import {
 import { type TimeZone } from '@grafana/schema';
 import { Spinner } from '@grafana/ui';
 import { createDashboardShareUrl, createShortLink, getShareUrlParams } from 'app/core/utils/shortLinks';
-import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
+import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/shareDashboardType';
+import { getTrackingSource } from 'app/features/dashboard/components/ShareModal/utils';
 
 import { getDashboardUrl } from '../utils/getDashboardUrl';
 import { DashboardInteractions } from '../utils/interactions';

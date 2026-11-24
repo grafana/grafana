@@ -8,7 +8,7 @@ import { SceneTimeRange, UrlSyncContextProvider } from '@grafana/scenes';
 
 import { render } from '../../../../../test/test-utils';
 import { ExportFormat } from '../../../dashboard/api/types';
-import { shareDashboardType } from '../../../dashboard/components/ShareModal/utils';
+import { shareDashboardType } from '../../../dashboard/components/ShareModal/shareDashboardType';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { activateFullSceneTree } from '../../utils/test-utils';
 import { ExportAsCode } from '../ExportButton/ExportAsCode';

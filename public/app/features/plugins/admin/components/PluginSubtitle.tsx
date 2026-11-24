@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { Fragment, type JSX } from 'react';
+import { Fragment } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Alert, Stack, useStyles2 } from '@grafana/ui';
@@ -10,17 +10,11 @@ import { getLatestCompatibleVersion, hasInstallControlWarning, isMarketplacePlug
 import { useInstallStatus, useIsRemotePluginsAvailable } from '../state/hooks';
 import { type CatalogPlugin, PluginStatus } from '../types';
 
+import { pluginSubtitleExtensions } from './pluginSubtitleExtensions';
+
 interface Props {
   plugin?: CatalogPlugin;
 }
-
-type PluginSubtitleExtension = (props: Props) => JSX.Element | null;
-
-const pluginSubtitleExtensions: PluginSubtitleExtension[] = [];
-
-export const registerPluginSubtitleExtension = (extension: PluginSubtitleExtension) => {
-  pluginSubtitleExtensions.push(extension);
-};
 
 export const PluginSubtitle = ({ plugin }: Props) => {
   const isRemotePluginsAvailable = useIsRemotePluginsAvailable();

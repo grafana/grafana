@@ -1,11 +1,8 @@
 import { type ComponentType } from 'react';
 import { render, screen } from 'test/test-utils';
 
-import {
-  EnrichmentDrawerExtension,
-  type EnrichmentDrawerExtensionProps,
-  addEnrichmentDrawerExtension,
-} from './EnrichmentDrawerExtension';
+import { EnrichmentDrawerExtension, type EnrichmentDrawerExtensionProps } from './EnrichmentDrawerExtension';
+import { addEnrichmentDrawerExtension } from './enrichmentDrawerExtensionRegistry';
 
 // Mock component for testing
 const MockEnrichmentDrawer: ComponentType<EnrichmentDrawerExtensionProps> = ({ ruleUid, onClose }) => (

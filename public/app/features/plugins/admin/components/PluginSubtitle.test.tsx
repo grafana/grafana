@@ -6,7 +6,8 @@ import { contextSrv } from 'app/core/services/context_srv';
 import * as runtime from '../state/hooks';
 import { type CatalogPlugin } from '../types';
 
-import { PluginSubtitle, registerPluginSubtitleExtension } from './PluginSubtitle';
+import { PluginSubtitle } from './PluginSubtitle';
+import { registerPluginSubtitleExtension } from './pluginSubtitleExtensions';
 
 jest.mock('../state/hooks', () => ({
   useIsRemotePluginsAvailable: jest.fn().mockReturnValue(true),

@@ -8,6 +8,8 @@ import { useAlertRule } from '../../components/rule-viewer/RuleContext';
 import { EnrichmentAction, useEnrichmentAbility } from '../../hooks/useAbilities';
 import { rulerRuleType } from '../../utils/rules';
 
+import { isEnrichmentSectionEnabled } from './enrichmentSectionRegistry';
+
 type SetActiveTab = (tab: string) => void;
 
 type RuleViewTabBuilderArgs = {
@@ -22,6 +24,7 @@ type RuleViewTabBuilderConfig = {
 };
 
 const ruleViewTabBuilders: RuleViewTabBuilderConfig[] = [];
+let enrichmentSectionAdded = false;
 
 function registerRuleViewTab(builder: RuleViewTabBuilder) {
   ruleViewTabBuilders.push({
@@ -31,6 +34,11 @@ function registerRuleViewTab(builder: RuleViewTabBuilder) {
 }
 
 export function getRuleViewExtensionTabs(args: RuleViewTabBuilderArgs, isGrafanaAlertRule: boolean): NavModelItem[] {
+  // Enterprise only flags the section during startup (see enrichmentSectionRegistry), so the builder,
+  // which needs this module's heavy imports, is added once the rule viewer has loaded it.
+  if (isEnrichmentSectionEnabled() && !enrichmentSectionAdded) {
+    addEnrichmentSection();
+  }
   return ruleViewTabBuilders
     .filter((config) => {
       // Check if rule type matches requirement
@@ -51,6 +59,7 @@ export function useRuleViewExtensionTabs(args: RuleViewTabBuilderArgs): NavModel
 }
 
 export function addEnrichmentSection() {
+  enrichmentSectionAdded = true;
   registerRuleViewTab(({ activeTab, setActiveTab }) => {
     const [, canReadEnrichments] = useEnrichmentAbility(EnrichmentAction.Read);
 
@@ -72,6 +81,7 @@ export function addEnrichmentSection() {
 // ONLY FOR TESTS: resets the registered tabs between tests
 export function __clearRuleViewTabsForTests() {
   ruleViewTabBuilders.splice(0, ruleViewTabBuilders.length);
+  enrichmentSectionAdded = false;
 }
 
 function getStyles() {

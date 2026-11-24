@@ -5,16 +5,16 @@ import { withErrorBoundary } from '@grafana/ui';
 
 import { logError } from '../../../Analytics';
 
+import { getEnrichmentDrawerExtension } from './enrichmentDrawerExtensionRegistry';
+
 export interface EnrichmentDrawerExtensionProps {
   ruleUid: string;
   onClose: () => void;
 }
 
-// Internal variable to store the extension component, for now only one component is supported
-let InternalEnrichmentDrawerExtension: ComponentType<EnrichmentDrawerExtensionProps> | null = null;
-
 // This component is used to render the enrichment drawer extension.
 const EnrichmentDrawerExtensionComponent: ComponentType<EnrichmentDrawerExtensionProps> = (props) => {
+  const InternalEnrichmentDrawerExtension = getEnrichmentDrawerExtension();
   if (!InternalEnrichmentDrawerExtension) {
     return null;
   }
@@ -36,7 +36,3 @@ export const EnrichmentDrawerExtension = memo(EnrichmentDrawerExtensionComponent
   // Only re-render if ruleUid changes
   return prevProps.ruleUid === nextProps.ruleUid;
 });
-
-export function addEnrichmentDrawerExtension(component: ComponentType<EnrichmentDrawerExtensionProps>) {
-  InternalEnrichmentDrawerExtension = component;
-}

@@ -5,15 +5,16 @@ import { withErrorBoundary } from '@grafana/ui';
 
 import { logError } from '../../../Analytics';
 
+import { getAITemplateButton } from './aiTemplateButtonRegistry';
+
 export interface GenAITemplateButtonProps {
   onTemplateGenerated: (template: string) => void;
   disabled?: boolean;
 }
 
-let InternalAITemplateButtonComponent: ComponentType<GenAITemplateButtonProps> | null = null;
-
 // this is the component that is used by the consumer in the grafana repo
 export const AITemplateButtonComponent: ComponentType<GenAITemplateButtonProps> = (props) => {
+  const InternalAITemplateButtonComponent = getAITemplateButton();
   if (!InternalAITemplateButtonComponent) {
     return null;
   }
@@ -27,7 +28,3 @@ export const AITemplateButtonComponent: ComponentType<GenAITemplateButtonProps> 
 
   return createElement(WrappedComponent, props);
 };
-
-export function addAITemplateButton(component: ComponentType<GenAITemplateButtonProps> | null) {
-  InternalAITemplateButtonComponent = component;
-}

@@ -5,9 +5,9 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { getPluginDetails } from '../admin/api';
 import { type CatalogPluginDetails } from '../admin/types';
 
+import { setSandboxEnabledCheck } from './sandboxEnabledCheck';
 import {
   shouldLoadPluginInFrontendSandbox,
-  setSandboxEnabledCheck,
   isPluginFrontendSandboxEnabled,
   isPluginFrontendSandboxEligible,
 } from './sandboxPluginLoaderRegistry';

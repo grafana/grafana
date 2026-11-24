@@ -1,4 +1,4 @@
-import { type ComponentType, useEffect } from 'react';
+import { useEffect } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
 
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
@@ -8,22 +8,12 @@ import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type StoreState } from 'app/types/store';
-import { type UserFilter } from 'app/types/user';
 
 import { EnterpriseAuthFeaturesCard } from './EnterpriseAuthFeaturesCard';
 import { UsersTable } from './Users/UsersTable';
 import { getToolbarStyles } from './Users/getToolbarStyles';
 import { changeFilter, changePage, changeQuery, changeSort, fetchUsers } from './state/actions';
-
-export interface FilterProps {
-  filters: UserFilter[];
-  onChange: (filter: UserFilter) => void;
-  className?: string;
-}
-const extraFilters: Array<ComponentType<FilterProps>> = [];
-export const addExtraFilters = (filter: ComponentType<FilterProps>) => {
-  extraFilters.push(filter);
-};
+import { extraFilters } from './userListFilters';
 
 const selectors = e2eSelectors.pages.UserListPage.UserListAdminPage;
 
