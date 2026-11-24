@@ -27,9 +27,18 @@
     <link rel="stylesheet" href="[[.Assets.Light]]" />
     [[ else if eq .ThemeType "dark" ]]
     <link rel="stylesheet" href="[[.Assets.Dark]]" />
-    [[ end ]][[- range $url := .RemotePreloads]]
-    <link rel="modulepreload" href="[[$url]]" />
-    [[- end]]
+    [[ end ]]
+
+    [[if .Assets.Remote]][[range $file := .Assets.Remote.Preload]]
+      <link
+        rel="modulepreload"
+        href="[[$file.FilePath]]"
+        [[- if and $.AssetSriChecksEnabled $file.Integrity]]
+        integrity="[[$file.Integrity]]"
+        [[- end]]
+        crossorigin="anonymous"
+      />
+    [[end]][[end]]
 
     <script nonce="[[.Nonce]]">
       performance.mark('frontend_boot_css_time_seconds');
@@ -376,6 +385,9 @@
 
       [[if .Assets.ContentDeliveryURL]]
         window.public_cdn_path = '[[.Assets.ContentDeliveryURL]][[.Assets.PublicPath]]';
+      [[end]]
+      [[if .Assets.Remote]]
+        window.__grafana_enterprise_remote = '[[.Assets.Remote.Entry.FilePath]]';
       [[end]]
       [[if .Nonce]]
         window.nonce = '[[.Nonce]]';

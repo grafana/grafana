@@ -152,7 +152,11 @@ func ReadWebAssetsFromFile(manifestpath string) (*dtos.EntryPointAssets, error) 
 	defer func() {
 		_ = f.Close()
 	}()
-	return readWebAssets(f)
+	assets, err := readWebAssets(f)
+	if err == nil {
+		assets.Remote = readRemoteManifestFromFile(manifestpath)
+	}
+	return assets, err
 }
 
 func ReadWebAssetsFromCDN(ctx context.Context, buildDir string, baseURL string) (*dtos.EntryPointAssets, error) {
@@ -174,6 +178,8 @@ func ReadWebAssetsFromCDN(ctx context.Context, buildDir string, baseURL string) 
 	dto, err := readWebAssets(io.LimitReader(response.Body, maxManifestSize))
 	if err == nil {
 		dto.PublicPath = PublicPathFor(buildDir)
+		// Before SetContentDeliveryURL, so the remote's files get the same prefix as the rest.
+		dto.Remote = readRemoteManifestFromCDN(ctx, buildDir, baseURL)
 		dto.SetContentDeliveryURL(baseURL)
 	}
 	return dto, err

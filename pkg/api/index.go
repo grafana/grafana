@@ -178,7 +178,6 @@ func (hs *HTTPServer) setIndexViewData(c *contextmodel.ReqContext) (*dtos.IndexV
 		AssetSriChecksEnabled:               hs.Cfg.AssetSriChecksEnabled,
 		LegacyFeatureToggleMode:             legacyFeatureToggleMode,
 		ESModuleAssetsEnabled:               assets.ESModule,
-		RemotePreloads:                      webassets.GetRemotePreloads(ctx, hs.Cfg),
 	}
 
 	if hs.Cfg.CSPEnabled {

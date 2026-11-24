@@ -174,10 +174,6 @@ type Cfg struct {
 	// Env is Dev. See readFrontendDevSettings.
 	FrontendDevServerURL string
 
-	// FrontendEnterpriseRemoteManifestURL is the absolute http(s) URL of the Enterprise Module
-	// Federation remote's mf-manifest.json. Empty disables the modulepreload hints.
-	FrontendEnterpriseRemoteManifestURL string
-
 	// Security settings
 	SecretKey             string
 	EmailCodeValidMinutes int
@@ -1668,7 +1664,6 @@ func (cfg *Cfg) parseINIFile(iniFile *ini.File) error {
 
 	// After readSecuritySettings: the dev server origin depends on whether a CSP is enforced.
 	cfg.readFrontendDevSettings(iniFile)
-	cfg.readFrontendFederationSettings(iniFile)
 
 	if err := readSnapshotsSettings(cfg, iniFile); err != nil {
 		return err
@@ -2541,24 +2536,6 @@ func (cfg *Cfg) readFrontendDevSettings(iniFile *ini.File) {
 	// Only the origin is ever used. Host excludes any userinfo, so credentials in the
 	// configured URL are dropped rather than rendered into the page.
 	cfg.FrontendDevServerURL = parsed.Scheme + "://" + parsed.Host
-}
-
-// readFrontendFederationSettings reads the optional manifest URL of the Enterprise frontend remote.
-// Only an absolute http(s) URL is accepted, and the value comes from the config file alone.
-func (cfg *Cfg) readFrontendFederationSettings(iniFile *ini.File) {
-	cfg.FrontendEnterpriseRemoteManifestURL = ""
-
-	raw := valueAsString(iniFile.Section("frontend_federation"), "enterprise_remote_manifest_url", "")
-	if raw == "" {
-		return
-	}
-
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		cfg.Logger.Warn("Ignoring invalid frontend_federation.enterprise_remote_manifest_url")
-		return
-	}
-	cfg.FrontendEnterpriseRemoteManifestURL = raw
 }
 
 // GetContentDeliveryURL returns full content delivery URL with /<edition>/<version> added to URL

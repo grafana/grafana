@@ -42,6 +42,9 @@ export declare global {
     __grafana_boot_data_promise: Promise<void>;
 
     public_cdn_path: string;
+
+    /** Entry file of the Enterprise frontend remote, set by the page when its build ships one. */
+    __grafana_enterprise_remote?: string;
     nonce: string | undefined;
     System: typeof System;
 

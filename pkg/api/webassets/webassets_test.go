@@ -192,6 +192,11 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 	t.Run("prefixes assets with the dev server origin", func(t *testing.T) {
 		var gotPath string
 		devServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// The dev server has no Enterprise remote, so it answers that request with a 404.
+			if r.URL.Path != "/public/build/"+AssetsManifestFile {
+				http.NotFound(w, r)
+				return
+			}
 			gotPath = r.URL.Path
 			_, _ = w.Write(manifest)
 		}))
@@ -202,6 +207,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		require.NoError(t, err)
 
 		require.Equal(t, "/public/build/"+AssetsManifestFile, gotPath)
+		require.Nil(t, assets.Remote)
 		require.Equal(t, devServer.URL+"/", assets.ContentDeliveryURL)
 		require.Equal(t, "public/build/", assets.PublicPath)
 		require.Equal(t, devServer.URL+"/public/build/runtime.js", assets.JSFiles[0].FilePath)

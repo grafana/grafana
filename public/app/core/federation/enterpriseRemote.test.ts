@@ -292,6 +292,7 @@ describe('getEnterpriseRemoteEntry', () => {
 
   afterEach(() => {
     delete globals.__GF_MF_REMOTE_ENTRY__;
+    delete window.__grafana_enterprise_remote;
   });
 
   it('is undefined when the build did not define a remote entry (flag off)', () => {
@@ -306,5 +307,26 @@ describe('getEnterpriseRemoteEntry', () => {
   it('returns the configured URL', () => {
     globals.__GF_MF_REMOTE_ENTRY__ = ENTRY;
     expect(getEnterpriseRemoteEntry()).toBe(ENTRY);
+  });
+
+  it('prefers the entry the page names over the build-time URL', () => {
+    globals.__GF_MF_REMOTE_ENTRY__ = ENTRY;
+    window.__grafana_enterprise_remote = 'https://cdn.example/grafana/1.2.3/public/build/enterprise/remoteEntry.abc.js';
+    expect(getEnterpriseRemoteEntry()).toBe(
+      'https://cdn.example/grafana/1.2.3/public/build/enterprise/remoteEntry.abc.js'
+    );
+  });
+
+  it('resolves a relative entry from the page against the page base URL', () => {
+    window.__grafana_enterprise_remote = 'public/build/enterprise/remoteEntry.abc.js';
+    expect(getEnterpriseRemoteEntry()).toBe(
+      new URL('public/build/enterprise/remoteEntry.abc.js', document.baseURI).href
+    );
+    expect(getEnterpriseRemoteEntry()).toMatch(/^https?:\/\//);
+  });
+
+  it('ignores an empty entry from the page', () => {
+    window.__grafana_enterprise_remote = '';
+    expect(getEnterpriseRemoteEntry()).toBeUndefined();
   });
 });

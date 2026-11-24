@@ -68,11 +68,17 @@ const previewManifest = `{
 	}
 }`
 
+// countsAsManifestFetch tells the assets manifest apart from the optional Enterprise remote manifest
+// that is fetched after it. The tests below count how often a build is fetched, not how many files it has.
+func countsAsManifestFetch(r *http.Request) bool {
+	return strings.HasSuffix(r.URL.Path, "/assets-manifest.json")
+}
+
 func TestGetPreviewWebAssets(t *testing.T) {
 	newBucketServer := func(t *testing.T, folder string, requests *atomic.Int64) *httptest.Server {
 		t.Helper()
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if requests != nil {
+			if requests != nil && countsAsManifestFetch(r) {
 				requests.Add(1)
 			}
 			if r.URL.Path == "/"+folder+"/public/build/assets-manifest.json" {
@@ -150,7 +156,9 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		var requests atomic.Int64
 		release := make(chan struct{})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests.Add(1)
+			if countsAsManifestFetch(r) {
+				requests.Add(1)
+			}
 			<-release
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(previewManifest))
@@ -176,7 +184,9 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		var requests atomic.Int64
 		release := make(chan struct{})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requests.Add(1)
+			if countsAsManifestFetch(r) {
+				requests.Add(1)
+			}
 			<-release
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(previewManifest))

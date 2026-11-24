@@ -46,10 +46,6 @@ type IndexViewData struct {
 	// ESModuleAssetsEnabled mirrors Assets.ESModule — the template uses it to pick the
 	// matching <script type>.
 	ESModuleAssetsEnabled bool `json:"-"`
-
-	// RemotePreloads are absolute URLs rendered as <link rel="modulepreload">. Empty unless
-	// frontend_federation.enterprise_remote_manifest_url is set and its manifest was readable.
-	RemotePreloads []string `json:"-"`
 }
 
 type EntryPointAssets struct {
@@ -67,6 +63,20 @@ type EntryPointAssets struct {
 	CSSFiles []EntryPointAsset `json:"cssFiles"`
 	Dark     string            `json:"dark"`
 	Light    string            `json:"light"`
+
+	// Remote is the Enterprise frontend, built and shipped next to the core assets. Nil when the
+	// build has none.
+	Remote *EntryPointRemote `json:"remote,omitempty"`
+}
+
+// EntryPointRemote describes a Module Federation remote that the host loads at startup.
+type EntryPointRemote struct {
+	// Entry is the container file the host registers. It carries a content hash, so its URL
+	// changes whenever the remote does.
+	Entry EntryPointAsset `json:"entry"`
+
+	// Preload lists the files the host needs during startup, entry included.
+	Preload []EntryPointAsset `json:"preload"`
 }
 
 type EntryPointAsset struct {
@@ -86,5 +96,11 @@ func (a *EntryPointAssets) SetContentDeliveryURL(prefix string) {
 	}
 	for i, p := range a.CSSFiles {
 		a.CSSFiles[i].FilePath = prefix + p.FilePath
+	}
+	if a.Remote != nil {
+		a.Remote.Entry.FilePath = prefix + a.Remote.Entry.FilePath
+		for i, p := range a.Remote.Preload {
+			a.Remote.Preload[i].FilePath = prefix + p.FilePath
+		}
 	}
 }
