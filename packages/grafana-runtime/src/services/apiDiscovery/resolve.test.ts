@@ -1,9 +1,10 @@
 import { config } from '../../config';
 
 import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
-import { resolveAPIBaseURL, resolveAPIVersion } from './resolve';
+import { resolveAPIBaseURL, resolveAPIBaseURLOutcome, resolveAPIVersion } from './resolve';
 
 const originalNamespace = config.namespace;
+const originalUser = config.bootData.user;
 
 const dashboardGroup = {
   group: 'dashboard.grafana.app',
@@ -25,6 +26,7 @@ beforeEach(() => {
 afterAll(() => {
   invalidateAPIDiscovery();
   config.namespace = originalNamespace;
+  config.bootData.user = originalUser;
 });
 
 describe('resolveAPIVersion', () => {
@@ -63,5 +65,35 @@ describe('resolveAPIBaseURL', () => {
 
   it('returns undefined when no version resolves', async () => {
     await expect(resolveAPIBaseURL('annotation.grafana.app', ['v1beta1'])).resolves.toBeUndefined();
+  });
+});
+
+describe('resolveAPIBaseURLOutcome', () => {
+  it('returns the base URL of a served group', async () => {
+    await expect(resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v0alpha1', 'v1beta1'])).resolves.toEqual({
+      kind: 'known',
+      value: '/apis/dashboard.grafana.app/v1beta1/namespaces/stacks-12345',
+    });
+  });
+
+  it.each([
+    ['is not served', 'annotation.grafana.app'],
+    ['is served in no supported version', 'dashboard.grafana.app'],
+  ])('is known with no URL when the group %s', async (_, group) => {
+    await expect(resolveAPIBaseURLOutcome(group, ['v2'])).resolves.toEqual({ kind: 'known', value: undefined });
+  });
+
+  it('is unknown when discovery cannot answer', async () => {
+    // Without a session discovery can't ask the server.
+    invalidateAPIDiscovery();
+    config.bootData.user = undefined as unknown as typeof config.bootData.user;
+
+    await expect(resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v1beta1'])).resolves.toEqual({ kind: 'unknown' });
+  });
+
+  it('returns the cluster-scoped base URL with namespaced: false', async () => {
+    await expect(
+      resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v1beta1'], { namespaced: false })
+    ).resolves.toEqual({ kind: 'known', value: '/apis/dashboard.grafana.app/v1beta1' });
   });
 });
