@@ -139,6 +139,7 @@ func TestSyncOrg_RecordsRootFolderUID(t *testing.T) {
 	cs, ns, _, rs, _ := rootFolderRecordedAndReused(t)
 
 	require.Len(t, rs.replaced, 1)
+	assert.Equal(t, versionMessage, rs.message)
 	assert.Equal(t, ns.rootUID(t, "ds1"), ns.folders[rs.replaced[0].FolderUID].ParentUID, "the synced namespace lives under the recorded root")
 	assert.Len(t, ns.created, 2, "root and namespace folder")
 	assert.NotEmpty(t, recordedRootUID(cs))
