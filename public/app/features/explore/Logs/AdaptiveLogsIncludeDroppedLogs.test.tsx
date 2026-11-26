@@ -28,7 +28,7 @@ function mockPluginComponent(result: { component: typeof PluginComponent | null;
 
 const props = {
   includeAdditionalLogs: jest.fn(),
-  logs: [createLogLine({ uid: 'log-1' })],
+  logs: [createLogRow({ uid: 'log-1' })],
   logsLoadingState: LoadingState.Streaming,
   queries: [{ refId: 'A' }],
   renderedLogsWindow: {
