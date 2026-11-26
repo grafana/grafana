@@ -1,6 +1,7 @@
 import { store } from '@grafana/data';
 import { reportInteraction } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 /**
  * How the open extension sidebar is laid out: `docked` as a column next to the page, or `floating` over the
@@ -23,7 +24,7 @@ const LEGACY_PRESENTATION_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSideb
  * Plugins that draw their own floating surface and drag handle, and can dock again through the restricted
  * `extensionSidebar` API. Any other sidebar plugin always docks.
  */
-const FLOATING_EXTENSION_SIDEBAR_PLUGINS = ['grafana-assistant-app'];
+const FLOATING_EXTENSION_SIDEBAR_PLUGINS = [ASSISTANT_APP_ID];
 
 function supportsFloating(pluginId: string | undefined): boolean {
   return pluginId !== undefined && FLOATING_EXTENSION_SIDEBAR_PLUGINS.includes(pluginId);

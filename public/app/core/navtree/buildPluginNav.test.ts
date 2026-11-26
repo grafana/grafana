@@ -4,6 +4,7 @@ import { config } from '@grafana/runtime';
 import { clearAppPluginMetas, getAppPluginMetas, invalidateCachedPromisesCache } from '@grafana/runtime/internal';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { mockPluginMeta, setMockPluginMetas, type MockPluginMeta } from '@grafana/test-utils/unstable';
+import { ASSISTANT_ONBOARDING_APP_ID } from 'app/core/appPluginIds';
 
 import * as appNavConfig from './appNavConfig';
 import { buildNavTree } from './buildNavTree';
@@ -589,7 +590,7 @@ describe('applyPluginNav', () => {
     });
 
     it('adds an Assistant stub when only the onboarding app is installed', () => {
-      const merged = merge(app('grafana-assistantonboarding-app', 'Assistant onboarding', []));
+      const merged = merge(app(ASSISTANT_ONBOARDING_APP_ID, 'Assistant onboarding', []));
 
       const stub = findById(merged, 'plugin-page-grafana-assistant-app');
       expect(stub?.text).toBe('Assistant');
@@ -598,7 +599,7 @@ describe('applyPluginNav', () => {
 
     it('does not add the Assistant stub when the real app is installed', () => {
       const merged = merge(
-        app('grafana-assistantonboarding-app', 'Assistant onboarding', []),
+        app(ASSISTANT_ONBOARDING_APP_ID, 'Assistant onboarding', []),
         app('grafana-assistant-app', 'Assistant', [page('Workspace', '/a/grafana-assistant-app/workspace')])
       );
 

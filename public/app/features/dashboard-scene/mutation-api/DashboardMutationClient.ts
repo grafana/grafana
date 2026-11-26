@@ -8,6 +8,7 @@
 import { isEqual } from 'lodash';
 
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { PENDING_CHANGES_COMMANDS, isPendingChangesEnabled } from '../lifecycle/pendingChangesFlag';
 import type { DashboardScene } from '../scene/DashboardScene';
@@ -98,14 +99,14 @@ export class DashboardMutationClient extends SceneMutationClient<DashboardScene>
     const checkWrite = () =>
       dashboardModesEnabled() &&
       (isViewingDashboard(this.scene.state) || isComposerMode(this.scene.state)) &&
-      callerPluginId !== 'grafana-assistant-app' &&
+      callerPluginId !== ASSISTANT_APP_ID &&
       !PLANNING_ALLOWED_COMMANDS.has(type)
         ? 'Only Grafana Assistant can edit a dashboard in View mode. Select Editing to edit manually.'
         : undefined;
     const result = await super.executeChecked(
       mutation,
       checkWrite,
-      callerPluginId === 'grafana-assistant-app' ? (write) => this.scene.withAssistantWrite(write) : undefined
+      callerPluginId === ASSISTANT_APP_ID ? (write) => this.scene.withAssistantWrite(write) : undefined
     );
     // Some commands update child scenes directly rather than publishing undoable actions.
     if (
@@ -116,7 +117,7 @@ export class DashboardMutationClient extends SceneMutationClient<DashboardScene>
       type !== 'CREATE_NOTEBOOK_SPEC' &&
       result.changes.some(({ previousValue, newValue }) => !isEqual(previousValue, newValue))
     ) {
-      this.scene.recordEditMutation(callerPluginId === 'grafana-assistant-app' ? 'assistant' : 'user');
+      this.scene.recordEditMutation(callerPluginId === ASSISTANT_APP_ID ? 'assistant' : 'user');
     }
     // Only a write that landed replaces the building screen: a rejected one leaves an empty dashboard
     // behind it while the build retries. A concurrent write that landed first has already ended it,
