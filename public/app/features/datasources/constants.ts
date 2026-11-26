@@ -3,6 +3,7 @@ import {
   HOSTED_TRACES_APP_ID,
   LOGS_DRILLDOWN_APP_ID,
   METRICS_DRILLDOWN_APP_ID,
+  PYROSCOPE_APP_ID,
 } from 'app/core/appPluginIds';
 
 import { type DataSourcesRoutes } from './types';
@@ -32,7 +33,7 @@ export const ALLOWED_DATASOURCE_EXTENSION_PLUGINS = [
   LOGS_DRILLDOWN_APP_ID,
   HOSTED_TRACES_APP_ID,
   METRICS_DRILLDOWN_APP_ID,
-  'grafana-pyroscope-app',
+  PYROSCOPE_APP_ID,
   'grafana-monitoring-app',
   'grafana-troubleshooting-app',
   ASSISTANT_APP_ID,

@@ -1,5 +1,6 @@
 import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { ADVISOR_APP_ID, ML_APP_ID } from 'app/core/appPluginIds';
 
 import { NavID, NavWeight } from './constants';
 import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
@@ -34,7 +35,7 @@ const ADMIN_GENERAL_LEADING = [
 // them whatever weight they arrived with, in this order
 const ADMIN_GENERAL_TRAILING = [
   { id: 'authentication', sortWeight: 1000 },
-  { id: pluginPageId('grafana-advisor-app'), sortWeight: 1001 },
+  { id: pluginPageId(ADVISOR_APP_ID), sortWeight: 1001 },
   { id: 'secrets-management', sortWeight: 1002 },
 ];
 
@@ -43,7 +44,7 @@ const NAV_TWEAKS: NavTweak[] = [
     // Temporarily list Machine Learning's pages directly under More apps for the refreshed IA.
     when: isInfoArchRefresh,
     apply: (tree) =>
-      moveNavItemToSection(tree, pluginPageId('grafana-ml-app'), NavID.apps, {
+      moveNavItemToSection(tree, pluginPageId(ML_APP_ID), NavID.apps, {
         sortWeight: NavWeight.plugin,
         hoistPages: true,
       }),

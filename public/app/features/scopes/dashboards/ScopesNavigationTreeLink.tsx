@@ -6,7 +6,12 @@ import { type GrafanaTheme2, type IconName, locationUtil, type UrlQueryMap, urlU
 import { locationService } from '@grafana/runtime';
 import { useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
 import { Icon, useStyles2 } from '@grafana/ui';
-import { HOSTED_TRACES_APP_ID, LOGS_DRILLDOWN_APP_ID, METRICS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
+import {
+  HOSTED_TRACES_APP_ID,
+  LOGS_DRILLDOWN_APP_ID,
+  METRICS_DRILLDOWN_APP_ID,
+  PYROSCOPE_APP_ID,
+} from 'app/core/appPluginIds';
 
 import { useScopesServices } from '../ScopesContextProvider';
 import { useScopeActions } from '../selector/useScopeActions';
@@ -133,7 +138,7 @@ const linkMap = new Map<string, IconName>([
   [`/a/${METRICS_DRILLDOWN_APP_ID}`, 'drilldown'],
   [`/a/${LOGS_DRILLDOWN_APP_ID}`, 'drilldown'],
   [`/a/${HOSTED_TRACES_APP_ID}`, 'drilldown'],
-  ['/a/grafana-pyroscope-app', 'drilldown'],
+  [`/a/${PYROSCOPE_APP_ID}`, 'drilldown'],
 ]);
 
 const getStyles = (theme: GrafanaTheme2, megaMenuStyle?: boolean, visualRefreshEnabled?: boolean) => {

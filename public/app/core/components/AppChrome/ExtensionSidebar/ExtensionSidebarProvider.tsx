@@ -21,7 +21,9 @@ import {
 import {
   ASSISTANT_APP_ID,
   ASSISTANT_ONBOARDING_APP_ID,
+  DASH_APP_ID,
   DOCS_PLUGIN_APP_ID,
+  GROTFOOD_APP_ID,
   PATHFINDER_APP_ID,
 } from 'app/core/appPluginIds';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
@@ -68,12 +70,12 @@ const FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.
 const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
   ASSISTANT_APP_ID,
   ASSISTANT_ONBOARDING_APP_ID,
-  'grafana-dash-app',
+  DASH_APP_ID,
   // The docs plugin ID is transitioning from grafana-grafanadocsplugin-app to grafana-pathfinder-app.
   // Support both until that migration is complete.
   DOCS_PLUGIN_APP_ID,
   PATHFINDER_APP_ID,
-  'grafana-grotfood-app',
+  GROTFOOD_APP_ID,
 ];
 
 export type ExtensionSidebarContextType = {

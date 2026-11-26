@@ -2,13 +2,19 @@ import { type IconName, type PluginInclude } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
 import { config } from '@grafana/runtime';
 import {
+  ADVISOR_APP_ID,
   APP_OBSERVABILITY_APP_ID,
   ASSERTS_APP_ID,
   ASSISTANT_APP_ID,
   AUTH_APP_ID,
   HOSTED_TRACES_APP_ID,
+  INCIDENT_APP_ID,
+  IRM_APP_ID,
   LOGS_DRILLDOWN_APP_ID,
   METRICS_DRILLDOWN_APP_ID,
+  ML_APP_ID,
+  ONCALL_APP_ID,
+  PYROSCOPE_APP_ID,
   SERVICECENTER_APP_ID,
   SLO_APP_ID,
   SYNTHETIC_MONITORING_APP_ID,
@@ -148,7 +154,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sortWeight: 3,
     text: 'Traces',
   },
-  'grafana-pyroscope-app': {
+  [PYROSCOPE_APP_ID]: {
     sectionId: NavID.drilldown,
     sortWeight: 4,
     text: 'Profiles',
@@ -193,7 +199,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sortWeight: 1,
     text: 'Service Center',
   },
-  'grafana-irm-app': {
+  [IRM_APP_ID]: {
     sectionId: NavID.alertsAndIncidents,
     sortWeight: 3,
     text: 'IRM',
@@ -207,12 +213,12 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sortWeight: 5,
     text: 'Label management',
   },
-  'grafana-incident-app': {
+  [INCIDENT_APP_ID]: {
     sectionId: NavID.alertsAndIncidents,
     sortWeight: 6,
     text: 'Incident',
   },
-  'grafana-oncall-app': {
+  [ONCALL_APP_ID]: {
     sectionId: NavID.alertsAndIncidents,
     sortWeight: 7,
     text: 'OnCall',
@@ -238,7 +244,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
       config.namespace.startsWith('stacks-') ||
       (include.path !== undefined && ASSISTANT_OSS_NAV_PATHS.has(include.path)),
   },
-  'grafana-ml-app': {
+  [ML_APP_ID]: {
     sectionId: NavID.root,
     sortWeight: NavWeight.aiAndMl,
     text: 'Machine Learning',
@@ -291,7 +297,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sectionId: NavID.cfgPlugins,
     sortWeight: 3,
   },
-  'grafana-advisor-app': {
+  [ADVISOR_APP_ID]: {
     sectionId: NavID.cfg,
     sortWeight: 0,
     text: 'Advisor',
