@@ -28,7 +28,7 @@ function mockPluginComponent(result: { component: typeof PluginComponent | null;
 
 const props = {
   includeAdditionalLogs: jest.fn(),
-  logs: [createLogRow({ uid: 'log-1' })],
+  logs: [createLogLine({ uid: 'log-1' })],
   logsLoadingState: LoadingState.Streaming,
   queries: [{ refId: 'A' }],
   renderedLogsWindow: {
@@ -107,6 +107,10 @@ describe('AdaptiveLogsIncludeDroppedLogs', () => {
     {
       desc: 'logs is empty',
       override: { logs: [], renderedLogsWindow: { ...props.renderedLogsWindow, logs: [] } },
+    },
+    {
+      desc: 'renderedLogsWindow.logs is empty',
+      override: { renderedLogsWindow: { ...props.renderedLogsWindow, logs: [] } },
     },
   ])('renders the plugin component when $desc', ({ override }) => {
     mockPluginComponent({ component: PluginComponent, isLoading: false });
