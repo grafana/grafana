@@ -12,7 +12,7 @@ const INCLUDE_DROPPED_LOGS_COMPONENT_ID = 'grafana-adaptivelogs-app/include-drop
  * Indicate which logs are currently visible on screen (so we can include more in that range)
  * If indices are undefined, they are not visible (successfully fetched empty or filtered to zero)
  */
-type RenderedLogsWindow = {
+export type RenderedLogsWindow = {
   startRowIndex: number | undefined;
   endRowIndex: number | undefined;
   logsSortOrder: LogsSortOrder;
