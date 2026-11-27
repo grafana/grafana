@@ -5,7 +5,6 @@ import { setBackendSrv } from '@grafana/runtime';
 import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
-import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import {
   SEARCH_SELECTED_LAYOUT,
   SEARCH_SELECTED_LAYOUT_DELETED,
@@ -13,6 +12,7 @@ import {
   SEARCH_SELECTED_SORT_DELETED,
 } from 'app/features/search/constants';
 import { SearchLayout } from 'app/features/search/types';
+import { configureStore } from 'app/store/configureStore';
 
 import { deletedDashboardsCache } from '../../search/service/deletedDashboardsCache';
 import { getGrafanaSearcher } from '../../search/service/searcher';
@@ -46,11 +46,12 @@ describe('TrashStateManager', () => {
   beforeEach(() => {
     localStorage.clear();
     server.use(getCustomSearchHandler([]));
+    // Trash reaches the API by dispatching to the app's store.
+    configureStore();
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
-    dashboardAPIVersionResolver.reset();
   });
 
   describe('onSortChange', () => {
@@ -120,7 +121,6 @@ describe('TrashStateManager', () => {
     });
 
     it('reloads folder locations on entry, then reuses them across searches', async () => {
-      dashboardAPIVersionResolver.set({ v1: 'v1beta1', v2: 'v2beta1' });
       deletedDashboardsCache.clear();
 
       const folderRequest = jest.fn();

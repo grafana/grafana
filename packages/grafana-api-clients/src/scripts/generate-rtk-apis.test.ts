@@ -12,14 +12,16 @@ describe('withoutPerResourceSearch', () => {
     expect(include('/users/trash')).toBe(false);
   });
 
-  it('keeps the allowlisted folder search, but not its hybrid variant', () => {
-    expect(include('/folders/search')).toBe(true);
-    expect(include('/folders/search/hybrid')).toBe(false);
-  });
+  it('keeps the searches it is given, but no other per-resource search', () => {
+    const withSearches = withoutPerResourceSearch(undefined, ['/folders/search', '/dashboards/trash']);
+    if (typeof withSearches !== 'function') {
+      throw new Error('expected a function');
+    }
 
-  it('keeps the allowlisted rule sequence search, but not its hybrid variant', () => {
-    expect(include('/rulesequences/search')).toBe(true);
-    expect(include('/rulesequences/search/hybrid')).toBe(false);
+    expect(withSearches('anyName', operation('/folders/search'))).toBe(true);
+    expect(withSearches('anyName', operation('/dashboards/trash'))).toBe(true);
+    expect(withSearches('anyName', operation('/folders/search/hybrid'))).toBe(false);
+    expect(withSearches('anyName', operation('/folders/trash'))).toBe(false);
   });
 
   // The dashboard search at the group root is a different, older endpoint that the
@@ -60,75 +62,53 @@ describe('withoutPerResourceSearch', () => {
   });
 });
 
-describe('dashboard search configuration', () => {
+describe('search routes in the generated clients', () => {
   if (!('outputFiles' in config)) {
     throw new Error('expected output files');
   }
-  const apiConfig = config.outputFiles['../clients/rtkq/dashboard/v0alpha1/endpoints.gen.ts'];
+  const { outputFiles } = config;
 
-  it('includes all routes in the configured dashboard client', () => {
-    expect(apiConfig).toMatchObject({
-      apiFile: '../clients/rtkq/dashboard/v0alpha1/baseAPI.ts',
-      tag: true,
-    });
-    expect(apiConfig.filterEndpoints).toBeUndefined();
-  });
+  const outcome = (client: string, verb: OperationDefinition['verb'], path: string) => {
+    const { filterEndpoints, endpointOverrides = [] } = outputFiles[`../clients/rtkq/${client}/endpoints.gen.ts`];
+    if (typeof filterEndpoints !== 'function') {
+      throw new Error('expected an endpoint filter');
+    }
+    const route = operation(path, verb);
+    if (!filterEndpoints('anyName', route)) {
+      return 'left out';
+    }
+    const isQuery = endpointOverrides.some(
+      ({ pattern, type }) => type === 'query' && typeof pattern === 'function' && pattern('anyName', route)
+    );
+    return isQuery ? 'a query' : 'untouched';
+  };
 
   it.each([
-    ['/dashboards/search', 'post', true],
-    ['/dashboards/search/hybrid', 'post', true],
-    ['/dashboards/trash', 'post', true],
-    ['/dashboards', 'post', false],
-    ['/search/hybrid', 'get', false],
-  ] as const)('overrides %s %s as a query: %s', (path, verb, overridden) => {
-    const override = apiConfig.endpointOverrides?.[0];
-    expect(override?.type).toBe('query');
-    if (typeof override?.pattern !== 'function') {
-      throw new Error('expected an endpoint matcher');
-    }
-    expect(override.pattern('anyName', operation(path, verb))).toBe(overridden);
-  });
-});
-
-describe.each([
-  ['folder', 'folder/v1beta1', '/folders'],
-  ['rule sequence', 'rules.alerting/v0alpha1', '/rulesequences'],
-  ['rule sequence', 'rules.alerting/v1beta1', '/rulesequences'],
-])('%s search configuration in %s', (_label, client, base) => {
-  if (!('outputFiles' in config)) {
-    throw new Error('expected output files');
-  }
-  const apiConfig = config.outputFiles[`../clients/rtkq/${client}/endpoints.gen.ts`];
-
-  it.each([
-    [`${base}/search`, 'post', true],
-    [base, 'post', false],
-    [`${base}/search`, 'get', false],
-  ] as const)('overrides %s %s as a query: %s', (path, verb, overridden) => {
-    const override = apiConfig.endpointOverrides?.[0];
-    expect(override?.type).toBe('query');
-    if (typeof override?.pattern !== 'function') {
-      throw new Error('expected an endpoint matcher');
-    }
-    expect(override.pattern('anyName', operation(path, verb))).toBe(overridden);
-  });
-});
-
-describe('rule search configuration in rules.alerting/v0alpha1', () => {
-  if (!('outputFiles' in config)) {
-    throw new Error('expected output files');
-  }
-  const apiConfig = config.outputFiles['../clients/rtkq/rules.alerting/v0alpha1/endpoints.gen.ts'];
-
-  it.each([
-    ['/searchAlertRules', 'post', true],
-    ['/searchRecordingRules', 'post', true],
-    ['/alertrules', 'post', false],
-  ] as const)('overrides %s %s as a query: %s', (path, verb, overridden) => {
-    const override = apiConfig.endpointOverrides?.[0];
-    if (typeof override?.pattern !== 'function') {
-      throw new Error('expected an endpoint matcher');
-    }
-    expect(override.pattern('anyName', operation(path, verb))).toBe(overridden);
+    ['dashboard/v0alpha1', 'post', '/dashboards/search', 'a query'],
+    ['dashboard/v0alpha1', 'post', '/dashboards/search/hybrid', 'a query'],
+    ['dashboard/v0alpha1', 'post', '/dashboards/trash', 'a query'],
+    ['dashboard/v0alpha1', 'post', '/dashboards', 'untouched'],
+    ['dashboard/v0alpha1', 'get', '/search/hybrid', 'untouched'],
+    ['dashboard/v1beta1', 'post', '/dashboards/trash', 'a query'],
+    ['dashboard/v1beta1', 'get', '/dashboards/trash', 'untouched'],
+    ['dashboard/v1beta1', 'post', '/dashboards/search', 'left out'],
+    ['dashboard/v1beta1', 'post', '/dashboards', 'untouched'],
+    // Their specs have the route too, but no consumer asked for it.
+    ['dashboard/v2beta1', 'post', '/dashboards/trash', 'left out'],
+    ['dashboard/v2', 'post', '/dashboards/trash', 'left out'],
+    ['folder/v1beta1', 'post', '/folders/search', 'a query'],
+    ['folder/v1beta1', 'get', '/folders/search', 'untouched'],
+    ['folder/v1beta1', 'post', '/folders/search/hybrid', 'left out'],
+    ['folder/v1beta1', 'post', '/folders', 'untouched'],
+    ['rules.alerting/v0alpha1', 'post', '/rulesequences/search', 'a query'],
+    ['rules.alerting/v0alpha1', 'post', '/searchAlertRules', 'a query'],
+    ['rules.alerting/v0alpha1', 'post', '/searchRecordingRules', 'a query'],
+    ['rules.alerting/v0alpha1', 'post', '/alertrules/search', 'left out'],
+    ['rules.alerting/v0alpha1', 'post', '/alertrules', 'untouched'],
+    ['rules.alerting/v1beta1', 'post', '/rulesequences/search', 'a query'],
+    ['rules.alerting/v1beta1', 'post', '/alertrules/search', 'left out'],
+    ['rules.alerting/v1beta1', 'post', '/rulesequences', 'untouched'],
+  ] as const)('%s: %s %s is %s', (client, verb, path, expected) => {
+    expect(outcome(client, verb, path)).toBe(expected);
   });
 });

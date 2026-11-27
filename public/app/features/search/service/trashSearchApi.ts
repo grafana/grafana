@@ -1,16 +1,10 @@
-import { type TrashQuery, type TrashResults } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-import { getBackendSrv } from '@grafana/runtime';
-import { getAPIBaseURL } from 'app/api/utils';
-import {
-  DASHBOARD_API_GROUP,
-  dashboardAPIVersionResolver,
-} from 'app/features/dashboard/api/DashboardAPIVersionResolver';
+import { generatedAPI, type TrashQuery, type TrashResults } from '@grafana/api-clients/rtkq/dashboard/v1beta1';
+import { dispatch } from 'app/types/store';
 
 /**
  * Client for `POST .../dashboards/trash`, the per-kind deleted-items endpoint mounted by
- * pkg/services/apiserver/searchroutes. The request and result types are the generated ones. The
- * request is made here rather than through the generated endpoint: that one names v0alpha1, and
- * this asks which version the server serves.
+ * pkg/services/apiserver/searchroutes. The generated client negotiates the dashboard API
+ * version, so the request reaches whichever version the server serves.
  */
 
 const SEARCH_API_VERSION = 'search.grafana.app/v0alpha1';
@@ -35,20 +29,13 @@ export const TRASH_FIELD_DELETION_TIME = 'deletion_time';
  * 400. Never spread UI state into the query.
  */
 export async function fetchTrashPage(query: TrashQuery): Promise<TrashResults> {
-  // The endpoint is mounted on every served version of the kind, so ask which one this server
-  // serves rather than naming a version that it may have dropped. Resolution is cached.
-  const { v1 } = await dashboardAPIVersionResolver.resolve();
-  const url = `${getAPIBaseURL(DASHBOARD_API_GROUP, v1)}/dashboards/trash`;
-  return getBackendSrv().post<TrashResults>(
-    url,
-    {
-      ...query,
-      apiVersion: SEARCH_API_VERSION,
-      kind: TRASH_QUERY_KIND,
-    },
-    // The caller renders its own message for a failure, in the page where the results would
-    // have been. A global toast on top of that would say the same thing twice, or contradict
-    // the empty list the page settles on.
-    { showErrorAlert: false }
-  );
+  // Forced, since restoring or deleting makes a cached page stale and nothing subscribes to it;
+  // the caller's own cache decides what is reused. Failures are not toasted: the caller renders
+  // its own message where the results would have been.
+  return dispatch(
+    generatedAPI.endpoints.listDashboardTrashV1Beta1.initiate(
+      { trashQuery: { ...query, apiVersion: SEARCH_API_VERSION, kind: TRASH_QUERY_KIND } },
+      { subscribe: false, forceRefetch: true }
+    )
+  ).unwrap();
 }
