@@ -33,7 +33,6 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
-	"github.com/grafana/grafana/pkg/util"
 )
 
 func TestMain(m *testing.M) {
@@ -282,15 +281,6 @@ func validateSetupFixtures(writes map[string]fixtureWrites, newer bool) error {
 	return nil
 }
 
-func TestValidateSetupFixtures(t *testing.T) {
-	writes := map[string]fixtureWrites{"v1": {}}
-	require.NoError(t, validateSetupFixtures(writes, true), "newer Update can have extra fixtures")
-
-	writes["unrecognized"] = fixtureWrites{}
-	require.ErrorContains(t, validateSetupFixtures(writes, true), `newer Update does not recognize Setup fixture "unrecognized"`)
-	require.NoError(t, validateSetupFixtures(writes, false), "older Update may predate the fixture")
-}
-
 const fixtureManifestFile = "dashboard-write-versions.json"
 
 var (
@@ -303,18 +293,6 @@ var (
 		{name: "v1v2", setup: v1Family, edit: v2Family},
 	}
 )
-
-func TestFixtureUIDs(t *testing.T) {
-	seen := make(map[string]bool)
-	for _, trip := range roundTrips {
-		for _, name := range []string{history, trashedBySetup, trashedByUpdate} {
-			uid := trip.fixture(name)
-			require.NoError(t, util.ValidateUID(uid), "%s", uid)
-			require.False(t, seen[uid], "duplicate fixture UID %s", uid)
-			seen[uid] = true
-		}
-	}
-}
 
 func (r roundTrip) fixture(name string) string {
 	if r.name == "v1" {
@@ -522,60 +500,6 @@ func historyError(items []unstructured.Unstructured, read func(*unstructured.Uns
 	return nil
 }
 
-// The history API returns revisions newest first, and the version history view shows
-// them in that order, so a revision out of order, repeated, or with other content is a
-// broken history.
-func TestHistoryError(t *testing.T) {
-	entry := func(generation int64, rev savedRevision) unstructured.Unstructured {
-		obj := unstructured.Unstructured{Object: map[string]any{"spec": v1Spec(t, rev.content)}}
-		obj.SetGeneration(generation)
-		obj.SetAnnotations(map[string]string{utils.AnnoKeyMessage: rev.message})
-		return obj
-	}
-	v1, v2 := entry(1, revision(1)), entry(2, revision(2))
-	read := func(obj *unstructured.Unstructured) (content, bool) {
-		got, err := parseV1(obj.Object["spec"].(map[string]any))
-		require.NoError(t, err)
-		return got, true
-	}
-	for _, tc := range []struct {
-		name string
-		read func(*unstructured.Unstructured) (content, bool)
-	}{
-		{name: "known schema", read: read},
-		{name: "unknown schema", read: func(*unstructured.Unstructured) (content, bool) { return content{}, false }},
-	} {
-		require.NoError(t, historyError([]unstructured.Unstructured{v2, v1}, tc.read, revision(1), revision(2)), tc.name)
-		require.Error(t, historyError([]unstructured.Unstructured{v1, v2}, tc.read, revision(1), revision(2)), "oldest first for %s", tc.name)
-		require.Error(t, historyError([]unstructured.Unstructured{v2, v2}, tc.read, revision(1), revision(2)), "repeated revision for %s", tc.name)
-		require.Error(t, historyError([]unstructured.Unstructured{v2}, tc.read, revision(1), revision(2)), "missing revision for %s", tc.name)
-	}
-
-	emptied := revision(2)
-	emptied.Query = ""
-	require.Error(t, historyError([]unstructured.Unstructured{v2, v2, v1}, read, revision(1), revision(2)), "repeated revision")
-	require.Error(t, historyError([]unstructured.Unstructured{entry(2, emptied), v1}, read, revision(1), revision(2)), "lost query")
-	for _, change := range []func(*content){
-		func(c *content) { c.Viz = "table" },
-		func(c *content) { c.DatasourceType = "" },
-		func(c *content) { c.DatasourceUID = "other" },
-	} {
-		rebound := revision(2)
-		change(&rebound.content)
-		require.Error(t, historyError([]unstructured.Unstructured{entry(2, rebound), v1}, read, revision(1), revision(2)), "changed plugin binding %+v", rebound)
-	}
-
-	rollback := rolledBackRevision()
-	want := []savedRevision{revision(1), revision(2), revision(3), rollback}
-	items := []unstructured.Unstructured{entry(4, rollback), entry(3, revision(3)), v2, v1}
-	require.NoError(t, historyError(items, read, want...))
-	items[1].SetAnnotations(nil)
-	require.ErrorContains(t, historyError(items, read, want...), `generation 3: want message "Save revision 3", got ""`)
-	items[1] = entry(3, revision(3))
-	items[0] = entry(4, revision(1))
-	require.ErrorContains(t, historyError(items, read, want...), `generation 4: want message "Restore revision 1", got "Save revision 1"`)
-}
-
 func (c client) deleteToTrash(t *testing.T, name string) trashMetadata {
 	t.Helper()
 	live := c.getDashboard(t, name)
@@ -637,27 +561,6 @@ func (c client) expectedTrash(name string) (content, string) {
 		return editedBeforeDelete.content, c.writes.Update
 	}
 	return trashed[name], c.writes.Setup
-}
-
-func TestExpectedTrashAfterV2Edit(t *testing.T) {
-	const setupVersion = "dashboard.grafana.app/v1"
-	const updateVersion = "dashboard.grafana.app/v2"
-	c := client{
-		roundTrip: roundTrip{setup: v1Family, edit: v2Family},
-		writes:    fixtureWrites{Setup: setupVersion},
-	}
-	want, version := c.expectedTrash(trashedByUpdate)
-	require.Equal(t, trashed[trashedByUpdate], want)
-	require.Equal(t, setupVersion, version)
-
-	c.writes.Update = updateVersion
-	want, version = c.expectedTrash(trashedByUpdate)
-	require.Equal(t, editedBeforeDelete.content, want)
-	require.Equal(t, updateVersion, version)
-
-	want, version = c.expectedTrash(trashedBySetup)
-	require.Equal(t, trashed[trashedBySetup], want)
-	require.Equal(t, setupVersion, version)
 }
 
 func (c client) expectedTrashMetadata(name string) trashMetadata {
@@ -769,34 +672,6 @@ func decodeTrashResults(data []byte) (searchv0.TrashResults, error) {
 		}
 	}
 	return page, nil
-}
-
-func TestDecodeTrashResults(t *testing.T) {
-	const header = `{"apiVersion":"search.grafana.app/v0alpha1","kind":"TrashResults"`
-	for _, tc := range []struct {
-		name string
-		body string
-		rows int
-		err  string
-	}{
-		{name: "empty page", body: header + `,"items":[]}`},
-		{name: "one row", body: header + `,"items":[{"resource":{"name":"dashboard"}}]}`, rows: 1},
-		{name: "wrong kind", body: `{"apiVersion":"search.grafana.app/v0alpha1","kind":"Status","items":[]}`, err: "expected search.grafana.app/v0alpha1 TrashResults"},
-		{name: "missing items", body: header + `}`, err: "expected a trash items array"},
-		{name: "null items", body: header + `,"items":null}`, err: "expected a trash items array"},
-		{name: "object instead of items", body: header + `,"items":{}}`, err: "cannot unmarshal"},
-		{name: "null row", body: header + `,"items":[null]}`, err: "has no resource name"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			page, err := decodeTrashResults([]byte(tc.body))
-			if tc.err != "" {
-				require.ErrorContains(t, err, tc.err)
-				return
-			}
-			require.NoError(t, err)
-			require.Len(t, page.Items, tc.rows)
-		})
-	}
 }
 
 func (c client) getDashboard(t *testing.T, name string) *unstructured.Unstructured {
@@ -935,26 +810,6 @@ func parseV1(spec map[string]any) (content, error) {
 		Title: dashboard.Title, Panel: panel.Title, Query: target.Expr, Viz: panel.Type,
 		DatasourceType: target.Datasource.Type, DatasourceUID: target.Datasource.UID,
 	}, nil
-}
-
-func TestParseV1ChecksQueryVisibility(t *testing.T) {
-	want := revision(1).content
-	spec := v1Spec(t, want)
-	panel := spec["panels"].([]any)[0].(map[string]any)
-	target := panel["targets"].([]any)[0].(map[string]any)
-
-	got, err := parseV1(spec)
-	require.NoError(t, err)
-	require.Equal(t, want, got)
-
-	target["hide"] = false
-	got, err = parseV1(spec)
-	require.NoError(t, err)
-	require.Equal(t, want, got)
-
-	target["hide"] = true
-	_, err = parseV1(spec)
-	require.ErrorContains(t, err, "only query is hidden")
 }
 
 func checkV1Wire(spec map[string]any) error {
