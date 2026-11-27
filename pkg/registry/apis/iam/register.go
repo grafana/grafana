@@ -215,6 +215,16 @@ func RegisterAPIService(
 	return builder, nil
 }
 
+type APIServiceOption func(*apiServiceOptions)
+
+type apiServiceOptions struct {
+	wrapSSOConfig func(configprovider.ConfigProvider) configprovider.ConfigProvider
+}
+
+func WithSSOConfigProvider(wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) APIServiceOption {
+	return func(o *apiServiceOptions) { o.wrapSSOConfig = wrap }
+}
+
 func NewAPIService(
 	accessClient types.AccessClient,
 	userPermissionsClient types.UserPermissionsClient,
@@ -231,7 +241,13 @@ func NewAPIService(
 	mappers *resourcepermission.MappersRegistry,
 	settingService settingsvc.Service,
 	features Features,
+	opts ...APIServiceOption,
 ) *IdentityAccessManagementAPIBuilder {
+	var o apiServiceOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	store := legacy.NewLegacySQLStores(dbProvider)
 	resourcePermissionsStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
 	registerMetrics(reg)
@@ -254,6 +270,9 @@ func NewAPIService(
 	var ssoCfgProvider configprovider.ConfigProvider
 	if features.SSOSettingsAPI && settingService != nil {
 		ssoCfgProvider = sso.NewTenantConfigProvider(settingService)
+		if o.wrapSSOConfig != nil {
+			ssoCfgProvider = o.wrapSSOConfig(ssoCfgProvider)
+		}
 	}
 	ssoReadService := ssosettingsimpl.ProvideReadOnlyDBService(dbProvider, ssoCfgProvider)
 

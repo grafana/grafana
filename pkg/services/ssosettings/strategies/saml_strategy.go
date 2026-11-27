@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/setting"
@@ -27,6 +28,29 @@ func (s *SAMLStrategy) IsMatch(_ context.Context, provider string) bool {
 
 func (s *SAMLStrategy) GetProviderConfig(_ context.Context, provider string) (map[string]any, error) {
 	return s.loadSAMLSettings(), nil
+}
+
+// ConfigProviderSAMLStrategy resolves SAML per tenant
+type ConfigProviderSAMLStrategy struct {
+	cfgProvider configprovider.ConfigProvider
+}
+
+var _ ssosettings.FallbackStrategy = (*ConfigProviderSAMLStrategy)(nil)
+
+func NewConfigProviderSAMLStrategy(cfgProvider configprovider.ConfigProvider) *ConfigProviderSAMLStrategy {
+	return &ConfigProviderSAMLStrategy{cfgProvider: cfgProvider}
+}
+
+func (s *ConfigProviderSAMLStrategy) IsMatch(_ context.Context, provider string) bool {
+	return provider == social.SAMLProviderName
+}
+
+func (s *ConfigProviderSAMLStrategy) GetProviderConfig(ctx context.Context, provider string) (map[string]any, error) {
+	iniFile, err := s.cfgProvider.GetSections(ctx, "auth.saml")
+	if err != nil {
+		return nil, err
+	}
+	return NewSAMLStrategy(setting.ProvideProvider(&setting.Cfg{Raw: iniFile})).GetProviderConfig(ctx, provider)
 }
 
 func (s *SAMLStrategy) loadSAMLSettings() map[string]any {

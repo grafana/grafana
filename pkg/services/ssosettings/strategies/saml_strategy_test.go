@@ -1,11 +1,14 @@
 package strategies
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"gopkg.in/ini.v1"
 
+	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/stretchr/testify/require"
 )
@@ -114,4 +117,52 @@ func TestSAMLGetProviderConfig(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, expectedSAMLInfo, result)
+}
+
+type fakeConfigProvider struct {
+	file *ini.File
+	err  error
+}
+
+func (p fakeConfigProvider) Get(context.Context) (*setting.Cfg, error) {
+	return nil, p.err
+}
+
+func (p fakeConfigProvider) GetSections(context.Context, ...string) (*ini.File, error) {
+	return p.file, p.err
+}
+
+func TestConfigProviderSAMLStrategy(t *testing.T) {
+	t.Run("reads auth.saml from the config provider", func(t *testing.T) {
+		file, err := ini.Load([]byte("[auth.saml]\nenabled = true\nname = SAML Provider\n"))
+		require.NoError(t, err)
+		result, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{file: file}).
+			GetProviderConfig(t.Context(), social.SAMLProviderName)
+		require.NoError(t, err)
+		require.Equal(t, true, result["enabled"])
+		require.Equal(t, "SAML Provider", result["name"])
+		require.Equal(t, 90*time.Second, result["max_issue_delay"])
+	})
+
+	t.Run("empty config gives defaults", func(t *testing.T) {
+		result, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{file: ini.Empty()}).
+			GetProviderConfig(t.Context(), social.SAMLProviderName)
+		require.NoError(t, err)
+		require.Equal(t, false, result["enabled"])
+		require.Equal(t, "SAML", result["name"])
+	})
+
+	t.Run("propagates config provider errors", func(t *testing.T) {
+		errBoom := errors.New("boom")
+		_, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{err: errBoom}).
+			GetProviderConfig(t.Context(), social.SAMLProviderName)
+		require.Equal(t, errBoom, err)
+	})
+
+	t.Run("matches only saml", func(t *testing.T) {
+		strategy := NewConfigProviderSAMLStrategy(nil)
+		require.True(t, strategy.IsMatch(t.Context(), social.SAMLProviderName))
+		require.False(t, strategy.IsMatch(t.Context(), social.LDAPProviderName))
+		require.False(t, strategy.IsMatch(t.Context(), social.GitHubProviderName))
+	})
 }
