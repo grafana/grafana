@@ -26,8 +26,20 @@ type MigrationWorker struct {
 	namespaceCleaner NamespaceCleaner
 	exporter         MigrationExporter
 	syncWorker       jobs.Worker
+	takeoverMarker   FolderTakeoverMarker
 	// folderCountsEnabled lets migrate keep folder UIDs for folders whose whole subtree is migrated.
 	folderCountsEnabled bool
+}
+
+// MigrationWorkerOption configures a MigrationWorker.
+type MigrationWorkerOption func(*MigrationWorker)
+
+// WithFolderTakeoverMarker sets how a branch migration marks the folders that
+// the first sync after the merge takes over.
+func WithFolderTakeoverMarker(marker FolderTakeoverMarker) MigrationWorkerOption {
+	return func(w *MigrationWorker) {
+		w.takeoverMarker = marker
+	}
 }
 
 func NewMigrationWorker(
@@ -35,13 +47,18 @@ func NewMigrationWorker(
 	exporter MigrationExporter,
 	syncWorker jobs.Worker,
 	folderCountsEnabled bool,
+	opts ...MigrationWorkerOption,
 ) *MigrationWorker {
-	return &MigrationWorker{
+	w := &MigrationWorker{
 		namespaceCleaner:    namespaceCleaner,
 		exporter:            exporter,
 		syncWorker:          syncWorker,
 		folderCountsEnabled: folderCountsEnabled,
 	}
+	for _, opt := range opts {
+		opt(w)
+	}
+	return w
 }
 
 func (w *MigrationWorker) IsSupported(ctx context.Context, job provisioning.Job) bool {

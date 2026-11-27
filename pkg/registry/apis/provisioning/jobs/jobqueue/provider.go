@@ -174,6 +174,7 @@ func newWorkers(cfg Config, deps Dependencies, metrics jobs.JobMetrics) []jobs.W
 		migrateExportWorker,
 		syncWorker,
 		cfg.FolderCountsEnabled,
+		migrate.WithFolderTakeoverMarker(migrate.NewFolderTakeoverMarker(deps.Clients)),
 	)
 	pullRequestWorker := pullrequest.NewPullRequestWorker(
 		pullrequest.NewEvaluator(deps.ScreenshotRenderer, resources.NewParserFactory(deps.Clients), deps.PullRequestURLs, deps.Registry),

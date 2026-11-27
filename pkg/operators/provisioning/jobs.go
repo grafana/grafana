@@ -46,12 +46,13 @@ func buildJobQueue(r *ProvisioningRunner) (*jobqueue.Queue, error) {
 		screenshotRenderer = pullrequest.NewNoOpRenderer()
 	}
 
+	queueConfig := r.JobQueueConfig()
 	return jobqueue.ProvideJobQueue(
-		r.JobQueueConfig(),
+		queueConfig,
 		jobqueue.Dependencies{
 			Deps:                common,
 			Clients:             clients,
-			RepositoryResources: resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister),
+			RepositoryResources: resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister, queueConfig.FolderCountsEnabled),
 			ResourceLister:      resourceLister,
 			RepoFactory:         repoFactory,
 			HistoryWriter:       r.historyWriter,
