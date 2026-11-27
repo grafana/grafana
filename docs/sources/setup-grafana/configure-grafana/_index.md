@@ -2619,7 +2619,7 @@ Set via environment variable: `GF_GRAFANA_COM_PROXY_TOKEN`.
 Configure a Jaeger client in Grafana for distributed tracing.
 
 You can also use the standard `JAEGER_*` environment variables to configure Jaeger.
-For the full list, refer to the table in [Trace configuration via environment variables](https://www.jaegertracing.io/docs/1.16/client-features/#tracer-configuration-via-environment-variables).
+For the full list, refer to the [environment variables table](https://github.com/jaegertracing/jaeger-client-go#environment-variables) in the Jaeger Go client README.
 Environment variables override any settings provided here.
 
 #### `address`
