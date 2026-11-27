@@ -85,7 +85,7 @@ func TestIntegrationManagedPermissionFiltering(t *testing.T) {
 					if tc.openFeatureEnabled {
 						target = "enabled"
 					}
-					ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+					ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 					var got []accesscontrol.Permission
 					var err error
 					switch route {

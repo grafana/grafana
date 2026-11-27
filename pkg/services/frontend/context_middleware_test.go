@@ -113,7 +113,7 @@ func TestSetRequestContextBaggageEvalContext(t *testing.T) {
 
 		ctx := setRequestContext(req.Context(), rec, req, []string{"org_id", "region"})
 
-		attrs := openfeature.TransactionContext(ctx).Attributes()
+		attrs := openfeature.EvaluationContextFromContext(ctx).Attributes()
 		assert.Equal(t, "tenant-1", attrs["namespace"])
 		assert.Equal(t, "42", attrs["org_id"])
 		assert.Equal(t, "eu", attrs["region"])
@@ -127,7 +127,7 @@ func TestSetRequestContextBaggageEvalContext(t *testing.T) {
 
 		ctx := setRequestContext(req.Context(), rec, req, []string{"org_id"})
 
-		attrs := openfeature.TransactionContext(ctx).Attributes()
+		attrs := openfeature.EvaluationContextFromContext(ctx).Attributes()
 		assert.NotContains(t, attrs, "org_id", "absent baggage members should not be added")
 	})
 
@@ -138,7 +138,7 @@ func TestSetRequestContextBaggageEvalContext(t *testing.T) {
 
 		ctx := setRequestContext(req.Context(), rec, req, nil)
 
-		attrs := openfeature.TransactionContext(ctx).Attributes()
+		attrs := openfeature.EvaluationContextFromContext(ctx).Attributes()
 		assert.Equal(t, "default", attrs["namespace"])
 		assert.Equal(t, "example.com", attrs["hostname"])
 	})

@@ -87,7 +87,7 @@ func TestHybridSearchFlag(t *testing.T) {
 	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
 	client := &hybridIndex{response: &resourcepb.HybridSearchResponse{}}
 	handler := NewHybridHandler(client)
-	enabledCtx := openfeature.WithTransactionContext(hybridContext(), openfeature.NewEvaluationContext("stacks-123", map[string]any{"hybridEnabled": true}))
+	enabledCtx := openfeature.ContextWithEvaluationContext(hybridContext(), openfeature.NewEvaluationContext("stacks-123", map[string]any{"hybridEnabled": true}))
 	for _, tc := range []struct {
 		name  string
 		ctx   context.Context

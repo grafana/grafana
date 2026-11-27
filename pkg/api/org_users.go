@@ -142,7 +142,7 @@ func (hs *HTTPServer) GetOrgUsersForCurrentOrg(c *contextmodel.ReqContext) respo
 	ctx := c.Req.Context()
 	var result *org.SearchOrgUsersQueryResult
 	var err error
-	if ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+	if ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		result, err = hs.searchOrgUsersUsingK8s(c, query)
 	} else {
 		result, err = hs.searchOrgUsersHelper(c, query)
@@ -176,7 +176,7 @@ func (hs *HTTPServer) GetOrgUsersForCurrentOrgLookup(c *contextmodel.ReqContext)
 	ctx := c.Req.Context()
 	// Single-org with users in unified storage: the legacy org_user/user join is
 	// empty, so read the shared users via the k8s-redirected user search instead.
-	if hs.Cfg.RBAC.SingleOrganization && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+	if hs.Cfg.RBAC.SingleOrganization && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		result, err := hs.searchOrgUsersForLookupUsingK8s(c)
 		if err != nil {
 			return response.Error(http.StatusInternalServerError, "Failed to get users for current organization", err)
@@ -317,7 +317,7 @@ func (hs *HTTPServer) SearchOrgUsersWithPaging(c *contextmodel.ReqContext) respo
 	}
 
 	ctx := c.Req.Context()
-	kubernetesUsersRedirect := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx))
+	kubernetesUsersRedirect := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 
 	var result *org.SearchOrgUsersQueryResult
 	if kubernetesUsersRedirect {
@@ -681,7 +681,7 @@ func (hs *HTTPServer) updateOrgUserHelper(c *contextmodel.ReqContext, cmd org.Up
 
 	ctx := c.Req.Context()
 	if cmd.OrgID == c.GetOrgID() &&
-		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		if cmd.Role != org.RoleAdmin {
 			hasOtherAdmin, err := hs.orgHasOtherAdmin(c, cmd.OrgID, cmd.UserID)
 			if err != nil {
@@ -795,7 +795,7 @@ func (hs *HTTPServer) RemoveOrgUser(c *contextmodel.ReqContext) response.Respons
 func (hs *HTTPServer) removeOrgUserHelper(c *contextmodel.ReqContext, cmd *org.RemoveOrgUserCommand) response.Response {
 	ctx := c.Req.Context()
 	if cmd.OrgID == c.GetOrgID() && hs.Cfg.RBAC.SingleOrganization &&
-		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return hs.removeOrgUserUsingK8s(c, cmd)
 	}
 

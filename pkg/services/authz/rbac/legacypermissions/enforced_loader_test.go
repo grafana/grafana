@@ -135,7 +135,7 @@ func TestIntegrationEnforcedLoaderReadsCurrentFeatureToggle(t *testing.T) {
 		if enabled {
 			target = "enabled"
 		}
-		ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+		ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 		got, err := loader.GetUserPermissions(ctx, &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}, ac.Options{})
 		require.NoError(t, err)
 		want := []ac.Permission{{Action: "folders:read", Scope: "folders:uid:sharedwithme"}}

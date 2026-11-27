@@ -102,7 +102,7 @@ func restClientFor(base *rest.Config, httpClient *http.Client, gv schema.GroupVe
 }
 
 func (s *annotationAPIClient) restClient(ctx context.Context) *rest.RESTClient {
-	version := openfeature.NewDefaultClient().String(ctx, featuremgmt.FlagGrafanaAnnotationsProxyAPIVersion, defaultAPIVersion, openfeature.TransactionContext(ctx))
+	version := openfeature.NewDefaultClient().String(ctx, featuremgmt.FlagGrafanaAnnotationsProxyAPIVersion, defaultAPIVersion, openfeature.EvaluationContextFromContext(ctx))
 	if client, ok := s.clients[version]; ok {
 		return client
 	}

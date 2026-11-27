@@ -84,7 +84,7 @@ func (s *SnapshotLegacyStore) Delete(ctx context.Context, name string, deleteVal
 	// changed, but skip a duplicate request only when the effective endpoint matches.
 	completedDeleteURL, _ := ctx.Value(externalSnapshotDeleteURLKey{}).(string)
 	if snap.ExternalDeleteURL != "" {
-		kubernetesPush := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.TransactionContext(ctx))
+		kubernetesPush := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.EvaluationContextFromContext(ctx))
 		deleteURL, err := externalSnapshotDeleteEndpoint(snap.ExternalDeleteURL, snap.DeleteKey, kubernetesPush)
 		if err != nil {
 			return nil, false, err

@@ -334,7 +334,7 @@ func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree
 		c.Req.Context(),
 		featuremgmt.FlagDashboardNotebooks,
 		false,
-		openfeature.TransactionContext(c.Req.Context()),
+		openfeature.EvaluationContextFromContext(c.Req.Context()),
 	) {
 		return nil
 	}
@@ -366,7 +366,7 @@ func (s *ServiceImpl) buildDashboardNavLinks(c *contextmodel.ReqContext) []*navt
 	// with the playlist page and API which both serve anonymous Viewers.
 	if c.IsSignedIn || c.IsAnonymous {
 		showPlaylist := c.HasRole(org.RoleViewer)
-		if openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagPlaylistsRBAC, false, openfeature.TransactionContext(c.Req.Context())) {
+		if openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagPlaylistsRBAC, false, openfeature.EvaluationContextFromContext(c.Req.Context())) {
 			showPlaylist = hasAccess(ac.EvalPermission(playlistregistry.ActionPlaylistsRead))
 		}
 		if showPlaylist {
@@ -395,7 +395,7 @@ func (s *ServiceImpl) buildDashboardNavLinks(c *contextmodel.ReqContext) []*navt
 			Icon:     "library-panel",
 		})
 
-		if openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagGrafanaDashboardGlobalVariables, false, openfeature.TransactionContext(c.Req.Context())) &&
+		if openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagGrafanaDashboardGlobalVariables, false, openfeature.EvaluationContextFromContext(c.Req.Context())) &&
 			hasAccess(ac.EvalPermission(ac.ActionVariablesRead)) {
 			dashboardChildNavs = append(dashboardChildNavs, &navtree.NavLink{
 				Text:     "Cross-dashboard variables",
@@ -462,7 +462,7 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 		}
 	}
 
-	gmaOnlyListView := openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagAlertingGmaOnlyListView, false, openfeature.TransactionContext(c.Req.Context()))
+	gmaOnlyListView := openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagAlertingGmaOnlyListView, false, openfeature.EvaluationContextFromContext(c.Req.Context()))
 
 	if gmaOnlyListView {
 		// Gated on Grafana-managed read only, unlike the legacy entry which also accepts data source-managed read.

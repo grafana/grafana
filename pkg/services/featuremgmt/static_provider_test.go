@@ -75,7 +75,7 @@ ABCD = true
 	staticEvaluator, err := CreateStaticEvaluator(cfg)
 	require.NoError(t, err)
 
-	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("grafana", nil))
+	ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("grafana", nil))
 	allFlags, err := staticEvaluator.EvalAllFlags(ctx)
 	require.NoError(t, err)
 

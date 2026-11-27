@@ -33,7 +33,7 @@ var (
 // included in cloud role sync.
 func cloudRBACRolesEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(
-		ctx, featuremgmt.FlagCloudRBACRoles, false, openfeature.TransactionContext(ctx),
+		ctx, featuremgmt.FlagCloudRBACRoles, false, openfeature.EvaluationContextFromContext(ctx),
 	)
 }
 

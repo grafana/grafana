@@ -26,7 +26,7 @@ import (
 // so cancelling it during shutdown also cancels any in-flight deletes.
 func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration, sdkConfig simple.AppConfig) (app.Runnable, error) {
 	cleaner := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
-	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return newHistoryJobApp(sdkConfig, cleaner.Watcher(), expiration)
 	}
 

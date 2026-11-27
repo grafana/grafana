@@ -52,7 +52,7 @@ func TestIntegrationGlobalManagedPermissionsParity(t *testing.T) {
 					if enabled {
 						target = "enabled"
 					}
-					ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+					ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 					loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), actions, localcache.New(0, 0), loaderConfig(cached), &enforcementLicense{enabled: enforcement}, nil)
 					requester := &user.SignedInUser{UserID: userID, UserUID: "checked-user", OrgID: ac.GlobalOrgID, OrgRole: org.RoleViewer}
 					for _, phase := range []struct {

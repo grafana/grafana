@@ -229,7 +229,7 @@ func (l *Loader) settings(ctx context.Context) loadSettings {
 			ctx,
 			featuremgmt.FlagExcludeRedundantManagedPermissions,
 			defaultExcludeRedundantManagedPermissions,
-			openfeature.TransactionContext(ctx),
+			openfeature.EvaluationContextFromContext(ctx),
 		),
 	}
 }

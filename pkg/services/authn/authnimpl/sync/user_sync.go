@@ -302,7 +302,7 @@ func (s *UserSync) SyncUserHook(ctx context.Context, id *authn.Identity, _ *auth
 	// asserted role is written to the k8s user's Spec.Role on create/update.
 	if id.OrgID == 0 &&
 		(id.AuthenticatedBy == login.AuthProxyAuthModule || id.AuthenticatedBy == login.LDAPAuthModule) &&
-		s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+		s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		id.OrgID = s.cfg.DefaultOrgID()
 	}
 
@@ -472,7 +472,7 @@ func (s *UserSync) upsertAuthConnection(ctx context.Context, usr *user.User, ide
 
 	// When the Kubernetes user service is active, auth proxy user lookup relies on email/login rather than
 	// the user_auth table, so persisting an auth connection serves no purpose.
-	if s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) &&
+	if s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) &&
 		identity.AuthenticatedBy == login.AuthProxyAuthModule {
 		return nil
 	}
@@ -552,7 +552,7 @@ func (s *UserSync) updateUserAttributes(ctx context.Context, usr *user.User, id 
 	// Sync the asserted org role onto the k8s user's Spec.Role
 	if id.ClientParams.SyncOrgRoles && len(id.OrgRoles) > 0 &&
 		s.cfg.RBAC.SingleOrganization &&
-		s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+		s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		if assertedRole, ok := id.OrgRoles[id.OrgID]; ok && string(assertedRole) != usr.OrgRole {
 			role := string(assertedRole)
 			updateCmd.OrgRole = &role
@@ -697,7 +697,7 @@ func (s *UserSync) createUser(ctx context.Context, id *authn.Identity) (*user.Us
 }
 
 func (s *UserSync) shouldSyncExternalAuthInfo(ctx context.Context) bool {
-	if !s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+	if !s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return false
 	}
 	resCfg, ok := s.cfg.UnifiedStorage[iamv0alpha1.UserResourceInfo.GroupResource().String()]
@@ -738,7 +738,7 @@ func (s *UserSync) getUser(ctx context.Context, identity *authn.Identity) (*user
 
 	// Skip auth info for auth proxy when the Kubernetes user service is active since
 	// user lookup falls back to email/login and the user_auth table is not used.
-	skipAuthInfo := s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) &&
+	skipAuthInfo := s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) &&
 		identity.AuthenticatedBy == login.AuthProxyAuthModule
 
 	// Check auth info first
@@ -832,7 +832,7 @@ func syncUserToIdentity(ctx context.Context, usr *user.User, id *authn.Identity)
 	id.IsGrafanaAdmin = &usr.IsAdmin
 
 	featureClient := openfeature.NewDefaultClient()
-	if featureClient.Boolean(ctx, featuremgmt.FlagRememberUserOrgForSso, true, openfeature.TransactionContext(ctx)) {
+	if featureClient.Boolean(ctx, featuremgmt.FlagRememberUserOrgForSso, true, openfeature.EvaluationContextFromContext(ctx)) {
 		if id.OrgID == 0 {
 			id.OrgID = usr.OrgID
 		}

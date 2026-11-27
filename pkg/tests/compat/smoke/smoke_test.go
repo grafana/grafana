@@ -625,7 +625,7 @@ func (f skipFile) resolve() (skips map[schema.GroupResource]string, stale map[sc
 	ctx := context.Background()
 	for key, flag := range f.FeatureFlags {
 		gr := schema.ParseGroupResource(key)
-		if openfeature.NewDefaultClient().Boolean(ctx, flag, false, openfeature.TransactionContext(ctx)) {
+		if openfeature.NewDefaultClient().Boolean(ctx, flag, false, openfeature.EvaluationContextFromContext(ctx)) {
 			stale[gr] = flag
 			continue
 		}

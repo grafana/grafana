@@ -292,7 +292,7 @@ func (s *Service) isKubernetesUserServiceEnabled(ctx context.Context) bool {
 		return false
 	}
 
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func (s *Service) isFallbackDisabled(ctx context.Context) bool {
@@ -300,7 +300,7 @@ func (s *Service) isFallbackDisabled(ctx context.Context) bool {
 		return false
 	}
 
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirectNoFallback, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirectNoFallback, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // shouldFallbackToLegacy determines whether to fall back to the legacy service

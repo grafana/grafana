@@ -1088,12 +1088,12 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 // It is evaluated per request via OpenFeature (rather than captured once at
 // startup) so the flag behaves consistently with the other provisioning flags.
 func performanceEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // exportEnabled reports whether users may create push and migrate jobs.
 func exportEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningExport, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningExport, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // Mutate delegates to the admission handler for resource-specific mutation

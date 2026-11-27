@@ -493,7 +493,7 @@ func permissionFromQueryParams(queryParams url.Values) dashboardaccess.Permissio
 // effectivePermission treats create as edit while folderPickerCreatePermission is off.
 func effectivePermission(ctx context.Context, p dashboardaccess.PermissionType) dashboardaccess.PermissionType {
 	if p == dashboardaccess.PERMISSION_CREATE &&
-		!openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPickerCreatePermission, false, openfeature.TransactionContext(ctx)) {
+		!openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPickerCreatePermission, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return dashboardaccess.PERMISSION_EDIT
 	}
 	return p

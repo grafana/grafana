@@ -93,10 +93,10 @@ func (hs *HTTPServer) setIndexViewData(c *contextmodel.ReqContext) (*dtos.IndexV
 		settings.AppSubUrl = ""
 	}
 	ctx := c.Req.Context()
-	renderBindingSupported, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.TransactionContext(ctx))
-	liveDisabled, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.TransactionContext(ctx))
-	legacyFeatureToggleMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.TransactionContext(ctx))
-	bootdataAnalytics, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagGrafanaBootdataAnalytics, false, openfeature.TransactionContext(ctx))
+	renderBindingSupported := ofClient.Boolean(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.EvaluationContextFromContext(ctx))
+	liveDisabled := ofClient.Boolean(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.EvaluationContextFromContext(ctx))
+	legacyFeatureToggleMode := ofClient.String(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.EvaluationContextFromContext(ctx))
+	bootdataAnalytics := ofClient.Boolean(ctx, featuremgmt.FlagGrafanaBootdataAnalytics, false, openfeature.EvaluationContextFromContext(ctx))
 
 	navTree, err := hs.navTreeService.GetNavTree(c, prefs)
 	if err != nil {

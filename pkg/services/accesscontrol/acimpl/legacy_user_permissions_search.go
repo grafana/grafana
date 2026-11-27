@@ -19,7 +19,7 @@ import (
 )
 
 func LegacyUserPermissionsSearchEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsSearch, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsSearch, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func GetLegacySearchUsersPermissions(ctx context.Context, client legacyclient.LegacyUserPermissionsClient, caller identity.Requester, options ac.SearchOptions, cfg *setting.Cfg) (map[int64][]ac.Permission, error) {

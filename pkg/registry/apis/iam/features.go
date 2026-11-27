@@ -165,7 +165,7 @@ func parseOptionalBool(value string) (bool, error) {
 // FeaturesFromFlags evaluates the legacy IAM startup flags into one resolved startup value.
 func FeaturesFromFlags(ctx context.Context, client openfeature.IClient) Features {
 	flag := func(key string) bool {
-		return client.Boolean(ctx, key, false, openfeature.TransactionContext(ctx))
+		return client.Boolean(ctx, key, false, openfeature.EvaluationContextFromContext(ctx))
 	}
 
 	usersAPI := flag(featuremgmt.FlagKubernetesUsersApi)

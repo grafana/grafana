@@ -94,7 +94,7 @@ func (h *Handler) SearchFor(kind kindRef) http.HandlerFunc {
 			if err := decodeBody(r, &q); err != nil {
 				return nil, nil, err
 			}
-			allowFolderTree := openfeature.NewDefaultClient().Boolean(r.Context(), featuremgmt.FlagSearchPerResourceFolderTree, false, openfeature.TransactionContext(r.Context()))
+			allowFolderTree := openfeature.NewDefaultClient().Boolean(r.Context(), featuremgmt.FlagSearchPerResourceFolderTree, false, openfeature.EvaluationContextFromContext(r.Context()))
 			gvr := kind.gvr()
 			req, ferrs := translateSearchQuery(&q, gvr, namespace, newFieldSet(gvr, h.provider, allowFolderTree))
 			return req, ferrs, nil

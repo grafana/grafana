@@ -48,7 +48,7 @@ func ProvideAppInstaller(
 	}
 
 	ctx := context.Background()
-	if openfeature.NewDefaultClient().Boolean(ctx, aggregationFlag, false, openfeature.TransactionContext(ctx)) {
+	if openfeature.NewDefaultClient().Boolean(ctx, aggregationFlag, false, openfeature.EvaluationContextFromContext(ctx)) {
 		log.New("app-registry").Info("Skipping advisor.grafana.app apiserver: served by the multi-tenant advisor", "flag", aggregationFlag)
 		return nil, nil
 	}

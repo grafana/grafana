@@ -67,7 +67,7 @@ func TestPermissionSearchShadowDetachedIAMDirectory(t *testing.T) {
 	defer cancel()
 	eval := openfeature.NewEvaluationContext(namespace, map[string]any{"namespace": namespace})
 	original := &contextmodel.ReqContext{SignedInUser: requester}
-	ctx = ctxkey.Set(openfeature.WithTransactionContext(ctx, eval), original)
+	ctx = ctxkey.Set(openfeature.ContextWithEvaluationContext(ctx, eval), original)
 
 	release := make(chan struct{})
 	var sawShadowLookup atomic.Bool
@@ -89,7 +89,7 @@ func TestPermissionSearchShadowDetachedIAMDirectory(t *testing.T) {
 		}
 		assert.Equal(t, idToken, c.GetIDToken())
 		assert.Equal(t, accessToken, c.GetAccessToken())
-		assert.Equal(t, eval, openfeature.TransactionContext(r.Context()))
+		assert.Equal(t, eval, openfeature.EvaluationContextFromContext(r.Context()))
 		assert.False(t, identity.IsServiceIdentity(r.Context()))
 		assert.Contains(t, r.URL.Path, "/namespaces/"+namespace+"/searchUsers")
 		body := io.NopCloser(strings.NewReader(`{"hits":[{"internalId":3,"name":"target"}],"totalHits":1}`))

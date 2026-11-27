@@ -101,7 +101,7 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 		if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
 			ctx = trace.ContextWithSpanContext(ctx, trace.SpanContextFromContext(clientCtx))
 			// Preserve request targeting so embedded and direct loads evaluate the same flags.
-			ctx = openfeature.WithTransactionContext(ctx, openfeature.TransactionContext(clientCtx))
+			ctx = openfeature.ContextWithEvaluationContext(ctx, openfeature.EvaluationContextFromContext(clientCtx))
 			if shadow.IsShadow(clientCtx) {
 				ctx = shadow.WithContext(ctx)
 			}

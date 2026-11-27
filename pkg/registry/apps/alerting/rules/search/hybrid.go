@@ -51,7 +51,7 @@ func (h *HybridHandler) Search(w http.ResponseWriter, req *http.Request) {
 }
 
 func (h *HybridHandler) search(ctx context.Context, req *http.Request) (*resourcepb.HybridSearchResponse, error) {
-	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingHybridSearch, false, openfeature.TransactionContext(ctx)) {
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingHybridSearch, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return nil, apierrors.NewNotFound(schema.GroupResource{Group: v1beta1.APIGroup, Resource: HybridRouteResource}, "hybrid")
 	}
 	namespace := apirequest.NamespaceValue(ctx)

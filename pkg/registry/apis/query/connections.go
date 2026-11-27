@@ -142,5 +142,5 @@ func isConnectionsEnabled(ctx context.Context, namespace string) bool {
 
 	openfeatureClient := openfeature.NewDefaultClient()
 
-	return openfeatureClient.Boolean(ctx, featuremgmt.FlagQueryServiceWithConnections, false, openfeature.TransactionContext(ctx))
+	return openfeatureClient.Boolean(ctx, featuremgmt.FlagQueryServiceWithConnections, false, openfeature.EvaluationContextFromContext(ctx))
 }

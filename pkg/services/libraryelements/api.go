@@ -96,7 +96,7 @@ func (l *LibraryElementService) authorizeLibraryPanelUID(evaluator ac.Evaluator)
 // should be served by the k8s /apis endpoints. Evaluated per request so cloud can
 // flip the flag per tenant without a restart.
 func useKubernetesLibraryPanels(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagLibraryelementsKubernetesLibraryPanels, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagLibraryelementsKubernetesLibraryPanels, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // swagger:route POST /library-elements library_elements createLibraryElement

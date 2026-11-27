@@ -157,7 +157,7 @@ func (p *EnvVarsProvider) marketplaceLicenseEnvVars(ctx context.Context, pluginI
 
 // marketplaceLicensingEnabled evaluates the marketplace licensing kill switch. Evaluation errors disable it.
 func (p *EnvVarsProvider) marketplaceLicensingEnabled(ctx context.Context) bool {
-	enabled, err := openfeature.NewDefaultClient().BooleanValue(ctx, featuremgmt.FlagPluginsMarketplaceLicensing, false, openfeature.TransactionContext(ctx))
+	enabled, err := openfeature.NewDefaultClient().BooleanValue(ctx, featuremgmt.FlagPluginsMarketplaceLicensing, false, openfeature.EvaluationContextFromContext(ctx))
 	if err != nil {
 		p.logger.Warn("Could not evaluate feature flag, not providing marketplace licenses", "flag", featuremgmt.FlagPluginsMarketplaceLicensing, "error", err)
 		return false

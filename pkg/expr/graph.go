@@ -250,7 +250,7 @@ func (s *Service) buildPipeline(ctx context.Context, req *Request) (DataPipeline
 		span.End()
 	}()
 
-	degraded := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSseExpressionErrorIsolation, false, openfeature.TransactionContext(ctx))
+	degraded := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSseExpressionErrorIsolation, false, openfeature.EvaluationContextFromContext(ctx))
 	graph, err := s.buildDependencyGraph(ctx, req, degraded)
 	if err != nil {
 		return nil, err

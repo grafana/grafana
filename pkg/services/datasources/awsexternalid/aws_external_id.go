@@ -189,7 +189,7 @@ func mintGrafanaExternalID(uid, stackExternalID string, jsonData *simplejson.Jso
 
 func awsAssumeRolePerDatasourceExternalIDEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx,
-		featuremgmt.FlagAwsAssumeRolePerDatasourceExternalId, false, openfeature.TransactionContext(ctx))
+		featuremgmt.FlagAwsAssumeRolePerDatasourceExternalId, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // mintOnCreate mints a fresh ID for a new Grafana Assume Role datasource. BeforeSave has

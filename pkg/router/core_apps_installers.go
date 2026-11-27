@@ -41,7 +41,7 @@ import (
 // once, at startup.
 func registerCoreAPIs() bool {
 	ctx := context.Background()
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagRouterRegisterCoreAPIs, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagRouterRegisterCoreAPIs, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // coreAppsFromInstallers builds a core app for each installer, and for the

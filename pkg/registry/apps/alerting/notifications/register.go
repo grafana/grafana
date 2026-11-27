@@ -74,7 +74,7 @@ type AppInstaller struct {
 func newExternalSyncDatasourceValidator(cfg *setting.Cfg, ds datasources.DataSourceService) func(ctx context.Context, uid string) error {
 	return func(ctx context.Context, uid string) error {
 		ofClient := openfeature.NewDefaultClient()
-		if !ofClient.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.TransactionContext(ctx)) {
+		if !ofClient.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.EvaluationContextFromContext(ctx)) {
 			return fmt.Errorf("external alertmanager UID sync is disabled on this instance")
 		}
 

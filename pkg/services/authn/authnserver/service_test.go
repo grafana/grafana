@@ -392,7 +392,7 @@ func TestAuthenticate_TransactionContextFromBaggage(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotNil(t, client.gotAuthCtx, "client should have been invoked")
-	evalCtx := openfeature.TransactionContext(client.gotAuthCtx)
+	evalCtx := openfeature.EvaluationContextFromContext(client.gotAuthCtx)
 	assert.Equal(t, "stacks-42", evalCtx.TargetingKey(), "namespace is the targeting key")
 	assert.Equal(t, "myslug", evalCtx.Attributes()["slug"], "slug attribute enables goff.ForSlugs targeting")
 	assert.Equal(t, "pro", evalCtx.Attributes()["plan"])

@@ -122,7 +122,7 @@ func (srv ConfigSrv) RoutePostNGalertConfig(c *contextmodel.ReqContext, body api
 			return response.Error(http.StatusBadRequest, "Invalid alertmanager choice specified", err)
 		}
 
-		disableExternal := ofClient.Boolean(ctx, featuremgmt.FlagAlertingDisableSendAlertsExternal, false, openfeature.TransactionContext(ctx))
+		disableExternal := ofClient.Boolean(ctx, featuremgmt.FlagAlertingDisableSendAlertsExternal, false, openfeature.EvaluationContextFromContext(ctx))
 		if disableExternal && sendAlertsTo != ngmodels.InternalAlertmanager {
 			return response.Error(http.StatusBadRequest, "Sending alerts to external alertmanagers is disallowed on this instance", nil)
 		}
@@ -162,7 +162,7 @@ func (srv ConfigSrv) RoutePostNGalertConfig(c *contextmodel.ReqContext, body api
 		// is deliberately operator-driven — the user-facing API stays strict to
 		// surface the inconsistency rather than silently allowing a partial
 		// change with the flag off.
-		if !ofClient.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.TransactionContext(ctx)) {
+		if !ofClient.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.EvaluationContextFromContext(ctx)) {
 			return response.Error(http.StatusBadRequest, "external alertmanager UID sync is disabled on this instance", nil)
 		}
 

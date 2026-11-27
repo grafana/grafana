@@ -32,7 +32,7 @@ func (b *APIBuilder) bypassEnabled(ctx context.Context, logger log.Logger) bool 
 		return false
 	}
 
-	evalCtx := openfeature.TransactionContext(ctx)
+	evalCtx := openfeature.EvaluationContextFromContext(ctx)
 
 	details, err := openfeature.NewDefaultClient().BooleanValueDetails(
 		ctx,

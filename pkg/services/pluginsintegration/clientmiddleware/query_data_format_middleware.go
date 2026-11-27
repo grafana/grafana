@@ -55,5 +55,5 @@ func (m *QueryDataFormatMiddleware) requestJSON(ctx context.Context, pluginCtx b
 		attrs["namespace"] = pluginCtx.Namespace
 	}
 	ctx = openfeature.MergeTransactionContext(ctx, openfeature.NewEvaluationContext(pluginCtx.Namespace, attrs))
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesJsonQueryDataFormat, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesJsonQueryDataFormat, false, openfeature.EvaluationContextFromContext(ctx))
 }

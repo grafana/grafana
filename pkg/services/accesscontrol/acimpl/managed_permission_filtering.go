@@ -30,6 +30,6 @@ func (s *Service) excludeRedundantManagedPermissions(ctx context.Context) bool {
 		ctx,
 		featuremgmt.FlagExcludeRedundantManagedPermissions,
 		defaultExcludeRedundantManagedPermissions,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 }

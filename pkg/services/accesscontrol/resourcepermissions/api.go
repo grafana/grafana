@@ -75,7 +75,7 @@ func (a *api) shouldUseK8sAPIs(ctx context.Context) bool {
 //   - ...ResourcePermissionsRedirect redirects legacy permission traffic to them.
 func k8sResourcePermissionRedirectEnabled(ctx context.Context, resourcePermissionsAPIEnabled bool) bool {
 	return resourcePermissionsAPIEnabled &&
-		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect, false, openfeature.TransactionContext(ctx))
+		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // getFallbackStatus returns "fallback" if K8s redirect is enabled, "success" otherwise
@@ -247,7 +247,7 @@ func (a *api) getPermissions(c *contextmodel.ReqContext) response.Response {
 
 	// Teams-specific redirect: read team permissions from Team.Spec.Members instead of
 	// the generic resource permissions API. Falls back to legacy on failure.
-	if a.service.options.Resource == "teams" && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.TransactionContext(ctx)) {
+	if a.service.options.Resource == "teams" && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		teamPermissions, err := a.getTeamPermissionsFromMembers(c, c.Namespace, resourceID)
 		if err != nil {
 			span.RecordError(err)

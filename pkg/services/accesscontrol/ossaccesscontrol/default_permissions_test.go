@@ -55,7 +55,7 @@ func TestIntegrationDefaultPermissionsRefreshAfterCommit(t *testing.T) {
 							identityType = "service account"
 						}
 						t.Run(resource+"/"+identityType+"/"+outcome, func(t *testing.T) {
-							ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("", map[string]any{"legacy-route": legacy}))
+							ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewTargetlessEvaluationContext(map[string]any{"legacy-route": legacy}))
 							sql := sqlstore.NewTestStore(t)
 							ctx = context.WithValue(ctx, creatorContextKey{}, "owner")
 							followingEvent := false

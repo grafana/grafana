@@ -227,7 +227,7 @@ func deleteSnapshotFromExternalHost(ctx context.Context, snap *dashv0.Snapshot, 
 	if snap.Spec.DeleteKey == nil || *snap.Spec.DeleteKey == "" {
 		return "", dashboardsnapshots.ErrExternalSnapshotFailed.Errorf("external snapshot delete key is unavailable")
 	}
-	kubernetesPush := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.TransactionContext(ctx))
+	kubernetesPush := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.EvaluationContextFromContext(ctx))
 	deleteURL := snap.GetExternalDeleteURL()
 	var err error
 	if deleteURL != "" {

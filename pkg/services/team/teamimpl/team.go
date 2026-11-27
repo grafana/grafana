@@ -230,7 +230,7 @@ func (s *Service) isK8sRedirectFlagEnabled(ctx context.Context) bool {
 	if s.openFeatureClient == nil {
 		return false
 	}
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // shouldFallbackToLegacy determines whether to fallback to the legacy service for a given request.

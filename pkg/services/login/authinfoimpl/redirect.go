@@ -90,7 +90,7 @@ func (s *redirectStore) isKubernetesAuthInfoRedirectEnabled(ctx context.Context)
 	if s.openFeatureClient == nil {
 		return false
 	}
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesAuthInfoRedirect, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesAuthInfoRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // k8sCtx injects a service identity when ctx has none, so internal calls

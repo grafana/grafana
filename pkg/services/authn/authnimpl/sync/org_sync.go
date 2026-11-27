@@ -39,7 +39,7 @@ func (s *OrgSync) SyncOrgRolesHook(ctx context.Context, id *authn.Identity, _ *a
 
 	// Single-org RBAC + K8s users redirect: multi-org sync is meaningless and
 	// the K8s users API doesn't track per-user org membership.
-	if s.cfg.RBAC.SingleOrganization && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.TransactionContext(ctx)) {
+	if s.cfg.RBAC.SingleOrganization && ofClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersRedirect, false, openfeature.EvaluationContextFromContext(ctx)) {
 		s.log.FromContext(ctx).Debug("Skipping org sync: rbac.single_organization and kubernetesUsersRedirect are enabled", "id", id.ID, "login", id.Login)
 		return nil
 	}

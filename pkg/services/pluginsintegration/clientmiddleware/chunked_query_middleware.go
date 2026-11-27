@@ -34,7 +34,7 @@ type ChunkedQueryMiddleware struct {
 }
 
 func (m *ChunkedQueryMiddleware) QueryData(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
-	if req == nil || !m.featureClient.Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueries, false, openfeature.TransactionContext(ctx)) {
+	if req == nil || !m.featureClient.Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueries, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return m.BaseHandler.QueryData(ctx, req)
 	}
 

@@ -50,7 +50,7 @@ var diagnosticsLogger = log.New("diagnostics")
 // Two independent gates apply by design; see registerRoutes for details.
 func (hs *HTTPServer) QueryDiagnostics(c *contextmodel.ReqContext) response.Response {
 	ctx := c.Req.Context()
-	if !diagnosticsFeatureClient.Boolean(ctx, featuremgmt.FlagGrafanaOnDemandDiagnostics, false, openfeature.TransactionContext(ctx)) {
+	if !diagnosticsFeatureClient.Boolean(ctx, featuremgmt.FlagGrafanaOnDemandDiagnostics, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return response.Error(http.StatusNotFound, "on-demand diagnostics is not enabled", nil)
 	}
 

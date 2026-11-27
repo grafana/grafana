@@ -112,7 +112,7 @@ func TestLegacyUserPermissionsRemoteRouting(t *testing.T) {
 			embedded, remote := &recordingLegacyClient{name: "embedded"}, &recordingLegacyClient{name: "remote"}
 			s := newRemoteRoutingService(t, embedded, remote)
 
-			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tc.target, nil))
+			ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(tc.target, nil))
 			if tc.inTransaction {
 				ctx = context.WithValue(ctx, sqlstore.ContextSessionKey{}, &sqlstore.DBSession{})
 			}
@@ -155,7 +155,7 @@ func TestLegacyUserPermissionsRemoteErrorHasNoFallback(t *testing.T) {
 	embedded, remote := &recordingLegacyClient{name: "embedded"}, &recordingLegacyClient{name: "remote", err: remoteErr}
 	s := newRemoteRoutingService(t, embedded, remote)
 
-	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("remote", nil))
+	ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("remote", nil))
 	got, err := s.GetUserPermissions(ctx, shadowRequester(), ac.Options{})
 	require.ErrorIs(t, err, remoteErr)
 	require.Empty(t, got)
@@ -170,7 +170,7 @@ func TestLegacyUserPermissionsRouterSearchStaysEmbedded(t *testing.T) {
 	router, err := NewLegacyUserPermissionsRouter(embedded, remote)
 	require.NoError(t, err)
 
-	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("remote", nil))
+	ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("remote", nil))
 	_, err = router.LegacySearchUsersPermissions(ctx, nil, legacyclient.LegacySearchUsersPermissionsRequest{})
 	require.NoError(t, err)
 	_, embeddedSearches := embedded.calls()

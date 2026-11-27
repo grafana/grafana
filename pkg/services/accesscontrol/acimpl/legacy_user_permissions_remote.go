@@ -15,7 +15,7 @@ import (
 )
 
 func LegacyUserPermissionsRemoteEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsRemote, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsRemote, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 var (

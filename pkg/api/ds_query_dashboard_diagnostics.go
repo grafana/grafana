@@ -36,7 +36,7 @@ import (
 // diagnosticsEnabled reports whether the grafana.onDemandDiagnostics feature flag is on for the
 // current request. It reuses the shared OpenFeature client (see ds_query_diagnostics.go).
 func diagnosticsEnabled(ctx context.Context) bool {
-	return diagnosticsFeatureClient.Boolean(ctx, featuremgmt.FlagGrafanaOnDemandDiagnostics, false, openfeature.TransactionContext(ctx))
+	return diagnosticsFeatureClient.Boolean(ctx, featuremgmt.FlagGrafanaOnDemandDiagnostics, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // dashboardDiagnosticsRequest is posted by the dashboard-level "Download diagnostics" action. The
