@@ -1,0 +1,40 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "x-grafana-settings": { "group": "nonsense", "weight": 5 },
+      "x-grafana-unknown-root": true,
+      "properties": {
+        "ok": { "type": "string", "title": "Fine" },
+        "refd": { "$ref": "#/definitions/x" },
+        "multiType": { "type": ["string", "null"] },
+        "notAnObject": 42,
+        "badWidget": { "type": "boolean", "x-grafana-widget": "slider" },
+        "needsOptions": { "type": "string", "x-grafana-widget": "radio" },
+        "leakyKey": { "type": "string", "writeOnly": true },
+        "secretWithoutWriteOnly": { "type": "string" },
+        "fakeSecretWidget": { "type": "string", "x-grafana-widget": "secret" },
+        "badWhen": {
+          "type": "string",
+          "x-grafana-when": { "visible": { "properties": { "ok": { "minLength": 3 } } } }
+        },
+        "badPattern": { "type": "string", "pattern": "(" },
+        "objectOfObjects": { "type": "object", "additionalProperties": { "type": "object" } },
+        "arrayOfObjects": { "type": "array", "items": { "type": "object" } },
+        "badAction": {
+          "type": "string",
+          "x-grafana-action": {
+            "id": "x",
+            "label": "Go",
+            "kind": "test",
+            "request": { "method": "GET", "path": "../etc" }
+          }
+        },
+        "badEscape": { "type": "object", "additionalProperties": true, "x-grafana-escape": { "component": "nope" } },
+        "wrongDefault": { "type": "integer", "default": "seven", "x-grafana-misc": 1 }
+      }
+    },
+    "secureValues": [{ "key": "ghost" }, { "key": "secretWithoutWriteOnly" }, { "description": "no key" }]
+  }
+}

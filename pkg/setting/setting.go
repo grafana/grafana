@@ -301,8 +301,10 @@ type Cfg struct {
 	TempDataLifetime time.Duration
 
 	// Plugins
-	PluginsEnableAlpha               bool
-	PluginsAppsSkipVerifyTLS         bool
+	PluginsEnableAlpha       bool
+	PluginsAppsSkipVerifyTLS bool
+	// PluginsSettingsSchemaValidation is "off", "warn" or "enforce".
+	PluginsSettingsSchemaValidation  string
 	PluginSettings                   config.PluginSettings
 	PluginsAllowUnsigned             []string
 	PluginCatalogURL                 string

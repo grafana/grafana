@@ -188,6 +188,7 @@ declare module "@openfeature/core" {
     | "grafana.multiTenantNavTree"
     | "grafana.navigationInfoArchRefresh"
     | "grafana.navigationAdminSubNav"
+    | "grafana.unifiedSettings"
     | "grafana.exploreMetricsSidebar"
     | "grafana.dynamicTraceToLogs"
     | "grafana.configFromQueryDynamicName"

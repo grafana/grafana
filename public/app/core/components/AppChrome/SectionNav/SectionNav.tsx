@@ -38,7 +38,11 @@ function SectionNavLink({ item, isActive }: { item: NavModelItem; isActive: bool
         className={isActive ? styles.linkActive : styles.link}
         aria-current={isActive ? 'page' : undefined}
       >
-        {item.icon && <Icon name={item.icon} size="md" />}
+        {item.img ? (
+          <img className={styles.img} src={item.img} alt="" />
+        ) : (
+          item.icon && <Icon name={item.icon} size="md" />
+        )}
         {item.text}
       </Link>
     </li>
@@ -83,6 +87,11 @@ const getStyles = (theme: GrafanaTheme2) => {
         background: theme.colors.action.hover,
         color: theme.colors.text.maxContrast,
       },
+    }),
+    img: css({
+      width: theme.spacing(2),
+      height: theme.spacing(2),
+      objectFit: 'contain',
     }),
     linkActive: css(row, {
       background: theme.colors.action.selected,

@@ -4114,6 +4114,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.unifiedSettings",
+        "resourceVersion": "1795837245179",
+        "creationTimestamp": "2026-11-28T03:40:45Z"
+      },
+      "spec": {
+        "description": "Lists plugin settings pages and schema-declared settings forms in the Administration section nav, grouped by topic",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.useDefaultScopesEndpoint",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-03T14:35:58Z"

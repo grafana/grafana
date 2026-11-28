@@ -138,6 +138,7 @@ import { runRequest } from './features/query/state/runRequest';
 import { initWindowRuntime } from './features/runtime/init';
 import { cleanupOldExpandedFolders } from './features/search/utils';
 import { starsSrv } from './features/stars/service';
+import { preloadSettingsHub } from './features/unified-settings/hub/preload';
 import { variableAdapters } from './features/variables/adapters';
 import { createAdHocVariableAdapter } from './features/variables/adhoc/adapter';
 import { createConstantVariableAdapter } from './features/variables/constant/adapter';
@@ -287,6 +288,8 @@ export class GrafanaApp {
       ) {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
+      // The unified settings hub lists its destinations in Administration's nav, so they load first too
+      bootTasks.push(preloadSettingsHub());
       await Promise.all(bootTasks);
 
       // Important that extension reducers are initialized before store

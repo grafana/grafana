@@ -1,0 +1,247 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "title": "Settings reference",
+      "description": "Reference plugin for unified settings. Every control below is rendered from schema/v0alpha1.json; the plugin ships no configuration page.",
+      "required": ["url"],
+      "x-grafana-settings": {
+        "group": "apps",
+        "weight": 100,
+        "icon": "sliders-v-alt",
+        "keywords": ["reference", "example", "schema", "demo"]
+      },
+      "x-grafana-sections": [
+        {
+          "id": "connection",
+          "title": "Connection",
+          "description": "Where the backing service lives and how to reach it."
+        },
+        {
+          "id": "authentication",
+          "title": "Authentication",
+          "description": "Choose how Grafana signs in to the service."
+        },
+        { "id": "behavior", "title": "Behavior", "description": "Limits, telemetry and defaults." },
+        {
+          "id": "advanced",
+          "title": "Advanced",
+          "description": "Rarely needed. Hidden until opened.",
+          "collapsed": true
+        }
+      ],
+      "x-grafana-save": { "postSaveCheck": "test" },
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "title": "Service URL",
+          "description": "Base URL of the backing service, for example https://service.example.com.",
+          "examples": ["https://service.example.com"],
+          "x-grafana-section": "connection",
+          "x-grafana-order": 10,
+          "x-grafana-keywords": ["endpoint", "host", "address"],
+          "x-grafana-action": {
+            "id": "test",
+            "label": "Test connection",
+            "kind": "test",
+            "request": { "method": "GET", "path": "/health-check" },
+            "resultTo": "status"
+          }
+        },
+        "connectionStatus": {
+          "type": "string",
+          "title": "Connection status",
+          "description": "Result of the last connection test.",
+          "readOnly": true,
+          "x-grafana-widget": "status",
+          "x-grafana-section": "connection",
+          "x-grafana-order": 20
+        },
+        "region": {
+          "type": "string",
+          "title": "Region",
+          "description": "Closest region to your service. Grafana Cloud sets this for you; you can override it.",
+          "default": "eu-west",
+          "oneOf": [
+            { "const": "eu-west", "title": "Europe (West)" },
+            { "const": "us-east", "title": "US (East)" },
+            { "const": "us-west", "title": "US (West)" },
+            { "const": "ap-south", "title": "Asia Pacific (South)" }
+          ],
+          "x-grafana-widget": "select",
+          "x-grafana-managed": "cloud-optional",
+          "x-grafana-section": "connection",
+          "x-grafana-order": 30,
+          "x-grafana-keywords": ["location", "zone"]
+        },
+        "authMode": {
+          "type": "string",
+          "title": "Authentication",
+          "description": "How requests to the service are authenticated.",
+          "default": "none",
+          "oneOf": [
+            { "const": "none", "title": "None", "description": "Anonymous access" },
+            { "const": "apiKey", "title": "API key", "description": "Send a key in the Authorization header" },
+            { "const": "basic", "title": "Basic auth", "description": "Username and password" }
+          ],
+          "x-grafana-widget": "radio",
+          "x-grafana-section": "authentication",
+          "x-grafana-order": 10,
+          "x-grafana-keywords": ["login", "credentials"]
+        },
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-grafana-section": "authentication",
+          "x-grafana-order": 20,
+          "x-grafana-when": {
+            "visible": { "properties": { "authMode": { "const": "basic" } }, "required": ["authMode"] }
+          }
+        },
+        "apiKey": {
+          "type": "string",
+          "title": "API key",
+          "description": "Stored encrypted and never shown again. Leave empty to keep the current key.",
+          "writeOnly": true,
+          "x-grafana-widget": "secret",
+          "x-grafana-requires": "plugins:write",
+          "x-grafana-section": "authentication",
+          "x-grafana-order": 30,
+          "x-grafana-keywords": ["token", "secret"],
+          "x-grafana-when": {
+            "visible": { "properties": { "authMode": { "const": "apiKey" } }, "required": ["authMode"] }
+          }
+        },
+        "timeout": {
+          "type": "string",
+          "format": "duration",
+          "title": "Request timeout",
+          "description": "How long to wait for the service, for example 30s or 2m.",
+          "default": "30s",
+          "examples": ["30s"],
+          "x-grafana-widget": "duration",
+          "x-grafana-reload": true,
+          "x-grafana-section": "behavior",
+          "x-grafana-order": 10
+        },
+        "maxRetries": {
+          "type": "integer",
+          "title": "Retries",
+          "description": "How many times a failed request is repeated.",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 10,
+          "x-grafana-widget": "slider",
+          "x-grafana-section": "behavior",
+          "x-grafana-order": 20
+        },
+        "enableTelemetry": {
+          "type": "boolean",
+          "title": "Send usage telemetry",
+          "description": "Managed by Grafana Cloud for your stack.",
+          "default": false,
+          "x-grafana-widget": "switch",
+          "x-grafana-managed": "cloud",
+          "x-grafana-section": "behavior",
+          "x-grafana-order": 30
+        },
+        "defaultDatasourceUid": {
+          "type": "string",
+          "title": "Default data source",
+          "description": "Data source used when a request does not name one.",
+          "x-grafana-widget": "datasource-picker",
+          "x-grafana-datasource-type": "prometheus",
+          "x-grafana-section": "behavior",
+          "x-grafana-order": 40
+        },
+        "notes": {
+          "type": "string",
+          "title": "Notes",
+          "description": "Free text for your team, shown only here.",
+          "maxLength": 500,
+          "x-grafana-widget": "textarea",
+          "x-grafana-section": "behavior",
+          "x-grafana-order": 50
+        },
+        "headers": {
+          "type": "object",
+          "title": "Custom headers",
+          "description": "Extra HTTP headers sent with every request. Do not put secrets here; they are stored in plain text.",
+          "additionalProperties": { "type": "string" },
+          "x-grafana-widget": "kv-list",
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 10
+        },
+        "queryTemplate": {
+          "type": "string",
+          "title": "Query template",
+          "description": "Template applied to outgoing queries.",
+          "examples": ["SELECT * FROM events WHERE ts > now() - 1h"],
+          "x-grafana-widget": "code",
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 20
+        },
+        "advancedRules": {
+          "type": "array",
+          "title": "Rules",
+          "description": "Named expressions evaluated by the plugin. Edited with a control supplied by the plugin.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "expression": { "type": "string" }
+            }
+          },
+          "x-grafana-escape": { "component": "grafana-pocsettings-app/advanced-rules-editor/v1" },
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 30,
+          "x-grafana-keywords": ["expressions"]
+        }
+      }
+    },
+    "secureValues": [
+      { "key": "apiKey", "description": "API key used when authentication is set to API key.", "required": false }
+    ]
+  },
+  "routes": {
+    "paths": {
+      "/resources/echo": {
+        "summary": "Effective settings as the plugin backend sees them: jsonData and the names (never values) of set secure keys",
+        "get": {
+          "responses": {
+            "default": {
+              "description": "echo",
+              "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+            }
+          }
+        }
+      },
+      "/resources/health-check": {
+        "summary": "200 when the settings are usable, 400 when url is missing",
+        "get": {
+          "responses": {
+            "default": {
+              "description": "health",
+              "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+            }
+          }
+        }
+      },
+      "/resources/regions": {
+        "summary": "Available regions",
+        "get": {
+          "responses": {
+            "default": {
+              "description": "regions",
+              "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

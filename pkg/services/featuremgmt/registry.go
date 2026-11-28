@@ -3293,6 +3293,14 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:        "grafana.unifiedSettings",
+			Description: "Lists plugin settings pages and schema-declared settings forms in the Administration section nav, grouped by topic",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+			Generate:    Generate{React: true},
+		},
+		{
 			Name:        "grafana.exploreMetricsSidebar",
 			Description: "Enables the sidebar in Explore metrics (Metrics Drilldown)",
 			Stage:       FeatureStageExperimental,

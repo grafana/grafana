@@ -1,0 +1,138 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "title": "PoC Settings Demo",
+      "required": ["url"],
+      "x-grafana-sections": [
+        { "id": "connection", "title": "Connection", "order": 1 },
+        { "id": "auth", "title": "Authentication", "order": 2 },
+        { "id": "advanced", "title": "Advanced", "order": 3, "collapsed": true }
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "title": "Service URL",
+          "description": "Base URL of the backing service.",
+          "x-grafana-storage": { "kind": "jsonData", "key": "url" },
+          "x-grafana-section": "connection",
+          "x-grafana-order": 1,
+          "x-grafana-keywords": ["endpoint", "host", "address"],
+          "x-grafana-action": {
+            "id": "test",
+            "label": "Test connection",
+            "kind": "test",
+            "request": { "method": "GET", "path": "/resources/echo" },
+            "resultTo": "status"
+          }
+        },
+        "region": {
+          "type": "string",
+          "title": "Region",
+          "description": "Pushed by Grafana Cloud; locked there, editable on OSS.",
+          "x-grafana-section": "connection",
+          "x-grafana-order": 2,
+          "x-grafana-managed": "cloud-optional",
+          "x-grafana-options-from": {
+            "endpoint": "/resources/echo",
+            "valuePath": "$.regions[*].id",
+            "labelPath": "$.regions[*].name"
+          }
+        },
+        "authMode": {
+          "type": "string",
+          "title": "Authentication mode",
+          "default": "none",
+          "oneOf": [
+            { "const": "none", "title": "None", "description": "Anonymous access" },
+            { "const": "apiKey", "title": "API key" },
+            { "const": "basic", "title": "Basic auth" }
+          ],
+          "x-grafana-section": "auth",
+          "x-grafana-order": 1,
+          "x-grafana-widget": "radio",
+          "x-grafana-scope": { "layers": ["stack"] }
+        },
+        "username": {
+          "type": "string",
+          "title": "Username",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-grafana-section": "auth",
+          "x-grafana-order": 2,
+          "x-grafana-when": {
+            "visible": { "properties": { "authMode": { "const": "basic" } }, "required": ["authMode"] }
+          }
+        },
+        "apiKey": {
+          "type": "string",
+          "title": "API key",
+          "description": "Write-only. Stored in secure values, never returned.",
+          "writeOnly": true,
+          "x-grafana-storage": { "kind": "secure", "key": "apiKey" },
+          "x-grafana-section": "auth",
+          "x-grafana-order": 3,
+          "x-grafana-widget": "secret",
+          "x-grafana-requires": "plugins:write",
+          "x-grafana-when": {
+            "visible": { "properties": { "authMode": { "const": "apiKey" } }, "required": ["authMode"] }
+          }
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "title": "Timeout (seconds)",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 300,
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 1,
+          "x-grafana-widget": "slider",
+          "x-grafana-reload": true
+        },
+        "enableTelemetry": {
+          "type": "boolean",
+          "title": "Enable telemetry",
+          "default": false,
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 2,
+          "x-grafana-managed": "cloud"
+        },
+        "defaultDatasourceUid": {
+          "type": "string",
+          "title": "Default data source",
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 3,
+          "x-grafana-widget": "datasource-picker",
+          "x-grafana-datasource-type": "prometheus"
+        },
+        "advancedRules": {
+          "type": "object",
+          "title": "Advanced rules",
+          "additionalProperties": true,
+          "x-grafana-section": "advanced",
+          "x-grafana-order": 4,
+          "x-grafana-escape": { "component": "grafana-pocsettings-app/AdvancedRulesEditor" }
+        }
+      },
+      "x-grafana-save": { "mode": "form", "postSaveCheck": "test", "rollbackOnFail": false }
+    },
+    "secureValues": [{ "key": "apiKey", "description": "API key used when authMode is apiKey", "required": false }]
+  },
+  "routes": {
+    "paths": {
+      "/resources/echo": {
+        "summary": "Echo the effective AppInstanceSettings: jsonData and the names (never values) of set secure keys",
+        "get": {
+          "responses": {
+            "default": {
+              "description": "echo",
+              "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

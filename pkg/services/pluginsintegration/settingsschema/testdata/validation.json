@@ -1,0 +1,36 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "required": ["url", "mode"],
+      "x-grafana-settings": { "group": "apps" },
+      "properties": {
+        "url": { "type": "string", "format": "uri", "x-grafana-section": "conn" },
+        "mode": {
+          "type": "string",
+          "oneOf": [{ "const": "fast", "title": "Fast" }, { "const": "slow", "title": "Slow" }]
+        },
+        "level": { "type": "string", "enum": ["debug", "info"] },
+        "timeout": { "type": "integer", "minimum": 1, "maximum": 300 },
+        "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "code": { "type": "string", "pattern": "^[A-Z]{3}$", "minLength": 3, "maxLength": 3 },
+        "owner": { "type": "string", "format": "email" },
+        "interval": { "type": "string", "format": "duration" },
+        "enabled": { "type": "boolean" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "tags": { "type": "array", "items": { "type": "string" }, "maxItems": 2 },
+        "nested": {
+          "type": "object",
+          "required": ["host"],
+          "properties": { "host": { "type": "string", "minLength": 2 } }
+        },
+        "apiKey": { "type": "string", "writeOnly": true }
+      }
+    },
+    "secureValues": [
+      { "key": "apiKey", "required": false },
+      { "key": "token", "required": true }
+    ]
+  }
+}

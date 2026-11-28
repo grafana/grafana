@@ -478,3 +478,31 @@ func Test_migrateInstallPluginsToPreinstallPluginsSync(t *testing.T) {
 		})
 	}
 }
+
+func TestReadPluginSettings_SettingsSchemaValidation(t *testing.T) {
+	read := func(t *testing.T, value string) (string, error) {
+		t.Helper()
+		cfg := NewCfg()
+		if value != "" {
+			sec, err := cfg.Raw.NewSection("plugins")
+			require.NoError(t, err)
+			_, err = sec.NewKey("settings_schema_validation", value)
+			require.NoError(t, err)
+		}
+		err := cfg.readPluginSettings(cfg.Raw)
+		return cfg.PluginsSettingsSchemaValidation, err
+	}
+
+	got, err := read(t, "")
+	require.NoError(t, err)
+	assert.Equal(t, "warn", got, "default")
+
+	for _, mode := range []string{"off", "warn", "enforce", " Enforce "} {
+		got, err := read(t, mode)
+		require.NoError(t, err, mode)
+		assert.Equal(t, strings.ToLower(strings.TrimSpace(mode)), got)
+	}
+
+	_, err = read(t, "strict")
+	require.ErrorContains(t, err, "settings_schema_validation")
+}

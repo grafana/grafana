@@ -1,6 +1,7 @@
 package setting
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -149,6 +150,12 @@ func (cfg *Cfg) readPluginSettings(iniFile *ini.File) error {
 
 	cfg.PluginsEnableAlpha = pluginsSection.Key("enable_alpha").MustBool(false)
 	cfg.PluginsAppsSkipVerifyTLS = pluginsSection.Key("app_tls_skip_verify_insecure").MustBool(false)
+	cfg.PluginsSettingsSchemaValidation = strings.ToLower(strings.TrimSpace(pluginsSection.Key("settings_schema_validation").MustString("warn")))
+	switch cfg.PluginsSettingsSchemaValidation {
+	case "off", "warn", "enforce":
+	default:
+		return fmt.Errorf("invalid [plugins] settings_schema_validation %q: must be off, warn or enforce", cfg.PluginsSettingsSchemaValidation)
+	}
 	cfg.PluginSettings = extractPluginSettings(iniFile.Sections())
 	cfg.PluginSkipPublicKeyDownload = pluginsSection.Key("public_key_retrieval_disabled").MustBool(false)
 	cfg.PluginForcePublicKeyDownload = pluginsSection.Key("public_key_retrieval_on_startup").MustBool(false)

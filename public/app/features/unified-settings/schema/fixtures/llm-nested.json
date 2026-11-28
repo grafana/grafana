@@ -1,0 +1,81 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "title": "LLM",
+      "required": ["provider"],
+      "x-grafana-settings": { "group": "ai", "weight": 10, "keywords": ["openai", "model"] },
+      "x-grafana-sections": [
+        { "id": "provider", "title": "Provider" },
+        { "id": "limits", "title": "Limits", "collapsed": true }
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "title": "Provider",
+          "oneOf": [
+            { "const": "openai", "title": "OpenAI" },
+            { "const": "azure", "title": "Azure OpenAI" },
+            { "const": "custom", "title": "Custom" }
+          ],
+          "x-grafana-section": "provider",
+          "x-grafana-order": 1
+        },
+        "openAI": {
+          "type": "object",
+          "required": ["apiPath"],
+          "x-grafana-section": "provider",
+          "x-grafana-order": 2,
+          "properties": {
+            "apiPath": {
+              "type": "string",
+              "title": "API path",
+              "default": "/v1",
+              "x-grafana-order": 1,
+              "x-grafana-when": {
+                "visible": { "properties": { "provider": { "const": "custom" } }, "required": ["provider"] }
+              }
+            },
+            "organization": { "type": "string", "x-grafana-order": 2 }
+          }
+        },
+        "apiKey": {
+          "type": "string",
+          "title": "API key",
+          "writeOnly": true,
+          "x-grafana-section": "provider",
+          "x-grafana-order": 3
+        },
+        "models": {
+          "type": "array",
+          "title": "Enabled models",
+          "items": {
+            "type": "string",
+            "oneOf": [
+              { "const": "small", "title": "Small" },
+              { "const": "large", "title": "Large" }
+            ]
+          },
+          "x-grafana-section": "limits"
+        },
+        "stopWords": {
+          "type": "array",
+          "title": "Stop words",
+          "items": { "type": "string" },
+          "x-grafana-section": "limits"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "x-grafana-section": "limits",
+          "x-grafana-widget": "slider"
+        },
+        "email": { "type": "string", "format": "email", "x-grafana-keywords": ["contact"] },
+        "orphan": { "type": "boolean", "x-grafana-section": "nowhere" }
+      }
+    },
+    "secureValues": [{ "key": "apiKey", "description": "Key for the provider", "required": true }]
+  }
+}

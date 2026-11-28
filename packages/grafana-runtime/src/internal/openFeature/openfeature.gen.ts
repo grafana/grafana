@@ -298,6 +298,8 @@ export const FlagKeys = {
   GrafanaSmtpSettingsPage: "grafana.smtpSettingsPage",
   /** Enables using dashboard variables in panel threshold values */
   GrafanaThresholdsInterpolation: "grafana.thresholdsInterpolation",
+  /** Lists plugin settings pages and schema-declared settings forms in the Administration section nav, grouped by topic */
+  GrafanaUnifiedSettings: "grafana.unifiedSettings",
   /** Use the find default scope endpoint to seed the initial scope selection when none is set. */
   GrafanaUseDefaultScopesEndpoint: "grafana.useDefaultScopesEndpoint",
   /** Enables the sidebar pane with new toggles and options in panel view mode */
@@ -2000,6 +2002,17 @@ export const useFlagGrafanaSmtpSettingsPage = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagGrafanaThresholdsInterpolation = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.thresholdsInterpolation", true, options).value;
+};
+
+/**
+ * Lists plugin settings pages and schema-declared settings forms in the Administration section nav, grouped by topic
+ *
+ * **Details:**
+ * - flag key: `grafana.unifiedSettings`
+ * - default value: `false`
+ */
+export const useFlagGrafanaUnifiedSettings = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.unifiedSettings", false, options).value;
 };
 
 /**

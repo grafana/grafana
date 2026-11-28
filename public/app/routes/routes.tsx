@@ -26,6 +26,7 @@ import { SafeDynamicImport } from '../core/components/DynamicImports/SafeDynamic
 import { type RouteDescriptor } from '../core/navigation/types';
 import { getPublicDashboardRoutes } from '../features/dashboard/routes';
 import { getProvisioningRoutes } from '../features/provisioning/utils/routes';
+import { getUnifiedSettingsRoutes } from '../features/unified-settings/routes';
 
 const isDevEnv = config.buildInfo.env === 'development';
 const LazyConfigureIRM = lazy(() =>
@@ -680,6 +681,7 @@ export function getAppRoutes(): RouteDescriptor[] {
     ...getPublicDashboardRoutes(),
     ...getDataConnectionsRoutes(),
     ...getProvisioningRoutes(),
+    ...getUnifiedSettingsRoutes(),
     {
       path: '/goto/*',
       component: HandleGoToRedirect,
