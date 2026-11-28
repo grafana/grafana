@@ -19050,6 +19050,11 @@
       "up-to-date": "Already up to date: {{plugins}}",
       "version-differs": "Exported from version {{source}}, installed here: {{local}}"
     },
+    "data-sources": {
+      "add": "Add new data source",
+      "all": "All data sources",
+      "title": "Data sources"
+    },
     "embedded": {
       "loading": "Loading plugin settings",
       "unavailable": "Settings unavailable",

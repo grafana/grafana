@@ -1,5 +1,7 @@
 import { type NavModelItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { addDataSourcesNav } from 'app/features/unified-settings/hub/dataSourcesNav';
 import { isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
 import { addSettingsDestinations } from 'app/features/unified-settings/hub/navNodes';
 import { getPreloadedDestinations } from 'app/features/unified-settings/hub/preloaded';
@@ -75,7 +77,14 @@ const NAV_TWEAKS: NavTweak[] = [
     // Plugin settings destinations, by topic, as app.ts prepared them before the store was built. Runs after
     // the regrouping above, so it sees Administration as the section nav will.
     when: isSettingsHubEnabled,
-    apply: (tree) => addSettingsDestinations(tree, getPreloadedDestinations()),
+    apply: (tree) =>
+      addDataSourcesNav(
+        addSettingsDestinations(tree, getPreloadedDestinations()),
+        // The nav is built before the data source services are seeded from the same boot data, and it is not
+        // rebuilt when a data source is added: a reload shows it
+        // eslint-disable-next-line @grafana/no-config-datasources -- boot data is all there is at this point
+        Object.values(config.datasources)
+      ),
   },
 ];
 

@@ -222,3 +222,38 @@ describe('SectionNav with a plugin that has sections', () => {
     expect(screen.getByRole('link', { name: 'Other' })).toBeInTheDocument();
   });
 });
+
+describe('SectionNav with a container of plain pages', () => {
+  const dataSources: NavModelItem = {
+    id: 'hub/ds',
+    text: 'Data sources',
+    icon: 'database',
+    children: [
+      { id: 'hub/ds/list', text: 'All data sources', url: '/connections/datasources' },
+      { id: 'hub/ds/a', text: 'Prometheus prod', img: '/logo.svg', url: '/connections/datasources/edit/a' },
+    ],
+  };
+  const groups = [
+    { id: 'g', text: 'Plugins and data', children: [dataSources, { id: 'p', text: 'Plugins', url: '/p' }] },
+  ];
+
+  it('is a row in the list, and the scoped view lists its pages flat with the current one marked', () => {
+    const { rerender } = render(
+      <TestProvider>
+        <SectionNav label="Section" groups={groups} activeId="p" />
+      </TestProvider>
+    );
+    expect(screen.getByRole('link', { name: 'Data sources' })).toHaveAttribute('href', '/connections/datasources');
+    expect(screen.queryByRole('link', { name: 'Prometheus prod' })).not.toBeInTheDocument();
+
+    rerender(
+      <TestProvider>
+        <SectionNav label="Section" groups={groups} activeId="hub/ds/a" />
+      </TestProvider>
+    );
+    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Prometheus prod' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'All data sources' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('link', { name: 'Plugins' })).not.toBeInTheDocument();
+  });
+});

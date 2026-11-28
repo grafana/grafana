@@ -60,6 +60,23 @@ let navTree: NavModelItem[] = [
           },
         ],
       },
+      {
+        id: 'cfg/plugins',
+        text: 'Plugins and data',
+        url: '/admin/plugins',
+        children: [
+          {
+            id: 'settings-hub/data-sources',
+            text: 'Data sources',
+            children: [
+              { id: 'settings-hub/data-sources/list', text: 'All data sources', url: '/connections/datasources' },
+              { id: 'settings-hub/data-sources/new', text: 'Add new data source', url: '/connections/datasources/new' },
+              { id: 'settings-hub/data-sources/abc', text: 'Prom', url: '/connections/datasources/edit/abc' },
+              { id: 'settings-hub/data-sources/ab', text: 'Other', url: '/connections/datasources/edit/ab' },
+            ],
+          },
+        ],
+      },
       { id: 'cfg/access', text: 'Users and access', url: '/admin/access', children: [pageItem('users')] },
     ],
   },
@@ -119,7 +136,7 @@ describe('useSectionNav', () => {
   it('shows on a group landing page before the page has told the chrome where it is', () => {
     const model = render('cfg', { path: '/admin/access' });
 
-    expect(model?.groups.map((group) => group.id)).toEqual(['cfg/general', 'cfg/ai', 'cfg/access']);
+    expect(model?.groups.map((group) => group.id)).toEqual(['cfg/general', 'cfg/ai', 'cfg/plugins', 'cfg/access']);
     expect(model?.activeId).toBeUndefined();
   });
 
@@ -187,6 +204,16 @@ describe('useSectionNav', () => {
 
     expect(model).toBeDefined();
     expect(model?.groups.map((group) => group.id)).toContain('cfg/ai');
+  });
+
+  it.each([
+    ['/connections/datasources', 'settings-hub/data-sources/list'],
+    ['/connections/datasources/new', 'settings-hub/data-sources/new'],
+    ['/connections/datasources/edit/abc', 'settings-hub/data-sources/abc'],
+    ['/connections/datasources/edit/abc/dashboards', 'settings-hub/data-sources/abc'],
+    ['/connections/datasources/edit/ab', 'settings-hub/data-sources/ab'],
+  ])('keeps the panel and marks the data source page at %s', (path, expected) => {
+    expect(render('cfg', { path })?.activeId).toBe(expected);
   });
 
   it('shows on the section landing page', () => {

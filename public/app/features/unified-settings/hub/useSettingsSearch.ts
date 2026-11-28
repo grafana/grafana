@@ -8,6 +8,7 @@ import { useSelector } from 'app/types/store';
 import { type SettingsDestination } from '../types';
 
 import { loadAllSettingsSchemas } from './api';
+import { DATA_SOURCES_NAV_ID } from './dataSourcesNav';
 import { HUB_NAV_PREFIX } from './navNodes';
 import { type CoreSettingsEntry, type SettingsSearchItem, buildSearchIndex, searchSettings } from './searchIndex';
 import { useSettingsDestinations } from './useSettingsDestinations';
@@ -20,6 +21,17 @@ export function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEn
       continue;
     }
     for (const child of group.children ?? []) {
+      // Core's own container of pages: one card for the whole of it, leading to the list
+      if (child.id === DATA_SOURCES_NAV_ID && child.children?.[0]?.url) {
+        entries.push({
+          id: 'data-sources',
+          title: child.text,
+          section: group.text,
+          url: child.children[0].url,
+          icon: child.icon,
+        });
+        continue;
+      }
       if (child.isCreateAction || !child.url || !child.id || child.id.startsWith(HUB_NAV_PREFIX)) {
         continue;
       }
@@ -34,6 +46,24 @@ export function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEn
     }
   }
   return entries;
+}
+
+/** One entry per data source the nav lists, so that search finds them by name and by kind */
+export function dataSourceEntries(adminTree: NavModelItem | undefined): CoreSettingsEntry[] {
+  const container = adminTree?.children
+    ?.flatMap((group) => group.children ?? [])
+    .find((child) => child.id === DATA_SOURCES_NAV_ID);
+  return (container?.children ?? [])
+    .filter((page) => page.url && page.id !== `${DATA_SOURCES_NAV_ID}/list` && page.id !== `${DATA_SOURCES_NAV_ID}/new`)
+    .map(
+      (page): CoreSettingsEntry => ({
+        id: page.id ?? page.url ?? page.text,
+        title: page.text,
+        section: [container?.text, page.subTitle].filter(Boolean).join(' · '),
+        url: page.url ?? '',
+        icon: 'database',
+      })
+    );
 }
 
 interface SettingsSearch {
@@ -56,9 +86,10 @@ export function useSettingsSearch(query: string): SettingsSearch {
   const core = useMemo(() => coreEntries(adminTree), [adminTree]);
   const searching = query.trim().length > 0;
   const schemas = useAsync(async () => (searching ? loadAllSettingsSchemas() : []), [searching]);
+  const dataSources = useMemo(() => dataSourceEntries(adminTree), [adminTree]);
   const index = useMemo(
-    () => buildSearchIndex(core, destinations, schemas.value ?? []),
-    [core, destinations, schemas.value]
+    () => buildSearchIndex([...core, ...dataSources], destinations, schemas.value ?? []),
+    [core, dataSources, destinations, schemas.value]
   );
   const results = useMemo(() => searchSettings(index, query), [index, query]);
   return { loading, destinations, core, results, indexing: searching && schemas.loading };
