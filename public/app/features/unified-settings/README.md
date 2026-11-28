@@ -96,6 +96,24 @@ Storage: a property `a` is `jsonData.a`; nested objects nest. Writable through `
 Fallbacks, never failures: an invalid or unknown schema node, widget or annotation is skipped and logged; a plugin
 whose whole schema is unusable is rendered through its existing config page.
 
+## Security model
+
+A schema is plugin-supplied text, and it is read by every admin. Treat everything in it as untrusted.
+
+- **Server** (`pkg/services/pluginsintegration/settingsschema`): reads only `schema/v0alpha1.json`, a regular file
+  inside the plugin directory (symlinks out are refused), at most 1 MiB, nesting depth 32, 1000 properties, 50 pages.
+  A schema that fails any rule is skipped with one log line and never affects another plugin. The summary list
+  (fetched at every admin boot) is built from a whitelist with length caps, not copied from the file.
+- **Writes** are validated against the schema by `POST /api/plugins/:id/settings` when it carries settings
+  (`[plugins] settings_schema_validation = off|warn|enforce`, default `warn`). Messages name paths, never values. A
+  secret sent in `jsonData`, or an undeclared secret key, is an error. `x-grafana-requires`, `readOnly` and
+  `x-grafana-managed` are UI hints and are not enforced by the server.
+- **Client** (`safe.ts`, `schema/`): page URLs must stay inside `/a/<pluginId>` or `/plugins/<pluginId>`, with no dot
+  segments, percent-encoding, backslashes or control characters; icon names come from an allow-list; actions can only
+  call `/api/plugins/<pluginId>/resources/...` (checked again after URL resolution); `pattern` runs in the browser only
+  when it cannot backtrack (the server decides otherwise); property names such as `__proto__` are ordinary keys.
+- **Secrets** are write-only: never in form state, the DOM, URLs, logs or export files.
+
 ## Linting your schema
 
 `scripts/unified-settings/lint-schema.mjs` checks `schema/v0alpha1.json` files against the vocabulary above. It bundles

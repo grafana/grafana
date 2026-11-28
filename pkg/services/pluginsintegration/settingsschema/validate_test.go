@@ -634,3 +634,26 @@ func TestCache_SymlinkGuardRunsEvenForRememberedFailures(t *testing.T) {
 	require.ErrorContains(t, err, "not inside the plugin directory")
 	require.False(t, IsRepeated(err))
 }
+
+func TestValidate_SecureValueConstraints(t *testing.T) {
+	const canary = "LEAK-CANARY-1234"
+	s, err := Parse([]byte(`{"settings":{"spec":{"type":"object","properties":{
+		"signingKey":{"type":"string","writeOnly":true,"minLength":32,"maxLength":40,"format":"uri"},
+		"code":{"type":"string","writeOnly":true,"pattern":"^[A-Z]+$"},
+		"free":{"type":"string","writeOnly":true}}},
+		"secureValues":[{"key":"signingKey"},{"key":"code"},{"key":"free"}]}}`))
+	require.NoError(t, err)
+	check := func(secure map[string]string) []Error { return s.Validate(nil, secure, nil) }
+
+	require.ElementsMatch(t, []Error{{"secureJsonData.signingKey", "must be at least 32 characters"}}, check(map[string]string{"signingKey": "short"}))
+	require.ElementsMatch(t, []Error{{"secureJsonData.signingKey", "must be at most 40 characters"}}, check(map[string]string{"signingKey": strings.Repeat("k", 41)}))
+	require.Empty(t, check(map[string]string{"signingKey": strings.Repeat("k", 32)}), "format is not applied to a secret")
+	require.ElementsMatch(t, []Error{{"secureJsonData.code", "must match the required pattern"}}, check(map[string]string{"code": canary}))
+	require.Empty(t, check(map[string]string{"code": "ABC", "free": "x"}))
+	require.Empty(t, check(map[string]string{"signingKey": "", "code": ""}), "an empty value deletes the secret and is not checked")
+	require.Equal(t, []Error{{"secureJsonData.code", "is too long"}}, check(map[string]string{"code": strings.Repeat("A", maxPatternInput+1)}))
+
+	for _, e := range check(map[string]string{"code": canary, "signingKey": canary}) {
+		require.NotContains(t, e.Message, canary)
+	}
+}

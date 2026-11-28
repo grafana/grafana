@@ -355,6 +355,32 @@ func TestUpdatePluginSetting_SchemaValidation(t *testing.T) {
 		require.Equal(t, "Invalid plugin settings, and 70 more problems", body["message"])
 	})
 
+	t.Run("secret length is enforced and the secret never shows up in the response or the log", func(t *testing.T) {
+		logger := &logtest.Fake{}
+		server := newSchemaTestServer(t, registry, newPS(), "enforce", logger)
+		status, body := post(t, server, pID, `{"enabled": true, "jsonData": {"url": "https://example.com", "mode": "slow"}, "secureJsonData": {"token": "`+canary+`", "apiKey": "`+canary+`"}}`)
+		require.Equal(t, http.StatusOK, status, "the fixture's secrets declare no constraints")
+
+		reg := &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{"keyed-app": appWithSchema("keyed-app", []byte(`{"settings":{"spec":{"type":"object","properties":{"key":{"type":"string","writeOnly":true,"minLength":32}}},"secureValues":[{"key":"key"}]}}`))}}
+		warn := &logtest.Fake{}
+		for _, mode := range []string{"enforce", "warn"} {
+			ps := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{}}
+			srv := newSchemaTestServer(t, reg, ps, mode, warn)
+			status, body = post(t, srv, "keyed-app", `{"enabled": true, "secureJsonData": {"key": "`+canary+`"}}`)
+			raw, err := json.Marshal(body)
+			require.NoError(t, err)
+			require.NotContains(t, string(raw), canary)
+			if mode == "enforce" {
+				require.Equal(t, http.StatusUnprocessableEntity, status)
+				require.Contains(t, string(raw), "must be at least 32 characters")
+			} else {
+				require.Equal(t, http.StatusOK, status)
+			}
+		}
+		require.Contains(t, fmt.Sprint(warn.WarnLogs.Ctx...), "secureJsonData.key must be at least 32 characters")
+		require.NotContains(t, fmt.Sprint(warn.WarnLogs.Ctx...), canary)
+	})
+
 	t.Run("warn logs the paths, not the values, and saves", func(t *testing.T) {
 		ps := newPS()
 		logger := &logtest.Fake{}

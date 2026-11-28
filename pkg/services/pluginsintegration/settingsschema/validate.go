@@ -88,6 +88,16 @@ func (s *Schema) Validate(jsonData map[string]any, secureJSONData map[string]str
 	for _, k := range keys {
 		if !secrets[k] {
 			errs = append(errs, Error{Path: "secureJsonData." + k, Message: "is not a secure value this plugin declares"})
+			continue
+		}
+		// An empty value deletes the secret, so there is nothing to check.
+		if secureJSONData[k] == "" {
+			continue
+		}
+		props, _ := s.Spec["properties"].(map[string]any)
+		if prop, ok := props[k].(map[string]any); ok {
+			add := func(msg string) { errs = append(errs, Error{Path: "secureJsonData." + k, Message: msg}) }
+			validateString(lengthAndPattern(prop), secureJSONData[k], ck, add)
 		}
 	}
 	for _, v := range s.SecureValues {
@@ -105,6 +115,18 @@ func (s *Schema) Validate(jsonData map[string]any, secureJSONData map[string]str
 		}
 	}
 	return errs
+}
+
+// lengthAndPattern is the part of a string node that applies to a secret.
+// Formats are left out: a secret is not shown or parsed.
+func lengthAndPattern(node map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"minLength", "maxLength", "pattern"} {
+		if v, ok := node[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // validateNode checks value against one schema node. A nil value, and an empty
