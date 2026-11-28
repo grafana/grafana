@@ -1,9 +1,10 @@
 import { css } from '@emotion/css';
-import { useMemo, useState } from 'react';
-import { useAsync } from 'react-use';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom-v5-compat';
 
-import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
+import { locationService } from '@grafana/runtime';
 import {
   Badge,
   Card,
@@ -18,58 +19,43 @@ import {
 } from '@grafana/ui';
 import { NavLandingPageCard } from 'app/core/components/NavLandingPage/NavLandingPageCard';
 import { Page } from 'app/core/components/Page/Page';
-import { NavID } from 'app/core/navtree/constants';
 import { findNavById, pluginPageId } from 'app/core/navtree/utils';
 import { useSelector } from 'app/types/store';
 
 import { SettingsBundleActions } from '../bundle';
 import { type SettingsDestination } from '../types';
 
-import { loadAllSettingsSchemas } from './api';
 import { groupDestinations, destinationUrl } from './destinations';
-import { HUB_NAV_PREFIX, HUB_OVERVIEW_NAV_ID, getGroupTitle } from './navNodes';
-import { type CoreSettingsEntry, type SettingsSearchItem, buildSearchIndex, searchSettings } from './searchIndex';
-import { useSettingsDestinations } from './useSettingsDestinations';
+import { HUB_OVERVIEW_NAV_ID, getGroupTitle } from './navNodes';
+import { type CoreSettingsEntry, type SettingsSearchItem } from './searchIndex';
+import { useSettingsSearch } from './useSettingsSearch';
 
-/** Administration's own destinations, as the section nav lists them, so that search covers core too */
-function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEntry[] {
-  const entries: CoreSettingsEntry[] = [];
-  for (const group of adminTree?.children ?? []) {
-    if (group.isCreateAction || group.id?.startsWith(HUB_NAV_PREFIX)) {
-      continue;
-    }
-    for (const child of group.children ?? []) {
-      if (child.isCreateAction || !child.url || !child.id || child.id.startsWith(HUB_NAV_PREFIX)) {
-        continue;
-      }
-      entries.push({
-        id: child.id,
-        title: child.text,
-        description: child.subTitle,
-        section: group.text,
-        url: child.url,
-        icon: child.icon,
-      });
-    }
+/**
+ * A text state that starts from a URL parameter and writes back to it without adding history entries, so a link
+ * to the page can carry a query. A change of the parameter from outside (the side panel's search) replaces the text.
+ */
+function useQueryParamState(name: string): [string, (value: string) => void] {
+  const { search } = useLocation();
+  const fromUrl = new URLSearchParams(search).get(name) ?? '';
+  const [value, setValue] = useState(fromUrl);
+  const [seen, setSeen] = useState(fromUrl);
+  if (fromUrl !== seen) {
+    setSeen(fromUrl);
+    setValue(fromUrl);
   }
-  return entries;
+  useEffect(() => {
+    if (value !== fromUrl) {
+      locationService.partial({ [name]: value || null }, true);
+    }
+  }, [name, value, fromUrl]);
+  return [value, setValue];
 }
 
 export function SettingsOverviewPage() {
   const styles = useStyles2(getStyles);
-  const { loading, destinations } = useSettingsDestinations();
-  const adminTree = useSelector((state) => state.navBarTree.find((item) => item.id === NavID.cfg));
-  const [query, setQuery] = useState('');
-
-  const core = useMemo(() => coreEntries(adminTree), [adminTree]);
+  const [query, setQuery] = useQueryParamState('q');
+  const { loading, destinations, core, results, indexing } = useSettingsSearch(query);
   const searching = query.trim().length > 0;
-  // Field-level search needs every complete schema; load them on the first keystroke, not with the page
-  const schemas = useAsync(async () => (searching ? loadAllSettingsSchemas() : []), [searching]);
-  const index = useMemo(
-    () => buildSearchIndex(core, destinations, schemas.value ?? []),
-    [core, destinations, schemas.value]
-  );
-  const results = useMemo(() => searchSettings(index, query), [index, query]);
   const groups = useMemo(() => groupDestinations(destinations), [destinations]);
 
   return (
@@ -102,7 +88,7 @@ export function SettingsOverviewPage() {
           </div>
 
           <div role="status" className={styles.visuallyHidden}>
-            {searching && !schemas.loading
+            {searching && !indexing
               ? t('unified-settings.overview.result-count', '', {
                   count: results.length,
                   defaultValue_one: '{{count}} result',
@@ -111,7 +97,7 @@ export function SettingsOverviewPage() {
               : ''}
           </div>
           {searching ? (
-            <SearchResults results={results} query={query} indexing={schemas.loading} />
+            <SearchResults results={results} query={query} indexing={indexing} />
           ) : (
             <Stack direction="column" gap={4}>
               {groups.map((group) => (

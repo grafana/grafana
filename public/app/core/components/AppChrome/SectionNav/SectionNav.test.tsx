@@ -49,6 +49,30 @@ describe('SectionNav', () => {
   });
 });
 
+describe('SectionNav items that are not listed', () => {
+  it('skips items hidden from tabs, and still lists the rest', () => {
+    render(
+      <TestProvider>
+        <SectionNav
+          label="Section"
+          groups={[
+            {
+              id: 'group',
+              text: 'Topic',
+              children: [
+                { id: 'a', text: 'Listed', url: '/a' },
+                { id: 'b', text: 'Hidden', url: '/b', hideFromTabs: true },
+              ],
+            },
+          ]}
+        />
+      </TestProvider>
+    );
+    expect(screen.getByRole('link', { name: 'Listed' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Hidden' })).not.toBeInTheDocument();
+  });
+});
+
 describe('SectionNav with a plugin that has sections', () => {
   const plugin: NavModelItem = {
     id: 'hub/ai',
@@ -73,55 +97,94 @@ describe('SectionNav with a plugin that has sections', () => {
     ],
   };
   const other: NavModelItem = { id: 'hub/other', text: 'Other', url: '/a/other' };
+  const second: NavModelItem = {
+    id: 'hub/two',
+    text: 'Second',
+    children: [{ id: 'hub/two/page', text: 'Second page', url: '/a/two/page' }],
+  };
+  const groups = [{ id: 'group', text: 'AI', children: [plugin, other, second] }];
 
-  const setupNested = (activeId?: string) =>
-    render(
+  const setupNested = (activeId?: string) => {
+    const view = render(
       <TestProvider>
-        <SectionNav
-          label="Section"
-          groups={[{ id: 'group', text: 'AI', children: [plugin, other] }]}
-          activeId={activeId}
-        />
+        <SectionNav label="Section" groups={groups} activeId={activeId} />
       </TestProvider>
     );
+    const change = (next?: string) =>
+      view.rerender(
+        <TestProvider>
+          <SectionNav label="Section" groups={groups} activeId={next} />
+        </TestProvider>
+      );
+    return { ...view, change };
+  };
 
-  it('is collapsed when it does not contain the current page, and links to its first page', () => {
+  it('lists the plugin as a row that leads to its first page, without its pages', () => {
     setupNested('hub/other');
     expect(screen.getByRole('link', { name: 'Assistant' })).toHaveAttribute('href', '/a/ai/home');
-    expect(screen.getByRole('button', { name: 'Toggle Assistant' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: 'Rules' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Customize' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Other' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('is expanded around the current page, which is the only one marked', () => {
+  it('shows only the plugin, its sections and the current page when the page is inside it', () => {
     setupNested('hub/ai/skills');
-    expect(screen.getByRole('button', { name: 'Toggle Assistant' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Customize' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Skills' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Rules' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('link', { name: 'Assistant' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByRole('heading', { name: 'Customize' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Other' })).not.toBeInTheDocument();
     expect(screen.queryByText('Rules alias')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Rules' })).toHaveLength(1);
   });
 
-  it('opens and closes from the keyboard', async () => {
-    setupNested('hub/other');
-    const toggle = screen.getByRole('button', { name: 'Toggle Assistant' });
-    await userEvent.tab();
-    await userEvent.tab();
-    expect(toggle).toHaveFocus();
+  it('goes back to the list without navigating, and puts focus on the plugin row', async () => {
+    setupNested('hub/ai/skills');
+    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
 
+    expect(screen.getByRole('link', { name: 'Other' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All settings' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Assistant' })).toHaveFocus();
+  });
+
+  it('goes back from the keyboard', async () => {
+    setupNested('hub/ai/skills');
+    screen.getByRole('button', { name: 'All settings' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Rules' })).toBeInTheDocument();
-
-    await userEvent.keyboard(' ');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('link', { name: 'Rules' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Assistant' })).toHaveFocus();
   });
 
-  it('keeps a plugin past the fold listed when it contains the current page', () => {
+  it('shows the plugin pages again when the plugin row is picked', async () => {
+    const { change } = setupNested('hub/ai/skills');
+    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Assistant' }));
+    // The click leads to the plugin's first page
+    change('hub/ai/home');
+
+    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
+  });
+
+  it('shows the plugin pages again when the current page moves to another plugin, and when it comes back', async () => {
+    const { change } = setupNested('hub/ai/skills');
+    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
+
+    change('hub/two/page');
+    expect(screen.getByRole('heading', { name: 'Second' })).toBeInTheDocument();
+
+    change('hub/ai/rules');
+    expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
+  });
+
+  it('keeps the list when the current page leaves the plugin for a plain page', async () => {
+    const { change } = setupNested('hub/ai/skills');
+    change('hub/other');
+    expect(screen.getByRole('link', { name: 'Assistant' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All settings' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a plugin past the fold listed when it contains the current page, in the list', async () => {
     const filler = Array.from({ length: SECTION_NAV_GROUP_LIMIT }, (_, index) => ({
       id: `f${index}`,
       text: `Filler ${index}`,
@@ -136,6 +199,26 @@ describe('SectionNav with a plugin that has sections', () => {
         />
       </TestProvider>
     );
-    expect(screen.getByRole('link', { name: 'Rules' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
+    expect(screen.getByRole('link', { name: 'Assistant' })).toBeInTheDocument();
+  });
+
+  it('renders what the wrapper makes of the list, above or around it', () => {
+    render(
+      <TestProvider>
+        <SectionNav
+          label="Section"
+          groups={groups}
+          wrap={(list) => (
+            <>
+              <input aria-label="Search" />
+              {list}
+            </>
+          )}
+        />
+      </TestProvider>
+    );
+    expect(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Other' })).toBeInTheDocument();
   });
 });

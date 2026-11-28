@@ -1,25 +1,80 @@
-import { css, cx } from '@emotion/css';
-import { useEffect, useId, useRef, useState } from 'react';
+import { css } from '@emotion/css';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, Icon, Link, useStyles2 } from '@grafana/ui';
-import { getFocusStyles } from '@grafana/ui/internal';
 
 interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
+  /** Wraps the list, for something that belongs above it inside the same panel (the search box) */
+  wrap?: (list: ReactNode) => ReactNode;
 }
 
-export function SectionNav({ label, groups, activeId }: Props) {
+export function SectionNav({ label, groups, activeId, wrap }: Props) {
   const styles = useStyles2(getStyles);
+  const nav = useRef<HTMLElement>(null);
+  const pendingFocus = useRef<string | undefined>(undefined);
+  const activeContainer = groups
+    .flatMap((group) => group.children ?? [])
+    .find((item) => isNavContainer(item) && containsId(item, activeId));
+  // The container whose pages the person stepped out of with "All settings". It holds until the current page is
+  // in another container, or they pick a container again
+  const [rootFor, setRootFor] = useState<string>();
+  if (rootFor !== undefined && (activeContainer && containerKey(activeContainer)) !== rootFor) {
+    setRootFor(undefined);
+  }
+  const scoped = activeContainer && containerKey(activeContainer) !== rootFor ? activeContainer : undefined;
+
+  // Back in the root list, keyboard users are on the row they came from
+  useEffect(() => {
+    if (rootFor !== undefined && pendingFocus.current === rootFor) {
+      pendingFocus.current = undefined;
+      nav.current
+        ?.querySelectorAll<HTMLAnchorElement>('a[data-container-id]')
+        .forEach((row) => row.dataset.containerId === rootFor && row.focus());
+    }
+  }, [rootFor]);
+
+  const list = scoped ? (
+    <div className={styles.group}>
+      <Button
+        className={styles.back}
+        variant="secondary"
+        fill="text"
+        size="sm"
+        icon="arrow-left"
+        onClick={() => {
+          pendingFocus.current = containerKey(scoped);
+          setRootFor(containerKey(scoped));
+        }}
+      >
+        {t('navigation.section-nav.all-settings', 'All settings')}
+      </Button>
+      <h2 className={styles.scopedHeading}>
+        <SectionNavMark item={scoped} />
+        {scoped.text}
+      </h2>
+      <ul className={styles.list}>
+        <SectionNavNested items={scoped.children ?? []} activeId={activeId} />
+      </ul>
+    </div>
+  ) : (
+    groups.map((group) => (
+      <SectionNavGroup
+        key={group.id ?? group.text}
+        group={group}
+        activeId={activeId}
+        onContainerClick={() => setRootFor(undefined)}
+      />
+    ))
+  );
 
   return (
-    <nav aria-label={label} className={styles.nav}>
-      {groups.map((group) => (
-        <SectionNavGroup key={group.id ?? group.text} group={group} activeId={activeId} />
-      ))}
+    <nav ref={nav} aria-label={label} className={styles.nav}>
+      {wrap ? wrap(list) : list}
     </nav>
   );
 }
@@ -27,6 +82,8 @@ export function SectionNav({ label, groups, activeId }: Props) {
 // A group longer than this shows its first items and a way to the rest. Administration's own groups are far
 // shorter; this is for the groups that plugins fill, which on a busy stack run to dozens
 export const SECTION_NAV_GROUP_LIMIT = 12;
+
+const containerKey = (item: NavModelItem) => item.id ?? item.text;
 
 // A link with pages under it and no page of its own. Headings inside it have the same shape
 export const isNavContainer = (item: NavModelItem) => !item.url && Boolean(item.children?.length);
@@ -37,10 +94,18 @@ const containsId = (item: NavModelItem, id: string | undefined): boolean =>
 export const firstDescendantUrl = (item: NavModelItem): string | undefined =>
   item.url ?? item.children?.map(firstDescendantUrl).find(Boolean);
 
-function SectionNavGroup({ group, activeId }: { group: NavModelItem; activeId?: string }) {
+function SectionNavGroup({
+  group,
+  activeId,
+  onContainerClick,
+}: {
+  group: NavModelItem;
+  activeId?: string;
+  onContainerClick: () => void;
+}) {
   const styles = useStyles2(getStyles);
   const [expanded, setExpanded] = useState(false);
-  const items = group.children ?? [];
+  const items = (group.children ?? []).filter((item) => !item.hideFromTabs);
   const collapsible = items.length > SECTION_NAV_GROUP_LIMIT;
   // The current page stays listed whatever the fold, so the panel always shows where you are
   const visible =
@@ -55,7 +120,7 @@ function SectionNavGroup({ group, activeId }: { group: NavModelItem; activeId?: 
       <ul className={styles.list}>
         {visible.map((item) =>
           isNavContainer(item) ? (
-            <SectionNavDisclosure key={item.id ?? item.text} item={item} activeId={activeId} />
+            <SectionNavContainerRow key={item.id ?? item.text} item={item} onClick={onContainerClick} />
           ) : (
             <SectionNavLink key={item.id ?? item.url} item={item} isActive={item.id === activeId} />
           )
@@ -84,36 +149,22 @@ function SectionNavGroup({ group, activeId }: { group: NavModelItem; activeId?: 
   );
 }
 
-// A plugin's pages, shown while the current page is one of them and on request otherwise
-function SectionNavDisclosure({ item, activeId }: { item: NavModelItem; activeId?: string }) {
+// A plugin with pages of its own. It leads to its first page, where the panel shows the plugin's pages
+function SectionNavContainerRow({ item, onClick }: { item: NavModelItem; onClick: () => void }) {
   const styles = useStyles2(getStyles);
-  const listId = useId();
-  const containsActive = containsId(item, activeId);
-  // What the person chose holds until the current page changes, which brings the panel back to showing it
-  const [chosen, setChosen] = useState<{ at: string | undefined; open: boolean }>();
-  const expanded = chosen && chosen.at === activeId ? chosen.open : containsActive;
 
   return (
     <li>
-      <div className={styles.containerRow}>
-        <Link href={firstDescendantUrl(item) ?? '#'} className={cx(styles.link, styles.containerLink)}>
-          <SectionNavMark item={item} />
-          {item.text}
-        </Link>
-        <button
-          type="button"
-          className={styles.toggle}
-          aria-expanded={expanded}
-          aria-controls={listId}
-          aria-label={t('navigation.section-nav.toggle-section', 'Toggle {{name}}', { name: item.text })}
-          onClick={() => setChosen({ at: activeId, open: !expanded })}
-        >
-          <Icon name={expanded ? 'angle-down' : 'angle-right'} />
-        </button>
-      </div>
-      <ul id={listId} className={styles.nested} hidden={!expanded}>
-        {expanded && <SectionNavNested items={item.children ?? []} activeId={activeId} />}
-      </ul>
+      <Link
+        href={firstDescendantUrl(item) ?? '#'}
+        className={styles.link}
+        data-container-id={containerKey(item)}
+        onClick={onClick}
+      >
+        <SectionNavMark item={item} />
+        {item.text}
+        <Icon name="angle-right" className={styles.drillMarker} />
+      </Link>
     </li>
   );
 }
@@ -122,18 +173,20 @@ function SectionNavNested({ items, activeId }: { items: NavModelItem[]; activeId
   const styles = useStyles2(getStyles);
   return (
     <>
-      {items.map((child) =>
-        isNavContainer(child) ? (
-          <li key={child.id ?? child.text}>
-            <h3 className={styles.subheading}>{child.text}</h3>
-            <ul className={styles.list}>
-              <SectionNavNested items={child.children ?? []} activeId={activeId} />
-            </ul>
-          </li>
-        ) : (
-          <SectionNavLink key={child.id ?? child.url} item={child} isActive={child.id === activeId} />
-        )
-      )}
+      {items
+        .filter((child) => !child.hideFromTabs)
+        .map((child) =>
+          isNavContainer(child) ? (
+            <li key={child.id ?? child.text}>
+              <h3 className={styles.subheading}>{child.text}</h3>
+              <ul className={styles.list}>
+                <SectionNavNested items={child.children ?? []} activeId={activeId} />
+              </ul>
+            </li>
+          ) : (
+            <SectionNavLink key={child.id ?? child.url} item={child} isActive={child.id === activeId} />
+          )
+        )}
     </>
   );
 }
@@ -211,42 +264,25 @@ const getStyles = (theme: GrafanaTheme2) => {
         color: theme.colors.text.maxContrast,
       },
     }),
-    containerRow: css({
-      alignItems: 'center',
-      display: 'flex',
-      gap: theme.spacing(0.5),
-    }),
-    containerLink: css({
-      flex: 1,
-      minWidth: 0,
-    }),
-    toggle: css({
-      alignItems: 'center',
-      background: 'transparent',
-      border: 'none',
-      borderRadius: theme.shape.radius.default,
-      color: theme.colors.text.secondary,
-      cursor: 'pointer',
-      display: 'flex',
-      padding: theme.spacing(0.75),
-
-      '&:hover': {
-        background: theme.colors.action.hover,
-        color: theme.colors.text.primary,
-      },
-
-      '&:focus-visible': getFocusStyles(theme),
-    }),
-    nested: css({
-      listStyle: 'none',
-      margin: theme.spacing(0.5, 0, 0.5, 2),
-      padding: 0,
-    }),
     subheading: css({
       ...theme.typography.bodySmall,
       color: theme.colors.text.secondary,
       fontWeight: theme.typography.fontWeightRegular,
       margin: theme.spacing(1, 1, 0.5),
+    }),
+    drillMarker: css({
+      color: theme.colors.text.secondary,
+      marginLeft: 'auto',
+    }),
+    back: css({
+      marginBottom: theme.spacing(1),
+    }),
+    scopedHeading: css({
+      ...theme.typography.h5,
+      alignItems: 'center',
+      display: 'flex',
+      gap: theme.spacing(1),
+      margin: theme.spacing(0, 1, 1),
     }),
     more: css({
       marginTop: theme.spacing(0.5),

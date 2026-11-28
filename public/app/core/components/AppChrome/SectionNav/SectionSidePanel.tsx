@@ -1,13 +1,30 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { lazy, Suspense, type ReactNode, useLayoutEffect, useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { useFlagGrafanaNavigationAdminSubNav } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { NavID } from 'app/core/navtree/constants';
+import { isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
 
 import { SectionNav } from './SectionNav';
 import { SectionNavMenu } from './SectionNavMenu';
 import { useSectionNav } from './useSectionNav';
+
+// The search belongs to the settings hub, whose code stays out of the main bundle until the panel is shown
+const SettingsSidebarSearch = lazy(() =>
+  import('app/features/unified-settings/hub/SettingsSidebarSearch').then((module) => ({
+    default: module.SettingsSidebarSearch,
+  }))
+);
+
+const withSettingsSearch = (variant: 'full' | 'compact') =>
+  function wrap(nav: ReactNode) {
+    return (
+      <Suspense fallback={nav}>
+        <SettingsSidebarSearch variant={variant}>{nav}</SettingsSidebarSearch>
+      </Suspense>
+    );
+  };
 
 /**
  * Puts the nav of the section the page is in into the chrome's side panel, and
@@ -33,15 +50,30 @@ export function SectionSidePanel() {
   const label = owner?.label;
   const model = owner?.model;
 
+  const hasSearch = isSettingsHubEnabled();
   const sidePanel = useMemo(
     () =>
       label && model
         ? {
-            full: <SectionNav label={label} groups={model.groups} activeId={model.activeId} />,
-            compact: <SectionNavMenu label={label} groups={model.groups} activeId={model.activeId} />,
+            full: (
+              <SectionNav
+                label={label}
+                groups={model.groups}
+                activeId={model.activeId}
+                wrap={hasSearch ? withSettingsSearch('full') : undefined}
+              />
+            ),
+            compact: (
+              <SectionNavMenu
+                label={label}
+                groups={model.groups}
+                activeId={model.activeId}
+                wrap={hasSearch ? withSettingsSearch('compact') : undefined}
+              />
+            ),
           }
         : undefined,
-    [label, model]
+    [label, model, hasSearch]
   );
 
   // A layout effect, so the panel is in place before the page paints, as with the page's own chrome update

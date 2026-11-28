@@ -167,11 +167,13 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
     ),
     icon: 'search',
     url: withAppSubUrl(SETTINGS_HUB_ROOT),
+    // The search lives in the side panel; the node stays so the panel shows on this page and its breadcrumb works
+    hideFromTabs: true,
   };
 
   const addOverview = (general: NavModelItem): NavModelItem => {
     // Physical order, not sortWeight: the tree was sorted before tweaks run. Right after Default
-    // preferences, which the section nav lands on and lists first
+    // preferences
     const own = general.children ?? [];
     const after = own.findIndex((child) => child.id === 'org-settings') + 1;
     return { ...general, children: [...own.slice(0, after), overview, ...own.slice(after)] };

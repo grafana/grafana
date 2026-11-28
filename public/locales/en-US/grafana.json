@@ -13847,10 +13847,10 @@
     },
     "rss-button": "Latest from the blog",
     "section-nav": {
+      "all-settings": "All settings",
       "show-fewer": "Show fewer",
       "show-more_one": "Show {{count}} more",
-      "show-more_other": "Show {{count}} more",
-      "toggle-section": "Toggle {{name}}"
+      "show-more_other": "Show {{count}} more"
     },
     "section-nav-menu": {
       "label": "Menu"
@@ -19154,6 +19154,18 @@
       "keep": "Keep current value",
       "reset-optional": "The current value is removed when you save.",
       "reset-required": "Enter a new value. The current one is replaced when you save."
+    },
+    "sidebar": {
+      "field-marker": "Setting",
+      "indexing": "Searching all plugin settings",
+      "no-results": "No settings match",
+      "result-count_one": "{{count}} result",
+      "result-count_other": "{{count}} results",
+      "results-label": "Search results",
+      "search-label": "Search settings",
+      "search-placeholder": "Search settings",
+      "see-all_one": "See all {{count}} result",
+      "see-all_other": "See all {{count}} results"
     },
     "status": {
       "none": "Not checked yet"

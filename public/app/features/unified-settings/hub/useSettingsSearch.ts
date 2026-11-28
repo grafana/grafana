@@ -1,0 +1,65 @@
+import { useMemo } from 'react';
+import { useAsync } from 'react-use';
+
+import { type NavModelItem } from '@grafana/data';
+import { NavID } from 'app/core/navtree/constants';
+import { useSelector } from 'app/types/store';
+
+import { type SettingsDestination } from '../types';
+
+import { loadAllSettingsSchemas } from './api';
+import { HUB_NAV_PREFIX } from './navNodes';
+import { type CoreSettingsEntry, type SettingsSearchItem, buildSearchIndex, searchSettings } from './searchIndex';
+import { useSettingsDestinations } from './useSettingsDestinations';
+
+/** Administration's own destinations, as the section nav lists them, so that search covers core too */
+export function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEntry[] {
+  const entries: CoreSettingsEntry[] = [];
+  for (const group of adminTree?.children ?? []) {
+    if (group.isCreateAction || group.id?.startsWith(HUB_NAV_PREFIX)) {
+      continue;
+    }
+    for (const child of group.children ?? []) {
+      if (child.isCreateAction || !child.url || !child.id || child.id.startsWith(HUB_NAV_PREFIX)) {
+        continue;
+      }
+      entries.push({
+        id: child.id,
+        title: child.text,
+        description: child.subTitle,
+        section: group.text,
+        url: child.url,
+        icon: child.icon,
+      });
+    }
+  }
+  return entries;
+}
+
+interface SettingsSearch {
+  /** Destinations are still being requested */
+  loading: boolean;
+  destinations: SettingsDestination[];
+  core: CoreSettingsEntry[];
+  results: SettingsSearchItem[];
+  /** The plugin schemas that field search needs are still being requested */
+  indexing: boolean;
+}
+
+/**
+ * What the overview and the side panel search: Administration's own pages, the hub's destinations and the fields
+ * of every plugin schema. The schemas load on the first non-empty query and not before.
+ */
+export function useSettingsSearch(query: string): SettingsSearch {
+  const { loading, destinations } = useSettingsDestinations();
+  const adminTree = useSelector((state) => state.navBarTree.find((item) => item.id === NavID.cfg));
+  const core = useMemo(() => coreEntries(adminTree), [adminTree]);
+  const searching = query.trim().length > 0;
+  const schemas = useAsync(async () => (searching ? loadAllSettingsSchemas() : []), [searching]);
+  const index = useMemo(
+    () => buildSearchIndex(core, destinations, schemas.value ?? []),
+    [core, destinations, schemas.value]
+  );
+  const results = useMemo(() => searchSettings(index, query), [index, query]);
+  return { loading, destinations, core, results, indexing: searching && schemas.loading };
+}

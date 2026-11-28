@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -12,6 +12,8 @@ interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
+  /** Wraps the dropdown, for something that belongs with it inside the same panel (the search box) */
+  wrap?: (menu: ReactNode) => ReactNode;
 }
 
 interface MenuGroup {
@@ -22,27 +24,29 @@ interface MenuGroup {
 
 // The menu is one level deep. A plugin's pages become groups of their own, named after the plugin and the
 // section, so the headings of the panel survive
+const visibleChildren = (item: NavModelItem) => (item.children ?? []).filter((child) => !child.hideFromTabs);
+
 function toMenuGroups(group: NavModelItem): MenuGroup[] {
   const groupId = group.id ?? group.text;
-  const plain = (group.children ?? []).filter((item) => !isNavContainer(item));
+  const plain = visibleChildren(group).filter((item) => !isNavContainer(item));
   const result: MenuGroup[] = [{ id: groupId, label: group.text, items: plain }];
-  for (const container of (group.children ?? []).filter(isNavContainer)) {
-    const own = (container.children ?? []).filter((item) => !isNavContainer(item));
+  for (const container of visibleChildren(group).filter(isNavContainer)) {
+    const own = visibleChildren(container).filter((item) => !isNavContainer(item));
     if (own.length > 0) {
       result.push({ id: `${groupId}/${container.id}`, label: container.text, items: own });
     }
-    for (const heading of (container.children ?? []).filter(isNavContainer)) {
+    for (const heading of visibleChildren(container).filter(isNavContainer)) {
       result.push({
         id: `${groupId}/${container.id}/${heading.id}`,
         label: `${container.text} · ${heading.text}`,
-        items: heading.children ?? [],
+        items: visibleChildren(heading),
       });
     }
   }
   return result.filter((menuGroup) => menuGroup.items.length > 0);
 }
 
-export function SectionNavMenu({ label, groups, activeId }: Props) {
+export function SectionNavMenu({ label, groups, activeId, wrap }: Props) {
   const styles = useStyles2(getStyles);
   const [isOpen, setIsOpen] = useState(false);
   const menuGroups = groups.flatMap(toMenuGroups);
@@ -69,7 +73,7 @@ export function SectionNavMenu({ label, groups, activeId }: Props) {
     </Menu>
   );
 
-  return (
+  const dropdown = (
     <Dropdown overlay={menu} placement="bottom-start" onVisibleChange={setIsOpen}>
       <button type="button" className={styles.trigger} aria-haspopup="menu" aria-expanded={isOpen}>
         <span className={styles.text}>
@@ -80,6 +84,8 @@ export function SectionNavMenu({ label, groups, activeId }: Props) {
       </button>
     </Dropdown>
   );
+
+  return wrap ? wrap(dropdown) : dropdown;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
