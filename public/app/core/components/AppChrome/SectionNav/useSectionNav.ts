@@ -10,6 +10,8 @@ export interface SectionNavModel {
   /** Groups with at least one destination */
   groups: NavModelItem[];
   activeId?: string;
+  /** The section's landing page */
+  rootUrl?: string;
 }
 
 function toPathname(url?: string): string {
@@ -113,6 +115,6 @@ export function useSectionNav(
       return undefined;
     }
 
-    return { groups, activeId: findLink(groups, active)?.id };
+    return { groups, activeId: findLink(groups, active)?.id, rootUrl: section.url };
   }, [sectionId, enabled, navTree, pathname, currentPage]);
 }

@@ -130,7 +130,7 @@ describe('SectionNav with a plugin that has sections', () => {
 
   it('shows only the plugin, its sections and the current page when the page is inside it', () => {
     setupNested('hub/ai/skills');
-    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Customize' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Skills' })).toHaveAttribute('aria-current', 'page');
@@ -140,67 +140,20 @@ describe('SectionNav with a plugin that has sections', () => {
     expect(screen.queryByText('Rules alias')).not.toBeInTheDocument();
   });
 
-  it('goes back to the list without navigating, and puts focus on the plugin row', async () => {
-    setupNested('hub/ai/skills');
-    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
-
-    expect(screen.getByRole('link', { name: 'Other' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'All settings' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Assistant' })).toHaveFocus();
-  });
-
-  it('goes back from the keyboard', async () => {
-    setupNested('hub/ai/skills');
-    screen.getByRole('button', { name: 'All settings' }).focus();
-    await userEvent.keyboard('{Enter}');
-    expect(screen.getByRole('link', { name: 'Assistant' })).toHaveFocus();
-  });
-
-  it('shows the plugin pages again when the plugin row is picked', async () => {
-    const { change } = setupNested('hub/ai/skills');
-    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
-    await userEvent.click(screen.getByRole('link', { name: 'Assistant' }));
-    // The click leads to the plugin's first page
-    change('hub/ai/home');
-
-    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
-  });
-
-  it('shows the plugin pages again when the current page moves to another plugin, and when it comes back', async () => {
-    const { change } = setupNested('hub/ai/skills');
-    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
-
-    change('hub/two/page');
-    expect(screen.getByRole('heading', { name: 'Second' })).toBeInTheDocument();
-
-    change('hub/ai/rules');
-    expect(screen.getByRole('heading', { name: 'Assistant' })).toBeInTheDocument();
+  it('leads back to the root settings page with a real link', () => {
+    render(
+      <TestProvider>
+        <SectionNav label="Section" groups={groups} activeId="hub/ai/skills" rootUrl="/org" />
+      </TestProvider>
+    );
+    expect(screen.getByRole('link', { name: 'All settings' })).toHaveAttribute('href', '/org');
   });
 
   it('keeps the list when the current page leaves the plugin for a plain page', async () => {
     const { change } = setupNested('hub/ai/skills');
     change('hub/other');
     expect(screen.getByRole('link', { name: 'Assistant' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'All settings' })).not.toBeInTheDocument();
-  });
-
-  it('keeps a plugin past the fold listed when it contains the current page, in the list', async () => {
-    const filler = Array.from({ length: SECTION_NAV_GROUP_LIMIT }, (_, index) => ({
-      id: `f${index}`,
-      text: `Filler ${index}`,
-      url: `/f/${index}`,
-    }));
-    render(
-      <TestProvider>
-        <SectionNav
-          label="Section"
-          groups={[{ id: 'group', text: 'AI', children: [...filler, plugin] }]}
-          activeId="hub/ai/rules"
-        />
-      </TestProvider>
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'All settings' }));
-    expect(screen.getByRole('link', { name: 'Assistant' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All settings' })).not.toBeInTheDocument();
   });
 
   it('renders the header above the list, inside the landmark, and leaves the list out while it is hidden', () => {
@@ -248,7 +201,7 @@ describe('SectionNav with a container of plain pages', () => {
         <SectionNav label="Section" groups={groups} activeId="hub/ds/a" />
       </TestProvider>
     );
-    expect(screen.getByRole('button', { name: 'All settings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All settings' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Prometheus prod' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'All data sources' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('link', { name: 'Plugins' })).not.toBeInTheDocument();

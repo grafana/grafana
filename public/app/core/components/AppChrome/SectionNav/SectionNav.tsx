@@ -3,58 +3,38 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Button, Icon, Link, useStyles2 } from '@grafana/ui';
+import { Button, Icon, Link, LinkButton, useStyles2 } from '@grafana/ui';
 
 interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
+  /** Where "All settings" leads from a plugin's own pages: the section's landing page */
+  rootUrl?: string;
   /** Shown above the list, inside the same navigation landmark (the search box and its results) */
   header?: ReactNode;
   /** Leaves the list out while the header shows something in its place (search results) */
   listHidden?: boolean;
 }
 
-export function SectionNav({ label, groups, activeId, header, listHidden }: Props) {
+export function SectionNav({ label, groups, activeId, rootUrl, header, listHidden }: Props) {
   const styles = useStyles2(getStyles);
-  const nav = useRef<HTMLElement>(null);
-  const pendingFocus = useRef<string | undefined>(undefined);
-  const activeContainer = groups
+  const scoped = groups
     .flatMap((group) => group.children ?? [])
     .find((item) => isNavContainer(item) && containsId(item, activeId));
-  // The container whose pages the person stepped out of with "All settings". It holds until the current page is
-  // in another container, or they pick a container again
-  const [rootFor, setRootFor] = useState<string>();
-  if (rootFor !== undefined && (activeContainer && containerKey(activeContainer)) !== rootFor) {
-    setRootFor(undefined);
-  }
-  const scoped = activeContainer && containerKey(activeContainer) !== rootFor ? activeContainer : undefined;
-
-  // Back in the root list, keyboard users are on the row they came from
-  useEffect(() => {
-    if (rootFor !== undefined && pendingFocus.current === rootFor) {
-      pendingFocus.current = undefined;
-      nav.current
-        ?.querySelectorAll<HTMLAnchorElement>('a[data-container-id]')
-        .forEach((row) => row.dataset.containerId === rootFor && row.focus());
-    }
-  }, [rootFor]);
 
   const list = scoped ? (
     <div className={styles.group}>
-      <Button
+      <LinkButton
         className={styles.back}
         variant="secondary"
         fill="text"
         size="sm"
         icon="arrow-left"
-        onClick={() => {
-          pendingFocus.current = containerKey(scoped);
-          setRootFor(containerKey(scoped));
-        }}
+        href={rootUrl ?? '#'}
       >
         {t('navigation.section-nav.all-settings', 'All settings')}
-      </Button>
+      </LinkButton>
       <h2 className={styles.scopedHeading}>
         <SectionNavMark item={scoped} />
         {scoped.text}
@@ -64,18 +44,11 @@ export function SectionNav({ label, groups, activeId, header, listHidden }: Prop
       </ul>
     </div>
   ) : (
-    groups.map((group) => (
-      <SectionNavGroup
-        key={group.id ?? group.text}
-        group={group}
-        activeId={activeId}
-        onContainerClick={() => setRootFor(undefined)}
-      />
-    ))
+    groups.map((group) => <SectionNavGroup key={group.id ?? group.text} group={group} activeId={activeId} />)
   );
 
   return (
-    <nav ref={nav} aria-label={label} className={styles.nav}>
+    <nav aria-label={label} className={styles.nav}>
       {header}
       {!listHidden && list}
     </nav>
@@ -86,8 +59,6 @@ export function SectionNav({ label, groups, activeId, header, listHidden }: Prop
 // shorter; this is for the groups that plugins fill, which on a busy stack run to dozens
 export const SECTION_NAV_GROUP_LIMIT = 12;
 
-const containerKey = (item: NavModelItem) => item.id ?? item.text;
-
 // A link with pages under it and no page of its own. Headings inside it have the same shape
 export const isNavContainer = (item: NavModelItem) => !item.url && Boolean(item.children?.length);
 
@@ -97,15 +68,7 @@ const containsId = (item: NavModelItem, id: string | undefined): boolean =>
 export const firstDescendantUrl = (item: NavModelItem): string | undefined =>
   item.url ?? item.children?.map(firstDescendantUrl).find(Boolean);
 
-function SectionNavGroup({
-  group,
-  activeId,
-  onContainerClick,
-}: {
-  group: NavModelItem;
-  activeId?: string;
-  onContainerClick: () => void;
-}) {
+function SectionNavGroup({ group, activeId }: { group: NavModelItem; activeId?: string }) {
   const styles = useStyles2(getStyles);
   const [expanded, setExpanded] = useState(false);
   const items = (group.children ?? []).filter((item) => !item.hideFromTabs);
@@ -123,7 +86,7 @@ function SectionNavGroup({
       <ul className={styles.list}>
         {visible.map((item) =>
           isNavContainer(item) ? (
-            <SectionNavContainerRow key={item.id ?? item.text} item={item} onClick={onContainerClick} />
+            <SectionNavContainerRow key={item.id ?? item.text} item={item} />
           ) : (
             <SectionNavLink key={item.id ?? item.url} item={item} isActive={item.id === activeId} />
           )
@@ -153,17 +116,12 @@ function SectionNavGroup({
 }
 
 // A plugin with pages of its own. It leads to its first page, where the panel shows the plugin's pages
-function SectionNavContainerRow({ item, onClick }: { item: NavModelItem; onClick: () => void }) {
+function SectionNavContainerRow({ item }: { item: NavModelItem }) {
   const styles = useStyles2(getStyles);
 
   return (
     <li>
-      <Link
-        href={firstDescendantUrl(item) ?? '#'}
-        className={styles.link}
-        data-container-id={containerKey(item)}
-        onClick={onClick}
-      >
+      <Link href={firstDescendantUrl(item) ?? '#'} className={styles.link}>
         <SectionNavMark item={item} />
         {item.text}
         <Icon name="angle-right" className={styles.drillMarker} />

@@ -22,6 +22,7 @@ interface NavProps {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
+  rootUrl?: string;
   variant: 'full' | 'compact';
 }
 
@@ -97,7 +98,7 @@ export function SectionSidePanel() {
     if (!label || !model) {
       return undefined;
     }
-    const nav = { label, groups: model.groups, activeId: model.activeId };
+    const nav = { label, groups: model.groups, activeId: model.activeId, rootUrl: model.rootUrl };
     return hasSearch
       ? {
           full: <SearchableSectionNav {...nav} variant="full" />,
