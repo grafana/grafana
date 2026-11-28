@@ -78,7 +78,7 @@ One `type` per node; no `$ref`.
 | `x-grafana-order`           | field | number                                                                                           | Order within the section                                                                                              |
 | `x-grafana-widget`          | field | `text textarea code secret radio select switch slider duration kv-list datasource-picker status` | Control override. Default by type                                                                                     |
 | `x-grafana-when`            | field | `{visible?: <schema fragment over sibling values>}`                                              | Conditional visibility, evaluated client side. Same fragment language as JSON Schema `properties/const/enum/required` |
-| `x-grafana-managed`         | field | `cloud` or `cloud-optional`                                                                      | Pushed by Grafana Cloud: `cloud` is locked, `cloud-optional` shows a badge                                            |
+| `x-grafana-managed`         | field | `cloud` or `cloud-optional`                                                                      | Pushed by Grafana Cloud. On Cloud, `cloud` is locked and `cloud-optional` shows a badge; elsewhere an ordinary field  |
 | `x-grafana-requires`        | field | RBAC action (`plugins:write`)                                                                    | Read only without it                                                                                                  |
 | `x-grafana-reload`          | field | `true`                                                                                           | Saving needs a page reload to take effect                                                                             |
 | `x-grafana-keywords`        | field | `string[]`                                                                                       | Extra search terms                                                                                                    |
@@ -144,6 +144,11 @@ there is any error (or any warning with `--strict`), `0` otherwise, `2` for bad 
 | `page-url-unchecked`      | warning  | No `plugin.json` next to or above `schema/`, so page urls were not checked                                                |
 | `form-ignored-properties` | warning  | `form: false` but `properties` is not empty                                                                               |
 | `empty-form`              | warning  | No `properties` and `form` is not `false`: nothing to render                                                              |
+| `schema-too-deep`         | error    | Nest at most 32 levels of objects and arrays                                                                              |
+| `too-many-properties`     | error    | Declare at most 1000 properties in total                                                                                  |
+| `too-many-pages`          | error    | List at most 50 `pages`                                                                                                   |
+| `long-title`              | warning  | Keep titles under 200 characters                                                                                          |
+| `long-description`        | warning  | Keep descriptions under 2000 characters                                                                                   |
 | `missing-placement`       | warning  | Add `x-grafana-settings` with a `group`                                                                                   |
 | `missing-title`           | warning  | Add `title` to the field                                                                                                  |
 | `missing-description`     | warning  | Add `description` to the field (a `secureValues` description counts for secrets)                                          |

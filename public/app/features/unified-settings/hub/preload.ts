@@ -1,19 +1,38 @@
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 
-import { loadSettingsSummaries } from './api';
+import { getLoadedSettingsSummaries, loadSettingsSummaries } from './api';
 import { isSettingsHubEnabled } from './enabled';
+import { setPreloadedDestinations } from './preloaded';
 
 // Boot waits for this, so a slow or wedged endpoint must cost the hub its schema entries and not the whole app
 const PRELOAD_TIMEOUT_MS = 3000;
 
 /**
- * Loads what the nav tree needs before the store builds it: which apps are installed, and the schema list.
- * Failures and timeouts are swallowed: the hub then lists its manifest entries only.
+ * Computes the hub's destinations before the store builds the nav tree: which apps are installed and which of
+ * them declare settings. Failures and timeouts are swallowed, and the hub then lists what it has (the manifest).
+ * The manifest is imported here, and only when the hub is on, so it stays out of the main bundle.
  */
 export async function preloadSettingsHub(): Promise<void> {
   if (!isSettingsHubEnabled()) {
     return;
   }
-  const timeout = new Promise<void>((resolve) => setTimeout(resolve, PRELOAD_TIMEOUT_MS));
-  await Promise.race([Promise.all([getAppPluginMetas().catch(() => []), loadSettingsSummaries()]), timeout]);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, PRELOAD_TIMEOUT_MS);
+  });
+  try {
+    const [{ buildDestinations }, { SETTINGS_MANIFEST }] = await Promise.all([
+      import('./destinations'),
+      import('./manifest'),
+      Promise.race([Promise.all([getAppPluginMetas().catch(() => []), loadSettingsSummaries()]), timeout]),
+    ]);
+    setPreloadedDestinations(
+      buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: getLoadedSettingsSummaries() ?? [] })
+    );
+  } catch (error) {
+    console.warn('[unified-settings] could not prepare the settings hub', error);
+  } finally {
+    clearTimeout(timer);
+  }
 }

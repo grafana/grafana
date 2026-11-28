@@ -13846,6 +13846,11 @@
       "new-template-dashboard-button": "Use template"
     },
     "rss-button": "Latest from the blog",
+    "section-nav": {
+      "show-fewer": "Show fewer",
+      "show-more_one": "Show {{count}} more",
+      "show-more_other": "Show {{count}} more"
+    },
     "section-nav-menu": {
       "label": "Menu"
     }
@@ -19066,6 +19071,9 @@
       "locked-permission": "You need the {{action}} permission to change this.",
       "reload-hint": "Takes effect after the page is reloaded."
     },
+    "form": {
+      "reload-hint-all": "Changes to these settings take effect after the page is reloaded."
+    },
     "groups": {
       "ai": "AI",
       "apps": "Other apps",
@@ -19111,7 +19119,9 @@
       "load-missing": "This plugin is not installed or not enabled.",
       "load-unknown": "Check your connection and try again.",
       "loading": "Loading settings…",
-      "retry": "Try again"
+      "retry": "Try again",
+      "unusable-body": "None of the settings it declares could be shown. Ask the plugin author to check its settings schema.",
+      "unusable-title": "The settings schema of this plugin could not be used"
     },
     "post-save": {
       "failed": "{{label}} failed",

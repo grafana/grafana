@@ -5,6 +5,7 @@ import { render } from 'test/test-utils';
 import { getPluginSettings, locationService, updateAppPluginSettings, usePluginComponent } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { contextSrv } from 'app/core/services/context_srv';
+import { isOnPrem } from 'app/core/utils/isOnPrem';
 
 import { SchemaSettings } from './SchemaSettings';
 import { fixtures } from './testUtils';
@@ -45,6 +46,8 @@ jest.mock('@grafana/runtime', () => {
   );
 });
 
+jest.mock('app/core/utils/isOnPrem', () => ({ isOnPrem: jest.fn() }));
+
 jest.mock('@grafana/ui', () => ({
   ...jest.requireActual('@grafana/ui'),
   CodeEditor: ({ value, onBlur }: { value: string; onBlur: (v: string) => void }) => (
@@ -56,6 +59,7 @@ const getSettings = jest.mocked(getPluginSettings);
 const updateSettings = jest.mocked(updateAppPluginSettings);
 let hasPermission: jest.SpiedFunction<typeof contextSrv.hasPermission>;
 const usePlugin = jest.mocked(usePluginComponent);
+const isOnPremMock = jest.mocked(isOnPrem);
 
 const PLUGIN_ID = 'grafana-pocsettings-app';
 
@@ -108,6 +112,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  isOnPremMock.mockReturnValue(false); // Grafana Cloud unless a test says otherwise
   hasPermission?.mockRestore();
   hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
   usePlugin.mockReturnValue({ component: undefined, isLoading: false });
@@ -509,6 +514,40 @@ describe('SchemaSettings', () => {
     });
   });
 
+  describe('reload hint', () => {
+    const reloadItem = (reloadFlags: boolean[]) => ({
+      pluginId: PLUGIN_ID,
+      name: 'Reload',
+      placement: {},
+      schema: {
+        spec: {
+          properties: Object.fromEntries(
+            reloadFlags.map((reload, i) => [
+              `field${i}`,
+              { type: 'string', title: `Field ${i}`, ...(reload ? { 'x-grafana-reload': true } : {}) },
+            ])
+          ),
+        },
+      },
+    });
+
+    it('says it once at the top when every field needs a reload', async () => {
+      mockStored({});
+      setup({ item: reloadItem([true, true, true]) });
+      await screen.findByRole('textbox', { name: 'Field 0' });
+      expect(screen.getAllByText('Changes to these settings take effect after the page is reloaded.')).toHaveLength(1);
+      expect(screen.queryByText('Takes effect after the page is reloaded.')).not.toBeInTheDocument();
+    });
+
+    it('keeps the per-field hint when only some fields need a reload', async () => {
+      mockStored({});
+      setup({ item: reloadItem([true, false, true]) });
+      await screen.findByRole('textbox', { name: 'Field 0' });
+      expect(screen.getAllByText('Takes effect after the page is reloaded.')).toHaveLength(2);
+      expect(screen.queryByText(/Changes to these settings take effect/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('locks on every widget', () => {
     it('shows a locked slider as a disabled number, not as a draggable slider', async () => {
       mockStored({ url: 'https://a.b', maxRetries: 7 });
@@ -555,6 +594,49 @@ describe('SchemaSettings', () => {
       );
       await user.click(screen.getByRole('button', { name: 'Keep current value' }));
       await waitFor(() => expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus());
+    });
+  });
+
+  describe('unusable schemas', () => {
+    it('says the schema could not be used when problems left no field, instead of the empty state', () => {
+      setup({
+        item: {
+          pluginId: PLUGIN_ID,
+          name: 'x',
+          placement: {},
+          schema: { spec: { properties: { a: { $ref: '#/definitions/a' } } } },
+        },
+      });
+      expect(screen.getByText('The settings schema of this plugin could not be used')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing to configure')).not.toBeInTheDocument();
+      expect(getSettings).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('hostile names', () => {
+    it('saves a field named __proto__ with its value and pollutes nothing', async () => {
+      const properties = JSON.parse('{"constructor":{"type":"string","title":"Constructor"}}');
+      Object.defineProperty(properties, '__proto__', {
+        value: { type: 'string', title: 'Proto' },
+        enumerable: true,
+      });
+      mockStored(JSON.parse('{"__proto__":"stored"}'));
+      const { user } = setup({
+        item: { pluginId: PLUGIN_ID, name: 'x', placement: {}, schema: { spec: { properties } } },
+      });
+      const proto = await screen.findByRole('textbox', { name: 'Proto' });
+      expect(proto).toHaveValue('stored');
+      await user.type(proto, '!');
+      await user.type(screen.getByRole('textbox', { name: 'Constructor' }), 'c');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+
+      const jsonData = lastPayload().jsonData;
+      expect(Object.hasOwn(jsonData, '__proto__')).toBe(true);
+      expect(JSON.stringify(jsonData)).toBe('{"__proto__":"stored!","constructor":"c"}');
+      expect(Object.getPrototypeOf(jsonData)).toBe(Object.prototype);
+      expect(Object.prototype).not.toHaveProperty('constructor', 'c');
+      expect(Object.keys(Object.prototype)).toEqual([]);
     });
   });
 
@@ -837,6 +919,29 @@ describe('SchemaSettings', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
       expect(lastPayload().jsonData).not.toHaveProperty('enableTelemetry');
+    });
+  });
+
+  describe('managed fields on-prem', () => {
+    beforeEach(() => {
+      isOnPremMock.mockReturnValue(true);
+    });
+
+    it('treats cloud and cloud-optional fields as ordinary editable fields without badges', async () => {
+      await renderLoaded();
+      expect(screen.getByRole('switch', { name: /send usage telemetry/i })).toBeEnabled();
+      expect(screen.getByRole('combobox', { name: /region/i })).toBeEnabled();
+      expect(screen.queryByText('Managed by Grafana Cloud')).not.toBeInTheDocument();
+      expect(screen.queryByText('Set by Grafana Cloud')).not.toBeInTheDocument();
+      expect(screen.queryByText(/grafana cloud sets this value/i)).not.toBeInTheDocument();
+    });
+
+    it('saves a field that is locked on Grafana Cloud', async () => {
+      const { user } = await renderLoaded();
+      await user.click(screen.getByRole('switch', { name: /send usage telemetry/i }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+      expect(lastPayload().jsonData.enableTelemetry).toBe(true);
     });
   });
 

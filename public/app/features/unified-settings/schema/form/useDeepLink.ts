@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { locationService } from '@grafana/runtime';
 
 import { type SettingsModel } from '../model';
+import { getOwn } from '../paths';
 import { SECTION_ANCHOR_PREFIX } from '../search';
 
 import { fieldInputId } from './SettingsFieldRow';
@@ -41,7 +42,7 @@ export function useDeepLink(
     if (!ready || !key) {
       return undefined;
     }
-    const field = model.fieldsByKey[key];
+    const field = getOwn(model.fieldsByKey, key);
     const sectionId = field
       ? field.sectionId
       : key.startsWith(SECTION_ANCHOR_PREFIX)

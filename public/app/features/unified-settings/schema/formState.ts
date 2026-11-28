@@ -1,7 +1,7 @@
 import { cloneDeep, isEqual } from 'lodash';
 
 import { type SettingsField, type SettingsModel } from './model';
-import { getIn, isEmptyValue, setIn, type Values } from './paths';
+import { createRecord, getIn, getOwn, isEmptyValue, setIn, setOwn, type Values } from './paths';
 import { isFieldVisible, type SecureState } from './validation';
 
 /** What `GET /api/plugins/:id/settings` returns, reduced to what the form needs. */
@@ -51,10 +51,10 @@ export function buildInitialValues(model: SettingsModel, jsonData: Values): Valu
 }
 
 export function buildInitialSecureState(model: SettingsModel, secureJsonFields: Record<string, boolean>): SecureState {
-  const state: SecureState = {};
+  const state: SecureState = createRecord();
   for (const field of model.fields) {
     if (field.secret) {
-      state[field.key] = { configured: Boolean(secureJsonFields[field.key]) };
+      setOwn(state, field.key, { configured: Boolean(getOwn(secureJsonFields, field.key)) });
     }
   }
   return state;
@@ -79,18 +79,18 @@ export function buildPayload(
   isEditable: (field: SettingsField) => boolean
 ): SettingsPayload {
   let jsonData = cloneDeep(loaded.jsonData);
-  const secureJsonData: Record<string, string> = {};
+  const secureJsonData: Record<string, string> = createRecord();
 
   for (const field of model.fields) {
     if (!isEditable(field) || field.readOnly || field.kind === 'status') {
       continue;
     }
     if (field.secret) {
-      const state = secure[field.key];
+      const state = getOwn(secure, field.key);
       if (state?.value) {
-        secureJsonData[field.key] = state.value;
+        setOwn(secureJsonData, field.key, state.value);
       } else if (state?.reset && state.configured && !field.required) {
-        secureJsonData[field.key] = '';
+        setOwn(secureJsonData, field.key, '');
       }
       continue;
     }

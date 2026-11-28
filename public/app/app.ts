@@ -282,14 +282,17 @@ export class GrafanaApp {
       if (isPluginNavAvailable()) {
         bootTasks.push(getAppPluginMetas().catch((err) => (appPluginMetasError = err)));
       }
+      let permissionsTask: Promise<unknown> = Promise.resolve();
       if (
         isFrontendService() &&
         getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantUserPermissions, false)
       ) {
-        bootTasks.push(contextSrv.fetchUserPermissions());
+        permissionsTask = contextSrv.fetchUserPermissions();
+        bootTasks.push(permissionsTask);
       }
-      // The unified settings hub lists its destinations in Administration's nav, so they load first too
-      bootTasks.push(preloadSettingsHub());
+      // The unified settings hub lists its destinations in Administration's nav, so they load first too. It is
+      // gated on a permission, so it waits for the permissions where they are fetched
+      bootTasks.push(permissionsTask.then(preloadSettingsHub));
       await Promise.all(bootTasks);
 
       // Important that extension reducers are initialized before store

@@ -1,6 +1,9 @@
 import { isEqual } from 'lodash';
 
-import { isObject } from './paths';
+import { getOwn, isObject } from './paths';
+
+/** Deeper fragments are treated as unsupported: nobody writes them by hand and they exhaust the stack */
+const MAX_DEPTH = 32;
 
 /** A JSON Schema fragment. Supported keywords: see SUPPORTED_KEYWORDS. */
 export type SettingsFragment = Record<string, unknown>;
@@ -24,7 +27,10 @@ const SUPPORTED_KEYWORDS = [
 ];
 
 /** Returns the first keyword outside the supported language, or undefined when the fragment is fine. */
-export function findUnsupportedKeyword(fragment: unknown, path = ''): string | undefined {
+export function findUnsupportedKeyword(fragment: unknown, path = '', depth = 0): string | undefined {
+  if (depth > MAX_DEPTH) {
+    return `${path}nesting deeper than ${MAX_DEPTH} levels`;
+  }
   if (!isObject(fragment)) {
     return `${path || 'fragment'} is not an object`;
   }
@@ -37,13 +43,13 @@ export function findUnsupportedKeyword(fragment: unknown, path = ''): string | u
         return `${path}properties is not an object`;
       }
       for (const [name, sub] of Object.entries(value)) {
-        const problem = findUnsupportedKeyword(sub, `${path}properties.${name}.`);
+        const problem = findUnsupportedKeyword(sub, `${path}properties.${name}.`, depth + 1);
         if (problem) {
           return problem;
         }
       }
     } else if (keyword === 'not') {
-      const problem = findUnsupportedKeyword(value, `${path}not.`);
+      const problem = findUnsupportedKeyword(value, `${path}not.`, depth + 1);
       if (problem) {
         return problem;
       }
@@ -52,7 +58,7 @@ export function findUnsupportedKeyword(fragment: unknown, path = ''): string | u
         return `${path}${keyword} is not an array`;
       }
       for (const [i, sub] of value.entries()) {
-        const problem = findUnsupportedKeyword(sub, `${path}${keyword}[${i}].`);
+        const problem = findUnsupportedKeyword(sub, `${path}${keyword}[${i}].`, depth + 1);
         if (problem) {
           return problem;
         }
@@ -91,7 +97,10 @@ function matchesType(type: unknown, value: unknown): boolean {
  * Does `value` satisfy `fragment`? JSON Schema semantics: `properties` only constrains the properties that are
  * present, so combine it with `required` to demand presence.
  */
-export function evaluateFragment(fragment: SettingsFragment, value: unknown): boolean {
+export function evaluateFragment(fragment: SettingsFragment, value: unknown, depth = 0): boolean {
+  if (depth > MAX_DEPTH) {
+    return false;
+  }
   if ('type' in fragment && !matchesType(fragment.type, value)) {
     return false;
   }
@@ -106,26 +115,33 @@ export function evaluateFragment(fragment: SettingsFragment, value: unknown): bo
       return false;
     }
     for (const name of fragment.required) {
-      if (value[String(name)] === undefined || value[String(name)] === null) {
+      const present = getOwn(value, String(name));
+      if (present === undefined || present === null) {
         return false;
       }
     }
   }
   if (isObject(fragment.properties) && isObject(value)) {
     for (const [name, sub] of Object.entries(fragment.properties)) {
-      const present = value[name];
-      if (present !== undefined && isObject(sub) && !evaluateFragment(sub, present)) {
+      const present = getOwn(value, name);
+      if (present !== undefined && isObject(sub) && !evaluateFragment(sub, present, depth + 1)) {
         return false;
       }
     }
   }
-  if (isObject(fragment.not) && evaluateFragment(fragment.not, value)) {
+  if (isObject(fragment.not) && evaluateFragment(fragment.not, value, depth + 1)) {
     return false;
   }
-  if (Array.isArray(fragment.allOf) && !fragment.allOf.every((sub) => isObject(sub) && evaluateFragment(sub, value))) {
+  if (
+    Array.isArray(fragment.allOf) &&
+    !fragment.allOf.every((sub) => isObject(sub) && evaluateFragment(sub, value, depth + 1))
+  ) {
     return false;
   }
-  if (Array.isArray(fragment.anyOf) && !fragment.anyOf.some((sub) => isObject(sub) && evaluateFragment(sub, value))) {
+  if (
+    Array.isArray(fragment.anyOf) &&
+    !fragment.anyOf.some((sub) => isObject(sub) && evaluateFragment(sub, value, depth + 1))
+  ) {
     return false;
   }
   return true;

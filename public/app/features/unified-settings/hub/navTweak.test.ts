@@ -10,6 +10,7 @@ import { SETTINGS_HUB_ROOT } from '../types';
 
 import { resetSettingsApiCacheForTests } from './api';
 import { HUB_OVERVIEW_NAV_ID } from './navNodes';
+import { setPreloadedDestinations } from './preloaded';
 
 const administration = (): NavModelItem[] => [
   {
@@ -52,6 +53,7 @@ function setup(flags: Record<string, boolean>, permissions: string[] = [AccessCo
 describe('the unified settings nav tweak', () => {
   afterEach(() => {
     resetSettingsApiCacheForTests();
+    setPreloadedDestinations([]);
     setupNavTestApps();
   });
 
@@ -68,18 +70,23 @@ describe('the unified settings nav tweak', () => {
     expect(hubIds(getInitialNavTree())).toEqual([]);
   });
 
-  it('lists manifest destinations of installed plugins only, and the search entry after Default preferences', () => {
+  it('lists what the preload prepared, and the search entry after Default preferences', () => {
     setup({ 'grafana.navigationAdminSubNav': true, 'grafana.unifiedSettings': true });
+    setPreloadedDestinations([
+      {
+        id: 'grafana-k8s-app/settings',
+        pluginId: 'grafana-k8s-app',
+        pageId: 'settings',
+        title: 'Kubernetes',
+        group: 'observability',
+        source: { kind: 'link', url: '/a/grafana-k8s-app/configuration' },
+      },
+    ]);
     const tree = getInitialNavTree();
 
     const general = findNavById(tree, NavID.cfgGeneral);
     expect(navIds(general?.children ?? [])).toEqual(['org-settings', HUB_OVERVIEW_NAV_ID, 'provisioning']);
     expect(findNavById(tree, HUB_OVERVIEW_NAV_ID)?.url).toBe(SETTINGS_HUB_ROOT);
-
-    // Kubernetes is installed, so its manifest entry is listed (once, as the plugin's first page); apps that are
-    // not installed here are not
-    const hub = hubIds(tree).filter((id) => id.startsWith('settings-hub/grafana-'));
-    expect(hub).toHaveLength(1);
-    expect(hub[0]).toContain('grafana-k8s-app/');
+    expect(hubIds(tree)).toContain('settings-hub/grafana-k8s-app/settings');
   });
 });

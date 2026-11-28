@@ -1,10 +1,8 @@
 import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { getLoadedSettingsSummaries } from 'app/features/unified-settings/hub/api';
-import { buildDestinations } from 'app/features/unified-settings/hub/destinations';
 import { isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
-import { SETTINGS_MANIFEST } from 'app/features/unified-settings/hub/manifest';
 import { addSettingsDestinations } from 'app/features/unified-settings/hub/navNodes';
+import { getPreloadedDestinations } from 'app/features/unified-settings/hub/preloaded';
 
 import { NavID, NavWeight } from './constants';
 import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
@@ -74,14 +72,10 @@ const NAV_TWEAKS: NavTweak[] = [
     },
   },
   {
-    // Plugin settings destinations, by topic, from the manifest and the schemas that app.ts loaded before
-    // the store was built. Runs after the regrouping above, so it sees Administration as the section nav will.
+    // Plugin settings destinations, by topic, as app.ts prepared them before the store was built. Runs after
+    // the regrouping above, so it sees Administration as the section nav will.
     when: isSettingsHubEnabled,
-    apply: (tree) =>
-      addSettingsDestinations(
-        tree,
-        buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: getLoadedSettingsSummaries() ?? [] })
-      ),
+    apply: (tree) => addSettingsDestinations(tree, getPreloadedDestinations()),
   },
 ];
 

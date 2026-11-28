@@ -1,11 +1,17 @@
 /* Issue messages are diagnostics for plugin authors (console, tests), not user interface text. */
 /* eslint-disable @grafana/i18n/no-untranslated-strings */
-import { isIconName } from '@grafana/data';
-
+import { isSafeIconName } from '../safe';
 import { SETTINGS_GROUPS, type SettingsPlacement, type SettingsSchemaItem } from '../types';
 
 import { findUnsupportedKeyword, type SettingsWhen } from './conditions';
-import { isObject } from './paths';
+import { createRecord, getOwn, isObject, setOwn } from './paths';
+
+const MAX_NESTING = 32;
+const MAX_FIELDS = 500;
+const MAX_TITLE_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_DEFAULT_ENTRIES = 200;
+const MAX_ACTION_PATH_LENGTH = 512;
 
 export type FieldKind =
   | 'text'
@@ -164,7 +170,9 @@ const WIDGETS_BY_TYPE: Record<FieldValueType, FieldKind[]> = {
 };
 
 interface ParseContext {
-  secureValues: Record<string, { description?: string; required: boolean }>;
+  secureValues: Map<string, { description?: string; required: boolean }>;
+  /** The field limit was hit and reported */
+  capped: boolean;
   consumedSecureKeys: string[];
   sectionIds: string[];
   issues: SettingsIssue[];
@@ -191,6 +199,28 @@ function humanize(name: string): string {
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+/** Titles and descriptions are plugin text rendered in the page: very long ones are cut and reported */
+function asText(value: unknown, max: number, path: string, issues: SettingsIssue[]): string | undefined {
+  const text = asString(value);
+  if (text !== undefined && text.length > max) {
+    issues.push({ path, message: `Text longer than ${max} characters; shortened` });
+    return text.slice(0, max);
+  }
+  return text;
+}
+
+/** Defaults are small flat values; anything bigger is a schema bug and would be cloned on every render */
+function isReasonableDefault(type: FieldValueType, value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length <= MAX_DEFAULT_ENTRIES && value.every((v) => typeof v === 'string' || typeof v === 'number');
+  }
+  if (isObject(value)) {
+    const values = Object.values(value);
+    return type === 'object' && values.length <= MAX_DEFAULT_ENTRIES && values.every((v) => typeof v === 'string');
+  }
+  return true;
 }
 
 function asFiniteNumber(value: unknown): number | undefined {
@@ -227,7 +257,11 @@ function parseOptions(
         issues.push({ path, message: 'oneOf entries must be {const: string | number, title}; entry skipped' });
         continue;
       }
-      options.push({ value, label: asString(entry.title) ?? String(value), description: asString(entry.description) });
+      options.push({
+        value,
+        label: asText(entry.title, MAX_TITLE_LENGTH, path, issues) ?? String(value).slice(0, MAX_TITLE_LENGTH),
+        description: asText(entry.description, MAX_DESCRIPTION_LENGTH, path, issues),
+      });
     }
   } else if (Array.isArray(node.enum)) {
     for (const value of node.enum) {
@@ -247,7 +281,8 @@ function parseOptions(
  */
 export function isSafeResourcePath(path: string): boolean {
   return (
-    /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/.test(path) &&
+    path.length <= MAX_ACTION_PATH_LENGTH &&
+    /^\/[A-Za-z0-9._~!$&'()*+,=:@/-]*$/.test(path) &&
     !path.startsWith('//') &&
     !path.split('/').some((segment) => segment === '.' || segment === '..')
   );
@@ -345,7 +380,27 @@ function resolveKind(
   return widget;
 }
 
+/** One bad property must not take the rest of the form with it */
 function parseProperty(name: string, raw: unknown, parent: ParentInfo, ctx: ParseContext, index: number): void {
+  if (ctx.capped) {
+    return;
+  }
+  const key = [...parent.path, name].join('.');
+  if (parent.path.length >= MAX_NESTING) {
+    ctx.issues.push({ path: key, message: `Nested deeper than ${MAX_NESTING} levels; skipped` });
+    return;
+  }
+  try {
+    parsePropertyUnsafe(name, raw, parent, ctx, index);
+  } catch (err) {
+    ctx.issues.push({
+      path: key,
+      message: `Could not be parsed, skipped: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+}
+
+function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx: ParseContext, index: number): void {
   const path = [...parent.path, name];
   const key = path.join('.');
   const { issues } = ctx;
@@ -466,7 +521,7 @@ function parseProperty(name: string, raw: unknown, parent: ParentInfo, ctx: Pars
     }
   }
 
-  const secureValue = parent.path.length === 0 ? ctx.secureValues[name] : undefined;
+  const secureValue = parent.path.length === 0 ? ctx.secureValues.get(name) : undefined;
   const isSecret = raw.writeOnly === true && secureValue !== undefined;
   if (raw.writeOnly === true && !isSecret) {
     issues.push({
@@ -557,9 +612,12 @@ function parseProperty(name: string, raw: unknown, parent: ParentInfo, ctx: Pars
   }
 
   let defaultValue = raw.default;
-  if (defaultValue !== undefined && (isSecret || !matchesValueType(valueType, defaultValue))) {
+  if (
+    defaultValue !== undefined &&
+    (isSecret || !matchesValueType(valueType, defaultValue) || !isReasonableDefault(valueType, defaultValue))
+  ) {
     if (!isSecret) {
-      issues.push({ path: key, message: `default does not match type ${valueType}; ignored` });
+      issues.push({ path: key, message: `default does not match type ${valueType} or is too large; ignored` });
     }
     defaultValue = undefined;
   }
@@ -586,8 +644,10 @@ function parseProperty(name: string, raw: unknown, parent: ParentInfo, ctx: Pars
     path,
     kind,
     valueType,
-    title: asString(raw.title) ?? humanize(name),
-    description: asString(raw.description) ?? (isSecret ? secureValue?.description : undefined),
+    title: asText(raw.title, MAX_TITLE_LENGTH, key, issues) ?? humanize(name).slice(0, MAX_TITLE_LENGTH),
+    description:
+      asText(raw.description, MAX_DESCRIPTION_LENGTH, key, issues) ??
+      (isSecret ? asText(secureValue?.description, MAX_DESCRIPTION_LENGTH, key, issues) : undefined),
     placeholder:
       typeof placeholderRaw === 'string' || typeof placeholderRaw === 'number' ? String(placeholderRaw) : undefined,
     default: defaultValue,
@@ -609,6 +669,13 @@ function parseProperty(name: string, raw: unknown, parent: ParentInfo, ctx: Pars
     sectionId: sectionId ?? DEFAULT_SECTION_ID,
     order,
   };
+  if (ctx.fields.length >= MAX_FIELDS) {
+    if (!ctx.capped) {
+      ctx.capped = true;
+      issues.push({ path: '', message: `More than ${MAX_FIELDS} fields; the rest are skipped` });
+    }
+    return;
+  }
   ctx.fields.push({ field, index });
 }
 
@@ -627,9 +694,9 @@ function parsePlacement(raw: unknown, issues: SettingsIssue[]): SettingsPlacemen
   } else if (raw.group !== undefined) {
     issues.push({ path: 'x-grafana-settings', message: `Unknown group ${JSON.stringify(raw.group)}; ignored` });
   }
-  placement.title = asString(raw.title);
-  placement.description = asString(raw.description);
-  if (isIconName(raw.icon)) {
+  placement.title = asText(raw.title, MAX_TITLE_LENGTH, 'x-grafana-settings', issues);
+  placement.description = asText(raw.description, MAX_DESCRIPTION_LENGTH, 'x-grafana-settings', issues);
+  if (isSafeIconName(raw.icon)) {
     placement.icon = raw.icon;
   }
   placement.weight = asFiniteNumber(raw.weight);
@@ -640,7 +707,7 @@ function parsePlacement(raw: unknown, issues: SettingsIssue[]): SettingsPlacemen
 }
 
 function emptyModel(pluginId: string, issues: SettingsIssue[]): SettingsModel {
-  return { pluginId, placement: {}, sections: [], fields: [], fieldsByKey: {}, issues };
+  return { pluginId, placement: {}, sections: [], fields: [], fieldsByKey: createRecord(), issues };
 }
 
 /**
@@ -668,7 +735,7 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
   }
   lintAnnotations(spec, ROOT_ANNOTATIONS, '', issues);
 
-  const secureValues: ParseContext['secureValues'] = {};
+  const secureValues: ParseContext['secureValues'] = new Map();
   const rawSecure: unknown = item.schema.secureValues;
   for (const entry of Array.isArray(rawSecure) ? rawSecure : []) {
     const secureKey = isObject(entry) ? asString(entry.key) : undefined;
@@ -676,7 +743,7 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
       issues.push({ path: 'secureValues', message: 'Entries need a key; skipped' });
       continue;
     }
-    secureValues[secureKey] = { description: asString(entry.description), required: entry.required === true };
+    secureValues.set(secureKey, { description: asString(entry.description), required: entry.required === true });
   }
 
   const declared: SettingsSection[] = [];
@@ -693,8 +760,9 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
     }
     declared.push({
       id,
-      title: asString(entry.title) ?? humanize(id),
-      description: asString(entry.description),
+      title:
+        asText(entry.title, MAX_TITLE_LENGTH, 'x-grafana-sections', issues) ?? humanize(id).slice(0, MAX_TITLE_LENGTH),
+      description: asText(entry.description, MAX_DESCRIPTION_LENGTH, 'x-grafana-sections', issues),
       collapsed: entry.collapsed === true,
       fields: [],
     });
@@ -705,6 +773,7 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
 
   const ctx: ParseContext = {
     secureValues,
+    capped: false,
     consumedSecureKeys: [],
     sectionIds: declared.map((section) => section.id),
     issues,
@@ -720,7 +789,7 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
     parseProperty(name, raw, { path: [], required: rootRequired }, ctx, i)
   );
 
-  for (const key of Object.keys(secureValues)) {
+  for (const key of secureValues.keys()) {
     if (!ctx.consumedSecureKeys.includes(key)) {
       issues.push({ path: 'secureValues', message: `${key} is listed but no writeOnly property has that name` });
     }
@@ -734,13 +803,13 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
     (a, b) => (a.field.order ?? Infinity) - (b.field.order ?? Infinity) || a.index - b.index
   );
   const fields: SettingsField[] = [];
-  const fieldsByKey: Record<string, SettingsField> = {};
+  const fieldsByKey = createRecord<SettingsField>();
   for (const { field } of sorted) {
-    if (fieldsByKey[field.key]) {
+    if (getOwn(fieldsByKey, field.key)) {
       issues.push({ path: field.key, message: 'Duplicate key; skipped' });
       continue;
     }
-    fieldsByKey[field.key] = field;
+    setOwn(fieldsByKey, field.key, field);
     sections.find((section) => section.id === field.sectionId)?.fields.push(field);
   }
   const visibleSections = sections.filter((section) => section.fields.length > 0);
@@ -764,8 +833,8 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
 
   return {
     pluginId: item.pluginId,
-    title: asString(spec.title),
-    description: asString(spec.description),
+    title: asText(spec.title, MAX_TITLE_LENGTH, '', issues),
+    description: asText(spec.description, MAX_DESCRIPTION_LENGTH, '', issues),
     placement: parsePlacement(spec['x-grafana-settings'], issues),
     sections: visibleSections,
     fields,

@@ -92,6 +92,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	pluginSettings "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/settingsschema"
 	pref "github.com/grafana/grafana/pkg/services/preference"
 	"github.com/grafana/grafana/pkg/services/preference/prefapi"
 	"github.com/grafana/grafana/pkg/services/provisioning"
@@ -122,6 +123,10 @@ import (
 )
 
 type HTTPServer struct {
+	// Parsed plugin settings schemas, see settingsSchemas.
+	settingsSchemaCache     *settingsschema.Cache
+	settingsSchemaCacheOnce sync.Once
+
 	log              log.Logger
 	web              *web.Mux
 	context          context.Context

@@ -1,6 +1,6 @@
-import { isIconName } from '@grafana/data';
 import { getAppPluginMetasSync } from '@grafana/runtime/internal';
 
+import { isOwnPluginUrl, isSafeIconName, truncateDescription, truncateTitle } from '../safe';
 import {
   SETTINGS_GROUPS,
   type SettingsDestination,
@@ -15,6 +15,8 @@ function isGroupId(value: unknown): value is SettingsGroupId {
   return typeof value === 'string' && GROUP_IDS.has(value);
 }
 
+const MAX_PAGES = 50;
+
 /** Page id of the one destination a schema-declared plugin contributes */
 export const SCHEMA_PAGE_ID = 'settings';
 
@@ -22,6 +24,8 @@ export const SCHEMA_PAGE_ID = 'settings';
 function readString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
+
+const truncateOptional = (text: string | undefined) => (text === undefined ? undefined : truncateDescription(text));
 
 function readNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -35,15 +39,6 @@ function readRecord(value: unknown): Map<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? new Map(Object.entries(value))
     : new Map();
-}
-
-/**
- * A plugin may only list pages inside its own routes. The schema is plugin-supplied text, so this is what keeps
- * a hub entry from sending an admin to another plugin's page or off the site.
- */
-function isOwnPluginUrl(pluginId: string, url: string): boolean {
-  const own = [`/a/${pluginId}`, `/plugins/${pluginId}`];
-  return own.some((root) => url === root || ['/', '?', '#'].some((next) => url.startsWith(`${root}${next}`)));
 }
 
 function readPage(
@@ -65,10 +60,10 @@ function readPage(
     pluginId,
     pluginName,
     pageId: id,
-    title,
-    description: readString(props.get('description')),
+    title: truncateTitle(title),
+    description: truncateOptional(readString(props.get('description'))),
     keywords: readKeywords(props.get('keywords')),
-    icon: isIconName(icon) ? icon : undefined,
+    icon: isSafeIconName(icon) ? icon : undefined,
     group,
     weight: readNumber(props.get('weight')),
     source: { kind: 'link', url },
@@ -94,10 +89,10 @@ export function destinationsFromSchema(item: SettingsSchemaSummary): SettingsDes
       pluginId: item.pluginId,
       pluginName: item.name,
       pageId: SCHEMA_PAGE_ID,
-      title: readString(placement.get('title')) ?? item.name,
-      description: readString(placement.get('description')),
+      title: truncateTitle(readString(placement.get('title')) ?? item.name),
+      description: truncateOptional(readString(placement.get('description'))),
       keywords: readKeywords(placement.get('keywords')),
-      icon: isIconName(icon) ? icon : undefined,
+      icon: isSafeIconName(icon) ? icon : undefined,
       group,
       weight,
       source: { kind: 'schema' },
@@ -106,9 +101,17 @@ export function destinationsFromSchema(item: SettingsSchemaSummary): SettingsDes
 
   const pages = placement.get('pages');
   if (Array.isArray(pages)) {
+    const seen = new Set(destinations.map((destination) => destination.id));
+    let listed = 0;
     for (const page of pages) {
+      if (listed >= MAX_PAGES) {
+        break;
+      }
       const destination = readPage(item.pluginId, item.name, group, page);
-      if (destination) {
+      // The first of two pages with the same id wins, as in a list of ids it is the one the author wrote first
+      if (destination && !seen.has(destination.id)) {
+        seen.add(destination.id);
+        listed++;
         destinations.push({ ...destination, weight: destination.weight ?? weight });
       }
     }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { findNonRe2, lintPaths } from './lint-schema.mjs';
+import { CODES, findNonRe2, lintPaths } from './lint-schema.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtures = path.join(here, 'fixtures');
@@ -69,6 +69,14 @@ const mutations = {
   'page-url': (d) => (placement(d).pages = [page({ url: '/a/acme-demo-app-evil' })]),
   'form-ignored-properties': (d) => (placement(d).form = false),
   'empty-form': (d) => (d.settings.spec.properties = {}),
+  'too-many-pages': (d) => (placement(d).pages = Array.from({ length: 51 }, (_, i) => page({ id: `p${i}` }))),
+  'too-many-properties': (d) => {
+    for (let i = 0; i < 1001; i++) {
+      props(d)[`k${i}`] = { type: 'string', title: 'K', description: 'd' };
+    }
+  },
+  'long-title': (d) => (props(d).url.title = 'x'.repeat(201)),
+  'long-description': (d) => (props(d).url.description = 'x'.repeat(2001)),
   'missing-title': (d) => delete props(d).url.title,
   'missing-description': (d) => delete props(d).url.description,
 };
@@ -166,6 +174,74 @@ test('pages: own routes are accepted, urls are unchecked without plugin.json', a
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a secureValues key whose property is missing entirely is an error', async () => {
+  const findings = await lintMutation((d) => delete props(d).apiKey);
+  const f = findings.find((x) => x.code === 'secure-not-writeonly');
+  assert.equal(f?.severity, 'error');
+  assert.match(f.message, /no property/);
+});
+
+test('page urls reject traversal, encoding, separators, control chars and long urls', async () => {
+  for (const url of [
+    '/a/acme-demo-app/../../admin',
+    '/a/acme-demo-app/%2e%2e/x',
+    '/a/acme-demo-app\\x',
+    '/a/acme-demo-app;x',
+    '/a/acme-demo-app/\u0007',
+    `/a/acme-demo-app/${'x'.repeat(512)}`,
+  ]) {
+    const findings = await lintMutation((d) => (placement(d).pages = [page({ url })]));
+    assert.ok(
+      findings.some((f) => f.code === 'page-url'),
+      JSON.stringify(url)
+    );
+  }
+});
+
+test('action paths reject ; % and long paths', async () => {
+  for (const p of ['/a;b', '/a%2e', `/${'x'.repeat(512)}`]) {
+    const findings = await lintMutation((d) => (props(d).url['x-grafana-action'].request.path = p));
+    assert.ok(
+      findings.some((f) => f.code === 'action-path'),
+      p
+    );
+  }
+});
+
+test('deep nesting is reported, not thrown, and does not stop the run', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-schema-deep-'));
+  try {
+    for (const [name, depth] of [
+      ['deep', 5000],
+      ['deeper', 200000],
+    ]) {
+      fs.mkdirSync(path.join(dir, name, 'schema'), { recursive: true });
+      const nested = '{"properties":'.repeat(depth) + '{}' + '}'.repeat(depth);
+      fs.writeFileSync(
+        path.join(dir, name, 'schema/v0alpha1.json'),
+        `{"targetApiVersion":"v0alpha1","settings":{"spec":${nested}}}`
+      );
+    }
+    fs.mkdirSync(path.join(dir, 'z', 'schema'), { recursive: true });
+    fs.copyFileSync(path.join(fixtures, 'valid/schema/v0alpha1.json'), path.join(dir, 'z/schema/v0alpha1.json'));
+    const { findings, files } = await lintPaths([dir]);
+    assert.equal(files.length, 3);
+    assert.equal(findings.filter((f) => f.code === 'schema-too-deep').length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the README code table matches CODES', () => {
+  const readme = fs.readFileSync(path.join(here, '../../public/app/features/unified-settings/README.md'), 'utf8');
+  const section = readme.slice(readme.indexOf('## Linting your schema'));
+  const documented = new Map(
+    [...section.matchAll(/^\|\s*`([a-z0-9-]+)`\s*\|\s*(error|warning)\s*\|/gm)].map((m) => [m[1], m[2]])
+  );
+  const declared = new Map(Object.entries(CODES).map(([code, [severity]]) => [code, severity]));
+  assert.deepEqual([...documented].sort(), [...declared].sort());
 });
 
 test('findNonRe2', () => {

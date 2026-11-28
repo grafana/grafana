@@ -52,6 +52,14 @@ const WIDGETS_BY_TYPE = {
   object: ['kv-list'],
 };
 // Exposed component ids are `<pluginId>/<name>[/<version>]`, e.g. grafana-foo-app/editor/v1.
+const MAX_DEPTH = 32;
+const MAX_PROPERTIES = 1000;
+const MAX_PAGES = 50;
+const MAX_URL = 512;
+const MAX_TITLE = 200;
+const MAX_DESCRIPTION = 2000;
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const PAGE_ID = /^[a-z0-9][a-z0-9_-]*$/;
 const ESCAPE_COMPONENT = /^[a-z0-9][a-z0-9-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)+$/;
 
@@ -81,6 +89,11 @@ export const CODES = {
   'duration-type': ['error', 'format "duration" needs "type": "string".'],
   'pattern-invalid': ['error', 'Fix the regular expression.'],
   'pattern-re2': ['error', 'The server validates with RE2: no lookahead, lookbehind or backreferences.'],
+  'schema-too-deep': ['error', `Nest at most ${MAX_DEPTH} levels of objects/arrays; flatten the schema.`],
+  'too-many-properties': ['error', `Declare at most ${MAX_PROPERTIES} properties in total.`],
+  'too-many-pages': ['error', `List at most ${MAX_PAGES} pages.`],
+  'long-title': ['warning', `Keep titles under ${MAX_TITLE} characters.`],
+  'long-description': ['warning', `Keep descriptions under ${MAX_DESCRIPTION} characters.`],
   'form-type': ['error', '"form" must be true or false.'],
   'pages-type': ['error', '"pages" is an array of {id, title, url} objects.'],
   'page-id': ['error', 'Page id: lowercase letters, digits, "_" and "-", starting with a letter or digit.'],
@@ -263,6 +276,9 @@ function lintPlacementPages(placement, at, pluginId, add) {
     add(`${at}/pages`, 'pages-type', '"pages" must be an array');
     return;
   }
+  if (placement.pages.length > MAX_PAGES) {
+    add(`${at}/pages`, 'too-many-pages', `${placement.pages.length} pages; at most ${MAX_PAGES} are allowed`);
+  }
   const seen = new Set();
   let skippedUrls = false;
   placement.pages.forEach((page, i) => {
@@ -283,6 +299,12 @@ function lintPlacementPages(placement, at, pluginId, add) {
     }
     if (typeof page.url !== 'string') {
       add(`${p}/url`, 'page-url', 'A page needs a "url" inside the plugin\'s own routes');
+    } else if (unsafeUrl(page.url)) {
+      add(
+        `${p}/url`,
+        'page-url',
+        `url must be at most ${MAX_URL} characters without "..", "%", "\\", ";" or control characters`
+      );
     } else if (pluginId === undefined) {
       skippedUrls = true;
     } else if (!ownRoute(page.url, pluginId)) {
@@ -300,6 +322,10 @@ function lintPlacementPages(placement, at, pluginId, add) {
       'No plugin.json found next to schema/; page urls were not checked against the plugin id'
     );
   }
+}
+
+function unsafeUrl(url) {
+  return url.length > MAX_URL || /\.\.|[%\\;]/.test(url) || CONTROL_CHARS.test(url);
 }
 
 function ownRoute(url, pluginId) {
@@ -431,6 +457,7 @@ function lintDocument(doc, groups, pluginId) {
     }
   };
 
+  let propertyCount = 0;
   const checkNode = (node, p, { isRoot, isField, key, depthKey, inItems }) => {
     if (!isObject(node)) {
       return;
@@ -480,7 +507,18 @@ function lintDocument(doc, groups, pluginId) {
       });
     }
 
+    if (typeof node.title === 'string' && node.title.length > MAX_TITLE) {
+      add(`${p}/title`, 'long-title', `title has ${node.title.length} characters; keep it under ${MAX_TITLE}`);
+    }
+    if (typeof node.description === 'string' && node.description.length > MAX_DESCRIPTION) {
+      add(
+        `${p}/description`,
+        'long-description',
+        `description has ${node.description.length} characters; keep it under ${MAX_DESCRIPTION}`
+      );
+    }
     if (isField) {
+      propertyCount++;
       if (node.writeOnly === true && !(depthKey !== undefined && secureKeys.has(key))) {
         add(`${p}/writeOnly`, 'secret-undeclared', `"${key}" is writeOnly but not listed in settings.secureValues`);
       }
@@ -535,11 +573,16 @@ function lintDocument(doc, groups, pluginId) {
       const action = node['x-grafana-action'];
       if (action !== undefined) {
         const reqPath = isObject(action) && isObject(action.request) ? action.request.path : undefined;
-        if (typeof reqPath !== 'string' || !reqPath.startsWith('/') || reqPath.includes('..')) {
+        if (
+          typeof reqPath !== 'string' ||
+          !reqPath.startsWith('/') ||
+          reqPath.length > MAX_URL ||
+          /\.\.|[%;]/.test(reqPath)
+        ) {
           add(
             `${p}/x-grafana-action/request/path`,
             'action-path',
-            `request.path must start with "/" and not contain "..", got ${JSON.stringify(reqPath)}`
+            `request.path must start with "/", have at most ${MAX_URL} characters and no "..", "%" or ";", got ${JSON.stringify(reqPath)?.slice(0, 80)}`
           );
         }
       }
@@ -581,6 +624,9 @@ function lintDocument(doc, groups, pluginId) {
   };
 
   checkNode(spec, base, { isRoot: true, isField: false });
+  if (propertyCount > MAX_PROPERTIES) {
+    add(base, 'too-many-properties', `${propertyCount} properties; at most ${MAX_PROPERTIES} are allowed`);
+  }
   return out;
 }
 
@@ -631,14 +677,47 @@ export function collectFiles(inputs) {
   return files;
 }
 
+/** Iterative on purpose: the input may be deep enough to overflow the stack. */
+function exceedsDepth(root, max) {
+  const stack = [[root, 1]];
+  while (stack.length > 0) {
+    const [value, depth] = stack.pop();
+    if (typeof value !== 'object' || value === null) {
+      continue;
+    }
+    if (depth > max) {
+      return true;
+    }
+    for (const child of Object.values(value)) {
+      stack.push([child, depth + 1]);
+    }
+  }
+  return false;
+}
+
 export async function lintFile(file) {
+  try {
+    return await lintFileUnsafe(file);
+  } catch (e) {
+    const code = e instanceof RangeError ? 'schema-too-deep' : 'parser';
+    return [{ file, pointer: '', severity: 'error', code, message: `linter failed: ${e.message}` }];
+  }
+}
+
+async function lintFileUnsafe(file) {
   const { parseSettingsSchema, SETTINGS_GROUPS } = await loadModel();
   const findings = [];
   let doc;
   try {
     doc = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (e) {
-    return [{ file, pointer: '', severity: 'error', code: 'json-parse', message: e.message }];
+    const code = e instanceof RangeError ? 'schema-too-deep' : 'json-parse';
+    return [{ file, pointer: '', severity: 'error', code, message: e.message }];
+  }
+  if (exceedsDepth(doc, MAX_DEPTH)) {
+    return [
+      { file, pointer: '', severity: 'error', code: 'schema-too-deep', message: `Nesting exceeds ${MAX_DEPTH} levels` },
+    ];
   }
   const groups = SETTINGS_GROUPS.map((g) => g.id);
   const plugin = readPlugin(file);

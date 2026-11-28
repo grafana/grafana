@@ -1,8 +1,10 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/api/response"
@@ -16,8 +18,12 @@ import (
 	"github.com/grafana/grafana/pkg/web"
 )
 
-// pluginSettingsSchemas holds the parsed schemas of the installed plugins.
-var pluginSettingsSchemas = settingsschema.NewCache()
+// settingsSchemas returns the parsed settings schemas of the installed plugins,
+// created on first use so the server and tests each have their own.
+func (hs *HTTPServer) settingsSchemas() *settingsschema.Cache {
+	hs.settingsSchemaCacheOnce.Do(func() { hs.settingsSchemaCache = settingsschema.NewCache() })
+	return hs.settingsSchemaCache
+}
 
 type pluginSettingsSchemaItem struct {
 	PluginID  string                 `json:"pluginId"`
@@ -32,11 +38,19 @@ type pluginSettingsSchemaList struct {
 }
 
 func newPluginSettingsSchemaItem(p pluginstore.Plugin, schema *settingsschema.Schema, full bool) pluginSettingsSchemaItem {
-	item := pluginSettingsSchemaItem{PluginID: p.ID, Name: p.Name, Version: p.Info.Version, Placement: schema.Placement()}
+	item := pluginSettingsSchemaItem{PluginID: p.ID, Name: p.Name, Version: p.Info.Version, Placement: schema.Placement(p.ID)}
 	if full {
 		item.Schema = schema
 	}
 	return item
+}
+
+// logUnusableSettingsSchema logs a schema problem once per plugin and file
+// content: the cache hands the same error back on every request until the file changes.
+func (hs *HTTPServer) logUnusableSettingsSchema(pluginID string, err error, msg string) {
+	if !settingsschema.IsRepeated(err) {
+		hs.log.Warn(msg, "pluginId", pluginID, "error", err)
+	}
 }
 
 // GetPluginSettingsSchemas lists the settings schemas of the installed app
@@ -62,10 +76,10 @@ func (hs *HTTPServer) GetPluginSettingsSchemas(c *contextmodel.ReqContext) respo
 		if !hasAccess(ac.EvalPermission(pluginaccesscontrol.ActionWrite, pluginaccesscontrol.ScopeProvider.GetResourceScope(p.ID))) {
 			continue
 		}
-		schema, err := pluginSettingsSchemas.Get(p.ID, p.Info.Version, p.FS)
+		schema, err := hs.settingsSchemas().Get(p.ID, p.FS)
 		if err != nil {
 			// One plugin's broken file must not hide the others.
-			hs.log.Warn("Skipping plugin settings schema", "pluginId", p.ID, "error", err)
+			hs.logUnusableSettingsSchema(p.ID, err, "Skipping plugin settings schema")
 			continue
 		}
 		if schema == nil {
@@ -73,7 +87,7 @@ func (hs *HTTPServer) GetPluginSettingsSchemas(c *contextmodel.ReqContext) respo
 		}
 		items = append(items, newPluginSettingsSchemaItem(p, schema, full))
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PluginID < items[j].PluginID })
+	slices.SortFunc(items, func(a, b pluginSettingsSchemaItem) int { return strings.Compare(a.PluginID, b.PluginID) })
 	return response.JSON(http.StatusOK, pluginSettingsSchemaList{Items: items})
 }
 
@@ -94,9 +108,9 @@ func (hs *HTTPServer) GetPluginSettingsSchema(c *contextmodel.ReqContext) respon
 	if s, ok := enabled[p.ID]; ok && !s.Enabled {
 		return notFound
 	}
-	schema, err := pluginSettingsSchemas.Get(p.ID, p.Info.Version, p.FS)
+	schema, err := hs.settingsSchemas().Get(p.ID, p.FS)
 	if err != nil {
-		hs.log.Warn("Unusable plugin settings schema", "pluginId", p.ID, "error", err)
+		hs.logUnusableSettingsSchema(p.ID, err, "Skipping plugin settings schema")
 		return notFound
 	}
 	if schema == nil {
@@ -113,29 +127,38 @@ func (hs *HTTPServer) validatePluginSettings(c *contextmodel.ReqContext, p plugi
 	if mode == "off" || p.FS == nil {
 		return nil
 	}
+	// A toggle of enabled or pinned carries no settings: it must not be held
+	// to the schema's required fields.
+	if cmd.JsonData == nil && len(cmd.SecureJsonData) == 0 && len(cmd.EncryptedSecureJsonData) == 0 {
+		return nil
+	}
 	ctx := c.Req.Context()
-	schema, err := pluginSettingsSchemas.Get(p.ID, p.Info.Version, p.FS)
+	schema, err := hs.settingsSchemas().Get(p.ID, p.FS)
 	if err != nil {
-		hs.log.Warn("Not validating plugin settings: unusable schema", "pluginId", p.ID, "error", err)
+		hs.logUnusableSettingsSchema(p.ID, err, "Not validating plugin settings: unusable schema")
 		return nil
 	}
 	if schema == nil {
 		return nil
 	}
 
-	var secretsSet map[string]bool
-	for _, v := range schema.SecureValues {
-		if !v.Required {
-			continue
-		}
+	secretsSet := map[string]bool{}
+	for k, v := range cmd.EncryptedSecureJsonData {
+		secretsSet[k] = len(v) > 0
+	}
+	if slices.ContainsFunc(schema.SecureValues, func(v settingsschema.SecureValue) bool { return v.Required }) {
 		ps, err := hs.PluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{PluginID: p.ID, OrgID: c.GetOrgID()})
-		if err == nil {
-			secretsSet = map[string]bool{}
+		switch {
+		case err == nil:
 			for k, val := range hs.PluginSettings.DecryptedValues(ps) {
-				secretsSet[k] = val != ""
+				if val != "" {
+					secretsSet[k] = true
+				}
 			}
+		case !errors.Is(err, pluginsettings.ErrPluginSettingNotFound):
+			hs.log.Error("Could not read the stored plugin settings to validate an update", "pluginId", p.ID, "error", err)
+			return response.Error(http.StatusInternalServerError, "Failed to validate plugin settings", nil)
 		}
-		break
 	}
 
 	problems := schema.Validate(cmd.JsonData, cmd.SecureJsonData, secretsSet)
@@ -146,15 +169,23 @@ func (hs *HTTPServer) validatePluginSettings(c *contextmodel.ReqContext, p plugi
 		hs.log.Warn("Plugin settings do not match the plugin's schema", "pluginId", p.ID, "problems", summarizeSettingsProblems(problems))
 		return nil
 	}
+	message := "Invalid plugin settings"
+	if extra := len(problems) - maxSettingsProblems; extra > 0 {
+		problems = problems[:maxSettingsProblems]
+		message = fmt.Sprintf("Invalid plugin settings, and %d more problems", extra)
+	}
 	return response.JSON(http.StatusUnprocessableEntity, map[string]any{
-		"message": "Invalid plugin settings",
+		"message": message,
 		"errors":  problems,
 	})
 }
 
+// maxSettingsProblems bounds the errors in a 422 response.
+const maxSettingsProblems = 50
+
 func summarizeSettingsProblems(problems []settingsschema.Error) string {
-	parts := make([]string, 0, len(problems))
-	for _, p := range problems {
+	parts := make([]string, 0, min(len(problems), maxSettingsProblems))
+	for _, p := range problems[:min(len(problems), maxSettingsProblems)] {
 		parts = append(parts, p.Path+" "+p.Message)
 	}
 	return strings.Join(parts, "; ")

@@ -1,10 +1,14 @@
 package settingsschema
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -270,6 +274,9 @@ func TestLoadAndParse(t *testing.T) {
 		"secure without key":  `{"settings":{"spec":{"type":"object"},"secureValues":[{"description":"x"}]}}`,
 		"duplicate secure":    `{"settings":{"spec":{"type":"object"},"secureValues":[{"key":"a"},{"key":"a"}]}}`,
 		"spec of wrong shape": `{"settings":{"spec":[]}}`,
+		"secure value without a writeOnly property": `{"settings":{"spec":{"type":"object","properties":{"a":{"type":"string"}}},"secureValues":[{"key":"a"}]}}`,
+		"secure value without any property":         `{"settings":{"spec":{"type":"object"},"secureValues":[{"key":"a"}]}}`,
+		"writeOnly property without a secure value": `{"settings":{"spec":{"type":"object","properties":{"a":{"type":"string","writeOnly":true}}}}}`,
 	} {
 		t.Run("malformed: "+name, func(t *testing.T) {
 			_, err := Load(fstest.MapFS{FileName: {Data: []byte(raw)}})
@@ -279,33 +286,60 @@ func TestLoadAndParse(t *testing.T) {
 }
 
 func TestCache(t *testing.T) {
+	// Same length on purpose: size and modification time cannot tell them apart.
 	v1 := `{"settings":{"spec":{"type":"object","title":"One","x-grafana-settings":{"group":"ai","weight":3}}}}`
-	v2 := `{"settings":{"spec":{"type":"object","title":"Two"}}}`
+	v2 := `{"settings":{"spec":{"type":"object","title":"Two","x-grafana-settings":{"group":"ai","weight":3}}}}`
+	require.Len(t, v2, len(v1))
 	c := NewCache()
 	fsys := fstest.MapFS{FileName: {Data: []byte(v1)}}
 
-	a, err := c.Get("p", "1.0.0", fsys)
+	a, err := c.Get("p", fsys)
 	require.NoError(t, err)
-	b, err := c.Get("p", "1.0.0", fsys)
+	b, err := c.Get("p", fsys)
 	require.NoError(t, err)
 	require.Same(t, a, b, "served from memory while nothing changed")
-	require.Equal(t, map[string]any{"group": "ai", "weight": float64(3), "title": "One"}, a.Placement())
+	require.Equal(t, map[string]any{"group": "ai", "weight": float64(3), "title": "One"}, a.Placement("p"))
 
 	fsys[FileName] = &fstest.MapFile{Data: []byte(v2)}
-	changed, err := c.Get("p", "1.0.0", fsys)
+	changed, err := c.Get("p", fsys)
 	require.NoError(t, err)
-	require.Equal(t, "Two", changed.Spec["title"], "a changed file is read again")
+	require.Equal(t, "Two", changed.Spec["title"], "an edit of the same size is read again")
 
-	upgraded, err := c.Get("p", "2.0.0", fsys)
+	other, err := c.Get("q", fsys)
 	require.NoError(t, err)
-	require.NotSame(t, changed, upgraded, "a new plugin version is read again")
+	require.NotSame(t, changed, other, "entries are per plugin")
 
 	fsys[FileName] = &fstest.MapFile{Data: []byte(`{`)}
-	_, err = c.Get("p", "3.0.0", fsys)
+	_, err = c.Get("p", fsys)
 	require.Error(t, err)
-	none, err := c.Get("q", "1.0.0", fstest.MapFS{})
+	none, err := c.Get("r", fstest.MapFS{})
 	require.NoError(t, err)
 	require.Nil(t, none)
+}
+
+func TestCache_Concurrent(t *testing.T) {
+	c := NewCache()
+	mk := func(title string) fstest.MapFS {
+		return fstest.MapFS{FileName: {Data: []byte(`{"settings":{"spec":{"type":"object","title":"` + title + `"}}}`)}}
+	}
+	files := []fstest.MapFS{mk("A"), mk("B")}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := 0; n < 200; n++ {
+				want := []string{"A", "B"}[(i+n)%2]
+				s, err := c.Get("p", files[(i+n)%2])
+				if err != nil || s.Spec["title"] != want {
+					t.Errorf("got %v, %v; want %s", s, err, want)
+					return
+				}
+				s.Validate(map[string]any{"x": 1}, nil, nil)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestValidate_Formats(t *testing.T) {
@@ -390,7 +424,7 @@ func TestLoad_RefusesSymlinksOutOfThePluginDirectory(t *testing.T) {
 		return dir
 	}
 	load := func(dir string) (*Schema, error) {
-		return NewCache().Get("p", "1.0.0", plugins.NewLocalFS(dir))
+		return NewCache().Get("p", plugins.NewLocalFS(dir))
 	}
 
 	t.Run("regular file", func(t *testing.T) {
@@ -433,11 +467,170 @@ func TestLoad_RefusesSymlinksOutOfThePluginDirectory(t *testing.T) {
 		path := filepath.Join(dir, FileName)
 		require.NoError(t, os.WriteFile(path, good, 0o600))
 		c := NewCache()
-		_, err := c.Get("p", "1.0.0", plugins.NewLocalFS(dir))
+		_, err := c.Get("p", plugins.NewLocalFS(dir))
 		require.NoError(t, err)
 		require.NoError(t, os.Remove(path))
 		require.NoError(t, os.Symlink(filepath.Join(outside, "v0alpha1.json"), path))
-		_, err = c.Get("p", "1.0.0", plugins.NewLocalFS(dir))
+		_, err = c.Get("p", plugins.NewLocalFS(dir))
 		require.Error(t, err)
 	})
+}
+
+func TestParse_Limits(t *testing.T) {
+	nested := func(depth int) string {
+		node := `{"type":"string"}`
+		for i := 0; i < depth; i++ {
+			node = `{"type":"object","properties":{"a":` + node + `}}`
+		}
+		return node
+	}
+	wrap := func(spec string) []byte { return []byte(`{"settings":{"spec":` + spec + `}}`) }
+
+	_, err := Parse(wrap(nested(maxSchemaDepth - 1)))
+	require.NoError(t, err)
+	_, err = Parse(wrap(nested(maxSchemaDepth + 1)))
+	require.ErrorContains(t, err, "schema levels")
+
+	props := func(n int) string {
+		var b strings.Builder
+		b.WriteString(`{"type":"object","properties":{`)
+		for i := 0; i < n; i++ {
+			if i > 0 {
+				b.WriteString(",")
+			}
+			b.WriteString(`"p` + strconv.Itoa(i) + `":{"type":"string"}`)
+		}
+		b.WriteString(`}}`)
+		return b.String()
+	}
+	_, err = Parse(wrap(props(maxProperties)))
+	require.NoError(t, err)
+	_, err = Parse(wrap(props(maxProperties + 1)))
+	require.ErrorContains(t, err, "properties")
+
+	// Properties are counted across levels, not per object.
+	half := props(maxProperties/2 + 1)
+	_, err = Parse(wrap(`{"type":"object","properties":{"x":` + half + `,"y":` + half + `}}`))
+	require.ErrorContains(t, err, "properties")
+
+	pages := func(n int) string {
+		return `{"type":"object","x-grafana-settings":{"pages":[` + strings.TrimSuffix(strings.Repeat(`{"id":"a"},`, n), ",") + `]}}`
+	}
+	_, err = Parse(wrap(pages(maxPlacementPgs)))
+	require.NoError(t, err)
+	_, err = Parse(wrap(pages(maxPlacementPgs + 1)))
+	require.ErrorContains(t, err, "pages")
+
+	deep := strings.Repeat(`[`, maxJSONDepth+5) + strings.Repeat(`]`, maxJSONDepth+5)
+	_, err = Parse(wrap(`{"type":"object","x-grafana-junk":` + deep + `}`))
+	require.ErrorContains(t, err, "nested")
+}
+
+func TestPlacement(t *testing.T) {
+	long := func(n int) string { return strings.Repeat("é", n) }
+	spec := map[string]any{
+		"title": long(300),
+		"x-grafana-settings": map[string]any{
+			"group":       "ai",
+			"icon":        "ai-sparkle",
+			"weight":      float64(7),
+			"form":        false,
+			"description": "annotation description",
+			"keywords":    append([]any{"ok", long(51), float64(3)}, make([]any, 30)...),
+			"evil":        map[string]any{"huge": long(100000)},
+			"pages": []any{
+				map[string]any{"id": "good", "title": long(300), "url": "/a/my-app/page?x=1#f", "icon": "cog", "weight": float64(1), "keywords": []any{"k"}, "extra": "dropped"},
+				map[string]any{"id": "root", "title": "Root", "url": "/plugins/my-app"},
+				map[string]any{"id": "bad id", "title": "x", "url": "/a/my-app"},
+				map[string]any{"id": "Upper", "title": "x", "url": "/a/my-app"},
+				map[string]any{"id": "other", "title": "x", "url": "/a/my-app-two"},
+				map[string]any{"id": "abs", "title": "x", "url": "https://evil.example/a/my-app"},
+				map[string]any{"id": "dots", "title": "x", "url": "/a/my-app/../../admin"},
+				map[string]any{"id": "pct", "title": "x", "url": "/a/my-app/%2e%2e/x"},
+				map[string]any{"id": "back", "title": "x", "url": "/a/my-app\\x"},
+				map[string]any{"id": "semi", "title": "x", "url": "/a/my-app;x"},
+				map[string]any{"id": "ctl", "title": "x", "url": "/a/my-app/\nx"},
+				map[string]any{"id": "nourl", "title": "x"},
+				"not a page",
+			},
+		},
+	}
+	got := (&Schema{Spec: spec}).Placement("my-app")
+
+	require.Equal(t, "ai", got["group"])
+	require.Equal(t, "ai-sparkle", got["icon"])
+	require.Equal(t, float64(7), got["weight"])
+	require.Equal(t, false, got["form"])
+	require.Equal(t, "annotation description", got["description"])
+	require.Equal(t, long(maxTitle), got["title"], "the spec title wins and is truncated")
+	require.NotContains(t, got, "evil")
+	require.Equal(t, []any{"ok"}, got["keywords"], "long, non-string and null keywords are dropped")
+
+	pages := got["pages"].([]any)
+	require.Len(t, pages, 2)
+	require.Equal(t, map[string]any{
+		"id": "good", "title": long(maxTitle), "url": "/a/my-app/page?x=1#f", "icon": "cog", "weight": float64(1), "keywords": []any{"k"},
+	}, pages[0])
+	require.Equal(t, map[string]any{"id": "root", "title": "Root", "url": "/plugins/my-app"}, pages[1])
+
+	raw, err := json.Marshal(got)
+	require.NoError(t, err)
+	require.Less(t, len(raw), 4000)
+
+	t.Run("wrong types are dropped, not copied", func(t *testing.T) {
+		got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{
+			"group": float64(1), "icon": []any{}, "weight": "heavy", "form": "yes", "pages": "all", "keywords": "k",
+		}}}).Placement("my-app")
+		require.Empty(t, got)
+	})
+
+	t.Run("at most 50 pages", func(t *testing.T) {
+		var many []any
+		for i := 0; i < 80; i++ {
+			many = append(many, map[string]any{"id": "p" + strconv.Itoa(i), "url": "/a/my-app"})
+		}
+		got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{"pages": many}}}).Placement("my-app")
+		require.Len(t, got["pages"], maxPlacementPgs)
+	})
+}
+
+func TestCache_RemembersUnusableContent(t *testing.T) {
+	c := NewCache()
+	fsys := fstest.MapFS{FileName: {Data: []byte(`{"settings":{"spec":{"type":"string"}}}`)}}
+
+	_, first := c.Get("p", fsys)
+	require.Error(t, first)
+	require.False(t, IsRepeated(first), "the first failure is new")
+	_, second := c.Get("p", fsys)
+	require.EqualError(t, second, first.Error())
+	require.True(t, IsRepeated(second))
+	require.True(t, IsRepeated(fmt.Errorf("wrapped: %w", second)))
+
+	fsys[FileName] = &fstest.MapFile{Data: []byte(`{"settings":{"spec":{"type":"object"}}}`)}
+	s, err := c.Get("p", fsys)
+	require.NoError(t, err, "fixing the file clears the failure")
+	require.NotNil(t, s)
+
+	fsys[FileName] = &fstest.MapFile{Data: []byte(`{`)}
+	_, err = c.Get("p", fsys)
+	require.False(t, IsRepeated(err), "different content is a new failure")
+}
+
+func TestCache_SymlinkGuardRunsEvenForRememberedFailures(t *testing.T) {
+	outside := t.TempDir()
+	bad := []byte(`{"settings":{"spec":{"type":"string"}}}`)
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "v0alpha1.json"), bad, 0o600))
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "schema"), 0o750))
+	path := filepath.Join(dir, FileName)
+	require.NoError(t, os.WriteFile(path, bad, 0o600))
+	c := NewCache()
+	_, err := c.Get("p", plugins.NewLocalFS(dir))
+	require.Error(t, err)
+
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Symlink(filepath.Join(outside, "v0alpha1.json"), path))
+	_, err = c.Get("p", plugins.NewLocalFS(dir))
+	require.ErrorContains(t, err, "not inside the plugin directory")
+	require.False(t, IsRepeated(err))
 }

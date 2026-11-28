@@ -4,7 +4,7 @@ import { t } from '@grafana/i18n';
 
 import { evaluateWhen } from './conditions';
 import { type SettingsField, type SettingsModel } from './model';
-import { getIn, isEmptyValue, isObject, type Values } from './paths';
+import { createRecord, getIn, getOwn, isEmptyValue, isObject, setOwn, type Values } from './paths';
 
 /** Local state of one secret, the only place where a typed secret lives. */
 export interface SecureFieldState {
@@ -30,9 +30,10 @@ const DURATION = /^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h|d|w))+$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const URI = /^[a-z][a-z0-9+.-]*:\/\/[^\s/?#][^\s]*$/i;
 
-// Patterns come from plugins and run in the browser: the server (RE2) is the authority for big inputs
+// Patterns come from plugins and run in a backtracking engine in the browser. Groups are what make a pattern
+// catastrophic (`^(a+)+$`), so only group-free patterns are checked here; the server (RE2) decides on the rest.
 const MAX_PATTERN_LENGTH = 256;
-const MAX_PATTERN_INPUT_LENGTH = 4096;
+const MAX_PATTERN_INPUT_LENGTH = 1024;
 
 export function isFieldVisible(field: SettingsField, values: Values): boolean {
   return evaluateWhen(field.when, values);
@@ -90,6 +91,7 @@ function checkScalar(field: SettingsField, value: unknown): string | undefined {
     if (
       constraints.pattern &&
       constraints.pattern.length <= MAX_PATTERN_LENGTH &&
+      !constraints.pattern.includes('(') &&
       value.length <= MAX_PATTERN_INPUT_LENGTH &&
       !new RegExp(constraints.pattern).test(value)
     ) {
@@ -150,7 +152,7 @@ export function validateSettings(
   secureState: SecureState,
   options: ValidateOptions = {}
 ): SettingsErrors {
-  const errors: SettingsErrors = {};
+  const errors: SettingsErrors = createRecord();
   const requiredMessage = t('unified-settings.validation.required', 'This field is required');
 
   for (const field of model.fields) {
@@ -162,14 +164,14 @@ export function validateSettings(
     }
 
     if (field.secret) {
-      const state = secureState[field.key];
+      const state = getOwn(secureState, field.key);
       if (state?.value) {
         const problem = checkScalar(field, state.value);
         if (problem) {
-          errors[field.key] = problem;
+          setOwn(errors, field.key, problem);
         }
       } else if (field.required && !hasSecretValue(state)) {
-        errors[field.key] = requiredMessage;
+        setOwn(errors, field.key, requiredMessage);
       }
       continue;
     }
@@ -177,7 +179,7 @@ export function validateSettings(
     const value = getIn(values, field.path);
     if (isEmptyValue(value)) {
       if (field.required && (!field.optionalAncestor || hasValueInside(field, model, values))) {
-        errors[field.key] = requiredMessage;
+        setOwn(errors, field.key, requiredMessage);
       }
       continue;
     }
@@ -186,7 +188,7 @@ export function validateSettings(
     }
     const problem = validateField(field, value);
     if (problem) {
-      errors[field.key] = problem;
+      setOwn(errors, field.key, problem);
     }
   }
   return errors;
@@ -215,7 +217,7 @@ function toFieldKey(path: string): string {
  */
 export function mapServerErrors(err: unknown, model?: SettingsModel): MappedServerErrors {
   const body = isObject(err) && isObject(err.data) ? err.data : err;
-  const result: MappedServerErrors = { errors: {}, unmatched: [] };
+  const result: MappedServerErrors = { errors: createRecord(), unmatched: [] };
   if (!isObject(body)) {
     return result;
   }
@@ -230,15 +232,15 @@ export function mapServerErrors(err: unknown, model?: SettingsModel): MappedServ
     let key = segments.join('.');
     if (model) {
       let depth = segments.length;
-      while (depth > 0 && !model.fieldsByKey[segments.slice(0, depth).join('.')]) {
+      while (depth > 0 && !getOwn(model.fieldsByKey, segments.slice(0, depth).join('.'))) {
         depth--;
       }
       key = depth > 0 ? segments.slice(0, depth).join('.') : '';
     }
     if (!key) {
       result.unmatched.push(entry.path ? `${entry.path}: ${entry.message}` : entry.message);
-    } else if (!(key in result.errors)) {
-      result.errors[key] = entry.message;
+    } else if (!Object.hasOwn(result.errors, key)) {
+      setOwn(result.errors, key, entry.message);
     }
   }
   return result;

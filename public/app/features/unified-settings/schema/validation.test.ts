@@ -74,14 +74,14 @@ describe('validateSettings', () => {
     expect(validateSettings(m, { code: 'ABC', mail: 'a@b.co', name: 'abc' }, {})).toEqual({});
   });
 
-  it('leaves very long patterns and inputs to the server', () => {
+  it('leaves patterns with groups, very long patterns and very long inputs to the server', () => {
     const evil = model({
       long: { type: 'string', pattern: `^(${'a'.repeat(300)})$` },
       short: { type: 'string', pattern: '^(a+)+$' },
     });
     expect(validateSettings(evil, { long: 'nope' }, {})).toEqual({});
     expect(validateSettings(evil, { short: `${'a'.repeat(5000)}!` }, {})).toEqual({});
-    expect(validateSettings(evil, { short: 'aaa!' }, {})).toEqual({ short: 'Does not match the expected format' });
+    expect(validateSettings(evil, { short: 'aaa!' }, {})).toEqual({});
   });
 
   it.each([

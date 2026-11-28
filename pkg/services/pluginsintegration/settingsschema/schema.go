@@ -5,6 +5,7 @@
 package settingsschema
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 )
 
 // FileName is where a plugin ships its settings schema, relative to the plugin root.
@@ -46,6 +46,15 @@ type file struct {
 // Load reads the schema from a plugin's files. It returns nil without an error
 // when the plugin ships none, and an error when the file is unusable.
 func Load(fsys fs.FS) (*Schema, error) {
+	raw, err := readFile(fsys)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	return Parse(raw)
+}
+
+// readFile returns the schema file's content, or nil when the plugin ships none.
+func readFile(fsys fs.FS) ([]byte, error) {
 	if err := checkInsideBase(fsys); err != nil {
 		return nil, err
 	}
@@ -64,7 +73,7 @@ func Load(fsys fs.FS) (*Schema, error) {
 	if len(raw) > maxFileSize {
 		return nil, fmt.Errorf("%s is larger than %d bytes", FileName, maxFileSize)
 	}
-	return Parse(raw)
+	return raw, nil
 }
 
 // checkInsideBase refuses a schema file, or a directory on its way, that is a
@@ -94,78 +103,65 @@ func checkInsideBase(fsys fs.FS) error {
 	return nil
 }
 
-// Placement is what the hub needs to list a plugin: the root `x-grafana-settings`
-// object verbatim, plus the spec's title and description when present.
-func (s *Schema) Placement() map[string]any {
-	out := map[string]any{}
-	if p, ok := s.Spec["x-grafana-settings"].(map[string]any); ok {
-		for k, v := range p {
-			out[k] = v
-		}
-	}
-	for _, k := range []string{"title", "description"} {
-		if v, ok := s.Spec[k].(string); ok && v != "" {
-			out[k] = v
-		}
-	}
-	return out
-}
-
-type cacheKey struct {
-	pluginID, version string
-	modTime           time.Time
-	size              int64
-}
-
-// Cache keeps parsed schemas, so listing about a hundred plugins does not read
-// and parse their files on every request. An entry is valid for one plugin
-// version and one state of the file; nothing is stored outside memory.
+// Cache keeps parsed schemas, so listing about a hundred plugins does not parse
+// their files on every request. The file is read each time and an entry is
+// reused only while its content hash is the same, so an edit is always seen;
+// nothing is stored outside memory. It is safe for concurrent use.
 type Cache struct {
-	mu      sync.RWMutex
+	mu      sync.Mutex
 	entries map[string]cacheEntry
 }
 
 type cacheEntry struct {
-	key    cacheKey
+	hash   [sha256.Size]byte
 	schema *Schema
+	err    error // the content does not parse
+}
+
+// repeatedError is an error already returned for the same content, so the
+// caller has already reported it.
+type repeatedError struct{ error }
+
+func (e repeatedError) Unwrap() error { return e.error }
+
+// IsRepeated reports whether err is one Get has already returned for the same
+// file content, so a caller logging it can stay quiet.
+func IsRepeated(err error) bool {
+	var r repeatedError
+	return errors.As(err, &r)
 }
 
 func NewCache() *Cache { return &Cache{entries: map[string]cacheEntry{}} }
 
-// Get is Load, served from memory while the plugin's version and file are unchanged.
-// Failures are not cached.
-func (c *Cache) Get(pluginID, version string, fsys fs.FS) (*Schema, error) {
-	if err := checkInsideBase(fsys); err != nil {
+// Get is Load, served from memory while the plugin's file content is unchanged.
+// Content that does not parse is remembered too, and not parsed again: the
+// same bytes give the same error, marked by IsRepeated after the first time.
+// Problems with the file itself (a symlink out, a read error) are not cached.
+func (c *Cache) Get(pluginID string, fsys fs.FS) (*Schema, error) {
+	raw, err := readFile(fsys)
+	if err != nil || raw == nil {
 		return nil, err
 	}
-	f, err := fsys.Open(FileName)
-	if err != nil {
-		return nil, nil //nolint:nilerr
-	}
-	info, err := f.Stat()
-	_ = f.Close()
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", FileName, err)
-	}
-	key := cacheKey{pluginID: pluginID, version: version, modTime: info.ModTime(), size: info.Size()}
+	hash := sha256.Sum256(raw)
 
-	c.mu.RLock()
+	c.mu.Lock()
 	e, ok := c.entries[pluginID]
-	c.mu.RUnlock()
-	if ok && e.key == key {
+	c.mu.Unlock()
+	if ok && e.hash == hash {
+		if e.err != nil {
+			return nil, repeatedError{e.err}
+		}
 		return e.schema, nil
 	}
 
-	schema, err := Load(fsys)
-	if err != nil {
-		return nil, err
+	schema, err := Parse(raw)
+	if schema == nil && err == nil {
+		return nil, nil
 	}
-	if schema != nil {
-		c.mu.Lock()
-		c.entries[pluginID] = cacheEntry{key: key, schema: schema}
-		c.mu.Unlock()
-	}
-	return schema, nil
+	c.mu.Lock()
+	c.entries[pluginID] = cacheEntry{hash: hash, schema: schema, err: err}
+	c.mu.Unlock()
+	return schema, err
 }
 
 // Parse decodes the contents of a schema file. It returns nil without an error
@@ -195,5 +191,103 @@ func Parse(raw []byte) (*Schema, error) {
 		}
 		seen[v.Key] = true
 	}
-	return s, nil
+	if err := checkLimits(s); err != nil {
+		return nil, err
+	}
+	return s, checkSecrets(s, seen)
+}
+
+const (
+	maxSchemaDepth  = 32
+	maxProperties   = 1000
+	maxPlacementPgs = 50
+	// maxJSONDepth bounds nesting in any keyword, including annotations.
+	maxJSONDepth = 100
+)
+
+// checkLimits refuses a schema that a form or a validator could not handle:
+// it is walked by both, so its size is bounded when it is read.
+func checkLimits(s *Schema) error {
+	if jsonDepth(s.Spec, 0) > maxJSONDepth {
+		return fmt.Errorf("settings.spec is nested more than %d levels", maxJSONDepth)
+	}
+	props := 0
+	if err := walkNodes(s.Spec, 1, &props); err != nil {
+		return err
+	}
+	if p, ok := s.Spec["x-grafana-settings"].(map[string]any); ok {
+		if pages, ok := p["pages"].([]any); ok && len(pages) > maxPlacementPgs {
+			return fmt.Errorf("x-grafana-settings.pages lists more than %d pages", maxPlacementPgs)
+		}
+	}
+	return nil
+}
+
+func jsonDepth(v any, depth int) int {
+	if depth > maxJSONDepth {
+		return depth
+	}
+	deepest := depth
+	switch t := v.(type) {
+	case map[string]any:
+		for _, c := range t {
+			deepest = max(deepest, jsonDepth(c, depth+1))
+		}
+	case []any:
+		for _, c := range t {
+			deepest = max(deepest, jsonDepth(c, depth+1))
+		}
+	}
+	return deepest
+}
+
+// walkNodes counts properties and checks the depth of schema nodes: nodes
+// reached through properties, items and additionalProperties.
+func walkNodes(node map[string]any, depth int, props *int) error {
+	if depth > maxSchemaDepth {
+		return fmt.Errorf("settings.spec is nested more than %d schema levels", maxSchemaDepth)
+	}
+	if p, ok := node["properties"].(map[string]any); ok {
+		*props += len(p)
+		if *props > maxProperties {
+			return fmt.Errorf("settings.spec declares more than %d properties", maxProperties)
+		}
+		for _, c := range p {
+			if m, ok := c.(map[string]any); ok {
+				if err := walkNodes(m, depth+1, props); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for _, k := range []string{"items", "additionalProperties"} {
+		if m, ok := node[k].(map[string]any); ok {
+			if err := walkNodes(m, depth+1, props); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkSecrets requires secureValues and writeOnly properties to agree. The
+// form hides a writeOnly field it has no secure value for, and a secure value
+// it has no field for can never be sent, so either would make the plugin's
+// settings impossible to save.
+func checkSecrets(s *Schema, declared map[string]bool) error {
+	props, _ := s.Spec["properties"].(map[string]any)
+	for key := range declared {
+		p, _ := props[key].(map[string]any)
+		if w, _ := p["writeOnly"].(bool); !w {
+			return fmt.Errorf("secure value %q has no writeOnly property of that name", key)
+		}
+	}
+	for key, raw := range props {
+		if p, _ := raw.(map[string]any); p != nil {
+			if w, _ := p["writeOnly"].(bool); w && !declared[key] {
+				return fmt.Errorf("writeOnly property %q is not declared in secureValues", key)
+			}
+		}
+	}
+	return nil
 }

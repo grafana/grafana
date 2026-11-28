@@ -46,6 +46,7 @@ const UNSAFE_PATHS = [
   '/..',
   '//evil.example.com/x',
   '/health?admin=true',
+  '/health;jsessionid=1',
   '/health#frag',
   '/health check',
   '/a\\b',
@@ -54,7 +55,7 @@ const UNSAFE_PATHS = [
 ];
 
 describe('x-grafana-action request path', () => {
-  it.each(['/health-check', '/health/check', '/v1/items/42', "/a-b_c.d~e!$&'()*+,;=:@", '/'])('accepts %s', (path) => {
+  it.each(['/health-check', '/health/check', '/v1/items/42', "/a-b_c.d~e!$&'()*+,=:@", '/'])('accepts %s', (path) => {
     const model = schemaWithPath(path);
     expect(model.fieldsByKey.url.action?.request.path).toBe(path);
     expect(model.issues).toEqual([]);

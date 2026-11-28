@@ -2,9 +2,11 @@ import { css } from '@emotion/css';
 import { type ReactNode, useId } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import { Icon, Text, useStyles2 } from '@grafana/ui';
 
 import { type SettingsModel, type SettingsSection } from '../model';
+import { getIn, getOwn } from '../paths';
 import { isFieldVisible } from '../validation';
 
 import { SettingsFieldRow } from './SettingsFieldRow';
@@ -23,6 +25,14 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
   const styles = useStyles2(getStyles);
   return (
     <div className={styles.sections}>
+      {ctx.sharedReloadHint && (
+        <Text variant="bodySmall" color="secondary">
+          {t(
+            'unified-settings.form.reload-hint-all',
+            'Changes to these settings take effect after the page is reloaded.'
+          )}
+        </Text>
+      )}
       {model.sections.map((section) => {
         const fields = section.fields.filter((field) => isFieldVisible(field, ctx.values));
         if (fields.length === 0) {
@@ -40,7 +50,24 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
             onToggle={() => onToggleSection(section.id)}
           >
             {fields.map((field) => (
-              <SettingsFieldRow key={field.key} field={field} ctx={ctx} />
+              <SettingsFieldRow
+                key={field.key}
+                field={field}
+                value={getIn(ctx.values, field.path)}
+                error={getOwn(ctx.errors, field.key)}
+                secureState={getOwn(ctx.secure, field.key)}
+                lock={ctx.lockOf(field)}
+                highlighted={ctx.highlightKey === field.key}
+                actionResult={field.action ? getOwn(ctx.actionResults, field.action.id) : undefined}
+                statusResult={field.kind === 'status' ? ctx.statusResult : undefined}
+                dirty={field.action ? ctx.dirty : false}
+                hasStatusField={ctx.hasStatusField}
+                sharedReloadHint={ctx.sharedReloadHint}
+                onCloud={ctx.onCloud}
+                onChange={ctx.setValue}
+                onSecureChange={ctx.setSecure}
+                onRunAction={ctx.runAction}
+              />
             ))}
           </FormSection>
         );
@@ -118,7 +145,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     '&:last-child': { borderBottom: 'none' },
   }),
   header: css({ marginBottom: theme.spacing(2) }),
-  heading: css({ margin: 0 }),
+  heading: css({ margin: 0, overflowWrap: 'anywhere' }),
   toggle: css({
     all: 'unset',
     display: 'inline-flex',
@@ -132,6 +159,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
   }),
   sectionDescription: css({
+    overflowWrap: 'anywhere',
     margin: theme.spacing(0.5, 0, 0),
     color: theme.colors.text.secondary,
   }),

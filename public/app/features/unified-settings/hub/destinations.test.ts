@@ -88,6 +88,31 @@ describe('destinationsFromSchema', () => {
   });
 });
 
+describe('destinationsFromSchema limits', () => {
+  it('keeps the first of two pages with the same id, caps the page count and truncates long text', () => {
+    const pages = Array.from({ length: 80 }, (_, index) => ({
+      id: `p${index}`,
+      title: 'T'.repeat(500),
+      description: 'D'.repeat(5000),
+      url: '/a/grafana-llm-app',
+    }));
+    const result = destinationsFromSchema(
+      schemaItem({
+        form: false,
+        pages: [
+          { id: 'dup', title: 'First', url: '/a/grafana-llm-app' },
+          { id: 'dup', title: 'Second', url: '/a/grafana-llm-app' },
+          ...pages,
+        ],
+      })
+    );
+    expect(result).toHaveLength(50);
+    expect(result[0].title).toBe('First');
+    expect(result[1].title).toHaveLength(200);
+    expect(result[1].description).toHaveLength(2000);
+  });
+});
+
 describe('buildDestinations', () => {
   const installed = new Set(['p', 'grafana-llm-app']);
   const isInstalled = (id: string) => installed.has(id);

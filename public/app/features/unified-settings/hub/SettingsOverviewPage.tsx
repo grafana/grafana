@@ -260,7 +260,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     borderBottom: `1px solid ${theme.colors.border.weak}`,
   }),
   resultIcon: css({ marginTop: theme.spacing(0.5), color: theme.colors.text.secondary }),
-  card: css({ gridTemplateRows: 'auto auto 1fr' }),
+  card: css({ gridTemplateRows: 'auto auto 1fr', overflowWrap: 'anywhere' }),
   // Descriptions of plugins can be long: three lines, then an ellipsis
   description: css({
     WebkitLineClamp: 3,
@@ -268,5 +268,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: '-webkit-box',
     overflow: 'hidden',
   }),
-  resultBody: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.25) }),
+  resultBody: css({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(0.25),
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+  }),
 });

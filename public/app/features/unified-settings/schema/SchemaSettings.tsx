@@ -8,6 +8,7 @@ import { t } from '@grafana/i18n';
 import { getPluginSettings, isFetchError, logWarning, updateAppPluginSettings } from '@grafana/runtime';
 import { Alert, Button, Icon, LoadingPlaceholder, Stack, useStyles2 } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
+import { isOnPrem } from 'app/core/utils/isOnPrem';
 
 import { FormPrompt } from '../../../core/components/FormPrompt/FormPrompt';
 import { type SettingsSchemaItem } from '../types';
@@ -20,7 +21,7 @@ import { type FieldLock, type FieldRenderContext } from './form/types';
 import { useDeepLink } from './form/useDeepLink';
 import { buildInitialSecureState, buildInitialValues, buildPayload, isDirty, type LoadedSettings } from './formState';
 import { parseSettingsSchema, type SettingsAction, type SettingsField, type SettingsModel } from './model';
-import { getIn, isObject, setIn, type Values } from './paths';
+import { getIn, getOwn, isObject, setIn, setOwn, type Values } from './paths';
 import {
   isFieldVisible,
   mapServerErrors,
@@ -67,7 +68,18 @@ export function SchemaSettings({ pluginId, item }: Props) {
   }, [model, pluginId]);
 
   if (model.fields.length === 0) {
-    return (
+    // A schema that lost every field to problems is not the same as a plugin with nothing to configure
+    return model.issues.length > 0 ? (
+      <Alert
+        severity="warning"
+        title={t('unified-settings.page.unusable-title', 'The settings schema of this plugin could not be used')}
+      >
+        {t(
+          'unified-settings.page.unusable-body',
+          'None of the settings it declares could be shown. Ask the plugin author to check its settings schema.'
+        )}
+      </Alert>
+    ) : (
       <Alert severity="info" title={t('unified-settings.page.empty-title', 'Nothing to configure')}>
         {t('unified-settings.page.empty-body', 'This plugin does not declare any settings that can be shown here.')}
       </Alert>
@@ -128,7 +140,8 @@ interface PostSaveResult {
 }
 
 function lockOf(field: SettingsField): FieldLock | undefined {
-  if (field.managed === 'cloud') {
+  // Grafana Cloud pushes managed values; anywhere else they are ordinary settings
+  if (field.managed === 'cloud' && !isOnPrem()) {
     return 'cloud';
   }
   if (field.requires && !contextSrv.hasPermission(field.requires)) {
@@ -157,6 +170,10 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
   const statusRef = useRef<HTMLSpanElement>(null);
 
   const dirty = isDirty(baseline, values, secure);
+  const dirtyRef = useRef(dirty);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
 
   const openSection = useCallback(
     (sectionId: string) => setOpenSections((open) => ({ ...open, [sectionId]: true })),
@@ -172,7 +189,7 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
   const focusField = useCallback(
     (key: string) =>
       requestAnimationFrame(() => {
-        const field = model.fieldsByKey[key];
+        const field = getOwn(model.fieldsByKey, key);
         const control =
           (field && document.getElementById(fieldInputId(field))) ??
           document.getElementById(fieldDomId(key))?.querySelector<HTMLElement>('input, textarea, button');
@@ -228,7 +245,7 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
   const setSecure = useCallback((field: SettingsField, patch: Partial<SecureFieldState>) => {
     setSecureState((current) => ({
       ...current,
-      [field.key]: { ...(current[field.key] ?? { configured: false }), ...patch },
+      [field.key]: { ...(getOwn(current, field.key) ?? { configured: false }), ...patch },
     }));
     setJustSaved(false);
     setErrors(({ [field.key]: _cleared, ...rest }) => rest);
@@ -247,6 +264,14 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
     [pluginId]
   );
 
+  // Stable, so memoised rows are not re-rendered on every keystroke elsewhere
+  const runActionFromField = useCallback(
+    (action: SettingsAction) => {
+      void runAction(action, dirtyRef.current);
+    },
+    [runAction]
+  );
+
   const save = async (event: SyntheticEvent) => {
     event.preventDefault();
     if (saving || !dirty) {
@@ -258,14 +283,14 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
     const isEditable = (field: SettingsField) => lockOf(field) === undefined;
     const clientErrors = validateSettings(model, values, secure, { isEditable });
     setErrors(clientErrors);
-    const invalidFields = model.fields.filter((field) => field.key in clientErrors);
+    const invalidFields = model.fields.filter((field) => Object.hasOwn(clientErrors, field.key));
     if (invalidFields.length > 0) {
       for (const field of invalidFields) {
         openSection(field.sectionId);
       }
       setSummary({
         title: t('unified-settings.save.invalid', 'Some settings need your attention'),
-        details: invalidFields.map((field) => `${field.title}: ${clientErrors[field.key]}`),
+        details: invalidFields.map((field) => `${field.title}: ${getOwn(clientErrors, field.key)}`),
       });
       focusField(invalidFields[0].key);
       return;
@@ -280,7 +305,7 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
       const updated = await updateAppPluginSettings(pluginId, payload);
       const secureJsonFields = { ...loaded.secureJsonFields };
       for (const [key, value] of Object.entries(payload.secureJsonData)) {
-        secureJsonFields[key] = value !== '';
+        setOwn(secureJsonFields, key, value !== '');
       }
       reset(fromMeta(updated ?? {}, { ...payload, secureJsonFields }));
       if (reloadChanged) {
@@ -296,7 +321,7 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
     } catch (err) {
       const mapped = mapServerErrors(err, model);
       setErrors(mapped.errors);
-      const first = model.fields.find((field) => field.key in mapped.errors);
+      const first = model.fields.find((field) => Object.hasOwn(mapped.errors, field.key));
       if (first) {
         openSection(first.sectionId);
         focusField(first.key);
@@ -312,6 +337,9 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
     }
   };
 
+  const editable = model.fields.filter((field) => field.kind !== 'status' && !field.readOnly);
+  const sharedReloadHint = editable.length > 1 && editable.every((field) => field.reload);
+
   const ctx: FieldRenderContext = {
     values,
     errors,
@@ -320,13 +348,13 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
     setValue,
     setSecure,
     lockOf,
+    onCloud: !isOnPrem(),
     actionResults,
-    statusResult: statusActionId ? actionResults[statusActionId] : undefined,
+    statusResult: statusActionId ? getOwn(actionResults, statusActionId) : undefined,
     hasStatusField: model.fields.some((field) => field.kind === 'status'),
-    runAction: (action) => {
-      void runAction(action, dirty);
-    },
+    runAction: runActionFromField,
     highlightKey,
+    sharedReloadHint,
   };
 
   return (

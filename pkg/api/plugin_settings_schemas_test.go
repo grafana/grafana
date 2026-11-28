@@ -1,10 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,11 +21,14 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
+	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/web"
 	"github.com/grafana/grafana/pkg/web/webtest"
 )
 
@@ -115,7 +121,7 @@ func TestGetPluginSettingsSchemas(t *testing.T) {
 		require.Equal(t, "1.2.3", body.Items[0]["version"])
 		require.NotContains(t, body.Items[0], "schema")
 		require.Equal(t, map[string]any{"title": "PoC Settings Demo"}, body.Items[0]["placement"])
-		require.GreaterOrEqual(t, logger.WarnLogs.Calls, 1, "the malformed schema is logged")
+		require.Equal(t, 1, logger.WarnLogs.Calls, "only the malformed schema is logged")
 	})
 
 	t.Run("placement carries x-grafana-settings verbatim", func(t *testing.T) {
@@ -175,6 +181,34 @@ func TestGetPluginSettingsSchemas(t *testing.T) {
 		}
 	})
 
+	t.Run("a broken schema is logged once, however often it is requested", func(t *testing.T) {
+		before := logger.WarnLogs.Calls
+		for i := 0; i < 3; i++ {
+			get(t, "/api/plugins/settings-schemas", all)
+			get(t, "/api/plugins/broken-app/settings-schema", all)
+		}
+		require.Equal(t, before, logger.WarnLogs.Calls)
+	})
+
+	t.Run("the single endpoint sanitises placement", func(t *testing.T) {
+		hostile := []byte(`{"settings":{"spec":{"type":"object","title":"T","x-grafana-settings":{"group":"ai","evil":"x","pages":[{"id":"a","url":"/a/hostile-app"},{"id":"b","url":"/a/other"}]}}}}`)
+		reg := &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{"hostile-app": appWithSchema("hostile-app", hostile)}}
+		ps := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{"hostile-app": {OrgID: 1, PluginID: "hostile-app", Enabled: true}}}
+		srv := newSchemaTestServer(t, reg, ps, "warn", log.NewNopLogger())
+		res, err := srv.Send(webtest.RequestWithSignedInUser(srv.NewGetRequest("/api/plugins/hostile-app/settings-schema"), userWithPermissions(1, writePermission("hostile-app"))))
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+		var item struct {
+			Placement map[string]any `json:"placement"`
+			Schema    struct {
+				Spec map[string]any `json:"spec"`
+			} `json:"schema"`
+		}
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&item))
+		require.Equal(t, map[string]any{"group": "ai", "title": "T", "pages": []any{map[string]any{"id": "a", "url": "/a/hostile-app"}}}, item.Placement)
+		require.Contains(t, item.Schema.Spec["x-grafana-settings"], "evil", "the schema itself stays verbatim")
+	})
+
 	t.Run("single schema is scoped to the plugin id", func(t *testing.T) {
 		status, _ := get(t, "/api/plugins/alpha-app/settings-schema", writePermission("zeta-app"))
 		require.Equal(t, http.StatusForbidden, status)
@@ -212,6 +246,35 @@ type secretsSetFake struct {
 }
 
 func (f secretsSetFake) DecryptedValues(*pluginsettings.DTO) map[string]string { return f.set }
+
+type failingGetSettings struct {
+	*pluginsettings.FakePluginSettings
+	err error
+}
+
+func (f *failingGetSettings) GetPluginSettingByPluginID(context.Context, *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error) {
+	return nil, f.err
+}
+
+func TestValidatePluginSettings_EncryptedSecretsCountAsSet(t *testing.T) {
+	const pID = "schema-app"
+	registry := &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{pID: appWithSchema(pID, schemaFixture(t, "validation.json"))}}
+	ps := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{}}
+	hs := &HTTPServer{Cfg: setting.NewCfg(), log: log.NewNopLogger(), PluginSettings: ps}
+	hs.Cfg.PluginsSettingsSchemaValidation = "enforce"
+	plugin := pluginstore.ToGrafanaDTO(registry.Store[pID])
+	c := &contextmodel.ReqContext{
+		Context:      &web.Context{Req: httptest.NewRequest(http.MethodPost, "/", nil)},
+		SignedInUser: &user.SignedInUser{OrgID: 1},
+	}
+	jsonData := map[string]any{"url": "https://example.com", "mode": "slow"}
+
+	require.NotNil(t, hs.validatePluginSettings(c, plugin, &pluginsettings.UpdatePluginSettingCmd{JsonData: jsonData}), "the required secret is missing")
+	require.Nil(t, hs.validatePluginSettings(c, plugin, &pluginsettings.UpdatePluginSettingCmd{
+		JsonData:                jsonData,
+		EncryptedSecureJsonData: map[string][]byte{"token": []byte("encrypted")},
+	}))
+}
 
 func TestUpdatePluginSetting_SchemaValidation(t *testing.T) {
 	const pID = "schema-app"
@@ -280,6 +343,18 @@ func TestUpdatePluginSetting_SchemaValidation(t *testing.T) {
 		require.JSONEq(t, `[{"path": "secureJsonData.token", "message": "is required"}]`, string(raw))
 	})
 
+	t.Run("enforce caps the errors it returns", func(t *testing.T) {
+		headers := make([]string, 0, 120)
+		for i := 0; i < 120; i++ {
+			headers = append(headers, fmt.Sprintf(`"h%d": 1`, i))
+		}
+		server := newSchemaTestServer(t, registry, newPS(), "enforce", log.NewNopLogger())
+		status, body := post(t, server, pID, `{"enabled": true, "jsonData": {"url": "https://example.com", "mode": "slow", "headers": {`+strings.Join(headers, ",")+`}}, "secureJsonData": {"token": "REPLACE_ME"}}`)
+		require.Equal(t, http.StatusUnprocessableEntity, status)
+		require.Len(t, body["errors"], 50)
+		require.Equal(t, "Invalid plugin settings, and 70 more problems", body["message"])
+	})
+
 	t.Run("warn logs the paths, not the values, and saves", func(t *testing.T) {
 		ps := newPS()
 		logger := &logtest.Fake{}
@@ -299,6 +374,25 @@ func TestUpdatePluginSetting_SchemaValidation(t *testing.T) {
 		status, _ := post(t, server, pID, invalid)
 		require.Equal(t, http.StatusOK, status)
 		require.Zero(t, logger.WarnLogs.Calls)
+	})
+
+	t.Run("enabling a plugin with required settings is not validated, even when enforcing", func(t *testing.T) {
+		ps := newPS()
+		server := newSchemaTestServer(t, registry, ps, "enforce", log.NewNopLogger())
+		status, _ := post(t, server, pID, `{"enabled": true}`)
+		require.Equal(t, http.StatusOK, status)
+		status, _ = post(t, server, pID, `{"enabled": false}`)
+		require.Equal(t, http.StatusOK, status)
+	})
+
+	t.Run("a failure to read the stored settings is a 500 that says nothing about it", func(t *testing.T) {
+		boom := &failingGetSettings{FakePluginSettings: newPS(), err: errors.New("db password=REPLACE_ME unreachable")}
+		logger := &logtest.Fake{}
+		server := newSchemaTestServer(t, registry, boom, "enforce", logger)
+		status, body := post(t, server, pID, `{"enabled": true, "jsonData": {"url": "https://example.com", "mode": "slow"}}`)
+		require.Equal(t, http.StatusInternalServerError, status)
+		require.Equal(t, "Failed to validate plugin settings", body["message"])
+		require.Equal(t, 1, logger.ErrorLogs.Calls)
 	})
 
 	t.Run("a plugin without a schema is not validated, even when enforcing", func(t *testing.T) {

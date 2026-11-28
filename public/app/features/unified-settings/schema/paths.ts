@@ -7,13 +7,30 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return isRecord(value) && !Array.isArray(value);
 }
 
+/**
+ * Keys come from plugin schemas, so `__proto__`, `constructor` and `toString` must behave like any other name:
+ * reads only see own properties and writes define own properties instead of reaching the prototype.
+ */
+export function getOwn<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+export function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+/** A lookup table keyed by schema-controlled names, free of inherited properties */
+export function createRecord<T>(): Record<string, T> {
+  return Object.create(null);
+}
+
 export function getIn(values: unknown, path: string[]): unknown {
   let current: unknown = values;
   for (const segment of path) {
     if (!isObject(current)) {
       return undefined;
     }
-    current = current[segment];
+    current = getOwn(current, segment);
   }
   return current;
 }
@@ -29,16 +46,17 @@ export function setIn(values: Values, path: string[], value: unknown): Values {
     if (value === undefined) {
       delete next[head];
     } else {
-      next[head] = value;
+      setOwn<unknown>(next, head, value);
     }
     return next;
   }
-  const child = isObject(next[head]) ? next[head] : {};
+  const existing = getOwn(next, head);
+  const child = isObject(existing) ? existing : {};
   const updated = setIn(child, rest, value);
   if (Object.keys(updated).length === 0 && value === undefined) {
     delete next[head];
   } else {
-    next[head] = updated;
+    setOwn<unknown>(next, head, updated);
   }
   return next;
 }

@@ -25,7 +25,8 @@
           "required": ["host"],
           "properties": { "host": { "type": "string", "minLength": 2 } }
         },
-        "apiKey": { "type": "string", "writeOnly": true }
+        "apiKey": { "type": "string", "writeOnly": true },
+        "token": { "type": "string", "writeOnly": true }
       }
     },
     "secureValues": [
