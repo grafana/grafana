@@ -1,6 +1,11 @@
+import { contextSrv } from 'app/core/services/context_srv';
+import { isOnPrem } from 'app/core/utils/isOnPrem';
+
 import { type SettingsDestination, type SettingsSchemaSummary } from '../types';
 
 import { buildDestinations, destinationsFromSchema, destinationUrl, groupDestinations } from './destinations';
+
+jest.mock('app/core/utils/isOnPrem', () => ({ isOnPrem: jest.fn(() => true) }));
 
 const manifestEntry = (overrides: Partial<SettingsDestination>): SettingsDestination => ({
   id: 'p/page',
@@ -181,5 +186,160 @@ describe('groupDestinations', () => {
       manifestEntry({ id: 'p/2', group: 'ai' }),
     ]);
     expect(groups.map((group) => group.id)).toEqual(['ai', 'security']);
+  });
+});
+
+describe('plugin sections, requires and env', () => {
+  const url = '/a/grafana-llm-app';
+  const sectioned = (
+    pages: unknown[],
+    sections: unknown = [
+      { id: 'one', title: 'One' },
+      { id: 'two', title: 'Two' },
+    ]
+  ) => schemaItem({ form: false, sections, pages });
+  const build = (item: SettingsSchemaSummary) =>
+    buildDestinations({ manifest: [], schemas: [item], isInstalled: () => true });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.mocked(isOnPrem).mockReturnValue(true);
+  });
+
+  it('sets the section and its title, and lists pages without one first, then section by section as declared', () => {
+    const result = build(
+      sectioned([
+        { id: 'z2', section: 'two', title: 'Z2', url },
+        { id: 'a1', section: 'one', title: 'B first declared', url },
+        { id: 'loose', title: 'Loose', url },
+        { id: 'a2', section: 'one', title: 'A second declared', url },
+      ])
+    );
+    expect(result.map((d) => [d.pageId, d.section, d.sectionTitle])).toEqual([
+      ['loose', undefined, undefined],
+      ['a1', 'one', 'One'],
+      ['a2', 'one', 'One'],
+      ['z2', 'two', 'Two'],
+    ]);
+  });
+
+  it('drops the section of a page that names one the plugin did not declare, and keeps the page', () => {
+    const result = destinationsFromSchema(sectioned([{ id: 'x', section: 'ghost', title: 'X', url }]));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ pageId: 'x', section: undefined, sectionTitle: undefined });
+  });
+
+  it('ignores malformed sections, duplicates and anything past ten, and truncates long titles', () => {
+    const many = Array.from({ length: 14 }, (_, index) => ({ id: `s${index}`, title: `S${index}` }));
+    const result = destinationsFromSchema(
+      sectioned(
+        [
+          { id: 'a', section: 'Upper', title: 'A', url },
+          { id: 'b', section: 's11', title: 'B', url },
+          { id: 'c', section: 's1', title: 'C', url },
+        ],
+        [
+          { id: 'Upper', title: 'No' },
+          { id: '-x', title: 'No' },
+          { id: 'ok' },
+          'junk',
+          ...many,
+          { id: 's1', title: 'Dup' },
+        ]
+      )
+    );
+    expect(result.map((d) => d.section)).toEqual([undefined, undefined, 's1']);
+    expect(result[2].sectionTitle).toBe('S1');
+    expect(
+      destinationsFromSchema(
+        sectioned([{ id: 'a', section: 'long', title: 'A', url }], [{ id: 'long', title: 'T'.repeat(300) }])
+      )[0].sectionTitle
+    ).toHaveLength(100);
+  });
+
+  it('lists a page that requires an action only for a user who has it', () => {
+    const pages = [
+      { id: 'open', title: 'Open', url },
+      { id: 'rules', title: 'Rules', url, requires: 'rules.user:read' },
+    ];
+    const has = jest.spyOn(contextSrv, 'hasPermission');
+
+    has.mockReturnValue(false);
+    expect(build(sectioned(pages)).map((d) => d.pageId)).toEqual(['open']);
+    has.mockImplementation((action) => action === 'rules.user:read');
+    expect(build(sectioned(pages)).map((d) => d.pageId)).toEqual(['open', 'rules']);
+  });
+
+  it('lists a page that requires any one of several actions when the user has one of them', () => {
+    const pages = [{ id: 'multi', title: 'Multi', url, requires: ['a:read', 'b:read'] }];
+    const has = jest.spyOn(contextSrv, 'hasPermission');
+
+    has.mockReturnValue(false);
+    expect(build(sectioned(pages))).toHaveLength(0);
+    has.mockImplementation((action) => action === 'b:read');
+    expect(build(sectioned(pages)).map((d) => d.pageId)).toEqual(['multi']);
+  });
+
+  it('lists a page limited to cloud or to on-prem only there', () => {
+    const pages = [
+      { id: 'cloud', title: 'Cloud', url, env: 'cloud' },
+      { id: 'onprem', title: 'On-prem', url, env: 'onprem' },
+      { id: 'both', title: 'Both', url },
+    ];
+    jest.mocked(isOnPrem).mockReturnValue(false);
+    expect(
+      build(sectioned(pages))
+        .map((d) => d.pageId)
+        .sort()
+    ).toEqual(['both', 'cloud']);
+    jest.mocked(isOnPrem).mockReturnValue(true);
+    expect(
+      build(sectioned(pages))
+        .map((d) => d.pageId)
+        .sort()
+    ).toEqual(['both', 'onprem']);
+  });
+
+  it('leaves out a page whose condition cannot be read, rather than showing it to everyone', () => {
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    const result = build(
+      sectioned([
+        { id: 'a', title: 'A', url, requires: 'has space' },
+        { id: 'b', title: 'B', url, requires: 7 },
+        { id: 'e1', title: 'E1', url, requires: ['ok:read', 'has space'] },
+        { id: 'e2', title: 'E2', url, requires: ['a', 'b', 'c', 'd', 'e', 'f'] },
+        { id: 'e3', title: 'E3', url, requires: [] },
+        { id: 'c', title: 'C', url, env: 'Cloud' },
+        { id: 'd', title: 'D', url },
+      ])
+    );
+    expect(result.map((d) => d.pageId)).toEqual(['d']);
+  });
+});
+
+describe('page paths', () => {
+  const url = '/a/grafana-llm-app/settings/skills';
+  const paths = (value: unknown) =>
+    destinationsFromSchema(
+      schemaItem({ form: false, pages: [{ id: 'skills', title: 'Skills', url, paths: value }] })
+    )[0].paths;
+
+  it('keeps own-plugin aliases, and drops the ones that point elsewhere', () => {
+    expect(
+      paths([
+        '/a/grafana-llm-app/settings/agent-skills',
+        '/a/other-app/x',
+        'https://example.com/a/grafana-llm-app',
+        7,
+        '/plugins/grafana-llm-app/../x',
+      ])
+    ).toEqual(['/a/grafana-llm-app/settings/agent-skills']);
+  });
+
+  it('keeps at most five, and none when there is nothing usable', () => {
+    const many = Array.from({ length: 8 }, (_, index) => `/a/grafana-llm-app/p${index}`);
+    expect(paths(many)).toHaveLength(5);
+    expect(paths(['/a/other-app'])).toBeUndefined();
+    expect(paths('/a/grafana-llm-app/x')).toBeUndefined();
   });
 });

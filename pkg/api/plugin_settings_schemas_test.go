@@ -421,6 +421,20 @@ func TestUpdatePluginSetting_SchemaValidation(t *testing.T) {
 		require.Equal(t, 1, logger.ErrorLogs.Calls)
 	})
 
+	t.Run("a pages-only schema validates nothing, even when enforcing", func(t *testing.T) {
+		pagesOnly := []byte(`{"settings":{"spec":{"type":"object","x-grafana-settings":{"form":false,"pages":[]},"properties":{}},"secureValues":[{"key":"declared"}]}}`)
+		reg := &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{"pages-app": appWithSchema("pages-app", pagesOnly)}}
+		server := newSchemaTestServer(t, reg, &failingGetSettings{FakePluginSettings: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{}}, err: errors.New("never read")}, "enforce", log.NewNopLogger())
+		status, _ := post(t, server, "pages-app", `{"enabled": true, "jsonData": {"unknown": 1}, "secureJsonData": {"accessToken": "REPLACE_ME"}}`)
+		require.Equal(t, http.StatusOK, status)
+
+		withForm := []byte(`{"settings":{"spec":{"type":"object","x-grafana-settings":{"form":true},"properties":{}},"secureValues":[]}}`)
+		reg = &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{"form-app": appWithSchema("form-app", withForm)}}
+		server = newSchemaTestServer(t, reg, &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{}}, "enforce", log.NewNopLogger())
+		status, _ = post(t, server, "form-app", `{"enabled": true, "secureJsonData": {"accessToken": "REPLACE_ME"}}`)
+		require.Equal(t, http.StatusUnprocessableEntity, status)
+	})
+
 	t.Run("a plugin without a schema is not validated, even when enforcing", func(t *testing.T) {
 		ps := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{}}
 		server := newSchemaTestServer(t, registry, ps, "enforce", log.NewNopLogger())

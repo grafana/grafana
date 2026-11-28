@@ -4,7 +4,7 @@ import { appPluginConfig, setupNavTestApps, setupNavTestState } from 'app/core/n
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { resetSettingsApiCacheForTests } from './api';
-import { preloadSettingsHub } from './preload';
+import { hostedPathPredicate, preloadSettingsHub } from './preload';
 import { getPreloadedDestinations, setPreloadedDestinations } from './preloaded';
 
 jest.mock('@grafana/runtime', () => ({
@@ -64,5 +64,41 @@ describe('preloadSettingsHub', () => {
     await expect(preloadSettingsHub()).resolves.toBeUndefined();
 
     expect(getPreloadedDestinations().some((destination) => destination.pluginId === 'grafana-k8s-app')).toBe(true);
+  });
+});
+
+describe('hostedPathPredicate', () => {
+  const link = (url: string) => ({
+    id: `p/${url}`,
+    pluginId: 'p',
+    pageId: url,
+    title: url,
+    group: 'apps' as const,
+    source: { kind: 'link' as const, url },
+  });
+  const isHosted = hostedPathPredicate([
+    link('/a/p/settings'),
+    link('/a/q/page?tab=1#top'),
+    { ...link('x'), source: { kind: 'schema' as const } },
+  ]);
+
+  it('matches the page and what is under it, on a path boundary', () => {
+    expect(isHosted('/a/p/settings')).toBe(true);
+    expect(isHosted('/a/p/settings/x')).toBe(true);
+    expect(isHosted('/a/p/settings-other')).toBe(false);
+    expect(isHosted('/a/p')).toBe(false);
+  });
+
+  it('also matches the other paths of a page', () => {
+    const hosted = hostedPathPredicate([
+      { ...link('/a/p/settings/skills'), paths: ['/a/p/settings/agent-skills?x=1'] },
+    ]);
+    expect(hosted('/a/p/settings/agent-skills/edit')).toBe(true);
+    expect(hosted('/a/p/settings/agent-skills-other')).toBe(false);
+  });
+
+  it('ignores query and hash of the destination, and destinations that are not links', () => {
+    expect(isHosted('/a/q/page/deep')).toBe(true);
+    expect(isHosted('/admin/plugin-settings/p')).toBe(false);
   });
 });

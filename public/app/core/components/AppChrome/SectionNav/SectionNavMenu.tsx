@@ -6,24 +6,55 @@ import { t } from '@grafana/i18n';
 import { Dropdown, Icon, Menu, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { isNavContainer } from './SectionNav';
+
 interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
 }
 
+interface MenuGroup {
+  id: string;
+  label: string;
+  items: NavModelItem[];
+}
+
+// The menu is one level deep. A plugin's pages become groups of their own, named after the plugin and the
+// section, so the headings of the panel survive
+function toMenuGroups(group: NavModelItem): MenuGroup[] {
+  const groupId = group.id ?? group.text;
+  const plain = (group.children ?? []).filter((item) => !isNavContainer(item));
+  const result: MenuGroup[] = [{ id: groupId, label: group.text, items: plain }];
+  for (const container of (group.children ?? []).filter(isNavContainer)) {
+    const own = (container.children ?? []).filter((item) => !isNavContainer(item));
+    if (own.length > 0) {
+      result.push({ id: `${groupId}/${container.id}`, label: container.text, items: own });
+    }
+    for (const heading of (container.children ?? []).filter(isNavContainer)) {
+      result.push({
+        id: `${groupId}/${container.id}/${heading.id}`,
+        label: `${container.text} · ${heading.text}`,
+        items: heading.children ?? [],
+      });
+    }
+  }
+  return result.filter((menuGroup) => menuGroup.items.length > 0);
+}
+
 export function SectionNavMenu({ label, groups, activeId }: Props) {
   const styles = useStyles2(getStyles);
   const [isOpen, setIsOpen] = useState(false);
-  const active = groups.flatMap((group) => group.children ?? []).find((item) => item.id === activeId);
+  const menuGroups = groups.flatMap(toMenuGroups);
+  const active = menuGroups.flatMap((group) => group.items).find((item) => item.id === activeId);
 
   const menu = (
     <Menu ariaLabel={label}>
-      {groups.map((group, index) => (
-        <Fragment key={group.id ?? group.text}>
+      {menuGroups.map((group, index) => (
+        <Fragment key={group.id}>
           {index > 0 && <Menu.Divider />}
-          <Menu.Group label={group.text}>
-            {(group.children ?? []).map((item) => (
+          <Menu.Group label={group.label}>
+            {group.items.map((item) => (
               <Menu.Item
                 key={item.id ?? item.url}
                 url={item.url}

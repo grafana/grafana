@@ -135,17 +135,18 @@ export function SettingsOverviewPage() {
   );
 }
 
-function DestinationCard({ destination }: { destination: SettingsDestination }) {
+export function DestinationCard({ destination }: { destination: SettingsDestination }) {
   const styles = useStyles2(getStyles);
   const appName = useSelector((state) => findNavById(state.navBarTree, pluginPageId(destination.pluginId))?.text);
   const pluginName = destination.pluginName ?? appName ?? destination.pluginId;
   // A page named like its plugin needs no second line saying so
   const showPlugin = pluginName.toLowerCase() !== destination.title.toLowerCase();
+  const meta = destination.sectionTitle ? `${pluginName} · ${destination.sectionTitle}` : pluginName;
 
   return (
     <Card noMargin className={styles.card} href={destinationUrl(destination)}>
       <Card.Heading>{destination.title}</Card.Heading>
-      {showPlugin && <Card.Meta>{[pluginName]}</Card.Meta>}
+      {(showPlugin || destination.sectionTitle) && <Card.Meta>{[meta]}</Card.Meta>}
       <Card.Description className={styles.description}>{destination.description}</Card.Description>
     </Card>
   );

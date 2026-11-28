@@ -584,9 +584,81 @@ func TestPlacement(t *testing.T) {
 		require.Empty(t, got)
 	})
 
-	t.Run("at most 50 pages", func(t *testing.T) {
+	t.Run("sections, and the page fields that refer to them", func(t *testing.T) {
 		var many []any
-		for i := 0; i < 80; i++ {
+		for i := 0; i < 15; i++ {
+			many = append(many, map[string]any{"id": "s" + strconv.Itoa(i), "title": "Section"})
+		}
+		sections := append([]any{
+			map[string]any{"id": "rules", "title": long(150)},
+			map[string]any{"id": "rules", "title": "Duplicate keeps the first"},
+			map[string]any{"id": "Bad Id", "title": "x"},
+			map[string]any{"id": "notitle"},
+			map[string]any{"id": "typed", "title": float64(1)},
+			"not a section",
+		}, many...)
+		got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{
+			"sections": sections,
+			"pages": []any{
+				map[string]any{"id": "a", "url": "/a/my-app", "section": "rules", "requires": "rules.user:read", "env": "cloud"},
+				map[string]any{"id": "b", "url": "/a/my-app", "section": "unknown", "requires": "has space", "env": "both"},
+				map[string]any{"id": "c", "url": "/a/my-app", "section": "s8", "requires": strings.Repeat("a", 101), "env": "onprem"},
+				map[string]any{"id": "d", "url": "/a/my-app", "section": "s9", "requires": float64(1), "env": float64(1)},
+			},
+		}}}).Placement("my-app")
+
+		gotSections := got["sections"].([]any)
+		require.Len(t, gotSections, maxSections)
+		require.Equal(t, map[string]any{"id": "rules", "title": long(maxSectionName)}, gotSections[0])
+		require.Equal(t, map[string]any{"id": "s0", "title": "Section"}, gotSections[1])
+
+		pages := got["pages"].([]any)
+		require.Equal(t, map[string]any{"id": "a", "url": "/a/my-app", "section": "rules", "requires": "rules.user:read", "env": "cloud"}, pages[0])
+		require.Equal(t, map[string]any{"id": "b", "url": "/a/my-app"}, pages[1], "an unknown section, a bad action and a bad env are dropped")
+		require.Equal(t, map[string]any{"id": "c", "url": "/a/my-app", "section": "s8", "env": "onprem"}, pages[2])
+		require.Equal(t, map[string]any{"id": "d", "url": "/a/my-app"}, pages[3], "a section cut by the cap is not a section")
+	})
+
+	t.Run("requires is an action or a short list of actions", func(t *testing.T) {
+		requires := func(v any) any {
+			got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{
+				"pages": []any{map[string]any{"id": "a", "url": "/a/my-app", "requires": v}},
+			}}}).Placement("my-app")
+			return got["pages"].([]any)[0].(map[string]any)["requires"]
+		}
+		require.Equal(t, "a.b:read", requires("a.b:read"))
+		require.Equal(t, []any{"a.b:read", "c:write"}, requires([]any{"a.b:read", "c:write"}))
+		require.Equal(t, []any{"a", "b", "c", "d", "e"}, requires([]any{"a", "b", "c", "d", "e"}))
+		require.Nil(t, requires([]any{"a", "b", "c", "d", "e", "f"}), "more than 5")
+		require.Nil(t, requires([]any{}), "empty list")
+		require.Nil(t, requires([]any{"ok", "not ok"}), "one bad element drops the list")
+		require.Nil(t, requires([]any{"ok", float64(1)}))
+		require.Nil(t, requires(map[string]any{"a": "b"}))
+		require.Nil(t, requires(float64(1)))
+	})
+
+	t.Run("paths are the page's own urls, at most 5", func(t *testing.T) {
+		paths := func(v any) any {
+			got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{
+				"pages": []any{map[string]any{"id": "a", "url": "/a/my-app", "paths": v}},
+			}}}).Placement("my-app")
+			return got["pages"].([]any)[0].(map[string]any)["paths"]
+		}
+		require.Equal(t, []any{"/a/my-app", "/a/my-app/x?y=1", "/plugins/my-app#f"}, paths([]any{
+			"/a/my-app", "/a/my-app/x?y=1", "/plugins/my-app#f",
+			"/a/other", "/a/my-app/../x", "/a/my-app/%2e", "/a/my-app;x", "/a/my-app\\x", "/a/my-app-two", "https://evil.example/a/my-app",
+			"/a/my-app/\nx", strings.Repeat("/a/my-app/x", 60), float64(1), nil,
+		}))
+		require.Equal(t, []any{"/a/my-app/1", "/a/my-app/2", "/a/my-app/3", "/a/my-app/4", "/a/my-app/5"}, paths([]any{
+			"/a/my-app/1", "/a/my-app/2", "/a/my-app/3", "/a/my-app/4", "/a/my-app/5", "/a/my-app/6",
+		}))
+		require.Nil(t, paths([]any{"/a/other"}), "nothing valid leaves no field")
+		require.Nil(t, paths("/a/my-app"), "a string is not a list")
+	})
+
+	t.Run("at most 100 pages", func(t *testing.T) {
+		var many []any
+		for i := 0; i < 150; i++ {
 			many = append(many, map[string]any{"id": "p" + strconv.Itoa(i), "url": "/a/my-app"})
 		}
 		got := (&Schema{Spec: map[string]any{"x-grafana-settings": map[string]any{"pages": many}}}).Placement("my-app")
@@ -656,4 +728,20 @@ func TestValidate_SecureValueConstraints(t *testing.T) {
 	for _, e := range check(map[string]string{"code": canary, "signingKey": canary}) {
 		require.NotContains(t, e.Message, canary)
 	}
+}
+
+func TestValidate_SchemaWithoutFormValidatesNothing(t *testing.T) {
+	pagesOnly, err := Parse([]byte(`{"settings":{"spec":{"type":"object","x-grafana-settings":{"form":false,"pages":[]},"properties":{}},"secureValues":[]}}`))
+	require.NoError(t, err)
+	require.False(t, pagesOnly.HasForm())
+	require.Empty(t, pagesOnly.Validate(map[string]any{"anything": 1}, map[string]string{"accessToken": "REPLACE_ME"}, nil))
+
+	withForm, err := Parse([]byte(`{"settings":{"spec":{"type":"object","x-grafana-settings":{"form":true},"properties":{}},"secureValues":[]}}`))
+	require.NoError(t, err)
+	require.True(t, withForm.HasForm())
+	require.Len(t, withForm.Validate(nil, map[string]string{"accessToken": "REPLACE_ME"}, nil), 1)
+
+	plain, err := Parse([]byte(`{"settings":{"spec":{"type":"object"}}}`))
+	require.NoError(t, err)
+	require.True(t, plain.HasForm(), "form defaults to true")
 }

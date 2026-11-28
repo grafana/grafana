@@ -67,7 +67,10 @@ export function buildSearchIndex(
       .map((destination) => [destination.pluginId, destination.title])
   );
   for (const destination of destinations) {
-    const context = getGroupTitle(destination.group);
+    const groupTitle = getGroupTitle(destination.group);
+    const context = destination.sectionTitle
+      ? `${destination.pluginName ?? destination.pluginId} · ${destination.sectionTitle}`
+      : groupTitle;
     items.push({
       id: destination.id,
       kind: 'destination',
@@ -80,7 +83,7 @@ export function buildSearchIndex(
         title: lower(destination.title),
         keywords: lower(destination.keywords, destination.pluginId),
         description: lower(destination.description),
-        context: lower(context),
+        context: lower(context, groupTitle),
       },
     });
   }

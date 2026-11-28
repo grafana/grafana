@@ -478,7 +478,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     zIndex: theme.zIndex.navbarFixed,
     marginTop: theme.spacing(2),
     padding: theme.spacing(2, 0),
-    background: theme.colors.background.primary,
+    // The page card's own colour, which differs from `primary` under the visual design refresh
+    background: theme.colors.background.page,
     borderTop: `1px solid ${theme.colors.border.weak}`,
   }),
   footerNote: css({

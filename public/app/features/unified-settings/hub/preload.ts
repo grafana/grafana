@@ -1,4 +1,7 @@
-import { getAppPluginMetas } from '@grafana/runtime/internal';
+import { locationUtil } from '@grafana/data';
+import { getAppPluginMetas, registerSettingsHost } from '@grafana/runtime/internal';
+
+import { type SettingsDestination } from '../types';
 
 import { getLoadedSettingsSummaries, loadSettingsSummaries } from './api';
 import { isSettingsHubEnabled } from './enabled';
@@ -6,6 +9,21 @@ import { setPreloadedDestinations } from './preloaded';
 
 // Boot waits for this, so a slow or wedged endpoint must cost the hub its schema entries and not the whole app
 const PRELOAD_TIMEOUT_MS = 3000;
+
+/**
+ * Whether a path is one of the plugin pages the hub lists, or under one. The path boundary matters:
+ * `/a/p/settings` hosts `/a/p/settings/x` and not `/a/p/settings-other`.
+ */
+export function hostedPathPredicate(destinations: SettingsDestination[]): (pathname: string) => boolean {
+  const roots = destinations.flatMap((destination) =>
+    destination.source.kind === 'link'
+      ? [destination.source.url, ...(destination.paths ?? [])].map((url) =>
+          locationUtil.stripBaseFromUrl(url).split(/[?#]/)[0].replace(/\/+$/, '')
+        )
+      : []
+  );
+  return (pathname) => roots.some((root) => root !== '' && (pathname === root || pathname.startsWith(`${root}/`)));
+}
 
 /**
  * Computes the hub's destinations before the store builds the nav tree: which apps are installed and which of
@@ -27,9 +45,12 @@ export async function preloadSettingsHub(): Promise<void> {
       import('./manifest'),
       Promise.race([Promise.all([getAppPluginMetas().catch(() => []), loadSettingsSummaries()]), timeout]),
     ]);
-    setPreloadedDestinations(
-      buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: getLoadedSettingsSummaries() ?? [] })
-    );
+    const destinations = buildDestinations({
+      manifest: SETTINGS_MANIFEST,
+      schemas: getLoadedSettingsSummaries() ?? [],
+    });
+    setPreloadedDestinations(destinations);
+    registerSettingsHost(hostedPathPredicate(destinations));
   } catch (error) {
     console.warn('[unified-settings] could not prepare the settings hub', error);
   } finally {

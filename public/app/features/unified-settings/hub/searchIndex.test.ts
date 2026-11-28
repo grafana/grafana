@@ -73,3 +73,25 @@ describe('searchSettings', () => {
     expect(searchSettings(index, '   ')).toEqual([]);
   });
 });
+
+describe('sectioned destinations', () => {
+  it('say which plugin and section a page is in, and can be found by the section', () => {
+    const items = buildSearchIndex(
+      [],
+      [
+        destination({
+          id: 'ai/rules',
+          pluginId: 'ai',
+          pluginName: 'Assistant',
+          title: 'Rules',
+          source: { kind: 'link', url: '/a/ai/rules' },
+          section: 'custom',
+          sectionTitle: 'Customize',
+        }),
+      ],
+      []
+    );
+    expect(items[0].context).toBe('Assistant · Customize');
+    expect(searchSettings(items, 'customize').map((item) => item.id)).toEqual(['ai/rules']);
+  });
+});

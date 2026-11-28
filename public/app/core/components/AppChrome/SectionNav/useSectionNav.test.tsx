@@ -27,6 +27,39 @@ let navTree: NavModelItem[] = [
           },
         ],
       },
+      {
+        id: 'cfg/ai',
+        text: 'AI',
+        url: '/admin/ai',
+        children: [
+          {
+            id: 'settings-hub/assistant',
+            text: 'Assistant',
+            children: [
+              { id: 'settings-hub/assistant/home', text: 'Home', url: '/a/assistant/home' },
+              {
+                id: 'settings-hub/assistant/section/custom',
+                text: 'Customize',
+                children: [
+                  {
+                    id: 'settings-hub/assistant/rules',
+                    text: 'Rules',
+                    url: '/a/assistant/rules',
+                    children: [
+                      {
+                        id: 'settings-hub/assistant/rules/path/0',
+                        text: 'Rules',
+                        url: '/a/assistant/agent-rules',
+                        hideFromTabs: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
       { id: 'cfg/access', text: 'Users and access', url: '/admin/access', children: [pageItem('users')] },
     ],
   },
@@ -86,7 +119,7 @@ describe('useSectionNav', () => {
   it('shows on a group landing page before the page has told the chrome where it is', () => {
     const model = render('cfg', { path: '/admin/access' });
 
-    expect(model?.groups.map((group) => group.id)).toEqual(['cfg/general', 'cfg/access']);
+    expect(model?.groups.map((group) => group.id)).toEqual(['cfg/general', 'cfg/ai', 'cfg/access']);
     expect(model?.activeId).toBeUndefined();
   });
 
@@ -131,6 +164,29 @@ describe('useSectionNav', () => {
 
     expect(render('cfg', { currentPage, path: currentPage.url })?.activeId).toBe('provisioning');
     expect(render('cfg', { path: '/admin/provisioning/repos/new' })?.activeId).toBe('provisioning');
+  });
+
+  it('marks the page a path is under, not the plugin that lists it', () => {
+    const model = render('cfg', { path: '/a/assistant/rules/edit/3' });
+
+    expect(model?.activeId).toBe('settings-hub/assistant/rules');
+  });
+
+  it('marks the page that owns the URL when the URL is one of its other paths', () => {
+    expect(render('cfg', { path: '/a/assistant/agent-rules/3' })?.activeId).toBe('settings-hub/assistant/rules');
+  });
+
+  it('marks the page the current page is, not the container with no URL', () => {
+    const currentPage = { id: 'settings-hub/assistant/rules', text: 'Rules', url: '/a/assistant/rules' };
+
+    expect(render('cfg', { currentPage, path: currentPage.url })?.activeId).toBe('settings-hub/assistant/rules');
+  });
+
+  it('keeps the panel visible under the plugin where no page matches', () => {
+    const model = render('cfg', { path: '/a/assistant/unlisted' });
+
+    expect(model).toBeDefined();
+    expect(model?.groups.map((group) => group.id)).toContain('cfg/ai');
   });
 
   it('shows on the section landing page', () => {

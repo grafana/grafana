@@ -13849,7 +13849,8 @@
     "section-nav": {
       "show-fewer": "Show fewer",
       "show-more_one": "Show {{count}} more",
-      "show-more_other": "Show {{count}} more"
+      "show-more_other": "Show {{count}} more",
+      "toggle-section": "Toggle {{name}}"
     },
     "section-nav-menu": {
       "label": "Menu"

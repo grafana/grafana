@@ -130,46 +130,52 @@ Output is one `file:json-pointer severity code message` line per finding (colour
 there is any error (or any warning with `--strict`), `0` otherwise, `2` for bad usage. The plugin id comes from the
 `plugin.json` next to or above `schema/`. Run its tests with `node --test scripts/unified-settings/lint-schema.test.mjs`.
 
-| Code                      | Severity | Fix                                                                                                                       |
-| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `json-parse`              | error    | Fix the JSON syntax                                                                                                       |
-| `api-version`             | error    | `"targetApiVersion": "v0alpha1"`                                                                                          |
-| `missing-spec`            | error    | Provide an object at `settings.spec`                                                                                      |
-| `parser`                  | error    | The renderer would skip or ignore this node; follow the message                                                           |
-| `ref`                     | error    | Inline the definition, `$ref` is unsupported                                                                              |
-| `multi-type`              | error    | One `type` string; optional is `required`, not `["string","null"]`                                                        |
-| `oneof-entry`             | error    | Every `oneOf` entry needs `const` and `title`                                                                             |
-| `oneof-extra`             | error    | Move `default`/`type` from the entry to the property                                                                      |
-| `secret-undeclared`       | error    | `writeOnly` property missing from `secureValues`: add it, or drop `writeOnly`                                             |
-| `secure-not-writeonly`    | error    | `secureValues` key without a `writeOnly` property of the same name                                                        |
-| `unknown-annotation`      | error    | Unknown or misplaced `x-grafana-*` key; the message suggests the closest one                                              |
-| `unknown-section`         | error    | Declare the id in `x-grafana-sections`                                                                                    |
-| `when-unknown-property`   | warning  | `x-grafana-when` reads root `jsonData`; declare the property it names                                                     |
-| `widget-unknown`          | error    | Use a widget from the vocabulary table                                                                                    |
-| `widget-type`             | error    | Widget does not fit the type, or lacks `enum`/`oneOf` (select, radio), `minimum`/`maximum` (slider), `writeOnly` (secret) |
-| `action-path`             | error    | `x-grafana-action.request.path` starts with `/` and has no `..`                                                           |
-| `escape-component`        | error    | `x-grafana-escape.component` is `<pluginId>/<id>[/<version>]`                                                             |
-| `unknown-group`           | error    | `x-grafana-settings.group` is one of `SETTINGS_GROUPS` in `types.ts`                                                      |
-| `duration-type`           | error    | `format: duration` needs `type: string`                                                                                   |
-| `pattern-invalid`         | error    | The pattern does not compile                                                                                              |
-| `pattern-re2`             | error    | The server validates with RE2: no lookahead, lookbehind, backreferences                                                   |
-| `form-type`               | error    | `form` is `true` or `false`                                                                                               |
-| `pages-type`              | error    | `pages` is an array of `{id, title, url}` objects                                                                         |
-| `page-id`                 | error    | Page `id` matches `^[a-z0-9][a-z0-9_-]*$`                                                                                 |
-| `page-duplicate`          | error    | Page ids are unique within the plugin                                                                                     |
-| `page-title`              | error    | Give every page a `title`                                                                                                 |
-| `page-url`                | error    | Page `url` is `/a/<pluginId>` or `/plugins/<pluginId>`, then end, `/`, `?` or `#`                                         |
-| `page-url-unchecked`      | warning  | No `plugin.json` next to or above `schema/`, so page urls were not checked                                                |
-| `form-ignored-properties` | warning  | `form: false` but `properties` is not empty                                                                               |
-| `empty-form`              | warning  | No `properties` and `form` is not `false`: nothing to render                                                              |
-| `schema-too-deep`         | error    | Nest at most 32 levels of objects and arrays                                                                              |
-| `too-many-properties`     | error    | Declare at most 1000 properties in total                                                                                  |
-| `too-many-pages`          | error    | List at most 50 `pages`                                                                                                   |
-| `long-title`              | warning  | Keep titles under 200 characters                                                                                          |
-| `long-description`        | warning  | Keep descriptions under 2000 characters                                                                                   |
-| `missing-placement`       | warning  | Add `x-grafana-settings` with a `group`                                                                                   |
-| `missing-title`           | warning  | Add `title` to the field                                                                                                  |
-| `missing-description`     | warning  | Add `description` to the field (a `secureValues` description counts for secrets)                                          |
+| Code                          | Severity | Fix                                                                                                                             |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `json-parse`                  | error    | Fix the JSON syntax                                                                                                             |
+| `api-version`                 | error    | `"targetApiVersion": "v0alpha1"`                                                                                                |
+| `missing-spec`                | error    | Provide an object at `settings.spec`                                                                                            |
+| `parser`                      | error    | The renderer would skip or ignore this node; follow the message                                                                 |
+| `ref`                         | error    | Inline the definition, `$ref` is unsupported                                                                                    |
+| `multi-type`                  | error    | One `type` string; optional is `required`, not `["string","null"]`                                                              |
+| `oneof-entry`                 | error    | Every `oneOf` entry needs `const` and `title`                                                                                   |
+| `oneof-extra`                 | error    | Move `default`/`type` from the entry to the property                                                                            |
+| `secret-undeclared`           | error    | `writeOnly` property missing from `secureValues`: add it, or drop `writeOnly`                                                   |
+| `secure-not-writeonly`        | error    | `secureValues` key without a `writeOnly` property of the same name                                                              |
+| `unknown-annotation`          | error    | Unknown or misplaced `x-grafana-*` key; the message suggests the closest one                                                    |
+| `unknown-section`             | error    | Declare the id in `x-grafana-sections`                                                                                          |
+| `when-unknown-property`       | warning  | `x-grafana-when` reads root `jsonData`; declare the property it names                                                           |
+| `widget-unknown`              | error    | Use a widget from the vocabulary table                                                                                          |
+| `widget-type`                 | error    | Widget does not fit the type, or lacks `enum`/`oneOf` (select, radio), `minimum`/`maximum` (slider), `writeOnly` (secret)       |
+| `action-path`                 | error    | `x-grafana-action.request.path` starts with `/` and has no `..`                                                                 |
+| `escape-component`            | error    | `x-grafana-escape.component` is `<pluginId>/<id>[/<version>]`                                                                   |
+| `unknown-group`               | error    | `x-grafana-settings.group` is one of `SETTINGS_GROUPS` in `types.ts`                                                            |
+| `duration-type`               | error    | `format: duration` needs `type: string`                                                                                         |
+| `pattern-invalid`             | error    | The pattern does not compile                                                                                                    |
+| `pattern-re2`                 | error    | The server validates with RE2: no lookahead, lookbehind, backreferences                                                         |
+| `form-type`                   | error    | `form` is `true` or `false`                                                                                                     |
+| `pages-type`                  | error    | `pages` is an array of `{id, title, url}` objects                                                                               |
+| `page-id`                     | error    | Page `id` matches `^[a-z0-9][a-z0-9_-]*$`                                                                                       |
+| `page-duplicate`              | error    | Page ids are unique within the plugin                                                                                           |
+| `placement-sections`          | error    | `x-grafana-settings.sections`: an array of at most 10 `{id, title}`; id matches `^[a-z0-9][a-z0-9_-]*$`, title 1-100 characters |
+| `placement-section-duplicate` | error    | Section ids are unique                                                                                                          |
+| `page-section-unknown`        | error    | A page `section` names an id declared in `x-grafana-settings.sections`                                                          |
+| `page-requires`               | error    | A page `requires` is an RBAC action, or an array of 1-5 (any-of), each matching `^[A-Za-z0-9._:-]{1,100}$`                      |
+| `page-env`                    | error    | A page `env` is `cloud` or `onprem`                                                                                             |
+| `page-title`                  | error    | Give every page a `title`                                                                                                       |
+| `page-url`                    | error    | Page `url` is `/a/<pluginId>` or `/plugins/<pluginId>`, then end, `/`, `?` or `#`                                               |
+| `page-paths`                  | error    | A page `paths` is an array of at most 5 own-plugin urls, each following the `page-url` rules                                    |
+| `page-url-unchecked`          | warning  | No `plugin.json` next to or above `schema/`, so page urls were not checked                                                      |
+| `form-ignored-properties`     | warning  | `form: false` but `properties` is not empty                                                                                     |
+| `empty-form`                  | warning  | No `properties` and `form` is not `false`: nothing to render                                                                    |
+| `schema-too-deep`             | error    | Nest at most 32 levels of objects and arrays                                                                                    |
+| `too-many-properties`         | error    | Declare at most 1000 properties in total                                                                                        |
+| `too-many-pages`              | error    | List at most 100 `pages`                                                                                                        |
+| `long-title`                  | warning  | Keep titles under 200 characters                                                                                                |
+| `long-description`            | warning  | Keep descriptions under 2000 characters                                                                                         |
+| `missing-placement`           | warning  | Add `x-grafana-settings` with a `group`                                                                                         |
+| `missing-title`               | warning  | Add `title` to the field                                                                                                        |
+| `missing-description`         | warning  | Add `description` to the field (a `secureValues` description counts for secrets)                                                |
 
 CI for a plugin repo (sparse checkout keeps it to a few seconds; pin `ref` to the Grafana version you target):
 

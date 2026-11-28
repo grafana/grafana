@@ -12,6 +12,7 @@ export const HUB_NAV_PREFIX = 'settings-hub/';
 export const HUB_OVERVIEW_NAV_ID = `${HUB_NAV_PREFIX}overview`;
 
 export const hubNavId = (destination: SettingsDestination) => `${HUB_NAV_PREFIX}${destination.id}`;
+const hubSectionNavId = (pluginId: string, sectionId: string) => `${HUB_NAV_PREFIX}${pluginId}/section/${sectionId}`;
 const hubGroupNavId = (group: SettingsGroupId) => `${HUB_NAV_PREFIX}group/${group}`;
 
 // Weights for the nav tree order: topic groups go after Administration's own groups
@@ -34,6 +35,10 @@ export function getGroupTitle(group: SettingsGroupId): string {
   }
 }
 
+/** A heading node, which has pages under it and no page of its own, is told by this id */
+export const isHubSectionNavId = (id: string | undefined) =>
+  Boolean(id?.startsWith(HUB_NAV_PREFIX) && id.includes('/section/'));
+
 type LogoLookup = (pluginId: string) => string | undefined;
 
 // The plugin's own logo marks its destinations, so a list that mixes dozens of plugins can be scanned by eye.
@@ -44,30 +49,74 @@ function destinationNode(
   { logoOf, textOf }: { logoOf: LogoLookup; textOf: (destination: SettingsDestination) => string }
 ): NavModelItem {
   const logo = logoOf(destination.pluginId);
+  const id = hubNavId(destination);
+  // The page's other URLs are children the panel does not draw: they only let the chrome tell which page a URL is
+  const aliases = destination.paths?.map((path, aliasIndex) => ({
+    id: `${id}/path/${aliasIndex}`,
+    text: destination.title,
+    url: withAppSubUrl(path),
+    hideFromTabs: true,
+    hideFromBreadcrumbs: true,
+  }));
   return {
-    id: hubNavId(destination),
+    id,
     text: textOf(destination),
     subTitle: destination.description,
     ...(logo ? { img: logo } : { icon: destination.icon ?? 'plug' }),
     url: withAppSubUrl(destinationUrl(destination)),
     sortWeight: index + 1,
+    ...(aliases?.length ? { children: aliases } : {}),
   };
 }
 
 /**
  * The nav lists a plugin once, by its first destination in the order given. A plugin with several settings
  * pages would otherwise fill the panel; the others stay one click away in the overview and in search.
+ * A plugin that declares sections is the exception: all its pages are listed, under the plugin and their section.
  */
-function primaryDestinations(destinations: SettingsDestination[]): SettingsDestination[] {
-  const seen = new Set<string>();
-  return destinations.filter((destination) => {
-    if (seen.has(destination.pluginId)) {
-      return false;
-    }
-    seen.add(destination.pluginId);
-    return true;
-  });
+function navEntries(destinations: SettingsDestination[]): SettingsDestination[][] {
+  const byPlugin = new Map<string, SettingsDestination[]>();
+  for (const destination of destinations) {
+    byPlugin.set(destination.pluginId, [...(byPlugin.get(destination.pluginId) ?? []), destination]);
+  }
+  return [...byPlugin.values()].map((own) => (own.length > 1 && own.some((page) => page.section) ? own : [own[0]]));
 }
+
+function sectionedNode(
+  pages: SettingsDestination[],
+  index: number,
+  lookups: { logoOf: LogoLookup; textOf: (destination: SettingsDestination) => string }
+): NavModelItem {
+  const [first] = pages;
+  const node = destinationNode(first, index, lookups);
+  const pageLookups = { ...lookups, textOf: (page: SettingsDestination) => page.title };
+  // The pages carry the plugin's mark in the container only, as a row per page would repeat it a dozen times
+  const pageNodes = (own: SettingsDestination[]) =>
+    own.map((page, i) => ({ ...destinationNode(page, i, pageLookups), img: undefined, icon: undefined }));
+  const bySection = new Map<string, SettingsDestination[]>();
+  for (const page of pages) {
+    if (page.section) {
+      bySection.set(page.section, [...(bySection.get(page.section) ?? []), page]);
+    }
+  }
+  const headings: NavModelItem[] = [...bySection].map(([sectionId, own]) => ({
+    id: hubSectionNavId(first.pluginId, sectionId),
+    text: own[0].sectionTitle ?? sectionId,
+    hideFromBreadcrumbs: true,
+    children: pageNodes(own),
+  }));
+  return {
+    id: `${HUB_NAV_PREFIX}${first.pluginId}`,
+    text: node.text,
+    img: node.img,
+    icon: node.icon,
+    sortWeight: node.sortWeight,
+    children: [...pageNodes(pages.filter((page) => !page.section)), ...headings],
+  };
+}
+
+const firstUrl = (node: NavModelItem | undefined): string | undefined =>
+  node?.url ?? node?.children?.map(firstUrl).find(Boolean);
 
 /**
  * Adds the hub to Administration's nav: an "All settings" entry leading General, and one group per topic
@@ -92,16 +141,17 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
   );
   const textOf = (destination: SettingsDestination) =>
     (pageCounts.get(destination.pluginId) ?? 0) > 1
-      ? (findNavById(clean, pluginPageId(destination.pluginId))?.text ?? destination.title)
+      ? (destination.pluginName ?? findNavById(clean, pluginPageId(destination.pluginId))?.text ?? destination.title)
       : destination.title;
-  const groups: NavModelItem[] = groupDestinations(primaryDestinations(destinations)).map((group, groupIndex) => {
-    const children = group.destinations.map((destination, index) =>
-      destinationNode(destination, index, { logoOf, textOf })
+  const lookups = { logoOf, textOf };
+  const groups: NavModelItem[] = groupDestinations(destinations).map((group, groupIndex) => {
+    const children = navEntries(group.destinations).map((pages, index) =>
+      pages.length > 1 ? sectionedNode(pages, index, lookups) : destinationNode(pages[0], index, lookups)
     );
     return {
       id: hubGroupNavId(group.id),
       text: getGroupTitle(group.id),
-      url: children[0]?.url,
+      url: firstUrl(children[0]),
       hideFromBreadcrumbs: true,
       sortWeight: GROUP_SORT_WEIGHT_BASE + groupIndex,
       children,

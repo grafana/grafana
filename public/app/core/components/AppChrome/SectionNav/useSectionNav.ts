@@ -56,11 +56,17 @@ function findByPathname(items: NavModelItem[], pathname: string): NavModelItem |
   return best?.item;
 }
 
-// The link in the panel that an item belongs to: the item itself, or the link it is nested under
+// The link in the panel that an item belongs to: the item itself, or the link it is nested under. A container with
+// no URL of its own (a plugin with sections) lists its pages in the panel, so the page inside it is the link
 function findLink(groups: NavModelItem[], target: NavModelItem | undefined): NavModelItem | undefined {
   const contains = (node: NavModelItem): boolean =>
     node === target || node.id === target?.id || Boolean(node.children?.some(contains));
-  return target ? groups.flatMap((group) => group.children ?? []).find(contains) : undefined;
+  const deepest = (node: NavModelItem): NavModelItem => {
+    const inner = !node.url ? node.children?.find(contains) : undefined;
+    return inner ? deepest(inner) : node;
+  };
+  const link = target ? groups.flatMap((group) => group.children ?? []).find(contains) : undefined;
+  return link && deepest(link);
 }
 
 function subscribeToPathname(onChange: () => void) {

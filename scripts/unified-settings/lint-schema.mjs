@@ -54,7 +54,12 @@ const WIDGETS_BY_TYPE = {
 // Exposed component ids are `<pluginId>/<name>[/<version>]`, e.g. grafana-foo-app/editor/v1.
 const MAX_DEPTH = 32;
 const MAX_PROPERTIES = 1000;
-const MAX_PAGES = 50;
+const MAX_PAGES = 100;
+const MAX_PLACEMENT_SECTIONS = 10;
+const MAX_SECTION_TITLE = 100;
+const MAX_REQUIRES = 5;
+const MAX_PAGE_PATHS = 5;
+const REQUIRES = /^[A-Za-z0-9._:-]{1,100}$/;
 const MAX_URL = 512;
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 2000;
@@ -98,6 +103,21 @@ export const CODES = {
   'pages-type': ['error', '"pages" is an array of {id, title, url} objects.'],
   'page-id': ['error', 'Page id: lowercase letters, digits, "_" and "-", starting with a letter or digit.'],
   'page-duplicate': ['error', 'Page ids are unique within the plugin.'],
+  'placement-sections': [
+    'error',
+    `x-grafana-settings.sections: an array of at most ${MAX_PLACEMENT_SECTIONS} {id, title} objects; id like a page id, title 1-${MAX_SECTION_TITLE} characters.`,
+  ],
+  'placement-section-duplicate': ['error', 'Section ids in x-grafana-settings.sections are unique.'],
+  'page-section-unknown': ['error', 'A page "section" names an id declared in x-grafana-settings.sections.'],
+  'page-requires': [
+    'error',
+    'A page "requires" is an RBAC action, or an array of up to 5 (any-of), each matching ^[A-Za-z0-9._:-]{1,100}$.',
+  ],
+  'page-env': ['error', 'A page "env" is "cloud" or "onprem".'],
+  'page-paths': [
+    'error',
+    `A page "paths" is an array of at most ${MAX_PAGE_PATHS} own-plugin urls, same rules as "url".`,
+  ],
   'page-title': ['error', 'Give every page a "title".'],
   'page-url': ['error', 'Page url is /a/<pluginId> or /plugins/<pluginId>, optionally followed by / ? or #.'],
   'page-url-unchecked': ['warning', 'Put plugin.json next to or above schema/ so page urls can be checked.'],
@@ -265,10 +285,48 @@ function modelPathToPointer(p) {
 // ---------------------------------------------------------------------------------------------
 
 /** `form` and `pages` of x-grafana-settings. */
+/** `x-grafana-settings.sections`. Returns the valid declared ids. */
+function lintPlacementSections(placement, at, add) {
+  const ids = new Set();
+  if (placement.sections === undefined) {
+    return ids;
+  }
+  if (!Array.isArray(placement.sections)) {
+    add(`${at}/sections`, 'placement-sections', '"sections" must be an array of {id, title}');
+    return ids;
+  }
+  if (placement.sections.length > MAX_PLACEMENT_SECTIONS) {
+    add(
+      `${at}/sections`,
+      'placement-sections',
+      `${placement.sections.length} sections; at most ${MAX_PLACEMENT_SECTIONS} are allowed`
+    );
+  }
+  placement.sections.forEach((section, i) => {
+    const p = `${at}/sections/${i}`;
+    if (!isObject(section)) {
+      add(p, 'placement-sections', 'A section must be an object {id, title}');
+      return;
+    }
+    if (typeof section.id !== 'string' || !PAGE_ID.test(section.id)) {
+      add(`${p}/id`, 'placement-sections', `Section id must match ${PAGE_ID}, got ${JSON.stringify(section.id)}`);
+    } else if (ids.has(section.id)) {
+      add(`${p}/id`, 'placement-section-duplicate', `Duplicate section id "${section.id}"`);
+    } else {
+      ids.add(section.id);
+    }
+    if (typeof section.title !== 'string' || section.title.trim() === '' || section.title.length > MAX_SECTION_TITLE) {
+      add(`${p}/title`, 'placement-sections', `Section title must be 1-${MAX_SECTION_TITLE} characters`);
+    }
+  });
+  return ids;
+}
+
 function lintPlacementPages(placement, at, pluginId, add) {
   if (placement.form !== undefined && typeof placement.form !== 'boolean') {
     add(`${at}/form`, 'form-type', `"form" must be a boolean, got ${JSON.stringify(placement.form)}`);
   }
+  const sectionIds = lintPlacementSections(placement, at, add);
   if (placement.pages === undefined) {
     return;
   }
@@ -294,25 +352,60 @@ function lintPlacementPages(placement, at, pluginId, add) {
     } else {
       seen.add(page.id);
     }
+    if (page.section !== undefined && (typeof page.section !== 'string' || !sectionIds.has(page.section))) {
+      add(
+        `${p}/section`,
+        'page-section-unknown',
+        `Section ${JSON.stringify(page.section)} is not declared in x-grafana-settings.sections`
+      );
+    }
+    if (page.requires !== undefined && !validRequires(page.requires)) {
+      add(
+        `${p}/requires`,
+        'page-requires',
+        `requires must be a string, or an array of 1-${MAX_REQUIRES} strings (any-of), matching ${REQUIRES}; got ${JSON.stringify(page.requires)?.slice(0, 80)}`
+      );
+    }
+    if (page.env !== undefined && page.env !== 'cloud' && page.env !== 'onprem') {
+      add(`${p}/env`, 'page-env', `env must be "cloud" or "onprem", got ${JSON.stringify(page.env)}`);
+    }
     if (typeof page.title !== 'string' || page.title.trim() === '') {
       add(`${p}/title`, 'page-title', 'A page needs a "title"');
     }
-    if (typeof page.url !== 'string') {
-      add(`${p}/url`, 'page-url', 'A page needs a "url" inside the plugin\'s own routes');
-    } else if (unsafeUrl(page.url)) {
-      add(
-        `${p}/url`,
-        'page-url',
-        `url must be at most ${MAX_URL} characters without "..", "%", "\\", ";" or control characters`
-      );
-    } else if (pluginId === undefined) {
-      skippedUrls = true;
-    } else if (!ownRoute(page.url, pluginId)) {
-      add(
-        `${p}/url`,
-        'page-url',
-        `url must be /a/${pluginId} or /plugins/${pluginId} (then end, /, ? or #), got ${JSON.stringify(page.url)}`
-      );
+    // Returns a problem description, or undefined when the url is fine (or cannot be checked yet).
+    const urlProblem = (url) => {
+      if (typeof url !== 'string') {
+        return "must be a string inside the plugin's own routes";
+      }
+      if (unsafeUrl(url)) {
+        return `must be at most ${MAX_URL} characters without "..", "%", "\\", ";" or control characters`;
+      }
+      if (pluginId === undefined) {
+        skippedUrls = true;
+        return undefined;
+      }
+      return ownRoute(url, pluginId)
+        ? undefined
+        : `must be /a/${pluginId} or /plugins/${pluginId} (then end, /, ? or #), got ${JSON.stringify(url)}`;
+    };
+    const problem = urlProblem(page.url);
+    if (problem) {
+      add(`${p}/url`, 'page-url', `url ${problem}`);
+    }
+    if (page.paths !== undefined) {
+      if (!Array.isArray(page.paths)) {
+        add(`${p}/paths`, 'page-paths', '"paths" must be an array of own-plugin urls');
+      } else {
+        if (page.paths.length > MAX_PAGE_PATHS) {
+          add(`${p}/paths`, 'page-paths', `${page.paths.length} paths; at most ${MAX_PAGE_PATHS} are allowed`);
+        }
+        page.paths.forEach((entry, j) => {
+          const pathProblem = urlProblem(entry);
+          if (pathProblem) {
+            add(`${p}/paths/${j}`, 'page-paths', `path ${pathProblem}`);
+          }
+        });
+      }
     }
   });
   if (skippedUrls) {
@@ -322,6 +415,11 @@ function lintPlacementPages(placement, at, pluginId, add) {
       'No plugin.json found next to schema/; page urls were not checked against the plugin id'
     );
   }
+}
+
+function validRequires(value) {
+  const ok = (v) => typeof v === 'string' && REQUIRES.test(v);
+  return Array.isArray(value) ? value.length >= 1 && value.length <= MAX_REQUIRES && value.every(ok) : ok(value);
 }
 
 function unsafeUrl(url) {

@@ -138,7 +138,8 @@ func (hs *HTTPServer) validatePluginSettings(c *contextmodel.ReqContext, p plugi
 		hs.logUnusableSettingsSchema(p.ID, err, "Not validating plugin settings: unusable schema")
 		return nil
 	}
-	if schema == nil {
+	// A schema without a form only lists pages; the plugin's settings are its own.
+	if schema == nil || !schema.HasForm() {
 		return nil
 	}
 

@@ -61,6 +61,16 @@ const mutations = {
   'duration-type': (d) => (props(d).rate.format = 'duration'),
   'pattern-re2': (d) => (props(d).url.pattern = '^(?!http)'),
   'pattern-invalid': (d) => (props(d).url.pattern = '[a-'),
+  'placement-sections': (d) => (placement(d).sections = [{ id: 'Bad', title: 'x' }]),
+  'placement-section-duplicate': (d) =>
+    (placement(d).sections = [
+      { id: 'a', title: 'A' },
+      { id: 'a', title: 'B' },
+    ]),
+  'page-section-unknown': (d) => (placement(d).pages = [page({ section: 'nope' })]),
+  'page-requires': (d) => (placement(d).pages = [page({ requires: 'has space' })]),
+  'page-paths': (d) => (placement(d).pages = [page({ paths: 'x' })]),
+  'page-env': (d) => (placement(d).pages = [page({ env: 'both' })]),
   'form-type': (d) => (placement(d).form = 'no'),
   'pages-type': (d) => (placement(d).pages = {}),
   'page-id': (d) => (placement(d).pages = [page({ id: 'Bad Id' })]),
@@ -69,7 +79,7 @@ const mutations = {
   'page-url': (d) => (placement(d).pages = [page({ url: '/a/acme-demo-app-evil' })]),
   'form-ignored-properties': (d) => (placement(d).form = false),
   'empty-form': (d) => (d.settings.spec.properties = {}),
-  'too-many-pages': (d) => (placement(d).pages = Array.from({ length: 51 }, (_, i) => page({ id: `p${i}` }))),
+  'too-many-pages': (d) => (placement(d).pages = Array.from({ length: 101 }, (_, i) => page({ id: `p${i}` }))),
   'too-many-properties': (d) => {
     for (let i = 0; i < 1001; i++) {
       props(d)[`k${i}`] = { type: 'string', title: 'K', description: 'd' };
@@ -242,6 +252,56 @@ test('the README code table matches CODES', () => {
   );
   const declared = new Map(Object.entries(CODES).map(([code, [severity]]) => [code, severity]));
   assert.deepEqual([...documented].sort(), [...declared].sort());
+});
+
+test('placement sections: limits, titles and page references', async () => {
+  const codes = async (mutate) => (await lintMutation(mutate)).map((f) => f.code);
+  const sections = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, title: `S${i}` }));
+  assert.ok((await codes((d) => (placement(d).sections = sections(11)))).includes('placement-sections'));
+  assert.ok(
+    (await codes((d) => (placement(d).sections = [{ id: 'a', title: 'x'.repeat(101) }]))).includes('placement-sections')
+  );
+  assert.ok((await codes((d) => (placement(d).sections = [{ id: 'a', title: ' ' }]))).includes('placement-sections'));
+  assert.ok((await codes((d) => (placement(d).sections = 'x'))).includes('placement-sections'));
+  // A page section with no sections declared at all is unknown.
+  assert.ok((await codes((d) => (placement(d).pages = [page({ section: 'a' })]))).includes('page-section-unknown'));
+  // Valid combination, and exactly 100 pages / 10 sections are fine.
+  const ok = await lintMutation((d) => {
+    Object.assign(placement(d), {
+      sections: sections(10),
+      pages: Array.from({ length: 100 }, (_, i) =>
+        page({ id: `p${i}`, section: 's3', requires: 'plugins:write', env: i % 2 ? 'cloud' : 'onprem' })
+      ),
+    });
+  });
+  assert.deepEqual(ok, []);
+});
+
+test('page requires: string or any-of array of up to 5', async () => {
+  const requiresCodes = async (requires) =>
+    (await lintMutation((d) => (placement(d).pages = [page({ requires })]))).map((f) => f.code);
+  assert.deepEqual(await requiresCodes('plugins:write'), []);
+  assert.deepEqual(await requiresCodes(['plugins:write', 'a.b:c-d']), []);
+  assert.deepEqual(await requiresCodes(['a', 'b', 'c', 'd', 'e']), []);
+  for (const bad of [['a', 'b', 'c', 'd', 'e', 'f'], [], ['ok', 'has space'], ['ok', 3], 5, {}, 'x'.repeat(101)]) {
+    assert.ok((await requiresCodes(bad)).includes('page-requires'), JSON.stringify(bad));
+  }
+});
+
+test('page paths: up to 5 own-plugin urls', async () => {
+  const pathCodes = async (paths) =>
+    (await lintMutation((d) => (placement(d).pages = [page({ paths })]))).map((f) => f.code);
+  assert.deepEqual(await pathCodes(['/a/acme-demo-app/x', '/plugins/acme-demo-app?y=1']), []);
+  assert.deepEqual(await pathCodes(Array.from({ length: 5 }, () => '/a/acme-demo-app')), []);
+  for (const bad of [
+    'nope',
+    Array.from({ length: 6 }, () => '/a/acme-demo-app'),
+    ['/a/other-app/x'],
+    ['/a/acme-demo-app/../x'],
+    [5],
+  ]) {
+    assert.ok((await pathCodes(bad)).includes('page-paths'), JSON.stringify(bad));
+  }
 });
 
 test('findNonRe2', () => {

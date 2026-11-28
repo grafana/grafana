@@ -100,3 +100,117 @@ describe('addSettingsDestinations', () => {
     expect(JSON.stringify(tree)).toBe(before);
   });
 });
+
+describe('addSettingsDestinations for plugins with sections', () => {
+  const page = (pageId: string, section?: string): SettingsDestination => ({
+    id: `ai/${pageId}`,
+    pluginId: 'ai',
+    pageId,
+    title: `Page ${pageId}`,
+    group: 'ai',
+    source: { kind: 'link', url: `/a/ai/${pageId}` },
+    section,
+    sectionTitle: section && `Section ${section}`,
+  });
+  const pages = [page('home'), page('rules', 'custom'), page('skills', 'custom'), page('slack', 'conn')];
+
+  const aiGroup = (tree: NavModelItem[]) => tree.find((node) => node.id === 'cfg')?.children?.[2];
+
+  it('lists the plugin once, with its loose pages and then one heading per section', () => {
+    const tree = adminTree();
+    tree.push({ id: 'plugin-page-ai', text: 'Assistant', img: '/logo.svg' });
+    const group = aiGroup(addSettingsDestinations(tree, [...pages, { ...destination('other', 'ai') }]));
+
+    expect(ids(group?.children)).toEqual(['settings-hub/ai', 'settings-hub/other/page']);
+    const plugin = group?.children?.[0];
+    expect(plugin).toMatchObject({ text: 'Assistant', img: '/logo.svg' });
+    expect(plugin?.url).toBeUndefined();
+    expect(ids(plugin?.children)).toEqual([
+      'settings-hub/ai/home',
+      'settings-hub/ai/section/custom',
+      'settings-hub/ai/section/conn',
+    ]);
+    const heading = plugin?.children?.[1];
+    expect(heading).toMatchObject({ text: 'Section custom' });
+    expect(heading?.url).toBeUndefined();
+    expect(heading?.children?.map((node) => [node.id, node.text, node.url])).toEqual([
+      ['settings-hub/ai/rules', 'Page rules', '/a/ai/rules'],
+      ['settings-hub/ai/skills', 'Page skills', '/a/ai/skills'],
+    ]);
+    expect(group?.url).toBe('/a/ai/home');
+  });
+
+  it('falls back to the first page url for the group when the plugin has no loose page', () => {
+    const group = aiGroup(addSettingsDestinations(adminTree(), pages.slice(1)));
+    expect(group?.url).toBe('/a/ai/rules');
+  });
+
+  it('lists a plugin whose pages declare no section by its first page only', () => {
+    const group = aiGroup(addSettingsDestinations(adminTree(), [page('home'), page('more')]));
+    expect(ids(group?.children)).toEqual(['settings-hub/ai/home']);
+  });
+
+  it('replaces its own nodes when applied again', () => {
+    const once = addSettingsDestinations(adminTree(), pages);
+    const twice = addSettingsDestinations(once, pages.slice(0, 3));
+    expect(ids(aiGroup(twice)?.children?.[0].children)).toEqual([
+      'settings-hub/ai/home',
+      'settings-hub/ai/section/custom',
+    ]);
+    expect(JSON.stringify(addSettingsDestinations(twice, pages.slice(0, 3)))).toBe(JSON.stringify(twice));
+  });
+});
+
+describe('addSettingsDestinations parent row of a plugin with sections', () => {
+  const dest = (pageId: string, section?: string): SettingsDestination => ({
+    id: `ai/${pageId}`,
+    pluginId: 'ai',
+    pageId,
+    title: pageId,
+    group: 'ai',
+    source: { kind: 'link', url: `/a/ai/${pageId}` },
+    section,
+    sectionTitle: section && section.toUpperCase(),
+  });
+  const aiGroup = (destinations: SettingsDestination[]) =>
+    addSettingsDestinations(adminTree(), destinations)
+      .find((node) => node.id === 'cfg')
+      ?.children?.find((node) => node.id === 'settings-hub/group/ai');
+
+  it('has the plugin row when every page is in a section', () => {
+    const group = aiGroup([dest('a', 'one'), dest('b', 'one'), dest('c', 'two')]);
+    expect(ids(group?.children)).toEqual(['settings-hub/ai']);
+    expect(ids(group?.children?.[0].children)).toEqual(['settings-hub/ai/section/one', 'settings-hub/ai/section/two']);
+  });
+
+  it('has the plugin row when a page outside any section is listed next to the sections', () => {
+    const group = aiGroup([dest('a', 'one'), dest('loose'), dest('c', 'two')]);
+    expect(ids(group?.children)).toEqual(['settings-hub/ai']);
+    expect(ids(group?.children?.[0].children)).toEqual([
+      'settings-hub/ai/loose',
+      'settings-hub/ai/section/one',
+      'settings-hub/ai/section/two',
+    ]);
+  });
+});
+
+describe('addSettingsDestinations with page aliases', () => {
+  const aliased: SettingsDestination = {
+    id: 'ai/skills',
+    pluginId: 'ai',
+    pageId: 'skills',
+    title: 'Skills',
+    group: 'ai',
+    source: { kind: 'link', url: '/a/ai/skills' },
+    paths: ['/a/ai/agent-skills'],
+  };
+
+  it('adds each alias as a hidden child of the page node', () => {
+    const tree = addSettingsDestinations(adminTree(), [aliased]);
+    const node = tree.find((n) => n.id === 'cfg')?.children?.[2].children?.[0];
+    expect(node?.url).toBe('/a/ai/skills');
+    expect(node?.children).toEqual([
+      expect.objectContaining({ id: 'settings-hub/ai/skills/path/0', url: '/a/ai/agent-skills', hideFromTabs: true }),
+    ]);
+  });
+});

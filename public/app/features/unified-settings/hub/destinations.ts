@@ -1,11 +1,15 @@
 import { getAppPluginMetasSync } from '@grafana/runtime/internal';
+import { contextSrv } from 'app/core/services/context_srv';
+import { isOnPrem } from 'app/core/utils/isOnPrem';
 
 import { isOwnPluginUrl, isSafeIconName, truncateDescription, truncateTitle } from '../safe';
 import {
   SETTINGS_GROUPS,
   type SettingsDestination,
   type SettingsGroupId,
+  type SettingsPagePlacement,
   type SettingsSchemaSummary,
+  type SettingsSectionPlacement,
   settingsHubUrl,
 } from '../types';
 
@@ -16,6 +20,12 @@ function isGroupId(value: unknown): value is SettingsGroupId {
 }
 
 const MAX_PAGES = 50;
+const MAX_SECTIONS = 10;
+const MAX_REQUIRES = 5;
+const MAX_PATHS = 5;
+const MAX_SECTION_TITLE_LENGTH = 100;
+const SECTION_ID = /^[a-z0-9][a-z0-9_-]*$/;
+const RBAC_ACTION = /^[A-Za-z0-9._:-]{1,100}$/;
 
 /** Page id of the one destination a schema-declared plugin contributes */
 export const SCHEMA_PAGE_ID = 'settings';
@@ -41,12 +51,54 @@ function readRecord(value: unknown): Map<string, unknown> {
     : new Map();
 }
 
+function readSections(value: unknown): SettingsSectionPlacement[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const sections: SettingsSectionPlacement[] = [];
+  for (const section of value) {
+    if (sections.length >= MAX_SECTIONS) {
+      break;
+    }
+    const props = readRecord(section);
+    const id = readString(props.get('id'));
+    const title = readString(props.get('title'));
+    if (id && title && SECTION_ID.test(id) && !sections.some((known) => known.id === id)) {
+      sections.push({ id, title: title.slice(0, MAX_SECTION_TITLE_LENGTH) });
+    }
+  }
+  return sections;
+}
+
+/** A destination with the conditions under which it is listed; those are checked when the hub is built */
+interface SchemaEntry {
+  destination: SettingsDestination;
+  /** Any one of these actions is enough */
+  requires?: string[];
+  env?: SettingsPagePlacement['env'];
+  /** Position of the page's section among the declared ones, -1 for none, then its position in the page list */
+  rank: [number, number];
+}
+
+// An alias that points outside the plugin costs the page that alias, not the page
+function readPaths(pluginId: string, value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const paths = value
+    .filter((path): path is string => typeof path === 'string' && isOwnPluginUrl(pluginId, path))
+    .slice(0, MAX_PATHS);
+  return paths.length > 0 ? paths : undefined;
+}
+
 function readPage(
   pluginId: string,
   pluginName: string,
   group: SettingsGroupId,
+  sections: SettingsSectionPlacement[],
+  position: number,
   value: unknown
-): SettingsDestination | undefined {
+): SchemaEntry | undefined {
   const props = readRecord(value);
   const id = readString(props.get('id'));
   const title = readString(props.get('title'));
@@ -54,19 +106,44 @@ function readPage(
   if (!id || !title || !url || !isOwnPluginUrl(pluginId, url) || !/^[a-z0-9][a-z0-9_-]*$/i.test(id)) {
     return undefined;
   }
+  // A condition that cannot be read leaves the page out: guessing would show it to people it is meant to hide from
+  const rawRequires = props.get('requires');
+  const requires = Array.isArray(rawRequires) ? rawRequires : rawRequires === undefined ? undefined : [rawRequires];
+  const env = props.get('env');
+  if (
+    (requires !== undefined &&
+      (requires.length === 0 ||
+        requires.length > MAX_REQUIRES ||
+        !requires.every((action): action is string => typeof action === 'string' && RBAC_ACTION.test(action)))) ||
+    (env !== undefined && env !== 'cloud' && env !== 'onprem')
+  ) {
+    return undefined;
+  }
+  // A section that was not declared costs the page its heading, not its place in the hub
+  const sectionId = readString(props.get('section'));
+  const sectionIndex = sections.findIndex((section) => section.id === sectionId);
+  const section = sections[sectionIndex];
   const icon = props.get('icon');
   return {
-    id: `${pluginId}/${id}`,
-    pluginId,
-    pluginName,
-    pageId: id,
-    title: truncateTitle(title),
-    description: truncateOptional(readString(props.get('description'))),
-    keywords: readKeywords(props.get('keywords')),
-    icon: isSafeIconName(icon) ? icon : undefined,
-    group,
-    weight: readNumber(props.get('weight')),
-    source: { kind: 'link', url },
+    destination: {
+      id: `${pluginId}/${id}`,
+      pluginId,
+      pluginName,
+      pageId: id,
+      title: truncateTitle(title),
+      description: truncateOptional(readString(props.get('description'))),
+      keywords: readKeywords(props.get('keywords')),
+      icon: isSafeIconName(icon) ? icon : undefined,
+      group,
+      weight: readNumber(props.get('weight')),
+      source: { kind: 'link', url },
+      paths: readPaths(pluginId, props.get('paths')),
+      section: section?.id,
+      sectionTitle: section?.title,
+    },
+    requires,
+    env,
+    rank: [sectionIndex, position],
   };
 }
 
@@ -76,18 +153,26 @@ function readPage(
  * plugin that declared settings should never silently vanish from the hub.
  */
 export function destinationsFromSchema(item: SettingsSchemaSummary): SettingsDestination[] {
+  return schemaEntries(item).map((entry) => entry.destination);
+}
+
+function schemaEntries(item: SettingsSchemaSummary): SchemaEntry[] {
   const placement = readRecord(item.placement);
   const groupValue = placement.get('group');
   const group = isGroupId(groupValue) ? groupValue : 'apps';
   const icon = placement.get('icon');
   const weight = readNumber(placement.get('weight'));
 
-  const destinations: SettingsDestination[] = [];
+  // The schema's own title names the plugin where the plugin has several pages ('Assistant'), ahead of the
+  // plugin's nav label, which may name a whole section of the product ('AI')
+  const pluginName = truncateTitle(readString(placement.get('title')) ?? item.name);
+  const sections = readSections(placement.get('sections'));
+  const entries: SchemaEntry[] = [];
   if (placement.get('form') !== false) {
-    destinations.push({
+    const destination: SettingsDestination = {
       id: `${item.pluginId}/${SCHEMA_PAGE_ID}`,
       pluginId: item.pluginId,
-      pluginName: item.name,
+      pluginName,
       pageId: SCHEMA_PAGE_ID,
       title: truncateTitle(readString(placement.get('title')) ?? item.name),
       description: truncateOptional(readString(placement.get('description'))),
@@ -96,27 +181,28 @@ export function destinationsFromSchema(item: SettingsSchemaSummary): SettingsDes
       group,
       weight,
       source: { kind: 'schema' },
-    });
+    };
+    entries.push({ destination, rank: [-1, 0] });
   }
 
   const pages = placement.get('pages');
   if (Array.isArray(pages)) {
-    const seen = new Set(destinations.map((destination) => destination.id));
+    const seen = new Set(entries.map((entry) => entry.destination.id));
     let listed = 0;
     for (const page of pages) {
       if (listed >= MAX_PAGES) {
         break;
       }
-      const destination = readPage(item.pluginId, item.name, group, page);
+      const entry = readPage(item.pluginId, pluginName, group, sections, listed, page);
       // The first of two pages with the same id wins, as in a list of ids it is the one the author wrote first
-      if (destination && !seen.has(destination.id)) {
-        seen.add(destination.id);
+      if (entry && !seen.has(entry.destination.id)) {
+        seen.add(entry.destination.id);
         listed++;
-        destinations.push({ ...destination, weight: destination.weight ?? weight });
+        entries.push({ ...entry, destination: { ...entry.destination, weight: entry.destination.weight ?? weight } });
       }
     }
   }
-  return destinations;
+  return entries;
 }
 
 /** The in-app URL of a destination. The nav, the overview and search all link through here. */
@@ -134,6 +220,13 @@ export function destinationUrl(destination: SettingsDestination): string {
 const collator = new Intl.Collator();
 
 const DEFAULT_WEIGHT = 1000;
+
+function isListedHere({ requires, env }: SchemaEntry): boolean {
+  if (requires !== undefined && !requires.some((action) => contextSrv.hasPermission(action))) {
+    return false;
+  }
+  return env === undefined || (env === 'onprem') === isOnPrem();
+}
 
 const byWeightThenTitle = (a: SettingsDestination, b: SettingsDestination) =>
   (a.weight ?? DEFAULT_WEIGHT) - (b.weight ?? DEFAULT_WEIGHT) || collator.compare(a.title, b.title);
@@ -167,11 +260,24 @@ export function buildDestinations({
       byId.set(entry.id, entry);
     }
   }
+  // Where a sectioned plugin's pages go: before its sections, then section by section, each in declared order
+  const rank = new Map<string, [number, number]>();
   for (const item of schemas) {
-    for (const destination of destinationsFromSchema(item)) {
-      byId.set(destination.id, destination);
+    for (const entry of schemaEntries(item)) {
+      if (isListedHere(entry)) {
+        byId.set(entry.destination.id, entry.destination);
+        rank.set(entry.destination.id, entry.rank);
+      }
     }
   }
+  const byDeclaredOrder = (a: SettingsDestination, b: SettingsDestination) => {
+    const [sectionA, positionA] = rank.get(a.id) ?? [-1, 0];
+    const [sectionB, positionB] = rank.get(b.id) ?? [-1, 0];
+    if (sectionA === -1 && sectionB === -1) {
+      return byWeightThenTitle(a, b);
+    }
+    return sectionA - sectionB || positionA - positionB;
+  };
 
   // A plugin's pages stay together, ordered by the plugin's lightest page, so one plugin's three pages do not
   // interleave with the next plugin's
@@ -189,7 +295,7 @@ export function buildDestinations({
       (order.get(a.group) ?? 0) - (order.get(b.group) ?? 0) ||
       (pluginWeight.get(a.pluginId) ?? DEFAULT_WEIGHT) - (pluginWeight.get(b.pluginId) ?? DEFAULT_WEIGHT) ||
       collator.compare(a.pluginId, b.pluginId) ||
-      byWeightThenTitle(a, b)
+      byDeclaredOrder(a, b)
   );
 }
 

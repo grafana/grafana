@@ -88,18 +88,38 @@ export interface SettingsDestination {
   /** Lower first within a group */
   weight?: number;
   source: SettingsDestinationSource;
+  /** Own-plugin URL prefixes, besides the source url, that belong to the page */
+  paths?: string[];
+  /** Id of the plugin section the page is listed under, when the plugin declares sections */
+  section?: string;
+  /** Title of that section, for the nav and the overview */
+  sectionTitle?: string;
   /** Pushed by Grafana Cloud for the whole plugin; shown as a badge */
   managedByCloud?: boolean;
+}
+
+/** A heading that groups a plugin's pages in the nav, for plugins with many (an assistant with 19 pages) */
+export interface SettingsSectionPlacement {
+  id: string;
+  title: string;
 }
 
 /** A page the plugin owns and wants listed in the hub, next to or instead of the form. */
 export interface SettingsPagePlacement {
   /** Unique within the plugin; becomes the destination id `${pluginId}/${id}` */
   id: string;
+  /** One of the placement's `sections`; pages without one are listed before the sections */
+  section?: string;
+  /** RBAC action(s) the user needs to see the page; a list means any one of them. Without it the page is not listed */
+  requires?: string | string[];
+  /** Only list the page on Grafana Cloud (`cloud`) or only elsewhere (`onprem`) */
+  env?: 'cloud' | 'onprem';
   title: string;
   description?: string;
   /** Path inside the plugin's own routes: `/a/<pluginId>...` or `/plugins/<pluginId>...` */
   url: string;
+  /** Up to 5 more own-plugin URL prefixes that belong to the page, so the nav marks it on them too */
+  paths?: string[];
   icon?: IconName;
   weight?: number;
   keywords?: string[];
@@ -115,6 +135,7 @@ export interface SettingsPlacement {
   keywords?: string[];
   /** `false`: the plugin has no form to render, it only lists `pages` */
   form?: boolean;
+  sections?: SettingsSectionPlacement[];
   pages?: SettingsPagePlacement[];
 }
 

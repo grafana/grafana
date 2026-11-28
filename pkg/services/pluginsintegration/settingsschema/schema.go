@@ -200,7 +200,7 @@ func Parse(raw []byte) (*Schema, error) {
 const (
 	maxSchemaDepth  = 32
 	maxProperties   = 1000
-	maxPlacementPgs = 50
+	maxPlacementPgs = 100
 	// maxJSONDepth bounds nesting in any keyword, including annotations.
 	maxJSONDepth = 100
 )

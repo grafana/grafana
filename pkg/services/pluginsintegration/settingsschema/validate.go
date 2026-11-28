@@ -65,6 +65,9 @@ type Error struct {
 // keys must be declared, and a required secret must be sent or already be set.
 // secretsSet holds the keys of the secrets that are already stored.
 func (s *Schema) Validate(jsonData map[string]any, secureJSONData map[string]string, secretsSet map[string]bool) []Error {
+	if !s.HasForm() {
+		return nil
+	}
 	var errs []Error
 	secrets := make(map[string]bool, len(s.SecureValues))
 	for _, v := range s.SecureValues {
