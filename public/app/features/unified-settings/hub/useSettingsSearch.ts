@@ -22,12 +22,12 @@ export function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEn
     }
     for (const child of group.children ?? []) {
       // Core's own container of pages: one card for the whole of it, leading to the list
-      if (child.id === DATA_SOURCES_NAV_ID && child.children?.[0]?.url) {
+      if (child.id === DATA_SOURCES_NAV_ID && firstUrl(child)) {
         entries.push({
           id: 'data-sources',
           title: child.text,
           section: group.text,
-          url: child.children[0].url,
+          url: firstUrl(child) ?? '',
           icon: child.icon,
         });
         continue;
@@ -48,12 +48,21 @@ export function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEn
   return entries;
 }
 
+/** The pages of a container, whether listed directly or under its section headings */
+function pagesOf(container: NavModelItem | undefined): NavModelItem[] {
+  return (container?.children ?? []).flatMap((child) => (child.url ? [child] : (child.children ?? [])));
+}
+
+function firstUrl(container: NavModelItem): string | undefined {
+  return pagesOf(container).find((page) => page.url)?.url;
+}
+
 /** One entry per data source the nav lists, so that search finds them by name and by kind */
 export function dataSourceEntries(adminTree: NavModelItem | undefined): CoreSettingsEntry[] {
   const container = adminTree?.children
     ?.flatMap((group) => group.children ?? [])
     .find((child) => child.id === DATA_SOURCES_NAV_ID);
-  return (container?.children ?? [])
+  return pagesOf(container)
     .filter((page) => page.url && page.id !== `${DATA_SOURCES_NAV_ID}/list` && page.id !== `${DATA_SOURCES_NAV_ID}/new`)
     .map(
       (page): CoreSettingsEntry => ({

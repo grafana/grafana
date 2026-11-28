@@ -43,7 +43,7 @@ export function addDataSourcesNav(tree: NavModelItem[], dataSources: DataSourceN
     return clean;
   }
 
-  const children: NavModelItem[] = [
+  const manage: NavModelItem[] = [
     {
       id: `${DATA_SOURCES_NAV_ID}/list`,
       text: t('unified-settings.data-sources.all', 'All data sources'),
@@ -52,16 +52,17 @@ export function addDataSourcesNav(tree: NavModelItem[], dataSources: DataSourceN
     },
   ];
   if (contextSrv.hasPermission(AccessControlAction.DataSourcesCreate)) {
-    children.push({
+    manage.push({
       id: `${DATA_SOURCES_NAV_ID}/new`,
       text: t('unified-settings.data-sources.add', 'Add new data source'),
       icon: 'plus',
       url: withAppSubUrl(`${DATA_SOURCES_URL}/new`),
     });
   }
+  const configuration: NavModelItem[] = [];
   for (const source of listable(dataSources)) {
     const logo = source.meta?.info?.logos?.small;
-    children.push({
+    configuration.push({
       id: `${DATA_SOURCES_NAV_ID}/${source.uid}`,
       text: source.name,
       // The kind of data source, for search; the panel does not show it
@@ -69,6 +70,20 @@ export function addDataSourcesNav(tree: NavModelItem[], dataSources: DataSourceN
       ...(logo ? { img: logo } : { icon: 'database' }),
       url: withAppSubUrl(dataSourceEditUrl(source.uid)),
     });
+  }
+
+  // Headings are url-less children, which the section nav renders as sub-headings, as for a plugin's sections
+  const heading = (id: string, text: string, children: NavModelItem[]): NavModelItem => ({
+    id: `${DATA_SOURCES_NAV_ID}/section/${id}`,
+    text,
+    hideFromBreadcrumbs: true,
+    children,
+  });
+  const children = [heading('manage', t('unified-settings.data-sources.manage', 'Manage'), manage)];
+  if (configuration.length > 0) {
+    children.push(
+      heading('configuration', t('unified-settings.data-sources.configuration', 'Configuration'), configuration)
+    );
   }
 
   const container: NavModelItem = {

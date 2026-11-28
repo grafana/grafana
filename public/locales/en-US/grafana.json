@@ -19053,6 +19053,8 @@
     "data-sources": {
       "add": "Add new data source",
       "all": "All data sources",
+      "configuration": "Configuration",
+      "manage": "Manage",
       "title": "Data sources"
     },
     "embedded": {

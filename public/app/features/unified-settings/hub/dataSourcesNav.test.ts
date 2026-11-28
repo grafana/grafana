@@ -48,14 +48,17 @@ describe('addDataSourcesNav', () => {
     const node = container(result);
     expect(node).toMatchObject({ text: 'Data sources', icon: 'database' });
     expect(node?.url).toBeUndefined();
-    expect(node?.children?.map((child) => [child.text, child.url])).toEqual([
+    expect(node?.children?.map((section) => section.text)).toEqual(['Manage', 'Configuration']);
+    expect(
+      node?.children?.flatMap((section) => section.children ?? []).map((child) => [child.text, child.url])
+    ).toEqual([
       ['All data sources', '/connections/datasources'],
       ['Add new data source', '/connections/datasources/new'],
       ['Zed default', '/connections/datasources/edit/d'],
       ['alpha', '/connections/datasources/edit/a'],
       ['Beta', '/connections/datasources/edit/b'],
     ]);
-    expect(node?.children?.[2]).toMatchObject({ id: `${DATA_SOURCES_NAV_ID}/d`, img: '/logos/d.svg' });
+    expect(node?.children?.[1].children?.[0]).toMatchObject({ id: `${DATA_SOURCES_NAV_ID}/d`, img: '/logos/d.svg' });
   });
 
   it('falls back to the database icon without a logo, skips built-in sources, and encodes the uid', () => {
@@ -63,7 +66,7 @@ describe('addDataSourcesNav', () => {
       source('a/b c?', 'Odd', { meta: { name: 'X', info: {} } }),
       source('-- Mixed --', 'Mixed', { meta: { name: 'Mixed', builtIn: true, info: {} } }),
     ]);
-    const pages = container(result)?.children?.slice(2);
+    const pages = container(result)?.children?.[1].children;
     expect(pages).toHaveLength(1);
     expect(pages?.[0]).toMatchObject({ icon: 'database', url: '/connections/datasources/edit/a%2Fb%20c%3F' });
     expect(pages?.[0].img).toBeUndefined();
@@ -71,7 +74,9 @@ describe('addDataSourcesNav', () => {
 
   it('leaves out "Add new" without permission to create, and everything without permission to read', () => {
     has.mockImplementation((action) => action === AccessControlAction.DataSourcesRead);
-    expect(container(addDataSourcesNav(tree(), []))?.children?.map((c) => c.text)).toEqual(['All data sources']);
+    const bare = container(addDataSourcesNav(tree(), []));
+    expect(bare?.children?.map((section) => section.text)).toEqual(['Manage']);
+    expect(bare?.children?.[0].children?.map((c) => c.text)).toEqual(['All data sources']);
 
     has.mockReturnValue(false);
     expect(container(addDataSourcesNav(tree(), [source('a', 'A')]))).toBeUndefined();
