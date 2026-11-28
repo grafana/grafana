@@ -216,7 +216,7 @@ describe('SchemaSettings', () => {
     });
 
     it('shows an empty state for a schema without usable fields and loads nothing', () => {
-      setup({ item: { pluginId: PLUGIN_ID, name: 'x', schema: { spec: { properties: {} } } } });
+      setup({ item: { pluginId: PLUGIN_ID, name: 'x', placement: {}, schema: { spec: { properties: {} } } } });
       expect(screen.getByText('Nothing to configure')).toBeInTheDocument();
       expect(getSettings).not.toHaveBeenCalled();
     });
@@ -226,6 +226,7 @@ describe('SchemaSettings', () => {
     const item = {
       pluginId: PLUGIN_ID,
       name: 'Widgets',
+      placement: {},
       schema: {
         spec: {
           properties: {
@@ -312,6 +313,248 @@ describe('SchemaSettings', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
       expect(lastPayload().jsonData).toEqual({ verbose: false });
+    });
+  });
+
+  describe('accessibility', () => {
+    const kinds = {
+      text: { type: 'string' },
+      duration: { type: 'string', format: 'duration' },
+      textarea: { type: 'string', 'x-grafana-widget': 'textarea' },
+      number: { type: 'integer' },
+      slider: { type: 'integer', minimum: 0, maximum: 10, 'x-grafana-widget': 'slider' },
+      toggle: { type: 'boolean' },
+      select: {
+        type: 'string',
+        oneOf: [
+          { const: 'a', title: 'Alpha' },
+          { const: 'b', title: 'Beta' },
+        ],
+        'x-grafana-widget': 'select',
+      },
+      multi: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } },
+      source: { type: 'string', 'x-grafana-widget': 'datasource-picker' },
+      secret: { type: 'string', writeOnly: true },
+      headers: { type: 'object', additionalProperties: { type: 'string' } },
+      code: { type: 'string', 'x-grafana-widget': 'code' },
+    };
+
+    function itemWith(properties: Record<string, object>, required: string[] = []) {
+      return {
+        pluginId: PLUGIN_ID,
+        name: 'A11y',
+        placement: {},
+        schema: {
+          spec: {
+            required,
+            properties: Object.fromEntries(
+              Object.entries(properties).map(([key, node]) => [
+                key,
+                { ...node, title: key, description: `About ${key}` },
+              ])
+            ),
+          },
+          secureValues: [{ key: 'secret' }],
+        },
+      };
+    }
+
+    it.each(Object.keys(kinds))('announces the description of %s with the control', async (key) => {
+      mockStored({});
+      setup({ item: itemWith(kinds) });
+      await screen.findByText('About text');
+      expect(document.getElementById(`settings-input-${key}`)).toHaveAccessibleDescription(`About ${key}`);
+    });
+
+    it('announces the description of a radio group on the group and on each radio', async () => {
+      mockStored({});
+      setup({
+        item: itemWith({
+          mode: {
+            type: 'string',
+            oneOf: [
+              { const: 'a', title: 'Alpha' },
+              { const: 'b', title: 'Beta' },
+            ],
+            'x-grafana-widget': 'radio',
+          },
+        }),
+      });
+      const group = await screen.findByRole('group', { name: 'mode' });
+      expect(group).toHaveAccessibleDescription('About mode');
+      expect(screen.getByRole('radio', { name: 'Alpha' })).toHaveAccessibleDescription('About mode');
+    });
+
+    it('includes the field error in the description and keeps one alert for the whole save', async () => {
+      updateSettings.mockRejectedValueOnce({
+        status: 422,
+        data: { message: 'Invalid settings', errors: [{ path: 'jsonData.url', message: 'host is not reachable' }] },
+      });
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText('host is not reachable');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(screen.getByRole('textbox', { name: /service url/i })).toHaveAccessibleDescription(
+        /Base URL of the backing service.*host is not reachable/
+      );
+    });
+
+    it('keeps the asterisk of a required field out of its name and marks the control required', async () => {
+      await renderLoaded();
+      const url = screen.getByRole('textbox', { name: 'Service URL' });
+      expect(url).toHaveAttribute('aria-required', 'true');
+      expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('marks a required select and slider required too', async () => {
+      mockStored({});
+      setup({ item: itemWith({ select: kinds.select, slider: kinds.slider }, ['select', 'slider']) });
+      await screen.findByText('About select');
+      expect(document.getElementById('settings-input-select')).toHaveAttribute('aria-required', 'true');
+      expect(document.getElementById('settings-input-slider')).toHaveAttribute('aria-required', 'true');
+    });
+
+    it('only points a label at controls that can be labelled', async () => {
+      mockStored({});
+      setup({ item: itemWith({ ...kinds, status: { type: 'string', 'x-grafana-widget': 'status' } }) });
+      await screen.findByText('About text');
+      for (const key of ['text', 'toggle', 'select', 'multi', 'secret', 'slider']) {
+        expect(document.querySelector(`label[for="settings-input-${key}"]`)).not.toBeNull();
+      }
+      for (const key of ['status', 'headers', 'code']) {
+        expect(document.querySelector(`label[for="settings-input-${key}"]`)).toBeNull();
+      }
+      expect(screen.getByRole('group', { name: 'headers' })).toBeInTheDocument();
+    });
+
+    it('does not point a label at the escape widget', async () => {
+      await renderLoaded();
+      expect(document.querySelector('label[for="settings-input-advancedRules"]')).toBeNull();
+    });
+
+    it('swaps radio buttons for a select when there are many or long options', async () => {
+      mockStored({});
+      const options = ['One', 'Two', 'Three', 'Four'].map((title) => ({ const: title.toLowerCase(), title }));
+      setup({
+        item: itemWith({
+          many: { type: 'string', oneOf: options, 'x-grafana-widget': 'radio' },
+          long: {
+            type: 'string',
+            oneOf: [
+              { const: 'a', title: 'OpenAI compatible endpoint' },
+              { const: 'b', title: 'Azure OpenAI service' },
+            ],
+            'x-grafana-widget': 'radio',
+          },
+          few: {
+            type: 'string',
+            oneOf: [
+              { const: 'a', title: 'Yes' },
+              { const: 'b', title: 'No' },
+            ],
+            'x-grafana-widget': 'radio',
+          },
+        }),
+      });
+      await screen.findByText('About many');
+      expect(screen.getByRole('combobox', { name: 'many' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'long' })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Yes' })).toBeInTheDocument();
+      expect(screen.getAllByRole('radio')).toHaveLength(2);
+    });
+
+    it('does not point aria-controls at a body that is not rendered', async () => {
+      const { user } = await renderLoaded();
+      const toggle = screen.getByRole('button', { name: 'Advanced' });
+      expect(toggle).not.toHaveAttribute('aria-controls');
+      await user.click(toggle);
+      const controlled = toggle.getAttribute('aria-controls');
+      expect(controlled).toBeTruthy();
+      expect(document.getElementById(controlled!)).not.toBeNull();
+    });
+
+    it('omits the section heading when a single field has the same title', async () => {
+      mockStored({});
+      setup({
+        item: {
+          pluginId: PLUGIN_ID,
+          name: 'Dedupe',
+          placement: {},
+          schema: {
+            spec: {
+              'x-grafana-sections': [
+                { id: 'notes', title: 'Notes', description: 'Free text' },
+                { id: 'two', title: 'Two fields' },
+              ],
+              properties: {
+                notes: { type: 'string', title: 'notes', 'x-grafana-section': 'notes' },
+                a: { type: 'string', title: 'Same', 'x-grafana-section': 'two' },
+                b: { type: 'string', title: 'Other', 'x-grafana-section': 'two' },
+              },
+            },
+          },
+        },
+      });
+      await screen.findByRole('textbox', { name: 'notes' });
+      expect(screen.queryByRole('heading', { name: 'Notes' })).not.toBeInTheDocument();
+      expect(screen.getByText('Free text')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Two fields' })).toBeInTheDocument();
+    });
+
+    it('shows the unsaved state as a visible dot and text in the footer', async () => {
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes');
+    });
+  });
+
+  describe('locks on every widget', () => {
+    it('shows a locked slider as a disabled number, not as a draggable slider', async () => {
+      mockStored({ url: 'https://a.b', maxRetries: 7 });
+      hasPermission.mockReturnValue(false);
+      const item = fixtures.reference();
+      const spec = item.schema.spec;
+      const retries = (spec.properties as Record<string, Record<string, unknown>>).maxRetries;
+      retries['x-grafana-requires'] = 'plugins:write';
+      setup({ item });
+      const input = await screen.findByRole('spinbutton', { name: /retries/i });
+      expect(input).toBeDisabled();
+      expect(input).toHaveValue(7);
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+      expect(screen.getByText(/you need the plugins:write permission/i)).toBeInTheDocument();
+    });
+
+    it('locks the plugin supplied control through a disabled fieldset', async () => {
+      hasPermission.mockImplementation((action) => action !== 'plugins:write');
+      const item = fixtures.reference();
+      (item.schema.spec.properties as Record<string, Record<string, unknown>>).advancedRules['x-grafana-requires'] =
+        'plugins:write';
+      usePlugin.mockReturnValue({ component: () => <input aria-label="plugin input" />, isLoading: false });
+      const { user } = setup({ item });
+      await screen.findByRole('textbox', { name: /service url/i });
+      await user.click(screen.getByRole('button', { name: 'Advanced' }));
+      expect(screen.getByLabelText('plugin input')).toBeDisabled();
+    });
+  });
+
+  describe('focus', () => {
+    it('moves focus to the first field after Discard instead of dropping it to the page', async () => {
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+      await waitFor(() => expect(screen.getByRole('textbox', { name: /service url/i })).toHaveFocus());
+    });
+
+    it('moves focus to the new secret input after Reset, and back to Reset after Keep', async () => {
+      mockStored({ url: 'https://a.b', authMode: 'apiKey' }, { apiKey: true });
+      const { user } = await renderLoaded();
+      await user.click(screen.getByRole('button', { name: 'Reset' }));
+      await waitFor(() =>
+        expect(screen.getByLabelText('API key', { selector: '#settings-input-apiKey' })).toHaveFocus()
+      );
+      await user.click(screen.getByRole('button', { name: 'Keep current value' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus());
     });
   });
 
@@ -741,7 +984,7 @@ describe('SchemaSettings', () => {
     it('tabs from a radio group to the secret Reset button and on to the next field', async () => {
       mockStored({ url: 'https://a.b', authMode: 'apiKey' }, { apiKey: true });
       const { user } = await renderLoaded();
-      screen.getByRole('radio', { name: /api key/i }).focus();
+      act(() => screen.getByRole('radio', { name: /api key/i }).focus());
       await user.tab();
       expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus();
       await user.tab();
@@ -750,7 +993,7 @@ describe('SchemaSettings', () => {
 
     it('moves a radio selection with the arrow keys', async () => {
       const { user } = await renderLoaded();
-      screen.getByRole('radio', { name: /^none/i }).focus();
+      act(() => screen.getByRole('radio', { name: /^none/i }).focus());
       await user.keyboard('{ArrowDown}');
       expect(screen.getByRole('radio', { name: /api key/i })).toBeChecked();
     });
@@ -758,7 +1001,7 @@ describe('SchemaSettings', () => {
     it('ends the tab order in the footer: Save, then Discard', async () => {
       const { user } = await renderLoaded();
       await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
-      screen.getByRole('button', { name: 'Advanced' }).focus();
+      act(() => screen.getByRole('button', { name: 'Advanced' }).focus());
       await user.tab();
       expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
       await user.tab();
@@ -779,24 +1022,25 @@ describe('SchemaSettings', () => {
     it('opens the section, scrolls to the field and highlights it', async () => {
       await renderLoaded({ hash: '#queryTemplate' });
       const field = await waitFor(() => {
-        const el = document.getElementById('queryTemplate');
+        const el = document.getElementById('settings-field-queryTemplate');
         expect(el).not.toBeNull();
         return el!;
       });
       expect(screen.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-expanded', 'true');
       await waitFor(() => expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled());
-      expect(field.id).toBe('queryTemplate');
+      expect(field.id).toBe('settings-field-queryTemplate');
     });
 
     it('highlights and focuses the field when the hash changes while the page is open', async () => {
       await renderLoaded();
       expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
 
+      const plainClass = document.getElementById('settings-field-url')!.className;
       act(() => locationService.push(`/admin/plugin-settings/${PLUGIN_ID}#region`));
 
       await waitFor(() => expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledTimes(1));
-      const field = document.getElementById('region')!;
-      expect(getComputedStyle(field).outlineStyle).toBe('solid');
+      const field = document.getElementById('settings-field-region')!;
+      await waitFor(() => expect(field.className).not.toBe(plainClass));
       await waitFor(() => expect(screen.getByRole('combobox', { name: /region/i })).toHaveFocus());
     });
 
@@ -810,13 +1054,15 @@ describe('SchemaSettings', () => {
       release({ enabled: true, pinned: false, jsonData: { url: 'https://a.b' }, secureJsonFields: {} } as never);
 
       await waitFor(() => expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled());
-      expect(getComputedStyle(document.getElementById('timeout')!).outlineStyle).toBe('solid');
+      // emotion merges the highlight into the field's class, so an unhighlighted sibling is the baseline
+      const plainClass = document.getElementById('settings-field-maxRetries')!.className;
+      await waitFor(() => expect(document.getElementById('settings-field-timeout')!.className).not.toBe(plainClass));
     });
 
     it('anchors every visible field with its key as id', async () => {
       await renderLoaded();
-      expect(document.getElementById('url')).not.toBeNull();
-      expect(document.getElementById('region')).not.toBeNull();
+      expect(document.getElementById('settings-field-url')).not.toBeNull();
+      expect(document.getElementById('settings-field-region')).not.toBeNull();
     });
 
     it('ignores a hash that matches nothing', async () => {

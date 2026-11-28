@@ -1,8 +1,9 @@
 import { lastValueFrom } from 'rxjs';
 
+import { t } from '@grafana/i18n';
 import { getBackendSrv, isFetchError } from '@grafana/runtime';
 
-import { type SettingsAction } from '../model';
+import { isSafeResourcePath, type SettingsAction } from '../model';
 import { isObject } from '../paths';
 
 export interface ActionResult {
@@ -12,8 +13,19 @@ export interface ActionResult {
   unsaved?: boolean;
 }
 
+/** Throws unless the URL, as the browser resolves it, stays inside the plugin's own resources */
 export function actionUrl(pluginId: string, action: SettingsAction): string {
-  return `/api/plugins/${encodeURIComponent(pluginId)}/resources${action.request.path}`;
+  const base = `/api/plugins/${encodeURIComponent(pluginId)}/resources`;
+  const url = `${base}${action.request.path}`;
+  if (
+    !isSafeResourcePath(action.request.path) ||
+    !new URL(url, window.location.origin).pathname.startsWith(`${base}/`)
+  ) {
+    throw new Error(
+      t('unified-settings.action.refused', 'The action points outside the plugin resources and was not run.')
+    );
+  }
+  return url;
 }
 
 /** Calls the plugin resource behind `x-grafana-action` and reduces the outcome to a status and a short message. */

@@ -1,48 +1,96 @@
 import { getBackendSrv } from '@grafana/runtime';
 
-import { type SettingsSchemaItem, type SettingsSchemaList } from '../types';
+import { type SettingsSchemaItem, type SettingsSchemaList, type SettingsSchemaSummary } from '../types';
 
-let loaded: SettingsSchemaItem[] | undefined;
-let pending: Promise<SettingsSchemaItem[]> | undefined;
+let summaries: SettingsSchemaSummary[] | undefined;
+let pendingSummaries: Promise<SettingsSchemaSummary[]> | undefined;
+let allSchemas: Promise<SettingsSchemaItem[]> | undefined;
+const schemas = new Map<string, Promise<SettingsSchemaItem | undefined>>();
 
 /**
- * The schemas of every plugin that declares its settings, once they have loaded. The nav is built
- * synchronously while the store is created, so the list has to be loaded before that (see preloadSettingsHub).
+ * The plugins that declare settings, once loaded. The nav is built synchronously while the store is created,
+ * so the summaries have to be loaded before that (see preloadSettingsHub).
  */
-export function getLoadedSettingsSchemas(): SettingsSchemaItem[] | undefined {
-  return loaded;
+export function getLoadedSettingsSummaries(): SettingsSchemaSummary[] | undefined {
+  return summaries;
 }
 
 /**
- * One request per page load, shared by the nav, the overview and the destination pages. A failure resolves to
- * an empty list and is not kept, so the hub degrades to the manifest entries and the next caller retries.
+ * Summaries are small and cover every plugin, so they load at boot; one request per page load, shared by the
+ * nav, the overview and the destination pages. A failure resolves to an empty list and is not kept, so the hub
+ * degrades to the manifest entries and the next caller retries.
  */
-export function loadSettingsSchemas(): Promise<SettingsSchemaItem[]> {
-  if (loaded) {
-    return Promise.resolve(loaded);
+export function loadSettingsSummaries(): Promise<SettingsSchemaSummary[]> {
+  if (summaries) {
+    return Promise.resolve(summaries);
   }
-  if (!pending) {
+  if (!pendingSummaries) {
     const request = getBackendSrv()
       .get<SettingsSchemaList>('/api/plugins/settings-schemas', undefined, undefined, { showErrorAlert: false })
       .then((list) => {
-        loaded = list.items ?? [];
-        return loaded;
+        summaries = list.items ?? [];
+        return summaries;
       })
       .catch((error) => {
-        console.warn('[unified-settings] could not load plugin settings schemas', error);
+        console.warn('[unified-settings] could not load plugin settings summaries', error);
         return [];
       })
       .finally(() => {
-        if (pending === request) {
-          pending = undefined;
+        if (pendingSummaries === request) {
+          pendingSummaries = undefined;
         }
       });
-    pending = request;
+    pendingSummaries = request;
   }
-  return pending;
+  return pendingSummaries;
 }
 
-export function resetSettingsSchemasCache() {
-  loaded = undefined;
-  pending = undefined;
+/** One plugin's complete schema, fetched when its page opens. Undefined when it has none. */
+export function loadSettingsSchema(pluginId: string): Promise<SettingsSchemaItem | undefined> {
+  let request = schemas.get(pluginId);
+  if (!request) {
+    request = getBackendSrv()
+      .get<SettingsSchemaItem>(`/api/plugins/${encodeURIComponent(pluginId)}/settings-schema`, undefined, undefined, {
+        showErrorAlert: false,
+      })
+      .catch((error) => {
+        // A plugin without a schema answers 404; anything else is worth a trace but must not break the page
+        if (error?.status !== 404) {
+          console.warn('[unified-settings] could not load the settings schema of', pluginId, error);
+        }
+        schemas.delete(pluginId);
+        return undefined;
+      });
+    schemas.set(pluginId, request);
+  }
+  return request;
+}
+
+/** Every complete schema, for field-level search. One request, fetched only when someone searches. */
+export function loadAllSettingsSchemas(): Promise<SettingsSchemaItem[]> {
+  if (!allSchemas) {
+    allSchemas = getBackendSrv()
+      .get<SettingsSchemaList<SettingsSchemaItem>>(
+        '/api/plugins/settings-schemas?include=schema',
+        undefined,
+        undefined,
+        {
+          showErrorAlert: false,
+        }
+      )
+      .then((list) => list.items ?? [])
+      .catch((error) => {
+        console.warn('[unified-settings] could not load the settings schemas', error);
+        allSchemas = undefined;
+        return [];
+      });
+  }
+  return allSchemas;
+}
+
+export function resetSettingsApiCacheForTests() {
+  summaries = undefined;
+  pendingSummaries = undefined;
+  allSchemas = undefined;
+  schemas.clear();
 }

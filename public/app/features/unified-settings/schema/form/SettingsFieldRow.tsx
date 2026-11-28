@@ -9,7 +9,9 @@ import { type SettingsField } from '../model';
 import { getIn } from '../paths';
 
 import { FieldControl } from './FieldControl';
+import { fieldDomId } from './ids';
 import { type FieldLock, type FieldRenderContext } from './types';
+import { effectiveKind, hasLabelableInput } from './widgets';
 
 export function fieldInputId(field: SettingsField): string {
   return `settings-input-${field.key}`;
@@ -40,8 +42,8 @@ export function SettingsFieldRow({ field, ctx }: Props) {
   const inputId = fieldInputId(field);
   const lock = ctx.lockOf(field);
   const error = ctx.errors[field.key];
-  const isStatus = field.kind === 'status';
-  const useFieldset = field.kind === 'radio';
+  const kind = effectiveKind(field);
+  const useFieldset = kind === 'radio';
 
   const hints = [
     lockHint(field, lock),
@@ -49,12 +51,24 @@ export function SettingsFieldRow({ field, ctx }: Props) {
   ].filter((hint): hint is string => Boolean(hint));
   const descriptionId = field.description ? `${uid}-description` : undefined;
   const hintIds = hints.map((_, i) => `${uid}-hint-${i}`);
-  const describedBy = [descriptionId, ...hintIds].filter(Boolean).join(' ');
+  const errorId = error ? `${uid}-error` : undefined;
+  const describedBy = [descriptionId, ...hintIds, errorId].filter(Boolean).join(' ') || undefined;
 
-  const title = field.required ? `${field.title} *` : field.title;
+  const title = (
+    <>
+      {field.title}
+      {field.required && <span aria-hidden="true"> *</span>}
+    </>
+  );
   const label = (
     <div className={styles.labelRow}>
-      {useFieldset ? <span>{title}</span> : <Label htmlFor={inputId}>{title}</Label>}
+      {hasLabelableInput(kind) ? (
+        <Label htmlFor={inputId}>{title}</Label>
+      ) : (
+        <Text element="span" weight="medium">
+          {title}
+        </Text>
+      )}
       {lock === 'cloud' || field.managed ? <ManagedBadge mode={field.managed} /> : null}
       {lock === 'permission' && (
         <Icon name="lock" title={t('unified-settings.field.lock-title', 'Read only')} size="sm" />
@@ -64,14 +78,13 @@ export function SettingsFieldRow({ field, ctx }: Props) {
 
   return (
     <Field
-      id={field.key}
+      id={fieldDomId(field.key)}
       className={cx(styles.field, ctx.highlightKey === field.key && styles.highlight)}
       label={label}
       useFieldset={useFieldset}
       htmlFor={inputId}
-      invalid={Boolean(error)}
-      error={error}
       noMargin={false}
+      aria-describedby={useFieldset ? describedBy : undefined}
     >
       <FieldRowBody
         field={field}
@@ -79,9 +92,11 @@ export function SettingsFieldRow({ field, ctx }: Props) {
         descriptionId={descriptionId}
         hints={hints}
         hintIds={hintIds}
+        errorId={errorId}
+        error={error}
         describedBy={describedBy}
         ctx={ctx}
-        disabled={Boolean(lock) && !isStatus}
+        disabled={Boolean(lock) && field.kind !== 'status'}
       />
     </Field>
   );
@@ -92,14 +107,13 @@ interface BodyProps extends Props {
   descriptionId?: string;
   hints: string[];
   hintIds: string[];
-  describedBy: string;
+  errorId?: string;
+  error?: string;
+  describedBy?: string;
   disabled: boolean;
-  // Injected by Field
-  invalid?: boolean;
-  'aria-describedby'?: string;
 }
 
-/** The single child of Field. Receives `invalid` and the error id from Field and merges them with the description ids. */
+/** The single child of Field: description, hints, control and error, all tied together by `aria-describedby`. */
 function FieldRowBody({
   field,
   ctx,
@@ -107,10 +121,10 @@ function FieldRowBody({
   descriptionId,
   hints,
   hintIds,
+  errorId,
+  error,
   describedBy,
   disabled,
-  invalid,
-  'aria-describedby': errorDescribedBy,
 }: BodyProps) {
   const styles = useStyles2(getStyles);
   const action = field.action;
@@ -138,14 +152,23 @@ function FieldRowBody({
         secureState={ctx.secure[field.key]}
         onSecureChange={(patch) => ctx.setSecure(field, patch)}
         disabled={disabled}
-        invalid={invalid}
-        aria-describedby={[describedBy, errorDescribedBy].filter(Boolean).join(' ') || undefined}
+        invalid={Boolean(error)}
+        aria-describedby={describedBy}
         statusResult={field.kind === 'status' ? ctx.statusResult : undefined}
         actionResult={action ? ctx.actionResults[action.id] : undefined}
         onRunAction={() => action && ctx.runAction(action)}
         dirty={ctx.dirty}
         hasStatusField={ctx.hasStatusField}
       />
+      {/* Plain text on purpose: the summary at the top is the alert, the field error is read as its description */}
+      {error && (
+        <div id={errorId} className={styles.error}>
+          <Icon name="exclamation-circle" size="sm" />
+          <Text variant="bodySmall" color="error">
+            {error}
+          </Text>
+        </div>
+      )}
     </>
   );
 }
@@ -186,4 +209,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   labelRow: css({ display: 'flex', alignItems: 'center', gap: theme.spacing(1), flexWrap: 'wrap' }),
   spaced: css({ marginBottom: theme.spacing(0.75) }),
+  error: css({
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    marginTop: theme.spacing(0.5),
+    color: theme.colors.error.text,
+  }),
 });

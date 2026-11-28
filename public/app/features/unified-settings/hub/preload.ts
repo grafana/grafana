@@ -1,6 +1,6 @@
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 
-import { loadSettingsSchemas } from './api';
+import { loadSettingsSummaries } from './api';
 import { isSettingsHubEnabled } from './enabled';
 
 // Boot waits for this, so a slow or wedged endpoint must cost the hub its schema entries and not the whole app
@@ -15,5 +15,5 @@ export async function preloadSettingsHub(): Promise<void> {
     return;
   }
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, PRELOAD_TIMEOUT_MS));
-  await Promise.race([Promise.all([getAppPluginMetas().catch(() => []), loadSettingsSchemas()]), timeout]);
+  await Promise.race([Promise.all([getAppPluginMetas().catch(() => []), loadSettingsSummaries()]), timeout]);
 }

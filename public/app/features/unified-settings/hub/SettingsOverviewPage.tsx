@@ -1,14 +1,31 @@
 import { css } from '@emotion/css';
 import { useMemo, useState } from 'react';
+import { useAsync } from 'react-use';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { Badge, EmptyState, FilterInput, Icon, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  FilterInput,
+  Icon,
+  LoadingPlaceholder,
+  Stack,
+  Text,
+  TextLink,
+  useStyles2,
+} from '@grafana/ui';
 import { NavLandingPageCard } from 'app/core/components/NavLandingPage/NavLandingPageCard';
 import { Page } from 'app/core/components/Page/Page';
 import { NavID } from 'app/core/navtree/constants';
+import { findNavById, pluginPageId } from 'app/core/navtree/utils';
 import { useSelector } from 'app/types/store';
 
+import { SettingsBundleActions } from '../bundle';
+import { type SettingsDestination } from '../types';
+
+import { loadAllSettingsSchemas } from './api';
 import { groupDestinations, destinationUrl } from './destinations';
 import { HUB_NAV_PREFIX, HUB_OVERVIEW_NAV_ID, getGroupTitle } from './navNodes';
 import { type CoreSettingsEntry, type SettingsSearchItem, buildSearchIndex, searchSettings } from './searchIndex';
@@ -40,15 +57,20 @@ function coreEntries(adminTree: NavModelItem | undefined): CoreSettingsEntry[] {
 
 export function SettingsOverviewPage() {
   const styles = useStyles2(getStyles);
-  const { loading, destinations, schemas } = useSettingsDestinations();
+  const { loading, destinations } = useSettingsDestinations();
   const adminTree = useSelector((state) => state.navBarTree.find((item) => item.id === NavID.cfg));
   const [query, setQuery] = useState('');
 
   const core = useMemo(() => coreEntries(adminTree), [adminTree]);
-  const index = useMemo(() => buildSearchIndex(core, destinations, schemas), [core, destinations, schemas]);
+  const searching = query.trim().length > 0;
+  // Field-level search needs every complete schema; load them on the first keystroke, not with the page
+  const schemas = useAsync(async () => (searching ? loadAllSettingsSchemas() : []), [searching]);
+  const index = useMemo(
+    () => buildSearchIndex(core, destinations, schemas.value ?? []),
+    [core, destinations, schemas.value]
+  );
   const results = useMemo(() => searchSettings(index, query), [index, query]);
   const groups = useMemo(() => groupDestinations(destinations), [destinations]);
-  const searching = query.trim().length > 0;
 
   return (
     <Page
@@ -62,6 +84,7 @@ export function SettingsOverviewPage() {
         ),
         url: '/admin/plugin-settings',
       }}
+      actions={<SettingsBundleActions />}
     >
       <Page.Contents isLoading={loading && destinations.length === 0}>
         <Stack direction="column" gap={3}>
@@ -78,8 +101,17 @@ export function SettingsOverviewPage() {
             />
           </div>
 
+          <div role="status" className={styles.visuallyHidden}>
+            {searching && !schemas.loading
+              ? t('unified-settings.overview.result-count', '', {
+                  count: results.length,
+                  defaultValue_one: '{{count}} result',
+                  defaultValue_other: '{{count}} results',
+                })
+              : ''}
+          </div>
           {searching ? (
-            <SearchResults results={results} query={query} />
+            <SearchResults results={results} query={query} indexing={schemas.loading} />
           ) : (
             <Stack direction="column" gap={4}>
               {groups.map((group) => (
@@ -89,12 +121,7 @@ export function SettingsOverviewPage() {
                   </Text>
                   <div className={styles.grid}>
                     {group.destinations.map((destination) => (
-                      <NavLandingPageCard
-                        key={destination.id}
-                        text={destination.title}
-                        description={destination.description}
-                        url={destinationUrl(destination)}
-                      />
+                      <DestinationCard key={destination.id} destination={destination} />
                     ))}
                   </div>
                 </section>
@@ -105,6 +132,22 @@ export function SettingsOverviewPage() {
         </Stack>
       </Page.Contents>
     </Page>
+  );
+}
+
+function DestinationCard({ destination }: { destination: SettingsDestination }) {
+  const styles = useStyles2(getStyles);
+  const appName = useSelector((state) => findNavById(state.navBarTree, pluginPageId(destination.pluginId))?.text);
+  const pluginName = destination.pluginName ?? appName ?? destination.pluginId;
+  // A page named like its plugin needs no second line saying so
+  const showPlugin = pluginName.toLowerCase() !== destination.title.toLowerCase();
+
+  return (
+    <Card noMargin className={styles.card} href={destinationUrl(destination)}>
+      <Card.Heading>{destination.title}</Card.Heading>
+      {showPlugin && <Card.Meta>{[pluginName]}</Card.Meta>}
+      <Card.Description className={styles.description}>{destination.description}</Card.Description>
+    </Card>
   );
 }
 
@@ -134,8 +177,20 @@ function CoreSettings({ entries }: { entries: CoreSettingsEntry[] }) {
   );
 }
 
-function SearchResults({ results, query }: { results: SettingsSearchItem[]; query: string }) {
+function SearchResults({
+  results,
+  query,
+  indexing,
+}: {
+  results: SettingsSearchItem[];
+  query: string;
+  indexing: boolean;
+}) {
   const styles = useStyles2(getStyles);
+
+  if (results.length === 0 && indexing) {
+    return <LoadingPlaceholder text={t('unified-settings.overview.indexing', 'Searching all plugin settings')} />;
+  }
 
   if (results.length === 0) {
     return (
@@ -180,6 +235,17 @@ function SearchResults({ results, query }: { results: SettingsSearchItem[]; quer
 
 const getStyles = (theme: GrafanaTheme2) => ({
   search: css({ maxWidth: theme.spacing(80) }),
+  visuallyHidden: css({
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    padding: 0,
+    overflow: 'hidden',
+    clip: 'rect(0, 0, 0, 0)',
+    whiteSpace: 'nowrap',
+    border: 0,
+  }),
   grid: css({
     display: 'grid',
     gap: theme.spacing(2),
@@ -194,5 +260,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
     borderBottom: `1px solid ${theme.colors.border.weak}`,
   }),
   resultIcon: css({ marginTop: theme.spacing(0.5), color: theme.colors.text.secondary }),
+  card: css({ gridTemplateRows: 'auto auto 1fr' }),
+  // Descriptions of plugins can be long: three lines, then an ellipsis
+  description: css({
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: 'vertical',
+    display: '-webkit-box',
+    overflow: 'hidden',
+  }),
   resultBody: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.25) }),
 });

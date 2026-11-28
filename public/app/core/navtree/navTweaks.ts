@@ -1,6 +1,6 @@
 import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { getLoadedSettingsSchemas } from 'app/features/unified-settings/hub/api';
+import { getLoadedSettingsSummaries } from 'app/features/unified-settings/hub/api';
 import { buildDestinations } from 'app/features/unified-settings/hub/destinations';
 import { isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
 import { SETTINGS_MANIFEST } from 'app/features/unified-settings/hub/manifest';
@@ -80,7 +80,7 @@ const NAV_TWEAKS: NavTweak[] = [
     apply: (tree) =>
       addSettingsDestinations(
         tree,
-        buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: getLoadedSettingsSchemas() ?? [] })
+        buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: getLoadedSettingsSummaries() ?? [] })
       ),
   },
 ];

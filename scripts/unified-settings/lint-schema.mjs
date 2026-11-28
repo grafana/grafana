@@ -1,0 +1,735 @@
+#!/usr/bin/env node
+// Lints plugin `schema/v0alpha1.json` files against the frozen unified-settings vocabulary.
+// Usage: node scripts/unified-settings/lint-schema.mjs [--json] [--strict] <file-or-dir>...
+// Docs: public/app/features/unified-settings/README.md ("Linting your schema").
+import { build } from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SETTINGS_DIR = path.join(REPO_ROOT, 'public/app/features/unified-settings');
+
+const ROOT_ANNOTATIONS = ['x-grafana-settings', 'x-grafana-sections', 'x-grafana-save'];
+const FIELD_ANNOTATIONS = [
+  'x-grafana-section',
+  'x-grafana-order',
+  'x-grafana-widget',
+  'x-grafana-when',
+  'x-grafana-managed',
+  'x-grafana-requires',
+  'x-grafana-reload',
+  'x-grafana-keywords',
+  'x-grafana-datasource-type',
+  'x-grafana-action',
+  'x-grafana-escape',
+  'x-grafana-scope',
+];
+const ALL_ANNOTATIONS = [...ROOT_ANNOTATIONS, ...FIELD_ANNOTATIONS];
+
+// Mirrors WIDGETS / WIDGETS_BY_TYPE in schema/model.ts (not exported there).
+const WIDGETS = [
+  'text',
+  'textarea',
+  'code',
+  'secret',
+  'radio',
+  'select',
+  'switch',
+  'slider',
+  'duration',
+  'number',
+  'kv-list',
+  'datasource-picker',
+  'status',
+];
+const WIDGETS_BY_TYPE = {
+  string: ['text', 'textarea', 'code', 'select', 'radio', 'duration', 'datasource-picker', 'status', 'secret'],
+  number: ['number', 'slider', 'select', 'radio', 'status'],
+  integer: ['number', 'slider', 'select', 'radio', 'status'],
+  boolean: ['switch', 'status'],
+  array: [],
+  object: ['kv-list'],
+};
+// Exposed component ids are `<pluginId>/<name>[/<version>]`, e.g. grafana-foo-app/editor/v1.
+const PAGE_ID = /^[a-z0-9][a-z0-9_-]*$/;
+const ESCAPE_COMPONENT = /^[a-z0-9][a-z0-9-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)+$/;
+
+/** Codes: [severity, fix hint]. Keep in sync with the README table. */
+export const CODES = {
+  'json-parse': ['error', 'Fix the JSON syntax.'],
+  'api-version': ['error', 'Set "targetApiVersion": "v0alpha1".'],
+  'missing-spec': ['error', 'Provide an object at settings.spec.'],
+  parser: ['error', 'The renderer would skip or ignore this; follow the message.'],
+  ref: ['error', 'Inline the definition; $ref is not supported.'],
+  'multi-type': ['error', 'Use one "type" string; model optional values with required instead.'],
+  'oneof-entry': ['error', 'Every oneOf entry needs a string/number "const" and a "title".'],
+  'oneof-extra': ['error', 'Remove "default"/"type" from oneOf entries; put them on the property.'],
+  'secret-undeclared': ['error', 'Add the key to settings.secureValues or drop writeOnly.'],
+  'secure-not-writeonly': ['error', 'Add a string property with the same name and "writeOnly": true.'],
+  'unknown-annotation': ['error', 'Use a key from the vocabulary (README), on the right node.'],
+  'unknown-section': ['error', 'Declare the section in x-grafana-sections or fix the id.'],
+  'when-unknown-property': [
+    'warning',
+    'x-grafana-when reads the root jsonData; declare the property (hidden jsonData flags are only set out of band).',
+  ],
+  'widget-unknown': ['error', 'Use one of the widgets in the vocabulary.'],
+  'widget-type': ['error', 'Pick a widget that fits the type, or add the enum/oneOf/minimum/maximum it needs.'],
+  'action-path': ['error', 'request.path must start with "/" and not contain "..".'],
+  'escape-component': ['error', 'Use "<pluginId>/<exposedComponentId>[/<version>]".'],
+  'unknown-group': ['error', 'Use a group id from SETTINGS_GROUPS in types.ts.'],
+  'duration-type': ['error', 'format "duration" needs "type": "string".'],
+  'pattern-invalid': ['error', 'Fix the regular expression.'],
+  'pattern-re2': ['error', 'The server validates with RE2: no lookahead, lookbehind or backreferences.'],
+  'form-type': ['error', '"form" must be true or false.'],
+  'pages-type': ['error', '"pages" is an array of {id, title, url} objects.'],
+  'page-id': ['error', 'Page id: lowercase letters, digits, "_" and "-", starting with a letter or digit.'],
+  'page-duplicate': ['error', 'Page ids are unique within the plugin.'],
+  'page-title': ['error', 'Give every page a "title".'],
+  'page-url': ['error', 'Page url is /a/<pluginId> or /plugins/<pluginId>, optionally followed by / ? or #.'],
+  'page-url-unchecked': ['warning', 'Put plugin.json next to or above schema/ so page urls can be checked.'],
+  'form-ignored-properties': ['warning', 'Remove properties, or drop "form": false.'],
+  'empty-form': ['warning', 'Declare properties, or set "form": false and list pages.'],
+  'missing-placement': ['warning', 'Add x-grafana-settings with a group so the plugin lands in the right nav group.'],
+  'missing-title': ['warning', 'Add a "title"; the label otherwise is the humanised key.'],
+  'missing-description': ['warning', 'Add a "description" (help text under the field).'],
+};
+
+// ---------------------------------------------------------------------------------------------
+// Real model: bundle schema/model.ts in memory (pure modules only)
+// ---------------------------------------------------------------------------------------------
+
+let modelPromise;
+
+function loadModel() {
+  modelPromise ??= bundleModel();
+  return modelPromise;
+}
+
+async function bundleModel() {
+  const result = await build({
+    stdin: {
+      contents: `export { parseSettingsSchema } from './schema/model';\nexport { SETTINGS_GROUPS } from './types';`,
+      resolveDir: SETTINGS_DIR,
+      sourcefile: 'lint-entry.ts',
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'node',
+    format: 'cjs',
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'lint-shims',
+        setup(b) {
+          // model.ts only needs isIconName; take the real one from icon.ts instead of all of @grafana/data.
+          b.onResolve({ filter: /^@grafana\/data$/ }, () => ({ path: 'grafana-data-shim', namespace: 'shim' }));
+          b.onLoad({ filter: /.*/, namespace: 'shim' }, () => ({
+            contents: `export { isIconName } from './types/icon';`,
+            resolveDir: path.join(REPO_ROOT, 'packages/grafana-data/src'),
+            loader: 'ts',
+          }));
+          b.onResolve({ filter: /^app\/core\/utils\/isRecord$/ }, () => ({
+            path: path.join(REPO_ROOT, 'public/app/core/utils/isRecord.ts'),
+          }));
+        },
+      },
+    ],
+  });
+  const heavy = Object.keys(result.metafile.inputs).filter((p) =>
+    /(^|\/)(react|react-dom|@grafana\/ui|packages\/grafana-ui|@grafana\/i18n)(\/|$)/.test(p)
+  );
+  if (heavy.length > 0) {
+    throw new Error(`model bundle pulled UI dependencies: ${heavy.slice(0, 3).join(', ')}`);
+  }
+  const mod = { exports: {} };
+  new Function('module', 'exports', 'require', result.outputFiles[0].text)(mod, mod.exports, () => {
+    throw new Error('unexpected require in model bundle');
+  });
+  return mod.exports;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------------------------
+
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const esc = (seg) => String(seg).replace(/~/g, '~0').replace(/\//g, '~1');
+const ptr = (...segs) => segs.map((s) => `/${esc(s)}`).join('');
+
+function distance(a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return row[b.length];
+}
+
+function closest(name, candidates) {
+  let best;
+  let bestDistance = Infinity;
+  for (const c of candidates) {
+    const d = distance(name, c);
+    if (d < bestDistance) {
+      best = c;
+      bestDistance = d;
+    }
+  }
+  return bestDistance <= Math.max(3, Math.floor(name.length / 3)) ? best : undefined;
+}
+
+/** Detects constructs RE2 (Go regexp, used by the server) rejects. Returns a description or undefined. */
+export function findNonRe2(pattern) {
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === '\\') {
+      const next = pattern[i + 1];
+      if (!inClass && next !== undefined && /[1-9]/.test(next)) {
+        return `backreference \\${next}`;
+      }
+      if (!inClass && next === 'k' && pattern[i + 2] === '<') {
+        return 'named backreference \\k<...>';
+      }
+      i++;
+    } else if (inClass) {
+      if (c === ']') {
+        inClass = false;
+      }
+    } else if (c === '[') {
+      inClass = true;
+      if (pattern[i + 1] === '^') {
+        i++;
+      }
+      if (pattern[i + 1] === ']') {
+        i++;
+      }
+    } else if (c === '(' && pattern[i + 1] === '?') {
+      const rest = pattern.slice(i + 2, i + 4);
+      if (rest.startsWith('=') || rest.startsWith('!')) {
+        return 'lookahead (?=...) / (?!...)';
+      }
+      if (rest === '<=' || rest === '<!') {
+        return 'lookbehind (?<=...) / (?<!...)';
+      }
+      if (rest.startsWith('>')) {
+        return 'atomic group (?>...)';
+      }
+    }
+  }
+  return undefined;
+}
+
+function modelPathToPointer(p) {
+  if (p === '' || p === undefined) {
+    return ptr('settings', 'spec');
+  }
+  if (p === 'secureValues') {
+    return ptr('settings', 'secureValues');
+  }
+  if (p.startsWith('x-grafana-')) {
+    return ptr('settings', 'spec', p);
+  }
+  return (
+    ptr('settings', 'spec') +
+    p
+      .split('.')
+      .map((k) => `/properties/${esc(k)}`)
+      .join('')
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Checks
+// ---------------------------------------------------------------------------------------------
+
+/** `form` and `pages` of x-grafana-settings. */
+function lintPlacementPages(placement, at, pluginId, add) {
+  if (placement.form !== undefined && typeof placement.form !== 'boolean') {
+    add(`${at}/form`, 'form-type', `"form" must be a boolean, got ${JSON.stringify(placement.form)}`);
+  }
+  if (placement.pages === undefined) {
+    return;
+  }
+  if (!Array.isArray(placement.pages)) {
+    add(`${at}/pages`, 'pages-type', '"pages" must be an array');
+    return;
+  }
+  const seen = new Set();
+  let skippedUrls = false;
+  placement.pages.forEach((page, i) => {
+    const p = `${at}/pages/${i}`;
+    if (!isObject(page)) {
+      add(p, 'pages-type', 'A page must be an object {id, title, url}');
+      return;
+    }
+    if (typeof page.id !== 'string' || !PAGE_ID.test(page.id)) {
+      add(`${p}/id`, 'page-id', `Page id must match ${PAGE_ID}, got ${JSON.stringify(page.id)}`);
+    } else if (seen.has(page.id)) {
+      add(`${p}/id`, 'page-duplicate', `Duplicate page id "${page.id}"`);
+    } else {
+      seen.add(page.id);
+    }
+    if (typeof page.title !== 'string' || page.title.trim() === '') {
+      add(`${p}/title`, 'page-title', 'A page needs a "title"');
+    }
+    if (typeof page.url !== 'string') {
+      add(`${p}/url`, 'page-url', 'A page needs a "url" inside the plugin\'s own routes');
+    } else if (pluginId === undefined) {
+      skippedUrls = true;
+    } else if (!ownRoute(page.url, pluginId)) {
+      add(
+        `${p}/url`,
+        'page-url',
+        `url must be /a/${pluginId} or /plugins/${pluginId} (then end, /, ? or #), got ${JSON.stringify(page.url)}`
+      );
+    }
+  });
+  if (skippedUrls) {
+    add(
+      `${at}/pages`,
+      'page-url-unchecked',
+      'No plugin.json found next to schema/; page urls were not checked against the plugin id'
+    );
+  }
+}
+
+function ownRoute(url, pluginId) {
+  return [`/a/${pluginId}`, `/plugins/${pluginId}`].some(
+    (prefix) => url.startsWith(prefix) && (url.length === prefix.length || '/?#'.includes(url[prefix.length]))
+  );
+}
+
+function lintDocument(doc, groups, pluginId) {
+  const out = [];
+  const add = (pointer, code, message) => out.push({ pointer, code, severity: CODES[code][0], message });
+
+  if (!isObject(doc)) {
+    add('', 'missing-spec', 'File must be a JSON object');
+    return out;
+  }
+  if (doc.targetApiVersion !== 'v0alpha1') {
+    add(
+      ptr('targetApiVersion'),
+      'api-version',
+      `targetApiVersion must be "v0alpha1", got ${JSON.stringify(doc.targetApiVersion)}`
+    );
+  }
+  const spec = doc.settings?.spec;
+  if (!isObject(spec)) {
+    add(ptr('settings', 'spec'), 'missing-spec', 'settings.spec must be an object (JSON Schema of jsonData)');
+    return out;
+  }
+
+  const base = ptr('settings', 'spec');
+  const secureValues = Array.isArray(doc.settings.secureValues) ? doc.settings.secureValues : [];
+  const secureKeys = new Set(secureValues.map((s) => s?.key).filter((k) => typeof k === 'string'));
+  const rootProps = isObject(spec.properties) ? spec.properties : {};
+  const sectionIds = new Set(
+    Array.isArray(spec['x-grafana-sections']) ? spec['x-grafana-sections'].map((s) => s?.id).filter(Boolean) : []
+  );
+
+  // Root annotations
+  const placement = spec['x-grafana-settings'];
+  if (placement === undefined) {
+    add(base, 'missing-placement', 'x-grafana-settings is missing; the plugin gets no nav group');
+  } else if (isObject(placement)) {
+    const at = `${base}/x-grafana-settings`;
+    if (placement.group !== undefined && !groups.includes(placement.group)) {
+      add(
+        `${at}/group`,
+        'unknown-group',
+        `Unknown group ${JSON.stringify(placement.group)}; known: ${groups.join(', ')}`
+      );
+    }
+    lintPlacementPages(placement, at, pluginId, add);
+    const hasProps = Object.keys(rootProps).length > 0;
+    if (placement.form === false && hasProps) {
+      add(
+        `${at}/form`,
+        'form-ignored-properties',
+        '"form": false but properties is not empty; the properties are never rendered'
+      );
+    } else if (placement.form !== false && !hasProps && !('form' in placement && typeof placement.form !== 'boolean')) {
+      add(base, 'empty-form', 'No properties and "form" is not false; there is nothing to render');
+    }
+  }
+
+  // secureValues <-> writeOnly
+  secureValues.forEach((entry, i) => {
+    const key = entry?.key;
+    if (typeof key !== 'string') {
+      return;
+    }
+    const prop = rootProps[key];
+    if (!isObject(prop)) {
+      add(
+        ptr('settings', 'secureValues', i, 'key'),
+        'secure-not-writeonly',
+        `secureValues key "${key}" has no property of that name`
+      );
+    } else if (prop.writeOnly !== true) {
+      add(
+        `${base}/properties/${esc(key)}`,
+        'secure-not-writeonly',
+        `"${key}" is in secureValues but the property is not writeOnly`
+      );
+    }
+  });
+
+  const checkAnnotations = (node, p, isRoot) => {
+    for (const key of Object.keys(node)) {
+      if (!key.startsWith('x-grafana-')) {
+        continue;
+      }
+      const allowed = isRoot ? ROOT_ANNOTATIONS : FIELD_ANNOTATIONS;
+      if (allowed.includes(key)) {
+        continue;
+      }
+      if (ALL_ANNOTATIONS.includes(key)) {
+        add(`${p}/${esc(key)}`, 'unknown-annotation', `${key} is only valid on the ${isRoot ? 'field' : 'root'} node`);
+      } else {
+        const hint = closest(key, allowed);
+        add(
+          `${p}/${esc(key)}`,
+          'unknown-annotation',
+          `Unknown annotation ${key}${hint ? `; did you mean ${hint}?` : ''}`
+        );
+      }
+    }
+  };
+
+  const checkWhen = (fragment, p) => {
+    if (!isObject(fragment)) {
+      return;
+    }
+    const refs = new Map();
+    if (Array.isArray(fragment.required)) {
+      fragment.required.forEach((name) => typeof name === 'string' && refs.set(name, `${p}/required`));
+    }
+    if (isObject(fragment.properties)) {
+      Object.keys(fragment.properties).forEach((name) => refs.set(name, `${p}/properties/${esc(name)}`));
+    }
+    for (const [name, at] of refs) {
+      if (!(name in rootProps)) {
+        add(at, 'when-unknown-property', `x-grafana-when references "${name}", which is not a root property`);
+      }
+    }
+    checkWhen(fragment.not, `${p}/not`);
+    for (const k of ['anyOf', 'allOf']) {
+      if (Array.isArray(fragment[k])) {
+        fragment[k].forEach((f, i) => checkWhen(f, `${p}/${k}/${i}`));
+      }
+    }
+  };
+
+  const checkNode = (node, p, { isRoot, isField, key, depthKey, inItems }) => {
+    if (!isObject(node)) {
+      return;
+    }
+    checkAnnotations(node, p, isRoot);
+    if ('$ref' in node) {
+      add(`${p}/$ref`, 'ref', '$ref is not supported');
+    }
+    if (Array.isArray(node.type)) {
+      add(`${p}/type`, 'multi-type', `type must be a single string, got ${JSON.stringify(node.type)}`);
+    }
+    if (node.format === 'duration' && typeof node.type === 'string' && node.type !== 'string') {
+      add(`${p}/format`, 'duration-type', `format "duration" on a ${node.type}`);
+    }
+    if (typeof node.pattern === 'string') {
+      const re2 = findNonRe2(node.pattern);
+      try {
+        new RegExp(node.pattern, 'u');
+      } catch (e) {
+        add(`${p}/pattern`, 'pattern-invalid', `pattern does not compile: ${e.message}`);
+      }
+      if (re2) {
+        add(`${p}/pattern`, 'pattern-re2', `pattern uses ${re2}, which RE2 does not support`);
+      }
+    }
+    if (Array.isArray(node.oneOf)) {
+      node.oneOf.forEach((entry, i) => {
+        const ep = `${p}/oneOf/${i}`;
+        if (!isObject(entry)) {
+          add(ep, 'oneof-entry', 'oneOf entry must be an object {const, title}');
+          return;
+        }
+        if (!['string', 'number'].includes(typeof entry.const)) {
+          add(ep, 'oneof-entry', 'oneOf entry lacks a string/number "const"');
+        }
+        if (typeof entry.title !== 'string' || entry.title.trim() === '') {
+          add(ep, 'oneof-entry', 'oneOf entry lacks a "title"');
+        }
+        for (const bad of ['default', 'type']) {
+          if (bad in entry) {
+            add(`${ep}/${bad}`, 'oneof-extra', `"${bad}" inside a oneOf entry`);
+          }
+        }
+        if ('$ref' in entry) {
+          add(`${ep}/$ref`, 'ref', '$ref is not supported');
+        }
+      });
+    }
+
+    if (isField) {
+      if (node.writeOnly === true && !(depthKey !== undefined && secureKeys.has(key))) {
+        add(`${p}/writeOnly`, 'secret-undeclared', `"${key}" is writeOnly but not listed in settings.secureValues`);
+      }
+      if (!inItems && (!isObject(node.properties) || node.type !== 'object')) {
+        if (typeof node.title !== 'string' || node.title.trim() === '') {
+          add(p, 'missing-title', `Field "${key}" has no title`);
+        }
+        const secureDescription = depthKey !== undefined && secureValues.find((s) => s?.key === key)?.description;
+        if ((typeof node.description !== 'string' || node.description.trim() === '') && !secureDescription) {
+          add(p, 'missing-description', `Field "${key}" has no description`);
+        }
+      }
+      if ('x-grafana-section' in node && !sectionIds.has(node['x-grafana-section'])) {
+        add(
+          `${p}/x-grafana-section`,
+          'unknown-section',
+          `Section ${JSON.stringify(node['x-grafana-section'])} is not declared in x-grafana-sections`
+        );
+      }
+      if (isObject(node['x-grafana-when'])) {
+        checkWhen(node['x-grafana-when'].visible, `${p}/x-grafana-when/visible`);
+      }
+      if ('x-grafana-widget' in node) {
+        const w = node['x-grafana-widget'];
+        const type = typeof node.type === 'string' ? node.type : undefined;
+        const hasOptions =
+          Array.isArray(node.enum) ||
+          Array.isArray(node.oneOf) ||
+          Array.isArray(node.items?.enum) ||
+          Array.isArray(node.items?.oneOf);
+        if (!WIDGETS.includes(w)) {
+          const hint = typeof w === 'string' ? closest(w, WIDGETS) : undefined;
+          add(
+            `${p}/x-grafana-widget`,
+            'widget-unknown',
+            `Unknown widget ${JSON.stringify(w)}${hint ? `; did you mean ${hint}?` : ''}`
+          );
+        } else if (type && WIDGETS_BY_TYPE[type] && !WIDGETS_BY_TYPE[type].includes(w)) {
+          add(
+            `${p}/x-grafana-widget`,
+            'widget-type',
+            `Widget ${w} does not apply to a ${type}; use one of: ${WIDGETS_BY_TYPE[type].join(', ') || 'none (arrays pick their widget from items)'}`
+          );
+        } else if ((w === 'select' || w === 'radio') && !hasOptions) {
+          add(`${p}/x-grafana-widget`, 'widget-type', `Widget ${w} needs enum or oneOf`);
+        } else if (w === 'slider' && (typeof node.minimum !== 'number' || typeof node.maximum !== 'number')) {
+          add(`${p}/x-grafana-widget`, 'widget-type', 'Widget slider needs minimum and maximum');
+        } else if (w === 'secret' && node.writeOnly !== true) {
+          add(`${p}/x-grafana-widget`, 'widget-type', 'Widget secret needs writeOnly: true and a secureValues entry');
+        }
+      }
+      const action = node['x-grafana-action'];
+      if (action !== undefined) {
+        const reqPath = isObject(action) && isObject(action.request) ? action.request.path : undefined;
+        if (typeof reqPath !== 'string' || !reqPath.startsWith('/') || reqPath.includes('..')) {
+          add(
+            `${p}/x-grafana-action/request/path`,
+            'action-path',
+            `request.path must start with "/" and not contain "..", got ${JSON.stringify(reqPath)}`
+          );
+        }
+      }
+      const escape = node['x-grafana-escape'];
+      if (escape !== undefined) {
+        const component = isObject(escape) ? escape.component : undefined;
+        if (typeof component !== 'string' || !ESCAPE_COMPONENT.test(component)) {
+          add(
+            `${p}/x-grafana-escape/component`,
+            'escape-component',
+            `component must look like "<pluginId>/<id>", got ${JSON.stringify(component)}`
+          );
+        }
+      }
+    }
+
+    // Children
+    if (isObject(node.properties)) {
+      for (const [name, child] of Object.entries(node.properties)) {
+        checkNode(child, `${p}/properties/${esc(name)}`, {
+          isRoot: false,
+          isField: true,
+          key: name,
+          depthKey: isRoot ? name : undefined,
+          inItems,
+        });
+      }
+    }
+    for (const sub of ['items', 'additionalProperties']) {
+      if (isObject(node[sub])) {
+        checkNode(node[sub], `${p}/${sub}`, {
+          isRoot: false,
+          isField: false,
+          key,
+          inItems: inItems || sub === 'items',
+        });
+      }
+    }
+  };
+
+  checkNode(spec, base, { isRoot: true, isField: false });
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------------------------
+
+function readPlugin(file) {
+  let dir = path.dirname(path.resolve(file));
+  for (let i = 0; i < 3; i++) {
+    const candidate = path.join(dir, 'plugin.json');
+    if (fs.existsSync(candidate)) {
+      try {
+        const json = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+        if (typeof json.id === 'string') {
+          return { pluginId: json.id, name: typeof json.name === 'string' ? json.name : json.id };
+        }
+      } catch {
+        // fall through to the placeholder
+      }
+    }
+    dir = path.dirname(dir);
+  }
+  return undefined;
+}
+
+export function collectFiles(inputs) {
+  const files = [];
+  const walk = (p) => {
+    const stat = fs.statSync(p);
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(p).sort()) {
+        if (entry !== 'node_modules' && entry !== '.git') {
+          walk(path.join(p, entry));
+        }
+      }
+    } else if (path.basename(p) === 'v0alpha1.json' && path.basename(path.dirname(p)) === 'schema') {
+      files.push(p);
+    }
+  };
+  for (const input of inputs) {
+    if (fs.statSync(input).isDirectory()) {
+      walk(input);
+    } else {
+      files.push(input);
+    }
+  }
+  return files;
+}
+
+export async function lintFile(file) {
+  const { parseSettingsSchema, SETTINGS_GROUPS } = await loadModel();
+  const findings = [];
+  let doc;
+  try {
+    doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    return [{ file, pointer: '', severity: 'error', code: 'json-parse', message: e.message }];
+  }
+  const groups = SETTINGS_GROUPS.map((g) => g.id);
+  const plugin = readPlugin(file);
+  const own = lintDocument(doc, groups, plugin?.pluginId);
+  findings.push(...own);
+
+  if (isObject(doc?.settings?.spec)) {
+    const pluginId = plugin?.pluginId ?? 'lint-plugin';
+    const name = plugin?.name ?? pluginId;
+    try {
+      const model = parseSettingsSchema({ pluginId, name, schema: doc.settings });
+      for (const issue of model.issues) {
+        const pointer = modelPathToPointer(issue.path);
+        // The model repeats what a dedicated check already reported at the same place.
+        if (own.some((f) => f.severity === 'error' && (f.pointer === pointer || f.pointer.startsWith(`${pointer}/`)))) {
+          continue;
+        }
+        findings.push({ pointer, code: 'parser', severity: CODES.parser[0], message: issue.message });
+      }
+    } catch (e) {
+      findings.push({
+        pointer: '',
+        code: 'parser',
+        severity: 'error',
+        message: `parseSettingsSchema threw: ${e.message}`,
+      });
+    }
+  }
+  return findings.map((f) => ({ file, ...f }));
+}
+
+export async function lintPaths(inputs, { strict = false } = {}) {
+  const files = collectFiles(inputs);
+  const findings = [];
+  for (const file of files) {
+    findings.push(...(await lintFile(file)));
+  }
+  if (strict) {
+    for (const f of findings) {
+      f.severity = 'error';
+    }
+  }
+  return { files, findings, errors: findings.filter((f) => f.severity === 'error').length };
+}
+
+function format(findings, color) {
+  const paint = (code, s) => (color ? `\u001b[${code}m${s}\u001b[0m` : s);
+  return findings
+    .map((f) => {
+      const sev = f.severity === 'error' ? paint('31', 'error') : paint('33', 'warning');
+      return `${f.file}:${f.pointer || '/'} ${sev} ${paint('2', f.code)} ${f.message}`;
+    })
+    .join('\n');
+}
+
+export async function run(argv, stdout = process.stdout, stderr = process.stderr) {
+  const flags = argv.filter((a) => a.startsWith('--'));
+  const inputs = argv.filter((a) => !a.startsWith('--'));
+  const unknown = flags.filter((f) => !['--json', '--strict', '--help'].includes(f));
+  if (flags.includes('--help') || inputs.length === 0 || unknown.length > 0) {
+    stderr.write(
+      `${unknown.length ? `Unknown flag ${unknown[0]}\n` : ''}Usage: lint-schema.mjs [--json] [--strict] <file-or-dir>...\n` +
+        '  Directories are searched for schema/v0alpha1.json. --strict turns warnings into errors.\n'
+    );
+    return flags.includes('--help') && unknown.length === 0 ? 0 : 2;
+  }
+  for (const input of inputs) {
+    if (!fs.existsSync(input)) {
+      stderr.write(`No such file or directory: ${input}\n`);
+      return 2;
+    }
+  }
+  const { files, findings, errors } = await lintPaths(inputs, { strict: flags.includes('--strict') });
+  if (flags.includes('--json')) {
+    stdout.write(`${JSON.stringify(findings, null, 2)}\n`);
+  } else {
+    const color = Boolean(stdout.isTTY) && !process.env.NO_COLOR;
+    if (findings.length > 0) {
+      stdout.write(`${format(findings, color)}\n`);
+    }
+    stdout.write(`${files.length} file(s), ${errors} error(s), ${findings.length - errors} warning(s)\n`);
+  }
+  return errors > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  run(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (e) => {
+      console.error(e);
+      process.exit(2);
+    }
+  );
+}

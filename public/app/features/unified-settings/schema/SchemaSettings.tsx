@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { isEqual } from 'lodash';
-import { type SyntheticEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAsyncRetry } from 'react-use';
 
 import { type GrafanaTheme2, type PluginMeta } from '@grafana/data';
@@ -15,12 +15,14 @@ import { type SettingsSchemaItem } from '../types';
 import { fieldInputId } from './form/SettingsFieldRow';
 import { SettingsForm } from './form/SettingsForm';
 import { runSettingsAction, type ActionResult } from './form/actions';
+import { fieldDomId } from './form/ids';
 import { type FieldLock, type FieldRenderContext } from './form/types';
 import { useDeepLink } from './form/useDeepLink';
 import { buildInitialSecureState, buildInitialValues, buildPayload, isDirty, type LoadedSettings } from './formState';
 import { parseSettingsSchema, type SettingsAction, type SettingsField, type SettingsModel } from './model';
 import { getIn, isObject, setIn, type Values } from './paths';
 import {
+  isFieldVisible,
   mapServerErrors,
   validateSettings,
   type SecureFieldState,
@@ -151,6 +153,8 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
   const [postSave, setPostSave] = useState<PostSaveResult | undefined>();
   const [needsReload, setNeedsReload] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const statusRef = useRef<HTMLSpanElement>(null);
 
   const dirty = isDirty(baseline, values, secure);
 
@@ -171,8 +175,8 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
         const field = model.fieldsByKey[key];
         const control =
           (field && document.getElementById(fieldInputId(field))) ??
-          document.getElementById(key)?.querySelector<HTMLElement>('input, textarea, button');
-        control?.focus();
+          document.getElementById(fieldDomId(key))?.querySelector<HTMLElement>('input, textarea, button');
+        (control ?? formRef.current)?.focus();
       }),
     [model]
   );
@@ -185,12 +189,35 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
       setErrors({});
       setSummary(undefined);
       setJustSaved(false);
-      setFormVersion((v) => v + 1);
     },
     [model]
   );
 
-  const discard = useCallback(() => reset(loaded), [reset, loaded]);
+  /** Fields keep local state (key value rows), so discarding remounts them */
+  const discard = useCallback(() => {
+    reset(loaded);
+    setFormVersion((v) => v + 1);
+  }, [reset, loaded]);
+
+  // The Discard button disables itself, which would drop keyboard focus to the page
+  const discardAndRefocus = () => {
+    discard();
+    const first = model.fields.find((field) => field.kind !== 'status' && isFieldVisible(field, baseline));
+    focusField(first?.key ?? '');
+  };
+
+  // Same for Save: it disables once everything is saved
+  useEffect(() => {
+    if (!justSaved) {
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!document.activeElement || document.activeElement === document.body) {
+        statusRef.current?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [justSaved]);
 
   const setValue = useCallback((field: SettingsField, value: unknown) => {
     setValues((current) => setIn(current, field.path, value));
@@ -303,7 +330,14 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
   };
 
   return (
-    <form onSubmit={save} noValidate className={styles.form} aria-label={model.title ?? model.pluginId}>
+    <form
+      ref={formRef}
+      tabIndex={-1}
+      onSubmit={save}
+      noValidate
+      className={styles.form}
+      aria-label={model.title ?? model.pluginId}
+    >
       <FormPrompt confirmRedirect={dirty} onDiscard={discard} />
       {summary && (
         <Alert severity="error" title={summary.title} onRemove={() => setSummary(undefined)}>
@@ -344,16 +378,21 @@ function SettingsEditor({ model, pluginId, initial }: EditorProps) {
         onToggleSection={toggleSection}
       />
       <div className={styles.footer}>
-        <Stack alignItems="center" gap={1.5}>
+        <Stack alignItems="center" gap={1.5} wrap="wrap">
           <Button type="submit" disabled={!dirty || saving} icon={saving ? 'spinner' : undefined}>
             {saving ? t('unified-settings.save.saving', 'Saving…') : t('unified-settings.save.button', 'Save')}
           </Button>
-          <Button type="button" variant="secondary" disabled={!dirty || saving} onClick={discard}>
+          <Button type="button" variant="secondary" disabled={!dirty || saving} onClick={discardAndRefocus}>
             {t('unified-settings.save.discard', 'Discard changes')}
           </Button>
           {/* Always mounted so assistive technology announces the change of state */}
-          <span role="status" aria-live="polite" className={styles.footerNote}>
-            {dirty && t('unified-settings.save.unsaved', 'Unsaved changes')}
+          <span ref={statusRef} tabIndex={-1} role="status" aria-live="polite" className={styles.footerNote}>
+            {dirty && (
+              <>
+                <span aria-hidden="true" className={styles.unsavedDot} />
+                {t('unified-settings.save.unsaved', 'Unsaved changes')}
+              </>
+            )}
             {!dirty && justSaved && (
               <>
                 <Icon name="check" className={styles.savedIcon} />
@@ -397,7 +436,13 @@ function PostSaveAlert({ result, onRemove }: { result: PostSaveResult; onRemove:
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  form: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(2) }),
+  form: css({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(2),
+    maxWidth: 720,
+    '&:focus': { outline: 'none' },
+  }),
   details: css({ margin: 0, paddingLeft: theme.spacing(2) }),
   footer: css({
     position: 'sticky',
@@ -408,6 +453,18 @@ const getStyles = (theme: GrafanaTheme2) => ({
     background: theme.colors.background.primary,
     borderTop: `1px solid ${theme.colors.border.weak}`,
   }),
-  footerNote: css({ color: theme.colors.text.secondary }),
+  footerNote: css({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    color: theme.colors.text.primary,
+    fontWeight: theme.typography.fontWeightMedium,
+  }),
+  unsavedDot: css({
+    width: 8,
+    height: 8,
+    borderRadius: theme.shape.radius.circle,
+    background: theme.colors.warning.main,
+  }),
   savedIcon: css({ color: theme.colors.success.text, marginRight: theme.spacing(0.5) }),
 });

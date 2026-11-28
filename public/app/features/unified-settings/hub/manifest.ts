@@ -1,6 +1,9 @@
 import { type SettingsDestination } from '../types';
 
 /**
+ * Bridge for plugins that have not shipped a settings schema yet: delete an entry as soon as its
+ * plugin adopts `x-grafana-settings.pages`.
+ *
  * Settings destinations for plugins that do not ship a settings schema. Nothing here loads plugin
  * code: the hub lists these from static data and either links to the plugin's own settings route or
  * hosts its `addConfigPage` body. Plugins that declare a schema are listed from the server instead.
@@ -178,18 +181,6 @@ export const SETTINGS_MANIFEST: SettingsDestination[] = [
     source: app('grafana-kowalski-app', '/config'),
   },
   {
-    id: 'grafana-journeys-app/settings',
-    pluginId: 'grafana-journeys-app',
-    pageId: 'settings',
-    title: 'User journeys',
-    description: 'Default sources for journeys and the Loki, Prometheus and Pinot connections behind them.',
-    keywords: ['journeys', 'sources', 'loki', 'prometheus', 'pinot'],
-    icon: 'cog',
-    group: 'observability',
-    weight: 36,
-    source: app('grafana-journeys-app', '/settings'),
-  },
-  {
     id: 'grafana-pyroscope-app/settings',
     pluginId: 'grafana-pyroscope-app',
     pageId: 'settings',
@@ -200,42 +191,6 @@ export const SETTINGS_MANIFEST: SettingsDestination[] = [
     group: 'observability',
     weight: 37,
     source: app('grafana-pyroscope-app', '/settings'),
-  },
-  {
-    id: 'grafana-synthetic-monitoring-app/config',
-    pluginId: 'grafana-synthetic-monitoring-app',
-    pageId: 'config',
-    title: 'Synthetic Monitoring',
-    description: 'Backend connection, probes defaults and alerting for synthetic checks.',
-    keywords: ['synthetic', 'synthetics', 'probes', 'checks', 'uptime', 'sm'],
-    icon: 'heart-rate',
-    group: 'observability',
-    weight: 50,
-    source: app('grafana-synthetic-monitoring-app', '/config'),
-  },
-  {
-    id: 'grafana-synthetic-monitoring-app/access-tokens',
-    pluginId: 'grafana-synthetic-monitoring-app',
-    pageId: 'access-tokens',
-    title: 'Synthetic Monitoring tokens',
-    description: 'Create and rotate tokens used by private probes and Terraform.',
-    keywords: ['synthetic', 'token', 'access token', 'api key', 'probe', 'terraform'],
-    icon: 'key-skeleton-alt',
-    group: 'observability',
-    weight: 51,
-    source: app('grafana-synthetic-monitoring-app', '/config/access-tokens'),
-  },
-  {
-    id: 'grafana-synthetic-monitoring-app/secrets',
-    pluginId: 'grafana-synthetic-monitoring-app',
-    pageId: 'secrets',
-    title: 'Synthetic Monitoring secrets',
-    description: 'Secrets that checks can reference at run time.',
-    keywords: ['synthetic', 'secret', 'credentials', 'checks'],
-    icon: 'lock',
-    group: 'observability',
-    weight: 52,
-    source: app('grafana-synthetic-monitoring-app', '/config/secrets'),
   },
   {
     id: 'k6-app/settings',
@@ -518,18 +473,6 @@ export const SETTINGS_MANIFEST: SettingsDestination[] = [
     source: app('grafana-maintenancewindows-app', '/maintenance-windows'),
   },
   {
-    id: 'grafana-slo-app/configuration',
-    pluginId: 'grafana-slo-app',
-    pageId: 'configuration',
-    title: 'SLO alerting',
-    description: 'Default alerting system for service level objectives.',
-    keywords: ['slo', 'service level', 'alerting', 'preference', 'default'],
-    icon: 'bell',
-    group: 'incident',
-    weight: 21,
-    source: { kind: 'configPage', configPageId: 'configuration' },
-  },
-  {
     id: 'grafana-mobile-app/admin',
     pluginId: 'grafana-mobile-app',
     pageId: 'admin',
@@ -616,18 +559,6 @@ export const SETTINGS_MANIFEST: SettingsDestination[] = [
     group: 'apps',
     weight: 12,
     source: { kind: 'configPage', configPageId: 'interactive-features' },
-  },
-  {
-    id: 'grafana-query-app/settings',
-    pluginId: 'grafana-query-app',
-    pageId: 'settings',
-    title: 'Query insights',
-    description: 'Query log retention, audit policies and guardrails.',
-    keywords: ['query', 'audit', 'guardrails', 'query log', 'limits'],
-    icon: 'search',
-    group: 'apps',
-    weight: 20,
-    source: app('grafana-query-app', '/settings'),
   },
   {
     id: 'grafana-e2e-test-o11y-app/settings',

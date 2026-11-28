@@ -26,10 +26,7 @@ export function EmbeddedConfigPage({ pluginId, configPageId }: Props) {
   const configPage = plugin?.configPages?.find((page) => page.id === configPageId);
   if (error || !plugin || !configPage) {
     return (
-      <Alert
-        severity="error"
-        title={<Trans i18nKey="unified-settings.embedded.unavailable">Settings unavailable</Trans>}
-      >
+      <Alert severity="error" title={t('unified-settings.embedded.unavailable', 'Settings unavailable')}>
         <Trans i18nKey="unified-settings.embedded.unavailable-body" values={{ pluginId }}>
           The {'{{pluginId}}'} plugin did not provide this settings page. It may not be installed or enabled.
         </Trans>

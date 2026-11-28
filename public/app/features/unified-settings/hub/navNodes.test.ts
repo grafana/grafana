@@ -53,7 +53,24 @@ describe('addSettingsDestinations', () => {
     expect(ids(admin?.children?.[2].children)).toEqual(['settings-hub/llm/page']);
   });
 
-  it('puts All settings right after Default preferences, the first destination of the panel', () => {
+  it('lists a plugin once in the nav, by its first destination', () => {
+    const second = { ...destination('llm', 'ai'), id: 'llm/other', pageId: 'other' };
+    const tree = addSettingsDestinations(adminTree(), [destination('llm', 'ai'), second]);
+    const ai = tree.find((node) => node.id === 'cfg')?.children?.[2];
+    expect(ids(ai?.children)).toEqual(['settings-hub/llm/page']);
+  });
+
+  it('names a plugin with several pages after the plugin, and a single-page plugin after its page', () => {
+    const tree = adminTree();
+    tree.push({ id: 'plugin-page-llm', text: 'LLM plugin' });
+    const second = { ...destination('llm', 'ai'), id: 'llm/other', pageId: 'other', title: 'Tokens' };
+    const only = { ...destination('solo', 'ai'), title: 'Solo page' };
+    const result = addSettingsDestinations(tree, [destination('llm', 'ai'), second, only]);
+    const ai = result.find((node) => node.id === 'cfg')?.children?.[2];
+    expect(ai?.children?.map((node) => node.text)).toEqual(['LLM plugin', 'Solo page']);
+  });
+
+  it('puts Search settings right after Default preferences, the first destination of the panel', () => {
     const tree = addSettingsDestinations(adminTree(), []);
     const general = tree.find((node) => node.id === 'cfg')?.children?.[0];
     expect(ids(general?.children)).toEqual(['org-settings', HUB_OVERVIEW_NAV_ID, 'provisioning']);

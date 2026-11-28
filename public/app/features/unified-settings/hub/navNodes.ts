@@ -38,16 +38,35 @@ type LogoLookup = (pluginId: string) => string | undefined;
 
 // The plugin's own logo marks its destinations, so a list that mixes dozens of plugins can be scanned by eye.
 // A plugin with no logo gets a generic icon so every row has a leading mark
-function destinationNode(destination: SettingsDestination, index: number, logoOf: LogoLookup): NavModelItem {
+function destinationNode(
+  destination: SettingsDestination,
+  index: number,
+  { logoOf, textOf }: { logoOf: LogoLookup; textOf: (destination: SettingsDestination) => string }
+): NavModelItem {
   const logo = logoOf(destination.pluginId);
   return {
     id: hubNavId(destination),
-    text: destination.title,
+    text: textOf(destination),
     subTitle: destination.description,
     ...(logo ? { img: logo } : { icon: destination.icon ?? 'plug' }),
     url: withAppSubUrl(destinationUrl(destination)),
     sortWeight: index + 1,
   };
+}
+
+/**
+ * The nav lists a plugin once, by its first destination in the order given. A plugin with several settings
+ * pages would otherwise fill the panel; the others stay one click away in the overview and in search.
+ */
+function primaryDestinations(destinations: SettingsDestination[]): SettingsDestination[] {
+  const seen = new Set<string>();
+  return destinations.filter((destination) => {
+    if (seen.has(destination.pluginId)) {
+      return false;
+    }
+    seen.add(destination.pluginId);
+    return true;
+  });
 }
 
 /**
@@ -65,8 +84,20 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
 
   // The logos are already in the tree: the server puts each app's page there with its logo
   const logoOf: LogoLookup = (pluginId) => findNavById(clean, pluginPageId(pluginId))?.img;
-  const groups: NavModelItem[] = groupDestinations(destinations).map((group, groupIndex) => {
-    const children = group.destinations.map((destination, index) => destinationNode(destination, index, logoOf));
+  // A plugin listed once says what it is for ('LLM provider'); one with several pages is listed under the
+  // plugin's own name, as 'Configuration' alone would not say whose it is
+  const pageCounts = new Map<string, number>();
+  destinations.forEach((destination) =>
+    pageCounts.set(destination.pluginId, (pageCounts.get(destination.pluginId) ?? 0) + 1)
+  );
+  const textOf = (destination: SettingsDestination) =>
+    (pageCounts.get(destination.pluginId) ?? 0) > 1
+      ? (findNavById(clean, pluginPageId(destination.pluginId))?.text ?? destination.title)
+      : destination.title;
+  const groups: NavModelItem[] = groupDestinations(primaryDestinations(destinations)).map((group, groupIndex) => {
+    const children = group.destinations.map((destination, index) =>
+      destinationNode(destination, index, { logoOf, textOf })
+    );
     return {
       id: hubGroupNavId(group.id),
       text: getGroupTitle(group.id),
@@ -79,8 +110,11 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
 
   const overview: NavModelItem = {
     id: HUB_OVERVIEW_NAV_ID,
-    text: t('unified-settings.nav.overview', 'Search settings'),
-    subTitle: t('unified-settings.nav.overview-subtitle', 'Find and manage settings for Grafana and its plugins'),
+    text: t('unified-settings.overview.title', 'Search settings'),
+    subTitle: t(
+      'unified-settings.overview.subtitle',
+      'Find and manage settings for Grafana and the plugins installed on this stack'
+    ),
     icon: 'search',
     url: withAppSubUrl(SETTINGS_HUB_ROOT),
   };

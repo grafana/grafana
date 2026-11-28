@@ -28,7 +28,11 @@ export interface ValidateOptions {
 
 const DURATION = /^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h|d|w))+$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const URI = /^[a-z][a-z0-9+.-]*:\/\/[^\s/?#]+\S*$/i;
+const URI = /^[a-z][a-z0-9+.-]*:\/\/[^\s/?#][^\s]*$/i;
+
+// Patterns come from plugins and run in the browser: the server (RE2) is the authority for big inputs
+const MAX_PATTERN_LENGTH = 256;
+const MAX_PATTERN_INPUT_LENGTH = 4096;
 
 export function isFieldVisible(field: SettingsField, values: Values): boolean {
   return evaluateWhen(field.when, values);
@@ -83,7 +87,12 @@ function checkScalar(field: SettingsField, value: unknown): string | undefined {
         defaultValue_other: 'Use at most {{count}} characters',
       });
     }
-    if (constraints.pattern && !new RegExp(constraints.pattern).test(value)) {
+    if (
+      constraints.pattern &&
+      constraints.pattern.length <= MAX_PATTERN_LENGTH &&
+      value.length <= MAX_PATTERN_INPUT_LENGTH &&
+      !new RegExp(constraints.pattern).test(value)
+    ) {
       return t('unified-settings.validation.pattern', 'Does not match the expected format');
     }
     return checkFormat(field, value);

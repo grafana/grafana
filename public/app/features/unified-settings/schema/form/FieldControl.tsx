@@ -1,4 +1,5 @@
 import { css } from '@emotion/css';
+import { useRef } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -23,9 +24,11 @@ import {
 import { type SettingsField } from '../model';
 import { type SecureFieldState } from '../validation';
 
+import { AriaBridge } from './AriaBridge';
 import { EscapeControl } from './EscapeControl';
 import { KeyValueEditor } from './KeyValueEditor';
 import { type ActionResult } from './actions';
+import { effectiveKind } from './widgets';
 
 export interface FieldControlProps {
   field: SettingsField;
@@ -44,7 +47,7 @@ export interface FieldControlProps {
   /** A status widget exists to receive `resultTo: 'status'` results */
   hasStatusField: boolean;
   invalid?: boolean;
-  /** Description, hint and error ids. Field adds the error id when it injects props. */
+  /** Ids of the description, hints and error, so the control is announced with them */
   'aria-describedby'?: string;
 }
 
@@ -66,20 +69,24 @@ function toText(value: unknown): string {
 }
 
 function Widget(props: WidgetProps) {
+  const styles = useStyles2(getStyles);
   const { field, inputId, value, onChange, disabled, invalid, describedBy } = props;
   const common = { id: inputId, disabled, invalid, 'aria-describedby': describedBy };
+  const required = field.required || undefined;
+  const kind = effectiveKind(field);
   const options = field.options?.map<ComboboxOption<string | number>>((o) => ({
     value: o.value,
     label: o.label,
     description: o.description,
   }));
 
-  switch (field.kind) {
+  switch (kind) {
     case 'text':
     case 'duration':
       return (
         <Input
           {...common}
+          aria-required={required}
           value={toText(value)}
           placeholder={field.placeholder}
           autoComplete="off"
@@ -90,6 +97,7 @@ function Widget(props: WidgetProps) {
       return (
         <TextArea
           {...common}
+          aria-required={required}
           rows={4}
           value={toText(value)}
           placeholder={field.placeholder}
@@ -113,6 +121,7 @@ function Widget(props: WidgetProps) {
       return (
         <Input
           {...common}
+          aria-required={required}
           type="number"
           step={field.valueType === 'integer' ? 1 : 'any'}
           min={field.constraints.minimum}
@@ -128,16 +137,23 @@ function Widget(props: WidgetProps) {
     case 'slider': {
       const min = field.constraints.minimum ?? 0;
       const max = field.constraints.maximum ?? 100;
-      return (
-        <Slider
-          inputId={inputId}
-          ariaLabelForHandle={field.title}
-          min={min}
-          max={max}
-          step={field.valueType === 'integer' ? 1 : undefined}
-          value={typeof value === 'number' ? value : min}
-          onChange={(next) => onChange(next)}
-        />
+      const current = typeof value === 'number' ? value : min;
+      // The slider has no disabled state, so a locked value is shown as a plain disabled number
+      return disabled ? (
+        <Input {...common} type="number" value={current} readOnly />
+      ) : (
+        <>
+          <Slider
+            inputId={inputId}
+            ariaLabelForHandle={field.title}
+            min={min}
+            max={max}
+            step={field.valueType === 'integer' ? 1 : undefined}
+            value={current}
+            onChange={(next) => onChange(next)}
+          />
+          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+        </>
       );
     }
     case 'switch':
@@ -152,34 +168,42 @@ function Widget(props: WidgetProps) {
         />
       );
     case 'select':
-      return field.required ? (
-        <Combobox
-          {...common}
-          options={options ?? []}
-          value={typeof value === 'string' || typeof value === 'number' ? value : null}
-          onChange={(option) => onChange(option.value)}
-        />
-      ) : (
-        <Combobox
-          {...common}
-          isClearable
-          options={options ?? []}
-          value={typeof value === 'string' || typeof value === 'number' ? value : null}
-          onChange={(option) => onChange(option?.value)}
-        />
+      return (
+        <>
+          {field.required ? (
+            <Combobox
+              {...common}
+              options={options ?? []}
+              value={typeof value === 'string' || typeof value === 'number' ? value : null}
+              onChange={(option) => onChange(option.value)}
+            />
+          ) : (
+            <Combobox
+              {...common}
+              isClearable
+              options={options ?? []}
+              value={typeof value === 'string' || typeof value === 'number' ? value : null}
+              onChange={(option) => onChange(option?.value)}
+            />
+          )}
+          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+        </>
       );
     case 'multi-select': {
       const selected = Array.isArray(value)
         ? value.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
         : [];
       return (
-        <MultiCombobox
-          {...common}
-          options={options ?? selected.map((v) => ({ value: v }))}
-          createCustomValue={field.allowCustomValues}
-          value={selected}
-          onChange={(next) => onChange(next.length > 0 ? next.map((o) => o.value) : undefined)}
-        />
+        <>
+          <MultiCombobox
+            {...common}
+            options={options ?? selected.map((v) => ({ value: v }))}
+            createCustomValue={field.allowCustomValues}
+            value={selected}
+            onChange={(next) => onChange(next.length > 0 ? next.map((o) => o.value) : undefined)}
+          />
+          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+        </>
       );
     }
     case 'kv-list':
@@ -196,39 +220,49 @@ function Widget(props: WidgetProps) {
       );
     case 'datasource-picker':
       return (
-        <DataSourcePicker
-          inputId={inputId}
-          type={field.datasourceType}
-          current={typeof value === 'string' ? value : null}
-          noDefault
-          disabled={disabled}
-          invalid={invalid}
-          onChange={(ds) => onChange(ds.uid)}
-          onClear={field.required ? undefined : () => onChange(undefined)}
-        />
+        <>
+          <DataSourcePicker
+            inputId={inputId}
+            type={field.datasourceType}
+            current={typeof value === 'string' ? value : null}
+            noDefault
+            disabled={disabled}
+            invalid={invalid}
+            onChange={(ds) => onChange(ds.uid)}
+            onClear={field.required ? undefined : () => onChange(undefined)}
+          />
+          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+        </>
       );
     case 'secret':
       return <SecretControl {...props} describedBy={describedBy} />;
     case 'status':
       return <StatusValue {...props} />;
     case 'escape':
+      // A disabled fieldset also locks the native controls inside plugin code that ignores `disabled`
       return field.escape ? (
-        <EscapeControl
-          component={field.escape.component}
-          title={field.title}
-          value={value}
-          onChange={onChange}
-          disabled={disabled}
-        />
+        <fieldset id={inputId} disabled={disabled} aria-describedby={describedBy} className={styles.bare}>
+          <EscapeControl
+            component={field.escape.component}
+            title={field.title}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+          />
+        </fieldset>
       ) : null;
   }
 }
 
 function SecretControl({ field, inputId, secureState, onSecureChange, disabled, invalid, describedBy }: WidgetProps) {
   const styles = useStyles2(getStyles);
+  const wrapper = useRef<HTMLDivElement>(null);
   const configured = Boolean(secureState?.configured) && !secureState?.reset;
+  // Reset and Keep swap the controls, which would otherwise drop keyboard focus to the page
+  const focusAfterSwap = (selector: string) =>
+    requestAnimationFrame(() => wrapper.current?.querySelector<HTMLElement>(selector)?.focus());
   return (
-    <>
+    <div ref={wrapper}>
       <SecretInput
         id={inputId}
         aria-describedby={describedBy}
@@ -240,7 +274,10 @@ function SecretControl({ field, inputId, secureState, onSecureChange, disabled, 
         value={secureState?.value ?? ''}
         placeholder={field.placeholder}
         onChange={(e) => onSecureChange({ value: e.currentTarget.value })}
-        onReset={() => onSecureChange({ reset: true, value: '' })}
+        onReset={() => {
+          onSecureChange({ reset: true, value: '' });
+          focusAfterSwap('input:not([disabled])');
+        }}
       />
       {secureState?.configured && secureState.reset && !secureState.value && (
         <div className={styles.note}>
@@ -257,13 +294,16 @@ function SecretControl({ field, inputId, secureState, onSecureChange, disabled, 
             variant="secondary"
             fill="text"
             size="sm"
-            onClick={() => onSecureChange({ reset: false, value: '' })}
+            onClick={() => {
+              onSecureChange({ reset: false, value: '' });
+              focusAfterSwap('button');
+            }}
           >
             {t('unified-settings.secret.keep', 'Keep current value')}
           </Button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -278,14 +318,21 @@ function ResultLine({ result, unsavedNote }: { result: ActionResult; unsavedNote
     );
   }
   const ok = result.status === 'success';
+  const outcome = ok
+    ? result.message
+      ? t('unified-settings.action.success-message', 'Succeeded: {{message}}', { message: result.message })
+      : t('unified-settings.action.success', 'Succeeded')
+    : result.message
+      ? t('unified-settings.action.failure-message', 'Failed: {{message}}', { message: result.message })
+      : t('unified-settings.action.failure', 'Failed');
+  const summary =
+    unsavedNote && result.unsaved
+      ? t('unified-settings.action.saved-settings', '{{outcome}} (checked against the saved settings)', { outcome })
+      : outcome;
   return (
     <span role="status" className={ok ? styles.resultOk : styles.resultError}>
       <Icon name={ok ? 'check-circle' : 'exclamation-triangle'} />
-      {ok ? t('unified-settings.action.success', 'Succeeded') : t('unified-settings.action.failure', 'Failed')}
-      {result.message ? `: ${result.message}` : ''}
-      {unsavedNote && result.unsaved
-        ? ` ${t('unified-settings.action.saved-settings', '(checked against the saved settings)')}`
-        : ''}
+      {summary}
     </span>
   );
 }
@@ -325,6 +372,7 @@ function ActionBar({ field, actionResult, onRunAction, dirty, hasStatusField }: 
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  bare: css({ border: 0, margin: 0, padding: 0, minWidth: 0 }),
   note: css({
     display: 'flex',
     alignItems: 'center',

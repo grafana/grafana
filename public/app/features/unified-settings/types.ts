@@ -9,7 +9,7 @@ import { type IconName } from '@grafana/data';
  */
 
 // ---------------------------------------------------------------------------------------------
-// Wire format: GET /api/plugins/settings-schemas
+// Wire format: GET /api/plugins/settings-schemas, GET /api/plugins/:id/settings-schema
 // ---------------------------------------------------------------------------------------------
 
 /** A JSON Schema (OpenAPI 3.0 structural subset) node, with the closed `x-grafana-*` vocabulary. */
@@ -21,11 +21,22 @@ export interface SettingsSecureValue {
   required?: boolean;
 }
 
-export interface SettingsSchemaItem {
+/** What the nav and the overview need, small enough to fetch at every admin boot */
+export interface SettingsSchemaSummary {
   pluginId: string;
   /** Plugin display name, from plugin.json */
   name: string;
   version?: string;
+  /**
+   * The root `x-grafana-settings` annotation verbatim, with the schema's own title and description added. Plugin
+   * authors write it by hand, so it is untrusted: read it through the hub, which keeps only what is well formed
+   * (see SettingsPlacement for the intended shape).
+   */
+  placement: Record<string, unknown>;
+}
+
+/** A plugin's complete schema, fetched when its page opens or when search needs every field */
+export interface SettingsSchemaItem extends SettingsSchemaSummary {
   schema: {
     /** Schema of `jsonData`. Root may carry `x-grafana-settings` and `x-grafana-sections`. */
     spec: SettingsJsonSchema;
@@ -33,8 +44,9 @@ export interface SettingsSchemaItem {
   };
 }
 
-export interface SettingsSchemaList {
-  items: SettingsSchemaItem[];
+/** GET /api/plugins/settings-schemas (summaries), or with `?include=schema` (full items) */
+export interface SettingsSchemaList<Item = SettingsSchemaSummary> {
+  items: Item[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -65,6 +77,8 @@ export interface SettingsDestination {
   /** `${pluginId}/${pageId}`; unique */
   id: string;
   pluginId: string;
+  /** The plugin's display name when the source knows it; the hub falls back to the app's nav entry */
+  pluginName?: string;
   pageId: string;
   title: string;
   description?: string;
@@ -78,6 +92,19 @@ export interface SettingsDestination {
   managedByCloud?: boolean;
 }
 
+/** A page the plugin owns and wants listed in the hub, next to or instead of the form. */
+export interface SettingsPagePlacement {
+  /** Unique within the plugin; becomes the destination id `${pluginId}/${id}` */
+  id: string;
+  title: string;
+  description?: string;
+  /** Path inside the plugin's own routes: `/a/<pluginId>...` or `/plugins/<pluginId>...` */
+  url: string;
+  icon?: IconName;
+  weight?: number;
+  keywords?: string[];
+}
+
 /** Root annotation on `spec`: how a schema-declared plugin shows up in the hub. */
 export interface SettingsPlacement {
   group?: SettingsGroupId;
@@ -86,6 +113,9 @@ export interface SettingsPlacement {
   icon?: IconName;
   weight?: number;
   keywords?: string[];
+  /** `false`: the plugin has no form to render, it only lists `pages` */
+  form?: boolean;
+  pages?: SettingsPagePlacement[];
 }
 
 export const SETTINGS_HUB_ROOT = '/admin/plugin-settings';

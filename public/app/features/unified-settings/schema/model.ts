@@ -53,7 +53,7 @@ export interface SettingsAction {
 }
 
 export interface SettingsField {
-  /** Dotted path inside `jsonData` (`openAI.apiPath`). Also the DOM id and the deep-link anchor. */
+  /** Dotted path inside `jsonData` (`openAI.apiPath`). Also the deep-link anchor (`#key`). */
   key: string;
   path: string[];
   kind: FieldKind;
@@ -241,6 +241,18 @@ function parseOptions(
   return options.length > 0 ? options : undefined;
 }
 
+/**
+ * A resource path is called with the admin's session, so it may not climb out of the plugin's resources (also not via
+ * percent-encoded dot segments, which is why `%` is not allowed at all) and carries no query or fragment.
+ */
+export function isSafeResourcePath(path: string): boolean {
+  return (
+    /^\/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$/.test(path) &&
+    !path.startsWith('//') &&
+    !path.split('/').some((segment) => segment === '.' || segment === '..')
+  );
+}
+
 function parseAction(raw: unknown, path: string, issues: SettingsIssue[]): SettingsAction | undefined {
   const request = isObject(raw) ? raw.request : undefined;
   if (
@@ -251,13 +263,12 @@ function parseAction(raw: unknown, path: string, issues: SettingsIssue[]): Setti
     !isObject(request) ||
     (request.method !== 'GET' && request.method !== 'POST') ||
     typeof request.path !== 'string' ||
-    !/^\/[^\s#\\]*$/.test(request.path) ||
-    request.path.startsWith('//') ||
-    request.path.includes('..')
+    !isSafeResourcePath(request.path)
   ) {
     issues.push({
       path,
-      message: "x-grafana-action must be {id, label, kind: 'test', request: {method: GET|POST, path: '/…'}}; ignored",
+      message:
+        "x-grafana-action must be {id, label, kind: 'test', request: {method: GET|POST, path: '/…'}} with a plain path; ignored",
     });
     return undefined;
   }

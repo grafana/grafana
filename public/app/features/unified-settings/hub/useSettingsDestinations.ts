@@ -1,36 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { type SettingsDestination, type SettingsSchemaItem } from '../types';
+import { type SettingsDestination } from '../types';
 
-import { getLoadedSettingsSchemas, loadSettingsSchemas } from './api';
+import { getLoadedSettingsSummaries, loadSettingsSummaries } from './api';
 import { buildDestinations } from './destinations';
 import { SETTINGS_MANIFEST } from './manifest';
 
 interface SettingsDestinations {
   loading: boolean;
   destinations: SettingsDestination[];
-  schemas: SettingsSchemaItem[];
 }
 
 /**
- * The destinations and schemas behind the hub's pages. Already loaded when the nav was built; a boot that
- * could not load them leaves the first page to request them.
+ * The destinations behind the hub's pages. Already loaded when the nav was built; a boot that could not load
+ * them leaves the first page to request them.
  */
 export function useSettingsDestinations(): SettingsDestinations {
-  const [schemas, setSchemas] = useState(getLoadedSettingsSchemas);
+  const [summaries, setSummaries] = useState(getLoadedSettingsSummaries);
 
   useEffect(() => {
-    if (schemas === undefined) {
-      loadSettingsSchemas().then(setSchemas);
+    if (summaries === undefined) {
+      loadSettingsSummaries().then(setSummaries);
     }
-  }, [schemas]);
+  }, [summaries]);
 
   return useMemo(
     () => ({
-      loading: schemas === undefined,
-      schemas: schemas ?? [],
-      destinations: buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: schemas ?? [] }),
+      loading: summaries === undefined,
+      destinations: buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: summaries ?? [] }),
     }),
-    [schemas]
+    [summaries]
   );
 }

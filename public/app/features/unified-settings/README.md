@@ -20,6 +20,22 @@ Nothing here loads plugin code to build the nav. Schema-declared plugins are lis
 1. Ship `schema/v0alpha1.json` next to `plugin.json` (type `app`). Core already publishes it; no `module.js` change.
 2. That is all. The plugin appears in the nav under `x-grafana-settings.group` and renders as a form.
 
+A plugin whose settings are not a form (several pages of its own, a product backend) can still be listed with no
+code and no core release: ship a schema with `"form": false` and `pages`, and the hub lists those pages as links.
+
+```jsonc
+"x-grafana-settings": {
+  "group": "cost",
+  "form": false,
+  "pages": [
+    { "id": "drop-rules", "title": "Drop rules", "description": "...", "url": "/a/grafana-adaptivelogs-app/drop-rules", "weight": 20 }
+  ]
+}
+```
+
+A page URL must stay inside the plugin's own routes (`/a/<pluginId>...` or `/plugins/<pluginId>...`); anything else is
+ignored. The nav lists a plugin once, by its first destination; the other pages are in the overview and in search.
+
 Escape hatches, in order of preference: a field widget exposed by the plugin (`x-grafana-escape`), a link to a
 page the plugin owns (manifest `link`), embedding the existing `addConfigPage` body (manifest `configPage`).
 
@@ -79,3 +95,73 @@ Storage: a property `a` is `jsonData.a`; nested objects nest. Writable through `
 
 Fallbacks, never failures: an invalid or unknown schema node, widget or annotation is skipped and logged; a plugin
 whose whole schema is unusable is rendered through its existing config page.
+
+## Linting your schema
+
+`scripts/unified-settings/lint-schema.mjs` checks `schema/v0alpha1.json` files against the vocabulary above. It bundles
+the renderer's own `parseSettingsSchema` (`schema/model.ts`, no React, no `@grafana/ui`) so what the linter accepts is
+what renders, then adds checks the parser does not do. Run it from a Grafana checkout:
+
+```sh
+node scripts/unified-settings/lint-schema.mjs path/to/plugin          # a file, or a directory (finds schema/v0alpha1.json)
+node scripts/unified-settings/lint-schema.mjs --strict plugin/src     # warnings fail too
+node scripts/unified-settings/lint-schema.mjs --json plugin/src       # machine readable
+```
+
+Output is one `file:json-pointer severity code message` line per finding (colour only on a TTY). Exit code: `1` if
+there is any error (or any warning with `--strict`), `0` otherwise, `2` for bad usage. The plugin id comes from the
+`plugin.json` next to or above `schema/`. Run its tests with `node --test scripts/unified-settings/lint-schema.test.mjs`.
+
+| Code                      | Severity | Fix                                                                                                                       |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `json-parse`              | error    | Fix the JSON syntax                                                                                                       |
+| `api-version`             | error    | `"targetApiVersion": "v0alpha1"`                                                                                          |
+| `missing-spec`            | error    | Provide an object at `settings.spec`                                                                                      |
+| `parser`                  | error    | The renderer would skip or ignore this node; follow the message                                                           |
+| `ref`                     | error    | Inline the definition, `$ref` is unsupported                                                                              |
+| `multi-type`              | error    | One `type` string; optional is `required`, not `["string","null"]`                                                        |
+| `oneof-entry`             | error    | Every `oneOf` entry needs `const` and `title`                                                                             |
+| `oneof-extra`             | error    | Move `default`/`type` from the entry to the property                                                                      |
+| `secret-undeclared`       | error    | `writeOnly` property missing from `secureValues`: add it, or drop `writeOnly`                                             |
+| `secure-not-writeonly`    | error    | `secureValues` key without a `writeOnly` property of the same name                                                        |
+| `unknown-annotation`      | error    | Unknown or misplaced `x-grafana-*` key; the message suggests the closest one                                              |
+| `unknown-section`         | error    | Declare the id in `x-grafana-sections`                                                                                    |
+| `when-unknown-property`   | warning  | `x-grafana-when` reads root `jsonData`; declare the property it names                                                     |
+| `widget-unknown`          | error    | Use a widget from the vocabulary table                                                                                    |
+| `widget-type`             | error    | Widget does not fit the type, or lacks `enum`/`oneOf` (select, radio), `minimum`/`maximum` (slider), `writeOnly` (secret) |
+| `action-path`             | error    | `x-grafana-action.request.path` starts with `/` and has no `..`                                                           |
+| `escape-component`        | error    | `x-grafana-escape.component` is `<pluginId>/<id>[/<version>]`                                                             |
+| `unknown-group`           | error    | `x-grafana-settings.group` is one of `SETTINGS_GROUPS` in `types.ts`                                                      |
+| `duration-type`           | error    | `format: duration` needs `type: string`                                                                                   |
+| `pattern-invalid`         | error    | The pattern does not compile                                                                                              |
+| `pattern-re2`             | error    | The server validates with RE2: no lookahead, lookbehind, backreferences                                                   |
+| `form-type`               | error    | `form` is `true` or `false`                                                                                               |
+| `pages-type`              | error    | `pages` is an array of `{id, title, url}` objects                                                                         |
+| `page-id`                 | error    | Page `id` matches `^[a-z0-9][a-z0-9_-]*$`                                                                                 |
+| `page-duplicate`          | error    | Page ids are unique within the plugin                                                                                     |
+| `page-title`              | error    | Give every page a `title`                                                                                                 |
+| `page-url`                | error    | Page `url` is `/a/<pluginId>` or `/plugins/<pluginId>`, then end, `/`, `?` or `#`                                         |
+| `page-url-unchecked`      | warning  | No `plugin.json` next to or above `schema/`, so page urls were not checked                                                |
+| `form-ignored-properties` | warning  | `form: false` but `properties` is not empty                                                                               |
+| `empty-form`              | warning  | No `properties` and `form` is not `false`: nothing to render                                                              |
+| `missing-placement`       | warning  | Add `x-grafana-settings` with a `group`                                                                                   |
+| `missing-title`           | warning  | Add `title` to the field                                                                                                  |
+| `missing-description`     | warning  | Add `description` to the field (a `secureValues` description counts for secrets)                                          |
+
+CI for a plugin repo (sparse checkout keeps it to a few seconds; pin `ref` to the Grafana version you target):
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    repository: grafana/grafana
+    path: grafana
+    sparse-checkout: |
+      scripts/unified-settings
+      public/app/features/unified-settings
+      public/app/core/utils/isRecord.ts
+      packages/grafana-data/src/types/icon.ts
+    sparse-checkout-cone-mode: false
+- run: npm install --no-save esbuild lodash
+  working-directory: grafana
+- run: node grafana/scripts/unified-settings/lint-schema.mjs --strict src/schema
+```

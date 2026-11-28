@@ -1,20 +1,24 @@
 import { Navigate, useParams } from 'react-router-dom-v5-compat';
+import { useAsync } from 'react-use';
 
 import { locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { Alert, LoadingPlaceholder } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 
 import { SchemaSettings } from '../schema';
+import { type SettingsDestination } from '../types';
 
 import { EmbeddedConfigPage } from './EmbeddedConfigPage';
 import { SettingsPageLayout } from './SettingsPageLayout';
+import { loadSettingsSchema } from './api';
 import { SCHEMA_PAGE_ID } from './destinations';
 import { useSettingsDestinations } from './useSettingsDestinations';
 
 /** `/admin/plugin-settings/:pluginId/:pageId?`: one destination, rendered in the shared frame */
 export function SettingsDestinationPage() {
   const { pluginId = '', pageId } = useParams();
-  const { loading, destinations, schemas } = useSettingsDestinations();
+  const { loading, destinations } = useSettingsDestinations();
 
   if (loading) {
     return (
@@ -42,16 +46,34 @@ export function SettingsDestinationPage() {
     );
   }
 
-  const { source } = destination;
-  if (source.kind === 'link') {
-    return <Navigate replace to={locationUtil.stripBaseFromUrl(source.url)} />;
+  if (destination.source.kind === 'link') {
+    return <Navigate replace to={locationUtil.stripBaseFromUrl(destination.source.url)} />;
   }
 
-  const schema = source.kind === 'schema' ? schemas.find((item) => item.pluginId === pluginId) : undefined;
   return (
     <SettingsPageLayout destination={destination}>
-      {source.kind === 'configPage' && <EmbeddedConfigPage pluginId={pluginId} configPageId={source.configPageId} />}
-      {schema && <SchemaSettings pluginId={pluginId} item={schema} />}
+      <DestinationBody destination={destination} />
     </SettingsPageLayout>
   );
+}
+
+function DestinationBody({ destination }: { destination: SettingsDestination }) {
+  const { source, pluginId } = destination;
+  const isSchema = source.kind === 'schema';
+  const schema = useAsync(async () => (isSchema ? loadSettingsSchema(pluginId) : undefined), [isSchema, pluginId]);
+
+  if (source.kind === 'configPage') {
+    return <EmbeddedConfigPage pluginId={pluginId} configPageId={source.configPageId} />;
+  }
+  if (schema.loading) {
+    return <LoadingPlaceholder text={t('unified-settings.schema-loading', 'Loading settings')} />;
+  }
+  if (!schema.value) {
+    return (
+      <Alert severity="error" title={t('unified-settings.schema-unavailable.title', 'Settings unavailable')}>
+        {t('unified-settings.schema-unavailable.body', 'The settings schema of this plugin could not be loaded.')}
+      </Alert>
+    );
+  }
+  return <SchemaSettings pluginId={pluginId} item={schema.value} />;
 }

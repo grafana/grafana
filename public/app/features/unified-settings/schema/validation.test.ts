@@ -6,7 +6,7 @@ const reference = parseSettingsSchema(fixtures.reference());
 const nested = parseSettingsSchema(fixtures.llmNested());
 
 function model(properties: Record<string, unknown>, required: string[] = []): SettingsModel {
-  return parseSettingsSchema({ pluginId: 'p', name: 'P', schema: { spec: { required, properties } } });
+  return parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: { spec: { required, properties } } });
 }
 
 describe('validateSettings', () => {
@@ -72,6 +72,36 @@ describe('validateSettings', () => {
       name: 'Use at least 3 characters',
     });
     expect(validateSettings(m, { code: 'ABC', mail: 'a@b.co', name: 'abc' }, {})).toEqual({});
+  });
+
+  it('leaves very long patterns and inputs to the server', () => {
+    const evil = model({
+      long: { type: 'string', pattern: `^(${'a'.repeat(300)})$` },
+      short: { type: 'string', pattern: '^(a+)+$' },
+    });
+    expect(validateSettings(evil, { long: 'nope' }, {})).toEqual({});
+    expect(validateSettings(evil, { short: `${'a'.repeat(5000)}!` }, {})).toEqual({});
+    expect(validateSettings(evil, { short: 'aaa!' }, {})).toEqual({ short: 'Does not match the expected format' });
+  });
+
+  it.each([
+    ['https://example.com', true],
+    ['http://localhost:3000/a?b=c#d', true],
+    ['custom+scheme://host', true],
+    ['https://', false],
+    ['https:///path', false],
+    ['example.com', false],
+    ['https://exa mple.com', false],
+  ])('uri format %s -> valid: %s', (value, valid) => {
+    const m = model({ u: { type: 'string', format: 'uri' } });
+    expect(Object.keys(validateSettings(m, { u: value }, {}))).toEqual(valid ? [] : ['u']);
+  });
+
+  it('validates a long uri in linear time', () => {
+    const m = model({ u: { type: 'string', format: 'uri' } });
+    const started = Date.now();
+    validateSettings(m, { u: `https://a${'b'.repeat(200000)} ` }, {});
+    expect(Date.now() - started).toBeLessThan(500);
   });
 
   it('checks each member of a multi-select against the options', () => {

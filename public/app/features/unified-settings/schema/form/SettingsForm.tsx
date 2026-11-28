@@ -5,10 +5,10 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { Icon, Text, useStyles2 } from '@grafana/ui';
 
 import { type SettingsModel, type SettingsSection } from '../model';
-import { sectionAnchor } from '../search';
 import { isFieldVisible } from '../validation';
 
 import { SettingsFieldRow } from './SettingsFieldRow';
+import { sectionDomId } from './ids';
 import { type FieldRenderContext } from './types';
 
 interface Props {
@@ -33,6 +33,10 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
             key={section.id}
             section={section}
             open={section.collapsed ? Boolean(openSections[section.id]) : true}
+            // A lone field titled like its section would repeat itself (judged on all fields, so the heading never flickers)
+            showHeading={
+              section.collapsed || section.fields.length !== 1 || !sameTitle(section.fields[0].title, section.title)
+            }
             onToggle={() => onToggleSection(section.id)}
           >
             {fields.map((field) => (
@@ -48,11 +52,16 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
 interface SectionProps {
   section: SettingsSection;
   open: boolean;
+  showHeading: boolean;
   onToggle: () => void;
   children: ReactNode;
 }
 
-function FormSection({ section, open, onToggle, children }: SectionProps) {
+function sameTitle(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+function FormSection({ section, open, showHeading, onToggle, children }: SectionProps) {
   const styles = useStyles2(getStyles);
   const uid = useId();
   const headingId = `${uid}-heading`;
@@ -60,32 +69,34 @@ function FormSection({ section, open, onToggle, children }: SectionProps) {
 
   return (
     <section
-      id={section.title ? sectionAnchor(section.id) : undefined}
-      aria-labelledby={section.title ? headingId : undefined}
+      id={section.title ? sectionDomId(section.id) : undefined}
+      aria-labelledby={section.title && showHeading ? headingId : undefined}
       className={styles.section}
     >
-      {section.title && (
+      {section.title && (showHeading || section.description) && (
         <div className={styles.header}>
-          <h2 id={headingId} className={styles.heading}>
-            {section.collapsed ? (
-              <button
-                type="button"
-                className={styles.toggle}
-                aria-expanded={open}
-                aria-controls={bodyId}
-                onClick={onToggle}
-              >
-                <Icon name={open ? 'angle-down' : 'angle-right'} />
+          {showHeading && (
+            <h2 id={headingId} className={styles.heading}>
+              {section.collapsed ? (
+                <button
+                  type="button"
+                  className={styles.toggle}
+                  aria-expanded={open}
+                  aria-controls={open ? bodyId : undefined}
+                  onClick={onToggle}
+                >
+                  <Icon name={open ? 'angle-down' : 'angle-right'} />
+                  <Text element="span" variant="h4">
+                    {section.title}
+                  </Text>
+                </button>
+              ) : (
                 <Text element="span" variant="h4">
                   {section.title}
                 </Text>
-              </button>
-            ) : (
-              <Text element="span" variant="h4">
-                {section.title}
-              </Text>
-            )}
-          </h2>
+              )}
+            </h2>
+          )}
           {section.description && <p className={styles.sectionDescription}>{section.description}</p>}
         </div>
       )}
@@ -99,7 +110,7 @@ function FormSection({ section, open, onToggle, children }: SectionProps) {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  sections: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(4), maxWidth: 720 }),
+  sections: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(4) }),
   section: css({
     scrollMarginTop: theme.spacing(10),
     paddingBottom: theme.spacing(1),

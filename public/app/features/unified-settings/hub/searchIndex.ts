@@ -60,7 +60,12 @@ export function buildSearchIndex(
     });
   }
 
-  const titles = new Map(destinations.map((destination) => [destination.pluginId, destination.title]));
+  // A field is listed under its plugin's form page, not under whichever of the plugin's pages comes last
+  const titles = new Map(
+    destinations
+      .filter((destination) => destination.source.kind === 'schema')
+      .map((destination) => [destination.pluginId, destination.title])
+  );
   for (const destination of destinations) {
     const context = getGroupTitle(destination.group);
     items.push({

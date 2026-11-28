@@ -1,0 +1,66 @@
+{
+  "targetApiVersion": "v1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "x-grafana-settings": { "group": "nope" },
+      "x-grafana-sections": [{ "id": "conn", "title": "Connection" }],
+      "x-grafana-sectoins": [],
+      "properties": {
+        "ref": { "$ref": "#/defs/x", "title": "Ref", "description": "d" },
+        "multi": { "type": ["string", "null"], "title": "Multi", "description": "d" },
+        "choice": {
+          "type": "string",
+          "title": "Choice",
+          "description": "d",
+          "oneOf": [
+            { "const": "a" },
+            { "title": "B" },
+            { "const": "c", "title": "C", "default": "c", "type": "string" }
+          ]
+        },
+        "leaked": { "type": "string", "title": "Leaked", "description": "d", "writeOnly": true },
+        "plain": { "type": "string", "title": "Plain", "description": "d" },
+        "typo": {
+          "type": "string",
+          "title": "Typo",
+          "description": "d",
+          "x-grafana-widgt": "text",
+          "x-grafana-sections": []
+        },
+        "section": { "type": "string", "title": "Section", "description": "d", "x-grafana-section": "missing" },
+        "when": {
+          "type": "string",
+          "title": "When",
+          "description": "d",
+          "x-grafana-when": { "visible": { "properties": { "ghost": { "const": true } } } }
+        },
+        "widget": { "type": "string", "title": "Widget", "description": "d", "x-grafana-widget": "slider" },
+        "widgetUnknown": { "type": "string", "title": "Widget", "description": "d", "x-grafana-widget": "textare" },
+        "action": {
+          "type": "string",
+          "title": "Action",
+          "description": "d",
+          "x-grafana-action": {
+            "id": "a",
+            "label": "A",
+            "kind": "test",
+            "request": { "method": "GET", "path": "../admin" }
+          }
+        },
+        "escape": {
+          "type": "object",
+          "title": "Escape",
+          "description": "d",
+          "x-grafana-escape": { "component": "just-a-name" }
+        },
+        "duration": { "type": "number", "format": "duration", "title": "Duration", "description": "d" },
+        "lookahead": { "type": "string", "title": "Lookahead", "description": "d", "pattern": "^(?=a)b$" },
+        "backref": { "type": "string", "title": "Backref", "description": "d", "pattern": "(a)\\1" },
+        "broken": { "type": "string", "title": "Broken", "description": "d", "pattern": "(" },
+        "bare": { "type": "string" }
+      }
+    },
+    "secureValues": [{ "key": "plain" }, { "key": "absent" }]
+  }
+}

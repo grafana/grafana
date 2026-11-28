@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -90,32 +91,93 @@ func TestGetPluginSettingsSchemas(t *testing.T) {
 	server := newSchemaTestServer(t, registry, ps, "warn", logger)
 	all := writePermission("alpha-app", "zeta-app", "broken-app", "no-schema-app", "disabled-app")
 
-	t.Run("lists enabled, permitted, valid schemas in plugin id order and keeps annotations", func(t *testing.T) {
-		res, err := server.Send(webtest.RequestWithSignedInUser(server.NewGetRequest("/api/plugins/settings-schemas"), userWithPermissions(1, all)))
+	get := func(t *testing.T, url string, perms []ac.Permission) (int, []byte) {
+		t.Helper()
+		res, err := server.Send(webtest.RequestWithSignedInUser(server.NewGetRequest(url), userWithPermissions(1, perms)))
 		require.NoError(t, err)
 		defer func() { _ = res.Body.Close() }()
-		require.Equal(t, http.StatusOK, res.StatusCode)
+		raw, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		return res.StatusCode, raw
+	}
 
+	t.Run("lists summaries only, enabled, permitted, valid, in plugin id order", func(t *testing.T) {
+		status, raw := get(t, "/api/plugins/settings-schemas", all)
+		require.Equal(t, http.StatusOK, status)
+		var body struct {
+			Items []map[string]any `json:"items"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &body))
+		require.Len(t, body.Items, 2)
+		require.Equal(t, "alpha-app", body.Items[0]["pluginId"])
+		require.Equal(t, "zeta-app", body.Items[1]["pluginId"])
+		require.Equal(t, "Name of alpha-app", body.Items[0]["name"])
+		require.Equal(t, "1.2.3", body.Items[0]["version"])
+		require.NotContains(t, body.Items[0], "schema")
+		require.Equal(t, map[string]any{"title": "PoC Settings Demo"}, body.Items[0]["placement"])
+		require.GreaterOrEqual(t, logger.WarnLogs.Calls, 1, "the malformed schema is logged")
+	})
+
+	t.Run("placement carries x-grafana-settings verbatim", func(t *testing.T) {
+		reg := &pluginfakes.FakePluginRegistry{Store: map[string]*plugins.Plugin{"placed-app": appWithSchema("placed-app", schemaFixture(t, "validation.json"))}}
+		srv := newSchemaTestServer(t, reg, &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{"placed-app": {OrgID: 1, PluginID: "placed-app", Enabled: true}}}, "warn", log.NewNopLogger())
+		res, err := srv.Send(webtest.RequestWithSignedInUser(srv.NewGetRequest("/api/plugins/settings-schemas"), userWithPermissions(1, writePermission("placed-app"))))
+		require.NoError(t, err)
+		defer func() { _ = res.Body.Close() }()
+		var body struct {
+			Items []map[string]any `json:"items"`
+		}
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+		require.Len(t, body.Items, 1)
+		require.Equal(t, map[string]any{"group": "apps"}, body.Items[0]["placement"])
+	})
+
+	t.Run("include=schema adds the full schema and keeps annotations", func(t *testing.T) {
+		status, raw := get(t, "/api/plugins/settings-schemas?include=schema", all)
+		require.Equal(t, http.StatusOK, status)
 		var body struct {
 			Items []struct {
-				PluginID string `json:"pluginId"`
-				Name     string `json:"name"`
-				Version  string `json:"version"`
-				Schema   struct {
+				PluginID  string         `json:"pluginId"`
+				Placement map[string]any `json:"placement"`
+				Schema    struct {
 					Spec         map[string]any   `json:"spec"`
 					SecureValues []map[string]any `json:"secureValues"`
 				} `json:"schema"`
 			} `json:"items"`
 		}
-		require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+		require.NoError(t, json.Unmarshal(raw, &body))
 		require.Len(t, body.Items, 2)
-		require.Equal(t, "alpha-app", body.Items[0].PluginID)
-		require.Equal(t, "zeta-app", body.Items[1].PluginID)
-		require.Equal(t, "Name of alpha-app", body.Items[0].Name)
-		require.Equal(t, "1.2.3", body.Items[0].Version)
+		require.NotNil(t, body.Items[0].Placement)
 		require.Contains(t, body.Items[0].Schema.Spec, "x-grafana-sections")
 		require.Equal(t, "apiKey", body.Items[0].Schema.SecureValues[0]["key"])
-		require.GreaterOrEqual(t, logger.WarnLogs.Calls, 1, "the malformed schema is logged")
+	})
+
+	t.Run("single schema", func(t *testing.T) {
+		status, raw := get(t, "/api/plugins/alpha-app/settings-schema", all)
+		require.Equal(t, http.StatusOK, status)
+		var item struct {
+			PluginID string `json:"pluginId"`
+			Version  string `json:"version"`
+			Schema   struct {
+				Spec map[string]any `json:"spec"`
+			} `json:"schema"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &item))
+		require.Equal(t, "alpha-app", item.PluginID)
+		require.Equal(t, "1.2.3", item.Version)
+		require.Contains(t, item.Schema.Spec, "x-grafana-sections")
+	})
+
+	t.Run("single schema is 404 without a schema, when disabled, malformed or unknown", func(t *testing.T) {
+		for _, id := range []string{"no-schema-app", "disabled-app", "broken-app", "missing-app"} {
+			status, _ := get(t, "/api/plugins/"+id+"/settings-schema", append(writePermission("missing-app"), all...))
+			require.Equal(t, http.StatusNotFound, status, id)
+		}
+	})
+
+	t.Run("single schema is scoped to the plugin id", func(t *testing.T) {
+		status, _ := get(t, "/api/plugins/alpha-app/settings-schema", writePermission("zeta-app"))
+		require.Equal(t, http.StatusForbidden, status)
 	})
 
 	t.Run("only plugins the user can write", func(t *testing.T) {

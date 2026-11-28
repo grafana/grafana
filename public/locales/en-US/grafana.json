@@ -18989,6 +18989,185 @@
     "name-x-field": "X field",
     "placeholder-x-field": "First numeric value"
   },
+  "unified-settings": {
+    "action": {
+      "failure": "Failed",
+      "failure-message": "Failed: {{message}}",
+      "refused": "The action points outside the plugin resources and was not run.",
+      "running": "Running…",
+      "saved-settings": "{{outcome}} (checked against the saved settings)",
+      "success": "Succeeded",
+      "success-message": "Succeeded: {{message}}"
+    },
+    "bundle": {
+      "applied-title": "Applied to {{applied}} plugin(s), {{failed}} failed",
+      "apply_one": "Apply {{count}} change",
+      "apply_other": "Apply {{count}} changes",
+      "cancel": "Cancel",
+      "choose-file": "Choose file",
+      "done": "Close",
+      "drawer-intro": "Choose a file exported from another stack. You see what would change first; nothing is saved until you apply. Secrets are never part of the file.",
+      "drawer-title": "Import settings",
+      "dry-run-body": "{{changes}} change(s) in {{plugins}} plugin(s) would be applied; {{skipped}} plugin(s) would be skipped.",
+      "dry-run-title": "Dry run: nothing has been saved",
+      "error-json": "This file is not valid JSON.",
+      "error-kind": "This file is not a settings bundle (expected kind \"{{expected}}\").",
+      "error-not-object": "This file is not a settings bundle.",
+      "error-plugin": "The entry for \"{{pluginId}}\" has no \"jsonData\" object.",
+      "error-plugins": "The bundle has no \"plugins\" object.",
+      "error-read": "The current settings could not be read: {{message}}",
+      "error-secrets-type": "The secrets of \"{{pluginId}}\" must be a list of names.",
+      "error-unknown": "The settings could not be saved.",
+      "error-version": "This bundle uses format \"{{found}}\", but this Grafana reads \"{{expected}}\".",
+      "error-version-type": "The version of \"{{pluginId}}\" must be a string.",
+      "export": "Export settings",
+      "export-done": "Settings exported",
+      "export-done-body_one": "{{count}} plugin in the file. Secrets are never exported.",
+      "export-done-body_other": "{{count}} plugins in the file. Secrets are never exported.",
+      "export-failed": "Settings could not be exported",
+      "export-partial": "Some settings were left out",
+      "export-partial-body": "Could not read the settings of: {{plugins}}",
+      "file-error": "This file cannot be imported",
+      "file-unreadable": "This file could not be read.",
+      "ignored": "Not imported: {{keys}}",
+      "import": "Import settings…",
+      "open-plugin": "Open settings",
+      "secrets-to-enter": "Secrets to enter:",
+      "status-applied": "Applied",
+      "status-failed": "Failed",
+      "status-invalid": "Skipped: invalid values",
+      "status-load-failed": "Skipped: unreadable",
+      "status-not-installed": "Not installed here",
+      "status-ready": "Will change",
+      "status-unchanged": "Up to date",
+      "unset": "(not set)",
+      "up-to-date": "Already up to date: {{plugins}}",
+      "version-differs": "Exported from version {{source}}, installed here: {{local}}"
+    },
+    "embedded": {
+      "loading": "Loading plugin settings",
+      "unavailable": "Settings unavailable",
+      "unavailable-body": "The {{pluginId}} plugin did not provide this settings page. It may not be installed or enabled."
+    },
+    "escape": {
+      "failed": "This setting cannot be shown",
+      "failed-body": "The control for {{title}} stopped working. Other settings are not affected; reload the page to try again.",
+      "loading": "Loading control…",
+      "missing": "This setting cannot be shown",
+      "missing-body": "{{title}} is edited with a control from another plugin that is not available. Other settings are not affected."
+    },
+    "field": {
+      "badge-cloud": "Managed by Grafana Cloud",
+      "badge-cloud-optional": "Set by Grafana Cloud",
+      "badge-cloud-optional-tooltip": "Grafana Cloud provides this value. You can change it, but Grafana Cloud may overwrite your change.",
+      "badge-cloud-tooltip": "Changes are made in Grafana Cloud, not here.",
+      "lock-title": "Read only",
+      "locked-cloud": "Grafana Cloud sets this value, it cannot be changed here.",
+      "locked-permission": "You need the {{action}} permission to change this.",
+      "reload-hint": "Takes effect after the page is reloaded."
+    },
+    "groups": {
+      "ai": "AI",
+      "apps": "Other apps",
+      "cost": "Cost and telemetry",
+      "incident": "Incident response",
+      "observability": "Observability",
+      "security": "Security"
+    },
+    "key-value": {
+      "add": "Add entry",
+      "key-label": "{{label}} name {{index}}",
+      "key-placeholder": "Name",
+      "remove": "Remove entry {{index}}",
+      "value-label": "{{label}} value {{index}}",
+      "value-placeholder": "Value"
+    },
+    "layout": {
+      "managed-badge": "Managed by Grafana Cloud",
+      "plugin-details": "Plugin details"
+    },
+    "not-found": {
+      "body": "No settings page called {{pluginId}} is available. It may not be installed, or you may not have access.",
+      "title": "Settings not found"
+    },
+    "overview": {
+      "field-badge": "Setting",
+      "indexing": "Searching all plugin settings",
+      "no-results": "No settings match \"{{query}}\"",
+      "no-results-hint": "Try a shorter term, or browse the groups by clearing the search.",
+      "result-count_one": "{{count}} result",
+      "result-count_other": "{{count}} results",
+      "results-label": "Search results",
+      "search-label": "Search settings",
+      "search-placeholder": "Search settings, such as \"token\", \"slack\" or \"retention\"",
+      "subtitle": "Find and manage settings for Grafana and the plugins installed on this stack",
+      "title": "Search settings"
+    },
+    "page": {
+      "empty-body": "This plugin does not declare any settings that can be shown here.",
+      "empty-title": "Nothing to configure",
+      "load-denied": "You do not have access to the settings of this plugin.",
+      "load-failed": "Settings could not be loaded",
+      "load-missing": "This plugin is not installed or not enabled.",
+      "load-unknown": "Check your connection and try again.",
+      "loading": "Loading settings…",
+      "retry": "Try again"
+    },
+    "post-save": {
+      "failed": "{{label}} failed",
+      "failed-body": "The settings were saved, but the check did not pass.",
+      "passed": "{{label}} succeeded",
+      "passed-body": "The saved settings work.",
+      "running": "Running {{label}}…"
+    },
+    "reload": {
+      "body": "Some of the settings you saved only take effect after the page is reloaded.",
+      "button": "Reload page",
+      "title": "Reload to apply"
+    },
+    "save": {
+      "button": "Save",
+      "discard": "Discard changes",
+      "failed": "The settings could not be saved",
+      "invalid": "Some settings need your attention",
+      "saved": "Saved",
+      "saving": "Saving…",
+      "unsaved": "Unsaved changes"
+    },
+    "schema-loading": "Loading settings",
+    "schema-unavailable": {
+      "body": "The settings schema of this plugin could not be loaded.",
+      "title": "Settings unavailable"
+    },
+    "secret": {
+      "keep": "Keep current value",
+      "reset-optional": "The current value is removed when you save.",
+      "reset-required": "Enter a new value. The current one is replaced when you save."
+    },
+    "status": {
+      "none": "Not checked yet"
+    },
+    "validation": {
+      "duration": "Enter a duration such as 30s, 5m or 1h30m",
+      "email": "Enter a valid email address",
+      "enum": "Choose from the available options",
+      "max-length_one": "Use at most {{count}} character",
+      "max-length_other": "Use at most {{count}} characters",
+      "maximum": "Must be at most {{max}}",
+      "min-length_one": "Use at least {{count}} character",
+      "min-length_other": "Use at least {{count}} characters",
+      "minimum": "Must be at least {{min}}",
+      "pattern": "Does not match the expected format",
+      "required": "This field is required",
+      "type-boolean": "Must be on or off",
+      "type-integer": "Enter a whole number",
+      "type-list": "Must be a list",
+      "type-number": "Enter a number",
+      "type-object": "Must be a set of key and value pairs",
+      "type-string": "Enter text",
+      "uri": "Enter a valid URL, for example https://example.com"
+    }
+  },
   "user-orgs": {
     "current-org-button": "Current",
     "name-column": "Name",

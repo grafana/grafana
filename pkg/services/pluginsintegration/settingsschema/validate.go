@@ -3,16 +3,54 @@ package settingsschema
 import (
 	"encoding/json"
 	"math"
-	"net/mail"
-	"net/url"
 	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
+	"sync"
 	"unicode/utf8"
-
-	"github.com/grafana/grafana-plugin-sdk-go/backend/gtime"
 )
+
+// The formats are the ones the settings form checks, so a value the form lets
+// through is not refused here.
+var (
+	uriFormat      = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://[^\s/?#][^\s]*$`)
+	emailFormat    = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	durationFormat = regexp.MustCompile(`^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h|d|w))+$`)
+)
+
+const (
+	// maxPatternLength bounds a schema's pattern. A longer one is not applied.
+	maxPatternLength = 4096
+	// maxPatternInput bounds a string a pattern is matched against. A longer
+	// value is refused as too long, so a request cannot make a pattern run over megabytes.
+	maxPatternInput = 65536
+)
+
+// checker is the state shared by one validation.
+type checker struct {
+	secrets  map[string]bool
+	patterns *sync.Map
+}
+
+// pattern returns the compiled pattern, or nil when it is too long or Go cannot
+// compile it. Both are the plugin author's bug and must not block saving.
+// Compiled patterns are kept on the schema, so a request does not recompile.
+func (c *checker) pattern(p string) *regexp.Regexp {
+	if len(p) > maxPatternLength {
+		return nil
+	}
+	if cached, ok := c.patterns.Load(p); ok {
+		re, _ := cached.(*regexp.Regexp)
+		return re
+	}
+	re, err := regexp.Compile(p)
+	if err != nil {
+		re = nil
+	}
+	c.patterns.Store(p, re)
+	return re
+}
 
 // Error is one invalid value. Message never contains the value itself.
 type Error struct {
@@ -33,7 +71,14 @@ func (s *Schema) Validate(jsonData map[string]any, secureJSONData map[string]str
 		secrets[v.Key] = true
 	}
 
-	validateNode(s.Spec, jsonData, "jsonData", secrets, &errs)
+	ck := &checker{secrets: secrets, patterns: &s.patterns}
+	// Only the top level of jsonData is checked: a secret is never nested.
+	for _, v := range s.SecureValues {
+		if !isUnset(jsonData[v.Key]) {
+			errs = append(errs, Error{Path: "jsonData." + v.Key, Message: "must be set as a secure value"})
+		}
+	}
+	validateNode(s.Spec, jsonData, "jsonData", ck, &errs)
 
 	keys := make([]string, 0, len(secureJSONData))
 	for k := range secureJSONData {
@@ -64,7 +109,7 @@ func (s *Schema) Validate(jsonData map[string]any, secureJSONData map[string]str
 
 // validateNode checks value against one schema node. A nil value, and an empty
 // string for an optional field, mean "not set": a form clears a field that way.
-func validateNode(schema map[string]any, value any, path string, secrets map[string]bool, errs *[]Error) {
+func validateNode(schema map[string]any, value any, path string, ck *checker, errs *[]Error) {
 	add := func(msg string) { *errs = append(*errs, Error{Path: path, Message: msg}) }
 
 	if value == nil {
@@ -96,11 +141,11 @@ func validateNode(schema map[string]any, value any, path string, secrets map[str
 
 	switch v := value.(type) {
 	case string:
-		validateString(schema, v, add)
+		validateString(schema, v, ck, add)
 	case map[string]any:
-		validateObject(schema, v, path, secrets, errs)
+		validateObject(schema, v, path, ck, errs)
 	case []any:
-		validateArray(schema, v, path, secrets, errs, add)
+		validateArray(schema, v, path, ck, errs, add)
 	default:
 		if n, ok := toFloat(value); ok {
 			validateNumber(schema, n, add)
@@ -108,7 +153,7 @@ func validateNode(schema map[string]any, value any, path string, secrets map[str
 	}
 }
 
-func validateString(schema map[string]any, v string, add func(string)) {
+func validateString(schema map[string]any, v string, ck *checker, add func(string)) {
 	n := utf8.RuneCountInString(v)
 	if min, ok := toFloat(schema["minLength"]); ok && float64(n) < min {
 		add("must be at least " + formatNumber(min) + " characters")
@@ -116,25 +161,25 @@ func validateString(schema map[string]any, v string, add func(string)) {
 	if max, ok := toFloat(schema["maxLength"]); ok && float64(n) > max {
 		add("must be at most " + formatNumber(max) + " characters")
 	}
-	// A pattern that Go cannot compile is the plugin author's bug; it must not
-	// block saving.
 	if p, ok := schema["pattern"].(string); ok {
-		if re, err := regexp.Compile(p); err == nil && !re.MatchString(v) {
+		if len(v) > maxPatternInput {
+			add("is too long")
+		} else if re := ck.pattern(p); re != nil && !re.MatchString(v) {
 			add("must match the required pattern")
 		}
 	}
 	if f, ok := schema["format"].(string); ok {
 		switch f {
 		case "uri":
-			if u, err := url.Parse(v); err != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "") {
+			if !uriFormat.MatchString(v) {
 				add("must be a valid URI")
 			}
 		case "email":
-			if a, err := mail.ParseAddress(v); err != nil || a.Address != v {
+			if !emailFormat.MatchString(v) {
 				add("must be a valid email address")
 			}
 		case "duration":
-			if _, err := gtime.ParseDuration(v); err != nil {
+			if !durationFormat.MatchString(v) {
 				add("must be a valid duration, for example 30s or 5m")
 			}
 		}
@@ -150,13 +195,13 @@ func validateNumber(schema map[string]any, n float64, add func(string)) {
 	}
 }
 
-func validateObject(schema map[string]any, v map[string]any, path string, secrets map[string]bool, errs *[]Error) {
+func validateObject(schema map[string]any, v map[string]any, path string, ck *checker, errs *[]Error) {
 	props, _ := schema["properties"].(map[string]any)
 	if required, ok := schema["required"].([]any); ok {
 		for _, r := range required {
 			key, ok := r.(string)
 			// A secret is required through secureValues, not through jsonData.
-			if !ok || secrets[key] {
+			if !ok || ck.secrets[key] {
 				continue
 			}
 			if isUnset(v[key]) {
@@ -173,14 +218,14 @@ func validateObject(schema map[string]any, v map[string]any, path string, secret
 	additional, _ := schema["additionalProperties"].(map[string]any)
 	for _, k := range keys {
 		if prop, ok := props[k].(map[string]any); ok {
-			validateNode(prop, v[k], path+"."+k, secrets, errs)
+			validateNode(prop, v[k], path+"."+k, ck, errs)
 		} else if additional != nil {
-			validateNode(additional, v[k], path+"."+k, secrets, errs)
+			validateNode(additional, v[k], path+"."+k, ck, errs)
 		}
 	}
 }
 
-func validateArray(schema map[string]any, v []any, path string, secrets map[string]bool, errs *[]Error, add func(string)) {
+func validateArray(schema map[string]any, v []any, path string, ck *checker, errs *[]Error, add func(string)) {
 	if min, ok := toFloat(schema["minItems"]); ok && float64(len(v)) < min {
 		add("must have at least " + formatNumber(min) + " items")
 	}
@@ -189,7 +234,7 @@ func validateArray(schema map[string]any, v []any, path string, secrets map[stri
 	}
 	if items, ok := schema["items"].(map[string]any); ok {
 		for i, item := range v {
-			validateNode(items, item, path+"["+strconv.Itoa(i)+"]", secrets, errs)
+			validateNode(items, item, path+"["+strconv.Itoa(i)+"]", ck, errs)
 		}
 	}
 }

@@ -1,53 +1,43 @@
-import { parseSettingsSchema, type SettingsModel } from './model';
+import { parseSettingsSchema } from './model';
 import { fixtures } from './testUtils';
 
-/** Compact, reviewable projection of the model for golden snapshots */
-function summarize(model: SettingsModel) {
-  return {
-    title: model.title,
-    placement: model.placement,
-    postSaveCheck: model.postSaveCheck?.id,
-    sections: model.sections.map((section) => ({
-      id: section.id,
-      title: section.title,
-      collapsed: section.collapsed,
-      fields: section.fields.map((field) => ({
-        key: field.key,
-        kind: field.kind,
-        type: field.valueType,
-        title: field.title,
-        required: field.required || undefined,
-        secret: field.secret || undefined,
-        managed: field.managed,
-        requires: field.requires,
-        reload: field.reload || undefined,
-        readOnly: field.readOnly || undefined,
-        order: field.order,
-        options: field.options?.map((o) => o.value),
-        hasWhen: field.when ? true : undefined,
-        action: field.action?.id,
-        escape: field.escape?.component,
-        datasourceType: field.datasourceType,
-        keywords: field.keywords.length ? field.keywords : undefined,
-      })),
-    })),
-    issues: model.issues,
-  };
-}
-
-describe('parseSettingsSchema golden models', () => {
-  it.each(Object.entries(fixtures))('%s', (_name, load) => {
-    expect(summarize(parseSettingsSchema(load()))).toMatchSnapshot();
+describe('parseSettingsSchema fixtures', () => {
+  it('parses the research proof of concept schema, ignoring what is outside the vocabulary', () => {
+    const model = parseSettingsSchema(fixtures.pocSettingsDemo());
+    expect(model.sections.map((s) => [s.id, s.collapsed])).toEqual([
+      ['connection', false],
+      ['auth', false],
+      ['advanced', true],
+    ]);
+    expect(Object.fromEntries(model.fields.map((f) => [f.key, f.kind]))).toEqual({
+      url: 'text',
+      region: 'text',
+      authMode: 'radio',
+      username: 'text',
+      apiKey: 'secret',
+      timeoutSeconds: 'slider',
+      enableTelemetry: 'switch',
+      defaultDatasourceUid: 'datasource-picker',
+      advancedRules: 'escape',
+    });
+    expect(model.fieldsByKey.region.managed).toBe('cloud-optional');
+    expect(model.fieldsByKey.enableTelemetry.managed).toBe('cloud');
+    expect(model.fieldsByKey.timeoutSeconds).toMatchObject({ reload: true, default: 30 });
+    expect(model.fieldsByKey.defaultDatasourceUid.datasourceType).toBe('prometheus');
+    expect(model.postSaveCheck?.id).toBe('test');
+    // `x-grafana-storage` and `x-grafana-options-from` are not part of the vocabulary
+    expect(model.issues.map((i) => i.message).join('\n')).toContain('x-grafana-storage');
+    expect(model.issues.map((i) => i.message).join('\n')).toContain('x-grafana-options-from');
   });
 });
 
 describe('parseSettingsSchema', () => {
   it('never throws on garbage and reports it', () => {
     for (const spec of [undefined, null, 'x', 5, [], { properties: 'nope' }, { properties: { a: null } }]) {
-      const model = parseSettingsSchema({ pluginId: 'p', name: 'P', schema: { spec: spec as never } });
+      const model = parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: { spec: spec as never } });
       expect(model.fields).toEqual([]);
     }
-    const model = parseSettingsSchema({ pluginId: 'p', name: 'P', schema: undefined as never });
+    const model = parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: undefined as never });
     expect(model.issues.length).toBeGreaterThan(0);
   });
 
@@ -213,6 +203,7 @@ describe('parseSettingsSchema', () => {
     const model = parseSettingsSchema({
       pluginId: 'p',
       name: 'P',
+      placement: {},
       schema: { spec: { properties: { a: { type: 'string', 'x-grafana-scope': { layers: ['stack'] } } } } },
     });
     expect(model.issues).toEqual([]);
@@ -223,6 +214,7 @@ describe('parseSettingsSchema', () => {
     const model = parseSettingsSchema({
       pluginId: 'p',
       name: 'P',
+      placement: {},
       schema: {
         spec: {
           properties: {

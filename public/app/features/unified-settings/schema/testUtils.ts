@@ -16,6 +16,7 @@ function toItem(pluginId: string, file: FixtureFile): SettingsSchemaItem {
   return {
     pluginId,
     name: pluginId,
+    placement: {},
     schema: { spec, secureValues: secureValues as SettingsSecureValue[] | undefined },
   };
 }

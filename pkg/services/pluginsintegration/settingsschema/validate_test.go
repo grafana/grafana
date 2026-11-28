@@ -3,11 +3,14 @@ package settingsschema
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana/pkg/plugins"
 )
 
 func loadFixture(t *testing.T, name string) *Schema {
@@ -159,6 +162,12 @@ func TestValidate(t *testing.T) {
 			want: []Error{{"jsonData.nested.host", "is required"}},
 		},
 		{
+			name: "secret sent as plain jsonData",
+			json: with(valid(), "apiKey", "LEAK-CANARY-1234"), set: tokenSet,
+			want: []Error{{"jsonData.apiKey", "must be set as a secure value"}},
+		},
+		{name: "empty secret in jsonData is not a value", json: with(valid(), "apiKey", ""), set: tokenSet},
+		{
 			name: "undeclared secret",
 			json: valid(), secure: map[string]string{"token": "REPLACE_ME", "sneaky": "REPLACE_ME"},
 			want: []Error{{"secureJsonData.sneaky", "is not a secure value this plugin declares"}},
@@ -267,4 +276,168 @@ func TestLoadAndParse(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestCache(t *testing.T) {
+	v1 := `{"settings":{"spec":{"type":"object","title":"One","x-grafana-settings":{"group":"ai","weight":3}}}}`
+	v2 := `{"settings":{"spec":{"type":"object","title":"Two"}}}`
+	c := NewCache()
+	fsys := fstest.MapFS{FileName: {Data: []byte(v1)}}
+
+	a, err := c.Get("p", "1.0.0", fsys)
+	require.NoError(t, err)
+	b, err := c.Get("p", "1.0.0", fsys)
+	require.NoError(t, err)
+	require.Same(t, a, b, "served from memory while nothing changed")
+	require.Equal(t, map[string]any{"group": "ai", "weight": float64(3), "title": "One"}, a.Placement())
+
+	fsys[FileName] = &fstest.MapFile{Data: []byte(v2)}
+	changed, err := c.Get("p", "1.0.0", fsys)
+	require.NoError(t, err)
+	require.Equal(t, "Two", changed.Spec["title"], "a changed file is read again")
+
+	upgraded, err := c.Get("p", "2.0.0", fsys)
+	require.NoError(t, err)
+	require.NotSame(t, changed, upgraded, "a new plugin version is read again")
+
+	fsys[FileName] = &fstest.MapFile{Data: []byte(`{`)}
+	_, err = c.Get("p", "3.0.0", fsys)
+	require.Error(t, err)
+	none, err := c.Get("q", "1.0.0", fstest.MapFS{})
+	require.NoError(t, err)
+	require.Nil(t, none)
+}
+
+func TestValidate_Formats(t *testing.T) {
+	s, err := Parse([]byte(`{"settings":{"spec":{"type":"object","properties":{
+		"u":{"type":"string","format":"uri"},
+		"e":{"type":"string","format":"email"},
+		"d":{"type":"string","format":"duration"}}}}}`))
+	require.NoError(t, err)
+	bad := func(field, value string) bool {
+		return len(s.Validate(map[string]any{field: value}, nil, nil)) > 0
+	}
+	for _, v := range []string{"https://example.com", "HTTP://host:8080/p?q=1", "grpc://h", "postgres://u@h/db"} {
+		require.False(t, bad("u", v), v)
+	}
+	for _, v := range []string{"example.com", "mailto:a@b.c", "https://", "https:///x", "https://a b", "//host", "1http://x"} {
+		require.True(t, bad("u", v), v)
+	}
+	for _, v := range []string{"a@b.co", "a.b+c@sub.example.org"} {
+		require.False(t, bad("e", v), v)
+	}
+	for _, v := range []string{"a@b", "a b@c.d", "Name <a@b.c>", "@b.c"} {
+		require.True(t, bad("e", v), v)
+	}
+	for _, v := range []string{"30s", "1h30m", "1.5h", "250ms", "2d", "1w", "10µs"} {
+		require.False(t, bad("d", v), v)
+	}
+	for _, v := range []string{"30", "s", "1 h", "-5s", "1h-", "5min"} {
+		require.True(t, bad("d", v), v)
+	}
+}
+
+func TestValidate_Patterns(t *testing.T) {
+	spec := func(pattern string) *Schema {
+		s, err := Parse([]byte(`{"settings":{"spec":{"type":"object","properties":{"p":{"type":"string","pattern":` + pattern + `}}}}}`))
+		require.NoError(t, err)
+		return s
+	}
+	check := func(s *Schema, v string) []Error { return s.Validate(map[string]any{"p": v}, nil, nil) }
+
+	t.Run("compiled once per schema", func(t *testing.T) {
+		s := spec(`"^a+$"`)
+		require.Empty(t, check(s, "aaa"))
+		first, ok := s.patterns.Load("^a+$")
+		require.True(t, ok)
+		require.Len(t, check(s, "b"), 1)
+		second, _ := s.patterns.Load("^a+$")
+		require.Same(t, first.(*regexp.Regexp), second.(*regexp.Regexp))
+	})
+
+	t.Run("a pattern longer than the cap is not applied", func(t *testing.T) {
+		s := spec(`"` + strings.Repeat("a", maxPatternLength+1) + `"`)
+		require.Empty(t, check(s, "b"))
+	})
+
+	t.Run("a pattern Go cannot compile is not applied", func(t *testing.T) {
+		s := spec(`"(?<=x)y"`)
+		require.Empty(t, check(s, "z"))
+	})
+
+	t.Run("a value too long for a pattern is refused without matching", func(t *testing.T) {
+		s := spec(`"^a+$"`)
+		require.Equal(t, []Error{{"jsonData.p", "is too long"}}, check(s, strings.Repeat("a", maxPatternInput+1)))
+		require.Empty(t, check(s, strings.Repeat("a", maxPatternInput)))
+	})
+
+	t.Run("long values are fine without a pattern", func(t *testing.T) {
+		s, err := Parse([]byte(`{"settings":{"spec":{"type":"object","properties":{"p":{"type":"string"}}}}}`))
+		require.NoError(t, err)
+		require.Empty(t, check(s, strings.Repeat("a", maxPatternInput+1)))
+	})
+}
+
+func TestLoad_RefusesSymlinksOutOfThePluginDirectory(t *testing.T) {
+	outside := t.TempDir()
+	secretFile := filepath.Join(outside, "other.json")
+	require.NoError(t, os.WriteFile(secretFile, []byte(`{"settings":{"spec":{"type":"object","title":"outside"}}}`), 0o600))
+	good := []byte(`{"settings":{"spec":{"type":"object","title":"inside"}}}`)
+
+	newPlugin := func(t *testing.T) string {
+		dir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "schema"), 0o750))
+		return dir
+	}
+	load := func(dir string) (*Schema, error) {
+		return NewCache().Get("p", "1.0.0", plugins.NewLocalFS(dir))
+	}
+
+	t.Run("regular file", func(t *testing.T) {
+		dir := newPlugin(t)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), good, 0o600))
+		s, err := load(dir)
+		require.NoError(t, err)
+		require.Equal(t, "inside", s.Spec["title"])
+	})
+
+	t.Run("file symlinked outside", func(t *testing.T) {
+		dir := newPlugin(t)
+		require.NoError(t, os.Symlink(secretFile, filepath.Join(dir, FileName)))
+		s, err := load(dir)
+		require.ErrorContains(t, err, "not inside the plugin directory")
+		require.Nil(t, s)
+		_, err = Load(plugins.NewLocalFS(dir))
+		require.Error(t, err)
+	})
+
+	t.Run("schema directory symlinked outside", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.Symlink(outside, filepath.Join(dir, "schema")))
+		require.NoError(t, os.Rename(secretFile, filepath.Join(outside, "v0alpha1.json")))
+		_, err := load(dir)
+		require.ErrorContains(t, err, "not inside the plugin directory")
+	})
+
+	t.Run("symlink that stays inside is fine", func(t *testing.T) {
+		dir := newPlugin(t)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "real.json"), good, 0o600))
+		require.NoError(t, os.Symlink(filepath.Join(dir, "real.json"), filepath.Join(dir, FileName)))
+		s, err := load(dir)
+		require.NoError(t, err)
+		require.Equal(t, "inside", s.Spec["title"])
+	})
+
+	t.Run("a cached schema is not served once the file becomes a symlink out", func(t *testing.T) {
+		dir := newPlugin(t)
+		path := filepath.Join(dir, FileName)
+		require.NoError(t, os.WriteFile(path, good, 0o600))
+		c := NewCache()
+		_, err := c.Get("p", "1.0.0", plugins.NewLocalFS(dir))
+		require.NoError(t, err)
+		require.NoError(t, os.Remove(path))
+		require.NoError(t, os.Symlink(filepath.Join(outside, "v0alpha1.json"), path))
+		_, err = c.Get("p", "1.0.0", plugins.NewLocalFS(dir))
+		require.Error(t, err)
+	})
 }

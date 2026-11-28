@@ -1,0 +1,63 @@
+{
+  "targetApiVersion": "v0alpha1",
+  "settings": {
+    "spec": {
+      "type": "object",
+      "title": "Demo",
+      "x-grafana-settings": { "group": "apps", "weight": 10 },
+      "x-grafana-sections": [{ "id": "conn", "title": "Connection" }],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "title": "URL",
+          "description": "Endpoint to call",
+          "pattern": "^https?://[^ ]+$",
+          "x-grafana-section": "conn",
+          "x-grafana-action": {
+            "id": "check",
+            "label": "Test",
+            "kind": "test",
+            "request": { "method": "GET", "path": "/health" },
+            "resultTo": "status"
+          }
+        },
+        "mode": {
+          "type": "string",
+          "title": "Mode",
+          "description": "How to run",
+          "default": "fast",
+          "oneOf": [
+            { "const": "fast", "title": "Fast" },
+            { "const": "slow", "title": "Slow" }
+          ],
+          "x-grafana-widget": "radio",
+          "x-grafana-section": "conn"
+        },
+        "timeout": {
+          "type": "string",
+          "format": "duration",
+          "title": "Timeout",
+          "description": "Request timeout",
+          "x-grafana-when": { "visible": { "required": ["mode"], "properties": { "mode": { "const": "slow" } } } }
+        },
+        "rate": {
+          "type": "integer",
+          "title": "Rate",
+          "description": "Requests per second",
+          "minimum": 1,
+          "maximum": 10,
+          "x-grafana-widget": "slider"
+        },
+        "editor": {
+          "type": "object",
+          "title": "Editor",
+          "description": "Custom editor",
+          "x-grafana-escape": { "component": "acme-demo-app/editor/v1" }
+        },
+        "apiKey": { "type": "string", "title": "API key", "writeOnly": true }
+      }
+    },
+    "secureValues": [{ "key": "apiKey", "description": "Key used to call the endpoint" }]
+  }
+}

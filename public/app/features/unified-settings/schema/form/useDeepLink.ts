@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import { locationService } from '@grafana/runtime';
 
 import { type SettingsModel } from '../model';
+import { SECTION_ANCHOR_PREFIX } from '../search';
 
 import { fieldInputId } from './SettingsFieldRow';
+import { fieldDomId, sectionDomId } from './ids';
 
 const HIGHLIGHT_MS = 2500;
-const SECTION_PREFIX = 'section:';
 
 function decodeHash(hash: string): string | undefined {
   if (!hash || hash === '#') {
@@ -41,7 +42,11 @@ export function useDeepLink(
       return undefined;
     }
     const field = model.fieldsByKey[key];
-    const sectionId = field ? field.sectionId : key.startsWith(SECTION_PREFIX) ? key.slice(SECTION_PREFIX.length) : '';
+    const sectionId = field
+      ? field.sectionId
+      : key.startsWith(SECTION_ANCHOR_PREFIX)
+        ? key.slice(SECTION_ANCHOR_PREFIX.length)
+        : '';
     if (!field && !model.sections.some((section) => section.id === sectionId)) {
       return undefined;
     }
@@ -50,7 +55,7 @@ export function useDeepLink(
     // Wait for the section to render open before measuring
     const frame = requestAnimationFrame(() => {
       setHighlightKey(field ? key : undefined);
-      const anchor = document.getElementById(key);
+      const anchor = document.getElementById(field ? fieldDomId(key) : sectionDomId(sectionId));
       anchor?.scrollIntoView?.({ block: 'center' });
       if (field) {
         const control =
