@@ -27,6 +27,7 @@ const FIELD_ANNOTATIONS = [
   'x-grafana-action',
   'x-grafana-escape',
   'x-grafana-scope',
+  'x-grafana-options-from',
 ];
 const ALL_ANNOTATIONS = [...ROOT_ANNOTATIONS, ...FIELD_ANNOTATIONS];
 
@@ -85,6 +86,10 @@ const MAX_DESCRIPTION = 2000;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const PAGE_ID = /^[a-z0-9][a-z0-9_-]*$/;
 const ESCAPE_COMPONENT = /^[a-z0-9][a-z0-9-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*)+$/;
+// Mirror isSafeResourcePath and the x-grafana-options-from limits in schema/model.ts
+const RESOURCE_PATH = /^\/[A-Za-z0-9._~!$&'()*+,=:@/-]*$/;
+const OPTIONS_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+const MAX_OPTIONS_PARAMS = 10;
 
 /** Codes: [severity, fix hint]. Keep in sync with the README table. */
 export const CODES = {
@@ -107,6 +112,18 @@ export const CODES = {
   'widget-unknown': ['error', 'Use one of the widgets in the vocabulary.'],
   'widget-type': ['error', 'Pick a widget that fits the type, or add the enum/oneOf/minimum/maximum it needs.'],
   'action-path': ['error', 'request.path must start with "/" and not contain "..".'],
+  'options-from-path': [
+    'error',
+    'x-grafana-options-from.path follows the action path rules: starts with "/", no "..", "%", ";", query or fragment.',
+  ],
+  'options-from-param': [
+    'error',
+    'x-grafana-options-from.params maps query parameter names to declared root properties: strings, numbers or booleans, not secrets.',
+  ],
+  'options-from-widget': [
+    'error',
+    'x-grafana-options-from fits a string, number or integer (select widget) or an array of them (multi-select), without enum/oneOf, escape or writeOnly.',
+  ],
   'escape-component': ['error', 'Use "<pluginId>/<exposedComponentId>[/<version>]".'],
   'duration-type': ['error', 'format "duration" needs "type": "string".'],
   'pattern-invalid': ['error', 'Fix the regular expression.'],
@@ -706,6 +723,65 @@ function lintDocument(doc, plugin) {
     }
   };
 
+  const checkOptionsFrom = (node, p) => {
+    const source = node['x-grafana-options-from'];
+    const sourcePath = isObject(source) ? source.path : undefined;
+    if (
+      typeof sourcePath !== 'string' ||
+      sourcePath.length > MAX_URL ||
+      !RESOURCE_PATH.test(sourcePath) ||
+      sourcePath.startsWith('//') ||
+      sourcePath.split('/').some((segment) => segment === '.' || segment === '..')
+    ) {
+      add(
+        `${p}/path`,
+        'options-from-path',
+        `path must be a plain resource path such as "/clusters", got ${JSON.stringify(sourcePath)?.slice(0, 80)}`
+      );
+    }
+
+    const type = typeof node.type === 'string' ? node.type : undefined;
+    const items = type === 'array' && isObject(node.items) ? node.items : undefined;
+    const choiceType = type === 'array' ? items?.type : type;
+    const staticNode = items ?? node;
+    const widget = node['x-grafana-widget'];
+    let problem;
+    if (node['x-grafana-escape'] !== undefined || node.writeOnly === true) {
+      problem = 'does not apply to escape or secret fields';
+    } else if (!['string', 'number', 'integer'].includes(choiceType)) {
+      problem = `applies to strings, numbers and arrays of them, not ${type === 'array' ? `arrays of ${choiceType}` : type}`;
+    } else if (staticNode.enum !== undefined || staticNode.oneOf !== undefined) {
+      problem = 'replaces enum/oneOf; drop them (the server checks the type only)';
+    } else if (type !== 'array' && widget !== undefined && widget !== 'select') {
+      problem = `needs the select widget, got ${JSON.stringify(widget)}`;
+    }
+    if (problem) {
+      add(p, 'options-from-widget', `x-grafana-options-from ${problem}`);
+    }
+
+    const params = isObject(source) ? source.params : undefined;
+    if (params === undefined) {
+      return;
+    }
+    if (!isObject(params) || Object.keys(params).length > MAX_OPTIONS_PARAMS) {
+      add(`${p}/params`, 'options-from-param', `params must be an object of at most ${MAX_OPTIONS_PARAMS} entries`);
+      return;
+    }
+    for (const [name, from] of Object.entries(params)) {
+      const at = `${p}/params/${esc(name)}`;
+      const prop = typeof from === 'string' && Object.hasOwn(rootProps, from) ? rootProps[from] : undefined;
+      if (!OPTIONS_KEY.test(name)) {
+        add(at, 'options-from-param', `Query parameter name ${JSON.stringify(name)} must match ${OPTIONS_KEY}`);
+      } else if (!isObject(prop)) {
+        add(at, 'options-from-param', `${JSON.stringify(from)} is not a root property`);
+      } else if (prop.writeOnly === true || secureKeys.has(from)) {
+        add(at, 'options-from-param', `"${from}" is a secret; secrets are never sent as query parameters`);
+      } else if (typeof prop.type === 'string' && !['string', 'number', 'integer', 'boolean'].includes(prop.type)) {
+        add(at, 'options-from-param', `"${from}" is of type ${prop.type}; only strings, numbers and booleans are sent`);
+      }
+    }
+  };
+
   let propertyCount = 0;
   const checkNode = (node, p, { isRoot, isField, key, depthKey, inItems }) => {
     if (!isObject(node)) {
@@ -797,7 +873,8 @@ function lintDocument(doc, plugin) {
           Array.isArray(node.enum) ||
           Array.isArray(node.oneOf) ||
           Array.isArray(node.items?.enum) ||
-          Array.isArray(node.items?.oneOf);
+          Array.isArray(node.items?.oneOf) ||
+          (w === 'select' && node['x-grafana-options-from'] !== undefined);
         if (!WIDGETS.includes(w)) {
           const hint = typeof w === 'string' ? closest(w, WIDGETS) : undefined;
           add(
@@ -812,7 +889,11 @@ function lintDocument(doc, plugin) {
             `Widget ${w} does not apply to a ${type}; use one of: ${WIDGETS_BY_TYPE[type].join(', ') || 'none (arrays pick their widget from items)'}`
           );
         } else if ((w === 'select' || w === 'radio') && !hasOptions) {
-          add(`${p}/x-grafana-widget`, 'widget-type', `Widget ${w} needs enum or oneOf`);
+          add(
+            `${p}/x-grafana-widget`,
+            'widget-type',
+            `Widget ${w} needs enum or oneOf${w === 'select' ? ' or x-grafana-options-from' : ''}`
+          );
         } else if (w === 'slider' && (typeof node.minimum !== 'number' || typeof node.maximum !== 'number')) {
           add(`${p}/x-grafana-widget`, 'widget-type', 'Widget slider needs minimum and maximum');
         } else if (w === 'secret' && node.writeOnly !== true) {
@@ -834,6 +915,9 @@ function lintDocument(doc, plugin) {
             `request.path must start with "/", have at most ${MAX_URL} characters and no "..", "%" or ";", got ${JSON.stringify(reqPath)?.slice(0, 80)}`
           );
         }
+      }
+      if (node['x-grafana-options-from'] !== undefined) {
+        checkOptionsFrom(node, `${p}/x-grafana-options-from`);
       }
       const escape = node['x-grafana-escape'];
       if (escape !== undefined) {

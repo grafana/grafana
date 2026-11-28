@@ -196,6 +196,7 @@ function SchemaEditor({ model, pluginId, initial }: EditorProps) {
         statusResult: statusActionId ? getOwn(actionResults, statusActionId) : undefined,
         hasStatusField: model.fields.some((field) => field.kind === 'status'),
         runAction: runActionFromField,
+        resourcesPluginId: pluginId,
       }}
       alerts={
         <>

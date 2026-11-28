@@ -18999,7 +18999,6 @@
     "action": {
       "failure": "Failed",
       "failure-message": "Failed: {{message}}",
-      "refused": "The action points outside the plugin resources and was not run.",
       "running": "Running…",
       "saved-settings": "{{outcome}} (checked against the saved settings)",
       "success": "Succeeded",
@@ -19123,6 +19122,17 @@
       "body": "No settings page called {{pluginId}} is available. It may not be installed, or you may not have access.",
       "title": "Settings not found"
     },
+    "options-from": {
+      "bad-response": "The plugin did not answer with a list.",
+      "error": "The choices could not be loaded: {{message}}",
+      "failed": "The plugin did not answer.",
+      "retry": "Try again",
+      "truncated_one": "Showing the first {{count}} choice.",
+      "truncated_other": "Showing the first {{count}} choices.",
+      "unavailable": "{{value}} (not available)",
+      "unsupported": "This form cannot load choices from a plugin.",
+      "waiting": "The choices appear once the settings they depend on are set."
+    },
     "org-preferences": {
       "default": "Default",
       "description": "Theme, home dashboard, timezone, week start and language for everyone in the organization.",
@@ -19196,6 +19206,7 @@
     },
     "resource": {
       "denied": "You do not have access to these settings.",
+      "refused": "The request points outside the plugin resources and was not sent.",
       "unusable-body": "The server does not describe this resource in a way the settings form can show.",
       "unusable-title": "These settings cannot be shown"
     },

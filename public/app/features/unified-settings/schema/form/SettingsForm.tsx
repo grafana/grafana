@@ -1,16 +1,18 @@
 import { css } from '@emotion/css';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useMemo } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Icon, Text, useStyles2 } from '@grafana/ui';
 
+import { valuesForPlugins } from '../formState';
 import { type SettingsModel, type SettingsSection } from '../model';
 import { getIn, getOwn } from '../paths';
 import { isFieldVisible } from '../validation';
 
 import { SettingsFieldRow } from './SettingsFieldRow';
 import { sectionDomId } from './ids';
+import { optionsQuery } from './optionsFrom';
 import { type FieldRenderContext } from './types';
 
 interface Props {
@@ -23,6 +25,12 @@ interface Props {
 /** Sections and their visible fields. Controlled: all state lives in `ctx` and `openSections`. */
 export function SettingsForm({ model, ctx, openSections, onToggleSection }: Props) {
   const styles = useStyles2(getStyles);
+  // One frozen copy per change, shared by the plugin components, and none for forms without them
+  const hasPluginFields = model.fields.some((field) => field.kind === 'escape');
+  const formValues = useMemo(
+    () => (hasPluginFields ? valuesForPlugins(model, ctx.values) : undefined),
+    [hasPluginFields, model, ctx.values]
+  );
   return (
     <div className={styles.sections}>
       {ctx.sharedReloadHint && (
@@ -54,7 +62,7 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
                 key={field.key}
                 field={field}
                 value={getIn(ctx.values, field.path)}
-                error={getOwn(ctx.errors, field.key)}
+                error={getOwn(ctx.errors, field.key) ?? getOwn(ctx.componentErrors, field.key)}
                 secureState={getOwn(ctx.secure, field.key)}
                 lock={ctx.lockOf(field)}
                 highlighted={ctx.highlightKey === field.key}
@@ -64,9 +72,13 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
                 hasStatusField={ctx.hasStatusField}
                 sharedReloadHint={ctx.sharedReloadHint}
                 management={getOwn(ctx.management, field.key)}
+                formValues={field.kind === 'escape' ? formValues : undefined}
+                optionsQuery={field.optionsFrom ? optionsQuery(field.optionsFrom, ctx.values) : undefined}
+                resourcesPluginId={field.optionsFrom ? ctx.resourcesPluginId : undefined}
                 onChange={ctx.setValue}
                 onSecureChange={ctx.setSecure}
                 onRunAction={ctx.runAction}
+                onValidate={ctx.setComponentError}
               />
             ))}
           </FormSection>

@@ -24,6 +24,22 @@ export function createRecord<T>(): Record<string, T> {
   return Object.create(null);
 }
 
+/** A deep copy that cannot be changed, for handing form data to plugin code */
+export function frozenCopy<T>(value: T): T;
+export function frozenCopy(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((item) => frozenCopy(item)));
+  }
+  if (isObject(value)) {
+    const copy: Values = {};
+    for (const [key, item] of Object.entries(value)) {
+      setOwn<unknown>(copy, key, frozenCopy(item));
+    }
+    return Object.freeze(copy);
+  }
+  return value;
+}
+
 export function getIn(values: unknown, path: string[]): unknown {
   let current: unknown = values;
   for (const segment of path) {

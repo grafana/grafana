@@ -1,21 +1,41 @@
+import { useCallback, useEffect, useRef } from 'react';
+
+import { type SettingsFieldComponentProps } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { usePluginComponent } from '@grafana/runtime';
 import { Alert, ErrorBoundary, LoadingPlaceholder } from '@grafana/ui';
 
-/** Props of the exposed component behind `x-grafana-escape`. The plugin owns everything inside. */
-export interface EscapeComponentProps {
-  value: unknown;
-  onChange: (value: unknown) => void;
-  disabled?: boolean;
-}
-
-interface Props extends EscapeComponentProps {
+interface Props extends SettingsFieldComponentProps {
   component: string;
   title: string;
 }
 
-function ExposedControl({ component, title, ...props }: Props) {
-  const { component: Exposed, isLoading } = usePluginComponent<EscapeComponentProps>(component);
+/** Plugin text shown on the page and in the error summary; anything longer is not a message any more */
+const MAX_MESSAGE_LENGTH = 500;
+
+function ExposedControl({ component, title, onValidate, ...props }: Props) {
+  const { component: Exposed, isLoading } = usePluginComponent<SettingsFieldComponentProps>(component);
+
+  // A message from a component that is gone (unmounted, hidden by a condition, crashed) would block Save for good,
+  // so it is cleared then, and later calls from that component are ignored.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      onValidate(undefined);
+    };
+  }, [onValidate]);
+  const validate = useCallback(
+    (message: string | undefined) => {
+      if (mounted.current) {
+        onValidate(
+          typeof message === 'string' && message.trim() !== '' ? message.slice(0, MAX_MESSAGE_LENGTH) : undefined
+        );
+      }
+    },
+    [onValidate]
+  );
 
   if (isLoading) {
     return <LoadingPlaceholder text={t('unified-settings.escape.loading', 'Loading control…')} />;
@@ -31,7 +51,7 @@ function ExposedControl({ component, title, ...props }: Props) {
       </Alert>
     );
   }
-  return <Exposed {...props} />;
+  return <Exposed {...props} onValidate={validate} />;
 }
 
 /** Hosts a plugin supplied control. A crash in plugin code is contained here and the rest of the form keeps working. */

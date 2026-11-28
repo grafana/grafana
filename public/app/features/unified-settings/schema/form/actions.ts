@@ -17,18 +17,20 @@ export interface ActionResult {
 /**
  * Throws unless the URL, as the browser resolves it, stays inside the plugin's own resources.
  * @param base - The plugin's resources base URL, from `getPluginResourcesBaseUrl`
+ * @param path - A resource path from the schema (`x-grafana-action`, `x-grafana-options-from`)
  */
-export function actionUrl(base: string, action: SettingsAction): string {
-  const url = `${base}${action.request.path}`;
-  if (
-    !isSafeResourcePath(action.request.path) ||
-    !new URL(url, window.location.origin).pathname.startsWith(`${base}/`)
-  ) {
+export function resourceUrl(base: string, path: string): string {
+  const url = `${base}${path}`;
+  if (!isSafeResourcePath(path) || !new URL(url, window.location.origin).pathname.startsWith(`${base}/`)) {
     throw new Error(
-      t('unified-settings.action.refused', 'The action points outside the plugin resources and was not run.')
+      t('unified-settings.resource.refused', 'The request points outside the plugin resources and was not sent.')
     );
   }
   return url;
+}
+
+export function actionUrl(base: string, action: SettingsAction): string {
+  return resourceUrl(base, action.request.path);
 }
 
 /** Calls the plugin resource behind `x-grafana-action` and reduces the outcome to a status and a short message. */

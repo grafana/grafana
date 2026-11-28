@@ -16,7 +16,10 @@ export function effectiveKind(field: SettingsField): FieldKind {
   return options.length > MAX_RADIO_OPTIONS || characters > MAX_RADIO_LABEL_CHARACTERS ? 'select' : 'radio';
 }
 
-/** Widgets whose focusable element can be the target of a `<label for>` */
+/**
+ * Widgets whose focusable element can be the target of a `<label for>`. A plugin component gets the id to put on
+ * its own input.
+ */
 export function hasLabelableInput(kind: FieldKind): boolean {
-  return kind !== 'status' && kind !== 'escape' && kind !== 'kv-list' && kind !== 'code' && kind !== 'radio';
+  return kind !== 'status' && kind !== 'kv-list' && kind !== 'code' && kind !== 'radio';
 }

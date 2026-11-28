@@ -85,6 +85,8 @@ export interface SettingsEditorState<T> {
   values: Values;
   secure: SecureState;
   errors: SettingsErrors;
+  /** Messages plugin components reported for their own fields; they block Save */
+  componentErrors: SettingsErrors;
   dirty: boolean;
   /** DOM ids of the elements the editor moves focus to */
   ids: EditorIds;
@@ -103,6 +105,7 @@ export interface SettingsEditorState<T> {
   lockOf: (field: SettingsField) => FieldLock | undefined;
   setValue: (field: SettingsField, value: unknown) => void;
   setSecure: (field: SettingsField, patch: Partial<SecureFieldState>) => void;
+  setComponentError: (field: SettingsField, message: string | undefined) => void;
   discard: () => void;
   discardAndRefocus: () => void;
   reloadAfterConflict: () => Promise<void>;
@@ -130,6 +133,7 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     buildInitialSecureState(model, settings.secureJsonFields)
   );
   const [errors, setErrors] = useState<SettingsErrors>({});
+  const [componentErrors, setComponentErrors] = useState<SettingsErrors>({});
   const [summary, setSummary] = useState<SaveSummary | undefined>();
   const [saving, setSaving] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
@@ -248,6 +252,20 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     setErrors(({ [field.key]: _cleared, ...rest }) => rest);
   }, []);
 
+  // Called from plugin code, possibly on every render of it: unchanged messages must not re-render the form
+  const setComponentError = useCallback((field: SettingsField, message: string | undefined) => {
+    setComponentErrors((current) => {
+      if (getOwn(current, field.key) === message) {
+        return current;
+      }
+      if (message === undefined) {
+        const { [field.key]: _cleared, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [field.key]: message };
+    });
+  }, []);
+
   /** The stored object moved on: the edits are dropped for the current values, which the user then edits again */
   const reloadAfterConflict = async () => {
     try {
@@ -272,14 +290,18 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     const isEditable = (field: SettingsField) => lockOf(field) === undefined;
     const clientErrors = validateSettings(model, values, secure, { isEditable });
     setErrors(clientErrors);
-    const invalidFields = model.fields.filter((field) => Object.hasOwn(clientErrors, field.key));
+    // A plugin component's own message counts like a client error, unless the user cannot change the field anyway
+    const fieldError = (field: SettingsField) =>
+      getOwn(clientErrors, field.key) ??
+      (isEditable(field) && isFieldVisible(field, values) ? getOwn(componentErrors, field.key) : undefined);
+    const invalidFields = model.fields.filter((field) => fieldError(field) !== undefined);
     if (invalidFields.length > 0) {
       for (const field of invalidFields) {
         openSection(field.sectionId);
       }
       setSummary({
         title: t('unified-settings.save.invalid', 'Some settings need your attention'),
-        details: invalidFields.map((field) => `${field.title}: ${getOwn(clientErrors, field.key)}`),
+        details: invalidFields.map((field) => `${field.title}: ${fieldError(field)}`),
       });
       focusField(invalidFields[0].key);
       return;
@@ -320,6 +342,7 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     values,
     secure,
     errors,
+    componentErrors,
     dirty,
     ids,
     saving,
@@ -337,6 +360,7 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     lockOf,
     setValue,
     setSecure,
+    setComponentError,
     discard,
     discardAndRefocus,
     reloadAfterConflict,
@@ -345,10 +369,10 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
   };
 }
 
-/** What only some editors have: field actions and their results */
+/** What only some editors have: field actions, their results, and plugin resources */
 export type FieldActionsContext = Pick<
   FieldRenderContext,
-  'actionResults' | 'statusResult' | 'hasStatusField' | 'runAction'
+  'actionResults' | 'statusResult' | 'hasStatusField' | 'runAction' | 'resourcesPluginId'
 >;
 
 const NO_ACTIONS: FieldActionsContext = {
@@ -380,10 +404,12 @@ export function SettingsEditorForm<T>({
   const ctx: FieldRenderContext = {
     values: editor.values,
     errors: editor.errors,
+    componentErrors: editor.componentErrors,
     secure: editor.secure,
     dirty,
     setValue: editor.setValue,
     setSecure: editor.setSecure,
+    setComponentError: editor.setComponentError,
     lockOf: editor.lockOf,
     management,
     highlightKey: editor.highlightKey,

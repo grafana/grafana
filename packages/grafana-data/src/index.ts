@@ -667,6 +667,7 @@ export {
   type CentralAlertHistorySceneV1Props,
 } from './types/pluginExtensions';
 export { type PrometheusQueryResultsV1Props } from './types/exposedComponentProps';
+export { type SettingsFieldComponentProps } from './types/settingsField';
 export {
   type ScopeDashboardBindingSpec,
   type ScopeDashboardBindingStatus,

@@ -3,7 +3,7 @@
 import { type SettingsSchema, type SettingsSchemaSettings } from '@grafana/runtime/internal';
 
 import { findUnsupportedKeyword, type SettingsWhen } from './conditions';
-import { createRecord, getOwn, isObject, setOwn } from './paths';
+import { createRecord, frozenCopy, getOwn, isObject, setOwn } from './paths';
 
 const MAX_NESTING = 32;
 const MAX_FIELDS = 500;
@@ -11,6 +11,9 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_DEFAULT_ENTRIES = 200;
 const MAX_ACTION_PATH_LENGTH = 512;
+const MAX_OPTIONS_PARAMS = 10;
+/** Query parameter names and item keys of `x-grafana-options-from` */
+const OPTIONS_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 
 export type FieldKind =
   | 'text'
@@ -61,6 +64,20 @@ export interface SettingsAction {
   resultTo?: 'status';
 }
 
+/** `x-grafana-options-from`: the choices of a select come from a plugin resource */
+export interface SettingsOptionsFrom {
+  /** Plugin resource path, held to the same rules as an action path */
+  path: string;
+  /** Query parameters and the top-level `jsonData` key each takes its value from */
+  params: Array<{ name: string; key: string }>;
+  /** Keys of an object item; string and number items are their own value and label */
+  valueKey: string;
+  labelKey: string;
+  descriptionKey?: string;
+  /** Type of a choice: the field's type, or for an array the type of its items */
+  valueType: 'string' | 'number' | 'integer';
+}
+
 export interface SettingsField {
   /** Dotted path inside `jsonData` (`openAI.apiPath`). Also the deep-link anchor (`#key`). */
   key: string;
@@ -80,7 +97,7 @@ export interface SettingsField {
   constraints: SettingsConstraints;
   /** Closed choices from `oneOf`/`enum` (for arrays: from `items`) */
   options?: SettingsOption[];
-  /** Arrays of strings without `items.enum` accept free values */
+  /** Arrays of strings without `items.enum` or `x-grafana-options-from` accept free values */
   allowCustomValues?: boolean;
   /** `writeOnly` and listed in `secureValues`: stored in secureJsonData, never read back */
   secret: boolean;
@@ -91,7 +108,9 @@ export interface SettingsField {
   keywords: string[];
   when?: SettingsWhen;
   action?: SettingsAction;
-  escape?: { component: string };
+  /** `schema` is the field's own schema node, frozen, for the plugin component */
+  escape?: { component: string; schema: Readonly<Record<string, unknown>> };
+  optionsFrom?: SettingsOptionsFrom;
   datasourceType?: string;
   sectionId: string;
   order?: number;
@@ -144,6 +163,7 @@ const FIELD_ANNOTATIONS = [
   'x-grafana-action',
   'x-grafana-escape',
   'x-grafana-scope',
+  'x-grafana-options-from',
 ];
 
 const VALUE_TYPES: FieldValueType[] = ['string', 'number', 'integer', 'boolean', 'array', 'object'];
@@ -188,6 +208,8 @@ const WIDGETS_BY_TYPE: Record<FieldValueType, FieldKind[]> = {
 
 interface ParseContext {
   secureValues: Map<string, { description?: string; required: boolean }>;
+  /** Names of the root properties: the keys `x-grafana-options-from` params may read */
+  rootProperties: string[];
   /** The field limit was hit and reported */
   capped: boolean;
   consumedSecureKeys: string[];
@@ -344,10 +366,79 @@ function lintAnnotations(node: Record<string, unknown>, allowed: string[], path:
   }
 }
 
+/**
+ * `x-grafana-options-from` on a select or multi-select. The choices are fetched with the admin's session, so the path
+ * follows the action rules and parameters only read declared, non-secret root properties.
+ */
+function parseOptionsFrom(
+  raw: Record<string, unknown>,
+  valueType: FieldValueType,
+  key: string,
+  ctx: ParseContext
+): SettingsOptionsFrom | undefined {
+  const source = raw['x-grafana-options-from'];
+  const reject = (problem: string) => {
+    ctx.issues.push({ path: key, message: `x-grafana-options-from ${problem}; ignored` });
+    return undefined;
+  };
+  if (!isObject(source) || typeof source.path !== 'string' || !isSafeResourcePath(source.path)) {
+    return reject("must be {path: '/…', params?, value?, label?, description?} with a plain path");
+  }
+  if (raw['x-grafana-escape'] !== undefined || raw.writeOnly === true) {
+    return reject('does not apply to escape or secret fields');
+  }
+  const items = valueType === 'array' && isObject(raw.items) ? raw.items : undefined;
+  const choiceType = valueType === 'array' ? items?.type : valueType;
+  if (choiceType !== 'string' && choiceType !== 'number' && choiceType !== 'integer') {
+    return reject('applies to strings, numbers and arrays of them');
+  }
+  const staticNode = items ?? raw;
+  if (staticNode.enum !== undefined || staticNode.oneOf !== undefined) {
+    return reject('cannot be combined with enum or oneOf');
+  }
+  if (valueType !== 'array' && raw['x-grafana-widget'] !== undefined && raw['x-grafana-widget'] !== 'select') {
+    return reject('needs the select widget');
+  }
+
+  const params: SettingsOptionsFrom['params'] = [];
+  if (source.params !== undefined) {
+    if (!isObject(source.params) || Object.keys(source.params).length > MAX_OPTIONS_PARAMS) {
+      return reject(`params must be an object of at most ${MAX_OPTIONS_PARAMS} entries`);
+    }
+    for (const [name, from] of Object.entries(source.params)) {
+      if (!OPTIONS_KEY.test(name) || typeof from !== 'string') {
+        return reject(`param ${JSON.stringify(name)} needs a plain name and a property name`);
+      }
+      if (!ctx.rootProperties.includes(from) || ctx.secureValues.has(from)) {
+        return reject(`param ${name} must name a root property that is not a secret, got ${JSON.stringify(from)}`);
+      }
+      params.push({ name, key: from });
+    }
+  }
+
+  const itemKeys: Array<string | undefined> = [];
+  for (const name of ['value', 'label', 'description']) {
+    const itemKey = source[name];
+    if (itemKey !== undefined && (typeof itemKey !== 'string' || !OPTIONS_KEY.test(itemKey))) {
+      return reject(`${name} must name a key of the items`);
+    }
+    itemKeys.push(itemKey);
+  }
+  const [valueKey, labelKey, descriptionKey] = itemKeys;
+  return {
+    path: source.path,
+    params,
+    valueKey: valueKey ?? 'value',
+    labelKey: labelKey ?? 'label',
+    descriptionKey,
+    valueType: choiceType,
+  };
+}
+
 function resolveKind(
   valueType: FieldValueType,
   node: Record<string, unknown>,
-  options: SettingsOption[] | undefined,
+  hasChoices: boolean,
   constraints: SettingsConstraints,
   path: string,
   issues: SettingsIssue[]
@@ -362,9 +453,9 @@ function resolveKind(
         return 'switch';
       case 'number':
       case 'integer':
-        return options ? 'select' : 'number';
+        return hasChoices ? 'select' : 'number';
       case 'string':
-        if (options) {
+        if (hasChoices) {
           return 'select';
         }
         if (constraints.format === 'duration') {
@@ -386,8 +477,12 @@ function resolveKind(
     });
     return fallback();
   }
-  if ((widget === 'select' || widget === 'radio') && !options) {
-    issues.push({ path, message: `Widget ${widget} needs enum or oneOf; using the default` });
+  if (widget === 'radio' && !hasChoices) {
+    issues.push({ path, message: 'Widget radio needs enum or oneOf; using the default' });
+    return fallback();
+  }
+  if (widget === 'select' && !hasChoices) {
+    issues.push({ path, message: 'Widget select needs enum, oneOf or x-grafana-options-from; using the default' });
     return fallback();
   }
   if (widget === 'slider' && (constraints.minimum === undefined || constraints.maximum === undefined)) {
@@ -486,6 +581,8 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
   const required = parent.required.includes(name);
   const optionalAncestor = parent.optionalAncestor;
   const escapeRaw = raw['x-grafana-escape'];
+  const optionsFrom =
+    raw['x-grafana-options-from'] === undefined ? undefined : parseOptionsFrom(raw, valueType, key, ctx);
 
   // Nested objects flatten into their parent's section
   if (valueType === 'object' && escapeRaw === undefined && isObject(raw.properties)) {
@@ -577,9 +674,12 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
       }
     } else {
       options = parseOptions(items, key, issues);
-      allowCustomValues = options === undefined && itemType === 'string' ? true : undefined;
-      if (options === undefined && itemType !== 'string') {
-        issues.push({ path: key, message: 'Arrays of numbers need items.enum or items.oneOf; skipped' });
+      allowCustomValues = options === undefined && itemType === 'string' && !optionsFrom ? true : undefined;
+      if (options === undefined && itemType !== 'string' && !optionsFrom) {
+        issues.push({
+          path: key,
+          message: 'Arrays of numbers need items.enum, items.oneOf or x-grafana-options-from; skipped',
+        });
         return;
       }
     }
@@ -588,7 +688,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
   }
 
   let kind: FieldKind;
-  let escape: { component: string } | undefined;
+  let escape: SettingsField['escape'];
   if (escapeRaw !== undefined) {
     const component = isObject(escapeRaw) ? asString(escapeRaw.component) : undefined;
     if (!component || !component.includes('/')) {
@@ -598,7 +698,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
       });
       return;
     }
-    escape = { component };
+    escape = { component, schema: frozenCopy(raw) };
     kind = 'escape';
   } else if (isSecret) {
     const widget = raw['x-grafana-widget'];
@@ -625,7 +725,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
         return;
       }
     }
-    kind = resolveKind(valueType, raw, options, constraints, key, issues);
+    kind = resolveKind(valueType, raw, Boolean(options ?? optionsFrom), constraints, key, issues);
   }
 
   let defaultValue = raw.default;
@@ -682,6 +782,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
     when,
     action,
     escape,
+    optionsFrom,
     datasourceType,
     sectionId: sectionId ?? DEFAULT_SECTION_ID,
     order,
@@ -766,20 +867,21 @@ function parseUnsafe(id: string, settings: SettingsSchemaSettings | undefined, i
     issues.push({ path: 'x-grafana-sections', message: 'Must be an array; ignored' });
   }
 
+  const rootRequired = Array.isArray(spec.required) ? spec.required.filter((r) => typeof r === 'string') : [];
+  if (spec.properties !== undefined && !isObject(spec.properties)) {
+    issues.push({ path: '', message: 'properties must be an object' });
+  }
+  const properties = isObject(spec.properties) ? spec.properties : {};
+
   const ctx: ParseContext = {
     secureValues,
+    rootProperties: Object.keys(properties),
     capped: false,
     consumedSecureKeys: [],
     sectionIds: declared.map((section) => section.id),
     issues,
     fields: [],
   };
-
-  const rootRequired = Array.isArray(spec.required) ? spec.required.filter((r) => typeof r === 'string') : [];
-  if (spec.properties !== undefined && !isObject(spec.properties)) {
-    issues.push({ path: '', message: 'properties must be an object' });
-  }
-  const properties = isObject(spec.properties) ? spec.properties : {};
   Object.entries(properties).forEach(([name, raw], i) =>
     parseProperty(name, raw, { path: [], required: rootRequired }, ctx, i)
   );

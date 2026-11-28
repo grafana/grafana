@@ -1,11 +1,12 @@
 import { css, cx } from '@emotion/css';
-import { memo, useId } from 'react';
+import { memo, useCallback, useId } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Badge, Field, Icon, Label, Text, useStyles2 } from '@grafana/ui';
 
 import { type SettingsAction, type SettingsField } from '../model';
+import { type Values } from '../paths';
 import { type FieldManagement } from '../provenance';
 import { type SecureFieldState } from '../validation';
 
@@ -64,9 +65,16 @@ export interface SettingsFieldRowProps {
   sharedReloadHint: boolean;
   /** Set when the settings object's manager set this field */
   management?: FieldManagement;
+  /** The settings without secrets, frozen; only passed to plugin components (`x-grafana-escape`) */
+  formValues?: Readonly<Values>;
+  /** Only for `x-grafana-options-from`: see `optionsQuery` */
+  optionsQuery?: string;
+  resourcesPluginId?: string;
   onChange: (field: SettingsField, value: unknown) => void;
   onSecureChange: (field: SettingsField, patch: Partial<SecureFieldState>) => void;
   onRunAction: (action: SettingsAction) => void;
+  /** A plugin component's own validation message for the field; stable */
+  onValidate: (field: SettingsField, message: string | undefined) => void;
 }
 
 /** One field: label, badges, description, control, error. The wrapper carries the deep-link id. */
@@ -166,6 +174,8 @@ function FieldRowBody({
 }: BodyProps) {
   const styles = useStyles2(getStyles);
   const action = field.action;
+  const { onValidate } = row;
+  const validate = useCallback((message: string | undefined) => onValidate(field, message), [onValidate, field]);
   return (
     <>
       {field.description && (
@@ -191,12 +201,17 @@ function FieldRowBody({
         onSecureChange={(patch) => row.onSecureChange(field, patch)}
         disabled={disabled}
         invalid={Boolean(error)}
+        error={error}
         aria-describedby={describedBy}
         statusResult={row.statusResult}
         actionResult={row.actionResult}
         onRunAction={() => action && row.onRunAction(action)}
         dirty={row.dirty}
         hasStatusField={row.hasStatusField}
+        formValues={row.formValues}
+        onValidate={validate}
+        optionsQuery={row.optionsQuery}
+        resourcesPluginId={row.resourcesPluginId}
       />
       {/* Plain text on purpose: the summary at the top is the alert, the field error is read as its description */}
       {error && (

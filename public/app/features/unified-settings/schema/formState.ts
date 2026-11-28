@@ -3,7 +3,7 @@ import { cloneDeep, isEqual } from 'lodash';
 import { type PluginSettingsObject, type PluginSettingsObjectUpdate } from '@grafana/runtime/internal';
 
 import { type SettingsField, type SettingsModel } from './model';
-import { createRecord, getIn, getOwn, isEmptyValue, setIn, setOwn, type Values } from './paths';
+import { createRecord, frozenCopy, getIn, getOwn, isEmptyValue, setIn, setOwn, type Values } from './paths';
 import { isFieldVisible, type SecureState } from './validation';
 
 /** The stored settings object, reduced to what the form needs. */
@@ -72,6 +72,21 @@ export function buildInitialSecureState(model: SettingsModel, secureJsonFields: 
     }
   }
   return state;
+}
+
+/**
+ * The form's values as plugin components see them (`SettingsFieldComponentProps.values`): unsaved edits included,
+ * frozen so plugin code cannot change form state behind the form's back. Secrets live in `SecureState`, not here;
+ * a stray `jsonData` key named like a secret is left out all the same.
+ */
+export function valuesForPlugins(model: SettingsModel, values: Values): Readonly<Values> {
+  const visible: Values = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (!getOwn(model.fieldsByKey, key)?.secret) {
+      setOwn<unknown>(visible, key, value);
+    }
+  }
+  return frozenCopy(visible);
 }
 
 export function isDirty(initial: Values, values: Values, secure: SecureState): boolean {

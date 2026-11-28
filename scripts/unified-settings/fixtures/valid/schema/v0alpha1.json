@@ -55,6 +55,25 @@
           "description": "Custom editor",
           "x-grafana-escape": { "component": "acme-demo-app/editor/v1" }
         },
+        "cluster": {
+          "type": "string",
+          "title": "Cluster",
+          "description": "Cluster to send to",
+          "x-grafana-widget": "select",
+          "x-grafana-options-from": {
+            "path": "/clusters",
+            "params": { "mode": "mode" },
+            "value": "id",
+            "label": "name"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "title": "Tags",
+          "description": "Tags to add",
+          "x-grafana-options-from": { "path": "/tags" }
+        },
         "apiKey": { "type": "string", "title": "API key", "writeOnly": true }
       }
     },

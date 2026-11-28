@@ -25,9 +25,10 @@ describe('parseSettingsSchema fixtures', () => {
     expect(model.fieldsByKey.timeoutSeconds).toMatchObject({ reload: true, default: 30 });
     expect(model.fieldsByKey.defaultDatasourceUid.datasourceType).toBe('prometheus');
     expect(model.postSaveCheck?.id).toBe('test');
-    // `x-grafana-storage` and `x-grafana-options-from` are not part of the vocabulary
+    // `x-grafana-storage` is not part of the vocabulary, and this `x-grafana-options-from` has an older shape
     expect(model.issues.map((i) => i.message).join('\n')).toContain('x-grafana-storage');
-    expect(model.issues.map((i) => i.message).join('\n')).toContain('x-grafana-options-from');
+    expect(model.issues.map((i) => i.message).join('\n')).toContain('x-grafana-options-from must be');
+    expect(model.fieldsByKey.region.optionsFrom).toBeUndefined();
   });
 });
 
@@ -270,5 +271,107 @@ describe('parseSettingsSchema', () => {
       { value: 'a', label: 'a' },
       { value: 'b', label: 'b' },
     ]);
+  });
+
+  it('gives a plugin component its frozen schema node', () => {
+    const node = { type: 'object', title: 'Rules', 'x-grafana-escape': { component: 'acme-app/rules' } };
+    const model = parseSettingsSchema(schemaItem('p', { properties: { rules: node } }));
+    const schema = model.fieldsByKey.rules.escape?.schema;
+    expect(schema).toEqual(node);
+    expect(schema).not.toBe(node);
+    expect(Object.isFrozen(schema)).toBe(true);
+    expect(Object.isFrozen(schema?.['x-grafana-escape'])).toBe(true);
+  });
+
+  describe('x-grafana-options-from', () => {
+    const parse = (properties: Record<string, object>, secureValues?: Array<{ key: string }>) =>
+      parseSettingsSchema(schemaItem('p', { properties }, secureValues));
+    const region = { type: 'string' };
+
+    it('makes a select of a string or number, and a closed multi-select of an array', () => {
+      const model = parse({
+        region,
+        cluster: {
+          type: 'string',
+          'x-grafana-options-from': { path: '/clusters', params: { region: 'region' }, value: 'id', label: 'name' },
+        },
+        explicit: { type: 'string', 'x-grafana-widget': 'select', 'x-grafana-options-from': { path: '/a' } },
+        size: { type: 'integer', 'x-grafana-options-from': { path: '/sizes', description: 'help' } },
+        tags: { type: 'array', items: { type: 'string' }, 'x-grafana-options-from': { path: '/tags' } },
+        ports: { type: 'array', items: { type: 'number' }, 'x-grafana-options-from': { path: '/ports' } },
+      });
+      expect(model.issues).toEqual([]);
+      expect(Object.fromEntries(model.fields.map((f) => [f.key, f.kind]))).toEqual({
+        region: 'text',
+        cluster: 'select',
+        explicit: 'select',
+        size: 'select',
+        tags: 'multi-select',
+        ports: 'multi-select',
+      });
+      expect(model.fieldsByKey.cluster.optionsFrom).toEqual({
+        path: '/clusters',
+        params: [{ name: 'region', key: 'region' }],
+        valueKey: 'id',
+        labelKey: 'name',
+        descriptionKey: undefined,
+        valueType: 'string',
+      });
+      expect(model.fieldsByKey.size.optionsFrom).toMatchObject({
+        valueKey: 'value',
+        labelKey: 'label',
+        descriptionKey: 'help',
+        valueType: 'integer',
+      });
+      expect(model.fieldsByKey.ports.optionsFrom?.valueType).toBe('number');
+      // The list is the plugin's: no free values, and no static options to check against
+      expect(model.fieldsByKey.tags.allowCustomValues).toBeUndefined();
+      expect(model.fieldsByKey.tags.options).toBeUndefined();
+    });
+
+    it.each([
+      ['an unsafe path', { type: 'string', 'x-grafana-options-from': { path: '/a/../b' } }, 'plain path'],
+      ['a query in the path', { type: 'string', 'x-grafana-options-from': { path: '/a?x=1' } }, 'plain path'],
+      ['no path', { type: 'string', 'x-grafana-options-from': {} }, 'plain path'],
+      ['a boolean', { type: 'boolean', 'x-grafana-options-from': { path: '/a' } }, 'applies to strings'],
+      ['enum as well', { type: 'string', enum: ['a'], 'x-grafana-options-from': { path: '/a' } }, 'enum or oneOf'],
+      [
+        'another widget',
+        { type: 'string', 'x-grafana-widget': 'radio', 'x-grafana-options-from': { path: '/a' } },
+        'select widget',
+      ],
+      [
+        'an unknown property',
+        { type: 'string', 'x-grafana-options-from': { path: '/a', params: { r: 'ghost' } } },
+        'root property',
+      ],
+      [
+        'a secret',
+        { type: 'string', 'x-grafana-options-from': { path: '/a', params: { k: 'apiKey' } } },
+        'not a secret',
+      ],
+      [
+        'a bad param name',
+        { type: 'string', 'x-grafana-options-from': { path: '/a', params: { 'a b': 'region' } } },
+        'plain name',
+      ],
+      ['a bad item key', { type: 'string', 'x-grafana-options-from': { path: '/a', label: 5 } }, 'label must'],
+    ])('ignores it with %s and says why', (_name, node, fragment) => {
+      const model = parse({ region, apiKey: { type: 'string', writeOnly: true }, field: node }, [{ key: 'apiKey' }]);
+      expect(model.fieldsByKey.field?.optionsFrom).toBeUndefined();
+      expect(
+        model.issues
+          .filter((i) => i.path === 'field')
+          .map((i) => i.message)
+          .join('\n')
+      ).toContain(fragment);
+    });
+
+    it('skips an array of numbers whose options-from was ignored, like one without choices', () => {
+      const model = parse({
+        ports: { type: 'array', items: { type: 'number' }, 'x-grafana-options-from': { path: '/a?b' } },
+      });
+      expect(model.fieldsByKey.ports).toBeUndefined();
+    });
   });
 });

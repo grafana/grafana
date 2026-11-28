@@ -485,9 +485,11 @@ describe('SchemaSettings', () => {
       expect(screen.getByRole('group', { name: 'headers' })).toBeInTheDocument();
     });
 
-    it('does not point a label at the escape widget', async () => {
+    it('points the label of a plugin control at the id it hands the component', async () => {
       await renderLoaded();
-      expect(document.querySelector('label[for="settings-input-advancedRules"]')).toBeNull();
+      await openAdvanced();
+      expect(document.querySelector('label[for="settings-input-advancedRules"]')).not.toBeNull();
+      expect(usePlugin).toHaveBeenCalled();
     });
 
     it('swaps radio buttons for a select when there are many or long options', async () => {

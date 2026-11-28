@@ -1,7 +1,7 @@
 import type { SettingsSchemaSecureValue } from '@grafana/runtime/internal';
 
 import { findUnsupportedKeyword, evaluateFragment, evaluateWhen } from './conditions';
-import { buildPayload, buildInitialValues } from './formState';
+import { buildPayload, buildInitialValues, valuesForPlugins } from './formState';
 import { parseSettingsSchema } from './model';
 import { getIn, setIn } from './paths';
 import { schemaItem } from './testUtils';
@@ -214,5 +214,23 @@ describe('property names that are also object prototype members', () => {
     expect(Object.getPrototypeOf(payload.jsonData)).toBe(Object.prototype);
     expect(({} as Record<string, unknown>).edited).toBeUndefined();
     expect(Object.prototype).not.toHaveProperty('edited');
+  });
+
+  it('reach plugin components as own keys of a frozen copy, without secrets', () => {
+    const model = parseSettingsSchema(
+      item({ properties: { apiKey: { type: 'string', writeOnly: true }, nested: { type: 'string' } } }, [
+        { key: 'apiKey' },
+      ])
+    );
+    const values = JSON.parse('{"__proto__":{"polluted":"yes"},"apiKey":"stray","nested":{"a":[1]}}');
+    const seen = valuesForPlugins(model, values);
+    expect(Object.hasOwn(seen, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(seen)).toBe(Object.prototype);
+    expect(seen).not.toHaveProperty('apiKey');
+    expect(Object.isFrozen(seen)).toBe(true);
+    expect(Object.isFrozen(getIn(seen, ['nested', 'a']))).toBe(true);
+    expect(() => Object.assign(seen, { apiKey: 'x' })).toThrow();
+    expect(getIn(seen, ['nested', 'a'])).not.toBe(values.nested.a);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });

@@ -70,6 +70,9 @@ const schemaMutations = {
   'widget-unknown': (d) => (props(d).url['x-grafana-widget'] = 'fancy'),
   'widget-type': (d) => (props(d).url['x-grafana-widget'] = 'slider'),
   'action-path': (d) => (props(d).url['x-grafana-action'].request.path = 'health/../x'),
+  'options-from-path': (d) => (props(d).cluster['x-grafana-options-from'].path = '/a/../b'),
+  'options-from-param': (d) => (props(d).cluster['x-grafana-options-from'].params = { region: 'ghost' }),
+  'options-from-widget': (d) => (props(d).cluster['x-grafana-widget'] = 'radio'),
   'escape-component': (d) => (props(d).editor['x-grafana-escape'].component = 'editor'),
   'duration-type': (d) => (props(d).rate.format = 'duration'),
   'pattern-re2': (d) => (props(d).url.pattern = '^(?!http)'),
@@ -321,6 +324,83 @@ test('action paths reject ; % and long paths', async () => {
     const findings = await lintMutation((d) => (props(d).url['x-grafana-action'].request.path = p));
     assert.ok(codesOf(findings).includes('action-path'), p);
   }
+});
+
+test('options-from: paths follow the action rules', async () => {
+  for (const p of ['clusters', '/a/../b', '/a?x=1', '/a#top', '/a%2e', '//evil.example', `/${'x'.repeat(512)}`]) {
+    const findings = await lintMutation((d) => (props(d).cluster['x-grafana-options-from'].path = p));
+    assert.ok(codesOf(findings).includes('options-from-path'), p);
+  }
+});
+
+test('options-from: params read declared, non-secret, scalar root properties', async () => {
+  const paramCodes = async (params) =>
+    codesOf(await lintMutation((d) => (props(d).cluster['x-grafana-options-from'].params = params)));
+  assert.deepEqual(await paramCodes({ mode: 'mode', rate: 'rate' }), []);
+  for (const params of [
+    { region: 'ghost' },
+    { key: 'apiKey' },
+    { tags: 'tags' },
+    { 'bad name': 'mode' },
+    { m: 'constructor' },
+    { m: 1 },
+    ['mode'],
+    Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`p${i}`, 'mode'])),
+  ]) {
+    assert.ok((await paramCodes(params)).includes('options-from-param'), JSON.stringify(params));
+  }
+});
+
+test('options-from: fits selects and multi-selects without static choices', async () => {
+  const widgetCodes = async (mutate) =>
+    codesOf(
+      await lintMutation((d) => {
+        props(d).choice = {
+          type: 'string',
+          title: 'Choice',
+          description: 'A choice',
+          'x-grafana-options-from': { path: '/choices' },
+        };
+        mutate(props(d).choice);
+      })
+    );
+  // No widget, the select widget (no enum needed), numbers and arrays of numbers are fine
+  assert.deepEqual(await widgetCodes(() => {}), []);
+  assert.deepEqual(await widgetCodes((c) => (c['x-grafana-widget'] = 'select')), []);
+  assert.deepEqual(await widgetCodes((c) => (c.type = 'integer')), []);
+  assert.deepEqual(
+    await widgetCodes((c) => {
+      c.type = 'array';
+      c.items = { type: 'number' };
+    }),
+    []
+  );
+  for (const mutate of [
+    (c) => (c['x-grafana-widget'] = 'text'),
+    (c) => (c.type = 'boolean'),
+    (c) => (c.enum = ['a']),
+    (c) => {
+      c.type = 'array';
+      c.items = { type: 'string', enum: ['a'] };
+    },
+    (c) => {
+      c.type = 'object';
+      c['x-grafana-escape'] = { component: 'acme-demo-app/editor' };
+    },
+  ]) {
+    assert.ok((await widgetCodes(mutate)).includes('options-from-widget'), String(mutate));
+  }
+});
+
+test('options-from: the parser does not repeat what the linter reported', async () => {
+  const findings = await lintMutation((d) => (props(d).cluster['x-grafana-options-from'].path = '/a?x'));
+  assert.deepEqual(
+    findings.filter((f) => f.pointer.includes('/properties/cluster')).map((f) => f.code),
+    ['options-from-path']
+  );
+  // Item keys are only checked by the parser
+  const keys = await lintMutation((d) => (props(d).cluster['x-grafana-options-from'].label = ''));
+  assert.ok(keys.some((f) => f.code === 'parser' && /label must name a key/.test(f.message)));
 });
 
 test('deep nesting is reported, not thrown, and does not stop the run', async () => {

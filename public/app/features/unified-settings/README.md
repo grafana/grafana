@@ -128,7 +128,8 @@ One `type` per node; no `$ref`.
 | `x-grafana-keywords`        | field | `string[]`                                                                                                                 | Extra search terms                                                                                                                                                                          |
 | `x-grafana-datasource-type` | field | plugin type id                                                                                                             | Filter for `datasource-picker`                                                                                                                                                              |
 | `x-grafana-action`          | field | `{id, label, kind: 'test', request: {method, path}, resultTo?: 'status'}`                                                  | A button next to the field that calls a plugin resource (`<resources base><path>`, see Security)                                                                                            |
-| `x-grafana-escape`          | field | `{component: '<pluginId>/<exposedComponentId>'}`                                                                           | Rendered by plugin code (exposed component), inside an error boundary                                                                                                                       |
+| `x-grafana-escape`          | field | `{component: '<pluginId>/<exposedComponentId>'}`                                                                           | Rendered by plugin code (exposed component), inside an error boundary. See Plugin field components                                                                                          |
+| `x-grafana-options-from`    | field | `{path, params?, value?, label?, description?}`                                                                            | The choices of a select (string, number) or multi-select (array) come from a plugin resource. See Choices from the plugin                                                                   |
 | `x-grafana-scope`           | field | `{layers: ['stack'] }`                                                                                                     | Reserved for per-team and per-user layers. Accepted and ignored                                                                                                                             |
 
 Secrets: a key in `secureValues[]` **and** `writeOnly: true` on the property of the same name. The renderer
@@ -145,6 +146,89 @@ the form shows who manages them. Locks apply only where the object lives in unif
 
 Fallbacks, never failures: an invalid or unknown schema node, widget or annotation is skipped and logged; a plugin
 whose whole schema is unusable is rendered through its existing config page.
+
+### Plugin field components
+
+A field with `x-grafana-escape` is rendered by a component the plugin exposes (`exposeComponent`, with the id named
+in `component`). It gets `SettingsFieldComponentProps<T>` from `@grafana/data`:
+
+| Prop          | Meaning                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `value`       | The field's value; `undefined` while it is not set                                                            |
+| `onChange`    | Sets the value; `undefined` leaves the key out of `jsonData`                                                  |
+| `disabled`    | Locked (managed, read only) or the user lacks `x-grafana-requires`. The wrapping fieldset is disabled as well |
+| `values`      | All of `jsonData` with unsaved edits, never secrets. Frozen                                                   |
+| `schema`      | The field's own schema node, `x-grafana-*` included. Frozen                                                   |
+| `error`       | The message shown under the field: client or server validation, or the component's own                        |
+| `onValidate`  | The component's own validity: a message blocks Save like a client error; `undefined` clears it                |
+| `id`          | Put it on the main input: Grafana's label points at it, and Save focuses it when the field is invalid         |
+| `describedBy` | Ids of the description, hints and error: put them in the main input's `aria-describedby`                      |
+
+A message from `onValidate` shows under the field, is listed in the error summary when Save is pressed, and Save
+moves focus to the input with `id`. It is cleared when the component unmounts: a condition hides the field, its
+section collapses, or the user discards. Components written against `value` and `onChange` only keep working. Grafana
+validates nothing else for these fields on the client; the server validates the stored value against the schema as
+usual.
+
+```tsx
+import { useEffect } from 'react';
+import { type SettingsFieldComponentProps } from '@grafana/data';
+import { Input } from '@grafana/ui';
+
+// Exposed as `acme-app/endpoint-path/v1`; the schema field has `"x-grafana-escape": {"component": "acme-app/endpoint-path/v1"}`
+export function EndpointPath({
+  value,
+  onChange,
+  disabled,
+  values,
+  onValidate,
+  id,
+  describedBy,
+  error,
+}: SettingsFieldComponentProps<string>) {
+  // Depends on another setting: re-checked whenever either changes, also before the user touched this field
+  const invalid =
+    values.mode === 'proxy' && !value?.startsWith('/') ? 'In proxy mode the path starts with /' : undefined;
+  useEffect(() => onValidate(invalid), [invalid, onValidate]);
+  return (
+    <Input
+      id={id}
+      aria-describedby={describedBy}
+      invalid={Boolean(error)}
+      disabled={disabled}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.currentTarget.value || undefined)}
+    />
+  );
+}
+```
+
+### Choices from the plugin
+
+`x-grafana-options-from` fills a select or multi-select from a plugin resource, for choices only the plugin's
+backend knows (clusters, projects, models):
+
+```jsonc
+"cluster": {
+  "type": "string",
+  "title": "Cluster",
+  "x-grafana-options-from": {
+    "path": "/clusters",              // plugin resource, same rules as x-grafana-action request.path
+    "params": { "region": "region" }, // optional: query parameter -> top-level jsonData key
+    "value": "id", "label": "name", "description": "desc" // optional item keys; defaults value and label
+  }
+}
+```
+
+- The form sends `GET <resources base>/clusters?region=<value of region>`. The answer is a JSON array, or
+  `{"items": [...]}`, of strings, numbers or objects (read with `value`, `label`, `description`); at most 1000
+  items are used, and items whose value does not fit the field's type are dropped.
+- A change to a value named in `params` fetches again after a short pause, and cancels the request in flight; while
+  one of them is empty nothing is fetched and the field says that it waits for them.
+- A stored value the list does not contain stays selected, as `<value> (not available)`. Loading and fetch errors are
+  shown in the field (with Try again); an error does not block Save.
+- Works on `type: string|number|integer` (no widget, or `select`) and on arrays of them (multi-select). Do not
+  declare `enum`/`oneOf` as well: the server validates these fields by type only, as the list is not known to it.
 
 ## Security model
 
@@ -168,7 +252,9 @@ untrusted.
   so a plugin cannot put core objects under its title; icon names come from an allow-list;
   a page whose `actions`, `role` or `env` cannot be read is not listed; actions can only call
   the plugin's resources: `/api/plugins/<pluginId>/resources/...`, or under App Platform
-  `/apis/<pluginId>/<version>/namespaces/<namespace>/app/instance/resources/...` (checked again after URL resolution); `pattern` runs in the browser only
+  `/apis/<pluginId>/<version>/namespaces/<namespace>/app/instance/resources/...` (checked again after URL resolution),
+  and so can `x-grafana-options-from`, whose query only carries the encoded values of non-secret settings; plugin
+  components (`x-grafana-escape`) get a frozen copy of `jsonData`, never secrets; `pattern` runs in the browser only
   when it cannot backtrack (the server decides otherwise); property names such as `__proto__` are ordinary keys.
 - **Secrets** are write-only: never in form state, the DOM, URLs, logs or export files.
 
@@ -208,6 +294,9 @@ there is any error (or any warning with `--strict`), `0` otherwise, `2` for bad 
 | `widget-unknown`              | error    | Use a widget from the vocabulary table                                                                                    |
 | `widget-type`                 | error    | Widget does not fit the type, or lacks `enum`/`oneOf` (select, radio), `minimum`/`maximum` (slider), `writeOnly` (secret) |
 | `action-path`                 | error    | `x-grafana-action.request.path` starts with `/` and has no `..`                                                           |
+| `options-from-path`           | error    | `x-grafana-options-from.path` follows the action path rules: starts with `/`, no `..`, `%`, `;`, query or fragment        |
+| `options-from-param`          | error    | `x-grafana-options-from.params` maps parameter names to declared root properties: strings, numbers, booleans, no secrets  |
+| `options-from-widget`         | error    | `x-grafana-options-from` fits a string or number (select) or an array of them, without `enum`/`oneOf`, escape or secret   |
 | `escape-component`            | error    | `x-grafana-escape.component` is `<pluginId>/<id>[/<version>]`                                                             |
 | `duration-type`               | error    | `format: duration` needs `type: string`                                                                                   |
 | `pattern-invalid`             | error    | The pattern does not compile                                                                                              |

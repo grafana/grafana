@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useMemo, useRef } from 'react';
+import { type ReactNode, useMemo, useRef } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -23,13 +23,15 @@ import {
 } from '@grafana/ui';
 import { DashboardPicker, type DashboardPickerDTO } from 'app/core/components/Select/DashboardPicker';
 
-import { type SettingsField } from '../model';
+import { type SettingsField, type SettingsOption, type SettingsOptionsFrom } from '../model';
+import { type Values } from '../paths';
 import { type SecureFieldState } from '../validation';
 
 import { AriaBridge } from './AriaBridge';
 import { EscapeControl } from './EscapeControl';
 import { KeyValueEditor } from './KeyValueEditor';
 import { type ActionResult } from './actions';
+import { MAX_REMOTE_OPTIONS, useRemoteOptions } from './optionsFrom';
 import { effectiveKind } from './widgets';
 
 export interface FieldControlProps {
@@ -49,8 +51,18 @@ export interface FieldControlProps {
   /** A status widget exists to receive `resultTo: 'status'` results */
   hasStatusField: boolean;
   invalid?: boolean;
+  /** The message shown under the field, for plugin components */
+  error?: string;
   /** Ids of the description, hints and error, so the control is announced with them */
   'aria-describedby'?: string;
+  /** The settings without secrets, frozen; only set for plugin components */
+  formValues?: Readonly<Values>;
+  /** A plugin component's own validity, see `SettingsFieldComponentProps.onValidate`; stable */
+  onValidate: (message: string | undefined) => void;
+  /** `x-grafana-options-from`: the query for the settings the list depends on, undefined while one is empty */
+  optionsQuery?: string;
+  /** The plugin whose resources serve actions and choices; undefined in forms without one */
+  resourcesPluginId?: string;
 }
 
 export function FieldControl(props: FieldControlProps) {
@@ -72,18 +84,10 @@ function toText(value: unknown): string {
 
 function Widget(props: WidgetProps) {
   const styles = useStyles2(getStyles);
-  const { field, inputId, value, onChange, disabled, invalid, describedBy } = props;
+  const { field, inputId, value, onChange, disabled, invalid, describedBy, error, formValues, onValidate } = props;
   const common = { id: inputId, disabled, invalid, 'aria-describedby': describedBy };
   const required = field.required || undefined;
   const kind = effectiveKind(field);
-  const options = field.options?.map<ComboboxOption<string | number>>((o) => ({
-    value: o.value,
-    label: o.label,
-    description: o.description,
-  }));
-  // A choice with the empty value stands for "not set": it is shown while nothing is stored, and picking it clears
-  const unset = field.options?.some((o) => o.value === '') ? '' : undefined;
-  const choice = typeof value === 'string' || typeof value === 'number' ? value : unset;
 
   switch (kind) {
     case 'text':
@@ -163,55 +167,25 @@ function Widget(props: WidgetProps) {
     }
     case 'switch':
       return <Switch {...common} value={value === true} onChange={(e) => onChange(e.currentTarget.checked)} />;
-    case 'radio':
+    case 'radio': {
+      // A choice with the empty value stands for "not set": it is shown while nothing is stored, and picking it clears
+      const unset = field.options?.some((o) => o.value === '') ? '' : undefined;
       return (
         <RadioButtonGroup
           {...common}
-          value={choice}
+          value={typeof value === 'string' || typeof value === 'number' ? value : unset}
           options={(field.options ?? []).map((o) => ({ value: o.value, label: o.label, description: o.description }))}
           onChange={(next) => onChange(next === '' ? undefined : next)}
         />
       );
-    case 'select':
-      return (
-        <>
-          {/* Required, or with a "not set" choice of its own: a clear button would only repeat that choice */}
-          {field.required || unset !== undefined ? (
-            <Combobox
-              {...common}
-              options={options ?? []}
-              value={choice ?? null}
-              onChange={(option) => onChange(option.value === '' ? undefined : option.value)}
-            />
-          ) : (
-            <Combobox
-              {...common}
-              isClearable
-              options={options ?? []}
-              value={choice ?? null}
-              onChange={(option) => onChange(option?.value === '' ? undefined : option?.value)}
-            />
-          )}
-          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
-        </>
-      );
-    case 'multi-select': {
-      const selected = Array.isArray(value)
-        ? value.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
-        : [];
-      return (
-        <>
-          <MultiCombobox
-            {...common}
-            options={options ?? selected.map((v) => ({ value: v }))}
-            createCustomValue={field.allowCustomValues}
-            value={selected}
-            onChange={(next) => onChange(next.length > 0 ? next.map((o) => o.value) : undefined)}
-          />
-          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
-        </>
-      );
     }
+    case 'select':
+    case 'multi-select':
+      return field.optionsFrom ? (
+        <RemoteChoiceControl {...props} source={field.optionsFrom} />
+      ) : (
+        <ChoiceControl {...props} options={field.options} />
+      );
     case 'kv-list':
       return (
         <KeyValueEditor
@@ -260,19 +234,157 @@ function Widget(props: WidgetProps) {
     case 'status':
       return <StatusValue {...props} />;
     case 'escape':
-      // A disabled fieldset also locks the native controls inside plugin code that ignores `disabled`
+      // A disabled fieldset also locks the native controls inside plugin code that ignores `disabled`. The label and
+      // the description point at the component's own input (`id`, `describedBy`), so the fieldset carries neither.
       return field.escape ? (
-        <fieldset id={inputId} disabled={disabled} aria-describedby={describedBy} className={styles.bare}>
+        <fieldset disabled={disabled} className={styles.bare}>
           <EscapeControl
             component={field.escape.component}
             title={field.title}
             value={value}
             onChange={onChange}
             disabled={disabled}
+            values={formValues ?? EMPTY_VALUES}
+            schema={field.escape.schema}
+            error={error}
+            onValidate={onValidate}
+            id={inputId}
+            describedBy={describedBy}
           />
         </fieldset>
       ) : null;
   }
+}
+
+const EMPTY_VALUES: Readonly<Values> = Object.freeze({});
+
+type ChoiceProps = WidgetProps & {
+  options: SettingsOption[] | undefined;
+  loading?: boolean;
+  /** Id of a line under the control that belongs to its description */
+  noteId?: string;
+};
+
+/** Select (one value) or multi-select (array), from the schema's choices or from a plugin resource */
+function ChoiceControl(props: ChoiceProps) {
+  const { field, inputId, value, onChange, disabled, invalid, loading, noteId } = props;
+  const describedBy = [props.describedBy, noteId].filter(Boolean).join(' ') || undefined;
+  const common = { id: inputId, disabled, invalid, loading, 'aria-describedby': describedBy };
+  const required = field.required || undefined;
+  const options = props.options?.map<ComboboxOption<string | number>>((o) => ({
+    value: o.value,
+    label: o.label,
+    description: o.description,
+  }));
+
+  if (field.kind === 'multi-select') {
+    const selected = Array.isArray(value)
+      ? value.filter((v): v is string | number => typeof v === 'string' || typeof v === 'number')
+      : [];
+    return (
+      <>
+        <MultiCombobox
+          {...common}
+          options={options ?? selected.map((v) => ({ value: v }))}
+          createCustomValue={field.allowCustomValues}
+          value={selected}
+          onChange={(next) => onChange(next.length > 0 ? next.map((o) => o.value) : undefined)}
+        />
+        <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+      </>
+    );
+  }
+
+  // A choice with the empty value stands for "not set": it is shown while nothing is stored, and picking it clears
+  const unset = props.options?.some((o) => o.value === '') ? '' : undefined;
+  const choice = typeof value === 'string' || typeof value === 'number' ? value : unset;
+  return (
+    <>
+      {/* Required, or with a "not set" choice of its own: a clear button would only repeat that choice */}
+      {field.required || unset !== undefined ? (
+        <Combobox
+          {...common}
+          options={options ?? []}
+          value={choice ?? null}
+          onChange={(option) => onChange(option.value === '' ? undefined : option.value)}
+        />
+      ) : (
+        <Combobox
+          {...common}
+          isClearable
+          options={options ?? []}
+          value={choice ?? null}
+          onChange={(option) => onChange(option?.value === '' ? undefined : option?.value)}
+        />
+      )}
+      <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+    </>
+  );
+}
+
+/**
+ * Choices from `x-grafana-options-from`. A stored value the list does not contain stays selected and says so, as
+ * the resource may simply not list it any more; a failed fetch is reported here and does not block Save.
+ */
+function RemoteChoiceControl(props: WidgetProps & { source: SettingsOptionsFrom }) {
+  const { inputId, value, source, resourcesPluginId, optionsQuery } = props;
+  const styles = useStyles2(getStyles);
+  const remote = useRemoteOptions(resourcesPluginId, source, optionsQuery);
+  const stored = (Array.isArray(value) ? value : [value]).filter(
+    (v): v is string | number => typeof v === 'string' || typeof v === 'number'
+  );
+  const missing = stored.filter((v) => !remote.options.some((option) => option.value === v));
+  const options = [
+    ...remote.options,
+    ...missing.map((v) => ({
+      value: v,
+      // Until the list is in, the value is simply not known to be gone
+      label:
+        remote.status === 'ready'
+          ? t('unified-settings.options-from.unavailable', '{{value}} (not available)', { value: String(v) })
+          : String(v),
+    })),
+  ];
+  const noteId = `${inputId}-choices`;
+
+  let note: ReactNode = null;
+  if (remote.status === 'waiting') {
+    note = t('unified-settings.options-from.waiting', 'The choices appear once the settings they depend on are set.');
+  } else if (remote.status === 'error') {
+    note = (
+      <>
+        <Icon name="exclamation-triangle" />
+        {t('unified-settings.options-from.error', 'The choices could not be loaded: {{message}}', {
+          message: remote.error,
+        })}
+        <Button type="button" variant="secondary" fill="text" size="sm" onClick={remote.retry}>
+          {t('unified-settings.options-from.retry', 'Try again')}
+        </Button>
+      </>
+    );
+  } else if (remote.truncated) {
+    note = t('unified-settings.options-from.truncated', '', {
+      count: MAX_REMOTE_OPTIONS,
+      defaultValue_one: 'Showing the first {{count}} choice.',
+      defaultValue_other: 'Showing the first {{count}} choices.',
+    });
+  }
+
+  return (
+    <>
+      <ChoiceControl
+        {...props}
+        options={options}
+        loading={remote.status === 'loading'}
+        noteId={note ? noteId : undefined}
+      />
+      {note && (
+        <div id={noteId} className={remote.status === 'error' ? styles.choicesError : styles.choicesNote}>
+          {note}
+        </div>
+      )}
+    </>
+  );
 }
 
 function DashboardControl({ field, inputId, value, onChange, disabled, invalid, describedBy }: WidgetProps) {
@@ -425,6 +537,24 @@ function ActionBar({ field, actionResult, onRunAction, dirty, hasStatusField }: 
 
 const getStyles = (theme: GrafanaTheme2) => ({
   bare: css({ border: 0, margin: 0, padding: 0, minWidth: 0 }),
+  choicesNote: css({
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.5),
+    marginTop: theme.spacing(0.5),
+    ...theme.typography.bodySmall,
+    color: theme.colors.text.secondary,
+  }),
+  choicesError: css({
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.5),
+    marginTop: theme.spacing(0.5),
+    ...theme.typography.bodySmall,
+    color: theme.colors.warning.text,
+  }),
   note: css({
     display: 'flex',
     alignItems: 'center',
