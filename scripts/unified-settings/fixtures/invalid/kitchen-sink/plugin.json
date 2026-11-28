@@ -1,1 +1,28 @@
-{ "type": "app", "id": "acme-broken-app", "name": "Broken" }
+{
+  "type": "app",
+  "id": "acme-broken-app",
+  "name": "Broken",
+  "settings": {
+    "group": "nope",
+    "form": true,
+    "pages": [
+      { "id": "old", "title": "Old", "url": "/a/acme-broken-app/old", "requires": "x:read" },
+      { "id": "elsewhere", "title": "Elsewhere", "path": "/a/other-app" },
+      {
+        "id": "object",
+        "title": "Object",
+        "resource": { "group": "g", "version": "1", "resource": "a/b", "name": "x" }
+      },
+      {
+        "id": "core",
+        "title": "Core object",
+        "resource": {
+          "group": "preferences.grafana.app",
+          "version": "v1",
+          "resource": "preferences",
+          "name": "namespace"
+        }
+      }
+    ]
+  }
+}

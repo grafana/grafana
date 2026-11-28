@@ -1,18 +1,33 @@
 import { parseSettingsSchema, type SettingsModel } from './model';
-import { fixtures } from './testUtils';
+import { fixtures, schemaItem } from './testUtils';
 import { mapServerErrors, validateSettings, type SecureState } from './validation';
 
 const reference = parseSettingsSchema(fixtures.reference());
 const nested = parseSettingsSchema(fixtures.llmNested());
 
 function model(properties: Record<string, unknown>, required: string[] = []): SettingsModel {
-  return parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: { spec: { required, properties } } });
+  return parseSettingsSchema(schemaItem('p', { required, properties }));
 }
 
 describe('validateSettings', () => {
   it('requires required fields, including after clearing them', () => {
     expect(validateSettings(reference, {}, {})).toEqual({ url: 'This field is required' });
     expect(validateSettings(reference, { url: '' }, {})).toEqual({ url: 'This field is required' });
+  });
+
+  it('accepts any dashboard UID besides the choices a dashboard picker lists first', () => {
+    const picker = model({
+      home: {
+        type: 'string',
+        'x-grafana-widget': 'dashboard-picker',
+        oneOf: [{ const: 'global-home', title: 'Home' }],
+      },
+      region: { type: 'string', enum: ['eu'] },
+    });
+    expect(validateSettings(picker, { home: 'abc123', region: 'eu' }, {})).toEqual({});
+    expect(validateSettings(picker, { home: 'global-home', region: 'us' }, {})).toEqual({
+      region: 'Choose from the available options',
+    });
   });
 
   it('accepts a complete valid form', () => {
@@ -189,6 +204,7 @@ describe('mapServerErrors', () => {
         mystery: 'unknown to the form',
       },
       unmatched: [],
+      conflict: false,
     });
   });
 
@@ -214,9 +230,101 @@ describe('mapServerErrors', () => {
     expect(mapped.unmatched).toEqual(['jsonData.mystery: unknown']);
   });
 
+  it('maps the causes of a Kubernetes Status from the settings API', () => {
+    const mapped = mapServerErrors(
+      {
+        status: 422,
+        data: {
+          kind: 'Status',
+          status: 'Failure',
+          reason: 'Invalid',
+          code: 422,
+          message: 'Settings "instance" is invalid',
+          details: {
+            causes: [
+              { field: 'spec.jsonData.models[1]', reason: 'FieldValueNotSupported', message: 'not allowed' },
+              { field: 'secure.apiKey', reason: 'FieldValueRequired', message: 'required' },
+              { field: 'spec.jsonData.mystery', message: 'unknown' },
+              { message: 'no field at all' },
+            ],
+          },
+        },
+      },
+      nested
+    );
+    expect(mapped).toEqual({
+      message: 'Settings "instance" is invalid',
+      errors: { models: 'not allowed', apiKey: 'required' },
+      unmatched: ['spec.jsonData.mystery: unknown', 'no field at all'],
+      conflict: false,
+    });
+  });
+
+  const flat = model({ url: { type: 'string' }, maxRetries: { type: 'integer' }, region: { type: 'string' } });
+
+  it('strips the prefixes it is given, for App Platform resources', () => {
+    const mapped = mapServerErrors(
+      { status: 422, data: { details: { causes: [{ field: 'spec.theme', message: 'unsupported' }] } } },
+      model({ theme: { type: 'string' } }),
+      ['spec.']
+    );
+    expect(mapped.errors).toEqual({ theme: 'unsupported' });
+  });
+
+  it('drops the Kubernetes type and rejected value from cause messages', () => {
+    const mapped = mapServerErrors(
+      {
+        status: 422,
+        data: {
+          details: {
+            causes: [
+              { field: 'spec.jsonData.url', message: 'Invalid value: "a \\"quoted\\" value": must be a valid URL' },
+              { field: 'spec.jsonData.maxRetries', message: 'Invalid value: must be a whole number' },
+              { field: 'spec.jsonData.region', message: 'Forbidden: managed by file-provisioning' },
+            ],
+          },
+        },
+      },
+      flat
+    );
+    expect(mapped.errors).toEqual({
+      url: 'must be a valid URL',
+      maxRetries: 'must be a whole number',
+      region: 'managed by file-provisioning',
+    });
+  });
+
+  it('maps the causes of a 403 lock refusal to their field', () => {
+    const mapped = mapServerErrors(
+      {
+        status: 403,
+        data: {
+          kind: 'Status',
+          code: 403,
+          reason: 'Forbidden',
+          message: 'Settings.grafana-llm-app "instance" is forbidden: spec.jsonData.url managed by Grafana Cloud',
+          details: {
+            causes: [{ field: 'spec.jsonData.url', reason: 'FieldValueForbidden', message: 'Forbidden: locked' }],
+          },
+        },
+      },
+      flat
+    );
+    expect(mapped.errors).toEqual({ url: 'locked' });
+    expect(mapped.unmatched).toEqual([]);
+  });
+
+  it('flags a conflict', () => {
+    expect(mapServerErrors({ status: 409, data: { kind: 'Status', code: 409, message: 'modified' } }).conflict).toBe(
+      true
+    );
+    expect(mapServerErrors({ status: 422, data: {} }).conflict).toBe(false);
+  });
+
   it('tolerates anything else', () => {
-    expect(mapServerErrors(undefined)).toEqual({ errors: {}, unmatched: [] });
-    expect(mapServerErrors({ data: { errors: [null, { path: 1 }] } })).toEqual({ errors: {}, unmatched: [] });
-    expect(mapServerErrors(new Error('network'))).toEqual({ message: 'network', errors: {}, unmatched: [] });
+    const empty = { errors: {}, unmatched: [], conflict: false };
+    expect(mapServerErrors(undefined)).toEqual(empty);
+    expect(mapServerErrors({ data: { errors: [null, { path: 1 }] } })).toEqual(empty);
+    expect(mapServerErrors(new Error('network'))).toEqual({ ...empty, message: 'network' });
   });
 });

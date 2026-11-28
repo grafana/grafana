@@ -219,6 +219,7 @@ var serviceIdentityPermissions = getWildcardPermissions(
 	"teams:read",           // accesscontrol.ActionTeamsRead,
 	"serviceaccounts:read", // serviceaccounts.ActionRead,
 	"plugins.app:access",   // pluginaccesscontrol.ActionAppAccess
+	"plugins:write",        // pluginaccesscontrol.ActionWrite: provisioning and the legacy settings facade write app settings through their API
 )
 
 // Note: Any wildcard-prefixed permissions here must be whitelisted in authlib: https://github.com/grafana/authlib/blob/main/authz/service_permissions.go

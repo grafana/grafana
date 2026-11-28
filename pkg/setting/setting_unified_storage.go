@@ -87,8 +87,12 @@ const (
 	PreferencesResource      = "preferences.preferences.grafana.app"
 	DataSourceResources      = "datasources.datasource.grafana.app" // All datasources
 	QueryCacheConfigResource = "querycacheconfigs.querycaching.grafana.app"
-	minimumKVLeaseTTL        = 10 * time.Second
-	maximumKVLeaseTTL        = 10 * time.Minute
+	// PluginSettingsResource holds every app plugin's settings. Each plugin's
+	// settings API reads it once its own resource (app.<plugin-id>, or
+	// AppPluginSettingsWildcard) is in Unified mode.
+	PluginSettingsResource = "app.plugins.grafana.app"
+	minimumKVLeaseTTL      = 10 * time.Second
+	maximumKVLeaseTTL      = 10 * time.Minute
 )
 
 // MigratedUnifiedResources maps resources to a boolean indicating if migration is enabled by default
@@ -103,6 +107,7 @@ var MigratedUnifiedResources = map[string]bool{
 	PreferencesResource:      true,  // Only Mode5!
 	DataSourceResources:      false,
 	QueryCacheConfigResource: false,
+	PluginSettingsResource:   false, // Read only by app plugins whose settings API is in Unified mode
 }
 
 // applyUnifiedStorageEnvOverrides scans environment variables matching

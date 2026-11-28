@@ -1,1 +1,26 @@
-{ "type": "app", "id": "acme-demo-app", "name": "Demo" }
+{
+  "type": "app",
+  "id": "acme-demo-app",
+  "name": "Demo",
+  "settings": {
+    "group": "apps",
+    "title": "Demo",
+    "weight": 10,
+    "icon": "cog",
+    "keywords": ["demo"],
+    "form": true,
+    "sections": [{ "id": "advanced", "title": "Advanced" }],
+    "pages": [
+      { "id": "home", "title": "Home", "path": "/a/acme-demo-app/home", "paths": ["/a/acme-demo-app/start"] },
+      {
+        "id": "behavior",
+        "title": "Behavior",
+        "section": "advanced",
+        "resource": { "group": "acme-demo-app", "version": "v0alpha1", "resource": "app", "name": "instance" },
+        "actions": ["acme-demo-app.rules:read"],
+        "role": "Admin",
+        "env": "cloud"
+      }
+    ]
+  }
+}

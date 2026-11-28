@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page, expect } from '@playwright/test';
+import { type APIRequestContext, type Page, type Request, expect } from '@playwright/test';
 
 // Plain @playwright/test helpers: no @grafana/plugin-e2e dependency, so the specs run in the repo config and in the
 // standalone harness config (harness.config.ts) next to this file.
@@ -10,7 +10,93 @@ export const ADMIN = {
 
 export const POC = 'grafana-pocsettings-app';
 export const AGENTHUB = 'grafana-agenthub-app';
-export const bundleKind = 'grafana.settings-bundle/v0alpha1';
+
+/** The caller's App Platform namespace, as boot data carries it */
+export function namespaceOf(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    // @ts-expect-error boot data is a page global
+    const namespace: unknown = window.grafanaBootData?.settings?.namespace;
+    return typeof namespace === 'string' ? namespace : 'default';
+  });
+}
+
+/** Path of a plugin's settings object on the per-plugin settings API */
+export const settingsObjectPath = (pluginId: string, namespace: string) =>
+  `/apis/${pluginId}/v0alpha1/namespaces/${namespace}/app/instance`;
+
+/**
+ * Whether a request stores a plugin's settings: a write to its settings object (JSON patch of `app/instance`, or a
+ * create of `app`), or to the legacy endpoint when the settings API is off. Dry runs store nothing.
+ */
+export function isSettingsWrite(req: Request, pluginId: string): boolean {
+  const url = new URL(req.url());
+  if (!['POST', 'PUT', 'PATCH'].includes(req.method()) || url.searchParams.has('dryRun')) {
+    return false;
+  }
+  return (
+    url.pathname.endsWith(`/api/plugins/${pluginId}/settings`) ||
+    new RegExp(`/apis/${pluginId}/v0alpha1/namespaces/[^/]+/app(/instance)?$`).test(url.pathname)
+  );
+}
+
+/** Whether a request reads a plugin's settings, from the settings API or the legacy endpoint */
+export function isSettingsRead(req: Request): boolean {
+  const { pathname } = new URL(req.url());
+  return (
+    req.method() === 'GET' &&
+    (/\/api\/plugins\/[^/]+\/settings$/.test(pathname) ||
+      /\/apis\/[^/]+\/v0alpha1\/namespaces\/[^/]+\/app/.test(pathname))
+  );
+}
+
+/**
+ * The secret values a settings write carries, by key: `secureJsonData` of a legacy body, or the inline secure values
+ * (`{create: value}`) of a JSON patch or object body. A removal shows as `null`.
+ */
+export function secretsIn(body: unknown): Record<string, string | null> {
+  const found: Record<string, string | null> = {};
+  const fromValue = (key: string, value: unknown) => {
+    if (value && typeof value === 'object' && 'create' in value && typeof value.create === 'string') {
+      found[key] = value.create;
+    } else if (value && typeof value === 'object' && 'remove' in value) {
+      found[key] = null;
+    }
+  };
+  if (Array.isArray(body)) {
+    for (const op of body) {
+      const [, root, key, leaf] = String(op?.path ?? '').split('/');
+      if (root !== 'secure') {
+        continue;
+      }
+      if (!key) {
+        // The object had no secure values yet: the patch adds the whole map
+        for (const [name, value] of Object.entries(op.value ?? {})) {
+          fromValue(name, value);
+        }
+      } else if (leaf === 'create' && typeof op.value === 'string') {
+        found[key] = op.value;
+      } else if (leaf === 'remove' || (leaf === undefined && op.op === 'remove')) {
+        found[key] = null;
+      } else if (leaf === undefined) {
+        fromValue(key, op.value);
+      }
+    }
+    return found;
+  }
+  if (body && typeof body === 'object') {
+    if ('secureJsonData' in body && body.secureJsonData && typeof body.secureJsonData === 'object') {
+      for (const [key, value] of Object.entries(body.secureJsonData)) {
+        found[key] = value === '' ? null : String(value);
+      }
+    }
+    if ('secure' in body && body.secure && typeof body.secure === 'object') {
+      for (const [key, value] of Object.entries(body.secure)) {
+        fromValue(key, value);
+      }
+    }
+  }
+  return found;
+}
 
 /** Logs in through POST /login (cookies land in the page's context) and gets past the "Update your password" page. */
 export async function login(page: Page) {
@@ -104,17 +190,19 @@ export class SettingsApi {
   }
 }
 
-export async function openSettingsOverview(page: Page) {
-  await page.goto('/admin/plugin-settings');
-  await expect(
-    page.getByRole('searchbox', { name: 'Search settings' }).or(page.getByRole('textbox', { name: 'Search settings' }))
-  ).toBeVisible();
+/** The overview's own search box (the side panel has one too, with the same name) */
+export function searchBox(page: Page) {
+  return page.getByRole('main').getByPlaceholder(/^Search settings, such as/);
 }
 
-export function searchBox(page: Page) {
-  return page
-    .getByRole('textbox', { name: 'Search settings' })
-    .or(page.getByRole('searchbox', { name: 'Search settings' }));
+/** The search box at the top of the Administration side panel */
+export function sidePanelSearch(page: Page) {
+  return adminNav(page).getByRole('textbox', { name: 'Search settings' });
+}
+
+export async function openSettingsOverview(page: Page) {
+  await page.goto('/admin/plugin-settings');
+  await expect(searchBox(page)).toBeVisible();
 }
 
 /** Waits until the schema form of a settings page is rendered. */

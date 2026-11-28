@@ -53,8 +53,10 @@ func (hs *HTTPServer) ProxyPluginRequest(c *contextmodel.ReqContext) {
 
 	proxyPath := getProxyPath(c)
 
-	secureJsonData := func(ctx context.Context) (map[string]string, error) {
-		return hs.SecretsService.DecryptJsonData(ctx, ps.SecureJSONData)
+	// On App Platform SecureJSONData holds secure value names, not legacy
+	// ciphertext: only the settings service knows how to read them.
+	secureJsonData := func(context.Context) (map[string]string, error) {
+		return hs.PluginSettings.DecryptedValues(ps), nil
 	}
 
 	// Single-tenant Grafana mints its own id token at the edge, so c.SignedInUser always carries

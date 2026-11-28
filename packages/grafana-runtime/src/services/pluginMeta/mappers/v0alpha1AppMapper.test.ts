@@ -29,6 +29,39 @@ describe('v0alpha1AppMapper', () => {
     });
   });
 
+  it('carries the settings hub placement from plugin.json', () => {
+    const settings = {
+      group: 'ai',
+      title: 'Test',
+      form: true,
+      sections: [{ id: 'customize', title: 'Customize' }],
+      pages: [
+        { id: 'rules', title: 'Rules', path: '/a/myorg-test-app/rules', section: 'customize', actions: ['a:read'] },
+        {
+          id: 'behavior',
+          title: 'Behavior',
+          resource: { group: 'myorg-test-app', version: 'v0alpha1', resource: 'app', name: 'instance' },
+          role: 'Admin' as const,
+          env: 'cloud' as const,
+        },
+      ],
+    };
+    const meta = {
+      ...myOrgTestAppMeta,
+      spec: { ...myOrgTestAppMeta.spec, pluginJson: { ...myOrgTestAppMeta.spec.pluginJson, settings } },
+    };
+
+    const result = v0alpha1AppMapper({ ...v0alpha1Response, items: [meta] });
+
+    expect(result[meta.spec.pluginJson.id].settings).toEqual(settings);
+  });
+
+  it('leaves settings out for an app that declares none', () => {
+    const result = v0alpha1AppMapper({ ...v0alpha1Response, items: [myOrgTestAppMeta] });
+
+    expect(result[myOrgTestAppMeta.spec.pluginJson.id].settings).toBeUndefined();
+  });
+
   describe.each(PLUGIN_IDS)('when called for pluginId:$pluginId', ({ pluginId }) => {
     it('should map id property correctly', () => {
       const result = v0alpha1AppMapper(v0alpha1Response);

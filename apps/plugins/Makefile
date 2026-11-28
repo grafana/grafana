@@ -15,3 +15,7 @@ generate: internal-generate # copy files to packages/grafana-runtime/src/service
 	cp plugin/src/generated/plugin/v0alpha1/types.metadata.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/plugin/types.metadata.gen.ts
 	cp plugin/src/generated/plugin/v0alpha1/types.spec.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/plugin/types.spec.gen.ts
 	cp plugin/src/generated/plugin/v0alpha1/types.status.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/plugin/types.status.gen.ts
+	mkdir -p ../../packages/grafana-runtime/src/services/pluginMeta/types/settingsschema
+	cp plugin/src/generated/settingsschema/v0alpha1/settingsschema_object_gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/settingsschema/settingsschema_object_gen.ts
+	cp plugin/src/generated/settingsschema/v0alpha1/types.spec.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/settingsschema/types.spec.gen.ts
+	cp plugin/src/generated/settingsschema/v0alpha1/types.status.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/settingsschema/types.status.gen.ts

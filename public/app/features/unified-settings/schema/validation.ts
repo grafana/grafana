@@ -135,7 +135,12 @@ function validateField(field: SettingsField, value: unknown): string | undefined
       ? undefined
       : t('unified-settings.validation.type-object', 'Must be a set of key and value pairs');
   }
-  if (field.options && !field.options.some((option) => isEqual(option.value, value))) {
+  // A dashboard picker offers its choices beside the dashboards, so any UID is a valid value
+  if (
+    field.options &&
+    field.kind !== 'dashboard-picker' &&
+    !field.options.some((option) => isEqual(option.value, value))
+  ) {
     return t('unified-settings.validation.enum', 'Choose from the available options');
   }
   return checkScalar(field, value);
@@ -201,34 +206,78 @@ export interface MappedServerErrors {
   errors: SettingsErrors;
   /** Errors for paths that are not a rendered field (hidden by the schema, unknown, array indexes) */
   unmatched: string[];
+  /** 409: the object changed since it was loaded, so the edits apply to a stale copy */
+  conflict: boolean;
 }
 
-function toFieldKey(path: string): string {
-  return path
-    .replace(/^(jsonData|secureJsonData)\./, '')
-    .replace(/\[(\d+)\]/g, '.$1')
-    .replace(/^\./, '');
+/** Where plugin settings errors point: the settings API (`spec.jsonData`, `secure`) and the legacy endpoint */
+export const PLUGIN_SETTINGS_ERROR_PREFIXES = ['spec.jsonData.', 'secure.', 'jsonData.', 'secureJsonData.'];
+
+interface ServerError {
+  path: string;
+  message: string;
 }
 
 /**
- * Maps the 422 body `{message, errors: [{path: 'jsonData.url' | 'secureJsonData.apiKey', message}]}` onto
- * field keys. Accepts the fetch error from `getBackendSrv()` or the body itself. With a model, a path below a
- * field (`jsonData.headers.X-Org`) lands on that field; everything else is reported as unmatched.
+ * Kubernetes field errors start with their type, and an invalid one with the rejected value. The field is shown
+ * beside the message, the type says nothing a user can act on, and the value may be one they should not see again.
  */
-export function mapServerErrors(err: unknown, model?: SettingsModel): MappedServerErrors {
+const CAUSE_PREFIX = /^(?:Invalid value: (?:"(?:[^"\\]|\\.)*": )?|Forbidden: )/;
+
+function causeMessage(message: string): string {
+  const stripped = message.replace(CAUSE_PREFIX, '');
+  return stripped || message;
+}
+
+/** `{errors: [{path, message}]}` from the legacy endpoint, or a Kubernetes Status with `details.causes[]` */
+function listErrors(body: Record<string, unknown>): ServerError[] {
+  const list: ServerError[] = [];
+  for (const entry of Array.isArray(body.errors) ? body.errors : []) {
+    if (isObject(entry) && typeof entry.path === 'string' && typeof entry.message === 'string') {
+      list.push({ path: entry.path, message: entry.message });
+    }
+  }
+  const causes = isObject(body.details) && Array.isArray(body.details.causes) ? body.details.causes : [];
+  for (const cause of causes) {
+    if (isObject(cause) && typeof cause.message === 'string') {
+      list.push({ path: typeof cause.field === 'string' ? cause.field : '', message: causeMessage(cause.message) });
+    }
+  }
+  return list;
+}
+
+function toFieldKey(path: string, prefixes: string[]): string {
+  const prefix = prefixes.find((candidate) => path.startsWith(candidate));
+  return (prefix ? path.slice(prefix.length) : path).replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '');
+}
+
+/**
+ * Maps a rejected write onto field keys: the legacy 422 body `{message, errors: [{path: 'jsonData.url' |
+ * 'secureJsonData.apiKey', message}]}` or the settings API's Kubernetes Status with `details.causes[].field`
+ * (`spec.jsonData.url`, `secure.apiKey`). Accepts the fetch error from `getBackendSrv()` or the body itself. With
+ * a model, a path below a field (`jsonData.headers.X-Org`) lands on that field; everything else is reported as
+ * unmatched. `prefixes` are stripped from paths; an App Platform resource passes `['spec.']`.
+ */
+export function mapServerErrors(
+  err: unknown,
+  model?: SettingsModel,
+  prefixes: string[] = PLUGIN_SETTINGS_ERROR_PREFIXES
+): MappedServerErrors {
   const body = isObject(err) && isObject(err.data) ? err.data : err;
-  const result: MappedServerErrors = { errors: createRecord(), unmatched: [] };
+  const status = isObject(err) && typeof err.status === 'number' ? err.status : undefined;
+  const result: MappedServerErrors = {
+    errors: createRecord(),
+    unmatched: [],
+    conflict: status === 409 || (isObject(body) && body.code === 409),
+  };
   if (!isObject(body)) {
     return result;
   }
   if (typeof body.message === 'string' && body.message) {
     result.message = body.message;
   }
-  for (const entry of Array.isArray(body.errors) ? body.errors : []) {
-    if (!isObject(entry) || typeof entry.path !== 'string' || typeof entry.message !== 'string') {
-      continue;
-    }
-    const segments = toFieldKey(entry.path).split('.').filter(Boolean);
+  for (const entry of listErrors(body)) {
+    const segments = toFieldKey(entry.path, prefixes).split('.').filter(Boolean);
     let key = segments.join('.');
     if (model) {
       let depth = segments.length;

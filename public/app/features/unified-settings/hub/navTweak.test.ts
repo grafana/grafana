@@ -1,5 +1,6 @@
 import { type NavModelItem } from '@grafana/data';
 import { config } from '@grafana/runtime';
+import { resetSettingsSchemasCacheForTests } from '@grafana/runtime/internal';
 import { getInitialNavTree } from 'app/core/navtree/buildNavTree';
 import { NavID } from 'app/core/navtree/constants';
 import { appPluginConfig, navIds, setupNavTestApps, setupNavTestState } from 'app/core/navtree/test-utils';
@@ -8,7 +9,6 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import { SETTINGS_HUB_ROOT } from '../types';
 
-import { resetSettingsApiCacheForTests } from './api';
 import { HUB_OVERVIEW_NAV_ID } from './navNodes';
 import { setPreloadedDestinations } from './preloaded';
 
@@ -52,7 +52,7 @@ function setup(flags: Record<string, boolean>, permissions: string[] = [AccessCo
 
 describe('the unified settings nav tweak', () => {
   afterEach(() => {
-    resetSettingsApiCacheForTests();
+    resetSettingsSchemasCacheForTests();
     setPreloadedDestinations([]);
     setupNavTestApps();
   });

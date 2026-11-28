@@ -1,32 +1,23 @@
 import { Navigate, useParams } from 'react-router-dom-v5-compat';
-import { useAsync } from 'react-use';
 
 import { locationUtil } from '@grafana/data';
-import { t } from '@grafana/i18n';
-import { Alert, LoadingPlaceholder } from '@grafana/ui';
+import { t, Trans } from '@grafana/i18n';
+import { Box, Text, TextLink } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 
+import { ResourceSettings } from '../resource';
 import { SchemaSettings } from '../schema';
-import { type SettingsDestination } from '../types';
+import { ORG_PREFERENCES_DESTINATION_ID, type SettingsDestination } from '../types';
 
 import { EmbeddedConfigPage } from './EmbeddedConfigPage';
 import { SettingsPageLayout } from './SettingsPageLayout';
-import { loadSettingsSchema } from './api';
 import { SCHEMA_PAGE_ID } from './destinations';
 import { useSettingsDestinations } from './useSettingsDestinations';
 
 /** `/admin/plugin-settings/:pluginId/:pageId?`: one destination, rendered in the shared frame */
 export function SettingsDestinationPage() {
   const { pluginId = '', pageId } = useParams();
-  const { loading, destinations } = useSettingsDestinations();
-
-  if (loading) {
-    return (
-      <Page navId="cfg" pageNav={{ text: pluginId }}>
-        <Page.Contents isLoading>{null}</Page.Contents>
-      </Page>
-    );
-  }
+  const destinations = useSettingsDestinations();
 
   const destination = destinations.find(
     (candidate) => candidate.pluginId === pluginId && candidate.pageId === (pageId ?? SCHEMA_PAGE_ID)
@@ -52,28 +43,30 @@ export function SettingsDestinationPage() {
 
   return (
     <SettingsPageLayout destination={destination}>
+      {destination.id === ORG_PREFERENCES_DESTINATION_ID && (
+        // These preferences replace the legacy Default preferences page, which still holds the organization name
+        <Box marginBottom={2}>
+          <Text element="p" color="secondary">
+            <Trans i18nKey="unified-settings.org-preferences.name-elsewhere">
+              The organization name is edited on the <TextLink href="/org">Organization</TextLink> page.
+            </Trans>
+          </Text>
+        </Box>
+      )}
       <DestinationBody destination={destination} />
     </SettingsPageLayout>
   );
 }
 
-function DestinationBody({ destination }: { destination: SettingsDestination }) {
-  const { source, pluginId } = destination;
-  const isSchema = source.kind === 'schema';
-  const schema = useAsync(async () => (isSchema ? loadSettingsSchema(pluginId) : undefined), [isSchema, pluginId]);
-
-  if (source.kind === 'configPage') {
-    return <EmbeddedConfigPage pluginId={pluginId} configPageId={source.configPageId} />;
+function DestinationBody({ destination: { source, pluginId } }: { destination: SettingsDestination }) {
+  switch (source.kind) {
+    case 'configPage':
+      return <EmbeddedConfigPage pluginId={pluginId} configPageId={source.configPageId} />;
+    case 'resource':
+      return <ResourceSettings resource={source} />;
+    case 'schema':
+      return <SchemaSettings pluginId={pluginId} />;
+    case 'link':
+      return null;
   }
-  if (schema.loading) {
-    return <LoadingPlaceholder text={t('unified-settings.schema-loading', 'Loading settings')} />;
-  }
-  if (!schema.value) {
-    return (
-      <Alert severity="error" title={t('unified-settings.schema-unavailable.title', 'Settings unavailable')}>
-        {t('unified-settings.schema-unavailable.body', 'The settings schema of this plugin could not be loaded.')}
-      </Alert>
-    );
-  }
-  return <SchemaSettings pluginId={pluginId} item={schema.value} />;
 }

@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { useAsync } from 'react-use';
 
 import { type NavModelItem } from '@grafana/data';
+import { loadAllSettingsSchemas } from '@grafana/runtime/internal';
 import { NavID } from 'app/core/navtree/constants';
 import { useSelector } from 'app/types/store';
 
 import { type SettingsDestination } from '../types';
 
-import { loadAllSettingsSchemas } from './api';
 import { DATA_SOURCES_NAV_ID } from './dataSourcesNav';
 import { HUB_NAV_PREFIX } from './navNodes';
 import { type CoreSettingsEntry, type SettingsSearchItem, buildSearchIndex, searchSettings } from './searchIndex';
@@ -76,8 +76,6 @@ export function dataSourceEntries(adminTree: NavModelItem | undefined): CoreSett
 }
 
 interface SettingsSearch {
-  /** Destinations are still being requested */
-  loading: boolean;
   destinations: SettingsDestination[];
   core: CoreSettingsEntry[];
   results: SettingsSearchItem[];
@@ -90,16 +88,17 @@ interface SettingsSearch {
  * of every plugin schema. The schemas load on the first non-empty query and not before.
  */
 export function useSettingsSearch(query: string): SettingsSearch {
-  const { loading, destinations } = useSettingsDestinations();
+  const destinations = useSettingsDestinations();
   const adminTree = useSelector((state) => state.navBarTree.find((item) => item.id === NavID.cfg));
   const core = useMemo(() => coreEntries(adminTree), [adminTree]);
   const searching = query.trim().length > 0;
-  const schemas = useAsync(async () => (searching ? loadAllSettingsSchemas() : []), [searching]);
+  // A failed list costs search its field entries only; the loader does not cache failures, so the next search retries
+  const schemas = useAsync(async () => (searching ? (await loadAllSettingsSchemas()).items : []), [searching]);
   const dataSources = useMemo(() => dataSourceEntries(adminTree), [adminTree]);
   const index = useMemo(
     () => buildSearchIndex([...core, ...dataSources], destinations, schemas.value ?? []),
     [core, dataSources, destinations, schemas.value]
   );
   const results = useMemo(() => searchSettings(index, query), [index, query]);
-  return { loading, destinations, core, results, indexing: searching && schemas.loading };
+  return { destinations, core, results, indexing: searching && schemas.loading };
 }

@@ -5,7 +5,18 @@ import (
 	"time"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
+
+// AnnoKeyPluginVersion records, on a settings object, the plugin version whose
+// dashboards were last imported: SQL keeps it in plugin_setting.plugin_version.
+const AnnoKeyPluginVersion = "settings.grafana.app/plugin-version"
+
+// AnnoKeyLegacySecrets lists, as a JSON array, the secure keys of migrated
+// settings whose values are still only in plugin_setting: the migration runs
+// in a transaction the secret store cannot write in, so the values are copied
+// later, through the settings API. Only a service identity may set or clear it.
+const AnnoKeyLegacySecrets = "settings.grafana.app/legacy-secrets"
 
 var (
 	ErrPluginSettingNotFound     = errors.New("plugin setting not found")
@@ -33,6 +44,10 @@ type DTO struct {
 	SecureJSONData map[string][]byte
 	Enabled        bool
 	Updated        time.Time
+	// SecureValueNames reports that SecureJSONData holds the names of the
+	// App Platform secure values of each key rather than legacy encrypted
+	// values, so only the decrypt service can read them.
+	SecureValueNames bool
 }
 
 type InfoDTO struct {
@@ -51,6 +66,10 @@ type UpdateArgs struct {
 	PluginID                string
 	OrgID                   int64
 	EncryptedSecureJSONData map[string][]byte
+	// Manager, when set, makes the write a manager write: on App Platform it
+	// records the manager in the settings object's annotations and only
+	// replaces the keys that manager set before.
+	Manager *utils.ManagerProperties
 }
 
 type UpdatePluginVersionArgs struct {

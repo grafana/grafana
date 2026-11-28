@@ -298,11 +298,19 @@ func copyComponents(src *spec3.Components, dst *spec3.Components) {
 // AppSettingsSpec is the spec of an app's settings object as the settings API
 // describes it, in its OpenAPI and its manifest: whether the app is enabled,
 // next to its jsonData. The settings schema's spec is the contents of
-// jsonData; without one, jsonData is any object (AnyJSONData).
+// jsonData; without one, jsonData is any object (AnyJSONData). The settings
+// API keeps jsonData keys the schema does not declare, so a spec that leaves
+// additionalProperties unset is published as keeping unknown fields.
 func AppSettingsSpec(settings *pluginschema.Settings) *spec.Schema {
 	jsonData := AnyJSONData()
 	if !settings.IsZero() && settings.Spec != nil {
 		jsonData = settings.Spec
+		if jsonData.AdditionalProperties == nil {
+			open := *jsonData
+			open.Extensions = maps.Clone(jsonData.Extensions)
+			open.AddExtension("x-kubernetes-preserve-unknown-fields", true)
+			jsonData = &open
+		}
 	}
 	return &spec.Schema{
 		SchemaProps: spec.SchemaProps{

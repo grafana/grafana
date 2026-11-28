@@ -1,4 +1,4 @@
-import { isOwnPluginUrl, isSafeIconName } from './safe';
+import { isOwnPluginUrl, isSafeIconName, isSafeResourceRef } from './safe';
 
 describe('isOwnPluginUrl', () => {
   it.each([
@@ -33,4 +33,29 @@ describe('isSafeIconName', () => {
       ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'not-an-icon', 7, undefined].map(isSafeIconName)
     ).toEqual([false, false, false, false, false, false, false]);
   });
+});
+
+describe('isSafeResourceRef', () => {
+  const ref = { group: 'preferences.grafana.app', version: 'v1', resource: 'preferences', name: 'namespace' };
+
+  it('accepts references in Kubernetes name syntax', () => {
+    expect(isSafeResourceRef(ref)).toBe(true);
+    expect(isSafeResourceRef({ group: 'acme-app', version: 'v0alpha1', resource: 'app', name: 'instance' })).toBe(true);
+  });
+
+  it.each([
+    { ...ref, group: 'Preferences.grafana.app' },
+    { ...ref, group: 'a..b' },
+    { ...ref, version: '1' },
+    { ...ref, version: 'v1/../v2' },
+    { ...ref, resource: 'preferences/namespace' },
+    { ...ref, resource: 'a.b' },
+    { ...ref, name: '..' },
+    { ...ref, name: 'a%2fb' },
+    { ...ref, name: 'a'.repeat(254) },
+    { group: 'g', version: 'v1', resource: 'r' },
+    'preferences.grafana.app/v1/preferences/namespace',
+    null,
+    [],
+  ])('refuses %j', (value) => expect(isSafeResourceRef(value)).toBe(false));
 });

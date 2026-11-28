@@ -103,12 +103,20 @@ type PluginLoaderDependencies struct {
 	ACService      accesscontrol.Service
 }
 
+// SQLPluginSettings is the plugin settings service that stores in SQL, which
+// the settings API's legacy store writes to. The pluginsettings.Service Grafana
+// binds sends app plugin writes through the settings API, so the legacy store
+// on it would write back into the API without end.
+type SQLPluginSettings interface {
+	pluginsettings.Service
+}
+
 func ProvidePluginLoaderDependencies(
 	pluginClient plugins.Client,
 	contextProvider appsettings.PluginContextWrapper,
 	clientV3Loader v3.ClientV3Loader,
 	pluginSources sources.Registry,
-	pluginSettings pluginsettings.Service,
+	pluginSettings SQLPluginSettings,
 	acService accesscontrol.Service,
 	accessControl accesscontrol.AccessControl,
 	unified resource.ResourceClient,
@@ -179,7 +187,7 @@ func ProvidePluginLoaderDependenciesWithClients(
 	contextProvider appsettings.PluginContextWrapper,
 	clientV3Loader v3.ClientV3Loader,
 	pluginSources sources.Registry,
-	pluginSettings pluginsettings.Service,
+	pluginSettings SQLPluginSettings,
 	acService accesscontrol.Service,
 	accessControl accesscontrol.AccessControl,
 	decrypter decrypt.DecryptService,
@@ -614,6 +622,7 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 		DataProxyLogging:         cfg.DataProxyLogging,
 		SendUserHeader:           cfg.SendUserHeader,
 		PluginsAppsSkipVerifyTLS: cfg.PluginsAppsSkipVerifyTLS,
+		SchemaValidation:         cfg.PluginsSettingsSchemaValidation,
 	}
 	if b.deps.Settings.LegacyStore != nil {
 		store, err := b.deps.Settings.LegacyStore(ctx, b.pluginID)

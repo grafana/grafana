@@ -33,6 +33,61 @@ export interface AzureCloudInfo {
   displayName: string;
 }
 
+/** Where an App Platform object lives, so the core form can read and save it */
+export interface AppPluginSettingsResourceRef {
+  group: string;
+  version: string;
+  resource: string;
+  name: string;
+}
+
+/** A heading that groups an app's settings pages in the hub */
+export interface AppPluginSettingsSection {
+  id: string;
+  title: string;
+}
+
+/** A settings page an app lists in the hub: one of its own pages (`path`) or an App Platform object (`resource`) */
+export interface AppPluginSettingsPage {
+  /** Unique within the plugin */
+  id: string;
+  title: string;
+  /** `/a/<pluginId>...` or `/plugins/<pluginId>...` */
+  path?: string;
+  resource?: AppPluginSettingsResourceRef;
+  description?: string;
+  /** Id of one of the app's sections */
+  section?: string;
+  icon?: string;
+  /** Lower first */
+  weight?: number;
+  keywords?: string[];
+  /** RBAC actions, any of; without one the page is not listed */
+  actions?: string[];
+  role?: 'Admin' | 'Editor' | 'Viewer';
+  env?: 'cloud' | 'onprem';
+  /** More prefixes of the app's own pages that belong to this page */
+  paths?: string[];
+}
+
+/**
+ * The `settings` block of an app's plugin.json: where the app shows up in the settings hub. Plugin authors write
+ * it by hand, so consumers treat every field as untrusted.
+ */
+export interface AppPluginSettings {
+  /** ai, observability, cost, incident, security or apps; a string so that a newer group does not break older UIs */
+  group: string;
+  title?: string;
+  description?: string;
+  icon?: string;
+  weight?: number;
+  keywords?: string[];
+  /** The app ships a jsonData schema and wants the core-rendered form listed */
+  form?: boolean;
+  sections?: AppPluginSettingsSection[];
+  pages?: AppPluginSettingsPage[];
+}
+
 export type AppPluginConfig = {
   id: string;
   path: string;
@@ -45,9 +100,8 @@ export type AppPluginConfig = {
   extensions: PluginExtensions;
   moduleHash?: string;
   buildMode?: string;
-  // Display and navigation fields, absent from the bootdata-sourced configs and
-  // populated only when these come from the plugins.grafana.app metas API
   name?: string;
+  // Absent from the bootdata-sourced configs; populated only when these come from the plugins.grafana.app metas API
   includes?: PluginInclude[];
   info?: {
     description?: string;
@@ -56,6 +110,7 @@ export type AppPluginConfig = {
       large: string;
     };
   };
+  settings?: AppPluginSettings;
 };
 
 export type PreinstalledPlugin = {

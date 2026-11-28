@@ -54,7 +54,7 @@ function useQueryParamState(name: string): [string, (value: string) => void] {
 export function SettingsOverviewPage() {
   const styles = useStyles2(getStyles);
   const [query, setQuery] = useQueryParamState('q');
-  const { loading, destinations, core, results, indexing } = useSettingsSearch(query);
+  const { destinations, core, results, indexing } = useSettingsSearch(query);
   const searching = query.trim().length > 0;
   const groups = useMemo(() => groupDestinations(destinations), [destinations]);
 
@@ -72,7 +72,7 @@ export function SettingsOverviewPage() {
       }}
       actions={<SettingsBundleActions />}
     >
-      <Page.Contents isLoading={loading && destinations.length === 0}>
+      <Page.Contents>
         <Stack direction="column" gap={3}>
           <div className={styles.search}>
             <FilterInput

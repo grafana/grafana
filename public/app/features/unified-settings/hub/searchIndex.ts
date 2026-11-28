@@ -1,7 +1,8 @@
-import { type IconName } from '@grafana/data';
+import { type IconName, locationUtil } from '@grafana/data';
+import { type SettingsSchema } from '@grafana/runtime/internal';
 
 import { getSearchEntries, parseSettingsSchema } from '../schema';
-import { type SettingsDestination, type SettingsSchemaItem, type SettingsSearchEntry, settingsHubUrl } from '../types';
+import { type SettingsDestination, type SettingsSearchEntry, settingsHubUrl } from '../types';
 
 import { destinationUrl } from './destinations';
 import { getGroupTitle } from './navNodes';
@@ -38,7 +39,7 @@ export interface CoreSettingsEntry {
 export function buildSearchIndex(
   core: CoreSettingsEntry[],
   destinations: SettingsDestination[],
-  schemas: SettingsSchemaItem[]
+  schemas: SettingsSchema[]
 ): SettingsSearchItem[] {
   const items: SettingsSearchItem[] = [];
 
@@ -60,13 +61,21 @@ export function buildSearchIndex(
     });
   }
 
-  // A field is listed under its plugin's form page, not under whichever of the plugin's pages comes last
+  // A field is listed under its plugin's form page, not under whichever of the plugin's pages comes last. A schema
+  // whose plugin lists no form has no page to link its fields to, so it stays out of search
   const titles = new Map(
     destinations
       .filter((destination) => destination.source.kind === 'schema')
       .map((destination) => [destination.pluginId, destination.title])
   );
+  // A destination Administration already lists (Default preferences) is that core entry, found by its keywords too
+  const coreByUrl = new Map(items.map((item) => [locationUtil.stripBaseFromUrl(item.url), item]));
   for (const destination of destinations) {
+    const known = coreByUrl.get(destinationUrl(destination));
+    if (known) {
+      known.searchText.keywords = lower(known.searchText.keywords, destination.keywords);
+      continue;
+    }
     const groupTitle = getGroupTitle(destination.group);
     const context = destination.sectionTitle
       ? `${destination.pluginName ?? destination.pluginId} · ${destination.sectionTitle}`
@@ -89,16 +98,20 @@ export function buildSearchIndex(
   }
 
   for (const schema of schemas) {
+    const pluginId = schema.spec.pluginId;
+    const owner = titles.get(pluginId);
+    if (owner === undefined) {
+      continue;
+    }
     const entries: SettingsSearchEntry[] = getSearchEntries(parseSettingsSchema(schema));
-    const owner = titles.get(schema.pluginId) ?? schema.name;
     for (const entry of entries) {
       items.push({
-        id: `${schema.pluginId}#${entry.fieldKey}`,
+        id: `${pluginId}#${entry.fieldKey}`,
         kind: 'field',
         title: entry.label,
         description: entry.description,
         context: entry.sectionTitle ? `${owner} / ${entry.sectionTitle}` : owner,
-        url: `${settingsHubUrl(schema.pluginId)}#${entry.fieldKey}`,
+        url: `${settingsHubUrl(pluginId)}#${entry.fieldKey}`,
         searchText: {
           title: lower(entry.label),
           keywords: lower(entry.keywords, entry.fieldKey),
@@ -109,7 +122,26 @@ export function buildSearchIndex(
     }
   }
 
-  return items;
+  return disambiguate(items);
+}
+
+/**
+ * Two results that read the same (the same title under the same context) are told apart: fields by their key,
+ * other entries by the plugin or URL they lead to. Only the colliding ones change.
+ */
+function disambiguate(items: SettingsSearchItem[]): SettingsSearchItem[] {
+  const counts = new Map<string, number>();
+  const keyOf = (item: SettingsSearchItem) => `${item.title}\u0000${item.context}`;
+  for (const item of items) {
+    counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);
+  }
+  return items.map((item) => {
+    if ((counts.get(keyOf(item)) ?? 0) < 2) {
+      return item;
+    }
+    const suffix = item.kind === 'field' ? item.id.slice(item.id.indexOf('#') + 1) : item.url;
+    return { ...item, context: `${item.context} · ${suffix}` };
+  });
 }
 
 const collator = new Intl.Collator();

@@ -3,51 +3,19 @@ import { type IconName } from '@grafana/data';
 /**
  * Contract between the three parts of unified settings. Keep this file small and stable:
  *
- *   server list  ->  hub (registry, nav, routes, overview)  ->  schema renderer
+ *   plugin.json `settings` (app metas)  ->  hub (registry, nav, routes, overview)  ->  form renderers
+ *   SettingsSchema kind (lazily)        ->  schema renderer and field search
  *
  * Vocabulary reference for plugin authors: ./README.md
  */
 
 // ---------------------------------------------------------------------------------------------
-// Wire format: GET /api/plugins/settings-schemas, GET /api/plugins/:id/settings-schema
+// Wire format: plugins.grafana.app/v0alpha1 SettingsSchema. The object types are the generated ones, loaded
+// through @grafana/runtime/internal (`loadSettingsSchema`, `loadAllSettingsSchemas`, `SettingsSchema`)
 // ---------------------------------------------------------------------------------------------
 
 /** A JSON Schema (OpenAPI 3.0 structural subset) node, with the closed `x-grafana-*` vocabulary. */
 export type SettingsJsonSchema = Record<string, unknown>;
-
-export interface SettingsSecureValue {
-  key: string;
-  description?: string;
-  required?: boolean;
-}
-
-/** What the nav and the overview need, small enough to fetch at every admin boot */
-export interface SettingsSchemaSummary {
-  pluginId: string;
-  /** Plugin display name, from plugin.json */
-  name: string;
-  version?: string;
-  /**
-   * The root `x-grafana-settings` annotation verbatim, with the schema's own title and description added. Plugin
-   * authors write it by hand, so it is untrusted: read it through the hub, which keeps only what is well formed
-   * (see SettingsPlacement for the intended shape).
-   */
-  placement: Record<string, unknown>;
-}
-
-/** A plugin's complete schema, fetched when its page opens or when search needs every field */
-export interface SettingsSchemaItem extends SettingsSchemaSummary {
-  schema: {
-    /** Schema of `jsonData`. Root may carry `x-grafana-settings` and `x-grafana-sections`. */
-    spec: SettingsJsonSchema;
-    secureValues?: SettingsSecureValue[];
-  };
-}
-
-/** GET /api/plugins/settings-schemas (summaries), or with `?include=schema` (full items) */
-export interface SettingsSchemaList<Item = SettingsSchemaSummary> {
-  items: Item[];
-}
 
 // ---------------------------------------------------------------------------------------------
 // Hub: destinations (what the section nav, overview and search list)
@@ -65,17 +33,46 @@ export const SETTINGS_GROUPS = [
 
 export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id'];
 
+/** An App Platform object the core form renders from its kind's OpenAPI */
+export interface SettingsResourceRef {
+  group: string;
+  version: string;
+  resource: string;
+  name: string;
+  /** The object lives in the caller's namespace; cluster-scoped objects omit it */
+  namespaced?: true;
+}
+
+/**
+ * Presentation of a resource form. The data shape and validation stay with the kind's OpenAPI; this only changes how
+ * fields are shown and may narrow their choices.
+ */
+export interface SettingsResourceUi {
+  /**
+   * Per top-level `spec` property: `title`, `description`, `examples`, `oneOf`/`enum` (narrowing only) and
+   * `x-grafana-*` annotations, merged over the OpenAPI node
+   */
+  fields?: Record<string, SettingsJsonSchema>;
+  /** Display order. When given, properties neither listed here nor in `fields` are not shown */
+  order?: string[];
+  /** Not shown; their stored values are left as they are */
+  hidden?: string[];
+}
+
 export type SettingsDestinationSource =
-  /** Rendered by the schema renderer from the plugin's declared schema. */
+  /** Rendered by the schema renderer from the plugin's SettingsSchema. */
   | { kind: 'schema' }
   /** The plugin's `addConfigPage` body, hosted in the shared layout. */
   | { kind: 'configPage'; configPageId: string }
   /** The plugin's own page. The side panel stays; the plugin owns the frame. */
-  | { kind: 'link'; url: string };
+  | { kind: 'link'; url: string }
+  /** An App Platform object, rendered by the core resource form in the shared layout. */
+  | ({ kind: 'resource'; ui?: SettingsResourceUi } & SettingsResourceRef);
 
 export interface SettingsDestination {
   /** `${pluginId}/${pageId}`; unique */
   id: string;
+  /** The owning plugin, or CORE_SETTINGS_OWNER for Grafana's own destinations */
   pluginId: string;
   /** The plugin's display name when the source knows it; the hub falls back to the app's nav entry */
   pluginName?: string;
@@ -94,50 +91,16 @@ export interface SettingsDestination {
   section?: string;
   /** Title of that section, for the nav and the overview */
   sectionTitle?: string;
-  /** Pushed by Grafana Cloud for the whole plugin; shown as a badge */
-  managedByCloud?: boolean;
 }
 
-/** A heading that groups a plugin's pages in the nav, for plugins with many (an assistant with 19 pages) */
-export interface SettingsSectionPlacement {
-  id: string;
-  title: string;
-}
+/** Owner id of the destinations Grafana itself contributes; no plugin can be installed under it */
+export const CORE_SETTINGS_OWNER = 'grafana';
 
-/** A page the plugin owns and wants listed in the hub, next to or instead of the form. */
-export interface SettingsPagePlacement {
-  /** Unique within the plugin; becomes the destination id `${pluginId}/${id}` */
-  id: string;
-  /** One of the placement's `sections`; pages without one are listed before the sections */
-  section?: string;
-  /** RBAC action(s) the user needs to see the page; a list means any one of them. Without it the page is not listed */
-  requires?: string | string[];
-  /** Only list the page on Grafana Cloud (`cloud`) or only elsewhere (`onprem`) */
-  env?: 'cloud' | 'onprem';
-  title: string;
-  description?: string;
-  /** Path inside the plugin's own routes: `/a/<pluginId>...` or `/plugins/<pluginId>...` */
-  url: string;
-  /** Up to 5 more own-plugin URL prefixes that belong to the page, so the nav marks it on them too */
-  paths?: string[];
-  icon?: IconName;
-  weight?: number;
-  keywords?: string[];
-}
-
-/** Root annotation on `spec`: how a schema-declared plugin shows up in the hub. */
-export interface SettingsPlacement {
-  group?: SettingsGroupId;
-  title?: string;
-  description?: string;
-  icon?: IconName;
-  weight?: number;
-  keywords?: string[];
-  /** `false`: the plugin has no form to render, it only lists `pages` */
-  form?: boolean;
-  sections?: SettingsSectionPlacement[];
-  pages?: SettingsPagePlacement[];
-}
+/**
+ * The organization's App Platform preferences. When listed it is Administration's "Default preferences": the nav
+ * leads there instead of to the legacy page, which keeps only the organization name.
+ */
+export const ORG_PREFERENCES_DESTINATION_ID = `${CORE_SETTINGS_OWNER}/org-preferences`;
 
 export const SETTINGS_HUB_ROOT = '/admin/plugin-settings';
 

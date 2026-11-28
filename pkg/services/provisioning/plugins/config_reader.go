@@ -86,7 +86,9 @@ func (cr *configReaderImpl) parsePluginConfig(path string, file fs.DirEntry) (*p
 		return nil, err
 	}
 
-	return cfg.mapToPluginsFromConfig(), nil
+	apps := cfg.mapToPluginsFromConfig()
+	apps.Filename = file.Name()
+	return apps, nil
 }
 
 func validateRequiredField(apps []*pluginsAsConfig) error {

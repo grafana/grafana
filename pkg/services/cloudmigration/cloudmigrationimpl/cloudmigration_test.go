@@ -760,9 +760,12 @@ func TestGetPlugins(t *testing.T) {
 		},
 	}...)
 
-	s.pluginSettingsService = &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
-		"plugin-external-valid-grafana": {ID: 0, OrgID: user.OrgID, PluginID: "plugin-external-valid-grafana", PluginVersion: "1.0.0", Enabled: true},
-	}}
+	// Secure values are read through the settings service: on App Platform
+	// SecureJSONData holds secure value names, which no secrets service decrypts.
+	s.pluginSettingsService = decryptingPluginSettings{FakePluginSettings: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
+		"plugin-external-valid-grafana": {ID: 0, OrgID: user.OrgID, PluginID: "plugin-external-valid-grafana", PluginVersion: "1.0.0", Enabled: true,
+			SecureJSONData: map[string][]byte{"token": []byte("inline-1")}, SecureValueNames: true},
+	}}}
 
 	plugins, err := s.getPlugins(ctx, user)
 	require.NoError(t, err)
@@ -775,11 +778,36 @@ func TestGetPlugins(t *testing.T) {
 		// Special case of using the settings from the settings store
 		if plugin.ID == "plugin-external-valid-grafana" {
 			require.True(t, plugin.SettingCmd.Enabled)
+			require.Equal(t, map[string]string{"token": "decrypted:inline-1"}, plugin.SettingCmd.SecureJsonData)
 		}
 
 		pluginsIDs = append(pluginsIDs, plugin.ID)
 	}
 	require.ElementsMatch(t, pluginsIDs, expectedPluginIDs)
+
+	// A secret the service cannot decrypt fails the snapshot, rather than
+	// migrating the plugin without it.
+	s.pluginSettingsService = decryptingPluginSettings{FakePluginSettings: s.pluginSettingsService.(decryptingPluginSettings).FakePluginSettings, undecryptable: true}
+	_, err = s.getPlugins(ctx, user)
+	require.ErrorContains(t, err, `failed to decrypt secure json data of plugin plugin-external-valid-grafana: key "token"`)
+}
+
+// decryptingPluginSettings resolves secure values as the settings service
+// does: a value it cannot decrypt is left out.
+type decryptingPluginSettings struct {
+	*pluginsettings.FakePluginSettings
+	undecryptable bool
+}
+
+func (d decryptingPluginSettings) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
+	out := map[string]string{}
+	if d.undecryptable {
+		return out
+	}
+	for k, v := range ps.SecureJSONData {
+		out[k] = "decrypted:" + string(v)
+	}
+	return out
 }
 
 type configOverrides func(c *setting.Cfg)

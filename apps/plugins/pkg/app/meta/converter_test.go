@@ -400,6 +400,58 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 	})
 }
 
+// settingsPlacementJSON is a plugin.json `settings` block using every field, so
+// the local and catalog paths are checked against the same input.
+const settingsPlacementJSON = `{
+	"group": "ai",
+	"title": "LLM",
+	"description": "Language models",
+	"icon": "ai-sparkle",
+	"weight": 10,
+	"keywords": ["openai"],
+	"form": true,
+	"sections": [{"id": "customize", "title": "Customize"}],
+	"pages": [
+		{
+			"id": "behavior",
+			"title": "Behavior",
+			"path": "/a/test-app/settings/behavior",
+			"description": "How it behaves",
+			"section": "customize",
+			"icon": "cog",
+			"weight": 0,
+			"keywords": ["rules"],
+			"actions": ["test-app.rules:read"],
+			"role": "Admin",
+			"env": "cloud",
+			"paths": ["/a/test-app/settings/skills"]
+		},
+		{
+			"id": "prefs",
+			"title": "Preferences",
+			"resource": {"group": "preferences.grafana.app", "version": "v1alpha1", "resource": "preferences", "name": "namespace"}
+		}
+	]
+}`
+
+func TestJsonDataToMetaJSONData_Settings(t *testing.T) {
+	t.Run("carries the settings placement unchanged", func(t *testing.T) {
+		var placement plugins.SettingsPlacement
+		require.NoError(t, json.Unmarshal([]byte(settingsPlacementJSON), &placement))
+
+		meta := jsonDataToMetaJSONData(plugins.JSONData{ID: "test-app", Type: plugins.TypeApp, Settings: &placement})
+
+		got, err := json.Marshal(meta.Settings)
+		require.NoError(t, err)
+		assert.JSONEq(t, settingsPlacementJSON, string(got))
+	})
+
+	t.Run("omits settings when the plugin declares none", func(t *testing.T) {
+		meta := jsonDataToMetaJSONData(plugins.JSONData{ID: "test-app", Type: plugins.TypeApp})
+		assert.Nil(t, meta.Settings)
+	})
+}
+
 func TestPluginStorePluginToMeta(t *testing.T) {
 	t.Run("converts core plugin with all fields", func(t *testing.T) {
 		plugin := pluginstore.Plugin{
@@ -845,6 +897,24 @@ func TestGrafanaComPluginVersionMetaToMetaSpec(t *testing.T) {
 		meta, err := grafanaComPluginVersionMetaToMetaSpec(&logging.NoOpLogger{}, gcomMeta, "")
 		require.NoError(t, err)
 		assert.Empty(t, meta.AliasIds)
+	})
+
+	t.Run("carries the settings placement from the grafana.com plugin.json", func(t *testing.T) {
+		var gcomMeta grafanaComPluginVersionMeta
+		require.NoError(t, json.Unmarshal([]byte(`{
+			"pluginSlug": "test-app",
+			"version": "1.0.0",
+			"cdnUrl": "https://cdn.grafana.com/test-app/1.0.0",
+			"createPluginVersion": "2023-01-01",
+			"manifest": {"files": {"module.js": "deadbeef"}},
+			"json": {"id": "test-app", "type": "app", "name": "Test App", "settings": `+settingsPlacementJSON+`}
+		}`), &gcomMeta))
+
+		meta, err := grafanaComPluginVersionMetaToMetaSpec(&logging.NoOpLogger{}, gcomMeta, "")
+		require.NoError(t, err)
+		got, err := json.Marshal(meta.PluginJson.Settings)
+		require.NoError(t, err)
+		assert.JSONEq(t, settingsPlacementJSON, string(got))
 	})
 }
 

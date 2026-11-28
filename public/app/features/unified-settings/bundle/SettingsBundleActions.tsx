@@ -19,7 +19,7 @@ export function SettingsBundleActions() {
     setExporting(true);
     try {
       const { bundle, unreadable } = await exportSettingsBundle();
-      const count = Object.keys(bundle.plugins).length;
+      const count = bundle.items.length;
       if (unreadable.length > 0) {
         notify.warning(
           t('unified-settings.bundle.export-partial', 'Some settings were left out'),
@@ -49,7 +49,16 @@ export function SettingsBundleActions() {
 
   return (
     <Stack gap={1}>
-      <Button variant="secondary" icon="download-alt" disabled={exporting} onClick={onExport}>
+      <Button
+        variant="secondary"
+        icon="download-alt"
+        disabled={exporting}
+        onClick={onExport}
+        tooltip={t(
+          'unified-settings.bundle.export-scope',
+          'Exports the plugins whose settings form is shown here. Default preferences and pages a plugin renders itself are not included.'
+        )}
+      >
         {t('unified-settings.bundle.export', 'Export settings')}
       </Button>
       <Button

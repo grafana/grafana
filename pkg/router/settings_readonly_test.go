@@ -107,7 +107,7 @@ func TestReadOnlySettingsOpenAPI(t *testing.T) {
 
 	writable, readOnly := docFor(t, false), docFor(t, true)
 	want := methods(writable)
-	require.Equal(t, []string{"DELETE", "GET", "PATCH", "PUT"}, want[root+"/instance"], "the writable settings kind")
+	require.Equal(t, []string{"GET", "PATCH", "PUT"}, want[root+"/instance"], "the writable settings kind, which is never deleted")
 	want[root+"/instance"] = []string{"GET"}
 	require.Equal(t, want, methods(readOnly), "only the writes to the settings kind are left out")
 	require.Equal(t, []string{"DELETE", "GET", "POST"}, methods(readOnly)[root+"/instance/resources/things"], "custom routes keep every method")

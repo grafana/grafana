@@ -2,6 +2,7 @@ import { lastValueFrom } from 'rxjs';
 
 import { t } from '@grafana/i18n';
 import { getBackendSrv, isFetchError } from '@grafana/runtime';
+import { getPluginResourcesBaseUrl } from '@grafana/runtime/internal';
 
 import { isSafeResourcePath, type SettingsAction } from '../model';
 import { isObject } from '../paths';
@@ -13,9 +14,11 @@ export interface ActionResult {
   unsaved?: boolean;
 }
 
-/** Throws unless the URL, as the browser resolves it, stays inside the plugin's own resources */
-export function actionUrl(pluginId: string, action: SettingsAction): string {
-  const base = `/api/plugins/${encodeURIComponent(pluginId)}/resources`;
+/**
+ * Throws unless the URL, as the browser resolves it, stays inside the plugin's own resources.
+ * @param base - The plugin's resources base URL, from `getPluginResourcesBaseUrl`
+ */
+export function actionUrl(base: string, action: SettingsAction): string {
   const url = `${base}${action.request.path}`;
   if (
     !isSafeResourcePath(action.request.path) ||
@@ -37,7 +40,7 @@ export async function runSettingsAction(
   try {
     const { data } = await lastValueFrom(
       getBackendSrv().fetch<unknown>({
-        url: actionUrl(pluginId, action),
+        url: actionUrl(await getPluginResourcesBaseUrl(pluginId), action),
         method: action.request.method,
         showErrorAlert: false,
         showSuccessAlert: false,

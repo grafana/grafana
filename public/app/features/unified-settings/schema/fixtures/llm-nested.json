@@ -5,7 +5,6 @@
       "type": "object",
       "title": "LLM",
       "required": ["provider"],
-      "x-grafana-settings": { "group": "ai", "weight": 10, "keywords": ["openai", "model"] },
       "x-grafana-sections": [
         { "id": "provider", "title": "Provider" },
         { "id": "limits", "title": "Limits", "collapsed": true }

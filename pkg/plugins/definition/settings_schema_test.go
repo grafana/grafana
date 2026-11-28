@@ -60,7 +60,7 @@ func TestNewSettingsManifestPublishesThePluginSchema(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"type":"object","properties":{
 		"enabled":{"type":"boolean","description":"can be executed"},
-		"jsonData":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}
+		"jsonData":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"],"x-kubernetes-preserve-unknown-fields":true}
 	}}`, string(raw))
 	require.Equal(t, []app.ManifestVersionKindSecureValue{{Key: "apiKey", Description: "a secret"}}, kind.SecureValues)
 

@@ -4,7 +4,6 @@
     "spec": {
       "type": "object",
       "required": ["url", "mode"],
-      "x-grafana-settings": { "group": "apps" },
       "properties": {
         "url": { "type": "string", "format": "uri", "x-grafana-section": "conn" },
         "mode": {

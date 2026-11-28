@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -22,12 +23,23 @@ func TestNewPluginsAppInstaller_WrapPluginStorageAfterHooks(t *testing.T) {
 	installer, err := NewPluginsAppInstaller(PluginAppInstallerConfig{
 		Logger:                      &logging.NoOpLogger{},
 		MetaProviderManager:         meta.NewProviderManager(&appTestMetaProvider{}),
+		AccessClient:                authlib.FixedAccessClient(true),
 		WrapPluginStorageAfterHooks: wrap,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, installer.config.WrapPluginStorageAfterHooks)
 	// The wrapper we passed is the one stored: invoking it returns our sentinel.
 	require.Same(t, sentinel, installer.config.WrapPluginStorageAfterHooks(nil))
+}
+
+// Without an access client a settings schema list could not be filtered per
+// item, so the installer refuses to start rather than fail or over-expose later.
+func TestNewPluginsAppInstaller_RequiresAccessClient(t *testing.T) {
+	_, err := NewPluginsAppInstaller(PluginAppInstallerConfig{
+		Logger:              &logging.NoOpLogger{},
+		MetaProviderManager: meta.NewProviderManager(&appTestMetaProvider{}),
+	})
+	require.ErrorContains(t, err, "AccessClient")
 }
 
 type appTestMetaProvider struct{}

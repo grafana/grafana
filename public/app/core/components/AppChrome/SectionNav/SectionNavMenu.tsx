@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { Fragment, type ReactNode, useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -12,8 +12,6 @@ interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
-  /** Wraps the dropdown, for something that belongs with it inside the same panel (the search box) */
-  wrap?: (menu: ReactNode) => ReactNode;
 }
 
 interface MenuGroup {
@@ -46,7 +44,7 @@ function toMenuGroups(group: NavModelItem): MenuGroup[] {
   return result.filter((menuGroup) => menuGroup.items.length > 0);
 }
 
-export function SectionNavMenu({ label, groups, activeId, wrap }: Props) {
+export function SectionNavMenu({ label, groups, activeId }: Props) {
   const styles = useStyles2(getStyles);
   const [isOpen, setIsOpen] = useState(false);
   const menuGroups = groups.flatMap(toMenuGroups);
@@ -73,7 +71,7 @@ export function SectionNavMenu({ label, groups, activeId, wrap }: Props) {
     </Menu>
   );
 
-  const dropdown = (
+  return (
     <Dropdown overlay={menu} placement="bottom-start" onVisibleChange={setIsOpen}>
       <button type="button" className={styles.trigger} aria-haspopup="menu" aria-expanded={isOpen}>
         <span className={styles.text}>
@@ -84,8 +82,6 @@ export function SectionNavMenu({ label, groups, activeId, wrap }: Props) {
       </button>
     </Dropdown>
   );
-
-  return wrap ? wrap(dropdown) : dropdown;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

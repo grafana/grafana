@@ -43,6 +43,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginexternal"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugininstaller"
+	pluginsettingsappplatform "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings/appplatform"
 	pluginStore "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/provisioning"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
@@ -103,6 +104,8 @@ func ProvideBackgroundServiceRegistry(
 	provisioningJobQueue *provisioningapis.JobQueueService,
 	provisioningJobCleanup *provisioningapis.JobCleanupService,
 	provisioningUsageStats *provisioningapis.UsageStatsService,
+	// Outside the dependency map: copies migrated plugin secrets once the plugin store has loaded the plugins.
+	pluginSettings *pluginsettingsappplatform.Service,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
@@ -169,6 +172,7 @@ func ProvideBackgroundServiceRegistry(
 		provisioningJobQueue,
 		provisioningJobCleanup,
 		provisioningUsageStats,
+		pluginSettings,
 	)
 }
 

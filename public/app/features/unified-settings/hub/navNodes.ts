@@ -3,7 +3,12 @@ import { t } from '@grafana/i18n';
 import { NavID } from 'app/core/navtree/constants';
 import { findNavById, pluginPageId, removeNavById, withAppSubUrl } from 'app/core/navtree/utils';
 
-import { type SettingsDestination, type SettingsGroupId, SETTINGS_HUB_ROOT } from '../types';
+import {
+  ORG_PREFERENCES_DESTINATION_ID,
+  type SettingsDestination,
+  type SettingsGroupId,
+  SETTINGS_HUB_ROOT,
+} from '../types';
 
 import { destinationUrl, groupDestinations } from './destinations';
 
@@ -17,6 +22,10 @@ const hubGroupNavId = (group: SettingsGroupId) => `${HUB_NAV_PREFIX}group/${grou
 
 // Weights for the nav tree order: topic groups go after Administration's own groups
 const GROUP_SORT_WEIGHT_BASE = 1000;
+
+/** Administration's Default preferences node, and the legacy page it leads to without the hub */
+const DEFAULT_PREFERENCES_NAV_ID = 'org-settings';
+const LEGACY_DEFAULT_PREFERENCES_URL = '/org';
 
 export function getGroupTitle(group: SettingsGroupId): string {
   switch (group) {
@@ -34,10 +43,6 @@ export function getGroupTitle(group: SettingsGroupId): string {
       return t('unified-settings.groups.apps', 'Other apps');
   }
 }
-
-/** A heading node, which has pages under it and no page of its own, is told by this id */
-export const isHubSectionNavId = (id: string | undefined) =>
-  Boolean(id?.startsWith(HUB_NAV_PREFIX) && id.includes('/section/'));
 
 type LogoLookup = (pluginId: string) => string | undefined;
 
@@ -179,11 +184,25 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
     return { ...general, children: [...own.slice(0, after), overview, ...own.slice(after)] };
   };
 
+  // Organization preferences is Default preferences: the node leads to it, and a rebuild without it leads back
+  const orgPreferences = destinations.find((destination) => destination.id === ORG_PREFERENCES_DESTINATION_ID);
+  const defaultPreferencesUrl = withAppSubUrl(
+    orgPreferences ? destinationUrl(orgPreferences) : LEGACY_DEFAULT_PREFERENCES_URL
+  );
+  const retarget = (general: NavModelItem): NavModelItem => ({
+    ...general,
+    children: general.children?.map((child) =>
+      child.id === DEFAULT_PREFERENCES_NAV_ID ? { ...child, url: defaultPreferencesUrl } : child
+    ),
+  });
+
   return clean.map((node) => {
     if (node.id !== NavID.cfg) {
       return node;
     }
-    const children = (node.children ?? []).map((child) => (child.id === NavID.cfgGeneral ? addOverview(child) : child));
+    const children = (node.children ?? []).map((child) =>
+      child.id === NavID.cfgGeneral ? addOverview(retarget(child)) : child
+    );
     return { ...node, children: [...children, ...groups] };
   });
 }

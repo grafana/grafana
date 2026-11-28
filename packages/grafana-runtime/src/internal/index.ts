@@ -94,8 +94,27 @@ export {
 export { installPluginMeta, uninstallPluginMeta } from '../services/pluginMeta/plugins';
 export { refetchPluginMetasAfterPluginChange } from '../services/pluginMeta/pluginChange';
 export { logPluginMetaError, logPluginMetaWarning } from '../services/pluginMeta/logging';
+export {
+  loadSettingsSchema,
+  loadAllSettingsSchemas,
+  resetSettingsSchemasCacheForTests,
+  type SettingsSchema,
+  type SettingsSchemaSpec,
+  type SettingsSchemaSettings,
+  type SettingsSchemaSecureValue,
+  type SettingsSchemasResult,
+} from '../services/pluginMeta/settingsSchemas';
 export { refetchPluginSettings } from '../services/pluginSettings/refetchPluginSettings';
 export { invalidatePluginSettingsCache } from '../services/pluginSettings/invalidatePluginSettingsCache';
+export {
+  getPluginResourcesBaseUrl,
+  getPluginSettingsObject,
+  updatePluginSettingsObject,
+  type PluginSettingsObject,
+  type PluginSettingsObjectUpdate,
+  type PluginSettingsObjectUpdateOptions,
+  type PluginSettingsObjectUpdateResult,
+} from '../services/pluginSettings/settingsObject';
 
 export {
   initDataSourceInstanceSettings,

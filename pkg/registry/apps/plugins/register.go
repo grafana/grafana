@@ -10,6 +10,7 @@ import (
 	pluginsapp "github.com/grafana/grafana/apps/plugins/pkg/app"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/metrics"
+	"github.com/grafana/grafana/apps/plugins/pkg/app/settingsschema"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/plugins/pluginassets/modulehash"
@@ -54,11 +55,19 @@ func ProvideAppInstaller(
 
 	localProvider := meta.NewLocalProvider(pluginStore, moduleHashCalc)
 	metaProviderManager := meta.NewProviderManager(localProvider)
+	// Local plugins are read from disk; plugins loaded from a CDN have an
+	// absolute base URL and are fetched from there.
+	settingsSchemaProviderManager := settingsschema.NewProviderManager(
+		newLocalSettingsSchemaProvider(pluginStore),
+		settingsschema.NewCDNProvider(nil),
+	)
 	authorizer := grafanaauthorizer.NewResourceAuthorizer(accessClient)
 	i, err := pluginsapp.NewPluginsAppInstaller(pluginsapp.PluginAppInstallerConfig{
-		Logger:              logger,
-		Authorizer:          authorizer,
-		MetaProviderManager: metaProviderManager,
+		Logger:                        logger,
+		Authorizer:                    authorizer,
+		MetaProviderManager:           metaProviderManager,
+		SettingsSchemaProviderManager: settingsSchemaProviderManager,
+		AccessClient:                  accessClient,
 	})
 	if err != nil {
 		return nil, err

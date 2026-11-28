@@ -61,6 +61,7 @@ func TestConfigReader(t *testing.T) {
 		cfg, err := cfgProvider.readConfig(context.Background(), correctProperties)
 		require.NoError(t, err)
 		require.Len(t, cfg, 1)
+		require.Equal(t, "correct-properties.yaml", cfg[0].Filename)
 
 		testCases := []struct {
 			ExpectedPluginID string

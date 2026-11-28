@@ -1,6 +1,9 @@
+import { of } from 'rxjs';
+
 import { getBackendSrv } from '@grafana/runtime';
 
 import { parseSettingsSchema, type SettingsAction } from '../model';
+import { schemaItem } from '../testUtils';
 
 import { actionUrl, runSettingsAction } from './actions';
 
@@ -11,26 +14,29 @@ jest.mock('@grafana/runtime', () => ({
   getBackendSrv: jest.fn(),
 }));
 
+jest.mock('@grafana/runtime/internal', () => ({
+  ...jest.requireActual('@grafana/runtime/internal'),
+  getPluginResourcesBaseUrl: jest.fn(async (pluginId: string) => `/api/plugins/${pluginId}/resources`),
+}));
+
+const LEGACY_BASE = '/api/plugins/my-app/resources';
+const APP_PLATFORM_BASE = '/apis/my-app/v0alpha1/namespaces/default/app/instance/resources';
+
 function action(path: string): SettingsAction {
   return { id: 'test', label: 'Test', kind: 'test', request: { method: 'GET', path } };
 }
 
 function schemaWithPath(path: string) {
-  return parseSettingsSchema({
-    pluginId: 'p',
-    name: 'P',
-    placement: {},
-    schema: {
-      spec: {
-        properties: {
-          url: {
-            type: 'string',
-            'x-grafana-action': { id: 'test', label: 'Test', kind: 'test', request: { method: 'GET', path } },
-          },
+  return parseSettingsSchema(
+    schemaItem('p', {
+      properties: {
+        url: {
+          type: 'string',
+          'x-grafana-action': { id: 'test', label: 'Test', kind: 'test', request: { method: 'GET', path } },
         },
       },
-    },
-  });
+    })
+  );
 }
 
 const UNSAFE_PATHS = [
@@ -73,16 +79,13 @@ describe('x-grafana-action request path', () => {
 });
 
 describe('actionUrl', () => {
-  it('stays under the plugin resources', () => {
-    expect(actionUrl('my-app', action('/health-check'))).toBe('/api/plugins/my-app/resources/health-check');
+  it.each([LEGACY_BASE, APP_PLATFORM_BASE])('stays under the plugin resources at %s', (base) => {
+    expect(actionUrl(base, action('/health-check'))).toBe(`${base}/health-check`);
   });
 
   it.each(UNSAFE_PATHS)('refuses %s even if it got past the parser', (path) => {
-    expect(() => actionUrl('my-app', action(path))).toThrow('outside the plugin resources');
-  });
-
-  it('encodes the plugin id', () => {
-    expect(actionUrl('a b', action('/x'))).toBe('/api/plugins/a%20b/resources/x');
+    expect(() => actionUrl(LEGACY_BASE, action(path))).toThrow('outside the plugin resources');
+    expect(() => actionUrl(APP_PLATFORM_BASE, action(path))).toThrow('outside the plugin resources');
   });
 });
 
@@ -90,6 +93,13 @@ describe('runSettingsAction', () => {
   beforeEach(() => {
     jest.mocked(getBackendSrv).mockReturnValue({ fetch: fetchMock } as never);
     fetchMock.mockReset();
+  });
+
+  it('calls the resource under the base URL the runtime resolves', async () => {
+    fetchMock.mockReturnValue(of({ data: { message: 'ok' } }));
+    const result = await runSettingsAction('my-app', action('/health-check'), false);
+    expect(fetchMock).toHaveBeenCalledWith(expect.objectContaining({ url: `${LEGACY_BASE}/health-check` }));
+    expect(result).toEqual({ status: 'success', message: 'ok', unsaved: false });
   });
 
   it('never sends a request for an unsafe path and reports an error', async () => {

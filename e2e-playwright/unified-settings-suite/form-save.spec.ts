@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { POC, SettingsApi, login, openSettingsPage, saveStatus, shot } from './helpers';
+import { POC, SettingsApi, isSettingsWrite, login, openSettingsPage, saveStatus, shot } from './helpers';
 
 test.describe('unified settings: form save', () => {
   let api: SettingsApi;
@@ -21,19 +21,17 @@ test.describe('unified settings: form save', () => {
     const timeout = snapshot.jsonData.timeout === '45s' ? '50s' : '45s';
     await openSettingsPage(page, POC);
 
-    const posts: string[] = [];
+    const writes: string[] = [];
     page.on('request', (req) => {
-      if (req.method() === 'POST' && req.url().includes(`/api/plugins/${POC}/settings`)) {
-        posts.push(req.url());
+      if (isSettingsWrite(req, POC)) {
+        writes.push(req.url());
       }
     });
 
     await page.locator('#settings-input-url').fill(url);
     await page.locator('#settings-input-timeout').fill(timeout);
     await expect(saveStatus(page).filter({ hasText: 'Unsaved changes' })).toBeVisible();
-    const saved = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && r.url().includes(`/api/plugins/${POC}/settings`)
-    );
+    const saved = page.waitForResponse((r) => isSettingsWrite(r.request(), POC));
     await page.getByRole('button', { name: 'Save' }).click();
     expect((await saved).ok()).toBeTruthy();
 
@@ -44,7 +42,7 @@ test.describe('unified settings: form save', () => {
     await expect(page.getByText('Saved', { exact: true })).toHaveCount(1);
     const toasts = page.locator('[data-testid^="data-testid Alert"]:not(form *)');
     expect(await toasts.count()).toBeLessThanOrEqual(1);
-    expect(posts).toHaveLength(1);
+    expect(writes).toHaveLength(1);
     await shot(page, 'form-saved');
 
     const stored = await api.get(POC);

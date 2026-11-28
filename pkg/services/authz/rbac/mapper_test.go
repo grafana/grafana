@@ -144,6 +144,26 @@ func TestMapperRegistry_AppSettings(t *testing.T) {
 	}
 }
 
+// Settings schemas are named by plugin ID and readable by whoever may
+// configure the plugin; the resource has no write verbs.
+func TestMapperRegistry_SettingsSchemas(t *testing.T) {
+	reg := NewMapperRegistry()
+
+	mapping, ok := reg.Get("plugins.grafana.app", "settingsschemas", "")
+	require.True(t, ok)
+	assert.Equal(t, "plugins:id:grafana-assistant-app", mapping.Scope("grafana-assistant-app"))
+
+	for _, verb := range []string{utils.VerbGet, utils.VerbList} {
+		action, ok := mapping.Action(verb)
+		require.True(t, ok, "verb %q", verb)
+		assert.Equal(t, "plugins:write", action, "verb %q", verb)
+	}
+	for _, verb := range []string{utils.VerbWatch, utils.VerbCreate, utils.VerbUpdate, utils.VerbPatch, utils.VerbDelete} {
+		_, ok := mapping.Action(verb)
+		assert.False(t, ok, "verb %q", verb)
+	}
+}
+
 func TestMapperRegistry_DatasourceCachingSubresource(t *testing.T) {
 	reg := NewMapperRegistry()
 

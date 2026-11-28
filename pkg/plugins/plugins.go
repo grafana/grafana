@@ -135,6 +135,61 @@ type JSONData struct {
 
 	// Build mode of the plugin (set automatically at build time)
 	BuildMode string `json:"buildMode,omitempty"`
+
+	// Placement of an app plugin in the settings hub
+	Settings *SettingsPlacement `json:"settings,omitempty"`
+}
+
+// SettingsPlacement is the plugin.json `settings` block of an app plugin: where
+// it appears in the settings hub. The jsonData form itself is described by the
+// plugin's schema/v0alpha1.json, not here. Values are authored by the plugin, so
+// consumers treat them as untrusted.
+type SettingsPlacement struct {
+	// One of ai, observability, cost, incident, security, apps. A string so a
+	// group added later does not make older Grafana versions reject the plugin.
+	Group       string   `json:"group"`
+	Title       string   `json:"title,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	Weight      *float64 `json:"weight,omitempty"`
+	Keywords    []string `json:"keywords,omitempty"`
+	// The plugin ships schema/v0alpha1.json and wants the core-rendered form as
+	// a destination.
+	Form     bool              `json:"form,omitempty"`
+	Sections []SettingsSection `json:"sections,omitempty"`
+	Pages    []SettingsPage    `json:"pages,omitempty"`
+}
+
+type SettingsSection struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// SettingsPage is a hub destination: a page the plugin owns (Path) or an App
+// Platform object rendered by the core form (Resource), exactly one of the two.
+type SettingsPage struct {
+	ID          string               `json:"id"`
+	Title       string               `json:"title"`
+	Path        string               `json:"path,omitempty"`
+	Resource    *SettingsResourceRef `json:"resource,omitempty"`
+	Description string               `json:"description,omitempty"`
+	Section     string               `json:"section,omitempty"`
+	Icon        string               `json:"icon,omitempty"`
+	Weight      *float64             `json:"weight,omitempty"`
+	Keywords    []string             `json:"keywords,omitempty"`
+	// RBAC actions, any of.
+	Actions []string         `json:"actions,omitempty"`
+	Role    authlib.RoleType `json:"role,omitempty"`
+	// cloud or onprem
+	Env   string   `json:"env,omitempty"`
+	Paths []string `json:"paths,omitempty"`
+}
+
+type SettingsResourceRef struct {
+	Group    string `json:"group"`
+	Version  string `json:"version"`
+	Resource string `json:"resource"`
+	Name     string `json:"name"`
 }
 
 func ReadPluginJSON(reader io.Reader) (JSONData, error) {

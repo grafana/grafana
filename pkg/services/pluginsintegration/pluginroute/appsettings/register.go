@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/settingsschema"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
@@ -70,6 +71,11 @@ type Options struct {
 
 	// Direct access to legacy access control, for settings writes and the proxy
 	AccessControl ac.AccessControl
+
+	// SchemaValidation is how writes are checked against the plugin's settings
+	// schema: SchemaValidationOff, SchemaValidationWarn (also when empty) or
+	// SchemaValidationEnforce. From [plugins] settings_schema_validation.
+	SchemaValidation string
 }
 
 // Builder serves app settings and their v2 health, resource and proxy endpoints.
@@ -97,6 +103,9 @@ type Builder struct {
 
 	routesOnce sync.Once
 	routes     *settingsRoutes
+
+	validatorOnce     sync.Once
+	settingsValidator *settingsschema.Validator
 }
 
 func NewBuilder(
@@ -195,10 +204,14 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 			return err
 		}
 	}
+	// Unified storage has no object until the settings are first written;
+	// serve the legacy store's empty object instead of 404. Settings are
+	// never deleted, as legacy settings could not be.
+	settings := newServedSettings(settingsStorage, b.pluginJSON.ID)
 	// The subresources are served by SubresourceHandler.
-	served := rest.Storage(settingsStorage)
+	served := rest.Storage(settings)
 	if b.opts.ReadOnly {
-		served = readOnlyStorage{settingsStorage}
+		served = readOnlyStorage{settings}
 	}
 	apiGroupInfo.VersionedResourcesStorageMap[apppluginV0.VERSION] = map[string]rest.Storage{
 		settingsRI.StoragePath(): served,
@@ -207,7 +220,7 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 	// Direct reads of this plugin's own storage, by group version resource.
 	b.getter = func(ctx context.Context, gvr schema.GroupVersionResource, name string) (runtime.Object, error) {
 		if gvr.Resource == apppluginV0.APP_RESOURCE_NAME {
-			return settingsStorage.Get(ctx, name, &v1.GetOptions{})
+			return settings.Get(ctx, name, &v1.GetOptions{})
 		}
 
 		return nil, apierrors.NewInternalError(fmt.Errorf("no storage registered for %s", gvr))

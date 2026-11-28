@@ -1,18 +1,24 @@
-import { type SettingsDestination } from '../types';
+import { OrgRole } from '@grafana/data';
+import { LANGUAGES, t } from '@grafana/i18n';
+import { contextSrv } from 'app/core/services/context_srv';
+
+import { CORE_SETTINGS_OWNER, ORG_PREFERENCES_DESTINATION_ID, type SettingsResourceUi } from '../types';
+
+import { type ManifestEntry } from './destinations';
 
 /**
- * Bridge for plugins that have not shipped a settings schema yet: delete an entry as soon as its
- * plugin adopts `x-grafana-settings.pages`.
+ * Destinations the server cannot list from plugin.json: Grafana's own App Platform objects, and the pages of
+ * plugins that have not declared `settings` in their plugin.json yet. Delete a plugin's entries as soon as it
+ * adopts `settings.pages`.
  *
- * Settings destinations for plugins that do not ship a settings schema. Nothing here loads plugin
- * code: the hub lists these from static data and either links to the plugin's own settings route or
- * hosts its `addConfigPage` body. Plugins that declare a schema are listed from the server instead.
+ * Nothing here loads plugin code: the hub lists these from static data and links to the plugin's own settings
+ * route, hosts its `addConfigPage` body, or renders an App Platform object with the core resource form.
  *
  * Titles are short nouns (the plugin name is shown beside them); every `url` was verified against
  * the plugin's plugin.json includes or router. Use `configPage` only for a self-contained form
  * without its own page chrome; plugins that own a multi-tab settings area use `link`.
  *
- * The `security` and `ai` groups are also filled by schema-declared plugins.
+ * The `security` and `ai` groups are also filled by plugins that declare `settings`.
  */
 
 const app = (pluginId: string, path = ''): { kind: 'link'; url: string } => ({
@@ -20,7 +26,7 @@ const app = (pluginId: string, path = ''): { kind: 'link'; url: string } => ({
   url: `/a/${pluginId}${path}`,
 });
 
-export const SETTINGS_MANIFEST: SettingsDestination[] = [
+export const SETTINGS_MANIFEST: ManifestEntry[] = [
   // AI ---------------------------------------------------------------------------------------
   {
     id: 'grafana-ml-app/sift',
@@ -548,4 +554,102 @@ export const SETTINGS_MANIFEST: SettingsDestination[] = [
     weight: 5,
     source: { kind: 'configPage', configPageId: 'configuration' },
   },
+
+  // Grafana --------------------------------------------------------------------------------
+  // Grafana's own settings, as App Platform objects. Strings are read when the hub lists or renders the entry,
+  // after translations are loaded, hence the getters.
+  {
+    id: ORG_PREFERENCES_DESTINATION_ID,
+    pluginId: CORE_SETTINGS_OWNER,
+    pluginName: 'Grafana',
+    pageId: 'org-preferences',
+    get title() {
+      return t('unified-settings.org-preferences.title', 'Default preferences');
+    },
+    get description() {
+      return t(
+        'unified-settings.org-preferences.description',
+        'Theme, home dashboard, timezone, week start and language for everyone in the organization.'
+      );
+    },
+    keywords: ['preferences', 'theme', 'timezone', 'home dashboard', 'week start', 'language'],
+    icon: 'sliders-v-alt',
+    group: 'apps',
+    weight: 50,
+    // The preferences API lets only org admins write the organization's object, whatever else the user may do
+    isListed: () => contextSrv.user.orgRole === OrgRole.Admin,
+    // The organization's own preferences object is named after its namespace
+    source: {
+      kind: 'resource',
+      group: 'preferences.grafana.app',
+      version: 'v1',
+      resource: 'preferences',
+      name: 'namespace',
+      namespaced: true,
+      get ui() {
+        return orgPreferencesUi();
+      },
+    },
+  },
 ];
+
+let orgPreferencesOverlay: SettingsResourceUi | undefined;
+
+/**
+ * The kind's OpenAPI carries Go doc comments and keys only; this presents the fields the core preferences page
+ * shows, with its wording, values and pickers. homeURL (system configuration only), navbar and queryHistory stay
+ * hidden. Built once, on first use: the form reloads whenever the overlay object changes, and the language only
+ * changes with a page load.
+ */
+function orgPreferencesUi(): SettingsResourceUi {
+  orgPreferencesOverlay ??= {
+    order: ['theme', 'homeDashboardUID', 'timezone', 'weekStart', 'language'],
+    fields: {
+      theme: {
+        title: t('unified-settings.org-preferences.theme', 'Interface theme'),
+        description: '',
+        'x-grafana-widget': 'radio',
+        // Three short choices, so they show as radio buttons; unset follows the server's default theme
+        oneOf: [
+          { const: 'system', title: t('unified-settings.org-preferences.theme-system', 'System preference') },
+          { const: 'dark', title: t('unified-settings.org-preferences.theme-dark', 'Dark') },
+          { const: 'light', title: t('unified-settings.org-preferences.theme-light', 'Light') },
+        ],
+      },
+      homeDashboardUID: {
+        title: t('unified-settings.org-preferences.home-dashboard', 'Home Dashboard'),
+        description: '',
+        'x-grafana-widget': 'dashboard-picker',
+        // Offered before the dashboards, like on the preferences page; any dashboard UID is still accepted
+        oneOf: [{ const: 'global-home', title: t('unified-settings.org-preferences.global-home', 'Grafana home') }],
+        examples: [t('unified-settings.org-preferences.home-dashboard-placeholder', 'Default dashboard')],
+      },
+      timezone: {
+        title: t('unified-settings.org-preferences.timezone', 'Timezone'),
+        description: '',
+        'x-grafana-widget': 'timezone',
+      },
+      weekStart: {
+        title: t('unified-settings.org-preferences.week-start', 'Week start'),
+        description: t('unified-settings.org-preferences.week-start-description', 'Default follows the browser.'),
+        'x-grafana-widget': 'select',
+        oneOf: [
+          { const: '', title: t('unified-settings.org-preferences.default', 'Default') },
+          { const: 'sunday', title: t('unified-settings.org-preferences.sunday', 'Sunday') },
+          { const: 'monday', title: t('unified-settings.org-preferences.monday', 'Monday') },
+          { const: 'saturday', title: t('unified-settings.org-preferences.saturday', 'Saturday') },
+        ],
+      },
+      language: {
+        title: t('unified-settings.org-preferences.language', 'Language'),
+        description: '',
+        'x-grafana-widget': 'select',
+        oneOf: [
+          { const: '', title: t('unified-settings.org-preferences.default', 'Default') },
+          ...LANGUAGES.map((language) => ({ const: language.code, title: language.name })),
+        ],
+      },
+    },
+  };
+  return orgPreferencesOverlay;
+}

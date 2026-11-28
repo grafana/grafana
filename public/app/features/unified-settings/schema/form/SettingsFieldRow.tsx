@@ -6,6 +6,7 @@ import { t } from '@grafana/i18n';
 import { Badge, Field, Icon, Label, Text, useStyles2 } from '@grafana/ui';
 
 import { type SettingsAction, type SettingsField } from '../model';
+import { type FieldManagement } from '../provenance';
 import { type SecureFieldState } from '../validation';
 
 import { FieldControl } from './FieldControl';
@@ -18,16 +19,27 @@ export function fieldInputId(field: SettingsField): string {
   return `settings-input-${field.key}`;
 }
 
-function lockHint(field: SettingsField, lock: FieldLock | undefined): string | undefined {
+/** Why the field is locked, or how a managed value may be taken over. The badge already names a locking manager. */
+function lockHint(
+  field: SettingsField,
+  lock: FieldLock | undefined,
+  management: FieldManagement | undefined
+): string | undefined {
   switch (lock) {
-    case 'cloud':
-      return t('unified-settings.field.locked-cloud', 'Grafana Cloud sets this value, it cannot be changed here.');
+    case 'managed':
+      return t('unified-settings.field.locked-managed', 'This value cannot be changed here.');
     case 'permission':
       return t('unified-settings.field.locked-permission', 'You need the {{action}} permission to change this.', {
         action: field.requires,
       });
     default:
-      return undefined;
+      return management && !management.locked
+        ? t(
+            'unified-settings.field.managed-editable',
+            'Set by {{manager}}, you can change it. Once you do, the value is yours and {{manager}} no longer sets it.',
+            { manager: management.manager }
+          )
+        : undefined;
   }
 }
 
@@ -50,8 +62,8 @@ export interface SettingsFieldRowProps {
   hasStatusField: boolean;
   /** Every editable field needs a reload, which the form says once at the top */
   sharedReloadHint: boolean;
-  /** On Grafana Cloud `x-grafana-managed` means something; elsewhere it is an ordinary field */
-  onCloud: boolean;
+  /** Set when the settings object's manager set this field */
+  management?: FieldManagement;
   onChange: (field: SettingsField, value: unknown) => void;
   onSecureChange: (field: SettingsField, patch: Partial<SecureFieldState>) => void;
   onRunAction: (action: SettingsAction) => void;
@@ -59,7 +71,7 @@ export interface SettingsFieldRowProps {
 
 /** One field: label, badges, description, control, error. The wrapper carries the deep-link id. */
 export const SettingsFieldRow = memo(function SettingsFieldRow(props: SettingsFieldRowProps) {
-  const { field, error, lock, highlighted, sharedReloadHint, onCloud } = props;
+  const { field, error, lock, highlighted, sharedReloadHint, management } = props;
   const styles = useStyles2(getStyles);
   const uid = useId();
   const inputId = fieldInputId(field);
@@ -67,7 +79,7 @@ export const SettingsFieldRow = memo(function SettingsFieldRow(props: SettingsFi
   const useFieldset = kind === 'radio';
 
   const hints = [
-    lockHint(field, lock),
+    lockHint(field, lock, management),
     field.reload && !sharedReloadHint
       ? t('unified-settings.field.reload-hint', 'Takes effect after the page is reloaded.')
       : undefined,
@@ -80,7 +92,8 @@ export const SettingsFieldRow = memo(function SettingsFieldRow(props: SettingsFi
   const title = (
     <>
       {field.title}
-      {field.required && <span aria-hidden="true"> *</span>}
+      {/* Nothing to fill in on a field that cannot be changed */}
+      {field.required && !lock && <span aria-hidden="true"> *</span>}
     </>
   );
   const label = (
@@ -92,7 +105,7 @@ export const SettingsFieldRow = memo(function SettingsFieldRow(props: SettingsFi
           {title}
         </Text>
       )}
-      {onCloud && field.managed ? <ManagedBadge mode={field.managed} /> : null}
+      {management ? <ManagedBadge management={management} fieldTitle={field.title} /> : null}
       {lock === 'permission' && (
         <Icon name="lock" title={t('unified-settings.field.lock-title', 'Read only')} size="sm" />
       )}
@@ -198,23 +211,30 @@ function FieldRowBody({
   );
 }
 
-function ManagedBadge({ mode }: { mode: SettingsField['managed'] }) {
-  return mode === 'cloud-optional' ? (
+function ManagedBadge({ management, fieldTitle }: { management: FieldManagement; fieldTitle: string }) {
+  if (management.locked) {
+    const text = t('unified-settings.field.badge-managed', 'Managed by {{manager}}', { manager: management.manager });
+    return (
+      <Badge
+        color="blue"
+        icon="lock"
+        text={text}
+        aria-label={t('unified-settings.field.badge-aria', '{{field}}: {{badge}}', { field: fieldTitle, badge: text })}
+        tooltip={t('unified-settings.field.badge-managed-tooltip', 'Changes are made where it is managed, not here.')}
+      />
+    );
+  }
+  const text = t('unified-settings.field.badge-set-by', 'Set by {{manager}}', { manager: management.manager });
+  return (
     <Badge
       color="blue"
-      icon="cloud"
-      text={t('unified-settings.field.badge-cloud-optional', 'Set by Grafana Cloud')}
+      icon="unlock"
+      text={text}
+      aria-label={t('unified-settings.field.badge-aria', '{{field}}: {{badge}}', { field: fieldTitle, badge: text })}
       tooltip={t(
-        'unified-settings.field.badge-cloud-optional-tooltip',
-        'Grafana Cloud provides this value. You can change it, but Grafana Cloud may overwrite your change.'
+        'unified-settings.field.badge-managed-optional-tooltip',
+        'You can change this value. Once you do, it is yours and the manager no longer sets it.'
       )}
-    />
-  ) : (
-    <Badge
-      color="blue"
-      icon="cloud"
-      text={t('unified-settings.field.badge-cloud', 'Managed by Grafana Cloud')}
-      tooltip={t('unified-settings.field.badge-cloud-tooltip', 'Changes are made in Grafana Cloud, not here.')}
     />
   );
 }

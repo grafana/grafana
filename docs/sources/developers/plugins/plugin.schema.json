@@ -740,6 +740,120 @@
       "items": {
         "type": "string"
       }
+    },
+    "settings": {
+      "type": "object",
+      "description": "For app plugins. Where the plugin appears in the settings hub. The jsonData form itself is described by the plugin's `schema/v0alpha1.json`.",
+      "additionalProperties": false,
+      "required": ["group"],
+      "properties": {
+        "group": {
+          "type": "string",
+          "description": "Hub group: `ai`, `observability`, `cost`, `incident`, `security` or `apps`. A plugin with an unknown group is listed under Other apps (`apps`)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title in the hub. Defaults to the plugin name."
+        },
+        "description": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string",
+          "description": "Grafana icon name."
+        },
+        "weight": {
+          "type": "number",
+          "description": "Sort order within the group, lower first."
+        },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "form": {
+          "type": "boolean",
+          "description": "The plugin ships `schema/v0alpha1.json` describing its jsonData and wants the form Grafana renders from it as a destination.",
+          "default": false
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+              "title": { "type": "string" }
+            }
+          }
+        },
+        "pages": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique within the plugin.",
+                "pattern": "^[a-z0-9][a-z0-9_-]*$"
+              },
+              "title": { "type": "string" },
+              "path": {
+                "type": "string",
+                "description": "A page of the plugin: `/a/<plugin id>...` or `/plugins/<plugin id>...`. Exactly one of `path` and `resource`."
+              },
+              "resource": {
+                "type": "object",
+                "description": "An App Platform object Grafana renders a form for from its kind's OpenAPI. Exactly one of `path` and `resource`.",
+                "additionalProperties": false,
+                "required": ["group", "version", "resource", "name"],
+                "properties": {
+                  "group": { "type": "string" },
+                  "version": { "type": "string" },
+                  "resource": { "type": "string" },
+                  "name": { "type": "string" }
+                }
+              },
+              "description": { "type": "string" },
+              "section": {
+                "type": "string",
+                "description": "Id of one of the plugin's `sections`."
+              },
+              "icon": { "type": "string" },
+              "weight": { "type": "number" },
+              "keywords": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "actions": {
+                "type": "array",
+                "description": "RBAC actions, any of. Users without one of them do not see the page.",
+                "items": { "type": "string" }
+              },
+              "role": {
+                "type": "string",
+                "description": "The minimum role a user must have to see the page.",
+                "enum": ["Admin", "Editor", "Viewer"]
+              },
+              "env": {
+                "type": "string",
+                "description": "Show the page only in Grafana Cloud or only on-premises.",
+                "enum": ["cloud", "onprem"]
+              },
+              "paths": {
+                "type": "array",
+                "description": "More path prefixes of the plugin's own pages that belong to this page.",
+                "maxItems": 5,
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

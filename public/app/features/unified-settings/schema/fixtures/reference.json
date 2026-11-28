@@ -6,12 +6,6 @@
       "title": "Settings reference",
       "description": "Reference plugin for unified settings. Every control below is rendered from schema/v0alpha1.json; the plugin ships no configuration page.",
       "required": ["url"],
-      "x-grafana-settings": {
-        "group": "apps",
-        "weight": 100,
-        "icon": "sliders-v-alt",
-        "keywords": ["reference", "example", "schema", "demo"]
-      },
       "x-grafana-sections": [
         {
           "id": "connection",

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TestProvider } from 'test/helpers/TestProvider';
 
@@ -203,23 +203,20 @@ describe('SectionNav with a plugin that has sections', () => {
     expect(screen.getByRole('link', { name: 'Assistant' })).toBeInTheDocument();
   });
 
-  it('renders what the wrapper makes of the list, above or around it', () => {
-    render(
+  it('renders the header above the list, inside the landmark, and leaves the list out while it is hidden', () => {
+    const view = (listHidden: boolean) => (
       <TestProvider>
-        <SectionNav
-          label="Section"
-          groups={groups}
-          wrap={(list) => (
-            <>
-              <input aria-label="Search" />
-              {list}
-            </>
-          )}
-        />
+        <SectionNav label="Section" groups={groups} header={<input aria-label="Search" />} listHidden={listHidden} />
       </TestProvider>
     );
-    expect(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Other' })).toBeInTheDocument();
+    const { rerender } = render(view(false));
+    const nav = screen.getByRole('navigation', { name: 'Section' });
+    expect(within(nav).getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Other' })).toBeInTheDocument();
+
+    rerender(view(true));
+    expect(within(nav).getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Other' })).not.toBeInTheDocument();
   });
 });
 

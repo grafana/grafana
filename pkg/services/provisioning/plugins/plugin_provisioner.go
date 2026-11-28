@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
@@ -82,6 +83,9 @@ func (ap *PluginProvisioner) apply(ctx context.Context, cfg *pluginsAsConfig) er
 			JSONData:       app.JSONData,
 			SecureJSONData: app.SecureJSONData,
 			PluginVersion:  app.PluginVersion,
+			// On App Platform the file manages the keys it sets: it replaces
+			// them on every start and leaves the keys others set alone.
+			Manager: &utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: cfg.Filename},
 		}); err != nil {
 			return fmt.Errorf("%w: %s", err, app.PluginID)
 		}

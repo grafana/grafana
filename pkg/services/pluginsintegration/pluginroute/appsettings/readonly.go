@@ -7,13 +7,19 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
-	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"k8s.io/apiserver/pkg/registry/rest"
 )
 
 // Only expose read interfaces to Kubernetes so writes and watches are neither
 // installed nor advertised, even if the underlying store implements them.
 type readOnlyStorage struct {
-	store grafanarest.Storage
+	store interface {
+		rest.Storage
+		rest.Scoper
+		rest.SingularNameProvider
+		rest.Getter
+		rest.Lister
+	}
 }
 
 func (s readOnlyStorage) New() runtime.Object     { return s.store.New() }

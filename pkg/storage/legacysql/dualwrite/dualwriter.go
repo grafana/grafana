@@ -388,7 +388,7 @@ func (d *dualWriter) Update(ctx context.Context, name string, objInfo rest.Updat
 				objInfo:             rest.DefaultUpdatedObjectInfo(approved),
 				updatedSecureValues: getUpdatedSecureValues(ctx),
 			}
-			return d.unified.Update(withMirroredUpdate(ctx), name, unifiedInfo, createValidation, updateValidation, true, options)
+			return d.unified.Update(WithMirroredUpdate(ctx), name, unifiedInfo, createValidation, updateValidation, true, options)
 		}
 		return d.unified.Update(ctx, name, &wrappedUpdateInfo{objInfo: objInfo}, createValidation, updateValidation, true, options)
 	}
@@ -436,7 +436,7 @@ func (d *dualWriter) Update(ctx context.Context, name string, objInfo rest.Updat
 	}
 	// Resource admission can distinguish this secondary write from the earlier
 	// write against authoritative legacy storage.
-	ctx = withMirroredUpdate(ctx)
+	ctx = WithMirroredUpdate(ctx)
 
 	if errorIsOK {
 		// If unified is not primary, but errors are okay, we can just run in the background.

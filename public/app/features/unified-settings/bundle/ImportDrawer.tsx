@@ -5,15 +5,16 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { Alert, Badge, Button, Drawer, FileUpload, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
 
+import { getOwn } from '../schema/paths';
 import { settingsHubUrl } from '../types';
 
 import { BundleFormatError, formatSettingValue, importSettingsBundle, parseSettingsBundleText } from './import';
 import {
   type FieldChange,
   type ImportReport,
+  type ParsedSettingsBundle,
   type PluginImportReport,
   type PluginImportStatus,
-  type SettingsBundle,
 } from './types';
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
 export function ImportDrawer({ onClose }: Props) {
   const styles = useStyles2(getStyles);
   const [fileName, setFileName] = useState<string>();
-  const [bundle, setBundle] = useState<SettingsBundle>();
+  const [bundle, setBundle] = useState<ParsedSettingsBundle>();
   const [report, setReport] = useState<ImportReport>();
   const [fileError, setFileError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,9 @@ export function ImportDrawer({ onClose }: Props) {
   const plugins = report?.plugins ?? [];
   const ready = plugins.filter((plugin) => plugin.status === 'ready');
   const changeCount = ready.reduce((sum, plugin) => sum + plugin.changes.length, 0);
-  const unchanged = plugins.filter((plugin) => plugin.status === 'unchanged' && plugin.secretsToEnter.length === 0);
+  const unchanged = plugins.filter(
+    (plugin) => plugin.status === 'unchanged' && plugin.secretsToEnter.length === 0 && plugin.managedHere.length === 0
+  );
   const shown = plugins.filter((plugin) => !unchanged.includes(plugin));
 
   return (
@@ -96,7 +99,16 @@ export function ImportDrawer({ onClose }: Props) {
           </Alert>
         )}
 
-        {report && (
+        {report?.loadError && (
+          <Alert
+            severity="error"
+            title={t('unified-settings.bundle.load-error-title', 'The file cannot be compared with this stack')}
+          >
+            {report.loadError}
+          </Alert>
+        )}
+
+        {report && !report.loadError && (
           <>
             <Summary plugins={plugins} applied={applied} changeCount={changeCount} />
             <ul className={styles.list}>
@@ -145,24 +157,41 @@ function Summary({
   const count = (status: PluginImportStatus) => plugins.filter((plugin) => plugin.status === status).length;
   if (applied) {
     const failed = count('failed');
+    const done = count('applied');
     return (
       <Alert
         severity={failed > 0 ? 'warning' : 'success'}
-        title={t('unified-settings.bundle.applied-title', 'Applied to {{applied}} plugin(s), {{failed}} failed', {
-          applied: count('applied'),
-          failed,
-        })}
+        title={
+          failed > 0
+            ? t('unified-settings.bundle.applied-title-failed', '', {
+                count: done,
+                failed,
+                defaultValue_one: 'Applied to {{count}} plugin; {{failed}} failed',
+                defaultValue_other: 'Applied to {{count}} plugins; {{failed}} failed',
+              })
+            : t('unified-settings.bundle.applied-title', '', {
+                count: done,
+                defaultValue_one: 'Applied to {{count}} plugin',
+                defaultValue_other: 'Applied to {{count}} plugins',
+              })
+        }
       />
     );
   }
   const skipped = count('invalid') + count('load-failed') + count('not-installed');
   return (
     <Alert severity="info" title={t('unified-settings.bundle.dry-run-title', 'Dry run: nothing has been saved')}>
-      {t(
-        'unified-settings.bundle.dry-run-body',
-        '{{changes}} change(s) in {{plugins}} plugin(s) would be applied; {{skipped}} plugin(s) would be skipped.',
-        { changes: changeCount, plugins: count('ready'), skipped }
-      )}
+      {t('unified-settings.bundle.dry-run-changes', '', {
+        count: changeCount,
+        defaultValue_one: '{{count}} change would be applied.',
+        defaultValue_other: '{{count}} changes would be applied.',
+      })}
+      {skipped > 0 &&
+        ` ${t('unified-settings.bundle.dry-run-skipped', '', {
+          count: skipped,
+          defaultValue_one: '{{count}} plugin would be skipped.',
+          defaultValue_other: '{{count}} plugins would be skipped.',
+        })}`}
     </Alert>
   );
 }
@@ -189,18 +218,19 @@ function statusBadge(status: PluginImportStatus) {
 function PluginEntry({ plugin }: { plugin: PluginImportReport }) {
   const styles = useStyles2(getStyles);
   const installed = plugin.status !== 'not-installed';
+  const titleOf = (key: string) => getOwn(plugin.fieldTitles, key) ?? key;
   return (
     <li className={styles.entry}>
       <Stack alignItems="center" justifyContent="space-between" gap={1}>
         <Text weight="bold">{plugin.title}</Text>
         {statusBadge(plugin.status)}
       </Stack>
-      {plugin.sourceVersion && plugin.localVersion && plugin.sourceVersion !== plugin.localVersion && (
+      {plugin.status === 'ready' && !plugin.serverChecked && (
         <Text variant="bodySmall" color="secondary">
-          {t('unified-settings.bundle.version-differs', 'Exported from version {{source}}, installed here: {{local}}', {
-            source: plugin.sourceVersion,
-            local: plugin.localVersion,
-          })}
+          {t(
+            'unified-settings.bundle.not-server-checked',
+            'Checked in the browser only: this Grafana cannot test plugin settings on the server before saving.'
+          )}
         </Text>
       )}
       {plugin.changes.length > 0 && (
@@ -225,13 +255,22 @@ function PluginEntry({ plugin }: { plugin: PluginImportReport }) {
         <Stack alignItems="center" gap={0.5} wrap="wrap">
           <Text variant="bodySmall">{t('unified-settings.bundle.secrets-to-enter', 'Secrets to enter:')}</Text>
           {plugin.secretsToEnter.map((key) => (
-            <Badge key={key} color="orange" icon="lock" text={key} />
+            <Badge key={key} color="orange" icon="lock" text={titleOf(key)} />
           ))}
         </Stack>
       )}
       {plugin.ignoredKeys.length > 0 && (
         <Text variant="bodySmall" color="secondary">
-          {t('unified-settings.bundle.ignored', 'Not imported: {{keys}}', { keys: plugin.ignoredKeys.join(', ') })}
+          {t('unified-settings.bundle.ignored', 'Not imported: {{keys}}', {
+            keys: plugin.ignoredKeys.map(titleOf).join(', '),
+          })}
+        </Text>
+      )}
+      {plugin.managedHere.length > 0 && (
+        <Text variant="bodySmall" color="secondary">
+          {t('unified-settings.bundle.managed-here', 'Managed on this stack, left as they are: {{keys}}', {
+            keys: plugin.managedHere.map(titleOf).join(', '),
+          })}
         </Text>
       )}
       {installed && (
@@ -252,6 +291,18 @@ function ChangeRow({ change }: { change: FieldChange }) {
       <code className={styles.value}>{change.kind === 'added' ? unset : formatSettingValue(change.before)}</code>
       {' → '}
       <code className={styles.value}>{change.kind === 'removed' ? unset : formatSettingValue(change.after)}</code>
+      {change.takesOverFrom && (
+        <>
+          {' '}
+          <Badge
+            color="orange"
+            icon="exchange-alt"
+            text={t('unified-settings.bundle.takes-over', 'Takes over from {{manager}}', {
+              manager: change.takesOverFrom,
+            })}
+          />
+        </>
+      )}
     </span>
   );
 }

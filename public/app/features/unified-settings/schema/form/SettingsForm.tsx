@@ -63,7 +63,7 @@ export function SettingsForm({ model, ctx, openSections, onToggleSection }: Prop
                 dirty={field.action ? ctx.dirty : false}
                 hasStatusField={ctx.hasStatusField}
                 sharedReloadHint={ctx.sharedReloadHint}
-                onCloud={ctx.onCloud}
+                management={getOwn(ctx.management, field.key)}
                 onChange={ctx.setValue}
                 onSecureChange={ctx.setSecure}
                 onRunAction={ctx.runAction}
@@ -97,6 +97,8 @@ function FormSection({ section, open, showHeading, onToggle, children }: Section
   return (
     <section
       id={section.title ? sectionDomId(section.id) : undefined}
+      // A deep link to a field its condition hides focuses the section instead
+      tabIndex={section.title ? -1 : undefined}
       aria-labelledby={section.title && showHeading ? headingId : undefined}
       className={styles.section}
     >
@@ -143,6 +145,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     paddingBottom: theme.spacing(1),
     borderBottom: `1px solid ${theme.colors.border.weak}`,
     '&:last-child': { borderBottom: 'none' },
+    '&:focus': { outline: 'none' },
+    '&:focus-visible': { outline: `2px solid ${theme.colors.primary.border}`, outlineOffset: theme.spacing(0.5) },
   }),
   header: css({ marginBottom: theme.spacing(2) }),
   heading: css({ margin: 0, overflowWrap: 'anywhere' }),

@@ -17,3 +17,11 @@ type Service interface {
 	// returns the decrypted values.
 	DecryptedValues(ps *DTO) map[string]string
 }
+
+// SettingsAPIWriter is implemented by a Service that sends the writes of some
+// plugins through the plugin's settings API, where admission validates them.
+// Callers that validate writes themselves skip it for those plugins, so a
+// write is validated once.
+type SettingsAPIWriter interface {
+	WritesThroughSettingsAPI(ctx context.Context, pluginID string) bool
+}

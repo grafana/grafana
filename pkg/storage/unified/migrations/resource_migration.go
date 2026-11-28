@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -198,12 +199,21 @@ func (r *MigrationRunner) Run(ctx context.Context, sess *xorm.Session, mg *migra
 	return nil
 }
 
+// migrateAllOrgs writes each org's resources to the namespace the APIs serve
+// it from. With a stack id every org maps to the stack's namespace, which
+// belongs to org 1: migrating another org there would replace org 1's
+// resources, so only the org a namespace belongs to is migrated into it.
 func (r *MigrationRunner) migrateAllOrgs(ctx context.Context, sess *xorm.Session, mg *migrator.Migrator, orgs []orgInfo, opts RunOptions) error {
+	namespacer := request.GetNamespaceMapper(r.cfg)
 	for _, org := range orgs {
-		info, err := types.ParseNamespace(types.OrgNamespaceFormatter(org.ID))
+		info, err := types.ParseNamespace(namespacer(org.ID))
 		if err != nil {
 			r.log.Error("Failed to parse organization namespace", "org_id", org.ID, "error", err)
 			return fmt.Errorf("failed to parse namespace for org %d: %w", org.ID, err)
+		}
+		if info.OrgID != org.ID {
+			r.log.Warn("Skipping organization: its namespace belongs to another organization", "org_id", org.ID, "namespace", info.Value, "namespace_org_id", info.OrgID)
+			continue
 		}
 		if _, err = r.MigrateOrg(ctx, sess, mg.DBEngine, info, opts); err != nil {
 			return err

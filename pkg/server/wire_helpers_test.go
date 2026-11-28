@@ -13,6 +13,7 @@ import (
 	playlistmigrator "github.com/grafana/grafana/pkg/registry/apps/playlist/migrator"
 	querycachingmigrator "github.com/grafana/grafana/pkg/registry/apps/querycaching/migrator"
 	shorturlmigrator "github.com/grafana/grafana/pkg/registry/apps/shorturl/migrator"
+	pluginsettingsmigrator "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings/appplatform/migrator"
 	"github.com/grafana/grafana/pkg/storage/unified/federated"
 )
 
@@ -27,6 +28,7 @@ type stubMigrator struct {
 	legacystars.StarsMigrator
 	legacypreferences.PreferencesMigrator
 	querycachingmigrator.QueryCacheConfigMigrator
+	pluginsettingsmigrator.PluginSettingsMigrator
 }
 
 // Folder counts fall back to the legacy SQL tables for a few resources, and
@@ -35,7 +37,7 @@ type stubMigrator struct {
 // because the migration log, not config, is what marks a resource as migrated.
 func TestLegacyCountedResourcesHaveNoMigration(t *testing.T) {
 	s := stubMigrator{}
-	registry := ProvideMigrationRegistry(s, s, s, s, s, s, s, s)
+	registry := ProvideMigrationRegistry(s, s, s, s, s, s, s, s, s)
 
 	migrated := map[string]bool{}
 	for _, def := range registry.All() {

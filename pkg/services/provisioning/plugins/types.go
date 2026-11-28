@@ -6,6 +6,9 @@ import "github.com/grafana/grafana/pkg/services/provisioning/values"
 // to this type.
 type pluginsAsConfig struct {
 	Apps []*appFromConfig
+	// Filename is the base name of the file the config was read from, which
+	// identifies the provisioning manager of the settings it writes.
+	Filename string
 }
 
 type appFromConfig struct {

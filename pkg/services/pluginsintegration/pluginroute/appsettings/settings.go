@@ -18,6 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/apiserver/pkg/util/dryrun"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -160,20 +161,25 @@ func (s *settingsStorage) List(ctx context.Context, opts *internalversion.ListOp
 	if err != nil {
 		return nil, err
 	}
+	return singletonList(obj, opts), nil
+}
+
+// singletonList lists the settings object, when it matches the selectors.
+func singletonList(obj *apppluginV0.Settings, opts *internalversion.ListOptions) *apppluginV0.SettingsList {
 	out := &apppluginV0.SettingsList{
 		ListMeta: metav1.ListMeta{ResourceVersion: obj.ResourceVersion},
 		Items:    []apppluginV0.Settings{},
 	}
 	if opts != nil {
 		if opts.LabelSelector != nil && !opts.LabelSelector.Matches(labels.Set(obj.Labels)) {
-			return out, nil
+			return out
 		}
 		if opts.FieldSelector != nil && !opts.FieldSelector.Matches(fields.Set{"metadata.name": obj.Name, "metadata.namespace": obj.Namespace}) {
-			return out, nil
+			return out
 		}
 	}
 	out.Items = append(out.Items, *obj)
-	return out, nil
+	return out
 }
 
 func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error) {
@@ -181,15 +187,7 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 	if err != nil {
 		return nil, err
 	}
-
-	obj := &apppluginV0.Settings{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            apppluginV0.INSTANCE_NAME,
-			Namespace:       nsInfo.Value,
-			UID:             getLegacySettingsUID(nsInfo.OrgID, s.pluginID),
-			ResourceVersion: getLegacySettingsResourceVersion(nil),
-		},
-	}
+	obj := unsetSettings(nsInfo, s.pluginID)
 
 	ps, err := s.pluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{
 		PluginID: s.pluginID,
@@ -222,6 +220,19 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		obj.Secure = secureValues
 	}
 	return obj, nil
+}
+
+// unsetSettings is the object served for a plugin whose settings were never
+// written: not enabled, without jsonData or secure values.
+func unsetSettings(nsInfo claims.NamespaceInfo, pluginID string) *apppluginV0.Settings {
+	return &apppluginV0.Settings{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            apppluginV0.INSTANCE_NAME,
+			Namespace:       nsInfo.Value,
+			UID:             getLegacySettingsUID(nsInfo.OrgID, pluginID),
+			ResourceVersion: getLegacySettingsResourceVersion(nil),
+		},
+	}
 }
 
 func (s *settingsStorage) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {

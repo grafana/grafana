@@ -531,7 +531,75 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 		meta.Languages = jsonData.Languages
 	}
 
+	meta.Settings = settingsPlacementToMeta(jsonData.Settings)
+
 	return meta
+}
+
+func settingsPlacementToMeta(s *plugins.SettingsPlacement) *pluginsv0alpha1.MetaSettings {
+	if s == nil {
+		return nil
+	}
+	out := &pluginsv0alpha1.MetaSettings{
+		Group:       s.Group,
+		Title:       optionalString(s.Title),
+		Description: optionalString(s.Description),
+		Icon:        optionalString(s.Icon),
+		Weight:      s.Weight,
+		Keywords:    s.Keywords,
+	}
+	if s.Form {
+		form := true
+		out.Form = &form
+	}
+	if len(s.Sections) > 0 {
+		out.Sections = make([]pluginsv0alpha1.MetaSettingsSection, 0, len(s.Sections))
+		for _, sec := range s.Sections {
+			out.Sections = append(out.Sections, pluginsv0alpha1.MetaSettingsSection{Id: sec.ID, Title: sec.Title})
+		}
+	}
+	if len(s.Pages) > 0 {
+		out.Pages = make([]pluginsv0alpha1.MetaSettingsPage, 0, len(s.Pages))
+		for _, p := range s.Pages {
+			page := pluginsv0alpha1.MetaSettingsPage{
+				Id:          p.ID,
+				Title:       p.Title,
+				Path:        optionalString(p.Path),
+				Description: optionalString(p.Description),
+				Section:     optionalString(p.Section),
+				Icon:        optionalString(p.Icon),
+				Weight:      p.Weight,
+				Keywords:    p.Keywords,
+				Actions:     p.Actions,
+				Paths:       p.Paths,
+			}
+			if p.Resource != nil {
+				page.Resource = &pluginsv0alpha1.MetaSettingsResourceRef{
+					Group:    p.Resource.Group,
+					Version:  p.Resource.Version,
+					Resource: p.Resource.Resource,
+					Name:     p.Resource.Name,
+				}
+			}
+			if p.Role != "" {
+				role := pluginsv0alpha1.MetaSettingsPageRole(p.Role)
+				page.Role = &role
+			}
+			if p.Env != "" {
+				env := pluginsv0alpha1.MetaSettingsPageEnv(p.Env)
+				page.Env = &env
+			}
+			out.Pages = append(out.Pages, page)
+		}
+	}
+	return out
+}
+
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // pluginStorePluginToMeta converts a pluginstore.Plugin to a pluginsv0alpha1.MetaSpec.

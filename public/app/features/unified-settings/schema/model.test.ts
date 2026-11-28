@@ -1,5 +1,5 @@
-import { parseSettingsSchema } from './model';
-import { fixtures } from './testUtils';
+import { parseSettingsJsonSchema, parseSettingsSchema } from './model';
+import { fixtures, schemaItem } from './testUtils';
 
 describe('parseSettingsSchema fixtures', () => {
   it('parses the research proof of concept schema, ignoring what is outside the vocabulary', () => {
@@ -34,11 +34,48 @@ describe('parseSettingsSchema fixtures', () => {
 describe('parseSettingsSchema', () => {
   it('never throws on garbage and reports it', () => {
     for (const spec of [undefined, null, 'x', 5, [], { properties: 'nope' }, { properties: { a: null } }]) {
-      const model = parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: { spec: spec as never } });
+      const model = parseSettingsSchema(schemaItem('p', spec as never));
       expect(model.fields).toEqual([]);
     }
-    const model = parseSettingsSchema({ pluginId: 'p', name: 'P', placement: {}, schema: undefined as never });
+    const model = parseSettingsSchema({ metadata: { name: 'p' }, spec: undefined } as never);
     expect(model.issues.length).toBeGreaterThan(0);
+    expect(model.pluginId).toBe('p');
+  });
+
+  it('offers the dashboard and timezone pickers for strings only', () => {
+    const model = parseSettingsSchema(
+      schemaItem('p', {
+        properties: {
+          home: {
+            type: 'string',
+            'x-grafana-widget': 'dashboard-picker',
+            oneOf: [{ const: 'global-home', title: 'Grafana home' }],
+          },
+          zone: { type: 'string', 'x-grafana-widget': 'timezone' },
+          count: { type: 'integer', 'x-grafana-widget': 'timezone' },
+        },
+      })
+    );
+    expect(model.fieldsByKey.home).toMatchObject({
+      kind: 'dashboard-picker',
+      options: [{ value: 'global-home', label: 'Grafana home' }],
+    });
+    expect(model.fieldsByKey.zone.kind).toBe('timezone');
+    expect(model.fieldsByKey.count.kind).toBe('number');
+    expect(model.issues.map((issue) => issue.path)).toEqual(['count']);
+  });
+
+  it('parses a bare JSON schema under the id it is given', () => {
+    const model = parseSettingsJsonSchema('preferences.grafana.app/preferences', {
+      spec: { properties: { theme: { type: 'string' } } },
+    });
+    expect(model.pluginId).toBe('preferences.grafana.app/preferences');
+    expect(model.fields.map((field) => field.key)).toEqual(['theme']);
+  });
+
+  it('reports a placement left in the schema: it belongs in plugin.json now', () => {
+    const model = parseSettingsSchema(schemaItem('p', { 'x-grafana-settings': { group: 'ai' }, properties: {} }));
+    expect(model.issues.map((issue) => issue.message).join('\n')).toContain('x-grafana-settings');
   });
 
   describe('reference plugin schema', () => {
@@ -95,8 +132,7 @@ describe('parseSettingsSchema', () => {
       expect(model.postSaveCheck).toMatchObject({ id: 'test', request: { method: 'GET', path: '/health-check' } });
     });
 
-    it('reads placement from the root annotation', () => {
-      expect(model.placement).toMatchObject({ group: 'apps', weight: 100, icon: 'sliders-v-alt' });
+    it('reads the title from the schema', () => {
       expect(model.title).toBe('Settings reference');
     });
   });
@@ -193,43 +229,33 @@ describe('parseSettingsSchema', () => {
       expect(reasons('secureValues').join('\n')).toContain('need a key');
       expect(reasons('').join('\n')).toContain('x-grafana-unknown-root');
       expect(reasons('wrongDefault').join('\n')).toContain('x-grafana-misc');
-      expect(reasons('x-grafana-settings').join('\n')).toContain('nonsense');
-      expect(model.placement).toMatchObject({ weight: 5 });
-      expect(model.placement.group).toBeUndefined();
+      expect(reasons('').join('\n')).toContain('x-grafana-settings');
     });
   });
 
   it('accepts and ignores x-grafana-scope silently', () => {
-    const model = parseSettingsSchema({
-      pluginId: 'p',
-      name: 'P',
-      placement: {},
-      schema: { spec: { properties: { a: { type: 'string', 'x-grafana-scope': { layers: ['stack'] } } } } },
-    });
+    const model = parseSettingsSchema(
+      schemaItem('p', { properties: { a: { type: 'string', 'x-grafana-scope': { layers: ['stack'] } } } })
+    );
     expect(model.issues).toEqual([]);
     expect(model.fields).toHaveLength(1);
   });
 
   it('uses plain defaults by type and format when no widget is given', () => {
-    const model = parseSettingsSchema({
-      pluginId: 'p',
-      name: 'P',
-      placement: {},
-      schema: {
-        spec: {
-          properties: {
-            text: { type: 'string' },
-            long: { type: 'string', maxLength: 1000 },
-            duration: { type: 'string', format: 'duration' },
-            choice: { type: 'string', enum: ['a', 'b'] },
-            count: { type: 'integer' },
-            amount: { type: 'number', enum: [1, 2] },
-            flag: { type: 'boolean' },
-            map: { type: 'object', additionalProperties: { type: 'string' } },
-          },
+    const model = parseSettingsSchema(
+      schemaItem('p', {
+        properties: {
+          text: { type: 'string' },
+          long: { type: 'string', maxLength: 1000 },
+          duration: { type: 'string', format: 'duration' },
+          choice: { type: 'string', enum: ['a', 'b'] },
+          count: { type: 'integer' },
+          amount: { type: 'number', enum: [1, 2] },
+          flag: { type: 'boolean' },
+          map: { type: 'object', additionalProperties: { type: 'string' } },
         },
-      },
-    });
+      })
+    );
     expect(Object.fromEntries(model.fields.map((f) => [f.key, f.kind]))).toEqual({
       text: 'text',
       long: 'textarea',

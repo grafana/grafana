@@ -2,13 +2,29 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { of, throwError } from 'rxjs';
 import { render } from 'test/test-utils';
 
-import { getPluginSettings, locationService, updateAppPluginSettings, usePluginComponent } from '@grafana/runtime';
+import { locationService, usePluginComponent } from '@grafana/runtime';
+import {
+  getPluginSettingsObject,
+  loadSettingsSchema,
+  type PluginSettingsObject,
+  type PluginSettingsObjectUpdate,
+  type SettingsSchema,
+  updatePluginSettingsObject,
+} from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { contextSrv } from 'app/core/services/context_srv';
-import { isOnPrem } from 'app/core/utils/isOnPrem';
+
+import { type SettingsJsonSchema } from '../types';
 
 import { SchemaSettings } from './SchemaSettings';
-import { fixtures } from './testUtils';
+import {
+  ANNOTATION_MANAGED_BY,
+  ANNOTATION_MANAGED_KEYS,
+  ANNOTATION_MANAGED_SECRETS,
+  ANNOTATION_MANAGER_ALLOWS_EDITS,
+  ANNOTATION_MANAGER_ID,
+} from './provenance';
+import { fixtures, schemaItem } from './testUtils';
 
 const fetchMock = jest.fn();
 
@@ -17,25 +33,26 @@ jest.mock('@grafana/runtime', () => {
   return Object.defineProperty(
     {
       ...actual,
-      getPluginSettings: jest.fn(),
-      updateAppPluginSettings: jest.fn(),
       usePluginComponent: jest.fn(),
       getBackendSrv: () => ({ fetch: fetchMock }),
       DataSourcePicker: ({
         inputId,
         type,
         current,
+        disabled,
         onChange,
       }: {
         inputId: string;
         type: string;
         current: string | null;
+        disabled?: boolean;
         onChange: (ds: { uid: string }) => void;
       }) => (
         <input
           id={inputId}
           aria-label={`picker for ${type}`}
           value={current ?? ''}
+          disabled={disabled}
           onChange={(e) => onChange({ uid: e.currentTarget.value })}
         />
       ),
@@ -46,34 +63,67 @@ jest.mock('@grafana/runtime', () => {
   );
 });
 
-jest.mock('app/core/utils/isOnPrem', () => ({ isOnPrem: jest.fn() }));
+jest.mock('@grafana/runtime/internal', () => ({
+  ...jest.requireActual('@grafana/runtime/internal'),
+  getPluginSettingsObject: jest.fn(),
+  loadSettingsSchema: jest.fn(),
+  updatePluginSettingsObject: jest.fn(),
+}));
 
 jest.mock('@grafana/ui', () => ({
   ...jest.requireActual('@grafana/ui'),
-  CodeEditor: ({ value, onBlur }: { value: string; onBlur: (v: string) => void }) => (
-    <textarea aria-label="code editor" defaultValue={value} onBlur={(e) => onBlur(e.currentTarget.value)} />
+  CodeEditor: ({ value, readOnly, onBlur }: { value: string; readOnly?: boolean; onBlur: (v: string) => void }) => (
+    <textarea
+      aria-label="code editor"
+      defaultValue={value}
+      readOnly={readOnly}
+      onBlur={(e) => onBlur(e.currentTarget.value)}
+    />
   ),
 }));
 
-const getSettings = jest.mocked(getPluginSettings);
-const updateSettings = jest.mocked(updateAppPluginSettings);
+const getSettings = jest.mocked(getPluginSettingsObject);
+const updateSettings = jest.mocked(updatePluginSettingsObject);
+const loadSchema = jest.mocked(loadSettingsSchema);
 let hasPermission: jest.SpiedFunction<typeof contextSrv.hasPermission>;
 const usePlugin = jest.mocked(usePluginComponent);
-const isOnPremMock = jest.mocked(isOnPrem);
 
 const PLUGIN_ID = 'grafana-pocsettings-app';
 
-function mockStored(stored: Record<string, unknown> = {}, secureJsonFields: Record<string, boolean> = {}) {
-  getSettings.mockResolvedValue({
+function storedObject(
+  stored: Record<string, unknown> = {},
+  secureJsonFields: Record<string, boolean> = {},
+  annotations: Record<string, string> = {}
+): PluginSettingsObject {
+  return {
+    pluginId: PLUGIN_ID,
+    source: 'app-platform',
+    namespace: 'default',
+    resourceVersion: '1',
+    annotations,
     enabled: true,
     pinned: true,
     jsonData: stored,
-    secureJsonFields,
-  } as never);
+    secureKeys: Object.keys(secureJsonFields).filter((key) => secureJsonFields[key]),
+  };
 }
 
-function setup(options: { item?: ReturnType<typeof fixtures.reference>; hash?: string } = {}) {
-  return render(<SchemaSettings pluginId={PLUGIN_ID} item={options.item ?? fixtures.reference()} />, {
+function mockStored(
+  stored: Record<string, unknown> = {},
+  secureJsonFields: Record<string, boolean> = {},
+  annotations: Record<string, string> = {}
+) {
+  getSettings.mockResolvedValue(storedObject(stored, secureJsonFields, annotations));
+}
+
+/** A schema of the plugin under test, with only the given jsonData schema */
+function specItem(spec: SettingsJsonSchema, secureValues?: Array<{ key: string; required?: boolean }>) {
+  return schemaItem(PLUGIN_ID, spec, secureValues);
+}
+
+function setup(options: { item?: SettingsSchema; hash?: string } = {}) {
+  loadSchema.mockResolvedValue(options.item ?? fixtures.reference());
+  return render(<SchemaSettings pluginId={PLUGIN_ID} />, {
     historyOptions: { initialEntries: [`/admin/plugin-settings/${PLUGIN_ID}${options.hash ?? ''}`] },
   });
 }
@@ -82,11 +132,6 @@ async function renderLoaded(options: Parameters<typeof setup>[0] = {}) {
   const result = setup(options);
   await screen.findByRole('textbox', { name: /service url/i });
   return result;
-}
-
-interface Payload {
-  jsonData: Record<string, unknown>;
-  secureJsonData: Record<string, string>;
 }
 
 function respond(data: unknown) {
@@ -101,9 +146,9 @@ function failOnce(error: unknown) {
   fetchMock.mockReturnValueOnce(throwError(() => error));
 }
 
-function lastPayload(): Payload {
+function lastPayload(): Required<Pick<PluginSettingsObjectUpdate, 'jsonData' | 'secure'>> {
   const payload = updateSettings.mock.calls[updateSettings.mock.calls.length - 1][1];
-  return { jsonData: payload.jsonData ?? {}, secureJsonData: payload.secureJsonData ?? {} };
+  return { jsonData: payload.jsonData ?? {}, secure: payload.secure ?? {} };
 }
 
 beforeAll(() => {
@@ -112,12 +157,26 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  isOnPremMock.mockReturnValue(false); // Grafana Cloud unless a test says otherwise
   hasPermission?.mockRestore();
   hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
   usePlugin.mockReturnValue({ component: undefined, isLoading: false });
   mockStored({ url: 'https://old.example.com' });
-  updateSettings.mockImplementation(async (_id, data) => ({ ...data }) as never);
+  updateSettings.mockImplementation(async (_id, update) => {
+    const stored = await getSettings.getMockImplementation()?.(PLUGIN_ID);
+    const secureKeys = new Set(stored?.secureKeys);
+    for (const [key, value] of Object.entries(update.secure ?? {})) {
+      if (value === null) {
+        secureKeys.delete(key);
+      } else {
+        secureKeys.add(key);
+      }
+    }
+    return {
+      settings: { ...storedObject(), ...stored, jsonData: update.jsonData ?? {}, secureKeys: [...secureKeys] },
+      dryRun: false,
+      dryRunSupported: true,
+    };
+  });
   respond({ message: 'ok' });
   HTMLElement.prototype.scrollIntoView = jest.fn();
 });
@@ -220,37 +279,38 @@ describe('SchemaSettings', () => {
       expect(getSettings).toHaveBeenCalledTimes(2);
     });
 
-    it('shows an empty state for a schema without usable fields and loads nothing', () => {
-      setup({ item: { pluginId: PLUGIN_ID, name: 'x', placement: {}, schema: { spec: { properties: {} } } } });
-      expect(screen.getByText('Nothing to configure')).toBeInTheDocument();
+    it('shows an empty state for a schema without usable fields and loads nothing', async () => {
+      setup({ item: specItem({ properties: {} }) });
+      expect(await screen.findByText('Nothing to configure')).toBeInTheDocument();
+      expect(getSettings).not.toHaveBeenCalled();
+    });
+
+    it('says so when the plugin has no settings schema', async () => {
+      loadSchema.mockResolvedValue(undefined);
+      render(<SchemaSettings pluginId={PLUGIN_ID} />);
+      expect(await screen.findByText('Settings unavailable')).toBeInTheDocument();
+      expect(loadSchema).toHaveBeenCalledWith(PLUGIN_ID);
       expect(getSettings).not.toHaveBeenCalled();
     });
   });
 
   describe('editing widgets', () => {
-    const item = {
-      pluginId: PLUGIN_ID,
-      name: 'Widgets',
-      placement: {},
-      schema: {
-        spec: {
-          properties: {
-            port: { type: 'integer', title: 'Port', minimum: 1, maximum: 65535 },
-            level: {
-              type: 'string',
-              title: 'Level',
-              oneOf: [
-                { const: 'info', title: 'Info' },
-                { const: 'debug', title: 'Debug' },
-              ],
-            },
-            tags: { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b', 'c'] } },
-            headers: { type: 'object', title: 'Headers', additionalProperties: { type: 'string' } },
-            verbose: { type: 'boolean', title: 'Verbose' },
-          },
+    const item = specItem({
+      properties: {
+        port: { type: 'integer', title: 'Port', minimum: 1, maximum: 65535 },
+        level: {
+          type: 'string',
+          title: 'Level',
+          oneOf: [
+            { const: 'info', title: 'Info' },
+            { const: 'debug', title: 'Debug' },
+          ],
         },
+        tags: { type: 'array', title: 'Tags', items: { type: 'string', enum: ['a', 'b', 'c'] } },
+        headers: { type: 'object', title: 'Headers', additionalProperties: { type: 'string' } },
+        verbose: { type: 'boolean', title: 'Verbose' },
       },
-    };
+    });
 
     async function renderWidgets(stored: Record<string, unknown> = {}) {
       mockStored(stored);
@@ -345,23 +405,15 @@ describe('SchemaSettings', () => {
     };
 
     function itemWith(properties: Record<string, object>, required: string[] = []) {
-      return {
-        pluginId: PLUGIN_ID,
-        name: 'A11y',
-        placement: {},
-        schema: {
-          spec: {
-            required,
-            properties: Object.fromEntries(
-              Object.entries(properties).map(([key, node]) => [
-                key,
-                { ...node, title: key, description: `About ${key}` },
-              ])
-            ),
-          },
-          secureValues: [{ key: 'secret' }],
+      return specItem(
+        {
+          required,
+          properties: Object.fromEntries(
+            Object.entries(properties).map(([key, node]) => [key, { ...node, title: key, description: `About ${key}` }])
+          ),
         },
-      };
+        [{ key: 'secret' }]
+      );
     }
 
     it.each(Object.keys(kinds))('announces the description of %s with the control', async (key) => {
@@ -482,24 +534,17 @@ describe('SchemaSettings', () => {
     it('omits the section heading when a single field has the same title', async () => {
       mockStored({});
       setup({
-        item: {
-          pluginId: PLUGIN_ID,
-          name: 'Dedupe',
-          placement: {},
-          schema: {
-            spec: {
-              'x-grafana-sections': [
-                { id: 'notes', title: 'Notes', description: 'Free text' },
-                { id: 'two', title: 'Two fields' },
-              ],
-              properties: {
-                notes: { type: 'string', title: 'notes', 'x-grafana-section': 'notes' },
-                a: { type: 'string', title: 'Same', 'x-grafana-section': 'two' },
-                b: { type: 'string', title: 'Other', 'x-grafana-section': 'two' },
-              },
-            },
+        item: specItem({
+          'x-grafana-sections': [
+            { id: 'notes', title: 'Notes', description: 'Free text' },
+            { id: 'two', title: 'Two fields' },
+          ],
+          properties: {
+            notes: { type: 'string', title: 'notes', 'x-grafana-section': 'notes' },
+            a: { type: 'string', title: 'Same', 'x-grafana-section': 'two' },
+            b: { type: 'string', title: 'Other', 'x-grafana-section': 'two' },
           },
-        },
+        }),
       });
       await screen.findByRole('textbox', { name: 'notes' });
       expect(screen.queryByRole('heading', { name: 'Notes' })).not.toBeInTheDocument();
@@ -515,21 +560,15 @@ describe('SchemaSettings', () => {
   });
 
   describe('reload hint', () => {
-    const reloadItem = (reloadFlags: boolean[]) => ({
-      pluginId: PLUGIN_ID,
-      name: 'Reload',
-      placement: {},
-      schema: {
-        spec: {
-          properties: Object.fromEntries(
-            reloadFlags.map((reload, i) => [
-              `field${i}`,
-              { type: 'string', title: `Field ${i}`, ...(reload ? { 'x-grafana-reload': true } : {}) },
-            ])
-          ),
-        },
-      },
-    });
+    const reloadItem = (reloadFlags: boolean[]) =>
+      specItem({
+        properties: Object.fromEntries(
+          reloadFlags.map((reload, i) => [
+            `field${i}`,
+            { type: 'string', title: `Field ${i}`, ...(reload ? { 'x-grafana-reload': true } : {}) },
+          ])
+        ),
+      });
 
     it('says it once at the top when every field needs a reload', async () => {
       mockStored({});
@@ -553,7 +592,7 @@ describe('SchemaSettings', () => {
       mockStored({ url: 'https://a.b', maxRetries: 7 });
       hasPermission.mockReturnValue(false);
       const item = fixtures.reference();
-      const spec = item.schema.spec;
+      const spec = item.spec.settings.spec;
       const retries = (spec.properties as Record<string, Record<string, unknown>>).maxRetries;
       retries['x-grafana-requires'] = 'plugins:write';
       setup({ item });
@@ -567,13 +606,131 @@ describe('SchemaSettings', () => {
     it('locks the plugin supplied control through a disabled fieldset', async () => {
       hasPermission.mockImplementation((action) => action !== 'plugins:write');
       const item = fixtures.reference();
-      (item.schema.spec.properties as Record<string, Record<string, unknown>>).advancedRules['x-grafana-requires'] =
-        'plugins:write';
+      (item.spec.settings.spec.properties as Record<string, Record<string, unknown>>).advancedRules[
+        'x-grafana-requires'
+      ] = 'plugins:write';
       usePlugin.mockReturnValue({ component: () => <input aria-label="plugin input" />, isLoading: false });
       const { user } = setup({ item });
       await screen.findByRole('textbox', { name: /service url/i });
       await user.click(screen.getByRole('button', { name: 'Advanced' }));
       expect(screen.getByLabelText('plugin input')).toBeDisabled();
+    });
+
+    const everyWidget = {
+      text: { type: 'string', title: 'Text' },
+      duration: { type: 'string', format: 'duration', title: 'Duration' },
+      textarea: { type: 'string', 'x-grafana-widget': 'textarea', title: 'Textarea' },
+      number: { type: 'integer', title: 'Number' },
+      slider: { type: 'integer', minimum: 0, maximum: 10, 'x-grafana-widget': 'slider', title: 'Slider' },
+      toggle: { type: 'boolean', title: 'Toggle' },
+      radio: {
+        type: 'string',
+        title: 'Radio',
+        'x-grafana-widget': 'radio',
+        oneOf: [
+          { const: 'a', title: 'Alpha' },
+          { const: 'b', title: 'Beta' },
+        ],
+      },
+      select: { type: 'string', title: 'Select', enum: ['a', 'b'] },
+      multi: { type: 'array', title: 'Multi', items: { type: 'string', enum: ['a', 'b'] } },
+      source: { type: 'string', title: 'Source', 'x-grafana-widget': 'datasource-picker' },
+      secret: { type: 'string', title: 'Secret', writeOnly: true },
+      headers: { type: 'object', title: 'Headers', additionalProperties: { type: 'string' } },
+      code: { type: 'string', title: 'Code', 'x-grafana-widget': 'code' },
+    };
+    const storedForEveryWidget = {
+      text: 't',
+      duration: '1m',
+      textarea: 'long',
+      number: 3,
+      slider: 4,
+      toggle: true,
+      radio: 'a',
+      select: 'a',
+      multi: ['a'],
+      source: 'uid-1',
+      headers: { 'X-Org': '1' },
+      code: 'x',
+    };
+
+    /**
+     * Every control a user could operate inside the field: none of them may accept input. A field's test action
+     * (`actionLabel`) stays usable: it checks the saved settings and changes nothing.
+     */
+    function expectLocked(key: string, actionLabel?: string) {
+      const row = document.getElementById(`settings-field-${key}`)!;
+      const controls = Array.from(row.querySelectorAll<HTMLElement>('input, textarea, button, select'));
+      expect(controls.length).toBeGreaterThan(0);
+      for (const control of controls) {
+        if (control instanceof HTMLTextAreaElement && control.readOnly) {
+          continue;
+        }
+        if (actionLabel && control.textContent === actionLabel) {
+          expect(control).toBeEnabled();
+          continue;
+        }
+        expect(control).toBeDisabled();
+      }
+    }
+
+    it.each(Object.keys(everyWidget))('disables every control of a permission locked %s field', async (key) => {
+      hasPermission.mockImplementation((action) => action !== 'plugins:write');
+      mockStored(storedForEveryWidget, { secret: true });
+      const properties = Object.fromEntries(
+        Object.entries(everyWidget).map(([name, node]) => [name, { ...node, 'x-grafana-requires': 'plugins:write' }])
+      );
+      setup({ item: specItem({ properties }, [{ key: 'secret' }]) });
+      await screen.findByRole('textbox', { name: 'Text' });
+      expectLocked(key);
+    });
+
+    it('makes the locked controls impossible to use, not just ignored', async () => {
+      hasPermission.mockImplementation((action) => action !== 'plugins:write');
+      mockStored(storedForEveryWidget, { secret: true });
+      const properties = Object.fromEntries(
+        Object.entries(everyWidget).map(([name, node]) => [name, { ...node, 'x-grafana-requires': 'plugins:write' }])
+      );
+      const { user } = setup({ item: specItem({ properties }, [{ key: 'secret' }]) });
+      const text = await screen.findByRole('textbox', { name: 'Text' });
+
+      await user.click(screen.getByRole('button', { name: 'Reset' }));
+      await user.type(text, 'more');
+      await user.click(screen.getByRole('switch', { name: 'Toggle' }));
+      await user.click(screen.getByRole('radio', { name: 'Beta' }));
+      await user.click(screen.getByRole('button', { name: 'Add entry' }));
+
+      expect(screen.queryByText(/removed when you save/i)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Secret', { selector: '#settings-input-secret' })).toHaveValue('configured');
+      expect(text).toHaveValue('t');
+      expect(screen.getByRole('switch', { name: 'Toggle' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Alpha' })).toBeChecked();
+      expect(screen.getAllByRole('textbox', { name: /Headers name/ })).toHaveLength(1);
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
+    it('disables the Reset of a managed secret and the controls of managed keys', async () => {
+      mockStored(
+        { url: 'https://a.b', authMode: 'apiKey', region: 'eu-west' },
+        { apiKey: true },
+        {
+          [ANNOTATION_MANAGED_BY]: 'file-provisioning',
+          [ANNOTATION_MANAGER_ID]: 'apps.yaml',
+          [ANNOTATION_MANAGED_KEYS]: JSON.stringify(['url', 'authMode']),
+          [ANNOTATION_MANAGED_SECRETS]: JSON.stringify(['apiKey']),
+        }
+      );
+      const { user } = await renderLoaded();
+      const reset = screen.getByRole('button', { name: 'Reset' });
+      expect(reset).toBeDisabled();
+      await user.click(reset);
+      expect(screen.queryByText(/removed when you save/i)).not.toBeInTheDocument();
+      expectLocked('apiKey');
+      expectLocked('url', 'Test connection');
+      expectLocked('authMode');
+      // A key the manager did not set stays usable
+      expect(screen.getByRole('combobox', { name: /region/i })).toBeEnabled();
     });
   });
 
@@ -598,16 +755,9 @@ describe('SchemaSettings', () => {
   });
 
   describe('unusable schemas', () => {
-    it('says the schema could not be used when problems left no field, instead of the empty state', () => {
-      setup({
-        item: {
-          pluginId: PLUGIN_ID,
-          name: 'x',
-          placement: {},
-          schema: { spec: { properties: { a: { $ref: '#/definitions/a' } } } },
-        },
-      });
-      expect(screen.getByText('The settings schema of this plugin could not be used')).toBeInTheDocument();
+    it('says the schema could not be used when problems left no field, instead of the empty state', async () => {
+      setup({ item: specItem({ properties: { a: { $ref: '#/definitions/a' } } }) });
+      expect(await screen.findByText('The settings schema of this plugin could not be used')).toBeInTheDocument();
       expect(screen.queryByText('Nothing to configure')).not.toBeInTheDocument();
       expect(getSettings).not.toHaveBeenCalled();
     });
@@ -621,9 +771,7 @@ describe('SchemaSettings', () => {
         enumerable: true,
       });
       mockStored(JSON.parse('{"__proto__":"stored"}'));
-      const { user } = setup({
-        item: { pluginId: PLUGIN_ID, name: 'x', placement: {}, schema: { spec: { properties } } },
-      });
+      const { user } = setup({ item: specItem({ properties }) });
       const proto = await screen.findByRole('textbox', { name: 'Proto' });
       expect(proto).toHaveValue('stored');
       await user.type(proto, '!');
@@ -674,19 +822,53 @@ describe('SchemaSettings', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
-      expect(updateSettings).toHaveBeenCalledWith(PLUGIN_ID, {
-        enabled: true,
-        pinned: true,
-        jsonData: {
-          url: 'https://new.example.com',
-          provisioned: { keep: 'me' },
-          region: 'eu-west',
-          authMode: 'none',
-          timeout: '30s',
-          maxRetries: 2,
+      expect(updateSettings).toHaveBeenCalledWith(
+        PLUGIN_ID,
+        {
+          jsonData: {
+            url: 'https://new.example.com',
+            provisioned: { keep: 'me' },
+            region: 'eu-west',
+            authMode: 'none',
+            timeout: '30s',
+            maxRetries: 2,
+            // Nothing manages it on this object, so its schema default is saved like any other
+            enableTelemetry: false,
+          },
+          secure: {},
         },
-        secureJsonData: {},
+        { resourceVersion: '1' }
+      );
+    });
+
+    it('leaves out stored optional values that are not set instead of sending them', async () => {
+      mockStored({ url: 'https://a.b', notes: '', username: null, unknown: '' });
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      await user.clear(screen.getByRole('textbox', { name: /notes/i }));
+      await user.type(screen.getByRole('textbox', { name: /service url/i }), '/v2');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+      const { jsonData } = lastPayload();
+      expect(jsonData).not.toHaveProperty('notes');
+      // hidden by its condition, and still not sent as null
+      expect(jsonData).not.toHaveProperty('username');
+      // keys the schema does not declare are not the form's to clean up
+      expect(jsonData).toHaveProperty('unknown', '');
+    });
+
+    it('shows the new stored values after saving', async () => {
+      const { user } = await renderLoaded();
+      updateSettings.mockResolvedValueOnce({
+        settings: storedObject({ url: 'https://normalised.example.com' }),
+        dryRun: false,
+        dryRunSupported: true,
       });
+      await user.type(screen.getByRole('textbox', { name: /service url/i }), '/v2');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', { name: /service url/i })).toHaveValue('https://normalised.example.com')
+      );
     });
 
     it('confirms inline in the footer, announces it politely and clears it on the next edit', async () => {
@@ -766,12 +948,93 @@ describe('SchemaSettings', () => {
       expect(await screen.findByText('host is not reachable')).toBeInTheDocument();
       expect(url).toBeInvalid();
       expect(url).toHaveAccessibleDescription(/host is not reachable/);
-      expect(screen.getByText('Invalid settings')).toBeInTheDocument();
-      expect(screen.getByText('jsonData.somethingHidden: not a thing')).toBeInTheDocument();
+      expect(screen.getByRole('alert', { name: 'Some settings need your attention' })).toBeInTheDocument();
+      expect(screen.getByText('Service URL: host is not reachable')).toBeInTheDocument();
       // the notes field has no error
       expect(screen.getByRole('textbox', { name: /notes/i })).toBeValid();
       // the edit is kept and can be retried
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    it('maps the causes of a 422 from the settings API onto the right fields', async () => {
+      mockStored({ url: 'https://a.b', authMode: 'apiKey' }, { apiKey: true });
+      updateSettings.mockRejectedValueOnce({
+        status: 422,
+        data: {
+          kind: 'Status',
+          status: 'Failure',
+          reason: 'Invalid',
+          code: 422,
+          message: 'Settings.grafana-pocsettings-app "instance" is invalid',
+          details: {
+            causes: [
+              { field: 'spec.jsonData.url', reason: 'FieldValueInvalid', message: 'must be https' },
+              { field: 'secure.apiKey', reason: 'FieldValueRequired', message: 'the key was revoked' },
+              { field: 'spec.jsonData.somethingHidden', message: 'not a thing' },
+            ],
+          },
+        },
+      });
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('must be https')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: /service url/i })).toHaveAccessibleDescription(/must be https/);
+      expect(screen.getByText('the key was revoked')).toBeInTheDocument();
+      // Field errors read like the client validation; the Kubernetes sentence would only repeat them
+      expect(screen.getByRole('alert', { name: 'Some settings need your attention' })).toBeInTheDocument();
+      expect(screen.getByText('Service URL: must be https')).toBeInTheDocument();
+      expect(screen.queryByText(/is invalid/)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('textbox', { name: /service url/i })).toHaveFocus());
+      expect(screen.getByText('spec.jsonData.somethingHidden: not a thing')).toBeInTheDocument();
+    });
+
+    it('offers to reload when someone else saved in the meantime, and keeps nothing stale', async () => {
+      updateSettings.mockRejectedValueOnce({ status: 409, data: { kind: 'Status', code: 409, message: 'modified' } });
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'mine');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('These settings were changed elsewhere')).toBeInTheDocument();
+      expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole('alert', { name: 'These settings were changed elsewhere' })).toHaveFocus()
+      );
+
+      getSettings.mockResolvedValueOnce(storedObject({ url: 'https://theirs.example.com', notes: 'theirs' }));
+      await user.click(screen.getByRole('button', { name: 'Reload settings' }));
+      await waitFor(() => expect(screen.getByRole('textbox', { name: /notes/i })).toHaveValue('theirs'));
+      expect(screen.getByRole('textbox', { name: /service url/i })).toHaveValue('https://theirs.example.com');
+      expect(screen.queryByText('These settings were changed elsewhere')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
+    it('ties a refused change to a locked field to that field', async () => {
+      updateSettings.mockRejectedValueOnce({
+        status: 403,
+        data: {
+          kind: 'Status',
+          code: 403,
+          reason: 'Forbidden',
+          message: 'Settings.grafana-pocsettings-app "instance" is forbidden: spec.jsonData.region managed by kubectl',
+          details: {
+            causes: [
+              {
+                field: 'spec.jsonData.region',
+                reason: 'FieldValueForbidden',
+                message: 'Forbidden: set by its manager',
+              },
+            ],
+          },
+        },
+      });
+      const { user } = await renderLoaded();
+      await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Region: set by its manager')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: /region/i })).toHaveAccessibleDescription(/set by its manager/);
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /region/i })).toHaveFocus());
     });
 
     it('shows a generic failure when the server fails without field errors', async () => {
@@ -780,6 +1043,9 @@ describe('SchemaSettings', () => {
       await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByText('database is down')).toBeInTheDocument();
+      // Nothing to point at, and Save disabled itself while saving: the summary takes focus
+      const alert = screen.getByRole('alert', { name: 'The settings could not be saved' });
+      await waitFor(() => expect(alert).toHaveFocus());
     });
 
     it('discards edits', async () => {
@@ -849,11 +1115,11 @@ describe('SchemaSettings', () => {
       await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-      expect(lastPayload().secureJsonData).toEqual({});
+      expect(lastPayload().secure).toEqual({});
       expect(lastPayload().jsonData).not.toHaveProperty('apiKey');
     });
 
-    it('sends a new secret only as secureJsonData and never in jsonData, URLs or the DOM text', async () => {
+    it('sends a new secret only as a secure value and never in jsonData, URLs or the DOM text', async () => {
       const { user, container } = await renderLoaded();
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       const input = screen.getByLabelText('API key', { selector: '#settings-input-apiKey' });
@@ -862,7 +1128,7 @@ describe('SchemaSettings', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-      expect(lastPayload().secureJsonData).toEqual({ apiKey: 'REPLACE_ME' });
+      expect(lastPayload().secure).toEqual({ apiKey: 'REPLACE_ME' });
       expect(JSON.stringify(lastPayload().jsonData)).not.toContain('REPLACE_ME');
       expect(locationService.getLocation().search + locationService.getLocation().hash).not.toContain('REPLACE_ME');
       await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
@@ -871,7 +1137,7 @@ describe('SchemaSettings', () => {
       expect(screen.getByLabelText('API key', { selector: '#settings-input-apiKey' })).toHaveValue('configured');
     });
 
-    it('removes an optional secret on reset with an empty value, and can undo the reset', async () => {
+    it('removes an optional secret on reset, and can undo the reset', async () => {
       const { user } = await renderLoaded();
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       expect(screen.getByText(/removed when you save/i)).toBeInTheDocument();
@@ -882,7 +1148,7 @@ describe('SchemaSettings', () => {
       await user.click(screen.getByRole('button', { name: 'Reset' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-      expect(lastPayload().secureJsonData).toEqual({ apiKey: '' });
+      expect(lastPayload().secure).toEqual({ apiKey: null });
     });
 
     it('forces a required secret to be replaced after reset', async () => {
@@ -898,50 +1164,92 @@ describe('SchemaSettings', () => {
   });
 
   describe('managed fields', () => {
-    it('locks a cloud managed field and explains why', async () => {
+    const provisioned = (extra: Record<string, string> = {}) => ({
+      [ANNOTATION_MANAGED_BY]: 'file-provisioning',
+      [ANNOTATION_MANAGER_ID]: 'apps.yaml',
+      [ANNOTATION_MANAGED_KEYS]: JSON.stringify(['url', 'enableTelemetry', 'region']),
+      ...extra,
+    });
+
+    it('locks nothing without a manager on the object, whatever the schema says', async () => {
+      mockStored({ url: 'https://a.b' }, {}, { [ANNOTATION_MANAGED_KEYS]: JSON.stringify(['enableTelemetry']) });
+      await renderLoaded();
+      expect(screen.getByRole('switch', { name: /send usage telemetry/i })).toBeEnabled();
+      expect(screen.getByRole('combobox', { name: /region/i })).toBeEnabled();
+      expect(screen.queryByText(/^(Managed|Set) by [^.]+$/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/this value cannot be changed here/i)).not.toBeInTheDocument();
+    });
+
+    it('locks the keys the manager set and says who manages them, once', async () => {
+      mockStored({ url: 'https://a.b', enableTelemetry: true, region: 'eu-west' }, {}, provisioned());
       await renderLoaded();
       const toggle = screen.getByRole('switch', { name: /send usage telemetry/i });
       expect(toggle).toBeDisabled();
-      expect(screen.getByText('Managed by Grafana Cloud')).toBeInTheDocument();
-      expect(toggle).toHaveAccessibleDescription(/grafana cloud sets this value/i);
+      expect(toggle).toHaveAccessibleDescription(/This value cannot be changed here/);
+      expect(screen.getByLabelText('Send usage telemetry: Managed by provisioning (apps.yaml)')).toBeInTheDocument();
+      // A managed key without x-grafana-managed is locked too, and a locked required field shows no asterisk
+      const url = screen.getByRole('textbox', { name: /service url/i });
+      expect(url).toBeDisabled();
+      expect(within(document.getElementById('settings-field-url')!).queryByText('*')).not.toBeInTheDocument();
+      // Keys the manager did not set stay editable
+      expect(screen.getByRole('textbox', { name: /notes/i })).toBeEnabled();
     });
 
-    it('marks a cloud-optional field but keeps it editable', async () => {
+    it('badges a cloud-optional key differently from a locked one and keeps it editable', async () => {
+      mockStored({ url: 'https://a.b', region: 'eu-west' }, {}, provisioned());
       await renderLoaded();
-      expect(screen.getByText('Set by Grafana Cloud')).toBeInTheDocument();
-      expect(screen.getByRole('combobox', { name: /region/i })).toBeEnabled();
+      const region = screen.getByRole('combobox', { name: /region/i });
+      expect(region).toBeEnabled();
+      expect(region).toHaveAccessibleDescription(/Set by provisioning \(apps\.yaml\), you can change it/);
+      expect(screen.getByLabelText('Region: Set by provisioning (apps.yaml)')).toBeInTheDocument();
+      expect(screen.getAllByText('Managed by provisioning (apps.yaml)')).toHaveLength(2);
     });
 
-    it('never writes a locked field', async () => {
-      mockStored({ url: 'https://a.b' });
+    it.each([
+      ['stack-state-service', 'kubectl', 'Grafana Cloud'],
+      ['hosted-grafana.yaml', 'file-provisioning', 'Grafana Cloud'],
+      ['main.tf', 'terraform', 'Terraform'],
+      ['ci', 'kubectl', 'kubectl'],
+    ])('names the manager from the annotations (%s, %s)', async (managerId, managerKind, name) => {
+      mockStored(
+        { url: 'https://a.b' },
+        {},
+        provisioned({ [ANNOTATION_MANAGED_BY]: managerKind, [ANNOTATION_MANAGER_ID]: managerId })
+      );
+      await renderLoaded();
+      expect(screen.getAllByText(`Managed by ${name}`)).toHaveLength(2);
+      expect(screen.getByText(`Set by ${name}`)).toBeInTheDocument();
+      expect(screen.queryByText(/provisioning/)).not.toBeInTheDocument();
+    });
+
+    it('lets the user edit managed keys when the manager allows edits', async () => {
+      mockStored({ url: 'https://a.b' }, {}, provisioned({ [ANNOTATION_MANAGER_ALLOWS_EDITS]: 'true' }));
+      await renderLoaded();
+      expect(screen.getByRole('switch', { name: /send usage telemetry/i })).toBeEnabled();
+      expect(screen.getByRole('textbox', { name: /service url/i })).toBeEnabled();
+    });
+
+    it('locks a secret the manager set', async () => {
+      mockStored(
+        { url: 'https://a.b', authMode: 'apiKey' },
+        { apiKey: true },
+        provisioned({ [ANNOTATION_MANAGED_SECRETS]: JSON.stringify(['apiKey']) })
+      );
+      await renderLoaded();
+      expect(screen.getByLabelText('API key', { selector: '#settings-input-apiKey' })).toBeDisabled();
+      expect(screen.getByLabelText('API key', { selector: '#settings-input-apiKey' })).toHaveAccessibleDescription(
+        /This value cannot be changed here/
+      );
+    });
+
+    it('never writes a locked field, and sends the version it was loaded at', async () => {
+      mockStored({ url: 'https://a.b', enableTelemetry: true }, {}, provisioned());
       const { user } = await renderLoaded();
       await user.type(screen.getByRole('textbox', { name: /notes/i }), 'x');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-      expect(lastPayload().jsonData).not.toHaveProperty('enableTelemetry');
-    });
-  });
-
-  describe('managed fields on-prem', () => {
-    beforeEach(() => {
-      isOnPremMock.mockReturnValue(true);
-    });
-
-    it('treats cloud and cloud-optional fields as ordinary editable fields without badges', async () => {
-      await renderLoaded();
-      expect(screen.getByRole('switch', { name: /send usage telemetry/i })).toBeEnabled();
-      expect(screen.getByRole('combobox', { name: /region/i })).toBeEnabled();
-      expect(screen.queryByText('Managed by Grafana Cloud')).not.toBeInTheDocument();
-      expect(screen.queryByText('Set by Grafana Cloud')).not.toBeInTheDocument();
-      expect(screen.queryByText(/grafana cloud sets this value/i)).not.toBeInTheDocument();
-    });
-
-    it('saves a field that is locked on Grafana Cloud', async () => {
-      const { user } = await renderLoaded();
-      await user.click(screen.getByRole('switch', { name: /send usage telemetry/i }));
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-      await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-      expect(lastPayload().jsonData.enableTelemetry).toBe(true);
+      expect(lastPayload().jsonData).toMatchObject({ url: 'https://a.b', enableTelemetry: true, notes: 'x' });
+      expect(updateSettings.mock.calls[0][2]).toEqual({ resourceVersion: '1' });
     });
   });
 
@@ -996,7 +1304,7 @@ describe('SchemaSettings', () => {
 
     it('shows the result inline when the schema has no status field', async () => {
       const item = fixtures.reference();
-      delete (item.schema.spec.properties as Record<string, unknown>).connectionStatus;
+      delete (item.spec.settings.spec.properties as Record<string, unknown>).connectionStatus;
       const { user } = await renderLoaded({ item });
       await user.click(screen.getByRole('button', { name: 'Test connection' }));
       expect(await screen.findByText('Succeeded: ok')).toBeInTheDocument();
@@ -1156,7 +1464,7 @@ describe('SchemaSettings', () => {
       expect(screen.getByText('Loading settings…')).toBeInTheDocument();
       expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
 
-      release({ enabled: true, pinned: false, jsonData: { url: 'https://a.b' }, secureJsonFields: {} } as never);
+      release(storedObject({ url: 'https://a.b' }) as never);
 
       await waitFor(() => expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled());
       // emotion merges the highlight into the field's class, so an unhighlighted sibling is the baseline
@@ -1168,6 +1476,18 @@ describe('SchemaSettings', () => {
       await renderLoaded();
       expect(document.getElementById('settings-field-url')).not.toBeNull();
       expect(document.getElementById('settings-field-region')).not.toBeNull();
+    });
+
+    it('leads a link to a field its condition hides to the field section', async () => {
+      await renderLoaded({ hash: '#apiKey' });
+      expect(screen.queryByLabelText('API key', { selector: '#settings-input-apiKey' })).not.toBeInTheDocument();
+      await waitFor(() => expect(document.getElementById('settings-section-authentication')).toHaveFocus());
+    });
+
+    it('focuses Reset when the link leads to a configured secret, whose input is disabled', async () => {
+      mockStored({ url: 'https://a.b', authMode: 'apiKey' }, { apiKey: true });
+      await renderLoaded({ hash: '#apiKey' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Reset' })).toHaveFocus());
     });
 
     it('ignores a hash that matches nothing', async () => {

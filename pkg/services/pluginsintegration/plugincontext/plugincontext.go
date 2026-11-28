@@ -174,8 +174,11 @@ func (p *Provider) appInstanceSettings(ctx context.Context, pluginID string, org
 	}, nil
 }
 
-func (p *Provider) InvalidateSettingsCache(_ context.Context, pluginID string) {
-	p.cacheService.Delete(getCacheKey(pluginID))
+// InvalidateSettingsCache drops the app settings Provider keeps for pluginID.
+// The pluginsettings.Service bound in Grafana calls it after every write, since
+// Provider is one of its readers and cannot be its dependency.
+func InvalidateSettingsCache(cache *localcache.CacheService, pluginID string) {
+	cache.Delete(getCacheKey(pluginID))
 }
 
 func (p *Provider) getCachedPluginSettings(ctx context.Context, pluginID string, orgID int64) (*pluginsettings.DTO, error) {

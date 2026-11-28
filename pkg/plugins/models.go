@@ -333,6 +333,7 @@ type PanelDTO struct {
 
 type AppDTO struct {
 	ID              string            `json:"id"`
+	Name            string            `json:"name"`
 	Path            string            `json:"path"`
 	Version         string            `json:"version"`
 	Preload         bool              `json:"preload"`
@@ -343,6 +344,9 @@ type AppDTO struct {
 	ModuleHash      string            `json:"moduleHash,omitempty"`
 	Translations    map[string]string `json:"translations,omitempty"`
 	BuildMode       string            `json:"buildMode,omitempty"`
+	// Settings is the plugin's settings hub placement, so the frontend reads the
+	// same data whether metas come from bootdata or from the Meta API.
+	Settings *SettingsPlacement `json:"settings,omitempty"`
 }
 
 const (

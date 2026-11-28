@@ -4,7 +4,7 @@
     "spec": {
       "type": "object",
       "title": "Demo",
-      "x-grafana-settings": { "group": "apps", "weight": 10 },
+      "additionalProperties": false,
       "x-grafana-sections": [{ "id": "conn", "title": "Connection" }],
       "properties": {
         "url": {

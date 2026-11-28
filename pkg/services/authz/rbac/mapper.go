@@ -324,6 +324,20 @@ func newAppSettingsTranslation() translation {
 	}
 }
 
+// newSettingsSchemaTranslation scopes a plugin's settings schema like its
+// settings. Reading the schema needs the permission to configure the plugin,
+// since it describes the plugin's configuration. The resource is read-only.
+func newSettingsSchemaTranslation() translation {
+	return translation{
+		resource:  "plugins",
+		attribute: "id",
+		verbMapping: map[string]string{
+			utils.VerbGet:  "plugins:write",
+			utils.VerbList: "plugins:write",
+		},
+	}
+}
+
 // newServiceAccountTranslation creates a translation for service accounts and maps actions to action sets.
 // Service accounts only have Edit and Admin permission levels — there is no View level.
 func newServiceAccountTranslation() translation {
@@ -965,6 +979,8 @@ func NewMapperRegistry() MapperRegistry {
 			"metas":   newResourceTranslation("plugins.metas", "uid", false, nil),
 			// Unified storage keeps every app plugin's settings here, named by plugin ID
 			"app": newAppSettingsTranslation(),
+			// One per installed app plugin with a schema, named by plugin ID
+			"settingsschemas": newSettingsSchemaTranslation(),
 		},
 		"advisor.grafana.app": {
 			"checks":       newResourceTranslation("advisor.checks", "uid", false, nil),

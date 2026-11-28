@@ -1,51 +1,85 @@
 import { cloneDeep } from 'lodash';
 
-import { type PluginMeta } from '@grafana/data';
-import { getPluginSettings } from '@grafana/runtime';
+import {
+  getPluginSettingsObject,
+  loadAllSettingsSchemas,
+  type PluginSettingsObject,
+  type SettingsSchema,
+} from '@grafana/runtime/internal';
 
-import { loadAllSettingsSchemas } from '../hub/api';
 import { parseSettingsSchema } from '../schema';
 import { getIn, isEmptyValue, isObject, setIn, type Values } from '../schema/paths';
-import { type SettingsSchemaItem } from '../types';
+import { readProvenance } from '../schema/provenance';
 
 import { isTransferable } from './transfer';
-import { SETTINGS_BUNDLE_KIND, type SettingsBundle } from './types';
+import {
+  OMITTED_KEYS_ANNOTATION,
+  REQUIRED_SECRETS_ANNOTATION,
+  SETTINGS_API_VERSION,
+  SETTINGS_KIND,
+  SETTINGS_LIST_API_VERSION,
+  SETTINGS_LIST_KIND,
+  SETTINGS_OBJECT_NAME,
+  type SettingsBundle,
+  type SettingsBundleItem,
+} from './types';
 
 export interface ExportSource {
-  item: SettingsSchemaItem;
-  settings: Pick<PluginMeta, 'jsonData' | 'secureJsonFields'>;
+  item: SettingsSchema;
+  settings: Pick<PluginSettingsObject, 'jsonData' | 'secureKeys' | 'annotations'>;
 }
 
 /**
  * Picks the declared, transferable values out of each plugin's current settings. Nothing is copied wholesale:
- * whatever else the settings payload holds, a secret included, cannot reach the bundle. Plugins with nothing
- * configured are left out, so importing the file never clears a plugin the source never set up.
+ * whatever else the settings object holds, a secret included, cannot reach the bundle. What the object's manager
+ * set (`managed-keys`, `managed-secrets`) stays behind too: the target stack's own manager sets those. The keys
+ * left out that way are named in `omitted-keys`, so the import leaves the target's values of them alone. Plugins
+ * with nothing configured are left out, so importing the file never clears a plugin the source never set up.
  */
-export function buildSettingsBundle(sources: ExportSource[], now: Date): SettingsBundle {
-  const bundle: SettingsBundle = { kind: SETTINGS_BUNDLE_KIND, exportedAt: now.toISOString(), plugins: {} };
+export function buildSettingsBundle(sources: ExportSource[]): SettingsBundle {
+  const items: SettingsBundleItem[] = [];
   for (const { item, settings } of sources) {
     const model = parseSettingsSchema(item);
+    const provenance = readProvenance(settings.annotations);
     const stored = isObject(settings.jsonData) ? settings.jsonData : {};
     let jsonData: Values = {};
+    const omitted = new Set<string>();
     for (const field of model.fields.filter(isTransferable)) {
+      if (provenance?.managedKeys.has(field.path[0])) {
+        omitted.add(field.path[0]);
+        continue;
+      }
       const value = getIn(stored, field.path);
       if (!isEmptyValue(value)) {
         jsonData = setIn(jsonData, field.path, cloneDeep(value));
       }
     }
     const secrets = model.fields
-      .filter((field) => field.secret && settings.secureJsonFields?.[field.key])
+      .filter(
+        (field) => field.secret && settings.secureKeys.includes(field.key) && !provenance?.managedSecrets.has(field.key)
+      )
       .map((field) => field.key);
     if (Object.keys(jsonData).length === 0 && secrets.length === 0) {
       continue;
     }
-    bundle.plugins[item.pluginId] = {
-      ...(item.version ? { version: item.version } : {}),
-      jsonData,
-      ...(secrets.length > 0 ? { secrets } : {}),
-    };
+    const annotations: Record<string, string> = {};
+    if (secrets.length > 0) {
+      annotations[REQUIRED_SECRETS_ANNOTATION] = JSON.stringify(secrets);
+    }
+    if (omitted.size > 0) {
+      annotations[OMITTED_KEYS_ANNOTATION] = JSON.stringify([...omitted]);
+    }
+    items.push({
+      apiVersion: `${item.spec.pluginId}/${SETTINGS_API_VERSION}`,
+      kind: SETTINGS_KIND,
+      metadata: {
+        name: SETTINGS_OBJECT_NAME,
+        ...(Object.keys(annotations).length > 0 ? { annotations } : {}),
+      },
+      spec: { jsonData },
+    });
   }
-  return bundle;
+  return { apiVersion: SETTINGS_LIST_API_VERSION, kind: SETTINGS_LIST_KIND, metadata: {}, items };
 }
 
 export function bundleFileName(host: string, now: Date): string {
@@ -62,7 +96,8 @@ function download(fileName: string, content: string) {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Revoked right after the click, Chromium saves the file under a random name: it reads the URL after this task
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 export interface ExportResult {
@@ -71,21 +106,26 @@ export interface ExportResult {
   unreadable: string[];
 }
 
-/** Reads every schema-declared plugin, then saves the bundle through the browser. No server round trip beyond the reads. */
+/**
+ * Reads every schema-declared plugin, then saves the bundle through the browser. No server round trip beyond the
+ * reads. Throws when the schemas cannot be listed: an empty file would look like a stack with nothing to copy.
+ */
 export async function exportSettingsBundle(): Promise<ExportResult> {
-  const items = await loadAllSettingsSchemas();
-  const read = await Promise.allSettled(items.map((item) => getPluginSettings(item.pluginId)));
+  const { items, error } = await loadAllSettingsSchemas();
+  if (error) {
+    throw error;
+  }
+  const read = await Promise.allSettled(items.map((item) => getPluginSettingsObject(item.spec.pluginId)));
   const sources: ExportSource[] = [];
   const unreadable: string[] = [];
   read.forEach((result, index) => {
     if (result.status === 'fulfilled') {
       sources.push({ item: items[index], settings: result.value });
     } else {
-      unreadable.push(items[index].pluginId);
+      unreadable.push(items[index].spec.pluginId);
     }
   });
-  const now = new Date();
-  const bundle = buildSettingsBundle(sources, now);
-  download(bundleFileName(window.location.hostname, now), JSON.stringify(bundle, null, 2));
+  const bundle = buildSettingsBundle(sources);
+  download(bundleFileName(window.location.hostname, new Date()), JSON.stringify(bundle, null, 2));
   return { bundle, unreadable };
 }

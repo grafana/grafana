@@ -3,7 +3,12 @@
 `Builder` serves the `v0alpha1` settings resource and its health,
 resource, and proxy subresources through the plugin v2 client. It supports legacy
 settings storage, unified storage, and the configured dual-write migration policy.
-It does not install manifest kinds, custom v3 routes, or admission hooks.
+It does not install manifest kinds or custom v3 routes. Its admission
+(`admission.go`) checks writes of `app` against the plugin's settings schema
+(`[plugins] settings_schema_validation`: off, warn or enforce) and enforces the
+locks of a manager recorded in the object's annotations (`grafana.app/managedBy`,
+`grafana.app/managerId`, `grafana.app/managerAllowsEdits`,
+`settings.grafana.app/managed-keys`, `settings.grafana.app/managed-secrets`).
 
 Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 `resources` and `proxy` as plain HTTP handlers mounted inside the API server's
@@ -15,6 +20,9 @@ Unified storage saves all app settings in the `plugins.grafana.app` group and
 `app` resource, with the plugin ID as the object name. The settings API continues
 to serve each plugin's group with the name `instance`; storage translates the
 group and name for reads, writes, and inline secure value ownership.
+Until a plugin's settings are first written, unified storage has no object;
+`instance` is then served as the legacy store serves it (not enabled, no
+jsonData), and the first PUT or PATCH creates it through the create path.
 
 [`pluginroute.NewAppSettingsHandler`](../README.md) serves this builder as its own
 API server. The router's local plugin loader builds one for every local app plugin

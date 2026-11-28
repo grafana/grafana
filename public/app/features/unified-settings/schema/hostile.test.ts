@@ -1,13 +1,14 @@
-import type { SettingsSchemaItem } from '../types';
+import type { SettingsSchemaSecureValue } from '@grafana/runtime/internal';
 
 import { findUnsupportedKeyword, evaluateFragment, evaluateWhen } from './conditions';
 import { buildPayload, buildInitialValues } from './formState';
 import { parseSettingsSchema } from './model';
 import { getIn, setIn } from './paths';
+import { schemaItem } from './testUtils';
 import { validateSettings } from './validation';
 
-function item(spec: Record<string, unknown>, secureValues?: SettingsSchemaItem['schema']['secureValues']) {
-  return { pluginId: 'p', name: 'P', placement: {}, schema: { spec, secureValues } };
+function item(spec: Record<string, unknown>, secureValues?: SettingsSchemaSecureValue[]) {
+  return schemaItem('p', spec, secureValues);
 }
 
 function deepNot(depth: number): Record<string, unknown> {
@@ -121,15 +122,6 @@ describe('hostile schemas', () => {
     expect(withPath(`/${'a'.repeat(512)}`)).toBeUndefined();
     expect(withPath(`/${'a'.repeat(511)}`)).toBeDefined();
   });
-
-  it('only accepts safe icon names in the placement', () => {
-    const icon = (name: string) =>
-      parseSettingsSchema(item({ 'x-grafana-settings': { icon: name }, properties: {} })).placement.icon;
-    expect(icon('__proto__')).toBeUndefined();
-    expect(icon('constructor')).toBeUndefined();
-    expect(icon('toString')).toBeUndefined();
-    expect(icon('cog')).toBe('cog');
-  });
 });
 
 describe('conditions on hostile fragments', () => {
@@ -208,7 +200,7 @@ describe('property names that are also object prototype members', () => {
     const edited = setIn(values, ['__proto__'], 'edited');
     const payload = buildPayload(
       model,
-      { enabled: true, pinned: false, jsonData: stored, secureJsonFields: {} },
+      { jsonData: stored, secureJsonFields: {}, annotations: {} },
       edited,
       {},
       () => true

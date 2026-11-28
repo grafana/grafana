@@ -561,6 +561,95 @@ func Test_ReadPluginJSON(t *testing.T) {
 				},
 			},
 		},
+		{
+			name: "can read settings placement in an app plugin",
+			pluginJSON: func(t *testing.T) io.ReadCloser {
+				pJSON := `{
+					"id": "myorg-settings-app",
+					"name": "Settings App",
+					"type": "app",
+					"settings": {
+						"group": "ai",
+						"title": "LLM",
+						"icon": "ai-sparkle",
+						"weight": 10,
+						"keywords": ["openai"],
+						"form": true,
+						"sections": [{"id": "customize", "title": "Customize"}],
+						"pages": [
+							{
+								"id": "behavior",
+								"title": "Behavior",
+								"path": "/a/myorg-settings-app/settings/behavior",
+								"section": "customize",
+								"actions": ["myorg-settings-app.rules:read"],
+								"role": "Admin",
+								"env": "cloud",
+								"paths": ["/a/myorg-settings-app/settings/skills"]
+							},
+							{
+								"id": "prefs",
+								"title": "Preferences",
+								"resource": {"group": "preferences.grafana.app", "version": "v1alpha1", "resource": "preferences", "name": "namespace"}
+							}
+						]
+					}
+				}`
+				return io.NopCloser(strings.NewReader(pJSON))
+			},
+			expected: JSONData{
+				ID:   "myorg-settings-app",
+				Name: "Settings App",
+				Type: TypeApp,
+				Settings: &SettingsPlacement{
+					Group:    "ai",
+					Title:    "LLM",
+					Icon:     "ai-sparkle",
+					Weight:   new(float64(10)),
+					Keywords: []string{"openai"},
+					Form:     true,
+					Sections: []SettingsSection{{ID: "customize", Title: "Customize"}},
+					Pages: []SettingsPage{
+						{
+							ID:      "behavior",
+							Title:   "Behavior",
+							Path:    "/a/myorg-settings-app/settings/behavior",
+							Section: "customize",
+							Actions: []string{"myorg-settings-app.rules:read"},
+							Role:    authlib.RoleAdmin,
+							Env:     "cloud",
+							Paths:   []string{"/a/myorg-settings-app/settings/skills"},
+						},
+						{
+							ID:    "prefs",
+							Title: "Preferences",
+							Resource: &SettingsResourceRef{
+								Group:    "preferences.grafana.app",
+								Version:  "v1alpha1",
+								Resource: "preferences",
+								Name:     "namespace",
+							},
+						},
+					},
+				},
+
+				Extensions: Extensions{
+					AddedLinks:        []AddedLink{},
+					AddedComponents:   []AddedComponent{},
+					AddedFunctions:    []AddedFunction{},
+					ExposedComponents: []ExposedComponent{},
+					ExtensionPoints:   []ExtensionPoint{},
+				},
+
+				Dependencies: Dependencies{
+					GrafanaVersion: "*",
+					Plugins:        []Dependency{},
+					Extensions: ExtensionsDependencies{
+						ExposedComponents: []string{},
+					},
+				},
+			},
+		},
 	}
 
 	for _, tt := range tests {

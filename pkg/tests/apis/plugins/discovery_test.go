@@ -83,6 +83,20 @@ func TestIntegrationPluginsIntegrationDiscovery(t *testing.T) {
 							"update",
 							"watch"
 						]
+					},
+					{
+						"resource": "settingsschemas",
+						"responseKind": {
+							"group": "",
+							"kind": "SettingsSchema",
+							"version": ""
+						},
+						"scope": "Namespaced",
+						"singularResource": "settingsschema",
+						"verbs": [
+							"get",
+							"list"
+						]
 					}
 				]
 			}

@@ -12,14 +12,16 @@ type fakeUnifiedMigrator struct {
 	migrateResponse *resourcepb.BulkResponse
 	migrateErr      error
 	migrateCalled   int
+	namespaces      []string
 
 	rebuildErr           error
 	rebuildCalled        int
 	rebuildMigrationRead bool
 }
 
-func (f *fakeUnifiedMigrator) Migrate(_ context.Context, _ MigrateOptions) (*resourcepb.BulkResponse, error) {
+func (f *fakeUnifiedMigrator) Migrate(_ context.Context, opts MigrateOptions) (*resourcepb.BulkResponse, error) {
 	f.migrateCalled++
+	f.namespaces = append(f.namespaces, opts.Namespace)
 	return f.migrateResponse, f.migrateErr
 }
 

@@ -2,9 +2,12 @@ import { contextSrv } from 'app/core/services/context_srv';
 
 import { type SettingsField } from '../schema';
 
-/** Values that identify a stack or are pushed to it are not part of a copy. */
+/**
+ * Values a copy can carry. What a stack's manager pushes is decided per object from its provenance (managed-keys),
+ * not here: the schema alone cannot tell whether anything manages the value on a given stack.
+ */
 export function isTransferable(field: SettingsField): boolean {
-  return !field.secret && !field.readOnly && field.kind !== 'status' && field.managed !== 'cloud';
+  return !field.secret && !field.readOnly && field.kind !== 'status';
 }
 
 /** What an import may write: transferable, and not behind a permission the importing user lacks. */

@@ -223,6 +223,40 @@ func TestRunMarksRebuildAndValidationAsMigrationReads(t *testing.T) {
 	require.True(t, validationMigrationRead, "validation runs as a migration read")
 }
 
+func TestRunMigratesIntoTheNamespaceTheAPIsServe(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stackID    string
+		namespaces []string
+	}{
+		"without a stack id, one namespace per org": {namespaces: []string{"default", "org-2"}},
+		// The stack's namespace is org 1's: migrating org 2 into it would
+		// replace org 1's resources.
+		"with a stack id, org 1 into the stack's namespace": {stackID: "42", namespaces: []string{"stacks-42"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine, err := xorm.NewEngine("sqlite3", ":memory:")
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = engine.Close() })
+			_, err = engine.Exec("CREATE TABLE org (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO org (id, name) VALUES (1, 'main'), (2, 'other')")
+			require.NoError(t, err)
+
+			cfg := setting.NewCfg()
+			cfg.StackID = tc.stackID
+			fake := &fakeUnifiedMigrator{migrateResponse: &resourcepb.BulkResponse{}}
+			runner := NewMigrationRunner(fake, noopLocker(), &transactionalTableRenamer{log: logger}, cfg, testDef(dummyGR(), nil, nil), nil)
+
+			runMigration(t, engine, runner, migrator.SQLite)
+			require.Equal(t, tc.namespaces, fake.namespaces)
+			for i, ns := range fake.namespaces {
+				// Validators resolve the org of the legacy rows from the namespace.
+				orgID, err := ParseOrgIDFromNamespace(ns)
+				require.NoError(t, err)
+				require.Equal(t, int64(i+1), orgID)
+			}
+		})
+	}
+}
+
 // listMarkRecordingBackend records, for each listing of a resource type, whether it runs as a
 // migration read. ProcessBulk is forwarded so the migration can still import through it.
 type listMarkRecordingBackend struct {

@@ -570,3 +570,26 @@ func TestCopyComponents(t *testing.T) {
 		assert.Equal(t, &spec3.Components{}, dst)
 	})
 }
+
+func TestAppSettingsSpec(t *testing.T) {
+	jsonData := func(s *spec.Schema) spec.Schema { return s.Properties["jsonData"] }
+
+	t.Run("no schema is any object", func(t *testing.T) {
+		assert.Equal(t, *AnyJSONData(), jsonData(AppSettingsSpec(nil)))
+	})
+
+	t.Run("unset additionalProperties keeps unknown fields", func(t *testing.T) {
+		declared := &spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}}}
+		declared.AddExtension("x-grafana-sections", []any{"a"})
+		got := jsonData(AppSettingsSpec(&pluginschema.Settings{Spec: declared}))
+		assert.Equal(t, true, got.Extensions["x-kubernetes-preserve-unknown-fields"])
+		assert.Equal(t, []any{"a"}, got.Extensions["x-grafana-sections"])
+		assert.NotContains(t, declared.Extensions, "x-kubernetes-preserve-unknown-fields", "the plugin's schema is not changed")
+	})
+
+	t.Run("set additionalProperties is published as declared", func(t *testing.T) {
+		closed := &spec.Schema{SchemaProps: spec.SchemaProps{Type: []string{"object"}, AdditionalProperties: &spec.SchemaOrBool{Allows: false}}}
+		got := jsonData(AppSettingsSpec(&pluginschema.Settings{Spec: closed}))
+		assert.Equal(t, *closed, got)
+	})
+}

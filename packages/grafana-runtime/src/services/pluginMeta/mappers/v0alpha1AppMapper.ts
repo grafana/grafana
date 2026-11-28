@@ -34,7 +34,7 @@ function includesMapper(includes: v0alpha1Include[] = []): PluginInclude[] {
 }
 
 function specMapper(spec: v0alpha1Spec): AppPluginConfig {
-  const { id, info, name, preload = false } = spec.pluginJson;
+  const { id, info, name, preload = false, settings } = spec.pluginJson;
   const angular = angularMapper(spec);
   const dependencies = dependenciesMapper(spec, logPluginMetaWarning);
   const extensions = extensionsMapper(spec);
@@ -63,6 +63,8 @@ function specMapper(spec: v0alpha1Spec): AppPluginConfig {
       // CDN-class plugins carry logo paths relative to spec.baseURL
       logos: logosMapper(spec),
     },
+    // Hub placement, passed through as written: the hub sanitizes it, since plugin.json is the author's text
+    settings,
   };
 }
 

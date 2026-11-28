@@ -122,8 +122,10 @@ Notes on the guards:
 - **Dual-write marker** — folders and dashboards only. Older Grafana versions recorded dual-write state in
   `kv_store` (12.1+) or `<data_path>/dualwrite.json` (12.0). If it says the resources are already on unified
   storage, the migration is skipped rather than wiping unified storage and repopulating it from SQL.
-- **Namespace** — comes from `types.OrgNamespaceFormatter` (`default` for org 1, `org-{orgId}` otherwise)
-  and reaches the migrator as `opts.Namespace`. Never build it by hand.
+- **Namespace** — the one the APIs serve the org from, `request.GetNamespaceMapper(cfg)`: `default` for org 1 and
+  `org-{orgId}` otherwise, or `stacks-{stackId}` when `[environment] stack_id` is set. A stack's namespace belongs
+  to org 1, so with a stack id only org 1 is migrated; `ParseOrgIDFromNamespace` resolves it back to org 1.
+  It reaches the migrator as `opts.Namespace`, with the org id as the `orgId` argument. Never build it by hand.
 - **Pre-migration delete** — BulkProcess deletes the whole collection before writing, in the same
   transaction, so a failed migration rolls back and a re-run cannot duplicate data.
 - **SQLite fallback** — if the in-memory bulk write fails, the run is retried once with a parquet buffer.

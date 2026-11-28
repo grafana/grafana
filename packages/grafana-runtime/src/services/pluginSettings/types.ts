@@ -42,6 +42,7 @@ interface ObjectMeta {
   namespace: string;
   uid: string;
   resourceVersion: string;
+  annotations?: Record<string, string>;
 }
 
 export interface SettingsSpec<T extends KeyValue = {}> {

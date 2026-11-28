@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
 import * as fs from 'fs';
 
-import { POC, SettingsApi, bundleKind, login, openSettingsOverview, shot } from './helpers';
+import { POC, SettingsApi, login, openSettingsOverview, shot } from './helpers';
+
+interface ExportedSettings {
+  apiVersion: string;
+  kind: string;
+  metadata: { name: string; annotations?: Record<string, string> };
+  spec: { jsonData: Record<string, unknown> };
+}
 
 const CANARY = 'REPLACE_ME_e2e_export_canary_0002';
 
@@ -36,14 +43,18 @@ test.describe('unified settings: export and import', () => {
     await download.saveAs(file);
     const text = fs.readFileSync(file, 'utf8');
     expect(text).not.toContain(CANARY);
-    const bundle = JSON.parse(text);
-    expect(bundle.kind).toBe(bundleKind);
-    expect(bundle.plugins[POC].jsonData.url).toBe('https://export.example.invalid');
-    expect(bundle.plugins[POC].secrets).toContain('apiKey');
+    const bundle: { apiVersion: string; kind: string; items: ExportedSettings[] } = JSON.parse(text);
+    expect(bundle).toMatchObject({ apiVersion: 'v1', kind: 'List' });
+    const item = bundle.items.find((candidate) => candidate.apiVersion === `${POC}/v0alpha1`);
+    expect(item).toMatchObject({ kind: 'Settings', metadata: { name: 'instance' } });
+    expect(item?.spec.jsonData.url).toBe('https://export.example.invalid');
+    expect(JSON.parse(item?.metadata.annotations?.['settings.grafana.app/required-secrets'] ?? '[]')).toContain(
+      'apiKey'
+    );
 
     // Edit one value and import the file
     const edited = `https://imported-${Date.now()}.example.invalid`;
-    bundle.plugins[POC].jsonData.url = edited;
+    item!.spec.jsonData.url = edited;
     const editedFile = testInfo.outputPath('bundle-edited.json');
     fs.writeFileSync(editedFile, JSON.stringify(bundle, null, 2));
 

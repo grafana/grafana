@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Lints plugin `schema/v0alpha1.json` files against the frozen unified-settings vocabulary.
+// Lints unified settings declarations: the `settings` block of an app's plugin.json (where it shows up in the
+// settings hub) and its `schema/v0alpha1.json` (the jsonData form) against the frozen vocabulary.
 // Usage: node scripts/unified-settings/lint-schema.mjs [--json] [--strict] <file-or-dir>...
 // Docs: public/app/features/unified-settings/README.md ("Linting your schema").
 import { build } from 'esbuild';
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SETTINGS_DIR = path.join(REPO_ROOT, 'public/app/features/unified-settings');
 
-const ROOT_ANNOTATIONS = ['x-grafana-settings', 'x-grafana-sections', 'x-grafana-save'];
+const ROOT_ANNOTATIONS = ['x-grafana-sections', 'x-grafana-save'];
+// Placement moved to plugin.json; the schema describes jsonData only
+const PLACEMENT_ANNOTATION = 'x-grafana-settings';
 const FIELD_ANNOTATIONS = [
   'x-grafana-section',
   'x-grafana-order',
@@ -41,10 +44,24 @@ const WIDGETS = [
   'number',
   'kv-list',
   'datasource-picker',
+  'dashboard-picker',
+  'timezone',
   'status',
 ];
 const WIDGETS_BY_TYPE = {
-  string: ['text', 'textarea', 'code', 'select', 'radio', 'duration', 'datasource-picker', 'status', 'secret'],
+  string: [
+    'text',
+    'textarea',
+    'code',
+    'select',
+    'radio',
+    'duration',
+    'datasource-picker',
+    'dashboard-picker',
+    'timezone',
+    'status',
+    'secret',
+  ],
   number: ['number', 'slider', 'select', 'radio', 'status'],
   integer: ['number', 'slider', 'select', 'radio', 'status'],
   boolean: ['switch', 'status'],
@@ -55,11 +72,12 @@ const WIDGETS_BY_TYPE = {
 const MAX_DEPTH = 32;
 const MAX_PROPERTIES = 1000;
 const MAX_PAGES = 100;
-const MAX_PLACEMENT_SECTIONS = 10;
+const MAX_SETTINGS_SECTIONS = 10;
 const MAX_SECTION_TITLE = 100;
-const MAX_REQUIRES = 5;
+const MAX_ACTIONS = 5;
 const MAX_PAGE_PATHS = 5;
-const REQUIRES = /^[A-Za-z0-9._:-]{1,100}$/;
+const RBAC_ACTION = /^[A-Za-z0-9._:-]{1,100}$/;
+const ROLES = ['Admin', 'Editor', 'Viewer'];
 const MAX_URL = 512;
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 2000;
@@ -90,40 +108,74 @@ export const CODES = {
   'widget-type': ['error', 'Pick a widget that fits the type, or add the enum/oneOf/minimum/maximum it needs.'],
   'action-path': ['error', 'request.path must start with "/" and not contain "..".'],
   'escape-component': ['error', 'Use "<pluginId>/<exposedComponentId>[/<version>]".'],
-  'unknown-group': ['error', 'Use a group id from SETTINGS_GROUPS in types.ts.'],
   'duration-type': ['error', 'format "duration" needs "type": "string".'],
   'pattern-invalid': ['error', 'Fix the regular expression.'],
   'pattern-re2': ['error', 'The server validates with RE2: no lookahead, lookbehind or backreferences.'],
   'schema-too-deep': ['error', `Nest at most ${MAX_DEPTH} levels of objects/arrays; flatten the schema.`],
   'too-many-properties': ['error', `Declare at most ${MAX_PROPERTIES} properties in total.`],
-  'too-many-pages': ['error', `List at most ${MAX_PAGES} pages.`],
-  'long-title': ['warning', `Keep titles under ${MAX_TITLE} characters.`],
-  'long-description': ['warning', `Keep descriptions under ${MAX_DESCRIPTION} characters.`],
+  'placement-in-schema': [
+    'error',
+    'Move x-grafana-settings to the "settings" block of plugin.json (pages[].url is "path", requires is "actions"); the schema only describes jsonData.',
+  ],
+  'additional-properties-unset': [
+    'warning',
+    'Set "additionalProperties" on settings.spec: false rejects unknown jsonData keys, true documents that they are expected.',
+  ],
+  'schema-without-placement': [
+    'warning',
+    'Add a "settings" block with "form": true to plugin.json so the hub lists the form.',
+  ],
+  'settings-type': ['error', '"settings" is an object in the plugin.json of an app plugin with an id.'],
+  'settings-field-type': ['error', 'title and description are strings, weight a number, keywords an array of strings.'],
+  'missing-group': ['error', 'Set "settings.group"; without it the hub lists the plugin under Other apps.'],
+  'unknown-group': [
+    'error',
+    'Use a group id from SETTINGS_GROUPS in types.ts; the hub lists unknown groups under Other apps.',
+  ],
+  'icon-unknown': ['warning', 'Use a Grafana icon name; the hub shows no icon otherwise.'],
   'form-type': ['error', '"form" must be true or false.'],
-  'pages-type': ['error', '"pages" is an array of {id, title, url} objects.'],
+  'form-without-schema': [
+    'error',
+    'Ship schema/v0alpha1.json next to plugin.json with properties for jsonData, or drop "form": true.',
+  ],
+  'too-many-pages': ['error', `List at most ${MAX_PAGES} pages.`],
+  'pages-type': ['error', '"pages" is an array of {id, title, path | resource} objects.'],
   'page-id': ['error', 'Page id: lowercase letters, digits, "_" and "-", starting with a letter or digit.'],
   'page-duplicate': ['error', 'Page ids are unique within the plugin.'],
-  'placement-sections': [
+  'page-title': ['error', 'Give every page a "title".'],
+  'page-renamed-field': ['error', 'Rename "url" to "path" and "requires" to "actions" (always an array).'],
+  'page-source': ['error', 'Give a page exactly one of "path" (a page of the plugin) and "resource" (an object).'],
+  'page-path': ['error', 'Page path is /a/<pluginId> or /plugins/<pluginId>, optionally followed by / ? or #.'],
+  'page-resource': [
     'error',
-    `x-grafana-settings.sections: an array of at most ${MAX_PLACEMENT_SECTIONS} {id, title} objects; id like a page id, title 1-${MAX_SECTION_TITLE} characters.`,
+    'A page "resource" is {group, version, resource, name} in Kubernetes name syntax, e.g. version "v0alpha1".',
   ],
-  'placement-section-duplicate': ['error', 'Section ids in x-grafana-settings.sections are unique.'],
-  'page-section-unknown': ['error', 'A page "section" names an id declared in x-grafana-settings.sections.'],
-  'page-requires': [
+  'page-resource-group': [
     'error',
-    'A page "requires" is an RBAC action, or an array of up to 5 (any-of), each matching ^[A-Za-z0-9._:-]{1,100}$.',
+    'A page "resource" names the plugin\'s own API group: the plugin id, or a group ending in ".ext.grafana.app".',
   ],
+  'page-resource-form': [
+    'warning',
+    'A page naming the plugin\'s own settings object ({group: <pluginId>, resource: "app"}) is the schema form: set "form": true, or the hub drops the page.',
+  ],
+  'settings-sections': [
+    'error',
+    `settings.sections: an array of at most ${MAX_SETTINGS_SECTIONS} {id, title} objects; id like a page id, title 1-${MAX_SECTION_TITLE} characters.`,
+  ],
+  'settings-section-duplicate': ['error', 'Section ids in settings.sections are unique.'],
+  'page-section-unknown': ['error', 'A page "section" names an id declared in settings.sections.'],
+  'page-actions': [
+    'error',
+    `A page "actions" is an array of 1-${MAX_ACTIONS} RBAC actions (any-of), each matching ^[A-Za-z0-9._:-]{1,100}$.`,
+  ],
+  'page-role': ['error', 'A page "role" is "Admin", "Editor" or "Viewer".'],
   'page-env': ['error', 'A page "env" is "cloud" or "onprem".'],
   'page-paths': [
     'error',
-    `A page "paths" is an array of at most ${MAX_PAGE_PATHS} own-plugin urls, same rules as "url".`,
+    `A page "paths" is an array of at most ${MAX_PAGE_PATHS} own-plugin paths, same rules as "path".`,
   ],
-  'page-title': ['error', 'Give every page a "title".'],
-  'page-url': ['error', 'Page url is /a/<pluginId> or /plugins/<pluginId>, optionally followed by / ? or #.'],
-  'page-url-unchecked': ['warning', 'Put plugin.json next to or above schema/ so page urls can be checked.'],
-  'form-ignored-properties': ['warning', 'Remove properties, or drop "form": false.'],
-  'empty-form': ['warning', 'Declare properties, or set "form": false and list pages.'],
-  'missing-placement': ['warning', 'Add x-grafana-settings with a group so the plugin lands in the right nav group.'],
+  'long-title': ['warning', `Keep titles under ${MAX_TITLE} characters.`],
+  'long-description': ['warning', `Keep descriptions under ${MAX_DESCRIPTION} characters.`],
   'missing-title': ['warning', 'Add a "title"; the label otherwise is the humanised key.'],
   'missing-description': ['warning', 'Add a "description" (help text under the field).'],
 };
@@ -142,7 +194,12 @@ function loadModel() {
 async function bundleModel() {
   const result = await build({
     stdin: {
-      contents: `export { parseSettingsSchema } from './schema/model';\nexport { SETTINGS_GROUPS } from './types';`,
+      // The hub's own checks of plugin.json placement, so the linter and the UI agree on what is dropped
+      contents: [
+        `export { parseSettingsSchema } from './schema/model';`,
+        `export { SETTINGS_GROUPS } from './types';`,
+        `export { isSafeIconName, isSafeResourceRef } from './safe';`,
+      ].join('\n'),
       resolveDir: SETTINGS_DIR,
       sourcefile: 'lint-entry.ts',
       loader: 'ts',
@@ -284,155 +341,251 @@ function modelPathToPointer(p) {
 // Checks
 // ---------------------------------------------------------------------------------------------
 
-/** `form` and `pages` of x-grafana-settings. */
-/** `x-grafana-settings.sections`. Returns the valid declared ids. */
-function lintPlacementSections(placement, at, add) {
-  const ids = new Set();
-  if (placement.sections === undefined) {
-    return ids;
+/** Title, description, icon, weight and keywords of the settings block or of one page. */
+function lintDisplay(node, at, add, isSafeIconName) {
+  for (const key of ['title', 'description']) {
+    if (node[key] !== undefined && typeof node[key] !== 'string') {
+      add(`${at}/${key}`, 'settings-field-type', `${key} must be a string, got ${JSON.stringify(node[key])}`);
+    }
   }
-  if (!Array.isArray(placement.sections)) {
-    add(`${at}/sections`, 'placement-sections', '"sections" must be an array of {id, title}');
-    return ids;
+  if (typeof node.title === 'string' && node.title.length > MAX_TITLE) {
+    add(`${at}/title`, 'long-title', `title has ${node.title.length} characters; keep it under ${MAX_TITLE}`);
   }
-  if (placement.sections.length > MAX_PLACEMENT_SECTIONS) {
+  if (typeof node.description === 'string' && node.description.length > MAX_DESCRIPTION) {
     add(
-      `${at}/sections`,
-      'placement-sections',
-      `${placement.sections.length} sections; at most ${MAX_PLACEMENT_SECTIONS} are allowed`
+      `${at}/description`,
+      'long-description',
+      `description has ${node.description.length} characters; keep it under ${MAX_DESCRIPTION}`
     );
   }
-  placement.sections.forEach((section, i) => {
+  if (node.icon !== undefined && !isSafeIconName(node.icon)) {
+    add(`${at}/icon`, 'icon-unknown', `Unknown icon ${JSON.stringify(node.icon)}`);
+  }
+  if (node.weight !== undefined && (typeof node.weight !== 'number' || !Number.isFinite(node.weight))) {
+    add(`${at}/weight`, 'settings-field-type', `weight must be a number, got ${JSON.stringify(node.weight)}`);
+  }
+  if (
+    node.keywords !== undefined &&
+    !(Array.isArray(node.keywords) && node.keywords.every((k) => typeof k === 'string'))
+  ) {
+    add(`${at}/keywords`, 'settings-field-type', 'keywords must be an array of strings');
+  }
+}
+
+/** `settings.sections`. Returns the valid declared ids. */
+function lintSettingsSections(settings, at, add) {
+  const ids = new Set();
+  if (settings.sections === undefined) {
+    return ids;
+  }
+  if (!Array.isArray(settings.sections)) {
+    add(`${at}/sections`, 'settings-sections', '"sections" must be an array of {id, title}');
+    return ids;
+  }
+  if (settings.sections.length > MAX_SETTINGS_SECTIONS) {
+    add(
+      `${at}/sections`,
+      'settings-sections',
+      `${settings.sections.length} sections; at most ${MAX_SETTINGS_SECTIONS} are allowed`
+    );
+  }
+  settings.sections.forEach((section, i) => {
     const p = `${at}/sections/${i}`;
     if (!isObject(section)) {
-      add(p, 'placement-sections', 'A section must be an object {id, title}');
+      add(p, 'settings-sections', 'A section must be an object {id, title}');
       return;
     }
     if (typeof section.id !== 'string' || !PAGE_ID.test(section.id)) {
-      add(`${p}/id`, 'placement-sections', `Section id must match ${PAGE_ID}, got ${JSON.stringify(section.id)}`);
+      add(`${p}/id`, 'settings-sections', `Section id must match ${PAGE_ID}, got ${JSON.stringify(section.id)}`);
     } else if (ids.has(section.id)) {
-      add(`${p}/id`, 'placement-section-duplicate', `Duplicate section id "${section.id}"`);
+      add(`${p}/id`, 'settings-section-duplicate', `Duplicate section id "${section.id}"`);
     } else {
       ids.add(section.id);
     }
     if (typeof section.title !== 'string' || section.title.trim() === '' || section.title.length > MAX_SECTION_TITLE) {
-      add(`${p}/title`, 'placement-sections', `Section title must be 1-${MAX_SECTION_TITLE} characters`);
+      add(`${p}/title`, 'settings-sections', `Section title must be 1-${MAX_SECTION_TITLE} characters`);
     }
   });
   return ids;
 }
 
-function lintPlacementPages(placement, at, pluginId, add) {
-  if (placement.form !== undefined && typeof placement.form !== 'boolean') {
-    add(`${at}/form`, 'form-type', `"form" must be a boolean, got ${JSON.stringify(placement.form)}`);
-  }
-  const sectionIds = lintPlacementSections(placement, at, add);
-  if (placement.pages === undefined) {
-    return;
-  }
-  if (!Array.isArray(placement.pages)) {
-    add(`${at}/pages`, 'pages-type', '"pages" must be an array');
-    return;
-  }
-  if (placement.pages.length > MAX_PAGES) {
-    add(`${at}/pages`, 'too-many-pages', `${placement.pages.length} pages; at most ${MAX_PAGES} are allowed`);
-  }
-  const seen = new Set();
-  let skippedUrls = false;
-  placement.pages.forEach((page, i) => {
-    const p = `${at}/pages/${i}`;
-    if (!isObject(page)) {
-      add(p, 'pages-type', 'A page must be an object {id, title, url}');
-      return;
-    }
-    if (typeof page.id !== 'string' || !PAGE_ID.test(page.id)) {
-      add(`${p}/id`, 'page-id', `Page id must match ${PAGE_ID}, got ${JSON.stringify(page.id)}`);
-    } else if (seen.has(page.id)) {
-      add(`${p}/id`, 'page-duplicate', `Duplicate page id "${page.id}"`);
-    } else {
-      seen.add(page.id);
-    }
-    if (page.section !== undefined && (typeof page.section !== 'string' || !sectionIds.has(page.section))) {
-      add(
-        `${p}/section`,
-        'page-section-unknown',
-        `Section ${JSON.stringify(page.section)} is not declared in x-grafana-settings.sections`
-      );
-    }
-    if (page.requires !== undefined && !validRequires(page.requires)) {
-      add(
-        `${p}/requires`,
-        'page-requires',
-        `requires must be a string, or an array of 1-${MAX_REQUIRES} strings (any-of), matching ${REQUIRES}; got ${JSON.stringify(page.requires)?.slice(0, 80)}`
-      );
-    }
-    if (page.env !== undefined && page.env !== 'cloud' && page.env !== 'onprem') {
-      add(`${p}/env`, 'page-env', `env must be "cloud" or "onprem", got ${JSON.stringify(page.env)}`);
-    }
-    if (typeof page.title !== 'string' || page.title.trim() === '') {
-      add(`${p}/title`, 'page-title', 'A page needs a "title"');
-    }
-    // Returns a problem description, or undefined when the url is fine (or cannot be checked yet).
-    const urlProblem = (url) => {
-      if (typeof url !== 'string') {
-        return "must be a string inside the plugin's own routes";
-      }
-      if (unsafeUrl(url)) {
-        return `must be at most ${MAX_URL} characters without "..", "%", "\\", ";" or control characters`;
-      }
-      if (pluginId === undefined) {
-        skippedUrls = true;
-        return undefined;
-      }
-      return ownRoute(url, pluginId)
-        ? undefined
-        : `must be /a/${pluginId} or /plugins/${pluginId} (then end, /, ? or #), got ${JSON.stringify(url)}`;
-    };
-    const problem = urlProblem(page.url);
-    if (problem) {
-      add(`${p}/url`, 'page-url', `url ${problem}`);
-    }
-    if (page.paths !== undefined) {
-      if (!Array.isArray(page.paths)) {
-        add(`${p}/paths`, 'page-paths', '"paths" must be an array of own-plugin urls');
-      } else {
-        if (page.paths.length > MAX_PAGE_PATHS) {
-          add(`${p}/paths`, 'page-paths', `${page.paths.length} paths; at most ${MAX_PAGE_PATHS} are allowed`);
-        }
-        page.paths.forEach((entry, j) => {
-          const pathProblem = urlProblem(entry);
-          if (pathProblem) {
-            add(`${p}/paths/${j}`, 'page-paths', `path ${pathProblem}`);
-          }
-        });
-      }
-    }
-  });
-  if (skippedUrls) {
-    add(
-      `${at}/pages`,
-      'page-url-unchecked',
-      'No plugin.json found next to schema/; page urls were not checked against the plugin id'
-    );
-  }
-}
-
-function validRequires(value) {
-  const ok = (v) => typeof v === 'string' && REQUIRES.test(v);
-  return Array.isArray(value) ? value.length >= 1 && value.length <= MAX_REQUIRES && value.every(ok) : ok(value);
-}
-
-function unsafeUrl(url) {
-  return url.length > MAX_URL || /\.\.|[%\\;]/.test(url) || CONTROL_CHARS.test(url);
-}
-
-function ownRoute(url, pluginId) {
-  return [`/a/${pluginId}`, `/plugins/${pluginId}`].some(
-    (prefix) => url.startsWith(prefix) && (url.length === prefix.length || '/?#'.includes(url[prefix.length]))
+function validActions(value) {
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= MAX_ACTIONS &&
+    value.every((action) => typeof action === 'string' && RBAC_ACTION.test(action))
   );
 }
 
-function lintDocument(doc, groups, pluginId) {
+/** Returns a problem description, or undefined when the path is one of the plugin's own pages. */
+function pathProblem(value, pluginId) {
+  if (typeof value !== 'string') {
+    return "must be a string inside the plugin's own routes";
+  }
+  if (value.length > MAX_URL || /\.\.|[%\\;]/.test(value) || CONTROL_CHARS.test(value)) {
+    return `must be at most ${MAX_URL} characters without "..", "%", "\\", ";" or control characters`;
+  }
+  const own = [`/a/${pluginId}`, `/plugins/${pluginId}`].some(
+    (prefix) => value.startsWith(prefix) && (value.length === prefix.length || '/?#'.includes(value[prefix.length]))
+  );
+  return own
+    ? undefined
+    : `must be /a/${pluginId} or /plugins/${pluginId} (then end, /, ? or #), got ${JSON.stringify(value)}`;
+}
+
+function lintPage(page, p, ctx) {
+  const { add, pluginId, sectionIds, seen, isSafeIconName, isSafeResourceRef } = ctx;
+  if (!isObject(page)) {
+    add(p, 'pages-type', 'A page must be an object {id, title, path | resource}');
+    return;
+  }
+  if (typeof page.id !== 'string' || !PAGE_ID.test(page.id)) {
+    add(`${p}/id`, 'page-id', `Page id must match ${PAGE_ID}, got ${JSON.stringify(page.id)}`);
+  } else if (seen.has(page.id)) {
+    add(`${p}/id`, 'page-duplicate', `Duplicate page id "${page.id}"`);
+  } else {
+    seen.add(page.id);
+  }
+  if (typeof page.title !== 'string' || page.title.trim() === '') {
+    add(`${p}/title`, 'page-title', 'A page needs a "title"');
+  }
+  lintDisplay(page, p, add, isSafeIconName);
+  for (const [old, now] of [
+    ['url', 'path'],
+    ['requires', 'actions'],
+  ]) {
+    if (page[old] !== undefined) {
+      add(`${p}/${old}`, 'page-renamed-field', `"${old}" is now "${now}"; the hub ignores "${old}"`);
+    }
+  }
+  if ((page.path === undefined) === (page.resource === undefined)) {
+    add(p, 'page-source', 'A page names exactly one of "path" and "resource"');
+  } else if (page.path !== undefined) {
+    const problem = pathProblem(page.path, pluginId);
+    if (problem) {
+      add(`${p}/path`, 'page-path', `path ${problem}`);
+    }
+  } else if (!isSafeResourceRef(page.resource)) {
+    add(
+      `${p}/resource`,
+      'page-resource',
+      `resource must be {group, version, resource, name} in Kubernetes name syntax, got ${JSON.stringify(page.resource)?.slice(0, 120)}`
+    );
+  } else if (page.resource.group !== pluginId && !page.resource.group.endsWith('.ext.grafana.app')) {
+    add(
+      `${p}/resource/group`,
+      'page-resource-group',
+      `group ${JSON.stringify(page.resource.group)} is not the plugin's own; the hub ignores the page (only core lists core groups)`
+    );
+  } else if (page.resource.group === pluginId && page.resource.resource === 'app' && !ctx.hasForm) {
+    add(
+      `${p}/resource`,
+      'page-resource-form',
+      'the page names the plugin\'s own settings object, which is the schema form; without "form": true the hub drops it'
+    );
+  }
+  if (page.section !== undefined && (typeof page.section !== 'string' || !sectionIds.has(page.section))) {
+    add(
+      `${p}/section`,
+      'page-section-unknown',
+      `Section ${JSON.stringify(page.section)} is not declared in settings.sections`
+    );
+  }
+  if (page.actions !== undefined && !validActions(page.actions)) {
+    add(
+      `${p}/actions`,
+      'page-actions',
+      `actions must be an array of 1-${MAX_ACTIONS} strings (any-of), matching ${RBAC_ACTION}; got ${JSON.stringify(page.actions)?.slice(0, 80)}`
+    );
+  }
+  if (page.role !== undefined && !ROLES.includes(page.role)) {
+    add(`${p}/role`, 'page-role', `role must be one of ${ROLES.join(', ')}, got ${JSON.stringify(page.role)}`);
+  }
+  if (page.env !== undefined && page.env !== 'cloud' && page.env !== 'onprem') {
+    add(`${p}/env`, 'page-env', `env must be "cloud" or "onprem", got ${JSON.stringify(page.env)}`);
+  }
+  if (page.paths !== undefined) {
+    if (!Array.isArray(page.paths)) {
+      add(`${p}/paths`, 'page-paths', '"paths" must be an array of own-plugin paths');
+    } else {
+      if (page.paths.length > MAX_PAGE_PATHS) {
+        add(`${p}/paths`, 'page-paths', `${page.paths.length} paths; at most ${MAX_PAGE_PATHS} are allowed`);
+      }
+      page.paths.forEach((entry, j) => {
+        const problem = pathProblem(entry, pluginId);
+        if (problem) {
+          add(`${p}/paths/${j}`, 'page-paths', `path ${problem}`);
+        }
+      });
+    }
+  }
+}
+
+/**
+ * The `settings` block of a plugin.json: where the app shows up in the settings hub. `schemaDoc` is the parsed
+ * schema/v0alpha1.json next to it, undefined when there is none.
+ */
+function lintPluginSettings(json, schemaDoc, model) {
+  const out = [];
+  const add = (pointer, code, message) => out.push({ pointer, code, severity: CODES[code][0], message });
+  const at = ptr('settings');
+  const settings = json.settings;
+  if (!isObject(settings) || json.type !== 'app' || typeof json.id !== 'string') {
+    add(
+      at,
+      'settings-type',
+      `"settings" must be an object in the plugin.json of an app plugin with an id (type ${JSON.stringify(json.type)})`
+    );
+    return out;
+  }
+  const groups = model.SETTINGS_GROUPS.map((g) => g.id);
+  if (settings.group === undefined) {
+    add(`${at}/group`, 'missing-group', 'settings.group is missing; the hub lists the plugin under Other apps');
+  } else if (!groups.includes(settings.group)) {
+    add(`${at}/group`, 'unknown-group', `Unknown group ${JSON.stringify(settings.group)}; known: ${groups.join(', ')}`);
+  }
+  lintDisplay(settings, at, add, model.isSafeIconName);
+  if (settings.form !== undefined && typeof settings.form !== 'boolean') {
+    add(`${at}/form`, 'form-type', `"form" must be a boolean, got ${JSON.stringify(settings.form)}`);
+  }
+  if (settings.form === true) {
+    const properties = schemaDoc?.settings?.spec?.properties;
+    if (!isObject(properties) || Object.keys(properties).length === 0) {
+      add(
+        `${at}/form`,
+        'form-without-schema',
+        schemaDoc === undefined
+          ? '"form": true but there is no readable schema/v0alpha1.json next to plugin.json'
+          : '"form": true but schema/v0alpha1.json declares no properties; there is nothing to render'
+      );
+    }
+  }
+  const sectionIds = lintSettingsSections(settings, at, add);
+  if (settings.pages === undefined) {
+    return out;
+  }
+  if (!Array.isArray(settings.pages)) {
+    add(`${at}/pages`, 'pages-type', '"pages" must be an array');
+    return out;
+  }
+  if (settings.pages.length > MAX_PAGES) {
+    add(`${at}/pages`, 'too-many-pages', `${settings.pages.length} pages; at most ${MAX_PAGES} are allowed`);
+  }
+  const ctx = {
+    hasForm: settings.form === true,
+    add,
+    pluginId: json.id,
+    sectionIds,
+    seen: new Set(),
+    isSafeIconName: model.isSafeIconName,
+    isSafeResourceRef: model.isSafeResourceRef,
+  };
+  settings.pages.forEach((page, i) => lintPage(page, `${at}/pages/${i}`, ctx));
+  return out;
+}
+
+function lintDocument(doc, plugin) {
   const out = [];
   const add = (pointer, code, message) => out.push({ pointer, code, severity: CODES[code][0], message });
 
@@ -462,29 +615,26 @@ function lintDocument(doc, groups, pluginId) {
   );
 
   // Root annotations
-  const placement = spec['x-grafana-settings'];
-  if (placement === undefined) {
-    add(base, 'missing-placement', 'x-grafana-settings is missing; the plugin gets no nav group');
-  } else if (isObject(placement)) {
-    const at = `${base}/x-grafana-settings`;
-    if (placement.group !== undefined && !groups.includes(placement.group)) {
-      add(
-        `${at}/group`,
-        'unknown-group',
-        `Unknown group ${JSON.stringify(placement.group)}; known: ${groups.join(', ')}`
-      );
-    }
-    lintPlacementPages(placement, at, pluginId, add);
-    const hasProps = Object.keys(rootProps).length > 0;
-    if (placement.form === false && hasProps) {
-      add(
-        `${at}/form`,
-        'form-ignored-properties',
-        '"form": false but properties is not empty; the properties are never rendered'
-      );
-    } else if (placement.form !== false && !hasProps && !('form' in placement && typeof placement.form !== 'boolean')) {
-      add(base, 'empty-form', 'No properties and "form" is not false; there is nothing to render');
-    }
+  if (spec[PLACEMENT_ANNOTATION] !== undefined) {
+    add(
+      `${base}/${PLACEMENT_ANNOTATION}`,
+      'placement-in-schema',
+      `${PLACEMENT_ANNOTATION} is no longer read from the schema; placement lives in the "settings" block of plugin.json`
+    );
+  }
+  if (spec.additionalProperties === undefined) {
+    add(
+      base,
+      'additional-properties-unset',
+      'additionalProperties is unset: the settings API keeps unknown jsonData keys without checking them'
+    );
+  }
+  if (plugin !== undefined && plugin.json.type === 'app' && plugin.json.settings === undefined) {
+    add(
+      base,
+      'schema-without-placement',
+      `${path.relative(process.cwd(), plugin.file)} declares no "settings"; the hub does not list this form`
+    );
   }
 
   // secureValues <-> writeOnly
@@ -515,7 +665,8 @@ function lintDocument(doc, groups, pluginId) {
         continue;
       }
       const allowed = isRoot ? ROOT_ANNOTATIONS : FIELD_ANNOTATIONS;
-      if (allowed.includes(key)) {
+      // A root placement annotation has its own finding with the way out
+      if (allowed.includes(key) || (isRoot && key === PLACEMENT_ANNOTATION)) {
         continue;
       }
       if (ALL_ANNOTATIONS.includes(key)) {
@@ -732,6 +883,7 @@ function lintDocument(doc, groups, pluginId) {
 // Files
 // ---------------------------------------------------------------------------------------------
 
+/** The plugin.json next to or up to two levels above `file`, parsed; undefined when there is none or it is broken. */
 function readPlugin(file) {
   let dir = path.dirname(path.resolve(file));
   for (let i = 0; i < 3; i++) {
@@ -739,17 +891,19 @@ function readPlugin(file) {
     if (fs.existsSync(candidate)) {
       try {
         const json = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-        if (typeof json.id === 'string') {
-          return { pluginId: json.id, name: typeof json.name === 'string' ? json.name : json.id };
+        if (isObject(json) && typeof json.id === 'string') {
+          return { file: candidate, json };
         }
       } catch {
-        // fall through to the placeholder
+        // A broken plugin.json is reported when it is linted itself
       }
     }
     dir = path.dirname(dir);
   }
   return undefined;
 }
+
+const isSchemaFile = (p) => path.basename(p) === 'v0alpha1.json' && path.basename(path.dirname(p)) === 'schema';
 
 export function collectFiles(inputs) {
   const files = [];
@@ -761,7 +915,7 @@ export function collectFiles(inputs) {
           walk(path.join(p, entry));
         }
       }
-    } else if (path.basename(p) === 'v0alpha1.json' && path.basename(path.dirname(p)) === 'schema') {
+    } else if (isSchemaFile(p) || path.basename(p) === 'plugin.json') {
       files.push(p);
     }
   };
@@ -795,38 +949,61 @@ function exceedsDepth(root, max) {
 
 export async function lintFile(file) {
   try {
-    return await lintFileUnsafe(file);
+    return await (path.basename(file) === 'plugin.json' ? lintPluginFile(file) : lintSchemaFile(file));
   } catch (e) {
     const code = e instanceof RangeError ? 'schema-too-deep' : 'parser';
     return [{ file, pointer: '', severity: 'error', code, message: `linter failed: ${e.message}` }];
   }
 }
 
-async function lintFileUnsafe(file) {
-  const { parseSettingsSchema, SETTINGS_GROUPS } = await loadModel();
-  const findings = [];
-  let doc;
+function readJson(file) {
   try {
-    doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { doc: JSON.parse(fs.readFileSync(file, 'utf8')) };
   } catch (e) {
     const code = e instanceof RangeError ? 'schema-too-deep' : 'json-parse';
-    return [{ file, pointer: '', severity: 'error', code, message: e.message }];
+    return { findings: [{ file, pointer: '', severity: 'error', code, message: e.message }] };
   }
+}
+
+async function lintPluginFile(file) {
+  const { doc, findings } = readJson(file);
+  if (findings) {
+    return findings;
+  }
+  // Plugins that do not take part in the hub have nothing to lint
+  if (!isObject(doc) || doc.settings === undefined) {
+    return [];
+  }
+  const schemaFile = path.join(path.dirname(file), 'schema', 'v0alpha1.json');
+  const schemaDoc = fs.existsSync(schemaFile) ? readJson(schemaFile).doc : undefined;
+  const own = lintPluginSettings(doc, schemaDoc, await loadModel());
+  return own.map((f) => ({ file, ...f }));
+}
+
+async function lintSchemaFile(file) {
+  const { parseSettingsSchema } = await loadModel();
+  const read = readJson(file);
+  if (read.findings) {
+    return read.findings;
+  }
+  const doc = read.doc;
   if (exceedsDepth(doc, MAX_DEPTH)) {
     return [
       { file, pointer: '', severity: 'error', code: 'schema-too-deep', message: `Nesting exceeds ${MAX_DEPTH} levels` },
     ];
   }
-  const groups = SETTINGS_GROUPS.map((g) => g.id);
   const plugin = readPlugin(file);
-  const own = lintDocument(doc, groups, plugin?.pluginId);
-  findings.push(...own);
+  const own = lintDocument(doc, plugin);
+  const findings = [...own];
 
   if (isObject(doc?.settings?.spec)) {
-    const pluginId = plugin?.pluginId ?? 'lint-plugin';
-    const name = plugin?.name ?? pluginId;
+    const pluginId = plugin?.json.id ?? 'lint-plugin';
     try {
-      const model = parseSettingsSchema({ pluginId, name, schema: doc.settings });
+      const model = parseSettingsSchema({
+        kind: 'SettingsSchema',
+        metadata: { name: pluginId },
+        spec: { pluginId, settings: doc.settings },
+      });
       for (const issue of model.issues) {
         const pointer = modelPathToPointer(issue.path);
         // The model repeats what a dedicated check already reported at the same place.

@@ -1,7 +1,6 @@
 /* Issue messages are diagnostics for plugin authors (console, tests), not user interface text. */
 /* eslint-disable @grafana/i18n/no-untranslated-strings */
-import { isSafeIconName } from '../safe';
-import { SETTINGS_GROUPS, type SettingsPlacement, type SettingsSchemaItem } from '../types';
+import { type SettingsSchema, type SettingsSchemaSettings } from '@grafana/runtime/internal';
 
 import { findUnsupportedKeyword, type SettingsWhen } from './conditions';
 import { createRecord, getOwn, isObject, setOwn } from './paths';
@@ -26,6 +25,10 @@ export type FieldKind =
   | 'number'
   | 'kv-list'
   | 'datasource-picker'
+  /** A dashboard UID; `oneOf`/`enum` entries are offered before the dashboards, not a closed list */
+  | 'dashboard-picker'
+  /** A time zone id (IANA, `browser`, `utc`), picked like on the preferences page */
+  | 'timezone'
   | 'status'
   | 'multi-select'
   /** Rendered by an exposed plugin component (`x-grafana-escape`) */
@@ -110,10 +113,10 @@ export interface SettingsIssue {
 }
 
 export interface SettingsModel {
+  /** The plugin id, or for an App Platform resource `<group>/<resource>` */
   pluginId: string;
   title?: string;
   description?: string;
-  placement: SettingsPlacement;
   sections: SettingsSection[];
   /** Every rendered field, in display order */
   fields: SettingsField[];
@@ -125,7 +128,8 @@ export interface SettingsModel {
 
 export const DEFAULT_SECTION_ID = '_default';
 
-const ROOT_ANNOTATIONS = ['x-grafana-settings', 'x-grafana-sections', 'x-grafana-save'];
+// Placement moved to plugin.json `settings`, so `x-grafana-settings` in a schema is reported like any unknown annotation
+const ROOT_ANNOTATIONS = ['x-grafana-sections', 'x-grafana-save'];
 
 const FIELD_ANNOTATIONS = [
   'x-grafana-section',
@@ -157,11 +161,24 @@ const WIDGETS: FieldKind[] = [
   'number',
   'kv-list',
   'datasource-picker',
+  'dashboard-picker',
+  'timezone',
   'status',
 ];
 
 const WIDGETS_BY_TYPE: Record<FieldValueType, FieldKind[]> = {
-  string: ['text', 'textarea', 'code', 'select', 'radio', 'duration', 'datasource-picker', 'status'],
+  string: [
+    'text',
+    'textarea',
+    'code',
+    'select',
+    'radio',
+    'duration',
+    'datasource-picker',
+    'dashboard-picker',
+    'timezone',
+    'status',
+  ],
   number: ['number', 'slider', 'select', 'radio', 'status'],
   integer: ['number', 'slider', 'select', 'radio', 'status'],
   boolean: ['switch', 'status'],
@@ -679,64 +696,42 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
   ctx.fields.push({ field, index });
 }
 
-function parsePlacement(raw: unknown, issues: SettingsIssue[]): SettingsPlacement {
-  if (raw === undefined) {
-    return {};
-  }
-  if (!isObject(raw)) {
-    issues.push({ path: 'x-grafana-settings', message: 'Must be an object; ignored' });
-    return {};
-  }
-  const placement: SettingsPlacement = {};
-  const group = SETTINGS_GROUPS.find((candidate) => candidate.id === raw.group);
-  if (group) {
-    placement.group = group.id;
-  } else if (raw.group !== undefined) {
-    issues.push({ path: 'x-grafana-settings', message: `Unknown group ${JSON.stringify(raw.group)}; ignored` });
-  }
-  placement.title = asText(raw.title, MAX_TITLE_LENGTH, 'x-grafana-settings', issues);
-  placement.description = asText(raw.description, MAX_DESCRIPTION_LENGTH, 'x-grafana-settings', issues);
-  if (isSafeIconName(raw.icon)) {
-    placement.icon = raw.icon;
-  }
-  placement.weight = asFiniteNumber(raw.weight);
-  if (Array.isArray(raw.keywords)) {
-    placement.keywords = raw.keywords.filter((k): k is string => typeof k === 'string');
-  }
-  return placement;
-}
-
 function emptyModel(pluginId: string, issues: SettingsIssue[]): SettingsModel {
-  return { pluginId, placement: {}, sections: [], fields: [], fieldsByKey: createRecord(), issues };
+  return { pluginId, sections: [], fields: [], fieldsByKey: createRecord(), issues };
 }
 
 /**
  * Turns a published schema into the model the form renders. Pure and total: nodes outside the vocabulary are
  * skipped and reported in `model.issues`, they never throw.
  */
-export function parseSettingsSchema(item: SettingsSchemaItem): SettingsModel {
+export function parseSettingsSchema(item: SettingsSchema): SettingsModel {
+  return parseSettingsJsonSchema(item?.spec?.pluginId ?? item?.metadata?.name ?? '', item?.spec?.settings);
+}
+
+/** `parseSettingsSchema` for a schema that does not come from a SettingsSchema object (App Platform resources) */
+export function parseSettingsJsonSchema(id: string, settings: SettingsSchemaSettings | undefined): SettingsModel {
   const issues: SettingsIssue[] = [];
   try {
-    return parseUnsafe(item, issues);
+    return parseUnsafe(id, settings, issues);
   } catch (err) {
     issues.push({
       path: '',
       message: `Schema could not be parsed: ${err instanceof Error ? err.message : String(err)}`,
     });
-    return emptyModel(item?.pluginId ?? '', issues);
+    return emptyModel(id, issues);
   }
 }
 
-function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): SettingsModel {
-  const spec: unknown = item.schema?.spec;
+function parseUnsafe(id: string, settings: SettingsSchemaSettings | undefined, issues: SettingsIssue[]): SettingsModel {
+  const spec: unknown = settings?.spec;
   if (!isObject(spec)) {
-    issues.push({ path: '', message: 'schema.spec is not an object' });
-    return emptyModel(item.pluginId, issues);
+    issues.push({ path: '', message: 'settings.spec is not an object' });
+    return emptyModel(id, issues);
   }
   lintAnnotations(spec, ROOT_ANNOTATIONS, '', issues);
 
   const secureValues: ParseContext['secureValues'] = new Map();
-  const rawSecure: unknown = item.schema.secureValues;
+  const rawSecure: unknown = settings?.secureValues;
   for (const entry of Array.isArray(rawSecure) ? rawSecure : []) {
     const secureKey = isObject(entry) ? asString(entry.key) : undefined;
     if (!isObject(entry) || !secureKey) {
@@ -832,10 +827,9 @@ function parseUnsafe(item: SettingsSchemaItem, issues: SettingsIssue[]): Setting
   }
 
   return {
-    pluginId: item.pluginId,
+    pluginId: id,
     title: asText(spec.title, MAX_TITLE_LENGTH, '', issues),
     description: asText(spec.description, MAX_DESCRIPTION_LENGTH, '', issues),
-    placement: parsePlacement(spec['x-grafana-settings'], issues),
     sections: visibleSections,
     fields,
     fieldsByKey,

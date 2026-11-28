@@ -546,6 +546,63 @@ func TestIntegrationHTTPServer_GetFrontendSettings_apps(t *testing.T) {
 				},
 			},
 		},
+		{
+			desc: "app plugin with settings placement",
+			pluginStore: func() pluginstore.Store {
+				return &pluginstore.FakePluginStore{
+					PluginList: []pluginstore.Plugin{
+						{
+							Module: fmt.Sprintf("/%s/module.js", "test-app"),
+							JSONData: plugins.JSONData{
+								ID:   "test-app",
+								Name: "Test App",
+								Info: plugins.Info{Version: "0.5.0"},
+								Type: plugins.TypeApp,
+								Settings: &plugins.SettingsPlacement{
+									Group: "ai",
+									Form:  true,
+									Pages: []plugins.SettingsPage{{
+										ID:      "behavior",
+										Title:   "Behavior",
+										Path:    "/a/test-app/settings/behavior",
+										Actions: []string{"test-app.rules:read"},
+									}},
+								},
+							},
+							FS:              &pluginfakes.FakePluginFS{},
+							LoadingStrategy: plugins.LoadingStrategyScript,
+						},
+					},
+				}
+			},
+			pluginSettings: func() pluginsettings.Service {
+				return &pluginsettings.FakePluginSettings{
+					Plugins: newAppSettings("test-app", true),
+				}
+			},
+			pluginAssets: newPluginAssets(),
+			expected: settings{
+				Apps: map[string]*plugins.AppDTO{
+					"test-app": {
+						ID:              "test-app",
+						Name:            "Test App",
+						Path:            "/test-app/module.js",
+						Version:         "0.5.0",
+						LoadingStrategy: plugins.LoadingStrategyScript,
+						Settings: &plugins.SettingsPlacement{
+							Group: "ai",
+							Form:  true,
+							Pages: []plugins.SettingsPage{{
+								ID:      "behavior",
+								Title:   "Behavior",
+								Path:    "/a/test-app/settings/behavior",
+								Actions: []string{"test-app.rules:read"},
+							}},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {

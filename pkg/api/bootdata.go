@@ -415,6 +415,7 @@ func (hs *HTTPServer) getFSApps(c *contextmodel.ReqContext, availableApps map[st
 func (hs *HTTPServer) newAppDTO(ctx context.Context, plugin pluginstore.Plugin, settings pluginsettings.InfoDTO) *plugins.AppDTO {
 	app := &plugins.AppDTO{
 		ID:              plugin.ID,
+		Name:            plugin.Name,
 		Version:         plugin.Info.Version,
 		Path:            plugin.Module,
 		Preload:         false,
@@ -425,6 +426,7 @@ func (hs *HTTPServer) newAppDTO(ctx context.Context, plugin pluginstore.Plugin, 
 		ModuleHash:      hs.pluginAssets.ModuleHash(ctx, plugin),
 		Translations:    plugin.Translations,
 		BuildMode:       plugin.BuildMode,
+		Settings:        plugin.Settings,
 	}
 
 	if settings.Enabled {

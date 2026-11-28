@@ -123,6 +123,9 @@ func (hs *HTTPServer) registerRoutes() {
 	r.Get("/admin/stats", authorize(ac.EvalPermission(ac.ActionServerStatsRead)), hs.Index)
 	r.Get("/admin/provisioning", reqOrgAdmin, hs.Index)
 	r.Get("/admin/provisioning/*", middleware.ProvisioningAuth(reqOrgAdmin), hs.Index)
+	// The settings hub, shown to whoever may configure plugins, as its nav entry is.
+	r.Get("/admin/plugin-settings", authorize(ac.EvalPermission(pluginaccesscontrol.ActionWrite)), hs.Index)
+	r.Get("/admin/plugin-settings/*", authorize(ac.EvalPermission(pluginaccesscontrol.ActionWrite)), hs.Index)
 
 	if hs.Cfg.CloudMigration.Enabled {
 		r.Get("/admin/migrate-to-cloud", authorize(cloudmigration.MigrationAssistantAccess), hs.Index)
@@ -429,8 +432,6 @@ func (hs *HTTPServer) registerRoutes() {
 
 		pluginIDScope := pluginaccesscontrol.ScopeProvider.GetResourceScope(ac.Parameter(":pluginId"))
 		apiRoute.Get("/plugins", routing.Wrap(hs.GetPluginList))
-		apiRoute.Get("/plugins/settings-schemas", authorize(ac.EvalPermission(pluginaccesscontrol.ActionWrite)), routing.Wrap(hs.GetPluginSettingsSchemas))
-		apiRoute.Get("/plugins/:pluginId/settings-schema", authorize(ac.EvalPermission(pluginaccesscontrol.ActionWrite, pluginIDScope)), routing.Wrap(hs.GetPluginSettingsSchema))
 		apiRoute.Get("/plugins/:pluginId/settings", routing.Wrap(hs.GetPluginSettingByID)) // RBAC check performed in handler for App Plugins
 		apiRoute.Get("/plugins/:pluginId/markdown/:name", routing.Wrap(hs.GetPluginMarkdown))
 		apiRoute.Get("/plugins/:pluginId/health", requestmeta.SetSLOGroup(requestmeta.SLOGroupHighSlow), checkAppEnabled(hs.pluginStore, hs.PluginSettings), routing.Wrap(hs.CheckHealth))

@@ -290,8 +290,9 @@ export class GrafanaApp {
         permissionsTask = contextSrv.fetchUserPermissions();
         bootTasks.push(permissionsTask);
       }
-      // The unified settings hub lists its destinations in Administration's nav, so they load first too. It is
-      // gated on a permission, so it waits for the permissions where they are fetched
+      // The unified settings hub lists its destinations in Administration's nav, so they are built first too, from
+      // the app metas above (the same request). It is gated on a permission, so it waits for the permissions where
+      // they are fetched
       bootTasks.push(permissionsTask.then(preloadSettingsHub));
       await Promise.all(bootTasks);
 

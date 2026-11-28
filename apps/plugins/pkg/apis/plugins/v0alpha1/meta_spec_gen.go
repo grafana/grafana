@@ -50,6 +50,9 @@ type MetaJSONData struct {
 	Extensions *MetaExtensions `json:"extensions,omitempty"`
 	// +listType=atomic
 	Languages []string `json:"languages,omitempty"`
+	// Where the plugin appears in the settings hub. Authored by the plugin, so
+	// the hub treats every value as untrusted.
+	Settings *MetaSettings `json:"settings,omitempty"`
 }
 
 // NewMetaJSONData creates a new MetaJSONData object.
@@ -263,6 +266,114 @@ func NewMetaExtensions() *MetaExtensions {
 // OpenAPIModelName returns the OpenAPI model name for MetaExtensions.
 func (MetaExtensions) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaExtensions"
+}
+
+// Placement of an app plugin in the settings hub. Only placement lives here;
+// the jsonData form is described by the plugin's schema/v0alpha1.json.
+// +k8s:openapi-gen=true
+type MetaSettings struct {
+	// Hub group: ai, observability, cost, incident, security or apps. Kept a
+	// string so a newer group does not break older Grafana versions; the UI
+	// lists a plugin with a group it does not know under Other apps (apps).
+	Group string `json:"group"`
+	// Defaults to the plugin name.
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Icon        *string `json:"icon,omitempty"`
+	// Lower first within the group.
+	Weight *float64 `json:"weight,omitempty"`
+	// +listType=atomic
+	Keywords []string `json:"keywords,omitempty"`
+	// The plugin ships schema/v0alpha1.json and wants the core-rendered form as
+	// a destination.
+	Form *bool `json:"form,omitempty"`
+	// At most 10.
+	// +listType=atomic
+	Sections []MetaSettingsSection `json:"sections,omitempty"`
+	// At most 100.
+	// +listType=atomic
+	Pages []MetaSettingsPage `json:"pages,omitempty"`
+}
+
+// NewMetaSettings creates a new MetaSettings object.
+func NewMetaSettings() *MetaSettings {
+	return &MetaSettings{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettings.
+func (MetaSettings) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettings"
+}
+
+// +k8s:openapi-gen=true
+type MetaSettingsSection struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// NewMetaSettingsSection creates a new MetaSettingsSection object.
+func NewMetaSettingsSection() *MetaSettingsSection {
+	return &MetaSettingsSection{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettingsSection.
+func (MetaSettingsSection) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettingsSection"
+}
+
+// A hub destination: either a page the plugin owns (path) or an App Platform
+// object rendered by the core form (resource), exactly one of the two.
+// +k8s:openapi-gen=true
+type MetaSettingsPage struct {
+	// Unique within the plugin.
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	// /a/<pluginId>... or /plugins/<pluginId>...
+	Path        *string                  `json:"path,omitempty"`
+	Resource    *MetaSettingsResourceRef `json:"resource,omitempty"`
+	Description *string                  `json:"description,omitempty"`
+	// Id of one of the plugin's sections.
+	Section *string  `json:"section,omitempty"`
+	Icon    *string  `json:"icon,omitempty"`
+	Weight  *float64 `json:"weight,omitempty"`
+	// +listType=atomic
+	Keywords []string `json:"keywords,omitempty"`
+	// RBAC actions, any of; a caller without one does not see the page.
+	// +listType=atomic
+	Actions []string              `json:"actions,omitempty"`
+	Role    *MetaSettingsPageRole `json:"role,omitempty"`
+	Env     *MetaSettingsPageEnv  `json:"env,omitempty"`
+	// At most 5 more prefixes of the plugin's own pages that belong to this page.
+	// +listType=atomic
+	Paths []string `json:"paths,omitempty"`
+}
+
+// NewMetaSettingsPage creates a new MetaSettingsPage object.
+func NewMetaSettingsPage() *MetaSettingsPage {
+	return &MetaSettingsPage{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettingsPage.
+func (MetaSettingsPage) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettingsPage"
+}
+
+// +k8s:openapi-gen=true
+type MetaSettingsResourceRef struct {
+	Group    string `json:"group"`
+	Version  string `json:"version"`
+	Resource string `json:"resource"`
+	Name     string `json:"name"`
+}
+
+// NewMetaSettingsResourceRef creates a new MetaSettingsResourceRef object.
+func NewMetaSettingsResourceRef() *MetaSettingsResourceRef {
+	return &MetaSettingsResourceRef{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettingsResourceRef.
+func (MetaSettingsResourceRef) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettingsResourceRef"
 }
 
 // +k8s:openapi-gen=true
@@ -775,6 +886,33 @@ const (
 // OpenAPIModelName returns the OpenAPI model name for MetaIncludeRole.
 func (MetaIncludeRole) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaIncludeRole"
+}
+
+// +k8s:openapi-gen=true
+type MetaSettingsPageRole string
+
+const (
+	MetaSettingsPageRoleAdmin  MetaSettingsPageRole = "Admin"
+	MetaSettingsPageRoleEditor MetaSettingsPageRole = "Editor"
+	MetaSettingsPageRoleViewer MetaSettingsPageRole = "Viewer"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettingsPageRole.
+func (MetaSettingsPageRole) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettingsPageRole"
+}
+
+// +k8s:openapi-gen=true
+type MetaSettingsPageEnv string
+
+const (
+	MetaSettingsPageEnvCloud  MetaSettingsPageEnv = "cloud"
+	MetaSettingsPageEnvOnprem MetaSettingsPageEnv = "onprem"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for MetaSettingsPageEnv.
+func (MetaSettingsPageEnv) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaSettingsPageEnv"
 }
 
 // +k8s:openapi-gen=true

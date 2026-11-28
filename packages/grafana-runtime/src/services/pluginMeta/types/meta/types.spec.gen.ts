@@ -49,6 +49,9 @@ export interface JSONData {
 	extensions?: Extensions;
 	// +listType=atomic
 	languages?: string[];
+	// Where the plugin appears in the settings hub. Authored by the plugin, so
+	// the hub treats every value as untrusted.
+	settings?: Settings;
 }
 
 export const defaultJSONData = (): JSONData => ({
@@ -287,6 +290,95 @@ export interface Extensions {
 }
 
 export const defaultExtensions = (): Extensions => ({
+});
+
+/**
+ * Placement of an app plugin in the settings hub. Only placement lives here;
+ * the jsonData form is described by the plugin's schema/v0alpha1.json.
+ */
+export interface Settings {
+	// Hub group: ai, observability, cost, incident, security or apps. Kept a
+	// string so a newer group does not break older Grafana versions; the UI
+	// lists a plugin with a group it does not know under Other apps (apps).
+	group: string;
+	// Defaults to the plugin name.
+	title?: string;
+	description?: string;
+	icon?: string;
+	// Lower first within the group.
+	weight?: number;
+	// +listType=atomic
+	keywords?: string[];
+	// The plugin ships schema/v0alpha1.json and wants the core-rendered form as
+	// a destination.
+	form?: boolean;
+	// At most 10.
+	// +listType=atomic
+	sections?: SettingsSection[];
+	// At most 100.
+	// +listType=atomic
+	pages?: SettingsPage[];
+}
+
+export const defaultSettings = (): Settings => ({
+	group: "",
+});
+
+export interface SettingsSection {
+	id: string;
+	title: string;
+}
+
+export const defaultSettingsSection = (): SettingsSection => ({
+	id: "",
+	title: "",
+});
+
+/**
+ * A hub destination: either a page the plugin owns (path) or an App Platform
+ * object rendered by the core form (resource), exactly one of the two.
+ */
+export interface SettingsPage {
+	// Unique within the plugin.
+	id: string;
+	title: string;
+	// /a/<pluginId>... or /plugins/<pluginId>...
+	path?: string;
+	resource?: SettingsResourceRef;
+	description?: string;
+	// Id of one of the plugin's sections.
+	section?: string;
+	icon?: string;
+	weight?: number;
+	// +listType=atomic
+	keywords?: string[];
+	// RBAC actions, any of; a caller without one does not see the page.
+	// +listType=atomic
+	actions?: string[];
+	role?: "Admin" | "Editor" | "Viewer";
+	env?: "cloud" | "onprem";
+	// At most 5 more prefixes of the plugin's own pages that belong to this page.
+	// +listType=atomic
+	paths?: string[];
+}
+
+export const defaultSettingsPage = (): SettingsPage => ({
+	id: "",
+	title: "",
+});
+
+export interface SettingsResourceRef {
+	group: string;
+	version: string;
+	resource: string;
+	name: string;
+}
+
+export const defaultSettingsResourceRef = (): SettingsResourceRef => ({
+	group: "",
+	version: "",
+	resource: "",
+	name: "",
 });
 
 export interface Spec {

@@ -1,7 +1,7 @@
 // Package settingsschema reads the settings schema an app plugin ships as
-// schema/v0alpha1.json and validates plugin settings against it. It serves the
-// unified settings page; the file format is documented in
-// public/app/features/unified-settings/README.md.
+// schema/v0alpha1.json and validates plugin settings against it. The settings
+// API's admission and the legacy settings endpoint share it, so a value is
+// accepted or refused the same way on both.
 package settingsschema
 
 import (
@@ -15,43 +15,18 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
 )
 
 // FileName is where a plugin ships its settings schema, relative to the plugin root.
-const FileName = "schema/v0alpha1.json"
+const FileName = "schema/" + apiVersion + ".json"
+
+// apiVersion is the settings API version the schema file describes.
+const apiVersion = "v0alpha1"
 
 // maxFileSize bounds what is read from a plugin's schema file.
 const maxFileSize = 1 << 20
-
-// SecureValue declares one secure JSON data key.
-type SecureValue struct {
-	Key         string `json:"key"`
-	Description string `json:"description,omitempty"`
-	Required    bool   `json:"required,omitempty"`
-}
-
-// Schema is the settings part of a schema file. Spec is the JSON schema of
-// jsonData; it is kept as decoded so x-grafana-* keywords reach clients untouched.
-type Schema struct {
-	Spec         map[string]any `json:"spec"`
-	SecureValues []SecureValue  `json:"secureValues,omitempty"`
-
-	patterns sync.Map // compiled `pattern`s, by pattern
-}
-
-type file struct {
-	Settings *Schema `json:"settings"`
-}
-
-// Load reads the schema from a plugin's files. It returns nil without an error
-// when the plugin ships none, and an error when the file is unusable.
-func Load(fsys fs.FS) (*Schema, error) {
-	raw, err := readFile(fsys)
-	if err != nil || raw == nil {
-		return nil, err
-	}
-	return Parse(raw)
-}
 
 // readFile returns the schema file's content, or nil when the plugin ships none.
 func readFile(fsys fs.FS) ([]byte, error) {
@@ -103,19 +78,20 @@ func checkInsideBase(fsys fs.FS) error {
 	return nil
 }
 
-// Cache keeps parsed schemas, so listing about a hundred plugins does not parse
-// their files on every request. The file is read each time and an entry is
-// reused only while its content hash is the same, so an edit is always seen;
-// nothing is stored outside memory. It is safe for concurrent use.
+// Cache keeps parsed schemas and their validators, so a request does not parse
+// a plugin's file and prepare its validator again. The file is read each time
+// and an entry is reused only while its content hash is the same, so an edit
+// is always seen; nothing is stored outside memory. It is safe for concurrent use.
 type Cache struct {
 	mu      sync.Mutex
 	entries map[string]cacheEntry
 }
 
 type cacheEntry struct {
-	hash   [sha256.Size]byte
-	schema *Schema
-	err    error // the content does not parse
+	hash      [sha256.Size]byte
+	settings  *pluginschema.Settings
+	validator *Validator
+	err       error // the content does not parse
 }
 
 // repeatedError is an error already returned for the same content, so the
@@ -133,14 +109,16 @@ func IsRepeated(err error) bool {
 
 func NewCache() *Cache { return &Cache{entries: map[string]cacheEntry{}} }
 
-// Get is Load, served from memory while the plugin's file content is unchanged.
-// Content that does not parse is remembered too, and not parsed again: the
-// same bytes give the same error, marked by IsRepeated after the first time.
-// Problems with the file itself (a symlink out, a read error) are not cached.
-func (c *Cache) Get(pluginID string, fsys fs.FS) (*Schema, error) {
+// Get is Load with a validator for the result, served from memory while the
+// plugin's file content is unchanged. Both are nil without an error when the
+// plugin ships no settings schema. Content that does not parse is remembered
+// too, and not parsed again: the same bytes give the same error, marked by
+// IsRepeated after the first time. Problems with the file itself (a symlink
+// out, a read error) are not cached.
+func (c *Cache) Get(pluginID string, fsys fs.FS) (*pluginschema.Settings, *Validator, error) {
 	raw, err := readFile(fsys)
 	if err != nil || raw == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hash := sha256.Sum256(raw)
 
@@ -149,25 +127,41 @@ func (c *Cache) Get(pluginID string, fsys fs.FS) (*Schema, error) {
 	c.mu.Unlock()
 	if ok && e.hash == hash {
 		if e.err != nil {
-			return nil, repeatedError{e.err}
+			return nil, nil, repeatedError{e.err}
 		}
-		return e.schema, nil
+		return e.settings, e.validator, nil
 	}
 
-	schema, err := Parse(raw)
-	if schema == nil && err == nil {
-		return nil, nil
+	e = cacheEntry{hash: hash}
+	e.settings, e.err = Parse(raw)
+	if e.err == nil && e.settings == nil {
+		return nil, nil, nil
+	}
+	if e.err == nil {
+		e.validator, e.err = NewValidator(e.settings)
+		if e.err != nil {
+			e.settings = nil
+		}
 	}
 	c.mu.Lock()
-	c.entries[pluginID] = cacheEntry{hash: hash, schema: schema, err: err}
+	c.entries[pluginID] = e
 	c.mu.Unlock()
-	return schema, err
+	return e.settings, e.validator, e.err
 }
 
-// Parse decodes the contents of a schema file. It returns nil without an error
-// when the file declares no settings.
-func Parse(raw []byte) (*Schema, error) {
-	var parsed file
+// rawFile is the part of a schema file the guards look at, decoded without
+// types so every keyword, known or not, is seen.
+type rawFile struct {
+	Settings *struct {
+		Spec         json.RawMessage                `json:"spec"`
+		SecureValues []pluginschema.SecureValueInfo `json:"secureValues"`
+	} `json:"settings"`
+}
+
+// Parse decodes the contents of a schema file as the plugin loader does. It
+// returns nil without an error when the file declares no settings.
+func Parse(raw []byte) (*pluginschema.Settings, error) {
+	var parsed rawFile
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return nil, fmt.Errorf("invalid %s: %w", FileName, err)
 	}
@@ -175,14 +169,67 @@ func Parse(raw []byte) (*Schema, error) {
 	if s == nil {
 		return nil, nil
 	}
-	if s.Spec == nil {
-		return nil, errors.New("settings.spec is missing")
+	if err := checkSpec(s.Spec, s.SecureValues); err != nil {
+		return nil, err
 	}
-	if t, ok := s.Spec["type"].(string); !ok || t != "object" {
-		return nil, errors.New(`settings.spec must have type "object"`)
+
+	schema := &pluginschema.PluginSchema{TargetAPIVersion: apiVersion}
+	if err := pluginschema.Load(raw, schema); err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", FileName, err)
 	}
-	seen := make(map[string]bool, len(s.SecureValues))
-	for _, v := range s.SecureValues {
+	if schema.TargetAPIVersion != apiVersion {
+		return nil, fmt.Errorf("%s targets %q, not %q", FileName, schema.TargetAPIVersion, apiVersion)
+	}
+	if schema.SettingsSchema.IsZero() {
+		return nil, nil
+	}
+	return schema.SettingsSchema, nil
+}
+
+// Check runs the guards Parse applies to a schema file on settings decoded
+// elsewhere, such as by the plugin loader, so a schema refused when read
+// from the file is refused there too. Nil or zero settings pass.
+func Check(s *pluginschema.Settings) error {
+	if s.IsZero() {
+		return nil
+	}
+	var spec json.RawMessage
+	if s.Spec != nil {
+		raw, err := json.Marshal(s.Spec)
+		if err != nil {
+			return fmt.Errorf("settings.spec: %w", err)
+		}
+		spec = raw
+	}
+	return checkSpec(spec, s.SecureValues)
+}
+
+// checkSpec refuses a jsonData schema and secure values that a form or a
+// validator could not handle.
+func checkSpec(raw json.RawMessage, secureValues []pluginschema.SecureValueInfo) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return errors.New("settings.spec is missing")
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return errors.New("settings.spec must be an object")
+	}
+	if t, ok := spec["type"].(string); !ok || t != "object" {
+		return errors.New(`settings.spec must have type "object"`)
+	}
+	declared, err := secureKeys(secureValues)
+	if err != nil {
+		return err
+	}
+	if err := checkLimits(spec); err != nil {
+		return err
+	}
+	return checkSecrets(spec, declared)
+}
+
+func secureKeys(values []pluginschema.SecureValueInfo) (map[string]bool, error) {
+	seen := make(map[string]bool, len(values))
+	for _, v := range values {
 		if v.Key == "" {
 			return nil, errors.New("settings.secureValues has an entry without a key")
 		}
@@ -191,36 +238,24 @@ func Parse(raw []byte) (*Schema, error) {
 		}
 		seen[v.Key] = true
 	}
-	if err := checkLimits(s); err != nil {
-		return nil, err
-	}
-	return s, checkSecrets(s, seen)
+	return seen, nil
 }
 
 const (
-	maxSchemaDepth  = 32
-	maxProperties   = 1000
-	maxPlacementPgs = 100
+	maxSchemaDepth = 32
+	maxProperties  = 1000
 	// maxJSONDepth bounds nesting in any keyword, including annotations.
 	maxJSONDepth = 100
 )
 
 // checkLimits refuses a schema that a form or a validator could not handle:
 // it is walked by both, so its size is bounded when it is read.
-func checkLimits(s *Schema) error {
-	if jsonDepth(s.Spec, 0) > maxJSONDepth {
+func checkLimits(spec map[string]any) error {
+	if jsonDepth(spec, 0) > maxJSONDepth {
 		return fmt.Errorf("settings.spec is nested more than %d levels", maxJSONDepth)
 	}
 	props := 0
-	if err := walkNodes(s.Spec, 1, &props); err != nil {
-		return err
-	}
-	if p, ok := s.Spec["x-grafana-settings"].(map[string]any); ok {
-		if pages, ok := p["pages"].([]any); ok && len(pages) > maxPlacementPgs {
-			return fmt.Errorf("x-grafana-settings.pages lists more than %d pages", maxPlacementPgs)
-		}
-	}
-	return nil
+	return walkNodes(spec, 1, &props)
 }
 
 func jsonDepth(v any, depth int) int {
@@ -274,8 +309,8 @@ func walkNodes(node map[string]any, depth int, props *int) error {
 // form hides a writeOnly field it has no secure value for, and a secure value
 // it has no field for can never be sent, so either would make the plugin's
 // settings impossible to save.
-func checkSecrets(s *Schema, declared map[string]bool) error {
-	props, _ := s.Spec["properties"].(map[string]any)
+func checkSecrets(spec map[string]any, declared map[string]bool) error {
+	props, _ := spec["properties"].(map[string]any)
 	for key := range declared {
 		p, _ := props[key].(map[string]any)
 		if w, _ := p["writeOnly"].(bool); !w {

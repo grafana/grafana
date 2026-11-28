@@ -2,7 +2,7 @@
 /* eslint-disable no-barrel-files/no-barrel-files */
 export { SchemaSettings } from './SchemaSettings';
 export { evaluateWhen, type SettingsWhen } from './conditions';
-export { parseSettingsSchema } from './model';
+export { parseSettingsJsonSchema, parseSettingsSchema } from './model';
 export type {
   FieldKind,
   SettingsAction,

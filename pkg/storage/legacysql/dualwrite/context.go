@@ -35,7 +35,10 @@ func getUpdatedSecureValues(ctx context.Context) resource.InlineSecureValues {
 	return u.updatedSecureValues
 }
 
-func withMirroredUpdate(ctx context.Context) context.Context {
+// WithMirroredUpdate marks ctx as the dual writer's copy of an accepted legacy
+// update, which admission hooks skip (see IsMirroredUpdate). Only the dual
+// writer, and tests of those hooks, set it.
+func WithMirroredUpdate(ctx context.Context) context.Context {
 	return context.WithValue(ctx, mirroredUpdateKey{}, true)
 }
 

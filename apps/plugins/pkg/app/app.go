@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -19,6 +21,7 @@ import (
 	pluginsappapis "github.com/grafana/grafana/apps/plugins/pkg/apis"
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
+	"github.com/grafana/grafana/apps/plugins/pkg/app/settingsschema"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 )
 
@@ -34,6 +37,9 @@ func New(cfg app.Config) (app.App, error) {
 	pluginKind := simple.AppManagedKind{
 		Kind: pluginsv0alpha1.PluginKind(),
 	}
+	settingsSchemaKind := simple.AppManagedKind{
+		Kind: pluginsv0alpha1.SettingsSchemaKind(),
+	}
 	logger := logging.DefaultLogger.With("app", "plugins.app")
 
 	simpleConfig := simple.AppConfig{
@@ -46,7 +52,7 @@ func New(cfg app.Config) (app.App, error) {
 				},
 			},
 		},
-		ManagedKinds: []simple.AppManagedKind{metaKind, pluginKind},
+		ManagedKinds: []simple.AppManagedKind{metaKind, pluginKind, settingsSchemaKind},
 	}
 
 	a, err := simple.NewApp(simpleConfig)
@@ -73,6 +79,11 @@ type PluginAppInstallerConfig struct {
 	Logger              logging.Logger
 	Authorizer          authorizer.Authorizer
 	MetaProviderManager *meta.ProviderManager
+	// SettingsSchemaProviderManager finds the schemas served as SettingsSchema.
+	SettingsSchemaProviderManager *settingsschema.ProviderManager
+	// AccessClient filters SettingsSchema lists to the items the caller may get.
+	// Required: the list authorizer only knows the caller may read some schema.
+	AccessClient authlib.AccessLister
 	// WrapPluginStorageAfterHooks, if non-nil, wraps the default
 	// PluginStorageAfterHookProvider (built around the resolved storage) with
 	// additional behavior, e.g. recording installs in an external system. Begin
@@ -84,6 +95,14 @@ type PluginAppInstallerConfig struct {
 func NewPluginsAppInstaller(
 	installerConfig PluginAppInstallerConfig,
 ) (*PluginAppInstaller, error) {
+	if installerConfig.AccessClient == nil {
+		return nil, errors.New("plugins app installer: AccessClient is required to filter settings schema lists")
+	}
+	if installerConfig.SettingsSchemaProviderManager == nil {
+		// Without plugin files on disk (multi-tenant), schemas come from where
+		// the plugins' assets are served.
+		installerConfig.SettingsSchemaProviderManager = settingsschema.NewProviderManager(settingsschema.NewCDNProvider(nil))
+	}
 	specificConfig := &PluginAppConfig{
 		MetaProviderManager: installerConfig.MetaProviderManager,
 	}
@@ -149,8 +168,16 @@ func (p *PluginAppInstaller) InstallAPIs(
 
 	pluginMetaGVR := pluginsv0alpha1.MetaKind().GroupVersionResource()
 	pluginGVR := pluginsv0alpha1.PluginKind().GroupVersionResource()
+	settingsSchemaGVR := pluginsv0alpha1.SettingsSchemaKind().GroupVersionResource()
 	replacedStorage := map[schema.GroupVersionResource]rest.Storage{
 		pluginMetaGVR: NewMetaStorage(p.config.Logger, p.config.MetaProviderManager, clientFactory),
+		settingsSchemaGVR: NewSettingsSchemaStorage(
+			p.config.Logger,
+			p.config.MetaProviderManager,
+			p.config.SettingsSchemaProviderManager,
+			p.config.AccessClient,
+			clientFactory,
+		),
 	}
 	wrappedStorage := map[schema.GroupVersionResource]func(rest.Storage) (rest.Storage, error){
 		pluginGVR: func(storage rest.Storage) (rest.Storage, error) {
@@ -161,6 +188,10 @@ func (p *PluginAppInstaller) InstallAPIs(
 		wrapped: server,
 		replace: replacedStorage,
 		wrap:    wrappedStorage,
+		// Settings schemas are read from the plugins and have no status to write.
+		remove: []schema.GroupVersionResource{
+			settingsSchemaGVR.GroupVersion().WithResource(settingsSchemaGVR.Resource + "/status"),
+		},
 	}
 	if err := p.AppInstaller.InstallAPIs(wrappedServer, restOptsGetter); err != nil {
 		return err

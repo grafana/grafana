@@ -43,10 +43,11 @@ func TestBuilderOnlyServesSettings(t *testing.T) {
 	storage := info.VersionedResourcesStorageMap[gv.Version]
 	require.Len(t, storage, 1, "the subresources are served by SubresourceHandler")
 	require.Contains(t, storage, "app")
+	// Admission checks settings writes against the plugin's settings schema and manager.
 	_, mutates := any(b).(builder.APIGroupMutation)
 	_, validates := any(b).(builder.APIGroupValidation)
-	require.False(t, mutates)
-	require.False(t, validates)
+	require.True(t, mutates)
+	require.True(t, validates)
 }
 
 type settingsContextFunc func(context.Context, string, *backend.AppInstanceSettings) (context.Context, backend.PluginContext, error)

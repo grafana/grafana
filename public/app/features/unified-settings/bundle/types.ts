@@ -1,24 +1,54 @@
 /**
- * "Copy config to another stack": the file that `Export settings` writes and `Import settings` reads. It carries
- * the values of schema-declared plugin settings and nothing else. Secrets are never in it, only the names of the
- * ones that were configured at the source, so that the importing admin knows what is left to enter.
+ * "Copy config to another stack": the file that `Export settings` writes and `Import settings` reads. It is a
+ * Kubernetes `List` of plugin `Settings` objects, so it reads like what the settings API serves. It carries the
+ * values of schema-declared plugin settings and nothing else. Secrets are never in it, only the names of the ones
+ * that were configured at the source, so that the importing admin knows what is left to enter.
  */
 
-export const SETTINGS_BUNDLE_KIND = 'grafana.settings-bundle/v0alpha1';
+export const SETTINGS_LIST_API_VERSION = 'v1';
+export const SETTINGS_LIST_KIND = 'List';
+export const SETTINGS_KIND = 'Settings';
+export const SETTINGS_API_VERSION = 'v0alpha1';
+/** The per-plugin settings API has exactly one object */
+export const SETTINGS_OBJECT_NAME = 'instance';
+/** JSON array of the secret keys that were configured at the source */
+export const REQUIRED_SECRETS_ANNOTATION = 'settings.grafana.app/required-secrets';
+/**
+ * JSON array of the top-level `jsonData` keys the source's manager set, which the file leaves out. An import keeps
+ * the target's values of those keys as they are, instead of reading their absence as "clear it".
+ */
+export const OMITTED_KEYS_ANNOTATION = 'settings.grafana.app/omitted-keys';
 
-export interface SettingsBundlePlugin {
-  /** Plugin version at the source, informational */
-  version?: string;
-  /** Only keys the plugin's schema declares and that are not secret, read only, status or cloud managed */
-  jsonData: Record<string, unknown>;
-  /** Names of the secrets that were configured at the source. Names only, never values. */
-  secrets?: string[];
+export interface SettingsBundleItem {
+  /** `<pluginId>/v0alpha1` */
+  apiVersion: string;
+  kind: typeof SETTINGS_KIND;
+  metadata: { name: typeof SETTINGS_OBJECT_NAME; annotations?: Record<string, string> };
+  spec: {
+    /** Only keys the plugin's schema declares that are not secret, read only, status or set by the object's manager */
+    jsonData: Record<string, unknown>;
+  };
 }
 
 export interface SettingsBundle {
-  kind: typeof SETTINGS_BUNDLE_KIND;
-  exportedAt: string;
-  plugins: Record<string, SettingsBundlePlugin>;
+  apiVersion: typeof SETTINGS_LIST_API_VERSION;
+  kind: typeof SETTINGS_LIST_KIND;
+  metadata: Record<string, never>;
+  items: SettingsBundleItem[];
+}
+
+/** One item of a file that passed the shape checks */
+export interface SettingsBundlePlugin {
+  pluginId: string;
+  jsonData: Record<string, unknown>;
+  /** Names of the secrets that were configured at the source. Names only, never values. */
+  secrets: string[];
+  /** Top-level keys the file leaves out on purpose; never planned as removed */
+  omittedKeys: string[];
+}
+
+export interface ParsedSettingsBundle {
+  plugins: SettingsBundlePlugin[];
 }
 
 export interface FieldChange {
@@ -28,6 +58,8 @@ export interface FieldChange {
   kind: 'added' | 'changed' | 'removed';
   before?: unknown;
   after?: unknown;
+  /** The field is managed here but editable: the import takes it over from this manager */
+  takesOverFrom?: string;
 }
 
 export type PluginImportStatus =
@@ -37,7 +69,7 @@ export type PluginImportStatus =
   | 'unchanged'
   /** Has changes and passes validation; applied on the real run */
   | 'ready'
-  /** The merged result does not validate: skipped */
+  /** The merged result does not validate here or on the server's dry run: skipped */
   | 'invalid'
   /** The current settings could not be read: skipped */
   | 'load-failed'
@@ -54,12 +86,18 @@ export interface PluginImportReport {
   secretsToEnter: string[];
   /** Keys in the file that the schema here does not let an import change */
   ignoredKeys: string[];
+  /** Keys in the file that this stack's manager sets and locks here: left as they are, not an error */
+  managedHere: string[];
   /** Validation errors, a server rejection or a read failure; one line each */
   errors: string[];
-  sourceVersion?: string;
-  localVersion?: string;
+  /** The server validated the changes in a dry run; false where plugin settings cannot dry run */
+  serverChecked: boolean;
+  /** Titles of the fields named in the report, by key; keys without a field here are shown as they are */
+  fieldTitles: Record<string, string>;
 }
 
 export interface ImportReport {
   plugins: PluginImportReport[];
+  /** The settings schemas could not be read, so nothing could be compared */
+  loadError?: string;
 }

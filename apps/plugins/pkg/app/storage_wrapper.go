@@ -19,6 +19,9 @@ type customStorageWrapper struct {
 	wrapped appsdkapiserver.GenericAPIServer
 	replace map[schema.GroupVersionResource]rest.Storage
 	wrap    map[schema.GroupVersionResource]func(rest.Storage) (rest.Storage, error)
+	// remove drops storage the installer adds by default, e.g. the status
+	// subresource ("<resource>/status") of a read-only virtual resource.
+	remove []schema.GroupVersionResource
 }
 
 func (c *customStorageWrapper) InstallAPIGroup(
@@ -56,6 +59,9 @@ func (c *customStorageWrapper) InstallAPIGroup(
 			return err
 		}
 		versionedStorage[gvr.Resource] = wrappedStorage
+	}
+	for _, gvr := range c.remove {
+		delete(apiGroupInfo.VersionedResourcesStorageMap[gvr.Version], gvr.Resource)
 	}
 	return c.wrapped.InstallAPIGroup(apiGroupInfo)
 }

@@ -269,8 +269,11 @@ func (hs *HTTPServer) UpdatePluginSetting(c *contextmodel.ReqContext) response.R
 		return response.Error(http.StatusBadRequest, "Cannot disable auto-enabled plugin", nil)
 	}
 
-	if resp := hs.validatePluginSettings(c, p, &cmd); resp != nil {
-		return resp
+	// The settings API's admission validates writes that go through it.
+	if !hs.writesThroughSettingsAPI(c.Req.Context(), pluginID) {
+		if resp := hs.validatePluginSettings(c, p, &cmd); resp != nil {
+			return resp
+		}
 	}
 
 	cmd.OrgId = c.GetOrgID()
@@ -284,10 +287,11 @@ func (hs *HTTPServer) UpdatePluginSetting(c *contextmodel.ReqContext) response.R
 		OrgID:                   cmd.OrgId,
 		EncryptedSecureJSONData: cmd.EncryptedSecureJsonData,
 	}); err != nil {
+		if resp := settingsAPIErrorResponse(err); resp != nil {
+			return resp
+		}
 		return response.ErrOrFallback(http.StatusInternalServerError, "Failed to update plugin setting", err)
 	}
-
-	hs.pluginContextProvider.InvalidateSettingsCache(c.Req.Context(), pluginID)
 
 	return response.Success("Plugin settings updated")
 }

@@ -518,9 +518,16 @@ func (s *Service) getPlugins(ctx context.Context, signedInUser *user.SignedInUse
 		} else if ps != nil {
 			pluginSettingCmd.Enabled = ps.Enabled
 			pluginSettingCmd.JsonData = ps.JSONData
-			decryptedData, err := s.secretsService.DecryptJsonData(ctx, ps.SecureJSONData)
-			if err != nil {
-				return nil, fmt.Errorf("failed to decrypt secure json data: %w", err)
+			// On App Platform SecureJSONData holds secure value names, not
+			// legacy ciphertext: only the settings service knows how to read them.
+			decryptedData := s.pluginSettingsService.DecryptedValues(ps)
+			// The service logs a failure and returns what it could decrypt; a
+			// snapshot without the plugin's secrets must not pass for complete.
+			// Cleared values come back empty, so a missing key is the failure.
+			for key, value := range ps.SecureJSONData {
+				if _, ok := decryptedData[key]; !ok && len(value) > 0 {
+					return nil, fmt.Errorf("failed to decrypt secure json data of plugin %s: key %q", plugin.ID, key)
+				}
 			}
 			pluginSettingCmd.SecureJsonData = decryptedData
 		}

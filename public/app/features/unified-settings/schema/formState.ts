@@ -1,23 +1,37 @@
 import { cloneDeep, isEqual } from 'lodash';
 
+import { type PluginSettingsObject, type PluginSettingsObjectUpdate } from '@grafana/runtime/internal';
+
 import { type SettingsField, type SettingsModel } from './model';
 import { createRecord, getIn, getOwn, isEmptyValue, setIn, setOwn, type Values } from './paths';
 import { isFieldVisible, type SecureState } from './validation';
 
-/** What `GET /api/plugins/:id/settings` returns, reduced to what the form needs. */
+/** The stored settings object, reduced to what the form needs. */
 export interface LoadedSettings {
-  enabled: boolean;
-  pinned: boolean;
   jsonData: Values;
   secureJsonFields: Record<string, boolean>;
+  /** Guards the save against changes made since the form loaded; undefined for the legacy endpoint */
+  resourceVersion?: string;
+  annotations: Record<string, string>;
 }
 
-/** Body of `POST /api/plugins/:id/settings`. */
-export interface SettingsPayload {
-  enabled: boolean;
-  pinned: boolean;
+export function fromSettingsObject(settings: PluginSettingsObject): LoadedSettings {
+  const secureJsonFields = createRecord<boolean>();
+  for (const key of settings.secureKeys) {
+    setOwn(secureJsonFields, key, true);
+  }
+  return {
+    jsonData: cloneDeep(settings.jsonData),
+    secureJsonFields,
+    resourceVersion: settings.resourceVersion,
+    annotations: settings.annotations,
+  };
+}
+
+/** What a save changes: the whole `jsonData`, and the secrets that were typed or reset. */
+export interface SettingsPayload extends PluginSettingsObjectUpdate {
   jsonData: Values;
-  secureJsonData: Record<string, string>;
+  secure: Record<string, string | null>;
 }
 
 function coerceNumber(field: SettingsField, value: unknown): unknown {
@@ -67,9 +81,10 @@ export function isDirty(initial: Values, values: Values, secure: SecureState): b
 }
 
 /**
- * The POST replaces `jsonData` wholesale, so the body starts from everything stored and overlays the edits. A
- * cleared optional field deletes its key. Fields that are hidden, locked or read only keep their stored value.
- * Secrets appear in `secureJsonData` only when typed (or reset, as an empty string that deletes the stored value).
+ * The write replaces `jsonData` wholesale, so the body starts from everything stored and overlays the edits. A
+ * cleared optional field deletes its key, and so does a stored `""` or `null` of an optional field the user may
+ * change: those mean "not set" and are left out instead of sent. Fields that are hidden, locked or read only keep
+ * their stored value otherwise. Secrets appear in `secure` only when typed, or as `null` when reset.
  */
 export function buildPayload(
   model: SettingsModel,
@@ -79,7 +94,7 @@ export function buildPayload(
   isEditable: (field: SettingsField) => boolean
 ): SettingsPayload {
   let jsonData = cloneDeep(loaded.jsonData);
-  const secureJsonData: Record<string, string> = createRecord();
+  const secureValues: Record<string, string | null> = createRecord();
 
   for (const field of model.fields) {
     if (!isEditable(field) || field.readOnly || field.kind === 'status') {
@@ -88,18 +103,22 @@ export function buildPayload(
     if (field.secret) {
       const state = getOwn(secure, field.key);
       if (state?.value) {
-        setOwn(secureJsonData, field.key, state.value);
+        setOwn(secureValues, field.key, state.value);
       } else if (state?.reset && state.configured && !field.required) {
-        setOwn(secureJsonData, field.key, '');
+        setOwn(secureValues, field.key, null);
       }
       continue;
     }
     if (!isFieldVisible(field, values)) {
+      const stored = getIn(jsonData, field.path);
+      if (!field.required && (stored === '' || stored === null)) {
+        jsonData = setIn(jsonData, field.path, undefined);
+      }
       continue;
     }
     const value = getIn(values, field.path);
     jsonData = setIn(jsonData, field.path, isEmptyValue(value) ? undefined : value);
   }
 
-  return { enabled: loaded.enabled, pinned: loaded.pinned, jsonData, secureJsonData };
+  return { jsonData, secure: secureValues };
 }

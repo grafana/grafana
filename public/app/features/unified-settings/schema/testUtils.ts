@@ -1,6 +1,8 @@
 /* Fixtures are JSON files; the invalid one deliberately breaks the schema types */
 /* eslint-disable @typescript-eslint/consistent-type-assertions */
-import { type SettingsJsonSchema, type SettingsSchemaItem, type SettingsSecureValue } from '../types';
+import { type SettingsSchema, type SettingsSchemaSecureValue } from '@grafana/runtime/internal';
+
+import { type SettingsJsonSchema } from '../types';
 
 import invalidNodes from './fixtures/invalid-nodes.json';
 import llmNested from './fixtures/llm-nested.json';
@@ -11,14 +13,24 @@ interface FixtureFile {
   settings: { spec: SettingsJsonSchema; secureValues?: unknown[] };
 }
 
-function toItem(pluginId: string, file: FixtureFile): SettingsSchemaItem {
-  const { spec, secureValues } = structuredClone(file.settings);
+/** A SettingsSchema object as the plugins API serves it */
+export function schemaItem(
+  pluginId: string,
+  spec: SettingsJsonSchema,
+  secureValues?: SettingsSchemaSecureValue[]
+): SettingsSchema {
   return {
-    pluginId,
-    name: pluginId,
-    placement: {},
-    schema: { spec, secureValues: secureValues as SettingsSecureValue[] | undefined },
+    apiVersion: 'plugins.grafana.app/v0alpha1',
+    kind: 'SettingsSchema',
+    metadata: { name: pluginId, namespace: 'default' },
+    spec: { pluginId, version: '1.0.0', settings: { spec, ...(secureValues ? { secureValues } : {}) } },
+    status: {},
   };
+}
+
+function toItem(pluginId: string, file: FixtureFile): SettingsSchema {
+  const { spec, secureValues } = structuredClone(file.settings);
+  return schemaItem(pluginId, spec, secureValues as SettingsSchemaSecureValue[] | undefined);
 }
 
 export const fixtures = {

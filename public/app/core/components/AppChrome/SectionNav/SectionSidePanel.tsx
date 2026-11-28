@@ -1,5 +1,6 @@
-import { lazy, Suspense, type ReactNode, useLayoutEffect, useMemo } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useMemo, useState } from 'react';
 
+import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useFlagGrafanaNavigationAdminSubNav } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
@@ -10,21 +11,62 @@ import { SectionNav } from './SectionNav';
 import { SectionNavMenu } from './SectionNavMenu';
 import { useSectionNav } from './useSectionNav';
 
-// The search belongs to the settings hub, whose code stays out of the main bundle until the panel is shown
-const SettingsSidebarSearch = lazy(() =>
-  import('app/features/unified-settings/hub/SettingsSidebarSearch').then((module) => ({
-    default: module.SettingsSidebarSearch,
-  }))
-);
+// The search belongs to the settings hub, whose code stays out of the main bundle until the panel is shown.
+// Only the search is lazy: the nav sits outside its Suspense boundaries, so nothing of it remounts (and no open
+// menu closes) when the chunk arrives
+const loadSearch = () => import('app/features/unified-settings/hub/SettingsSidebarSearch');
+const SearchBox = lazy(() => loadSearch().then((module) => ({ default: module.SettingsSidebarSearchBox })));
+const SearchResults = lazy(() => loadSearch().then((module) => ({ default: module.SettingsSidebarSearchResults })));
 
-const withSettingsSearch = (variant: 'full' | 'compact') =>
-  function wrap(nav: ReactNode) {
+interface NavProps {
+  label: string;
+  groups: NavModelItem[];
+  activeId?: string;
+  variant: 'full' | 'compact';
+}
+
+/**
+ * The section nav with the settings search: the box above it, and the results in its place (full) or below the
+ * dropdown (compact) while there is a query.
+ */
+function SearchableSectionNav({ variant, ...nav }: NavProps) {
+  const id = useId();
+  const [query, setQuery] = useState('');
+  const search = { id, query, onQueryChange: setQuery };
+  const box = (
+    <Suspense fallback={null}>
+      <SearchBox {...search} />
+    </Suspense>
+  );
+  const results = (
+    <Suspense fallback={null}>
+      <SearchResults {...search} />
+    </Suspense>
+  );
+
+  if (variant === 'compact') {
     return (
-      <Suspense fallback={nav}>
-        <SettingsSidebarSearch variant={variant}>{nav}</SettingsSidebarSearch>
-      </Suspense>
+      <>
+        {box}
+        <SectionNavMenu {...nav} />
+        {results}
+      </>
     );
-  };
+  }
+  return (
+    <SectionNav
+      {...nav}
+      header={
+        <>
+          {box}
+          {results}
+        </>
+      }
+      // Same test as the search's own isSidebarSearching, kept here so the nav does not wait for the chunk
+      listHidden={query.trim().length > 0}
+    />
+  );
+}
 
 /**
  * Puts the nav of the section the page is in into the chrome's side panel, and
@@ -51,30 +93,18 @@ export function SectionSidePanel() {
   const model = owner?.model;
 
   const hasSearch = isSettingsHubEnabled();
-  const sidePanel = useMemo(
-    () =>
-      label && model
-        ? {
-            full: (
-              <SectionNav
-                label={label}
-                groups={model.groups}
-                activeId={model.activeId}
-                wrap={hasSearch ? withSettingsSearch('full') : undefined}
-              />
-            ),
-            compact: (
-              <SectionNavMenu
-                label={label}
-                groups={model.groups}
-                activeId={model.activeId}
-                wrap={hasSearch ? withSettingsSearch('compact') : undefined}
-              />
-            ),
-          }
-        : undefined,
-    [label, model, hasSearch]
-  );
+  const sidePanel = useMemo(() => {
+    if (!label || !model) {
+      return undefined;
+    }
+    const nav = { label, groups: model.groups, activeId: model.activeId };
+    return hasSearch
+      ? {
+          full: <SearchableSectionNav {...nav} variant="full" />,
+          compact: <SearchableSectionNav {...nav} variant="compact" />,
+        }
+      : { full: <SectionNav {...nav} />, compact: <SectionNavMenu {...nav} /> };
+  }, [label, model, hasSearch]);
 
   // A layout effect, so the panel is in place before the page paints, as with the page's own chrome update
   useLayoutEffect(() => {

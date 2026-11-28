@@ -1,34 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
+
+import { getAppPluginMetasSync } from '@grafana/runtime/internal';
 
 import { type SettingsDestination } from '../types';
 
-import { getLoadedSettingsSummaries, loadSettingsSummaries } from './api';
 import { buildDestinations } from './destinations';
 import { SETTINGS_MANIFEST } from './manifest';
 
-interface SettingsDestinations {
-  loading: boolean;
-  destinations: SettingsDestination[];
-}
-
 /**
- * The destinations behind the hub's pages. Already loaded when the nav was built; a boot that could not load
- * them leaves the first page to request them.
+ * The destinations behind the hub's pages, from the app plugin metas boot already loaded. Built here rather than
+ * read from the boot result, so a boot that could not prepare the hub still serves its pages.
  */
-export function useSettingsDestinations(): SettingsDestinations {
-  const [summaries, setSummaries] = useState(getLoadedSettingsSummaries);
-
-  useEffect(() => {
-    if (summaries === undefined) {
-      loadSettingsSummaries().then(setSummaries);
-    }
-  }, [summaries]);
-
-  return useMemo(
-    () => ({
-      loading: summaries === undefined,
-      destinations: buildDestinations({ manifest: SETTINGS_MANIFEST, schemas: summaries ?? [] }),
-    }),
-    [summaries]
-  );
+export function useSettingsDestinations(): SettingsDestination[] {
+  return useMemo(() => buildDestinations({ manifest: SETTINGS_MANIFEST, apps: getAppPluginMetasSync() }), []);
 }

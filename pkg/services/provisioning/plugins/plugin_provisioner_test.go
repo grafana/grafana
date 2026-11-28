@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -33,6 +34,7 @@ func TestPluginProvisioner(t *testing.T) {
 					{PluginID: "test-plugin", OrgName: "Org 4", Enabled: true, SecureJSONData: map[string]string{"token": "secret"}},
 					{PluginID: "test-plugin-2", OrgID: 1, Enabled: true, JSONData: map[string]any{"test": true}},
 				},
+				Filename: "apps.yaml",
 			},
 		}
 		reader := &testConfigReader{result: cfg}
@@ -77,6 +79,7 @@ func TestPluginProvisioner(t *testing.T) {
 			require.Equal(t, tc.ExpectedPluginVersion, cmd.PluginVersion)
 			require.Equal(t, tc.ExpectedJSONData, cmd.JSONData)
 			require.Equal(t, tc.ExpectedSecureJSONData, cmd.SecureJSONData)
+			require.Equal(t, &utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "apps.yaml"}, cmd.Manager)
 		}
 	})
 

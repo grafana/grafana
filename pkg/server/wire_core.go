@@ -143,6 +143,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/installsync"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
+	pluginsettingsappplatform "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings/appplatform"
+	pluginsettingsmigrator "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings/appplatform/migrator"
 	"github.com/grafana/grafana/pkg/services/preference/prefapi"
 	"github.com/grafana/grafana/pkg/services/preference/prefimpl"
 	promTypeMigration "github.com/grafana/grafana/pkg/services/promtypemigration"
@@ -242,6 +244,7 @@ var wireBasicSet = wire.NewSet(
 	legacystars.ProvideStarsMigrator,
 	legacypreferences.ProvidePreferencesMigrator,
 	dsmigrator.ProvideDataSourceMigrator,
+	pluginsettingsmigrator.ProvidePluginSettingsMigrator,
 	ProvideMigrationRegistry,
 	unifiedmigrations.ProvideUnifiedMigrator,
 	pluginsintegration.WireSet,
@@ -487,6 +490,7 @@ var wireBasicSet = wire.NewSet(
 	// Kubernetes API server
 	grafanaapiserver.WireSet,
 	router.ProvideGrafanaRouter,
+	wire.Bind(new(pluginsettingsappplatform.RouterReadiness), new(*router.GrafanaRouter)),
 	wire.Bind(new(resource.ManifestDiscovery), new(*router.GrafanaRouter)),
 	router.ProvideService,
 	wire.Bind(new(grafanaapiserver.RequestRouter), new(*router.Service)),

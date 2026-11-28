@@ -1,10 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import { locationService } from '@grafana/runtime';
 
-import { SettingsSidebarSearch } from './SettingsSidebarSearch';
+import { SettingsSidebarSearchBox, SettingsSidebarSearchResults } from './SettingsSidebarSearch';
 import { type SettingsSearchItem } from './searchIndex';
 import { useSettingsSearch } from './useSettingsSearch';
 
@@ -21,27 +22,36 @@ const item = (index: number, overrides: Partial<SettingsSearchItem> = {}): Setti
 });
 
 const mockResults = (results: SettingsSearchItem[], indexing = false) =>
-  jest.mocked(useSettingsSearch).mockReturnValue({ loading: false, destinations: [], core: [], results, indexing });
+  jest.mocked(useSettingsSearch).mockReturnValue({ destinations: [], core: [], results, indexing });
 
-const setup = (variant?: 'full' | 'compact') =>
+// As the side panel hosts them: the query is the host's, the box and the results share it
+function Host() {
+  const [query, setQuery] = useState('');
+  const search = { id: 'search', query, onQueryChange: setQuery };
+  return (
+    <>
+      <SettingsSidebarSearchBox {...search} />
+      <SettingsSidebarSearchResults {...search} />
+    </>
+  );
+}
+
+const setup = () =>
   render(
     <TestProvider>
-      <SettingsSidebarSearch variant={variant}>
-        <button type="button">Navigation</button>
-      </SettingsSidebarSearch>
+      <Host />
     </TestProvider>
   );
 
 describe('SettingsSidebarSearch', () => {
   beforeEach(() => mockResults([]));
 
-  it('shows the navigation until there is a query, then the results in its place', async () => {
+  it('shows the results only while there is a query, with their count', async () => {
     mockResults([item(1), item(2, { kind: 'field' })]);
     setup();
-    expect(screen.getByRole('button', { name: 'Navigation' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Search results' })).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Search settings' }), 'tok');
-    expect(screen.queryByRole('button', { name: 'Navigation' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(2);
     expect(screen.getAllByText('Assistant · Connectors')).toHaveLength(2);
     expect(screen.getByText('Setting')).toBeInTheDocument();
@@ -49,12 +59,13 @@ describe('SettingsSidebarSearch', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 results');
   });
 
-  it('keeps the navigation below the box in the compact variant and puts the results after it', async () => {
+  it('clears the query when a result is picked', async () => {
     mockResults([item(1)]);
-    setup('compact');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search settings' }), 'tok');
-    expect(screen.getByRole('button', { name: 'Navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Tok\s?en 1/ })).toBeInTheDocument();
+    setup();
+    const box = screen.getByRole('textbox', { name: 'Search settings' });
+    await userEvent.type(box, 'tok');
+    await userEvent.click(screen.getByRole('link', { name: /Tok\s?en 1/ }));
+    expect(box).toHaveValue('');
   });
 
   it('lists ten results and a row to see them all', async () => {
@@ -80,7 +91,7 @@ describe('SettingsSidebarSearch', () => {
     const box = screen.getByRole('textbox', { name: 'Search settings' });
     await userEvent.type(box, 'tok{Escape}');
     expect(box).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Navigation' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Search results' })).not.toBeInTheDocument();
   });
 
   it('opens the overview with the query on enter', async () => {

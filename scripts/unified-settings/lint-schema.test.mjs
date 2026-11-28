@@ -13,38 +13,51 @@ const fixtures = path.join(here, 'fixtures');
 const cli = path.join(here, 'lint-schema.mjs');
 
 const valid = JSON.parse(fs.readFileSync(path.join(fixtures, 'valid/schema/v0alpha1.json'), 'utf8'));
+const validPlugin = JSON.parse(fs.readFileSync(path.join(fixtures, 'valid/plugin.json'), 'utf8'));
 
-/** Writes a mutated copy of the valid fixture to a temp dir and lints it. */
-async function lintMutation(mutate) {
+/**
+ * Writes mutated copies of the valid fixture (plugin.json and schema/v0alpha1.json) to a temp dir and lints it.
+ * `schema: null` leaves the schema file out.
+ */
+async function lintPlugin({ schema = () => {}, plugin = () => {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-schema-'));
   try {
-    fs.mkdirSync(path.join(dir, 'schema'));
-    fs.copyFileSync(path.join(fixtures, 'valid/plugin.json'), path.join(dir, 'plugin.json'));
-    const doc = structuredClone(valid);
-    mutate(doc);
-    fs.writeFileSync(path.join(dir, 'schema/v0alpha1.json'), JSON.stringify(doc));
+    const pluginJson = structuredClone(validPlugin);
+    plugin(pluginJson);
+    fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify(pluginJson));
+    if (schema !== null) {
+      fs.mkdirSync(path.join(dir, 'schema'));
+      const doc = structuredClone(valid);
+      schema(doc);
+      fs.writeFileSync(path.join(dir, 'schema/v0alpha1.json'), JSON.stringify(doc));
+    }
     return (await lintPaths([dir])).findings;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-const placement = (d) => d.settings.spec['x-grafana-settings'];
-const page = (over = {}) => ({ id: 'home', title: 'Home', url: '/a/acme-demo-app/home', ...over });
+const lintMutation = (schema) => lintPlugin({ schema });
+const lintSettings = (mutate) => lintPlugin({ plugin: (p) => mutate(p.settings, p) });
+const codesOf = (findings) => findings.map((f) => f.code);
+
+const page = (over = {}) => ({ id: 'home', title: 'Home', path: '/a/acme-demo-app/home', ...over });
+const resource = { group: 'acme-demo-app', version: 'v0alpha1', resource: 'app', name: 'instance' };
 
 const props = (doc) => doc.settings.spec.properties;
 
 test('the valid fixture is clean', async () => {
-  const { findings, errors } = await lintPaths([path.join(fixtures, 'valid')]);
+  const { findings, errors, files } = await lintPaths([path.join(fixtures, 'valid')]);
   assert.deepEqual(findings, []);
   assert.equal(errors, 0);
+  assert.equal(files.length, 2);
 });
 
-const mutations = {
+const schemaMutations = {
   'api-version': (d) => (d.targetApiVersion = 'v1'),
   'missing-spec': (d) => delete d.settings.spec,
-  'missing-placement': (d) => delete d.settings.spec['x-grafana-settings'],
-  'unknown-group': (d) => (d.settings.spec['x-grafana-settings'].group = 'misc'),
+  'placement-in-schema': (d) => (d.settings.spec['x-grafana-settings'] = { group: 'apps' }),
+  'additional-properties-unset': (d) => delete d.settings.spec.additionalProperties,
   ref: (d) => (props(d).url.$ref = '#/x'),
   'multi-type': (d) => (props(d).url.type = ['string', 'null']),
   'oneof-entry': (d) => delete props(d).mode.oneOf[0].title,
@@ -61,25 +74,6 @@ const mutations = {
   'duration-type': (d) => (props(d).rate.format = 'duration'),
   'pattern-re2': (d) => (props(d).url.pattern = '^(?!http)'),
   'pattern-invalid': (d) => (props(d).url.pattern = '[a-'),
-  'placement-sections': (d) => (placement(d).sections = [{ id: 'Bad', title: 'x' }]),
-  'placement-section-duplicate': (d) =>
-    (placement(d).sections = [
-      { id: 'a', title: 'A' },
-      { id: 'a', title: 'B' },
-    ]),
-  'page-section-unknown': (d) => (placement(d).pages = [page({ section: 'nope' })]),
-  'page-requires': (d) => (placement(d).pages = [page({ requires: 'has space' })]),
-  'page-paths': (d) => (placement(d).pages = [page({ paths: 'x' })]),
-  'page-env': (d) => (placement(d).pages = [page({ env: 'both' })]),
-  'form-type': (d) => (placement(d).form = 'no'),
-  'pages-type': (d) => (placement(d).pages = {}),
-  'page-id': (d) => (placement(d).pages = [page({ id: 'Bad Id' })]),
-  'page-duplicate': (d) => (placement(d).pages = [page(), page()]),
-  'page-title': (d) => (placement(d).pages = [page({ title: '' })]),
-  'page-url': (d) => (placement(d).pages = [page({ url: '/a/acme-demo-app-evil' })]),
-  'form-ignored-properties': (d) => (placement(d).form = false),
-  'empty-form': (d) => (d.settings.spec.properties = {}),
-  'too-many-pages': (d) => (placement(d).pages = Array.from({ length: 101 }, (_, i) => page({ id: `p${i}` }))),
   'too-many-properties': (d) => {
     for (let i = 0; i < 1001; i++) {
       props(d)[`k${i}`] = { type: 'string', title: 'K', description: 'd' };
@@ -91,22 +85,125 @@ const mutations = {
   'missing-description': (d) => delete props(d).url.description,
 };
 
-for (const [code, mutate] of Object.entries(mutations)) {
-  test(`reports ${code}`, async () => {
+for (const [code, mutate] of Object.entries(schemaMutations)) {
+  test(`schema: reports ${code}`, async () => {
     const findings = await lintMutation(mutate);
-    assert.ok(
-      findings.some((f) => f.code === code),
-      `expected ${code}, got ${JSON.stringify(findings.map((f) => f.code))}`
-    );
+    assert.ok(codesOf(findings).includes(code), `expected ${code}, got ${JSON.stringify(codesOf(findings))}`);
   });
 }
 
+const settingsMutations = {
+  'settings-type': (_s, p) => (p.type = 'datasource'),
+  'settings-field-type': (s) => (s.weight = 'heavy'),
+  'missing-group': (s) => delete s.group,
+  'unknown-group': (s) => (s.group = 'misc'),
+  'icon-unknown': (s) => (s.icon = '__proto__'),
+  'form-type': (s) => (s.form = 'yes'),
+  'too-many-pages': (s) => (s.pages = Array.from({ length: 101 }, (_, i) => page({ id: `p${i}` }))),
+  'pages-type': (s) => (s.pages = {}),
+  'page-id': (s) => (s.pages = [page({ id: 'Bad Id' })]),
+  'page-duplicate': (s) => (s.pages = [page(), page()]),
+  'page-title': (s) => (s.pages = [page({ title: '' })]),
+  'page-renamed-field': (s) => (s.pages = [page({ requires: 'x:read' })]),
+  'page-source': (s) => (s.pages = [page({ resource })]),
+  'page-path': (s) => (s.pages = [page({ path: '/a/acme-demo-app-evil' })]),
+  'page-resource': (s) => (s.pages = [{ id: 'r', title: 'R', resource: { ...resource, name: '../x' } }]),
+  'page-resource-form': (s) => {
+    s.form = false;
+    s.pages = [{ id: 'r', title: 'R', resource }];
+  },
+  'page-resource-group': (s) =>
+    (s.pages = [{ id: 'r', title: 'R', resource: { ...resource, group: 'preferences.grafana.app' } }]),
+  'settings-sections': (s) => (s.sections = [{ id: 'Bad', title: 'x' }]),
+  'settings-section-duplicate': (s) =>
+    (s.sections = [
+      { id: 'a', title: 'A' },
+      { id: 'a', title: 'B' },
+    ]),
+  'page-section-unknown': (s) => (s.pages = [page({ section: 'nope' })]),
+  'page-actions': (s) => (s.pages = [page({ actions: 'x:read' })]),
+  'page-role': (s) => (s.pages = [page({ role: 'Owner' })]),
+  'page-env': (s) => (s.pages = [page({ env: 'both' })]),
+  'page-paths': (s) => (s.pages = [page({ paths: 'x' })]),
+  'long-title': (s) => (s.title = 'x'.repeat(201)),
+  'long-description': (s) => (s.pages = [page({ description: 'x'.repeat(2001) })]),
+};
+
+for (const [code, mutate] of Object.entries(settingsMutations)) {
+  test(`plugin.json: reports ${code}`, async () => {
+    const findings = await lintSettings(mutate);
+    assert.ok(codesOf(findings).includes(code), `expected ${code}, got ${JSON.stringify(codesOf(findings))}`);
+    assert.ok(findings.filter((f) => f.code === code).every((f) => f.file.endsWith('plugin.json')));
+  });
+}
+
+test('every code is exercised by a test above', () => {
+  const covered = new Set([
+    ...Object.keys(schemaMutations),
+    ...Object.keys(settingsMutations),
+    'json-parse',
+    'parser',
+    'schema-too-deep',
+    'form-without-schema',
+    'schema-without-placement',
+  ]);
+  assert.deepEqual(
+    Object.keys(CODES).filter((code) => !covered.has(code)),
+    []
+  );
+});
+
+test('form: true needs a schema with properties next to plugin.json', async () => {
+  const missing = await lintPlugin({ schema: null });
+  assert.deepEqual(
+    missing.map((f) => [f.code, f.pointer]),
+    [['form-without-schema', '/settings/form']]
+  );
+  const empty = await lintMutation((d) => (d.settings.spec.properties = {}));
+  assert.ok(codesOf(empty).includes('form-without-schema'));
+  // A plugin that lists only pages needs no schema (its own settings object is the form's, so it lists that no more)
+  assert.deepEqual(
+    await lintPlugin({
+      schema: null,
+      plugin: (p) => {
+        p.settings.form = false;
+        p.settings.pages = p.settings.pages.filter((page) => page.resource?.resource !== 'app');
+      },
+    }),
+    []
+  );
+});
+
+test('a schema whose plugin.json declares no settings is not listed, and says so', async () => {
+  const findings = await lintPlugin({ plugin: (p) => delete p.settings });
+  assert.deepEqual(
+    findings.map((f) => [f.code, f.severity, f.pointer]),
+    [['schema-without-placement', 'warning', '/settings/spec']]
+  );
+});
+
+test('the placement annotation in the schema points to plugin.json', async () => {
+  const findings = await lintMutation((d) => (d.settings.spec['x-grafana-settings'] = { group: 'apps', pages: [] }));
+  const finding = findings.find((f) => f.code === 'placement-in-schema');
+  assert.equal(finding.pointer, '/settings/spec/x-grafana-settings');
+  assert.equal(finding.severity, 'error');
+  assert.match(CODES['placement-in-schema'][1], /plugin\.json/);
+  // Reported once, not again as an unknown annotation
+  assert.equal(findings.filter((f) => f.pointer === finding.pointer).length, 1);
+});
+
 test('the planted-error fixtures report every code, with JSON pointers', async () => {
   const { findings } = await lintPaths([path.join(fixtures, 'invalid')]);
-  const codes = new Set(findings.map((f) => f.code));
+  const codes = new Set(codesOf(findings));
   for (const code of [
     'api-version',
+    'placement-in-schema',
     'unknown-group',
+    'page-renamed-field',
+    'page-source',
+    'page-path',
+    'page-resource',
+    'page-resource-group',
     'secure-not-writeonly',
     'unknown-annotation',
     'ref',
@@ -130,6 +227,7 @@ test('the planted-error fixtures report every code, with JSON pointers', async (
   }
   const ref = findings.find((f) => f.code === 'ref');
   assert.equal(ref.pointer, '/settings/spec/properties/ref/$ref');
+  assert.equal(findings.find((f) => f.code === 'unknown-group').pointer, '/settings/group');
   assert.match(findings.find((f) => f.code === 'unknown-annotation').message, /did you mean x-grafana-sections/);
 });
 
@@ -138,12 +236,10 @@ test('reports json-parse for malformed JSON', async () => {
   try {
     fs.mkdirSync(path.join(dir, 'schema'));
     fs.writeFileSync(path.join(dir, 'schema/v0alpha1.json'), '{ "settings": { "spec": {}, }');
+    fs.writeFileSync(path.join(dir, 'plugin.json'), '{ "id": ');
     const { findings, errors } = await lintPaths([dir]);
-    assert.deepEqual(
-      findings.map((f) => f.code),
-      ['json-parse']
-    );
-    assert.equal(errors, 1);
+    assert.deepEqual(codesOf(findings), ['json-parse', 'json-parse']);
+    assert.equal(errors, 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -154,35 +250,48 @@ test('parser issues are surfaced', async () => {
   assert.ok(findings.some((f) => f.code === 'parser' && f.pointer.endsWith('/properties/rate')));
 });
 
-test('pages: own routes are accepted, urls are unchecked without plugin.json', async () => {
-  const ok = await lintMutation((d) => {
-    d.settings.spec.properties = {};
-    d.settings.secureValues = [];
-    Object.assign(placement(d), {
-      form: false,
-      pages: [
-        page(),
-        page({ id: 'a_2', url: '/plugins/acme-demo-app' }),
-        page({ id: 'q', url: '/a/acme-demo-app?x=1' }),
-        page({ id: 'h', url: '/a/acme-demo-app#top' }),
-      ],
-    });
+test('pages: own routes and well-formed resources are accepted', async () => {
+  const ok = await lintSettings((s) => {
+    s.pages = [
+      page(),
+      page({ id: 'a_2', path: '/plugins/acme-demo-app' }),
+      page({ id: 'q', path: '/a/acme-demo-app?x=1' }),
+      page({ id: 'h', path: '/a/acme-demo-app#top' }),
+      { id: 'own', title: 'Own', resource },
+      { id: 'ext', title: 'Ext', resource: { ...resource, group: 'demo.ext.grafana.app', resource: 'rules' } },
+    ];
   });
   assert.deepEqual(ok, []);
+});
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-schema-pages-'));
-  try {
-    fs.mkdirSync(path.join(dir, 'schema'));
-    const doc = structuredClone(valid);
-    placement(doc).pages = [page({ url: '/anywhere' })];
-    fs.writeFileSync(path.join(dir, 'schema/v0alpha1.json'), JSON.stringify(doc));
-    const { findings } = await lintPaths([dir]);
-    assert.deepEqual(
-      findings.map((f) => [f.code, f.severity]),
-      [['page-url-unchecked', 'warning']]
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+test('a page without path or resource, or with both, is an error', async () => {
+  for (const bad of [{ id: 'x', title: 'X' }, page({ resource })]) {
+    assert.ok(codesOf(await lintSettings((s) => (s.pages = [bad]))).includes('page-source'), JSON.stringify(bad));
+  }
+});
+
+test('page resources name the plugin settings API group or an extension group, never a core or foreign one', async () => {
+  const groupCodes = async (group) =>
+    codesOf(await lintSettings((s) => (s.pages = [{ id: 'r', title: 'R', resource: { ...resource, group } }])));
+  assert.deepEqual(await groupCodes('acme-demo-app'), []);
+  assert.deepEqual(await groupCodes('demo.ext.grafana.app'), []);
+  for (const bad of ['preferences.grafana.app', 'iam.grafana.app', 'acme-other-app', 'ext.grafana.app']) {
+    assert.deepEqual(await groupCodes(bad), ['page-resource-group'], bad);
+  }
+});
+
+test('page resources reject anything outside Kubernetes name syntax', async () => {
+  for (const bad of [
+    { ...resource, group: 'Acme' },
+    { ...resource, version: '1' },
+    { ...resource, resource: 'app/instance' },
+    { ...resource, name: '..' },
+    { ...resource, name: 'a%2f' },
+    { group: 'g', version: 'v1' },
+    'acme-demo-app/app/instance',
+  ]) {
+    const findings = await lintSettings((s) => (s.pages = [{ id: 'r', title: 'R', resource: bad }]));
+    assert.ok(codesOf(findings).includes('page-resource'), JSON.stringify(bad));
   }
 });
 
@@ -193,8 +302,8 @@ test('a secureValues key whose property is missing entirely is an error', async 
   assert.match(f.message, /no property/);
 });
 
-test('page urls reject traversal, encoding, separators, control chars and long urls', async () => {
-  for (const url of [
+test('page paths reject traversal, encoding, separators, control chars and long paths', async () => {
+  for (const p of [
     '/a/acme-demo-app/../../admin',
     '/a/acme-demo-app/%2e%2e/x',
     '/a/acme-demo-app\\x',
@@ -202,21 +311,15 @@ test('page urls reject traversal, encoding, separators, control chars and long u
     '/a/acme-demo-app/\u0007',
     `/a/acme-demo-app/${'x'.repeat(512)}`,
   ]) {
-    const findings = await lintMutation((d) => (placement(d).pages = [page({ url })]));
-    assert.ok(
-      findings.some((f) => f.code === 'page-url'),
-      JSON.stringify(url)
-    );
+    const findings = await lintSettings((s) => (s.pages = [page({ path: p })]));
+    assert.ok(codesOf(findings).includes('page-path'), JSON.stringify(p));
   }
 });
 
 test('action paths reject ; % and long paths', async () => {
   for (const p of ['/a;b', '/a%2e', `/${'x'.repeat(512)}`]) {
     const findings = await lintMutation((d) => (props(d).url['x-grafana-action'].request.path = p));
-    assert.ok(
-      findings.some((f) => f.code === 'action-path'),
-      p
-    );
+    assert.ok(codesOf(findings).includes('action-path'), p);
   }
 });
 
@@ -254,43 +357,61 @@ test('the README code table matches CODES', () => {
   assert.deepEqual([...documented].sort(), [...declared].sort());
 });
 
-test('placement sections: limits, titles and page references', async () => {
-  const codes = async (mutate) => (await lintMutation(mutate)).map((f) => f.code);
+test('settings sections: limits, titles and page references', async () => {
+  const codes = async (mutate) => codesOf(await lintSettings(mutate));
   const sections = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, title: `S${i}` }));
-  assert.ok((await codes((d) => (placement(d).sections = sections(11)))).includes('placement-sections'));
-  assert.ok(
-    (await codes((d) => (placement(d).sections = [{ id: 'a', title: 'x'.repeat(101) }]))).includes('placement-sections')
-  );
-  assert.ok((await codes((d) => (placement(d).sections = [{ id: 'a', title: ' ' }]))).includes('placement-sections'));
-  assert.ok((await codes((d) => (placement(d).sections = 'x'))).includes('placement-sections'));
+  assert.ok((await codes((s) => (s.sections = sections(11)))).includes('settings-sections'));
+  assert.ok((await codes((s) => (s.sections = [{ id: 'a', title: 'x'.repeat(101) }]))).includes('settings-sections'));
+  assert.ok((await codes((s) => (s.sections = [{ id: 'a', title: ' ' }]))).includes('settings-sections'));
+  assert.ok((await codes((s) => (s.sections = 'x'))).includes('settings-sections'));
   // A page section with no sections declared at all is unknown.
-  assert.ok((await codes((d) => (placement(d).pages = [page({ section: 'a' })]))).includes('page-section-unknown'));
+  assert.ok(
+    (
+      await codes((s) => {
+        delete s.sections;
+        s.pages = [page({ section: 'a' })];
+      })
+    ).includes('page-section-unknown')
+  );
   // Valid combination, and exactly 100 pages / 10 sections are fine.
-  const ok = await lintMutation((d) => {
-    Object.assign(placement(d), {
+  const ok = await lintSettings((s) => {
+    Object.assign(s, {
       sections: sections(10),
       pages: Array.from({ length: 100 }, (_, i) =>
-        page({ id: `p${i}`, section: 's3', requires: 'plugins:write', env: i % 2 ? 'cloud' : 'onprem' })
+        page({
+          id: `p${i}`,
+          section: 's3',
+          actions: ['plugins:write'],
+          role: 'Editor',
+          env: i % 2 ? 'cloud' : 'onprem',
+        })
       ),
     });
   });
   assert.deepEqual(ok, []);
 });
 
-test('page requires: string or any-of array of up to 5', async () => {
-  const requiresCodes = async (requires) =>
-    (await lintMutation((d) => (placement(d).pages = [page({ requires })]))).map((f) => f.code);
-  assert.deepEqual(await requiresCodes('plugins:write'), []);
-  assert.deepEqual(await requiresCodes(['plugins:write', 'a.b:c-d']), []);
-  assert.deepEqual(await requiresCodes(['a', 'b', 'c', 'd', 'e']), []);
-  for (const bad of [['a', 'b', 'c', 'd', 'e', 'f'], [], ['ok', 'has space'], ['ok', 3], 5, {}, 'x'.repeat(101)]) {
-    assert.ok((await requiresCodes(bad)).includes('page-requires'), JSON.stringify(bad));
+test('page actions: an any-of array of up to 5', async () => {
+  const actionCodes = async (actions) => codesOf(await lintSettings((s) => (s.pages = [page({ actions })])));
+  assert.deepEqual(await actionCodes(['plugins:write']), []);
+  assert.deepEqual(await actionCodes(['plugins:write', 'a.b:c-d']), []);
+  assert.deepEqual(await actionCodes(['a', 'b', 'c', 'd', 'e']), []);
+  for (const bad of [
+    ['a', 'b', 'c', 'd', 'e', 'f'],
+    [],
+    ['ok', 'has space'],
+    ['ok', 3],
+    'plugins:write',
+    5,
+    {},
+    ['x'.repeat(101)],
+  ]) {
+    assert.ok((await actionCodes(bad)).includes('page-actions'), JSON.stringify(bad));
   }
 });
 
-test('page paths: up to 5 own-plugin urls', async () => {
-  const pathCodes = async (paths) =>
-    (await lintMutation((d) => (placement(d).pages = [page({ paths })]))).map((f) => f.code);
+test('page paths: up to 5 own-plugin paths', async () => {
+  const pathCodes = async (paths) => codesOf(await lintSettings((s) => (s.pages = [page({ paths })])));
   assert.deepEqual(await pathCodes(['/a/acme-demo-app/x', '/plugins/acme-demo-app?y=1']), []);
   assert.deepEqual(await pathCodes(Array.from({ length: 5 }, () => '/a/acme-demo-app')), []);
   for (const bad of [
@@ -301,6 +422,17 @@ test('page paths: up to 5 own-plugin urls', async () => {
     [5],
   ]) {
     assert.ok((await pathCodes(bad)).includes('page-paths'), JSON.stringify(bad));
+  }
+});
+
+test('plugin.json files that declare no settings are skipped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-schema-nosettings-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'plugin.json'), JSON.stringify({ type: 'datasource', id: 'acme-datasource' }));
+    const { findings } = await lintPaths([dir]);
+    assert.deepEqual(findings, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -318,6 +450,7 @@ test('cli: exit codes, --strict and --json', () => {
   const bad = run(path.join(fixtures, 'invalid'));
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /schema\/v0alpha1\.json:\/settings\/spec\/properties\/ref\/\$ref error ref /);
+  assert.match(bad.stdout, /plugin\.json:\/settings\/group error unknown-group /);
   assert.doesNotMatch(bad.stdout, /\u001b\[/);
 
   const good = run(path.join(fixtures, 'valid'));
@@ -326,6 +459,7 @@ test('cli: exit codes, --strict and --json', () => {
   const warnDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-schema-warn-'));
   try {
     fs.mkdirSync(path.join(warnDir, 'schema'));
+    fs.copyFileSync(path.join(fixtures, 'valid/plugin.json'), path.join(warnDir, 'plugin.json'));
     const doc = structuredClone(valid);
     delete doc.settings.spec.properties.url.description;
     fs.writeFileSync(path.join(warnDir, 'schema/v0alpha1.json'), JSON.stringify(doc));

@@ -1,6 +1,33 @@
-import { expect, test } from '@playwright/test';
+import { type APIResponse, expect, test } from '@playwright/test';
 
-import { AGENTHUB, POC, SettingsApi, login, openSettingsPage, shot } from './helpers';
+import {
+  AGENTHUB,
+  POC,
+  SettingsApi,
+  isSettingsWrite,
+  login,
+  namespaceOf,
+  openSettingsPage,
+  settingsObjectPath,
+  shot,
+} from './helpers';
+
+// The server half runs against a Grafana with `[plugins] settings_schema_validation = enforce` and the plugins'
+// settings in unified storage: in `warn` mode the settings API stores the write and only answers a Warning header
+
+interface StatusCause {
+  field?: string;
+  message?: string;
+}
+
+async function causesOf(res: APIResponse): Promise<{ text: string; fields: string[] }> {
+  const text = await res.text();
+  const status = JSON.parse(text);
+  expect(status.kind).toBe('Status');
+  expect(status.reason).toBe('Invalid');
+  const causes: StatusCause[] = status.details?.causes ?? [];
+  return { text, fields: causes.map((cause) => cause.field ?? '') };
+}
 
 test.describe('unified settings: validation', () => {
   let api: SettingsApi;
@@ -23,9 +50,9 @@ test.describe('unified settings: validation', () => {
     page,
   }) => {
     await openSettingsPage(page, AGENTHUB);
-    let posted = false;
+    let written = false;
     page.on('request', (req) => {
-      posted ||= req.method() === 'POST' && req.url().includes(`/api/plugins/${AGENTHUB}/settings`);
+      written ||= isSettingsWrite(req, AGENTHUB);
     });
     const input = page.locator('#settings-input-webhookSigningKey');
     await input.fill('abcde');
@@ -37,45 +64,47 @@ test.describe('unified settings: validation', () => {
     await expect(input).toBeFocused();
     await shot(page, 'validation-summary');
 
-    expect(posted).toBe(false);
+    expect(written).toBe(false);
     expect(await api.snapshot(AGENTHUB)).toEqual(hub);
   });
 
-  test('the API rejects invalid bodies with 422 and field paths, and stores nothing', async ({ page }) => {
-    const res = await api.post(POC, {
-      enabled: true,
-      jsonData: { ...poc.jsonData, maxRetries: 'many', timeout: 'soon' },
-    });
-    expect(res.status()).toBe(422);
-    const body = await res.json();
-    expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors.length).toBeGreaterThan(0);
-    for (const error of body.errors) {
-      expect(typeof error.path).toBe('string');
-      expect(error.path).not.toBe('');
-    }
-    expect(body.errors.map((e: { path: string }) => e.path).join(' ')).toContain('maxRetries');
+  test('the settings API rejects invalid writes in admission with 422 and field paths, and stores nothing', async ({
+    page,
+  }) => {
+    const namespace = await namespaceOf(page);
+    const patch = (pluginId: string, body: Record<string, unknown>) =>
+      page.request.patch(settingsObjectPath(pluginId, namespace), {
+        data: body,
+        headers: { 'Content-Type': 'application/merge-patch+json' },
+      });
 
-    // A secret that is too short is rejected by the server as well, and nothing of it is echoed or stored
-    const secret = await api.post(AGENTHUB, {
-      enabled: true,
-      jsonData: {},
-      secureJsonData: { webhookSigningKey: 'abcde' },
-    });
-    expect(secret.status()).toBe(422);
-    const secretText = await secret.text();
-    expect(secretText).not.toContain('abcde');
-    expect((JSON.parse(secretText).errors as Array<{ path: string }>).map((e) => e.path)).toContain(
-      'secureJsonData.webhookSigningKey'
-    );
-    expect((await api.get(AGENTHUB)).secureJsonFields?.webhookSigningKey ?? false).toBeFalsy();
+    const invalid = await patch(POC, { spec: { jsonData: { ...poc.jsonData, maxRetries: 'many', timeout: 'soon' } } });
+    expect(invalid.status()).toBe(422);
+    expect((await causesOf(invalid)).fields).toContain('spec.jsonData.maxRetries');
 
-    // A required field missing is rejected too (the server, unlike the form, never trusts the client)
-    const missing = await api.post(POC, { enabled: true, jsonData: { region: 'eu-west-1' } });
+    // A secret the schema does not declare is refused, and nothing of its value is echoed or stored
+    const canary = 'REPLACE_ME_e2e_undeclared_canary_0003';
+    const undeclared = await patch(POC, { secure: { notDeclared: { create: canary } } });
+    expect(undeclared.status()).toBe(422);
+    const { text, fields } = await causesOf(undeclared);
+    expect(text).not.toContain(canary);
+    expect(fields).toContain('secure.notDeclared');
+
+    // A required field missing is rejected too: the server, unlike the form, never trusts the client
+    const missing = await patch(POC, { spec: { jsonData: { url: null } } });
     expect(missing.status()).toBe(422);
-    expect(((await missing.json()).errors as Array<{ path: string }>).some((e) => e.path.includes('url'))).toBe(true);
+    expect((await causesOf(missing)).fields).toContain('spec.jsonData.url');
 
     expect(await api.snapshot(POC)).toEqual(poc);
-    expect(await api.snapshot(AGENTHUB)).toEqual(hub);
+  });
+
+  test('the legacy endpoint goes through the same validation and stores nothing', async () => {
+    const res = await api.post(POC, {
+      enabled: true,
+      jsonData: { ...poc.jsonData, maxRetries: 'many' },
+    });
+    expect(res.status()).toBe(422);
+    expect(await res.text()).toContain('maxRetries');
+    expect(await api.snapshot(POC)).toEqual(poc);
   });
 });

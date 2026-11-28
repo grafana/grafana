@@ -9,11 +9,13 @@ interface Props {
   label: string;
   groups: NavModelItem[];
   activeId?: string;
-  /** Wraps the list, for something that belongs above it inside the same panel (the search box) */
-  wrap?: (list: ReactNode) => ReactNode;
+  /** Shown above the list, inside the same navigation landmark (the search box and its results) */
+  header?: ReactNode;
+  /** Leaves the list out while the header shows something in its place (search results) */
+  listHidden?: boolean;
 }
 
-export function SectionNav({ label, groups, activeId, wrap }: Props) {
+export function SectionNav({ label, groups, activeId, header, listHidden }: Props) {
   const styles = useStyles2(getStyles);
   const nav = useRef<HTMLElement>(null);
   const pendingFocus = useRef<string | undefined>(undefined);
@@ -74,7 +76,8 @@ export function SectionNav({ label, groups, activeId, wrap }: Props) {
 
   return (
     <nav ref={nav} aria-label={label} className={styles.nav}>
-      {wrap ? wrap(list) : list}
+      {header}
+      {!listHidden && list}
     </nav>
   );
 }

@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { DataSourcePicker } from '@grafana/runtime';
 import {
@@ -16,10 +16,12 @@ import {
   SecretInput,
   Slider,
   Switch,
+  TimeZonePicker,
   Text,
   TextArea,
   useStyles2,
 } from '@grafana/ui';
+import { DashboardPicker, type DashboardPickerDTO } from 'app/core/components/Select/DashboardPicker';
 
 import { type SettingsField } from '../model';
 import { type SecureFieldState } from '../validation';
@@ -79,6 +81,9 @@ function Widget(props: WidgetProps) {
     label: o.label,
     description: o.description,
   }));
+  // A choice with the empty value stands for "not set": it is shown while nothing is stored, and picking it clears
+  const unset = field.options?.some((o) => o.value === '') ? '' : undefined;
+  const choice = typeof value === 'string' || typeof value === 'number' ? value : unset;
 
   switch (kind) {
     case 'text':
@@ -162,28 +167,29 @@ function Widget(props: WidgetProps) {
       return (
         <RadioButtonGroup
           {...common}
-          value={typeof value === 'string' || typeof value === 'number' ? value : undefined}
+          value={choice}
           options={(field.options ?? []).map((o) => ({ value: o.value, label: o.label, description: o.description }))}
-          onChange={(next) => onChange(next)}
+          onChange={(next) => onChange(next === '' ? undefined : next)}
         />
       );
     case 'select':
       return (
         <>
-          {field.required ? (
+          {/* Required, or with a "not set" choice of its own: a clear button would only repeat that choice */}
+          {field.required || unset !== undefined ? (
             <Combobox
               {...common}
               options={options ?? []}
-              value={typeof value === 'string' || typeof value === 'number' ? value : null}
-              onChange={(option) => onChange(option.value)}
+              value={choice ?? null}
+              onChange={(option) => onChange(option.value === '' ? undefined : option.value)}
             />
           ) : (
             <Combobox
               {...common}
               isClearable
               options={options ?? []}
-              value={typeof value === 'string' || typeof value === 'number' ? value : null}
-              onChange={(option) => onChange(option?.value)}
+              value={choice ?? null}
+              onChange={(option) => onChange(option?.value === '' ? undefined : option?.value)}
             />
           )}
           <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
@@ -234,6 +240,21 @@ function Widget(props: WidgetProps) {
           <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
         </>
       );
+    case 'dashboard-picker':
+      return <DashboardControl {...props} describedBy={describedBy} />;
+    case 'timezone':
+      return (
+        <>
+          <TimeZonePicker
+            inputId={inputId}
+            includeInternal
+            value={typeof value === 'string' ? value : undefined}
+            disabled={disabled}
+            onChange={(next) => onChange(next ? next : undefined)}
+          />
+          <AriaBridge inputId={inputId} describedBy={describedBy} required={required} />
+        </>
+      );
     case 'secret':
       return <SecretControl {...props} describedBy={describedBy} />;
     case 'status':
@@ -254,15 +275,46 @@ function Widget(props: WidgetProps) {
   }
 }
 
+function DashboardControl({ field, inputId, value, onChange, disabled, invalid, describedBy }: WidgetProps) {
+  // Choices the schema lists (a home page, say) come before the dashboards the search finds
+  const staticOptions = useMemo(
+    () =>
+      field.options?.map<SelectableValue<DashboardPickerDTO>>((option) => ({
+        value: { uid: String(option.value), name: option.label },
+        label: option.label,
+        description: option.description,
+      })),
+    [field.options]
+  );
+  return (
+    <>
+      <DashboardPicker
+        inputId={inputId}
+        value={typeof value === 'string' && value !== '' ? value : undefined}
+        onChange={(dashboard) => onChange(dashboard?.uid ? dashboard.uid : undefined)}
+        defaultOptions
+        staticOptions={staticOptions}
+        isClearable={!field.required}
+        showUnknown
+        disabled={disabled}
+        invalid={invalid}
+        placeholder={field.placeholder}
+      />
+      <AriaBridge inputId={inputId} describedBy={describedBy} required={field.required || undefined} />
+    </>
+  );
+}
+
 function SecretControl({ field, inputId, secureState, onSecureChange, disabled, invalid, describedBy }: WidgetProps) {
   const styles = useStyles2(getStyles);
-  const wrapper = useRef<HTMLDivElement>(null);
+  const wrapper = useRef<HTMLFieldSetElement>(null);
   const configured = Boolean(secureState?.configured) && !secureState?.reset;
   // Reset and Keep swap the controls, which would otherwise drop keyboard focus to the page
   const focusAfterSwap = (selector: string) =>
     requestAnimationFrame(() => wrapper.current?.querySelector<HTMLElement>(selector)?.focus());
+  // SecretInput cannot disable its Reset button; a disabled fieldset disables every control inside it
   return (
-    <div ref={wrapper}>
+    <fieldset ref={wrapper} disabled={disabled} className={styles.bare}>
       <SecretInput
         id={inputId}
         aria-describedby={describedBy}
@@ -303,7 +355,7 @@ function SecretControl({ field, inputId, secureState, onSecureChange, disabled, 
           </Button>
         </div>
       )}
-    </div>
+    </fieldset>
   );
 }
 

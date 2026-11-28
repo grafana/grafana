@@ -1,6 +1,7 @@
 import { type NavModelItem } from '@grafana/data';
+import { findNavById } from 'app/core/navtree/utils';
 
-import { type SettingsDestination } from '../types';
+import { ORG_PREFERENCES_DESTINATION_ID, type SettingsDestination } from '../types';
 
 import { HUB_OVERVIEW_NAV_ID, addSettingsDestinations } from './navNodes';
 
@@ -212,5 +213,36 @@ describe('addSettingsDestinations with page aliases', () => {
     expect(node?.children).toEqual([
       expect.objectContaining({ id: 'settings-hub/ai/skills/path/0', url: '/a/ai/agent-skills', hideFromTabs: true }),
     ]);
+  });
+});
+
+describe('addSettingsDestinations with organization preferences', () => {
+  const orgPreferences: SettingsDestination = {
+    id: ORG_PREFERENCES_DESTINATION_ID,
+    pluginId: 'grafana',
+    pageId: 'org-preferences',
+    title: 'Default preferences',
+    group: 'apps',
+    source: {
+      kind: 'resource',
+      group: 'preferences.grafana.app',
+      version: 'v1',
+      resource: 'preferences',
+      name: 'namespace',
+    },
+  };
+  const defaultPreferences = (tree: NavModelItem[]) =>
+    findNavById(tree, 'cfg/general')?.children?.find((child) => child.id === 'org-settings');
+
+  it('leads Default preferences to it and lists it in no topic', () => {
+    const tree = addSettingsDestinations(adminTree(), [orgPreferences, destination('llm', 'ai')]);
+    expect(defaultPreferences(tree)?.url).toBe('/admin/plugin-settings/grafana/org-preferences');
+    expect(findNavById(tree, 'settings-hub/group/apps')).toBeUndefined();
+    expect(findNavById(tree, `settings-hub/${ORG_PREFERENCES_DESTINATION_ID}`)).toBeUndefined();
+  });
+
+  it('leads back to the legacy page when a rebuild no longer lists it', () => {
+    const tree = addSettingsDestinations(addSettingsDestinations(adminTree(), [orgPreferences]), []);
+    expect(defaultPreferences(tree)?.url).toBe('/org');
   });
 });

@@ -16,9 +16,11 @@ import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
+import { useSettingsSearch } from 'app/features/unified-settings/hub/useSettingsSearch';
 import { KioskMode } from 'app/types/dashboard';
 
 import { backendSrv } from '../../services/backend_srv';
+import { contextSrv } from '../../services/context_srv';
 import { Page } from '../Page/Page';
 
 import { AppChrome, EXTENSION_SIDEBAR_FLOATING_TESTID } from './AppChrome';
@@ -49,6 +51,24 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
   useScopesServices: jest.fn(),
 }));
 
+jest.mock('app/features/unified-settings/hub/useSettingsSearch', () => ({ useSettingsSearch: jest.fn() }));
+
+// Stands in for the search chunk: its components render once the test lets `loaded` settle
+const mockSearchChunk: { loaded: Promise<void> } = { loaded: Promise.resolve() };
+jest.mock('app/features/unified-settings/hub/SettingsSidebarSearch', () => {
+  const { createElement, use } = jest.requireActual('react');
+  const actual = jest.requireActual('app/features/unified-settings/hub/SettingsSidebarSearch');
+  const gated = (Component: React.ComponentType) =>
+    function Gated(props: object) {
+      use(mockSearchChunk.loaded);
+      return createElement(Component, props);
+    };
+  return {
+    ...actual,
+    SettingsSidebarSearchBox: gated(actual.SettingsSidebarSearchBox),
+    SettingsSidebarSearchResults: gated(actual.SettingsSidebarSearchResults),
+  };
+});
 jest.mock('app/core/hooks/useMediaQueryMinWidth');
 
 const mockSidebarLifecycle = { mounts: 0, unmounts: 0 };
@@ -1439,6 +1459,91 @@ describe('AppChrome', () => {
 
         expect(await screen.findByTestId('page-children')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /^Menu/ })).not.toBeInTheDocument();
+      });
+    });
+
+    describe('with the settings search', () => {
+      let searchArrives: () => void;
+
+      beforeEach(() => {
+        mockSearchChunk.loaded = new Promise((resolve) => (searchArrives = resolve));
+        setTestFlags({ 'grafana.navigationAdminSubNav': true, 'grafana.unifiedSettings': true });
+        jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+        jest.mocked(useSettingsSearch).mockReturnValue({
+          destinations: [],
+          core: [],
+          indexing: false,
+          results: [
+            {
+              id: 'users',
+              kind: 'destination',
+              title: 'Users',
+              context: 'Users and access',
+              url: '/admin/users',
+              searchText: { title: '', keywords: '', description: '', context: '' },
+            },
+          ],
+        });
+      });
+
+      it('keeps the nav in place when the search arrives, and shows the results in its list while searching', async () => {
+        const user = userEvent.setup();
+        // Rendered in an awaited act, as the search suspends until it arrives
+        await act(async () => {
+          setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
+        });
+        const nav = await sectionNav();
+        const link = within(nav).getByRole('link', { name: 'Default preferences' });
+        expect(within(nav).queryByRole('textbox', { name: 'Search settings' })).not.toBeInTheDocument();
+
+        await act(async () => searchArrives());
+        const box = await within(nav).findByRole('textbox', { name: 'Search settings' });
+        expect(screen.getByRole('navigation', { name: 'Administration' })).toBe(nav);
+        expect(within(nav).getByRole('link', { name: 'Default preferences' })).toBe(link);
+
+        await user.type(box, 'us');
+        expect(within(nav).getByRole('list', { name: 'Search results' })).toBeInTheDocument();
+        expect(within(nav).queryByRole('link', { name: 'Default preferences' })).not.toBeInTheDocument();
+
+        await user.clear(box);
+        expect(within(nav).getByRole('link', { name: 'Default preferences' })).toBeInTheDocument();
+      });
+
+      describe('below the tablet width', () => {
+        beforeEach(() => {
+          mockUseMediaQueryMinWidth.mockReturnValue(false);
+        });
+
+        it('keeps the menu button, and a menu opened before the search arrived, open', async () => {
+          // Rendered and clicked in awaited acts, as the search suspends until it arrives
+          await act(async () => {
+            setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
+          });
+          const menuButton = await screen.findByRole('button', { name: /^Menu/ });
+          await act(async () => menuButton.click());
+          expect(screen.getByRole('menu', { name: 'Administration' })).toBeInTheDocument();
+
+          await act(async () => searchArrives());
+          // The open menu hides the rest of the page from assistive technology
+          await screen.findByRole('textbox', { name: 'Search settings', hidden: true });
+          expect(screen.getByRole('button', { name: /^Menu/, hidden: true })).toBe(menuButton);
+          expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+          expect(screen.getByRole('menu', { name: 'Administration' })).toBeInTheDocument();
+        });
+
+        it('lists the results below the menu, which stays', async () => {
+          const user = userEvent.setup();
+          searchArrives();
+          await act(async () => {
+            setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
+          });
+          await user.type(await screen.findByRole('textbox', { name: 'Search settings' }), 'us');
+
+          const results = screen.getByRole('list', { name: 'Search results' });
+          const menuButton = screen.getByRole('button', { name: /^Menu/ });
+          expect(within(results).getByRole('link', { name: /Users/ })).toHaveAttribute('href', '/admin/users');
+          expect(menuButton.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
       });
     });
   });
