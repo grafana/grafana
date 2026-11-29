@@ -58,14 +58,14 @@ Classic file provisioning is the older configuration-file mechanism and is unrel
 The **Resource definition** column shows whether Grafana records the file that a resource's definition comes from.
 For more information on resource definitions, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
 
-- **Yes:** The tool reconciles Grafana with a file, such as a dashboard JSON file in a repository or on disk, and that file is the source of truth. Grafana stores the path to the file in `grafana.app/sourcePath`, a checksum of its contents in `grafana.app/sourceChecksum`, and the time it last changed in `grafana.app/sourceTimestamp`, so that it can tell which file the resource comes from and whether the file has changed.
-- **No:** Grafana doesn't record a source. Terraform and `kubectl` keep their definitions in files, but they send Grafana only the resulting API request. Plugins and Grafana itself create the resource directly, and `bootstrap_path` doesn't track the file it reads at startup.
+- If the value is **Yes**, the tool reconciles Grafana with a file, such as a dashboard JSON file in a repository or on disk, and that file is the source of truth. Grafana stores the path to the file in `grafana.app/sourcePath`, a checksum of its contents in `grafana.app/sourceChecksum`, and the time it last changed in `grafana.app/sourceTimestamp`, so that it can tell which file the resource comes from and whether the file has changed. For more details, refer to [Resource definition annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#resource-definition) in the HTTP API documentation.
+- If **No**, Grafana doesn't record a source. Terraform and `kubectl` keep their definitions in files, but they send Grafana only the resulting API request. Plugins and Grafana itself create the resource directly, and `bootstrap_path` doesn't track the file it reads at startup.
 
 ## Set the resource manager
 
 Grafana automatically sets the resource manager for most as code tools such as Git Sync.
 
-### Set the manager yourself
+### Set the resource manager yourself
 
 If you're using Terraform and `kubectl` you need to set the resource manager yourself. Grafana reads the annotations and enforces them, but doesn't reconcile the resource against your manifest or state file.
 

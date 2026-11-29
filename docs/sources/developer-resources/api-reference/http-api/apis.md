@@ -267,10 +267,11 @@ You can't change the manager of a resource in place. Instead, to hand a resource
 
 Removing the manager from a repository-managed resource requires an administrator role.
 
-##### Source of the resource
+##### Resource definition
 
-Use the following annotations to identify the source of a provisioned resource.
-Managers that reconcile from a source, such as Git Sync, set them. Managers without a concept of a source, such as Terraform, don't.
+A resource's definition is the full description of the resource in JSON or YAML. For more information on resource definitions, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
+
+Some as code tools, such as Git Sync, keep Grafana in sync with the resource definiton file, which is the source of truth. Grafana records which file the provisioned resource comes from (along other information) with the following annotations:
 
 | Annotation                    | Description                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
