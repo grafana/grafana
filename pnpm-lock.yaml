@@ -1735,7 +1735,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-test-utils
       '@rsbuild/core':
-        specifier: ^2.1.9
+        specifier: ^2.2.5
         version: 2.2.5(core-js@3.44.0)
       '@rsbuild/plugin-react':
         specifier: ^2.1.0
@@ -2568,7 +2568,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-test-utils
       '@rsbuild/core':
-        specifier: ^2.1.9
+        specifier: ^2.2.5
         version: 2.2.5(core-js@3.44.0)
       '@rsbuild/plugin-react':
         specifier: ^2.1.0
