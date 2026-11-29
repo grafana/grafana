@@ -883,7 +883,8 @@
       "label-disabled": "Datakälla",
       "message": {
         "please-select-a-data-source": "Välj en datakälla"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Period under vilken tröskelvillkoret måste uppfyllas för att utlösa ett larm. Om du väljer ”Inget” utlöses larmet omedelbart när villkoret har uppfyllts.",
@@ -1543,6 +1544,9 @@
         "recording-rules_one": "{{formatted}} registreringsregel",
         "recording-rules_other": "{{formatted}} registreringsregler"
       },
+      "saved-searches": {
+        "applied-default": ""
+      },
       "search": {
         "default-policy-unavailable": "Filtrering enligt standardpolicyn är inte tillgänglig ännu.",
         "folders-disabled": "Rensa filter för att bläddra efter mapp",
@@ -1934,7 +1938,8 @@
           "title": "Datakälla"
         },
         "label": "Datakälla",
-        "required-message": "Välj en datakälla"
+        "required-message": "Välj en datakälla",
+        "rules-sources-error": ""
       },
       "error": "Misslyckades med att importera larmregler: {{error}}",
       "group": {
@@ -1993,7 +1998,6 @@
         "preview-config-aria": "Förhandsgranska konfigurationen",
         "preview-rules-aria": "Förhandsgranska larmregler",
         "routing": "Dirigering av aviseringar",
-        "routing-none": "Inget policyträd har valts",
         "routing-tree": "Policyträd: {{name}}",
         "rules-error": "",
         "rules-skipped": "Larmregler kommer inte att importeras.",
@@ -3027,12 +3031,12 @@
       },
       "empty": "",
       "error": "",
-      "load-more": "",
       "restore": {
         "body": "",
         "confirm": "",
         "conflict": "",
         "error": "",
+        "recording-title": "",
         "restoring": "",
         "title": ""
       },
@@ -3187,10 +3191,6 @@
         "group-name": "Namn för utvärderingsgrupp",
         "group-text": "Alla regler i den valda gruppen utvärderas varje {{evaluateEvery}}.",
         "interval-label": "Utvärderingsintervall",
-        "mode": {
-          "legacy": "Använd grupper (föråldrat)",
-          "new": "Ange intervall"
-        },
         "new-group": "Ny utvärderingsgrupp",
         "pause": {
           "alerting": "Aktivera om du vill pausa utvärderingen för den här varningsregeln.",
@@ -3354,6 +3354,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Fel vid laddning av regler",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Misslyckades med att ladda konfigurationen för Grafana-regler:",
       "failed-to-load-grafana-rules-state": "Misslyckades med att ladda tillståndet för Grafana-regler:",
       "failed-to-load-rules-config": "Det gick inte att ladda regelkonfigurationen från <2>{{dataSource}}</2>",
@@ -4343,7 +4344,8 @@
     },
     "unified-alert-list": {
       "clear": "Rensa",
-      "text-loading": "Laddar …"
+      "text-loading": "Laddar …",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Tyvärr har du inte behörighet att läsa varningsregler.",
@@ -6614,6 +6616,10 @@
       "paused": "Denna instrumentpanel har pausats av administratören",
       "try-again-later": "Försök igen senare"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Är du säker på att du vill ta bort denna panel?"
@@ -6740,6 +6746,10 @@
           "description": "Klicka eller dra för att klistra in panelen",
           "title": "Klistra in panel"
         },
+        "question": {
+          "label": "",
+          "tooltip": ""
+        },
         "row": {
           "add-label": "Lägg till rad",
           "group-label": "Gruppera i rader"
@@ -6863,6 +6873,7 @@
         "objects": "Objekt",
         "panel": "Panel",
         "panels": "Paneler",
+        "question": "",
         "row": "Rad",
         "rows": "Rader",
         "section-filters-set": "Filter",
@@ -6913,6 +6924,36 @@
           "empty": "(tomt)",
           "no-title": "<no title>"
         }
+      },
+      "questions": {
+        "add-question": "",
+        "description-dashboard": "",
+        "description-row": "",
+        "description-tab": "",
+        "new-question": "",
+        "placeholder": "",
+        "question": "",
+        "question-title": "",
+        "question-title-description": "",
+        "question-title-placeholder": "",
+        "sources": {
+          "collapse": "",
+          "description-dashboard": "",
+          "description-row": "",
+          "description-tab": "",
+          "entire-dashboard": "",
+          "expand": "",
+          "label": "",
+          "no-panels": "",
+          "unavailable-panel": "",
+          "untitled-row": "",
+          "untitled-tab": "",
+          "panel-count_one": "",
+          "panel-count_other": "",
+          "picked-count_one": "",
+          "picked-count_other": ""
+        },
+        "title": ""
       },
       "row": {
         "header": {
@@ -7174,6 +7215,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Observera att om du tar bort en transformering kan det påverka andra. Om endast en transformering finns, återgår du till huvudskärmen för val.",
+      "expander-close": "",
+      "expander-open": "",
       "render-actions": {
         "confirmText-delete": "Radera",
         "title-debug": "Felsök",
@@ -8033,6 +8076,9 @@
       "title-delete-all-transformations": "Radera alla transformeringar?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -8146,6 +8192,20 @@
       },
       "selection-options": "Urvalsalternativ",
       "static-options-legend": "Statiska alternativ"
+    },
+    "question-actions": {
+      "add": "",
+      "remove": "",
+      "reorder": "",
+      "update": ""
+    },
+    "question-edit": {
+      "delete-confirm": "",
+      "delete-text": "",
+      "delete-title": ""
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": ""
     },
     "refresh-select": {
       "options": {
@@ -9919,10 +9979,6 @@
       "to": "TILL",
       "when": "NÄR"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Kör MySQL-dialect SQL mot tabellerna som returneras från dina datakällor. Datakällfrågor (dvs. ”A”, ”B”) är tillgängliga som tabeller och refereras av frågenamn. Fält är tillgängliga som kolumner, som returneras från datakällan.",
-      "label-operation": "Drift"
-    },
     "math": {
       "available-math-functions": "Tillgängliga matematikfunktioner",
       "run-math-operations": "Utför matematiska operationer på en eller flera frågor. Du hänvisar till frågan med {{refExample}} t.ex. {{ref1}}, {{ref2}}, {{ref3}} m.m.<br/>Exempel: <12>{{example}}</12>",
@@ -10470,6 +10526,25 @@
         "otherGroup": "Övriga"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10988,6 +11063,11 @@
         "placement-options": {
           "label-bottom": "Underst",
           "label-right": "Höger"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11083,6 +11163,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "En klickning"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Lägg till länk",
@@ -13739,16 +13822,16 @@
       "open": "Huvudmeny",
       "pin-error": "Det gick inte att uppdatera fästa menyalternativ",
       "pinned-list-label": "Fästa objekt",
+      "section-resize": "",
       "undock": "Avdocka menyn"
     },
     "megamenu-item": {
       "children-error": "Det gick inte att ladda alternativ",
+      "children-partial-error": "",
       "collapse-aria-label": "Dölj avsnitt: {{sectionName}}",
       "expand-aria-label": "Expandera avsnitt: {{sectionName}}",
       "loading-aria-label": "Laddar {{sectionName}}",
-      "reorder-aria-label": "Ändra ordning för {{itemName}}",
-      "starred-dashboard-icon": "Instrumentpanel",
-      "starred-folder-icon": "Mapp"
+      "reorder-aria-label": "Ändra ordning för {{itemName}}"
     },
     "org-switcher": {
       "aria-label": "Ändra organisation"
@@ -13938,12 +14021,32 @@
         "undo-label": "Redigering i Assistant"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Avbryt",
       "confirm-discard": "Kassera",
       "confirm-keep": "Behåll",
       "confirm-text": "Vill du behålla de ändringar du gjorde när du visade denna anteckningsbok?",
       "confirm-title": "Paneländringar som inte sparats"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -14204,32 +14307,6 @@
     },
     "units": {
       "clear-tooltip": "Rensa enhetsval"
-    },
-    "var-mapping-checks": {
-      "data-macro": "",
-      "not-allowed": "",
-      "not-found": "",
-      "not-number": "",
-      "not-one-value": "",
-      "out-of-range": "",
-      "resolves": "",
-      "values": ""
-    },
-    "var-mapping-toggle": {
-      "aria-label-picker": "",
-      "fallback-off": "",
-      "fallback-on": "",
-      "group-matching": "",
-      "group-other": "",
-      "hint-boolean": "",
-      "hint-number": "",
-      "hint-option": "",
-      "hint-option-no-fallback": "",
-      "new-variable": "",
-      "option-current": "",
-      "placeholder": "",
-      "use-fixed-value": "",
-      "use-variable": ""
     }
   },
   "org": {
@@ -14326,7 +14403,8 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "Alla variabler"
+        "all-variables": "Alla variabler",
+        "current-dashboard-tabs": ""
       }
     },
     "header-menu": {
@@ -15237,7 +15315,6 @@
     "finish-step": {
       "description-enable-previews": "Lägger till en förhandsgranskning av ändringar i instrumentpanelen för pull-förfrågningar. Bilder av dina Grafana-instrumentpaneler kommer att delas på din Git-lagringsplats och vara synliga för alla med lagringsåtkomst.",
       "description-image-rendering": "Kräver bildrendering. <2>Konfigurera bildrendering</2>",
-      "description-read-only": "Resurser kan inte ändras via Grafana.",
       "description-sync-interval": "Hur ofta ändringar ska synkroniseras från lagringsplatsen",
       "error-sync-interval-required": "Synkroniseringsintervall är obligatoriskt",
       "label-enable-previews": "Aktivera förhandsgranskningar av panelen i pull-förfrågningar",
@@ -16014,6 +16091,17 @@
       "button-submitting": "Skickar …",
       "error-instance-repository-exists": "Instanslagringsplatsen finns redan",
       "error-save-repository-setting": "Det gick inte att spara lagringsplatsinställningen"
+    },
+    "workflow": {
+      "direct-push": "",
+      "direct-push-description": "",
+      "direct-push-description-no-branch": "",
+      "merge-request": "",
+      "merge-request-description": "",
+      "merge-request-description-no-branch": "",
+      "pull-request": "",
+      "pull-request-description": "",
+      "pull-request-description-no-branch": ""
     }
   },
   "public-dashboard": {
@@ -17265,6 +17353,13 @@
       "wide-list": "Bred lista",
       "wide-list-desc": "Horisontell, namn och värde, trendlinje med ytfyllnad, enskild färg"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Stat",
       "stat-color-background": "Stat – bakgrundsfärg",
@@ -17468,6 +17563,7 @@
     "description-page-size": "Antal rader per sida. När den är tom baseras sidstorleken på panelens höjd.",
     "description-show-columns-sidebar": "Öppna sidofältet för kolumnhantering med panelen, snarare än från en kolumnmeny",
     "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "Ett fält som innehåller JSON-objekt med CSS-egenskaper",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "Växla bakgrundsfärg varannan rad",
@@ -17512,6 +17608,7 @@
     "name-show-columns-sidebar": "Visa sidofält för kolumner",
     "name-show-row-numbers": "",
     "name-show-table-header": "Visa tabellsidhuvud",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "Visa verktygstips vid hovring",
     "name-styling-from-field": "Styling från fält",
     "name-tooltip-from-field": "",
@@ -17810,6 +17907,10 @@
       "time-zone-option": "Tidszon",
       "time-zone-selection": "Val av tidszon"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Tillämpa tidsintervall",
       "default-error": "Ange ett datum ({{dateExample}}) eller en relativ tid ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17827,6 +17928,12 @@
       "to": "till",
       "zoom-out-button": "Zooma ut tidsintervall",
       "zoom-out-tooltip-new": "Zooma ut tidsintervall <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Tillämpa tidsintervall",
@@ -18056,6 +18163,7 @@
           "binary-operation": "Binär operation",
           "reduce-row": "Minska rad",
           "row-index": "Radindex",
+          "template": "",
           "unary-operation": "Unär operation"
         }
       },
@@ -18758,6 +18866,18 @@
         "prepare-spatial-field": "Förbered rumsligt fält",
         "transform": "Omvandla"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {
