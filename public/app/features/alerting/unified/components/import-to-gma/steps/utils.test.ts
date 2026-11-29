@@ -5,6 +5,7 @@ import { type Step1Values } from '../types';
 
 import {
   buildDryRunArgs,
+  buildRulesImportSpec,
   canRunDryRun,
   getRoutingTreeOptions,
   isStep1Valid,
@@ -361,5 +362,63 @@ describe('getRoutingTreeOptions', () => {
 
   it('adds nothing when step 1 will not create a tree', () => {
     expect(getRoutingTreeOptions(existing, '', true)).toEqual(existing);
+  });
+});
+
+describe('buildRulesImportSpec', () => {
+  const file = new File(['groups: []'], 'rules.yaml');
+  const settings = mockImportFormValues({
+    selectedRoutingTree: 'imported',
+    targetDatasourceUID: 'prometheus-uid',
+    pauseAlertingRules: false,
+    pauseRecordingRules: true,
+    targetFolder: { uid: 'folder-uid', title: 'Folder' },
+  });
+  const dataSourceValues = { ...settings, rulesDatasourceUID: 'prometheus-uid', rulesDatasourceName: 'Prometheus' };
+  const yamlValues = {
+    ...settings,
+    rulesSource: 'yaml' as const,
+    rulesYamlFile: file,
+    yamlImportTargetDatasourceUID: 'yaml-target-uid',
+    yamlImportTargetDatasourceName: 'Target',
+  };
+
+  it('describes a data source import with its filters and settings', () => {
+    expect(buildRulesImportSpec({ ...dataSourceValues, namespace: 'ns', ruleGroup: 'group' })).toEqual({
+      type: 'datasource',
+      datasource: { uid: 'prometheus-uid', name: 'Prometheus' },
+      namespace: 'ns',
+      ruleGroup: 'group',
+      selectedRoutingTree: 'imported',
+      targetDatasourceUID: 'prometheus-uid',
+      targetFolder: { uid: 'folder-uid', title: 'Folder' },
+      pauseAlertingRules: false,
+      pauseRecordingRules: true,
+    });
+  });
+
+  it('uses the data source chosen for a YAML file, not one left over from before the source was switched', () => {
+    const spec = buildRulesImportSpec({
+      ...yamlValues,
+      rulesDatasourceUID: 'left-over-uid',
+      rulesDatasourceName: 'Left over',
+    });
+
+    expect(spec?.type === 'yaml' && spec.file).toBe(file);
+    expect(spec?.datasource).toEqual({ uid: 'yaml-target-uid', name: 'Target' });
+  });
+
+  it('does not ask a data source import for a YAML target', () => {
+    expect(buildRulesImportSpec({ ...dataSourceValues, yamlImportTargetDatasourceUID: undefined })).toBeDefined();
+  });
+
+  it.each([
+    ['no data source is chosen', { ...dataSourceValues, rulesDatasourceUID: undefined }],
+    ['no YAML file is chosen', { ...yamlValues, rulesYamlFile: null }],
+    ['a YAML file has no data source to run against', { ...yamlValues, yamlImportTargetDatasourceUID: undefined }],
+    ['there is no policy tree', { ...dataSourceValues, selectedRoutingTree: '' }],
+    ['there is no recording rules target', { ...dataSourceValues, targetDatasourceUID: undefined }],
+  ])('is undefined while %s', (_, values) => {
+    expect(buildRulesImportSpec(values)).toBeUndefined();
   });
 });

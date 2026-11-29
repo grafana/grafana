@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react';
 
 import { locationService } from '@grafana/runtime';
-import { sceneGraph } from '@grafana/scenes';
+import { AdHocFiltersVariable, sceneGraph } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import {
   getEffectiveExtensionSidebarPresentation,
@@ -19,6 +19,7 @@ import { transformSaveModelToScene } from '../serialization/transformSaveModelTo
 import { transformSceneToSaveModel } from '../serialization/transformSceneToSaveModel';
 import { getDashboardResourceText } from '../sidebar/codePaneUtils';
 import { DashboardInteractions } from '../utils/interactions';
+import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 
 import { ComposerSession } from './ComposerSession';
 import { canEnterComposer } from './composerAccess';
@@ -138,6 +139,12 @@ describe('entering and leaving Composer', () => {
     expect(canEnterComposer(scene)).toEqual({ ok: false, reason: 'unsupported' });
     expect(() => enter(scene, 'view')).toThrow('unsupported');
     expect(getDashboardMode(scene.state)).toBe('view');
+  });
+
+  it('tells a consumer that presses reach the dashboard while no pick is pending', () => {
+    const session = enter(setup());
+
+    expect(session.passthrough).toBe(true);
   });
 
   it('requires edit permission and an active dashboard', () => {
@@ -301,6 +308,20 @@ describe('entering and leaving Composer', () => {
     expect(getDashboardMode(scene.state)).toBe('edit');
   });
 
+  // With Composer on, an Assistant edit from Viewing opens in Editing, not Agent editing.
+  it('opens an Assistant edit from Viewing in Editing, which Composer writes over', () => {
+    const scene = setup();
+    scene.onEnterEditMode('assistant');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+
+    const session = ComposerSession.enter(scene);
+
+    expect(scene.canComposerWrite()).toBe(true);
+    expect(getPickerMode(scene.state)).toBe('edit');
+    session.exit();
+    expect(getDashboardMode(scene.state)).toBe('edit');
+  });
+
   it('aborts when the scene deactivates and does not come back in Composer', () => {
     const scene = setup();
     const session = enter(scene);
@@ -437,6 +458,34 @@ describe('edit periods that used Composer', () => {
     }
   });
 
+  it('marks a period that starts while Composer stays open after a save', async () => {
+    const ended = tracked();
+    try {
+      const scene = setup();
+      const session = enter(scene);
+      const saved = await retitled(session, 'Saved');
+      await session.applySpec(saved.spec, { signal: live(), baseRevision: saved.revision });
+      // A save ends the period; Composer stays open over Editing.
+      await scene.saveCompleted(scene.getSaveModel(), {
+        slug: 'slug',
+        uid: 'composer-test',
+        url: 'url',
+        version: 2,
+        status: 'success',
+      });
+
+      const next = await retitled(session, 'After save');
+      await session.applySpec(next.spec, { signal: live(), baseRevision: next.revision });
+      session.exit();
+      scene.exitEditMode({ skipConfirm: true });
+
+      expect(ended).toHaveBeenCalledTimes(1);
+      expect(ended).toHaveBeenCalledWith(expect.objectContaining({ composer_used: true }));
+    } finally {
+      ended.mockRestore();
+    }
+  });
+
   it('leaves a period Composer never touched unmarked', () => {
     const ended = tracked();
     try {
@@ -508,9 +557,8 @@ describe('checked apply', () => {
     expect(scene.state.title).toBe('Theirs');
   });
 
-  // Since #133913 a rebuilt ad hoc variable resolves its data source after the build, outside the write. The
-  // result must reach the live variable, and must not count as a change, or every write would make the next
-  // one stale.
+  // A rebuilt ad hoc variable resolves its data source when it activates, outside the write. The result must
+  // not count as a change, or every write would make the next one stale.
   it('keeps its revision through the lookups a rebuilt spec finishes later', async () => {
     const scene = setup();
     const session = enter(scene);
@@ -538,6 +586,11 @@ describe('checked apply', () => {
 
     const applied = await session.applySpec(withAdhoc, { signal: live(), baseRevision: revision });
     expect(applied).toMatchObject({ status: 'applied', revision: revision + 1 });
+    const filters = sceneGraph.lookupVariable('filters', scene);
+    if (filters instanceof AdHocFiltersVariable) {
+      // What the variable runs when its filter control mounts.
+      resolveMultiValueOperatorsOnActivate(filters);
+    }
     // Let the data source lookup land.
     await act(async () => {});
 
