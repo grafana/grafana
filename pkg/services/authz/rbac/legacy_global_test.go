@@ -121,13 +121,11 @@ func TestLegacyCheckGlobalEvaluation(t *testing.T) {
 						expression, err := accesscontrol.ToLegacyExpression(tc.evaluator)
 						require.NoError(t, err)
 						req := &authzextv1.LegacyCheckRequest{
-							Namespace:  "org-12",
-							Subject:    types.NewTypeID(identityType, "checked-user"),
-							Expression: expression,
-							GlobalEvaluation: &authzextv1.LegacyGlobalEvaluation{
-								RequesterOrgId:   orgID,
-								PermittedActions: tc.permittedActions,
-							},
+							Restriction:    &authzextv1.LegacyActionRestriction{Actions: tc.permittedActions},
+							Namespace:      "org-12",
+							Subject:        types.NewTypeID(identityType, "checked-user"),
+							Expression:     expression,
+							RequesterOrgId: proto.Int64(orgID),
 						}
 
 						got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -160,11 +158,11 @@ func TestLegacyCheckGlobalValidation(t *testing.T) {
 		error  string
 	}{
 		{
-			name: "organization is not global requester state",
+			name: "invalid requester org",
 			mutate: func(_ *Service, req *authzextv1.LegacyCheckRequest) {
-				req.GlobalEvaluation.RequesterOrgId = 12
+				req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID - 1)
 			},
-			error: "global evaluation requires requester org 0 or NoOrgID",
+			error: "requester org must be positive, 0 or NoOrgID",
 		},
 		{
 			name: "standalone has no instance-global provider",
@@ -192,10 +190,8 @@ func TestLegacyCheckGlobalValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, permissions := newLegacyGlobalTestService(nil)
 			req := legacyPermissionRequest("user:checked-user", "users:read")
-			req.GlobalEvaluation = &authzextv1.LegacyGlobalEvaluation{
-				RequesterOrgId:   accesscontrol.NoOrgID,
-				PermittedActions: []string{"users:read"},
-			}
+			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"users:read"}}
 			tc.mutate(s, req)
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -213,7 +209,9 @@ func TestLegacyCheckGlobalResolverContext(t *testing.T) {
 	for _, orgID := range []int64{accesscontrol.NoOrgID, accesscontrol.GlobalOrgID} {
 		t.Run(fmt.Sprintf("org=%d", orgID), func(t *testing.T) {
 			grants := []accesscontrol.Permission{{Action: "users:read", Scope: "users:id:7"}}
-			s, _ := newLegacyGlobalTestService(grants)
+			s, permissions := newLegacyGlobalTestService(grants)
+			folders := &failingLegacyFolderPermissions{PermissionStore: permissions.PermissionStore}
+			permissions.PermissionStore = folders
 			ac := acimpl.ProvideAccessControlTest()
 			calls := 0
 			ac.RegisterScopeAttributeResolver("users:login:", accesscontrol.ScopeAttributeResolverFunc(
@@ -233,16 +231,15 @@ func TestLegacyCheckGlobalResolverContext(t *testing.T) {
 			))
 			s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
 			req := legacyPermissionRequest("user:checked-user", "users:read", "users:login:alice")
-			req.GlobalEvaluation = &authzextv1.LegacyGlobalEvaluation{
-				RequesterOrgId:   orgID,
-				PermittedActions: []string{"users:read"},
-			}
+			req.RequesterOrgId = proto.Int64(orgID)
+			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"users:read", folder.ActionFoldersRead}}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
 
 			require.NoError(t, err)
 			require.True(t, proto.Equal(&authzextv1.LegacyCheckResponse{Allowed: true}, got), "got %v", got)
 			require.Equal(t, 1, calls)
+			require.Zero(t, folders.folderQueries)
 		})
 	}
 }
@@ -267,10 +264,8 @@ func TestLegacyCheckGlobalFailureDenies(t *testing.T) {
 			s, permissions := newLegacyGlobalTestService(nil)
 			tc.fail(s, permissions)
 			req := legacyPermissionRequest("user:checked-user", "folders:read", "folders:uid:sharedwithme")
-			req.GlobalEvaluation = &authzextv1.LegacyGlobalEvaluation{
-				RequesterOrgId:   accesscontrol.NoOrgID,
-				PermittedActions: []string{"folders:read"},
-			}
+			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"folders:read"}}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
 
@@ -320,7 +315,7 @@ func TestLegacyCheckGlobalResolverRestrictedPermissions(t *testing.T) {
 			})
 			ac := acimpl.ProvideAccessControlTest()
 			calls := 0
-			ac.RegisterScopeAttributeResolver("users:login:", accesscontrol.ScopeAttributeResolverFunc(
+			ac.RegisterScopeAttributeResolver("users:login:", accesscontrol.WithRequiredActions(accesscontrol.ScopeAttributeResolverFunc(
 				func(ctx context.Context, _ int64, _ string) ([]string, error) {
 					calls++
 					requester, err := identity.GetRequester(ctx)
@@ -338,13 +333,11 @@ func TestLegacyCheckGlobalResolverRestrictedPermissions(t *testing.T) {
 
 					return []string{"users:id:7"}, nil
 				},
-			))
+			), folder.ActionFoldersRead))
 			s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
 			req := legacyPermissionRequest("user:checked-user", "users:read", "users:login:alice")
-			req.GlobalEvaluation = &authzextv1.LegacyGlobalEvaluation{
-				RequesterOrgId:   accesscontrol.NoOrgID,
-				PermittedActions: tc.permittedActions,
-			}
+			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: tc.permittedActions}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
 
@@ -388,7 +381,7 @@ func (s *legacyGlobalPermissionStore) GetGlobalUserPermissions(
 	requester identity.Requester,
 	actions []string,
 ) (map[string][]string, error) {
-	if requester.GetOrgID() != accesscontrol.GlobalOrgID || requester.GetOrgRole() != identity.RoleNone {
+	if requester.GetOrgID() != accesscontrol.GlobalOrgID || requester.GetOrgRole() != types.RoleNone {
 		return nil, errors.New("global loader received organization state")
 	}
 	permissions := make(map[string][]string)

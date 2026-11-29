@@ -2,6 +2,7 @@ package router
 
 import (
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -17,14 +18,23 @@ type aggregateTargetConfig struct {
 	PollInterval time.Duration
 	URL          string
 	Audience     string
+	// TokenNamespace is the namespace of the CAP token for discovery polls;
+	// empty means the wildcard namespace.
+	TokenNamespace string
 	// DiscoveryAuth is how the router authenticates its own discovery polls:
 	// discoveryAuthCAPToken (also the empty default), discoveryAuthBearer or
 	// discoveryAuthNone.
-	// Proxied requests always carry the caller's credentials regardless.
+	// Proxied requests carry the caller's credentials regardless, unless
+	// wrapProxy replaces them.
 	DiscoveryAuth      string
 	GroupPatterns      []string
 	CAFile             string
 	InsecureSkipVerify bool
+
+	// wrapProxy, when set, wraps the transport of the target's proxied
+	// requests. Only the remote services set it, to sign each request
+	// (remote_services_auth.go); [router.aggregate.<name>] sections never do.
+	wrapProxy func(http.RoundTripper) http.RoundTripper
 }
 
 const aggregateSectionPrefix = "router.aggregate."
@@ -74,10 +84,7 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 		default:
 			return nil, fmt.Errorf("%s: discovery_auth must be %q, %q or %q, got %q", raw.Name(), discoveryAuthCAPToken, discoveryAuthBearer, discoveryAuthNone, discoveryAuth)
 		}
-		groupPatterns, err := readGroupPatterns(section, raw.Name(), "group_patterns", "group_regex")
-		if err != nil {
-			return nil, err
-		}
+		groupPatterns := readGroupPatterns(section, raw.Name(), "group_patterns", "group_regex")
 		targets = append(targets, aggregateTargetConfig{
 			Name:               name,
 			URL:                url,
@@ -95,17 +102,19 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 // readGroupPatterns reads a group pattern key, or its old *_regex name. The
 // old name must keep working: a router that ignored it would match every group
 // the target serves.
-func readGroupPatterns(section *setting.DynamicSection, sectionName, key, legacyKey string) ([]string, error) {
+func readGroupPatterns(section *setting.DynamicSection, sectionName, key string, legacyKey ...string) []string {
 	value := section.Key(key).MustString("")
-	legacy := section.Key(legacyKey).MustString("")
-	switch {
-	case value != "" && legacy != "":
-		return nil, fmt.Errorf("%s: set %s or %s, not both", sectionName, key, legacyKey)
-	case legacy != "":
-		logging.DefaultLogger.Warn("router: deprecated config key", "section", sectionName, "key", legacyKey, "replacement", key)
-		value = legacy
+	if value != "" {
+		return splitGroupPatterns(value)
 	}
-	return splitGroupPatterns(value), nil
+	for _, k := range legacyKey {
+		value = section.Key(k).MustString("")
+		if value != "" {
+			logging.DefaultLogger.Warn("router: deprecated config key", "section", sectionName, "key", k, "replacement", key)
+			return splitGroupPatterns(value)
+		}
+	}
+	return nil
 }
 
 // splitGroupPatterns splits a comma-separated list of glob patterns. Empty
@@ -115,7 +124,7 @@ func splitGroupPatterns(raw string) []string {
 		return nil
 	}
 	var patterns []string
-	for _, p := range strings.Split(raw, ",") {
+	for p := range strings.SplitSeq(raw, ",") {
 		patterns = append(patterns, strings.TrimSpace(p))
 	}
 	return patterns

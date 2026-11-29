@@ -14,7 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets"
 )
 
-// maxJSONDataBytes is the MySQL TEXT size of plugin_setting.json_data, used as the limit on all databases.
+// maxJSONDataBytes is the MySQL TEXT size of plugin_setting.json_data and secure_json_data, used as the limit on all databases.
 // Grafana's MySQL connection is not in strict mode, so a longer value is silently truncated and the row
 // can no longer be read.
 const maxJSONDataBytes = 65535
@@ -65,7 +65,6 @@ func (s *Service) GetPluginSettings(ctx context.Context, args *pluginsettings.Ge
 			PluginID:      p.PluginID,
 			PluginVersion: p.PluginVersion,
 			Enabled:       p.Enabled,
-			Pinned:        p.Pinned,
 		})
 	}
 
@@ -91,13 +90,12 @@ func (s *Service) GetPluginSettingByPluginID(ctx context.Context, args *pluginse
 		JSONData:       query.Result.JsonData,
 		SecureJSONData: query.Result.SecureJsonData,
 		Enabled:        query.Result.Enabled,
-		Pinned:         query.Result.Pinned,
 		Updated:        query.Result.Updated,
 	}, nil
 }
 
 func (s *Service) UpdatePluginSetting(ctx context.Context, args *pluginsettings.UpdateArgs) error {
-	if err := validateJSONDataSize(args.JSONData); err != nil {
+	if err := validateStoredSize("jsonData", args.JSONData); err != nil {
 		return err
 	}
 
@@ -108,7 +106,6 @@ func (s *Service) UpdatePluginSetting(ctx context.Context, args *pluginsettings.
 
 	return s.updatePluginSetting(ctx, &pluginsettings.UpdatePluginSettingCmd{
 		Enabled:                 args.Enabled,
-		Pinned:                  args.Pinned,
 		JsonData:                args.JSONData,
 		SecureJsonData:          args.SecureJSONData,
 		PluginVersion:           args.PluginVersion,
@@ -149,7 +146,7 @@ func (s *Service) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
 }
 
 func (s *Service) getPluginSettingsInfo(ctx context.Context, orgID int64) ([]*pluginsettings.PluginSettingInfo, error) {
-	sql := `SELECT org_id, plugin_id, enabled, pinned, plugin_version FROM plugin_setting `
+	sql := `SELECT org_id, plugin_id, enabled, plugin_version FROM plugin_setting `
 	params := make([]any, 0)
 
 	if orgID != 0 {
@@ -191,13 +188,11 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 			return err
 		}
 		sess.UseBool("enabled")
-		sess.UseBool("pinned")
 		if !exists {
 			pluginSetting = pluginsettings.PluginSetting{
 				PluginId:       cmd.PluginId,
 				OrgId:          cmd.OrgId,
 				Enabled:        cmd.Enabled,
-				Pinned:         cmd.Pinned,
 				JsonData:       cmd.JsonData,
 				PluginVersion:  cmd.PluginVersion,
 				SecureJsonData: cmd.EncryptedSecureJsonData,
@@ -212,11 +207,18 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 				Enabled:  cmd.Enabled,
 			})
 
+			if err := validateStoredSize("secureJsonData", pluginSetting.SecureJsonData); err != nil {
+				return err
+			}
+
 			_, err = sess.Insert(&pluginSetting)
 			return err
 		}
 
 		maps.Copy(pluginSetting.SecureJsonData, cmd.EncryptedSecureJsonData)
+		if err := validateStoredSize("secureJsonData", pluginSetting.SecureJsonData); err != nil {
+			return err
+		}
 
 		// add state change event on commit success
 		if pluginSetting.Enabled != cmd.Enabled {
@@ -230,7 +232,6 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 		pluginSetting.Updated = time.Now()
 		pluginSetting.Enabled = cmd.Enabled
 		pluginSetting.JsonData = cmd.JsonData
-		pluginSetting.Pinned = cmd.Pinned
 		pluginSetting.PluginVersion = cmd.PluginVersion
 
 		_, err = sess.ID(pluginSetting.Id).Update(&pluginSetting)
@@ -245,13 +246,13 @@ func (s *Service) updatePluginSettingVersion(ctx context.Context, cmd *pluginset
 	})
 }
 
-func validateJSONDataSize(jsonData map[string]any) error {
-	encoded, err := json.Marshal(jsonData)
+func validateStoredSize(field string, data any) error {
+	encoded, err := json.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("failed to encode plugin jsonData: %w", err)
+		return fmt.Errorf("failed to encode plugin settings: %w", err)
 	}
 	if len(encoded) > maxJSONDataBytes {
-		return pluginsettings.ErrPluginSettingJSONDataTooLarge.Errorf("plugin jsonData is %d bytes, the limit is %d bytes", len(encoded), maxJSONDataBytes)
+		return pluginsettings.NewDataTooLargeError(field, len(encoded), maxJSONDataBytes)
 	}
 	return nil
 }

@@ -2,49 +2,22 @@ package resource
 
 import (
 	"context"
-	"embed"
-	"errors"
 	"fmt"
 	"io"
 	"iter"
 	"math"
 	"slices"
 	"strings"
-	"text/template"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/grafana/grafana/pkg/apimachinery/validation"
 	kvpkg "github.com/grafana/grafana/pkg/storage/unified/resource/kv"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/db"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/dbutil"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/rvmanager"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/sqltemplate"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/lib/pq"
 	gocache "github.com/patrickmn/go-cache"
-
-	"github.com/grafana/grafana/pkg/util/sqlite"
 )
-
-// Templates setup for backward-compatibility queries
-var (
-	//go:embed data/*.sql
-	sqlTemplatesFS embed.FS
-
-	sqlTemplates = template.Must(template.New("sql").ParseFS(sqlTemplatesFS, `data/*.sql`))
-)
-
-func mustTemplate(filename string) *template.Template {
-	if t := sqlTemplates.Lookup(filename); t != nil {
-		return t
-	}
-	panic(fmt.Sprintf("template file not found: %s", filename))
-}
 
 const (
 	dataSection = kvpkg.DataSection
@@ -58,35 +31,19 @@ const (
 
 // dataStore is a data store that uses a KV store to store data.
 type dataStore struct {
-	kv            KV
-	cache         *gocache.Cache
-	legacyDialect sqltemplate.Dialect // TODO: remove when backwards compatibility is no longer needed.
-	metrics       *kvBackendMetrics
-	// fastLatestKeyLookup resolves latest-version reads with a single-row
-	// descending lookup. Off by default while it is rolled out.
-	fastLatestKeyLookup bool
+	kv    KV
+	cache *gocache.Cache
 }
 
 type dataImportBatchWriter interface {
 	InsertDataImportBatch(ctx context.Context, rows []kvpkg.DataImportRow) error
 }
 
-func newDataStore(kv KV, metrics *kvBackendMetrics) *dataStore {
-	// Recording sites should not have to check for nil.
-	if metrics == nil {
-		metrics = newKVBackendMetrics(nil)
+func newDataStore(kv KV) *dataStore {
+	return &dataStore{
+		kv:    kv,
+		cache: gocache.New(time.Hour, 10*time.Minute), // 1 hour expiration, 10 minute cleanup
 	}
-	ds := &dataStore{
-		kv:      kv,
-		cache:   gocache.New(time.Hour, 10*time.Minute), // 1 hour expiration, 10 minute cleanup
-		metrics: metrics,
-	}
-
-	if sqlkv, ok := kv.(*kvpkg.SqlKV); ok {
-		ds.legacyDialect = sqltemplate.DialectForDriver(sqlkv.DriverName)
-	}
-
-	return ds
 }
 
 type DataObj struct {
@@ -94,16 +51,12 @@ type DataObj struct {
 	Value io.ReadCloser
 }
 
-// TODO: pull DataKey from kv/sqlkv into here once we don't need sql/backend backwards compatibility
-type DataKey = kvpkg.DataKey
-
 // GroupResource represents a unique group/resource combination
 type GroupResource struct {
 	Group    string
 	Resource string
 }
 
-// TODO transform this into Validate() method on DataKey once we pull that struct back here
 func validateDataKey(dataKey DataKey) error {
 	if dataKey.ResourceVersion <= 0 {
 		return NewValidationError("resourceVersion", fmt.Sprintf("%d", dataKey.ResourceVersion), ErrResourceVersionInvalid)
@@ -216,14 +169,12 @@ func (k GetRequestKey) Prefix() string {
 	return fmt.Sprintf("%s/%s/%s/%s/", k.Group, k.Resource, k.Namespace, k.Name)
 }
 
-const (
-	DataActionCreated = kvpkg.DataActionCreated
-	DataActionUpdated = kvpkg.DataActionUpdated
-	DataActionDeleted = kvpkg.DataActionDeleted
-)
-
 // Keys returns all keys for a given key by iterating through the KV store
 func (d *dataStore) Keys(ctx context.Context, key ListRequestKey, sort SortOrder) iter.Seq2[DataKey, error] {
+	return d.keys(ctx, key, sort, 0)
+}
+
+func (d *dataStore) keys(ctx context.Context, key ListRequestKey, sort SortOrder, pageTimeout time.Duration) iter.Seq2[DataKey, error] {
 	if err := key.Validate(); err != nil {
 		return func(yield func(DataKey, error) bool) {
 			yield(DataKey{}, err)
@@ -233,11 +184,11 @@ func (d *dataStore) Keys(ctx context.Context, key ListRequestKey, sort SortOrder
 	prefix := key.Prefix()
 	return func(yield func(DataKey, error) bool) {
 		defer span.End()
-		for k, err := range pagedKeys(ctx, d.kv, dataSection, ListOptions{
+		for k, err := range pagedKeysWithTimeout(ctx, d.kv, dataSection, ListOptions{
 			StartKey: prefix,
 			EndKey:   PrefixRangeEnd(prefix),
 			Sort:     sort,
-		}, keyPageSize) {
+		}, keyPageSize, pageTimeout) {
 			if err != nil {
 				yield(DataKey{}, err)
 				return
@@ -301,7 +252,7 @@ func (d *dataStore) GetResourceKeyAtRevision(ctx context.Context, key GetRequest
 
 	listKey := ListRequestKey(key)
 
-	if rv == 0 && d.fastLatestKeyLookup {
+	if rv == 0 {
 		// The newest key for a single resource is the last one in key order, so a
 		// one-row descending lookup avoids scanning the resource's whole history.
 		dataKey, err := d.LastResourceVersion(ctx, listKey)
@@ -330,7 +281,7 @@ type ListRequestOptions struct {
 	// ContinueNamespace is the namespace to continue from.
 	// Only used when Key.Namespace is empty (cross-namespace query).
 	ContinueNamespace string
-	// ContinueName is the name to continue from.
+	// ContinueName is the last name already listed; listing resumes strictly after it.
 	ContinueName    string
 	ResourceVersion int64
 	IncludeDeleted  bool
@@ -362,21 +313,17 @@ func (d *dataStore) ListLatestResourceKeys(ctx context.Context, key ListRequestK
 // reads. Bounds and ordering are preserved, but pages are separate reads, not
 // a transactional snapshot. Callers use an unlimited overall scan (base.Limit = 0).
 func pagedKeys(ctx context.Context, kv KV, section string, base ListOptions, pageSize int) iter.Seq2[string, error] {
+	return pagedKeysWithTimeout(ctx, kv, section, base, pageSize, 0)
+}
+
+func pagedKeysWithTimeout(ctx context.Context, kv KV, section string, base ListOptions, pageSize int, pageTimeout time.Duration) iter.Seq2[string, error] {
 	return func(yield func(string, error) bool) {
 		opts := base
 		opts.Limit = int64(pageSize)
 		resuming := false
 
 		for {
-			page := make([]string, 0, opts.Limit)
-			var scanErr error
-			for key, err := range kv.Keys(ctx, section, opts) {
-				if err != nil {
-					scanErr = err
-					break
-				}
-				page = append(page, key)
-			}
+			page, scanErr := readKeyPage(ctx, kv, section, opts, pageTimeout)
 			// The KV cursor for this page is now closed.
 			if scanErr != nil {
 				yield("", scanErr)
@@ -412,6 +359,22 @@ func pagedKeys(ctx context.Context, kv KV, section string, base ListOptions, pag
 	}
 }
 
+func readKeyPage(ctx context.Context, kv KV, section string, opts ListOptions, timeout time.Duration) ([]string, error) {
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	page := make([]string, 0, opts.Limit)
+	for key, err := range kv.Keys(ctx, section, opts) {
+		if err != nil {
+			return nil, err
+		}
+		page = append(page, key)
+	}
+	return page, ctx.Err()
+}
+
 // ListResourceKeysAtRevision returns an iterator over data keys for resources at a specific revision.
 // If rv is 0, it returns the latest versions. Deleted keys are returned only when requested.
 func (d *dataStore) ListResourceKeysAtRevision(ctx context.Context, options ListRequestOptions) iter.Seq2[DataKey, error] {
@@ -437,7 +400,9 @@ func (d *dataStore) ListResourceKeysAtRevision(ctx context.Context, options List
 		if options.Key.Namespace == "" && options.ContinueNamespace != "" {
 			continueKey.Namespace = options.ContinueNamespace
 		}
-		startKey = continueKey.Prefix()
+		// continueKey.Prefix() return a trailing '/'
+		// Names cannot contain '/', so this skips exactly the continue item's keys.
+		startKey = PrefixRangeEnd(continueKey.Prefix())
 	}
 
 	listOptions := ListOptions{
@@ -604,13 +569,7 @@ func (d *dataStore) Save(ctx context.Context, key DataKey, value io.Reader) erro
 	))
 	defer span.End()
 
-	var writer io.WriteCloser
-	var err error
-	if key.GUID != "" {
-		writer, err = d.kv.Save(ctx, dataSection, key.StringWithGUID())
-	} else {
-		writer, err = d.kv.Save(ctx, dataSection, key.String())
-	}
+	writer, err := d.kv.Save(ctx, dataSection, key.String())
 	if err != nil {
 		return err
 	}
@@ -671,7 +630,7 @@ func (n *dataStore) BatchDelete(ctx context.Context, keys []DataKey) error {
 // ParseKey parses a string key into a DataKey struct
 func ParseKey(key string) (DataKey, error) {
 	parts := strings.Split(key, "/")
-	dk, _, err := kvpkg.ParseDataKeyParts(parts)
+	dk, _, err := ParseDataKeyParts(parts)
 	if err != nil {
 		return DataKey{}, fmt.Errorf("invalid key: %s: %w", key, err)
 	}
@@ -687,7 +646,7 @@ func (d *dataStore) GetResourceStats(ctx context.Context, nsr NamespacedResource
 	))
 	defer span.End()
 
-	return d.resourceStats(ctx, nsr, minCount, 0)
+	return d.resourceStats(ctx, nsr, minCount, 0, false)
 }
 
 // ListStoredResources implements StorageBackend for the KV backend.
@@ -755,20 +714,20 @@ func (d *dataStore) groupResourceExistsInNamespace(ctx context.Context, gr Group
 	return false, nil
 }
 
-// GetResourceStatsWithLimit implements StorageBackend. See the interface docs.
-func (d *dataStore) GetResourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+func (d *dataStore) resourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	ctx, span := tracer.Start(ctx, "resource.dataStore.GetResourceStatsWithLimit", trace.WithAttributes(
 		attribute.Int("minCount", minCount),
 		attribute.Int("countLimit", countLimit),
+		attribute.Bool("includeDeleted", includeDeleted),
 	))
 	defer span.End()
 
-	return d.resourceStats(ctx, nsr, minCount, countLimit)
+	return d.resourceStats(ctx, nsr, minCount, countLimit, includeDeleted)
 }
 
 // resourceStats enumerates the stored group/resources and counts each one per
 // namespace. countLimit is forwarded to processGroupResourceStats (0 = exact).
-func (d *dataStore) resourceStats(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+func (d *dataStore) resourceStats(ctx context.Context, nsr NamespacedResource, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	groupResources, err := d.getGroupResources(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get group resources: %w", err)
@@ -782,7 +741,7 @@ func (d *dataStore) resourceStats(ctx context.Context, nsr NamespacedResource, m
 		if nsr.Resource != "" && gr.Resource != nsr.Resource {
 			continue
 		}
-		grStats, err := d.processGroupResourceStats(ctx, gr, nsr.Namespace, minCount, countLimit)
+		grStats, err := d.processGroupResourceStats(ctx, gr, nsr.Namespace, minCount, countLimit, includeDeleted)
 		if err != nil {
 			return nil, fmt.Errorf("failed to process stats for %s/%s: %w", gr.Group, gr.Resource, err)
 		}
@@ -791,13 +750,11 @@ func (d *dataStore) resourceStats(ctx context.Context, nsr NamespacedResource, m
 	return stats, nil
 }
 
-// processGroupResourceStats counts live resources per namespace for one
-// group/resource. When countLimit > 0 it stops counting a namespace once it
-// reaches countLimit and seeks past the rest of that namespace's keys instead of
-// scanning them, which is cheaper than an exact count on large history; the
-// reported Count is then at least countLimit and ResourceVersion is 0 (the scan
-// may stop before the newest key). countLimit <= 0 produces exact counts.
-func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResource, namespace string, minCount, countLimit int) ([]ResourceStats, error) {
+// processGroupResourceStats counts each name by its latest state. When
+// includeDeleted is set, both the minimum and the cap apply to the combined
+// count. A capped scan skips the rest of the namespace and leaves its resource
+// version unset, since it may not have seen the newest key.
+func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResource, namespace string, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	ctx, span := tracer.Start(ctx, "resource.dataStore.processGroupResourceStats")
 	defer span.End()
 
@@ -821,7 +778,7 @@ func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResou
 	curNS := ""
 	curName := ""
 	var curNameLive bool
-	var curNameRV, liveCount, maxRV int64
+	var curNameRV, liveCount, deletedCount, maxRV int64
 
 	flushName := func() {
 		if !haveName {
@@ -829,10 +786,11 @@ func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResou
 		}
 		if curNameLive {
 			liveCount++
+		} else if includeDeleted {
+			deletedCount++
 		}
-		// maxRV is the namespace's latest version, reported as ResourceVersion in
-		// exact mode only; a capped count has no meaningful latest version.
-		if countLimit == 0 && curNameRV > maxRV {
+		// A capped scan may not have seen the latest resource version.
+		if countLimit <= 0 && curNameRV > maxRV {
 			maxRV = curNameRV
 		}
 		haveName, curName, curNameLive, curNameRV = false, "", false, 0
@@ -840,14 +798,15 @@ func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResou
 
 	emit := func() {
 		flushName()
-		if open && liveCount > int64(minCount) {
+		if open && liveCount+deletedCount > int64(minCount) {
 			stats = append(stats, ResourceStats{
 				NamespacedResource: NamespacedResource{Namespace: curNS, Group: gr.Group, Resource: gr.Resource},
 				Count:              liveCount,
+				DeletedCount:       deletedCount,
 				ResourceVersion:    maxRV,
 			})
 		}
-		open, curNS, liveCount, maxRV = false, "", 0, 0
+		open, curNS, liveCount, deletedCount, maxRV = false, "", 0, 0, 0
 	}
 
 	// startKey is the inclusive lower bound; it advances past capped namespaces,
@@ -873,25 +832,22 @@ func (d *dataStore) processGroupResourceStats(ctx context.Context, gr GroupResou
 			}
 			if !haveName || dk.Name != curName {
 				flushName()
+				// Stop before starting the next name: this key may not be its latest revision.
+				if countLimit > 0 && liveCount+deletedCount >= int64(countLimit) {
+					ns := curNS
+					emit()
+					if ns == "" {
+						startKey = endKey
+					} else {
+						startKey = PrefixRangeEnd(gr.Group + "/" + gr.Resource + "/" + ns + "/")
+					}
+					seeked = true
+					break
+				}
 				haveName, curName = true, dk.Name
 			}
 			curNameLive = dk.Action != DataActionDeleted
 			curNameRV = dk.ResourceVersion
-
-			if countLimit > 0 && liveCount >= int64(countLimit) {
-				ns := curNS
-				emit()
-				// Skip the rest of this namespace by advancing the lower bound past it.
-				// A cluster-scoped resource is one partition under group/resource, so
-				// jump to the end.
-				if ns == "" {
-					startKey = endKey
-				} else {
-					startKey = PrefixRangeEnd(gr.Group + "/" + gr.Resource + "/" + ns + "/")
-				}
-				seeked = true
-				break
-			}
 		}
 		if !seeked {
 			emit()
@@ -979,320 +935,6 @@ func (d *dataStore) getGroupResources(ctx context.Context) ([]GroupResource, err
 	d.cache.Set(groupResourcesCacheKey, results, gocache.DefaultExpiration)
 
 	return results, nil
-}
-
-// TODO: remove when backwards compatibility is no longer needed.
-var (
-	sqlKVUpdateLegacyResourceHistory = mustTemplate("sqlkv_update_legacy_resource_history.sql")
-	sqlKVInsertLegacyResource        = mustTemplate("sqlkv_insert_legacy_resource.sql")
-	sqlKVUpdateLegacyResource        = mustTemplate("sqlkv_update_legacy_resource.sql")
-	sqlKVDeleteLegacyResource        = mustTemplate("sqlkv_delete_legacy_resource.sql")
-
-	// Bulk backwards compatibility templates
-	sqlKVDeleteLegacyResourceCollection  = mustTemplate("sqlkv_delete_legacy_resource_collection.sql")
-	sqlKVInsertLegacyResourceFromHistory = mustTemplate("sqlkv_insert_legacy_resource_from_history.sql")
-
-	// SQLBackend has case insensitive names with MySQL. This query is a workaround to support that while in compat mode
-	sqlKVLookupCanonicalName = mustTemplate("sqlkv_lookup_canonical_name.sql")
-)
-
-// TODO: remove when backwards compatibility is no longer needed.
-type sqlKVLegacySaveRequest struct {
-	sqltemplate.SQLTemplate
-	GUID       string
-	Group      string
-	Resource   string
-	Namespace  string
-	Name       string
-	Action     int64
-	Folder     string
-	PreviousRV int64
-}
-
-func (req sqlKVLegacySaveRequest) Validate() error {
-	return nil
-}
-
-// TODO: remove when backwards compatibility is no longer needed.
-type sqlKVLegacyUpdateHistoryRequest struct {
-	sqltemplate.SQLTemplate
-	GUID       string
-	PreviousRV int64
-	Generation int64
-}
-
-func (req sqlKVLegacyUpdateHistoryRequest) Validate() error {
-	return nil
-}
-
-// TODO: remove when backwards compatibility is no longer needed.
-type sqlKVLegacyCollectionRequest struct {
-	sqltemplate.SQLTemplate
-	Namespace string
-	Group     string
-	Resource  string
-}
-
-func (req sqlKVLegacyCollectionRequest) Validate() error {
-	return nil
-}
-
-// applyBackwardsCompatibleChanges updates the `resource` and `resource_history` tables
-// to make sure the sqlkv implementation is backwards-compatible with the existing sql backend.
-// Specifically, it will update the `resource_history` table to include the previous resource version
-// and generation, which come from the `WriteEvent`, and also make the corresponding change on the
-// `resource` table, no longer used in the storage backend.
-//
-// TODO: remove when backwards compatibility is no longer needed.
-func (d *dataStore) applyBackwardsCompatibleChanges(ctx context.Context, tx db.Tx, event WriteEvent, key DataKey) error {
-	_, isSQLKV := d.kv.(*kvpkg.SqlKV)
-	if !isSQLKV {
-		return nil
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.applyBackwardsCompatibleChanges", trace.WithAttributes(
-		attribute.String("action", string(key.Action)),
-	))
-	defer span.End()
-
-	generation := event.Object.GetGeneration()
-	if key.Action == DataActionDeleted {
-		generation = 0
-	}
-
-	// In compatibility mode, the previous RV, when available, is saved as a microsecond
-	// timestamp, as is done in the SQL backend.
-	previousRV := event.PreviousRV
-	if event.PreviousRV > 0 && IsSnowflake(event.PreviousRV) {
-		previousRV = rvmanager.RVFromSnowflake(event.PreviousRV)
-	}
-
-	// fill in remaining required fields for backwards compatibility: previous_resource_version and generation
-	_, err := dbutil.Exec(ctx, tx, sqlKVUpdateLegacyResourceHistory, sqlKVLegacyUpdateHistoryRequest{
-		SQLTemplate: sqltemplate.New(d.legacyDialect),
-		GUID:        key.GUID,
-		PreviousRV:  previousRV,
-		Generation:  generation,
-	})
-
-	if err != nil {
-		return fmt.Errorf("compatibility layer: failed to update resource_history: %w", err)
-	}
-
-	action, err := kvpkg.LegacyActionValue(key.Action)
-	if err != nil {
-		return err
-	}
-
-	switch key.Action {
-	case DataActionCreated:
-		_, err := dbutil.Exec(ctx, tx, sqlKVInsertLegacyResource, sqlKVLegacySaveRequest{
-			SQLTemplate: sqltemplate.New(d.legacyDialect),
-			GUID:        key.GUID,
-			Group:       key.Group,
-			Resource:    key.Resource,
-			Namespace:   key.Namespace,
-			Name:        key.Name,
-			Action:      action,
-			Folder:      key.Folder,
-			PreviousRV:  previousRV,
-		})
-
-		if err != nil {
-			if isRowAlreadyExistsError(err) {
-				// This can only happen if a concurrent write was attempted: the validation in
-				// WriteEvent guarantees that we return early when the resource already exists
-				// before entering the transaction.
-				d.metrics.recordConflict(event)
-				return conflictError(event, "concurrent create attempts detected")
-			}
-			return fmt.Errorf("compatibility layer: failed to insert to resource: %w", err)
-		}
-	case DataActionUpdated:
-		res, err := dbutil.Exec(ctx, tx, sqlKVUpdateLegacyResource, sqlKVLegacySaveRequest{
-			SQLTemplate: sqltemplate.New(d.legacyDialect),
-			GUID:        key.GUID,
-			Group:       key.Group,
-			Resource:    key.Resource,
-			Namespace:   key.Namespace,
-			Name:        key.Name,
-			Action:      action,
-			Folder:      key.Folder,
-			PreviousRV:  previousRV,
-		})
-
-		if err != nil {
-			return fmt.Errorf("compatibility layer: failed to update resource: %w", err)
-		}
-		if isConflict, err := checkLegacyCASConflict(res, event, key); err != nil {
-			if isConflict {
-				d.metrics.recordConflict(event)
-			}
-			return err
-		}
-	case DataActionDeleted:
-		res, err := dbutil.Exec(ctx, tx, sqlKVDeleteLegacyResource, sqlKVLegacySaveRequest{
-			SQLTemplate: sqltemplate.New(d.legacyDialect),
-			Group:       key.Group,
-			Resource:    key.Resource,
-			Namespace:   key.Namespace,
-			Name:        key.Name,
-			PreviousRV:  previousRV,
-		})
-
-		if err != nil {
-			return fmt.Errorf("compatibility layer: failed to delete from resource: %w", err)
-		}
-		if isConflict, err := checkLegacyCASConflict(res, event, key); err != nil {
-			if isConflict {
-				d.metrics.recordConflict(event)
-			}
-			return err
-		}
-	}
-
-	return nil
-}
-
-func checkLegacyCASConflict(res db.Result, event WriteEvent, key DataKey) (bool, error) {
-	rows, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("compatibility layer: failed to verify conditional update result: %w", err)
-	}
-	if rows == 1 {
-		return false, nil
-	}
-	if rows > 1 {
-		return false, fmt.Errorf("compatibility layer: unexpected rows affected: %d", rows)
-	}
-
-	return true, conflictError(event, "requested RV does not match current RV")
-}
-
-func isRowAlreadyExistsError(err error) bool {
-	if sqlite.IsUniqueConstraintViolation(err) {
-		return true
-	}
-
-	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return pg.Code == "23505"
-	}
-
-	if pqerr, ok := errors.AsType[*pq.Error](err); ok {
-		return pqerr.Code == "23505"
-	}
-
-	if mysqlerr, ok := errors.AsType[*mysql.MySQLError](err); ok {
-		return mysqlerr.Number == 1062
-	}
-
-	return false
-}
-
-// deleteLegacyResourceCollection deletes all rows from the `resource` table for a given collection.
-// This is used during the delete phase of ProcessBulk to clear legacy resource rows before re-importing.
-// TODO: remove when backwards compatibility is no longer needed.
-func (d *dataStore) deleteLegacyResourceCollection(ctx context.Context, execer db.ContextExecer, namespace, group, resource string) error {
-	_, isSQLKV := d.kv.(*kvpkg.SqlKV)
-	if !isSQLKV {
-		return nil
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.deleteLegacyResourceCollection")
-	defer span.End()
-
-	_, err := dbutil.Exec(ctx, execer, sqlKVDeleteLegacyResourceCollection, sqlKVLegacyCollectionRequest{
-		SQLTemplate: sqltemplate.New(d.legacyDialect),
-		Namespace:   namespace,
-		Group:       group,
-		Resource:    resource,
-	})
-	if err != nil {
-		return fmt.Errorf("compatibility layer: failed to delete legacy resource collection: %w", err)
-	}
-	return nil
-}
-
-// syncLegacyResourceFromHistory populates the `resource` table from `resource_history` for a given collection.
-// It selects the latest version of each resource (excluding deletes) and inserts them into the `resource` table.
-// TODO: remove when backwards compatibility is no longer needed.
-func (d *dataStore) syncLegacyResourceFromHistory(ctx context.Context, execer db.ContextExecer, namespace, group, resource string) error {
-	_, isSQLKV := d.kv.(*kvpkg.SqlKV)
-	if !isSQLKV {
-		return nil
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.syncLegacyResourceFromHistory")
-	defer span.End()
-
-	_, err := dbutil.Exec(ctx, execer, sqlKVInsertLegacyResourceFromHistory, sqlKVLegacyCollectionRequest{
-		SQLTemplate: sqltemplate.New(d.legacyDialect),
-		Namespace:   namespace,
-		Group:       group,
-		Resource:    resource,
-	})
-	if err != nil {
-		return fmt.Errorf("compatibility layer: failed to sync legacy resource from history: %w", err)
-	}
-	return nil
-}
-
-// TODO: remove when sql/backend backwards compatibility is no longer needed.
-type sqlKVLookupCanonicalNameRequest struct {
-	sqltemplate.SQLTemplate
-	Group     string
-	Resource  string
-	Namespace string
-	Name      string
-	Response  *sqlKVLookupCanonicalNameResponse
-}
-
-func (r *sqlKVLookupCanonicalNameRequest) Validate() error { return nil }
-
-func (r *sqlKVLookupCanonicalNameRequest) Results() (*sqlKVLookupCanonicalNameResponse, error) {
-	return &sqlKVLookupCanonicalNameResponse{Name: r.Response.Name}, nil
-}
-
-// TODO: remove when sql/backend backwards compatibility is no longer needed.
-type sqlKVLookupCanonicalNameResponse struct {
-	Name string
-}
-
-// lookupCanonicalName queries the legacy `resource` table for the stored name
-// of a resource matching (group, resource, namespace, name). MySQL's
-// case-insensitive collation on `name` makes this a case-insensitive lookup,
-// which lets us resolve rows the case-sensitive key_path lookup would miss.
-// Returns ("", nil) when no row matches; only meaningful when the underlying
-// KV is *kvpkg.SqlKV.
-//
-// TODO: remove when sql/backend backwards compatibility is no longer needed.
-func (d *dataStore) lookupCanonicalName(
-	ctx context.Context,
-	execer db.ContextExecer,
-	group, resource, namespace, name string,
-) (string, error) {
-	if _, isSQLKV := d.kv.(*kvpkg.SqlKV); !isSQLKV {
-		return "", nil
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.lookupCanonicalName")
-	defer span.End()
-
-	res, err := dbutil.Query(ctx, execer, sqlKVLookupCanonicalName, &sqlKVLookupCanonicalNameRequest{
-		SQLTemplate: sqltemplate.New(d.legacyDialect),
-		Group:       group,
-		Resource:    resource,
-		Namespace:   namespace,
-		Name:        name,
-		Response:    &sqlKVLookupCanonicalNameResponse{},
-	})
-	if err != nil {
-		return "", fmt.Errorf("compatibility layer: lookup canonical name: %w", err)
-	}
-	if len(res) == 0 {
-		return "", nil
-	}
-	return res[0].Name, nil
 }
 
 func IsSnowflake(rv int64) bool {

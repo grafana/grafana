@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	pref "github.com/grafana/grafana/pkg/services/preference"
+	"github.com/grafana/grafana/pkg/services/publicdashboards"
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlesimpl"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -94,18 +95,8 @@ func (s *ServiceImpl) GetNavTree(c *contextmodel.ReqContext, prefs *pref.Prefere
 
 	treeRoot.AddSection(s.getHomeNode(c, prefs))
 
-	if hasAccess(ac.EvalPermission(dashboards.ActionDashboardsRead)) {
-		// Starred dashboards are populated client-side (useSyncStarredItemsInNav).
-		// The backend only emits the empty section as a container for the client to fill.
-		treeRoot.AddSection(&navtree.NavLink{
-			Text:           "Starred",
-			Id:             "starred",
-			Icon:           "star",
-			SortWeight:     navtree.WeightSavedItems,
-			Children:       []*navtree.NavLink{},
-			EmptyMessageId: "starred-empty",
-			Url:            s.cfg.AppSubURL + "/dashboards?starred",
-		})
+	if starredSection := s.buildStarredNavLink(c); starredSection != nil {
+		treeRoot.AddSection(starredSection)
 	}
 
 	if c.IsPublicDashboardView() || hasAccess(ac.EvalAny(
@@ -199,6 +190,25 @@ func (s *ServiceImpl) GetNavTree(c *contextmodel.ReqContext, prefs *pref.Prefere
 	}
 
 	return treeRoot, nil
+}
+
+// buildStarredNavLink returns the Starred section for signed-in users. Stars cover
+// plugin kinds, so dashboard read access is not required to have something starred.
+// The section is empty: the client fills it with the user's starred items
+// (useSyncStarredItemsInNav).
+func (s *ServiceImpl) buildStarredNavLink(c *contextmodel.ReqContext) *navtree.NavLink {
+	if !c.IsSignedIn {
+		return nil
+	}
+	return &navtree.NavLink{
+		Text:           "Starred",
+		Id:             "starred",
+		Icon:           "star",
+		SortWeight:     navtree.WeightSavedItems,
+		Children:       []*navtree.NavLink{},
+		EmptyMessageId: "starred-empty",
+		Url:            s.cfg.AppSubURL + "/dashboards?starred",
+	}
 }
 
 func (s *ServiceImpl) getHomeNode(c *contextmodel.ReqContext, prefs *pref.Preference) *navtree.NavLink {
@@ -333,7 +343,7 @@ func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree
 		Text:       "Notebooks",
 		Id:         navtree.NavIDNotebooks,
 		SubTitle:   "Create and manage notebooks to tell a story with your data",
-		Icon:       "book",
+		Icon:       "gf-notebook",
 		SortWeight: navtree.WeightNotebooks,
 		Url:        s.cfg.AppSubURL + "/notebooks",
 	}
@@ -396,7 +406,7 @@ func (s *ServiceImpl) buildDashboardNavLinks(c *contextmodel.ReqContext) []*navt
 			})
 		}
 
-		if s.cfg.PublicDashboardsEnabled {
+		if publicdashboards.Enabled(c.Req.Context(), s.cfg) {
 			dashboardChildNavs = append(dashboardChildNavs, &navtree.NavLink{
 				Text: "Public dashboards",
 				Id:   "dashboards/public",

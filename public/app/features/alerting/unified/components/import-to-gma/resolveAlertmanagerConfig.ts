@@ -1,15 +1,10 @@
-import { load } from 'js-yaml';
-
+import { type AlertmanagerUserConfig } from '@grafana/alerting/convert';
 import { t } from '@grafana/i18n';
+import { loadYaml } from 'app/core/utils/yaml';
 
 import { fetchAlertManagerConfig } from '../../api/alertmanager';
 
 import { findDuplicateTemplateFileName } from './steps/utils';
-
-export interface ParsedAlertmanagerYaml {
-  alertmanagerConfig: string;
-  templateFiles: Record<string, string>;
-}
 
 export interface NotificationsSourceParams {
   source: 'datasource' | 'yaml';
@@ -39,9 +34,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function loadYaml(content: string, { embedded = false } = {}): unknown {
+function parseYaml(content: string, { embedded = false } = {}): unknown {
   try {
-    return load(content);
+    return loadYaml(content);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Fail locally instead of shipping invalid YAML to the backend for a generic error there.
@@ -66,25 +61,26 @@ function loadYaml(content: string, { embedded = false } = {}): unknown {
  * The backend API expects them as two separate fields in the request body:
  *   { alertmanager_config: "<config string>", template_files: { ... } }
  *
- * This function extracts `template_files` and re-serializes the config as JSON.
+ * This function extracts `template_files` and re-serializes the config as JSON, returning the body the
+ * convert API takes.
  */
-export function parseAlertmanagerYaml(yamlContent: string): ParsedAlertmanagerYaml {
-  const parsed = loadYaml(yamlContent);
+export function parseAlertmanagerYaml(yamlContent: string): AlertmanagerUserConfig {
+  const parsed = parseYaml(yamlContent);
 
   if (!isRecord(parsed)) {
-    return { alertmanagerConfig: yamlContent, templateFiles: {} };
+    return { alertmanager_config: yamlContent, template_files: {} };
   }
 
   const { template_files, ...rest } = parsed;
   const templateFiles = isStringRecord(template_files) ? template_files : {};
 
   if (!('alertmanager_config' in rest)) {
-    return { alertmanagerConfig: JSON.stringify(rest), templateFiles };
+    return { alertmanager_config: JSON.stringify(rest), template_files: templateFiles };
   }
 
   const wrapped =
     typeof rest.alertmanager_config === 'string'
-      ? loadYaml(rest.alertmanager_config, { embedded: true })
+      ? parseYaml(rest.alertmanager_config, { embedded: true })
       : rest.alertmanager_config;
   if (!isRecord(wrapped)) {
     throw new Error(
@@ -95,7 +91,7 @@ export function parseAlertmanagerYaml(yamlContent: string): ParsedAlertmanagerYa
     );
   }
 
-  return { alertmanagerConfig: JSON.stringify(wrapped), templateFiles };
+  return { alertmanager_config: JSON.stringify(wrapped), template_files: templateFiles };
 }
 
 /**
@@ -140,10 +136,13 @@ export function mergeTemplateFiles(
 }
 
 /**
- * Resolve the alertmanager config and template files from a YAML file or datasource.
- * Shared between import, dry-run, and interactive validation flows.
+ * Resolve the alertmanager config and template files from a YAML file or datasource, as the body the
+ * convert API takes. Shared between import, dry-run, and interactive validation flows.
  */
-export async function resolveAlertmanagerConfig(params: NotificationsSourceParams): Promise<ParsedAlertmanagerYaml> {
+// The name isn't needed to read the configuration, so the dry run can call this before one is entered.
+export async function resolveAlertmanagerConfig(
+  params: Omit<NotificationsSourceParams, 'configIdentifier'> & { configIdentifier?: string }
+): Promise<AlertmanagerUserConfig> {
   const { source, datasourceName, yamlFile, templateFiles } = params;
 
   if (source === 'yaml' && yamlFile) {
@@ -152,16 +151,16 @@ export async function resolveAlertmanagerConfig(params: NotificationsSourceParam
     const uploadedTemplates = await readTemplateFiles(templateFiles);
 
     return {
-      alertmanagerConfig: parsed.alertmanagerConfig,
-      templateFiles: mergeTemplateFiles(parsed.templateFiles, uploadedTemplates),
+      alertmanager_config: parsed.alertmanager_config,
+      template_files: mergeTemplateFiles(parsed.template_files, uploadedTemplates),
     };
   }
 
   if (source === 'datasource' && datasourceName) {
     const config = await fetchAlertManagerConfig(datasourceName);
     return {
-      alertmanagerConfig: JSON.stringify(config.alertmanager_config),
-      templateFiles: config.template_files ?? {},
+      alertmanager_config: JSON.stringify(config.alertmanager_config),
+      template_files: config.template_files ?? {},
     };
   }
 

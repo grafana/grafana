@@ -4,11 +4,14 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 func TestLocalAccessPolicyToken(t *testing.T) {
@@ -32,7 +35,7 @@ func TestLocalAccessPolicyToken(t *testing.T) {
 	require.True(t, ok)
 	RevokeLocalAccessPolicyToken("")
 
-	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", EnvVarAccessPolicyToken + "=" + second}))
+	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", plugin.EnvVarAPIAccessCAPToken + "=" + second}))
 	require.Empty(t, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1"}))
 
 	manifest := &app.ManifestData{Group: "first.ext.grafana.app"}
@@ -86,6 +89,7 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:example-app", claims.Subject)
 		require.Equal(t, "*", claims.Rest.Namespace)
+		require.Equal(t, "plugin:example-app", claims.Rest.ServiceIdentity)
 		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
 		require.Empty(t, claims.Rest.DelegatedPermissions)
 		require.Nil(t, claims.Rest.Actor)
@@ -96,12 +100,26 @@ func TestSignLocalAccessToken(t *testing.T) {
 		claims, err := sign(authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound("example-app", "default")})
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:example-app", claims.Subject)
+		require.Equal(t, "plugin:example-app", claims.Rest.ServiceIdentity)
 		require.Equal(t, policy.DelegatedPermissions, claims.Rest.DelegatedPermissions)
 		require.Empty(t, claims.Rest.Permissions)
 		require.True(t, claims.Rest.IsOnBehalfOfUser())
 		require.Equal(t, "access-policy:grafana", claims.Rest.Actor.Subject, "the delegation chain is kept")
 		require.Equal(t, "user:u1", authnlib.NewAccessTokenAuthInfo(*claims).GetSubject())
 	})
+
+	// Existing exchange modes have always ignored ExpiresIn.
+	for _, requested := range []*int{nil, new(0), new(-1), new(60), new(3600)} {
+		for _, subjectToken := range []string{"", inbound("example-app", "default")} {
+			t.Run("existing exchange preserves its lifetime", func(t *testing.T) {
+				claims, err := sign(authnlib.TokenExchangeRequest{
+					Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: subjectToken, ExpiresIn: requested,
+				})
+				require.NoError(t, err)
+				require.Equal(t, 5*time.Minute, claims.Expiry.Time().Sub(claims.IssuedAt.Time()))
+			})
+		}
+	}
 
 	t.Run("restricted delegated permissions", func(t *testing.T) {
 		claims, err := sign(authnlib.TokenExchangeRequest{
@@ -110,6 +128,15 @@ func TestSignLocalAccessToken(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
+	})
+
+	t.Run("empty restrictions preserve existing subject token behavior", func(t *testing.T) {
+		claims, err := sign(authnlib.TokenExchangeRequest{
+			Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound("example-app", "default"),
+			RestrictedDelegatedPermissions: []string{},
+		})
+		require.NoError(t, err)
+		require.Equal(t, policy.DelegatedPermissions, claims.Rest.DelegatedPermissions)
 	})
 
 	t.Run("refuses to delegate nothing", func(t *testing.T) {
