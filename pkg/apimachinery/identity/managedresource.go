@@ -14,8 +14,10 @@ package identity
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
+	"github.com/grafana/authlib/authn"
 	authtypes "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -38,6 +40,10 @@ func CheckClassicFPAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAcce
 	}
 	if IsServiceIdentityAuth(auth) {
 		return nil // the file provisioner
+	}
+	if auth != nil {
+		slog.Warn("CheckClassicFPAssignment denied", "uid", auth.GetUID(), "identityType", auth.GetIdentityType(),
+			"namespace", auth.GetNamespace(), "serviceIdentity", auth.GetExtra()[authn.ServiceIdentityKey])
 	}
 	return &apierrors.StatusError{ErrStatus: metav1.Status{
 		Status:  metav1.StatusFailure,
