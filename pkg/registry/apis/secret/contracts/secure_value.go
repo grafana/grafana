@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
@@ -23,8 +24,10 @@ const (
 	LifecycleStandalone = "standalone"
 
 	// AnnoKeyOwnerUID pins a standalone secure value to one instance of its owner, so a
-	// recreated owner with the same name does not inherit it. Metadata storage does not
-	// persist owner reference UIDs, which is why it is kept as an annotation.
+	// recreated owner with the same name does not inherit it. Without it the secure value
+	// is only reserved for the owner's name, which lets it be chosen before the owner
+	// exists; the pin is set once the owner is stored. Metadata storage does not persist
+	// owner reference UIDs, which is why it is kept as an annotation.
 	AnnoKeyOwnerUID = "secret.grafana.app/owner-uid"
 )
 
@@ -48,6 +51,7 @@ var (
 	ErrTooManyOwnerReferences         = errors.New("secure values can have at most one owner reference")
 	ErrSecureValueNamespaceEmpty      = errors.New("namespace cannot be empty")
 	ErrSecureValueNameEmpty           = errors.New("name cannot be empty")
+	ErrStandaloneOwnerMismatch        = errors.New("standalone secure value is reserved for or pinned to another owner")
 )
 
 type ReadOpts struct {
@@ -82,6 +86,7 @@ type SecureValueService interface {
 	Update(ctx context.Context, newSecureValue *secretv1beta1.SecureValue, actorUID string) (*secretv1beta1.SecureValue, bool, error)
 	Delete(ctx context.Context, namespace xkube.Namespace, name string) (*secretv1beta1.SecureValue, error)
 	DeleteAllFromGroup(ctx context.Context, namespace xkube.Namespace, apiGroup string) error
+	BindOwner(ctx context.Context, namespace xkube.Namespace, name string, owner metav1.OwnerReference, actorUID string) error
 }
 
 type SecureValueClient interface {

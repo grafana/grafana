@@ -371,15 +371,10 @@ func TestValidateSecureValueLifecycle(t *testing.T) {
 		require.Len(t, validator.Validate(sv, nil, admission.Create), 1)
 	})
 
-	t.Run("the owner must be pinned by uid", func(t *testing.T) {
+	t.Run("an owner without uid reserves it for an owner that may not exist yet", func(t *testing.T) {
 		sv := standalone.DeepCopy()
 		sv.OwnerReferences[0].UID = ""
 
-		errs := validator.Validate(sv, nil, admission.Create)
-		require.Len(t, errs, 1)
-		require.Equal(t, "metadata.ownerReferences[0].uid", errs[0].Field)
-
-		sv.Annotations[contracts.AnnoKeyOwnerUID] = "repo-uid"
 		require.Empty(t, validator.Validate(sv, nil, admission.Create))
 	})
 

@@ -22,6 +22,7 @@ const (
 	InlineSecureValueService_CanReference_FullMethodName              = "/inlinev1beta1.InlineSecureValueService/CanReference"
 	InlineSecureValueService_CreateInline_FullMethodName              = "/inlinev1beta1.InlineSecureValueService/CreateInline"
 	InlineSecureValueService_DeleteWhenOwnedByResource_FullMethodName = "/inlinev1beta1.InlineSecureValueService/DeleteWhenOwnedByResource"
+	InlineSecureValueService_Bind_FullMethodName                      = "/inlinev1beta1.InlineSecureValueService/Bind"
 )
 
 // InlineSecureValueServiceClient is the client API for InlineSecureValueService service.
@@ -34,6 +35,8 @@ type InlineSecureValueServiceClient interface {
 	CreateInline(ctx context.Context, in *CreateInlineRequest, opts ...grpc.CallOption) (*CreateInlineResponse, error)
 	// DeleteWhenOwnedByResource removes secrets if and only if they are owned by a referenced object
 	DeleteWhenOwnedByResource(ctx context.Context, in *DeleteWhenOwnedByResourceRequest, opts ...grpc.CallOption) (*DeleteWhenOwnedByResourceResponse, error)
+	// Bind pins standalone secrets reserved for the owner's name to the stored owner's uid
+	Bind(ctx context.Context, in *BindRequest, opts ...grpc.CallOption) (*BindResponse, error)
 }
 
 type inlineSecureValueServiceClient struct {
@@ -74,6 +77,16 @@ func (c *inlineSecureValueServiceClient) DeleteWhenOwnedByResource(ctx context.C
 	return out, nil
 }
 
+func (c *inlineSecureValueServiceClient) Bind(ctx context.Context, in *BindRequest, opts ...grpc.CallOption) (*BindResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindResponse)
+	err := c.cc.Invoke(ctx, InlineSecureValueService_Bind_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InlineSecureValueServiceServer is the server API for InlineSecureValueService service.
 // All implementations should embed UnimplementedInlineSecureValueServiceServer
 // for forward compatibility
@@ -84,6 +97,8 @@ type InlineSecureValueServiceServer interface {
 	CreateInline(context.Context, *CreateInlineRequest) (*CreateInlineResponse, error)
 	// DeleteWhenOwnedByResource removes secrets if and only if they are owned by a referenced object
 	DeleteWhenOwnedByResource(context.Context, *DeleteWhenOwnedByResourceRequest) (*DeleteWhenOwnedByResourceResponse, error)
+	// Bind pins standalone secrets reserved for the owner's name to the stored owner's uid
+	Bind(context.Context, *BindRequest) (*BindResponse, error)
 }
 
 // UnimplementedInlineSecureValueServiceServer should be embedded to have forward compatible implementations.
@@ -98,6 +113,9 @@ func (UnimplementedInlineSecureValueServiceServer) CreateInline(context.Context,
 }
 func (UnimplementedInlineSecureValueServiceServer) DeleteWhenOwnedByResource(context.Context, *DeleteWhenOwnedByResourceRequest) (*DeleteWhenOwnedByResourceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteWhenOwnedByResource not implemented")
+}
+func (UnimplementedInlineSecureValueServiceServer) Bind(context.Context, *BindRequest) (*BindResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Bind not implemented")
 }
 
 // UnsafeInlineSecureValueServiceServer may be embedded to opt out of forward compatibility for this service.
@@ -165,6 +183,24 @@ func _InlineSecureValueService_DeleteWhenOwnedByResource_Handler(srv interface{}
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InlineSecureValueService_Bind_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InlineSecureValueServiceServer).Bind(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InlineSecureValueService_Bind_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InlineSecureValueServiceServer).Bind(ctx, req.(*BindRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InlineSecureValueService_ServiceDesc is the grpc.ServiceDesc for InlineSecureValueService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -183,6 +219,10 @@ var InlineSecureValueService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteWhenOwnedByResource",
 			Handler:    _InlineSecureValueService_DeleteWhenOwnedByResource_Handler,
+		},
+		{
+			MethodName: "Bind",
+			Handler:    _InlineSecureValueService_Bind_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

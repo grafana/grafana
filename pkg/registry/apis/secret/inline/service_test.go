@@ -187,3 +187,8 @@ func (m *mockInlineServer) DeleteWhenOwnedByResource(ctx context.Context, req *i
 	args := m.Called(ctx, req)
 	return args.Get(0).(*inlinev1beta1.DeleteWhenOwnedByResourceResponse), args.Error(1)
 }
+
+func (m *mockInlineServer) Bind(ctx context.Context, req *inlinev1beta1.BindRequest) (*inlinev1beta1.BindResponse, error) {
+	args := m.Called(ctx, req)
+	return args.Get(0).(*inlinev1beta1.BindResponse), args.Error(1)
+}

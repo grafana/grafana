@@ -132,7 +132,12 @@ func isOwnedBy(sv *secretv1beta1.SecureValue, owner common.ObjectReference) (boo
 		sameOwner := owner.APIGroup == gv.Group && owner.Kind == actualOwner.Kind && owner.Name == actualOwner.Name
 		if sameOwner && contracts.IsStandalone(sv) {
 			pinnedUID := sv.GetAnnotations()[contracts.AnnoKeyOwnerUID]
-			sameOwner = pinnedUID != "" && string(owner.UID) == pinnedUID
+			if pinnedUID == "" {
+				// Only reserved for this name: anyone could create an owner with it, so the
+				// caller must also be allowed to read the secure value.
+				return false, nil
+			}
+			sameOwner = string(owner.UID) == pinnedUID
 		}
 		if sameOwner {
 			return true, nil // The secure value is owned by the same owner reference, pass!
@@ -252,6 +257,52 @@ func (s *LocalInlineSecureValueService) CreateInline(ctx context.Context, owner 
 	}
 
 	return createdSv.GetName(), nil
+}
+
+func (s *LocalInlineSecureValueService) Bind(ctx context.Context, owner common.ObjectReference, names ...string) error {
+	ctx, span := s.tracer.Start(ctx, "InlineSecureValueService.Bind", trace.WithAttributes(
+		attribute.String("owner.namespace", owner.Namespace),
+		attribute.String("owner.apiGroup", owner.APIGroup),
+		attribute.String("owner.kind", owner.Kind),
+		attribute.String("owner.name", owner.Name),
+		attribute.StringSlice("secureValueNames", names),
+	))
+	defer span.End()
+
+	authInfo, err := s.verifyOwnerAndAuth(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if owner.UID == "" {
+		return fmt.Errorf("owner uid is required: %w", contracts.ErrInlineSecureValueInvalidOwner)
+	}
+
+	for _, name := range names {
+		sv, err := s.readSecureValue(ctx, owner.Namespace, name)
+		if err != nil {
+			return err
+		}
+		if !contracts.IsStandalone(sv) {
+			continue
+		}
+
+		owned, err := isOwnedBy(sv, owner)
+		if err != nil {
+			return err
+		}
+		if owned {
+			continue
+		}
+
+		if err := s.canIdentityReadSecureValue(ctx, xkube.Namespace(owner.Namespace), name); err != nil {
+			return err
+		}
+		if err := s.secureValueService.BindOwner(ctx, xkube.Namespace(owner.Namespace), name, owner.ToOwnerReference(), authInfo.GetUID()); err != nil {
+			return fmt.Errorf("binding secure value %s to %v: %w", name, owner, err)
+		}
+	}
+
+	return nil
 }
 
 func (s *LocalInlineSecureValueService) DeleteWhenOwnedByResource(ctx context.Context, owner common.ObjectReference, names ...string) error {

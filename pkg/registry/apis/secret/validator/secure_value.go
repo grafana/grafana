@@ -87,12 +87,8 @@ func validateLifecycle(sv *secretv1beta1.SecureValue) field.ErrorList {
 		return field.ErrorList{field.NotSupported(lifecyclePath, lifecycle, []string{contracts.LifecycleStandalone})}
 	}
 
-	owners := sv.GetOwnerReferences()
-	if len(owners) != 1 {
+	if owners := sv.GetOwnerReferences(); len(owners) != 1 {
 		return field.ErrorList{field.Invalid(field.NewPath("metadata", "ownerReferences"), len(owners), "a standalone secure value requires exactly one owner reference")}
-	}
-	if owners[0].UID == "" && sv.GetAnnotations()[contracts.AnnoKeyOwnerUID] == "" {
-		return field.ErrorList{field.Required(field.NewPath("metadata", "ownerReferences").Index(0).Child("uid"), "a standalone secure value must be pinned to its owner's uid")}
 	}
 
 	return nil

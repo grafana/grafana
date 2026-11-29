@@ -126,14 +126,7 @@ func (g *GRPCInlineClient) CanReference(ctx context.Context, owner v0alpha1.Obje
 	}
 
 	req := &inlinev1beta1.CanReferenceRequest{
-		Owner: &inlinev1beta1.ObjectReference{
-			ApiGroup:   owner.APIGroup,
-			ApiVersion: owner.APIVersion,
-			Kind:       owner.Kind,
-			Namespace:  owner.Namespace,
-			Name:       owner.Name,
-			Uid:        string(owner.UID),
-		},
+		Owner: toProtoObjectReference(owner),
 		Names: names,
 	}
 
@@ -152,14 +145,7 @@ func (g *GRPCInlineClient) CreateInline(ctx context.Context, owner v0alpha1.Obje
 	}
 
 	req := &inlinev1beta1.CreateInlineRequest{
-		Owner: &inlinev1beta1.ObjectReference{
-			ApiGroup:   owner.APIGroup,
-			ApiVersion: owner.APIVersion,
-			Kind:       owner.Kind,
-			Namespace:  owner.Namespace,
-			Name:       owner.Name,
-			Uid:        string(owner.UID),
-		},
+		Owner:       toProtoObjectReference(owner),
 		Value:       value.DangerouslyExposeAndConsumeValue(),
 		Description: desc,
 	}
@@ -179,19 +165,36 @@ func (g *GRPCInlineClient) DeleteWhenOwnedByResource(ctx context.Context, owner 
 	}
 
 	req := &inlinev1beta1.DeleteWhenOwnedByResourceRequest{
-		Owner: &inlinev1beta1.ObjectReference{
-			ApiGroup:   owner.APIGroup,
-			ApiVersion: owner.APIVersion,
-			Kind:       owner.Kind,
-			Namespace:  owner.Namespace,
-			Name:       owner.Name,
-			Uid:        string(owner.UID),
-		},
+		Owner: toProtoObjectReference(owner),
 		Names: names,
 	}
 
 	_, err = client.DeleteWhenOwnedByResource(ctx, req)
 	return err
+}
+
+func (g *GRPCInlineClient) Bind(ctx context.Context, owner v0alpha1.ObjectReference, names ...string) error {
+	client, err := g.getClient(owner.Namespace, referenceSubjectToken(ctx))
+	if err != nil {
+		return err
+	}
+
+	_, err = client.Bind(ctx, &inlinev1beta1.BindRequest{
+		Owner: toProtoObjectReference(owner),
+		Names: names,
+	})
+	return err
+}
+
+func toProtoObjectReference(owner v0alpha1.ObjectReference) *inlinev1beta1.ObjectReference {
+	return &inlinev1beta1.ObjectReference{
+		ApiGroup:   owner.APIGroup,
+		ApiVersion: owner.APIVersion,
+		Kind:       owner.Kind,
+		Namespace:  owner.Namespace,
+		Name:       owner.Name,
+		Uid:        string(owner.UID),
+	}
 }
 
 func (g *GRPCInlineClient) getClient(namespace, subjectToken string) (inlinev1beta1.InlineSecureValueServiceClient, error) {

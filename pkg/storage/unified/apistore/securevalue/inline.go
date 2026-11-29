@@ -16,6 +16,10 @@ type InlineSecureValueSupport interface {
 	// returns the name of the created secret or an error
 	CreateInline(ctx context.Context, owner common.ObjectReference, value resource.RawSecureValue, desc *string) (string, error)
 
+	// Bind pins standalone secrets that are reserved for the owner's name to the owner's uid.
+	// Call it only after the owner is stored. Other secrets are left untouched.
+	Bind(ctx context.Context, owner common.ObjectReference, names ...string) error
+
 	// DeleteWhenOwnedByResource removes secrets if and only if they are owned by a referenced object
 	// when name = *, then all secrets from the owner reference will be removed
 	DeleteWhenOwnedByResource(ctx context.Context, owner common.ObjectReference, names ...string) error

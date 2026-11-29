@@ -10,6 +10,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/admission"
 
 	claims "github.com/grafana/authlib/types"
@@ -151,33 +153,80 @@ func (s *SecureValueService) Update(ctx context.Context, newSecureValue *secretv
 
 	// only service identities are allowed to mutate owner references after a secure value is created.
 	// for any other identity, preserve the existing ones to prevent unauthorized changes,
-	// except that standalone secure values may be re-pointed to another owner instance.
+	// except that standalone secure values may be re-pointed to another owner.
 	preserveOwnerReferencesForNonAccessPolicy(ctx, currentVersion, newSecureValue)
 
+	const updateIsSync = true
+	createdSv, err := s.writeNextVersion(ctx, currentVersion, newSecureValue, actorUID)
+	return createdSv, updateIsSync, err
+}
+
+// BindOwner pins a standalone secure value that is reserved for the owner's name to the owner's
+// uid. It does nothing when the secure value is not standalone or is already pinned to this
+// owner. Concurrent binds conflict instead of overwriting each other's pin.
+func (s *SecureValueService) BindOwner(ctx context.Context, namespace xkube.Namespace, name string, owner metav1.OwnerReference, actorUID string) error {
+	ctx, span := s.tracer.Start(ctx, "SecureValueService.BindOwner", trace.WithAttributes(
+		attribute.String("name", name),
+		attribute.String("namespace", namespace.String()),
+		attribute.String("owner.kind", owner.Kind),
+		attribute.String("owner.name", owner.Name),
+	))
+	defer span.End()
+
+	if owner.UID == "" {
+		return fmt.Errorf("binding secure value %s: owner uid is required", name)
+	}
+
+	currentVersion, err := s.secureValueMetadataStorage.Read(ctx, namespace, name, contracts.ReadOpts{})
+	if err != nil {
+		return fmt.Errorf("reading secure value: %w", err)
+	}
+	if !contracts.IsStandalone(currentVersion) {
+		return nil
+	}
+	if !sameOwnerName(owner, currentVersion.OwnerReferences) {
+		return fmt.Errorf("secure value %s is reserved for another owner: %w", name, contracts.ErrStandaloneOwnerMismatch)
+	}
+
+	switch currentVersion.GetAnnotations()[contracts.AnnoKeyOwnerUID] {
+	case string(owner.UID):
+		return nil
+	case "":
+	default:
+		return fmt.Errorf("secure value %s is pinned to another owner instance: %w", name, contracts.ErrStandaloneOwnerMismatch)
+	}
+
+	next := currentVersion.DeepCopy()
+	next.OwnerReferences = []metav1.OwnerReference{owner}
+	_, err = s.writeNextVersion(ctx, currentVersion, next, actorUID)
+	return err
+}
+
+// writeNextVersion stores newSecureValue as the version after currentVersion, in the keeper
+// currentVersion was created with. It fails if another version was written in between.
+func (s *SecureValueService) writeNextVersion(ctx context.Context, currentVersion, newSecureValue *secretv1beta1.SecureValue, actorUID string) (*secretv1beta1.SecureValue, error) {
 	keeperCfg, err := s.keeperMetadataStorage.GetKeeperConfig(ctx, currentVersion.Namespace, currentVersion.Status.Keeper, contracts.ReadOpts{})
 	if err != nil {
-		return nil, false, fmt.Errorf("fetching keeper config: namespace=%+v keeper: %q %w", newSecureValue.Namespace, currentVersion.Status.Keeper, err)
+		return nil, fmt.Errorf("fetching keeper config: namespace=%+v keeper: %q %w", newSecureValue.Namespace, currentVersion.Status.Keeper, err)
 	}
 
 	if newSecureValue.Spec.Value == nil && newSecureValue.Spec.Ref == nil {
 		keeper, err := s.keeperService.KeeperForConfig(keeperCfg)
 		if err != nil {
-			return nil, false, fmt.Errorf("getting keeper for config: namespace=%+v keeperName=%+v %w", newSecureValue.Namespace, newSecureValue.Status.Keeper, err)
+			return nil, fmt.Errorf("getting keeper for config: namespace=%+v keeperName=%+v %w", newSecureValue.Namespace, newSecureValue.Status.Keeper, err)
 		}
 		logging.FromContext(ctx).Debug("retrieved keeper", "namespace", newSecureValue.Namespace, "type", keeperCfg.Type())
 
 		secret, err := keeper.Expose(ctx, keeperCfg, xkube.Namespace(newSecureValue.Namespace), newSecureValue.Name, currentVersion.Status.Version)
 		if err != nil {
-			return nil, false, fmt.Errorf("reading secret value from keeper: %w %w", contracts.ErrSecureValueMissingSecretAndRef, err)
+			return nil, fmt.Errorf("reading secret value from keeper: %w %w", contracts.ErrSecureValueMissingSecretAndRef, err)
 		}
 
 		newSecureValue.Spec.Value = &secret
 	}
 
 	// Secure value updates use the keeper used to create the secure value
-	const updateIsSync = true
-	createdSv, err := s.createNewVersion(ctx, currentVersion.Status.Keeper, keeperCfg, newSecureValue, actorUID, currentVersion.Status.Version)
-	return createdSv, updateIsSync, err
+	return s.createNewVersion(ctx, currentVersion.Status.Keeper, keeperCfg, newSecureValue, actorUID, currentVersion.Status.Version)
 }
 
 func (s *SecureValueService) createNewVersion(ctx context.Context, keeperName string, keeperCfg secretv1beta1.KeeperConfig, sv *secretv1beta1.SecureValue, actorUID string, observedVersion int64) (*secretv1beta1.SecureValue, error) {
@@ -463,17 +512,45 @@ func preserveOwnerReferencesForNonAccessPolicy(ctx context.Context, currentSecur
 		return
 	}
 
-	// A standalone secure value may be re-pointed by anyone allowed to update it, but only
-	// to a specific owner instance. Otherwise the stored owner and its uid pin are kept.
-	if owners := newSecureValue.OwnerReferences; len(owners) == 1 && owners[0].UID != "" {
-		return
+	// A standalone secure value may be re-pointed by anyone allowed to update it: to a specific
+	// owner instance, or by name only to reserve it for an owner that may not exist yet.
+	// Reads do not return the owner uid, so echoing the stored owner back keeps its pin.
+	pin := currentSecureValue.GetAnnotations()[contracts.AnnoKeyOwnerUID]
+	owners := newSecureValue.OwnerReferences
+	switch {
+	case len(owners) == 1 && owners[0].UID != "":
+		return // the mutator pins the new owner
+	case len(owners) == 1 && !sameOwnerName(owners[0], currentSecureValue.OwnerReferences):
+		pin = ""
+	default:
+		newSecureValue.OwnerReferences = currentSecureValue.OwnerReferences
 	}
 
-	newSecureValue.OwnerReferences = currentSecureValue.OwnerReferences
 	annotations := newSecureValue.GetAnnotations()
 	if annotations == nil {
 		annotations = make(map[string]string)
 	}
-	annotations[contracts.AnnoKeyOwnerUID] = currentSecureValue.GetAnnotations()[contracts.AnnoKeyOwnerUID]
+	if pin == "" {
+		delete(annotations, contracts.AnnoKeyOwnerUID)
+	} else {
+		annotations[contracts.AnnoKeyOwnerUID] = pin
+	}
 	newSecureValue.SetAnnotations(annotations)
+}
+
+func sameOwnerName(owner metav1.OwnerReference, current []metav1.OwnerReference) bool {
+	if len(current) != 1 {
+		return false
+	}
+
+	gv, err := schema.ParseGroupVersion(owner.APIVersion)
+	if err != nil {
+		return false
+	}
+	currentGV, err := schema.ParseGroupVersion(current[0].APIVersion)
+	if err != nil {
+		return false
+	}
+
+	return gv.Group == currentGV.Group && owner.Kind == current[0].Kind && owner.Name == current[0].Name
 }

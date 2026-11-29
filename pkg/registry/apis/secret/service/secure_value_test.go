@@ -630,17 +630,18 @@ func TestStandaloneSecureValues(t *testing.T) {
 		require.Equal(t, string(owner.UID), sv.Annotations[contracts.AnnoKeyOwnerUID])
 	})
 
-	t.Run("requires an owner uid", func(t *testing.T) {
+	t.Run("an owner without uid only reserves it", func(t *testing.T) {
 		t.Parallel()
 		sut := testutils.Setup(t)
 
-		_, err := sut.CreateSv(t.Context(), standalone, func(cfg *testutils.CreateSvConfig) {
+		sv, err := sut.CreateSv(t.Context(), standalone, func(cfg *testutils.CreateSvConfig) {
 			cfg.Sv.OwnerReferences[0].UID = ""
 		})
-		require.Error(t, err)
+		require.NoError(t, err)
+		require.NotContains(t, sv.Annotations, contracts.AnnoKeyOwnerUID)
 	})
 
-	t.Run("users can re-point the owner only to a specific instance", func(t *testing.T) {
+	t.Run("users can re-point the owner to an instance or a reservation", func(t *testing.T) {
 		t.Parallel()
 		sut := testutils.Setup(t)
 
@@ -648,13 +649,13 @@ func TestStandaloneSecureValues(t *testing.T) {
 		require.NoError(t, err)
 		ctx := testutils.CreateUserAuthContext(t.Context(), ns, nil)
 
-		withoutUID := sv1.DeepCopy()
-		withoutUID.OwnerReferences = []metav1.OwnerReference{{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "other"}}
-		withoutUID.Annotations[contracts.AnnoKeyOwnerUID] = "tampered"
-		sv2, err := sut.UpdateSv(ctx, withoutUID)
+		echoed := sv1.DeepCopy()
+		echoed.OwnerReferences[0].UID = ""
+		echoed.Annotations[contracts.AnnoKeyOwnerUID] = "tampered"
+		sv2, err := sut.UpdateSv(ctx, echoed)
 		require.NoError(t, err)
 		require.Equal(t, owner.Name, sv2.OwnerReferences[0].Name)
-		require.Equal(t, string(owner.UID), sv2.Annotations[contracts.AnnoKeyOwnerUID])
+		require.Equal(t, string(owner.UID), sv2.Annotations[contracts.AnnoKeyOwnerUID], "echoing the stored owner keeps its pin")
 
 		withUID := sv2.DeepCopy()
 		withUID.OwnerReferences = []metav1.OwnerReference{{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "other", UID: "repo-uid-2"}}
@@ -662,5 +663,38 @@ func TestStandaloneSecureValues(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "other", sv3.OwnerReferences[0].Name)
 		require.Equal(t, "repo-uid-2", sv3.Annotations[contracts.AnnoKeyOwnerUID])
+
+		reserved := sv3.DeepCopy()
+		reserved.OwnerReferences = []metav1.OwnerReference{{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "not-created-yet"}}
+		sv4, err := sut.UpdateSv(ctx, reserved)
+		require.NoError(t, err)
+		require.Equal(t, "not-created-yet", sv4.OwnerReferences[0].Name)
+		require.NotContains(t, sv4.Annotations, contracts.AnnoKeyOwnerUID)
+	})
+
+	t.Run("binding pins a reservation once", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv, err := sut.CreateSv(t.Context(), standalone, func(cfg *testutils.CreateSvConfig) {
+			cfg.Sv.OwnerReferences[0].UID = ""
+		})
+		require.NoError(t, err)
+
+		stored := owner.ToOwnerReference()
+		require.NoError(t, sut.SecureValueService.BindOwner(t.Context(), xkube.Namespace(ns), sv.Name, stored, "actor-uid"))
+		bound, err := sut.SecureValueService.Read(t.Context(), xkube.Namespace(ns), sv.Name)
+		require.NoError(t, err)
+		require.Equal(t, string(owner.UID), bound.Annotations[contracts.AnnoKeyOwnerUID])
+
+		require.NoError(t, sut.SecureValueService.BindOwner(t.Context(), xkube.Namespace(ns), sv.Name, stored, "actor-uid"), "binding again is a no-op")
+
+		recreated := stored
+		recreated.UID = "repo-uid-2"
+		require.ErrorIs(t, sut.SecureValueService.BindOwner(t.Context(), xkube.Namespace(ns), sv.Name, recreated, "actor-uid"), contracts.ErrStandaloneOwnerMismatch)
+
+		other := stored
+		other.Name = "other"
+		require.ErrorIs(t, sut.SecureValueService.BindOwner(t.Context(), xkube.Namespace(ns), sv.Name, other, "actor-uid"), contracts.ErrStandaloneOwnerMismatch)
 	})
 }

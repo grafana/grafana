@@ -26,6 +26,10 @@ func (f *fakeSecureValueSupport) CreateInline(_ context.Context, _ common.Object
 	return "", fmt.Errorf("not expected")
 }
 
+func (f *fakeSecureValueSupport) Bind(_ context.Context, _ common.ObjectReference, _ ...string) error {
+	return fmt.Errorf("not expected")
+}
+
 func (f *fakeSecureValueSupport) DeleteWhenOwnedByResource(_ context.Context, _ common.ObjectReference, _ ...string) error {
 	return fmt.Errorf("not expected")
 }

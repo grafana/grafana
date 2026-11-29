@@ -24,6 +24,68 @@ func (_m *MockInlineSecureValueSupport) EXPECT() *MockInlineSecureValueSupport_E
 	return &MockInlineSecureValueSupport_Expecter{mock: &_m.Mock}
 }
 
+// Bind provides a mock function with given fields: ctx, owner, names
+func (_m *MockInlineSecureValueSupport) Bind(ctx context.Context, owner v0alpha1.ObjectReference, names ...string) error {
+	_va := make([]interface{}, len(names))
+	for _i := range names {
+		_va[_i] = names[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, owner)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Bind")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, v0alpha1.ObjectReference, ...string) error); ok {
+		r0 = rf(ctx, owner, names...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockInlineSecureValueSupport_Bind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Bind'
+type MockInlineSecureValueSupport_Bind_Call struct {
+	*mock.Call
+}
+
+// Bind is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner v0alpha1.ObjectReference
+//   - names ...string
+func (_e *MockInlineSecureValueSupport_Expecter) Bind(ctx interface{}, owner interface{}, names ...interface{}) *MockInlineSecureValueSupport_Bind_Call {
+	return &MockInlineSecureValueSupport_Bind_Call{Call: _e.mock.On("Bind",
+		append([]interface{}{ctx, owner}, names...)...)}
+}
+
+func (_c *MockInlineSecureValueSupport_Bind_Call) Run(run func(ctx context.Context, owner v0alpha1.ObjectReference, names ...string)) *MockInlineSecureValueSupport_Bind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(context.Context), args[1].(v0alpha1.ObjectReference), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *MockInlineSecureValueSupport_Bind_Call) Return(_a0 error) *MockInlineSecureValueSupport_Bind_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockInlineSecureValueSupport_Bind_Call) RunAndReturn(run func(context.Context, v0alpha1.ObjectReference, ...string) error) *MockInlineSecureValueSupport_Bind_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CanReference provides a mock function with given fields: ctx, owner, names
 func (_m *MockInlineSecureValueSupport) CanReference(ctx context.Context, owner v0alpha1.ObjectReference, names ...string) error {
 	_va := make([]interface{}, len(names))
