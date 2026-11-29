@@ -1032,7 +1032,9 @@ func (dr *DashboardServiceImpl) SaveFolderForProvisionedDashboards(ctx context.C
 
 	f, err := dr.folderService.Create(ctx, dto)
 	if err != nil {
-		dr.log.Error("failed to create folder for provisioned dashboards", "folder", dto.Title, "org", dto.OrgID, "err", err)
+		dr.log.Error("failed to create folder for provisioned dashboards", "folder", dto.Title, "org", dto.OrgID, "err", err,
+			"identityUID", ident.GetUID(), "identityType", ident.GetIdentityType(), "identityNamespace", ident.GetNamespace(),
+			"identityExtra", ident.GetExtra())
 		return nil, err
 	}
 
