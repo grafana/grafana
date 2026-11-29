@@ -1,13 +1,16 @@
 /* eslint-disable @grafana/i18n/no-untranslated-strings */
 import { type AppPluginConfig, PluginExtensionExposedComponents } from '@grafana/data';
-import { getAppPluginMetas, getCachedPromise } from '@grafana/runtime/internal';
+import { FlagKeys, getAppPluginMetas, getCachedPromise, getFeatureFlagClient } from '@grafana/runtime/internal';
 import CentralAlertHistorySceneExposedComponent from 'app/features/alerting/unified/components/rules/central-state-history/CentralAlertHistorySceneExposedComponent';
 import { CreateAlertFromPanelExposedComponentLazy } from 'app/features/alerting/unified/extensions/CreateAlertFromPanelExposedComponentLazy';
+import { FolderPermissionsExposedComponentLazy } from 'app/features/browse-dashboards/components/FolderPermissionsExposedComponentLazy';
 import { AddToDashboardFormExposedComponent } from 'app/features/dashboard-scene/addToDashboard/AddToDashboardFormExposedComponent';
+import { DashboardViewLazy } from 'app/features/dashboard-scene/embedding/DashboardViewLazy';
 import { OpenQueryLibraryExposedComponent } from 'app/features/explore/QueryLibrary/OpenQueryLibraryExposedComponent';
 import { PrometheusQueryResultsContainer } from 'app/features/explore/RawPrometheus/PrometheusQueryResultsContainer';
 import { NotebookViewLazy } from 'app/features/notebook/embed/NotebookViewLazy';
 import { AddToNotebookFormExposedComponent } from 'app/features/notebook/extensions/AddToNotebookFormExposedComponent';
+import { StarToolbarButtonExposed } from 'app/features/stars/StarToolbarButton';
 
 import { getCoreExtensionConfigurations } from '../getCoreExtensionConfigurations';
 
@@ -73,11 +76,47 @@ function registerCoreExtensions({ addedLinksRegistry, exposedComponentsRegistry 
         component: NotebookViewLazy,
       },
       {
-        id: PluginExtensionExposedComponents.AddToNotebookFormV1,
-        title: 'Add to notebook form',
-        description: 'Add to notebook form',
-        component: AddToNotebookFormExposedComponent,
+        id: PluginExtensionExposedComponents.FolderPermissionsV1,
+        title: 'Folder permissions',
+        description: 'Folder permissions editor, as in the folder page "Manage permissions" drawer',
+        component: FolderPermissionsExposedComponentLazy,
       },
+      {
+        id: PluginExtensionExposedComponents.StarToolbarButtonV1,
+        title: 'Star toolbar button',
+        description: 'Stars or unstars one object, named by its API group, kind and name',
+        component: StarToolbarButtonExposed,
+      },
+      // Only with notebooks on: plugins treat the form's absence as notebooks being unavailable.
+      ...(getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false)
+        ? [
+            {
+              id: PluginExtensionExposedComponents.AddToNotebookFormV1,
+              title: 'Add to notebook form',
+              description: 'Add to notebook form',
+              component: AddToNotebookFormExposedComponent,
+            },
+            // The same component. Its own id is how a plugin tells that this Grafana accepts `cells`.
+            {
+              id: PluginExtensionExposedComponents.AddToNotebookFormV2,
+              title: 'Add to notebook form',
+              description: 'Add to notebook form, with ordered cells',
+              component: AddToNotebookFormExposedComponent,
+            },
+          ]
+        : []),
+      // Only with plugin-provided pending changes on (`assistant.dashboard.artifacts`).
+      ...(getFeatureFlagClient().getBooleanValue(FlagKeys.AssistantDashboardArtifacts, false)
+        ? [
+            {
+              id: PluginExtensionExposedComponents.DashboardViewV1,
+              title: 'Dashboard',
+              description:
+                'A saved dashboard with its pending changes banner, for a host rendering one outside the dashboard route',
+              component: DashboardViewLazy,
+            },
+          ]
+        : []),
     ],
   });
 }

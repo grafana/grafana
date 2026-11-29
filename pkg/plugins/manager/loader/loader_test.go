@@ -9,9 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/config"
 	"github.com/grafana/grafana/pkg/plugins/manager/pipeline/bootstrap"
@@ -22,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
 	"github.com/grafana/grafana/pkg/plugins/pluginerrs"
+	"github.com/stretchr/testify/require"
 )
 
 var compareOpts = []cmp.Option{cmpopts.IgnoreFields(plugins.Plugin{}, "client", "log", "mu"), fsComparer}
@@ -70,35 +69,33 @@ func TestLoader_Load(t *testing.T) {
 			name:        "Load a Core plugin",
 			class:       plugins.ClassCore,
 			cfg:         &config.PluginManagementCfg{},
-			pluginPaths: []string{filepath.Join(corePluginDir, "app/plugins/datasource/cloudwatch")},
+			pluginPaths: []string{filepath.Join(corePluginDir, "app/plugins/datasource/graphite")},
 			want: []*plugins.Plugin{
 				{
 					JSONData: plugins.JSONData{
-						ID:   "cloudwatch",
+						ID:   "graphite",
 						Type: plugins.TypeDataSource,
-						Name: "CloudWatch",
+						Name: "Graphite",
 						Info: plugins.Info{
 							Author: plugins.InfoLink{
 								Name: "Grafana Labs",
 								URL:  "https://grafana.com",
 							},
-							Description: "Data source for Amazon AWS monitoring service",
-							Keywords:    []string{"aws", "amazon"},
+							Description: "Open source time series database",
 							Logos: plugins.Logos{
-								Small: "public/plugins/cloudwatch/img/amazon-web-services.png",
-								Large: "public/plugins/cloudwatch/img/amazon-web-services.png",
+								Small: "public/plugins/graphite/img/graphite_logo.png",
+								Large: "public/plugins/graphite/img/graphite_logo.png",
 							},
 							Links: []plugins.InfoLink{
+								{Name: "Learn more", URL: "https://graphiteapp.org/"},
+								{Name: "Graphite 1.1 Release", URL: "https://grafana.com/blog/2018/01/11/graphite-1.1-teaching-an-old-dog-new-tricks/"},
 								{Name: "Raise issue", URL: "https://github.com/grafana/grafana/issues/new"},
-								{Name: "Documentation", URL: "https://grafana.com/docs/grafana/latest/datasources/aws-cloudwatch/"},
+								{Name: "Documentation", URL: "https://grafana.com/docs/grafana/latest/datasources/graphite/"},
 							},
 						},
 						Includes: []*plugins.Includes{
-							{Name: "EC2", Path: "dashboards/ec2.json", Type: "dashboard", Role: "Viewer"},
-							{Name: "EBS", Path: "dashboards/EBS.json", Type: "dashboard", Role: "Viewer"},
-							{Name: "Lambda", Path: "dashboards/Lambda.json", Type: "dashboard", Role: "Viewer"},
-							{Name: "Logs", Path: "dashboards/Logs.json", Type: "dashboard", Role: "Viewer"},
-							{Name: "RDS", Path: "dashboards/RDS.json", Type: "dashboard", Role: "Viewer"},
+							{Name: "Graphite Carbon Metrics", Path: "dashboards/carbon_metrics.json", Type: "dashboard", Role: "Viewer"},
+							{Name: "Metrictank (Graphite alternative)", Path: "dashboards/metrictank.json", Type: "dashboard", Role: "Viewer"},
 						},
 						Dependencies: plugins.Dependencies{
 							GrafanaDependency: ">=12.3.0",
@@ -115,18 +112,20 @@ func TestLoader_Load(t *testing.T) {
 							ExposedComponents: []plugins.ExposedComponent{},
 							ExtensionPoints:   []plugins.ExtensionPoint{},
 						},
-						Category:     "cloud",
-						Annotations:  true,
-						Executable:   "gpx_cloudwatch",
-						Metrics:      true,
-						Alerting:     true,
-						Logs:         true,
-						Backend:      true,
-						QueryOptions: map[string]bool{"minInterval": true},
+						Category:    "tsdb",
+						Annotations: true,
+						Executable:  "gpx_graphite",
+						Metrics:     true,
+						Alerting:    true,
+						Backend:     true,
+						QueryOptions: map[string]bool{
+							"maxDataPoints": true,
+							"cacheTimeout":  true,
+						},
 					},
-					Module:          "core:plugin/cloudwatch",
-					BaseURL:         "public/plugins/cloudwatch",
-					FS:              mustNewStaticFSForTests(t, filepath.Join(corePluginDir, "app/plugins/datasource/cloudwatch")),
+					Module:          "core:plugin/graphite",
+					BaseURL:         "public/plugins/graphite",
+					FS:              mustNewStaticFSForTests(t, filepath.Join(corePluginDir, "app/plugins/datasource/graphite")),
 					Signature:       plugins.SignatureStatusInternal,
 					Class:           plugins.ClassCore,
 					SkipHostEnvVars: true,
@@ -183,7 +182,7 @@ func TestLoader_Load(t *testing.T) {
 								Name:   "Nginx Connections",
 								Path:   "dashboards/connections.json",
 								Type:   "dashboard",
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-connections",
 							},
@@ -191,21 +190,21 @@ func TestLoader_Load(t *testing.T) {
 								Name:   "Nginx Memory",
 								Path:   "dashboards/memory.json",
 								Type:   "dashboard",
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-memory",
 							},
 							{
 								Name:   "Nginx Panel",
 								Type:   string(plugins.TypePanel),
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-panel",
 							},
 							{
 								Name:   "Nginx Datasource",
 								Type:   string(plugins.TypeDataSource),
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-datasource",
 							},
@@ -419,8 +418,8 @@ func TestLoader_Load(t *testing.T) {
 							},
 						},
 						Includes: []*plugins.Includes{
-							{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: identity.RoleViewer, Action: plugins.ActionAppAccess, Slug: "nginx-memory"},
-							{Name: "Root Page (react)", Type: "page", Role: identity.RoleViewer, Action: plugins.ActionAppAccess, Path: "/a/my-simple-app", DefaultNav: true, AddToNav: true, Slug: "root-page-react"},
+							{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: authlib.RoleViewer, Action: plugins.ActionAppAccess, Slug: "nginx-memory"},
+							{Name: "Root Page (react)", Type: "page", Role: authlib.RoleViewer, Action: plugins.ActionAppAccess, Path: "/a/my-simple-app", DefaultNav: true, AddToNav: true, Slug: "root-page-react"},
 						},
 						Extensions: plugins.Extensions{
 							AddedLinks:      []plugins.AddedLink{},

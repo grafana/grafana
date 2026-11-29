@@ -11,6 +11,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	apiregistry "github.com/grafana/grafana/pkg/registry/apis"
 	iamsso "github.com/grafana/grafana/pkg/registry/apis/iam/sso"
+	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	secretsgarbagecollectionworker "github.com/grafana/grafana/pkg/registry/apis/secret/garbagecollectionworker"
 	appregistry "github.com/grafana/grafana/pkg/registry/apps"
 	"github.com/grafana/grafana/pkg/router"
@@ -39,6 +40,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/angulardetectorsprovider"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/installsync"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/keyretriever/dynamic"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginexternal"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugininstaller"
 	pluginStore "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
@@ -94,12 +96,20 @@ func ProvideBackgroundServiceRegistry(
 	folderReconciler *folderreconcile.Reconciler,
 	folderUIDRepair *libraryelements.FolderUIDRepairService,
 	ssoSettingsBackfill *iamsso.SSOSettingsBackfill,
+	provisioningConnectionController *provisioningapis.ConnectionControllerService,
+	provisioningHistoryJobCleanup *provisioningapis.HistoryJobCleanupService,
+	provisioningBootstrap *provisioningapis.BootstrapService,
+	provisioningRepositoryController *provisioningapis.RepositoryControllerService,
+	provisioningJobQueue *provisioningapis.JobQueueService,
+	provisioningJobCleanup *provisioningapis.JobCleanupService,
+	provisioningUsageStats *provisioningapis.UsageStatsService,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
 	_ *grpcserver.HealthService, _ *grpcserver.ReflectionService,
 	_ *ldapapi.Service, _ *apiregistry.Service, _ auth.IDService, _ *teamapi.TeamAPI, _ ssosettings.Service,
 	_ cloudmigration.Service, _ authnimpl.Registration, _ *ofrep.APIBuilder,
+	_ *tokenexchange.Service,
 ) *BackgroundServiceRegistry {
 	return NewBackgroundServiceRegistry(
 		httpServer,
@@ -152,6 +162,13 @@ func ProvideBackgroundServiceRegistry(
 		folderReconciler,
 		folderUIDRepair,
 		ssoSettingsBackfill,
+		provisioningConnectionController,
+		provisioningHistoryJobCleanup,
+		provisioningBootstrap,
+		provisioningRepositoryController,
+		provisioningJobQueue,
+		provisioningJobCleanup,
+		provisioningUsageStats,
 	)
 }
 

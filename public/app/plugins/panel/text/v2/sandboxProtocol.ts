@@ -1,6 +1,12 @@
 import type { MermaidConfig } from 'mermaid';
 
-import type { BlockedResource } from './sandboxPolicy';
+import {
+  MAX_BLOCKED_URL_CHARS,
+  MAX_BLOCKED_URL_COUNT,
+  urlChars,
+  type BlockedResource,
+  type BlockedUrl,
+} from './sandboxPolicy';
 
 export const TEXT_FRAME_PROTOCOL = 'grafana-text-frame-v1';
 export const CSP_CHECK_URL = 'https://grafana-csp-check.invalid/';
@@ -14,9 +20,11 @@ export function randomId() {
 export interface RenderCommand {
   protocol: typeof TEXT_FRAME_PROTOCOL;
   channel: string;
+  revision: number;
   type: 'render';
   html: string;
-  globalCss: string;
+  /** Required for the first render; omitted on updates to retain the document's stylesheet. */
+  globalCss?: string;
   mermaid?: MermaidConfig;
   diagramError: string;
 }
@@ -24,8 +32,23 @@ export interface RenderCommand {
 export interface MermaidCommand {
   protocol: typeof TEXT_FRAME_PROTOCOL;
   channel: string;
+  revision: number;
   type: 'mermaid-source';
   source: string;
+}
+
+/**
+ * Updates application-owned CSS without replacing panel content or advancing its render revision.
+ * Content revisions invalidate pending content work; font/style updates must let that work (such as Mermaid) finish.
+ * A separate styleRevision rejects superseded style updates and font completions without cancelling content work.
+ */
+export interface StylesCommand {
+  protocol: typeof TEXT_FRAME_PROTOCOL;
+  channel: string;
+  type: 'styles';
+  revision: number;
+  styleRevision: number;
+  globalCss: string;
 }
 
 export type FrameNotification =
@@ -36,7 +59,7 @@ export type FrameNotification =
 
 export function isFrameNotification(
   value: unknown
-): value is FrameNotification & { protocol: string; channel: string } {
+): value is FrameNotification & { protocol: string; channel: string; revision?: number } {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -45,6 +68,12 @@ export function isFrameNotification(
     !('channel' in value) ||
     typeof value.channel !== 'string' ||
     !('type' in value)
+  ) {
+    return false;
+  }
+  if (
+    value.type !== 'ready' &&
+    (!('revision' in value) || !Number.isSafeInteger(value.revision) || Number(value.revision) < 0)
   ) {
     return false;
   }
@@ -77,10 +106,27 @@ export function isFrameNotification(
           (resource) =>
             resource &&
             typeof resource.directive === 'string' &&
-            (resource.origin === undefined || typeof resource.origin === 'string')
+            (resource.origin === undefined || typeof resource.origin === 'string') &&
+            (resource.urls === undefined || isBlockedUrls(resource.urls)) &&
+            (resource.truncated === undefined || typeof resource.truncated === 'boolean')
         )
       );
     default:
       return false;
   }
+}
+
+function isBlockedUrls(value: unknown): value is BlockedUrl[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        entry &&
+        typeof entry.url === 'string' &&
+        Number.isInteger(entry.count) &&
+        entry.count >= 1 &&
+        entry.count <= MAX_BLOCKED_URL_COUNT
+    ) &&
+    urlChars(value) <= MAX_BLOCKED_URL_CHARS
+  );
 }

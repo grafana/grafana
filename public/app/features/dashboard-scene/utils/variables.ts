@@ -6,7 +6,6 @@ import {
   ConstantVariable,
   CustomVariable,
   DataSourceVariable,
-  GroupByVariable,
   IntervalVariable,
   QueryVariable,
   sceneGraph,
@@ -23,9 +22,9 @@ import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
 import { SnapshotVariable } from '../serialization/custom-variables/SnapshotVariable';
 import { migrateGroupByVariablesV1 } from '../serialization/groupByMigration';
-import { createSceneVariableFromVariableModel as createSceneVariableFromVariableModelV2 } from '../serialization/transformSaveModelSchemaV2ToScene';
+import { createSceneVariablesFromVariableKinds } from '../serialization/transformSaveModelSchemaV2ToScene';
 
-import { applySupportsMultiValueOperators } from './applySupportsMultiValueOperators';
+import { resolveMultiValueOperatorsOnActivate } from './resolveMultiValueOperatorsOnActivate';
 import { getCurrentValueForOldIntervalModel, getIntervalsFromQueryString } from './utils';
 
 const DEFAULT_DATASOURCE = 'default';
@@ -90,19 +89,10 @@ export function createVariablesForDashboard(oldModel: DashboardModel, defaultVar
     // Added temporarily to allow skipping non-compatible variables
     .filter((v): v is SceneVariable => Boolean(v));
 
-  const defaultVariableObjects = defaultVariables
-    .map((v) => {
-      try {
-        return createSceneVariableFromVariableModelV2(v);
-      } catch (err) {
-        console.error(err);
-        return null;
-      }
-    })
-    .filter((v): v is SceneVariable => Boolean(v));
+  const defaultVariableObjects = createSceneVariablesFromVariableKinds(defaultVariables, { migrateUrlState: false });
 
   // Explicitly disable scopes for public dashboards
-  if (config.featureToggles.scopeFilters && !config.publicDashboardAccessToken) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.ScopeFilters, false) && !config.publicDashboardAccessToken) {
     variableObjects.push(new ScopesVariable({ enable: true }));
   }
 
@@ -135,10 +125,9 @@ export function createVariablesForSnapshot(oldModel: DashboardModel) {
               false
             ),
             supportsMultiValueOperators: false,
-            enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls ? (v.enableGroupBy ?? false) : false,
-            $behaviors: [new ReportInteractionBehavior({})],
+            enableGroupBy: v.enableGroupBy ?? false,
+            $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
           });
-          applySupportsMultiValueOperators(adhocVariable, v.datasource?.type);
           return adhocVariable;
         }
         // for other variable types we are using the SnapshotVariable
@@ -234,15 +223,12 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       allowCustomValue: variable.allowCustomValue,
       useQueriesAsFilterForOptions: true,
       applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
-      drilldownRecommendationsEnabled: config.featureToggles.dashboardUnifiedDrilldownControls,
-      collapsible: config.featureToggles.dashboardUnifiedDrilldownControls,
+      drilldownRecommendationsEnabled: true,
+      collapsible: true,
       supportsMultiValueOperators: false,
-      enableGroupBy: config.featureToggles.dashboardUnifiedDrilldownControls
-        ? (variable.enableGroupBy ?? false)
-        : false,
-      $behaviors: [new ReportInteractionBehavior({})],
+      enableGroupBy: variable.enableGroupBy ?? false,
+      $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
     });
-    applySupportsMultiValueOperators(adhocVariable, variable.datasource?.type);
     return adhocVariable;
   }
   // Custom variable
@@ -356,22 +342,6 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       value: val,
       skipUrlSync: variable.skipUrlSync,
       hide: variable.hide,
-    });
-    // Groupby variable
-  } else if (config.featureToggles.groupByVariable && variable.type === 'groupby') {
-    return new GroupByVariable({
-      ...commonProperties,
-      datasource: variable.datasource,
-      value: variable.current?.value || [],
-      text: variable.current?.text || [],
-      skipUrlSync: variable.skipUrlSync,
-      hide: variable.hide,
-      // @ts-expect-error
-      defaultOptions: variable.options,
-      defaultValue: variable.defaultValue,
-      allowCustomValue: variable.allowCustomValue,
-      applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
-      drilldownRecommendationsEnabled: config.featureToggles.dashboardUnifiedDrilldownControls,
     });
     // Switch variable
     // In the old variable model we are storing the enabled and disabled values in the options:

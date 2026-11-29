@@ -14,17 +14,17 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
-	"github.com/grafana/grafana/pkg/registry/apis/appplugin"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
 func TestGetAuthorizerManifestKinds(t *testing.T) {
 	manifest := testManifest(t)
 	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Scope: kindstore.ClusterScope},
-		app.ManifestVersionKind{Kind: "Setting", Plural: "Settings", Scope: kindstore.ClusterScope, UserReadable: true},
+		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope},
+		app.ManifestVersionKind{Kind: "Setting", Plural: "Settings", Resource: "settings", Scope: kindstore.ClusterScope, UserReadable: true},
 	)
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	manifest.Versions[1].OpenAPI.Paths["/settings/{name}/reload"] = spec3.PathProps{Post: &spec3.Operation{}}
@@ -32,7 +32,7 @@ func TestGetAuthorizerManifestKinds(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(manifest),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
 	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
 
@@ -126,7 +126,7 @@ func TestGetAuthorizerAppAccessGatesKinds(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(testManifest(t)),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
 	}
 	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
 
@@ -137,11 +137,43 @@ func TestGetAuthorizerAppAccessGatesKinds(t *testing.T) {
 	require.Equal(t, "access denied", reason)
 }
 
+// A plugin acting as itself has no scoped app access, so its token's
+// permissions for the requested group stand in for it.
+func TestGetAuthorizerServiceTokenPermissions(t *testing.T) {
+	b := &manifestBuilder{
+		pluginID:      "test-app",
+		kindPolicies:  kindPolicies(testManifest(t)),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
+	}
+	service := func(permissions ...string) context.Context {
+		return identity.WithRequester(context.Background(), &identity.StaticRequester{
+			Type: claims.TypeAccessPolicy, UserUID: "example-app", OrgID: 1,
+			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: permissions}},
+		})
+	}
+	authorize := func(ctx context.Context, group string) authorizer.Decision {
+		decision, _, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{APIGroup: group, Resource: "testkinds", Verb: "list"})
+		require.NoError(t, err)
+		return decision
+	}
+
+	require.Equal(t, authorizer.DecisionAllow, authorize(service("test.ext.grafana.app:*"), "test.ext.grafana.app"))
+	// List needs get, as storage checks it.
+	require.Equal(t, authorizer.DecisionAllow, authorize(service("test.ext.grafana.app/testkinds:get"), "test.ext.grafana.app"))
+	require.Equal(t, authorizer.DecisionDeny, authorize(service("other.ext.grafana.app:*"), "test.ext.grafana.app"),
+		"a token for another group needs app access for this one")
+	require.Equal(t, authorizer.DecisionDeny, authorize(service("plugins.app:access"), "test.ext.grafana.app"),
+		"without app access, an action name grants nothing")
+
+	user := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	require.Equal(t, authorizer.DecisionDeny, authorize(user, "test.ext.grafana.app"), "users still need app access")
+}
+
 func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(testManifest(t)),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
 	decision, reason, err := b.GetAuthorizer().Authorize(context.Background(),
 		authorizer.AttributesRecord{Resource: "testkinds", Verb: "get"})
@@ -157,7 +189,7 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(testManifest(t)),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
 	status := func(verb string) authorizer.AttributesRecord {
 		return authorizer.AttributesRecord{APIGroup: testGroup, Resource: "testkinds", Subresource: "status", Verb: verb}
@@ -246,12 +278,12 @@ func builderWithClusterKind(t *testing.T) *manifestBuilder {
 	t.Helper()
 	manifest := testManifest(t)
 	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Scope: kindstore.ClusterScope})
+		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	return &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(manifest),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
 }
 
@@ -289,12 +321,12 @@ func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
 func TestGetAuthorizerParameterizedCustomRoute(t *testing.T) {
 	manifest := testManifest(t)
 	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Scope: kindstore.ClusterScope})
+		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate/{key}"] = spec3.PathProps{Post: &spec3.Operation{}}
 	b := &manifestBuilder{
 		pluginID:      "test-app",
 		kindPolicies:  kindPolicies(manifest),
-		accessChecker: appplugin.NewPluginAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: true}),
 	}
 	require.Equal(t, map[string]bool{"rotate": true}, b.kindPolicies["secrets"].customRoutes)
 

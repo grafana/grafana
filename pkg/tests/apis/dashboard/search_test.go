@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,7 +23,10 @@ import (
 	dashboardV2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -130,11 +132,16 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(raw, &sr))
 
-		// Normalize scores and query cost for snapshot comparison
+		// Relevance scores depend on index-wide statistics (document count, term
+		// frequencies), which differ between environments, so they are not part of
+		// the snapshot. The ranking is still covered by the order of the hits.
+		for i := 1; i < len(sr.Hits); i++ {
+			require.GreaterOrEqual(t, sr.Hits[i-1].Score, sr.Hits[i].Score, "hits must be ordered by descending score")
+		}
 		sr.QueryCost = 0 // this depends on the hardware
-		sr.MaxScore = roundTo(sr.MaxScore, 3)
+		sr.MaxScore = 0
 		for i := range sr.Hits {
-			sr.Hits[i].Score = roundTo(sr.Hits[i].Score, 3) // 0.6250571494814442 -> 0.625
+			sr.Hits[i].Score = 0
 		}
 		return sr
 	}
@@ -700,10 +707,55 @@ func setFolderPermissions(t *testing.T, helper *apis.K8sTestHelper, actingUser a
 	require.Equal(t, http.StatusOK, resp.Response.StatusCode, "Failed to set permissions for folder %s", folderUID)
 }
 
-// roundTo rounds a float64 to a specified number of decimal places.
-func roundTo(n float64, decimals uint32) float64 {
-	// Calculate the power of 10 for the desired number of decimals
-	scale := math.Pow(10, float64(decimals))
-	// Multiply, round to the nearest integer, and then divide back
-	return math.Round(n*scale) / scale
+func TestIntegrationSearchCreatePermissionSharedWithMe(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	for _, enabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("folderPickerCreatePermission=%t", enabled), func(t *testing.T) {
+			opts := testinfra.GrafanaOpts{
+				AppModeProduction:    true,
+				DisableAnonymous:     true,
+				APIServerStorageType: "unified",
+				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+					"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+					"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+				},
+			}
+			if enabled {
+				opts.EnableFeatureToggles = []string{featuremgmt.FlagFolderPickerCreatePermission}
+			}
+			helper := apis.NewK8sTestHelper(t, opts)
+			defer helper.Shutdown()
+
+			createFolder := func(uid, parent string) {
+				body, err := json.Marshal(map[string]string{"uid": uid, "title": uid, "parentUid": parent})
+				require.NoError(t, err)
+				resp := apis.DoRequest(helper, apis.RequestParams{
+					User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body, ContentType: "application/json",
+				}, &struct{}{})
+				require.Equal(t, http.StatusOK, resp.Response.StatusCode)
+			}
+			createFolder("create-parent", "")
+			createFolder("create-child", "create-parent")
+
+			// Only dashboards:create on the child: no read on it, and no access to its parent.
+			createOnly := helper.CreateUser("create-only", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+				Actions:           []string{dashboards.ActionDashboardsCreate},
+				Resource:          "folders",
+				ResourceAttribute: "uid",
+				ResourceID:        "create-child",
+			}})
+
+			path := fmt.Sprintf("/apis/dashboard.grafana.app/v0alpha1/namespaces/%s/search?type=folder&folder=sharedwithme&permission=create", createOnly.Identity.GetNamespace())
+			resp := apis.DoRequest(helper, apis.RequestParams{User: createOnly, Method: http.MethodGet, Path: path}, &dashboardV0.SearchResults{})
+			require.Equal(t, http.StatusOK, resp.Response.StatusCode)
+
+			found := false
+			for _, hit := range resp.Result.Hits {
+				found = found || hit.Name == "create-child"
+			}
+			// With the toggle off, create falls back to edit, which this user does not have.
+			assert.Equal(t, enabled, found)
+		})
+	}
 }

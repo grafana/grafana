@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/secrets"
@@ -96,6 +98,57 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		password, ok = psService.DecryptedValues(&ps)["password"]
 		require.Empty(t, password)
 		require.True(t, ok)
+	})
+}
+
+func TestService_UpdatePluginSetting_JSONDataSize(t *testing.T) {
+	// A nil store proves the size check runs before any database access.
+	psService := ProvideService(nil, secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore()))
+
+	err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{
+		PluginID: "test-app",
+		OrgID:    1,
+		JSONData: map[string]any{"k": strings.Repeat("a", maxJSONDataBytes)},
+	})
+	require.ErrorIs(t, err, pluginsettings.ErrPluginSettingDataTooLarge)
+
+	require.NoError(t, validateStoredSize("jsonData", map[string]any{"k": strings.Repeat("a", maxJSONDataBytes-len(`{"k":""}`))}))
+}
+
+func TestIntegrationUpdatePluginSetting_SecureJSONDataSize(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	psService := ProvideService(store, secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore()))
+	large := map[string]string{"k": strings.Repeat("a", maxJSONDataBytes)}
+
+	t.Run("rejects a new setting", func(t *testing.T) {
+		err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{PluginID: "new-app", OrgID: 1, SecureJSONData: large})
+		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingDataTooLarge)
+		var e errutil.Error
+		require.ErrorAs(t, err, &e)
+		require.Equal(t, "Plugin secureJsonData is too large to store.", e.PublicMessage)
+	})
+
+	t.Run("rejects an update that is small but pushes the merged data over the limit", func(t *testing.T) {
+		existing := pluginsettings.PluginSetting{
+			OrgId:          1,
+			PluginId:       "existing-app",
+			SecureJsonData: map[string][]byte{"a": []byte(strings.Repeat("a", 40000))},
+			Created:        time.Now(),
+			Updated:        time.Now(),
+		}
+		require.NoError(t, store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+			_, err := sess.Insert(&existing)
+			return err
+		}))
+
+		err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{
+			PluginID:       "existing-app",
+			OrgID:          1,
+			SecureJSONData: map[string]string{"b": strings.Repeat("b", 20000)},
+		})
+		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingDataTooLarge)
 	})
 }
 
@@ -189,7 +242,6 @@ func TestIntegrationPluginSettings(t *testing.T) {
 					"secureKey":  "secureValue",
 					"secureKey2": "secureValue2",
 				},
-				Pinned: true,
 			}
 			err := psService.UpdatePluginSetting(context.Background(), cmd)
 
@@ -222,7 +274,6 @@ func TestIntegrationPluginSettings(t *testing.T) {
 				require.NotNil(t, ps.SecureJSONData)
 				require.Equal(t, cmd.SecureJSONData, psService.DecryptedValues(ps))
 				require.Equal(t, "1.0.2", ps.PluginVersion)
-				require.True(t, ps.Pinned)
 			})
 		})
 	})
@@ -270,7 +321,6 @@ func TestIntegrationPluginSettings(t *testing.T) {
 				require.Equal(t, cmd.JSONData, ps.JSONData)
 				require.NotNil(t, ps.SecureJSONData)
 				require.Equal(t, cmd.PluginVersion, ps.PluginVersion)
-				require.False(t, ps.Pinned)
 			})
 		})
 	})

@@ -3,12 +3,18 @@ import { reportInteraction } from '@grafana/runtime';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { type GroupConditionConditionType } from '../conditional-rendering/group/types';
+import { type DashboardMode } from '../scene/dashboardModes';
 import {
   type DashboardTrackingInfo,
   type DynamicDashboardsTrackingInformation,
 } from '../serialization/DashboardSceneSerializer';
 
 import { type GlobalVariablesMode, type PredefinedVariableScope } from './crossDashboardVariablesSelection';
+import {
+  type DashboardEditPeriodOutcome,
+  type DashboardEditSessionTracking,
+  type DashboardModeTrigger,
+} from './dashboardModeTracking';
 
 let isScenesContextSet = false;
 
@@ -45,7 +51,13 @@ export const DashboardInteractions = {
     reportDashboardInteraction('text_panel_usage', properties);
   },
 
-  dashboardCopied: (properties: { name: string; url: string; diff_count?: number }) => {
+  tablePanelUsage: (properties: { dashboard_uid?: string; table_panel_count: number }) => {
+    reportDashboardInteraction('table_panel_usage', properties);
+  },
+
+  dashboardCopied: (
+    properties: { name: string; url: string; diff_count?: number } & Partial<DashboardEditSessionTracking>
+  ) => {
     reportInteraction('grafana_dashboard_copied', properties);
   },
 
@@ -74,7 +86,7 @@ export const DashboardInteractions = {
     ) & {
       // size of the saved edit (diffs between the initial and saved models); scene save path only
       diff_count?: number;
-    }
+    } & Partial<DashboardEditSessionTracking>
   ) => {
     reportDashboardInteraction(isNew ? 'created' : 'saved', properties, 'grafana_dashboard');
   },
@@ -165,15 +177,15 @@ export const DashboardInteractions = {
     reportDashboardInteraction('variable_value_changed', properties);
   },
 
-  // dashboards_global_variables_loaded
+  // dashboards_predefined_variables_loaded
   // after global/folder variables are resolved for a V2 dashboard load
-  globalVariablesLoaded: (properties: {
+  predefinedVariablesLoaded: (properties: {
     global_count: number;
     folder_count: number;
     total_count: number;
     mode?: GlobalVariablesMode;
   }) => {
-    reportDashboardInteraction('global_variables_loaded', properties);
+    reportDashboardInteraction('predefined_variables_loaded', properties);
   },
 
   // dashboards_predefined_variable_toggled
@@ -204,10 +216,18 @@ export const DashboardInteractions = {
       | 'duplicate'
       | 'delete'
       | 'view'
-      | 'use_library_panel',
+      | 'restore'
+      | 'explore'
+      | 'more_actions'
+      | 'use_library_panel'
+      | 'save_library_panel'
+      | 'unlink_library_panel'
+      | 'replace_library_panel'
+      | 'new_library_panel'
+      | 'rename_library_panel',
     id: number,
-    source: 'panel' | 'edit_pane' | 'edit_popover' | 'keyboard',
-    panelType?: string
+    source: 'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'keyboard' | 'panel_editor',
+    panelType: string
   ) {
     reportDashboardInteraction('panel_action_clicked', { item, id, source, panelType });
   },
@@ -218,8 +238,9 @@ export const DashboardInteractions = {
   },
 
   // Dashboard edit item actions
-  // dashboards_edit_action_clicked: when user adds or removes an item in edit mode
-  // props: { item: string } - item is one of: add_panel, group_row, group_tab, ungroup, paste_panel, remove_row, remove_tab
+  // dashboards_edit_action_clicked: when user adds, removes or changes an item in edit mode
+  // props: { item: string } - item is one of: add_panel, group_row, group_tab, ungroup, paste_panel, remove_row, remove_tab,
+  // or a PanelSettingItem
   trackAddPanelClick(
     source: 'sidebar' | 'canvas' = 'canvas',
     target?: 'row' | 'tab' | 'dashboard',
@@ -245,6 +266,24 @@ export const DashboardInteractions = {
   },
   trackDeleteDashboardElement(elementType: string, source: 'edit_pane' | 'edit_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: `remove_${elementType.toLowerCase()}`, source });
+  },
+  trackDashboardSectionAction(
+    action: 'settings' | 'copy' | 'duplicate',
+    elementType: 'row' | 'tab',
+    source: 'edit_pane' | 'edit_popover'
+  ) {
+    reportDashboardInteraction('edit_action_clicked', { item: `${action}_${elementType}`, source });
+  },
+  // A panel setting was changed. Never add the setting's value here: titles, descriptions and links are typed by users.
+  panelSettingChanged(
+    properties: {
+      item: PanelSettingItem;
+      source: PanelSettingSource;
+      panel_type: string;
+      panel_id: number;
+    } & PanelSettingDetails
+  ) {
+    reportDashboardInteraction('edit_action_clicked', properties);
   },
   panelLinkClicked: (properties?: Record<string, unknown>) => {
     reportDashboardInteraction('panelheader_datalink_clicked', properties);
@@ -391,8 +430,54 @@ export const DashboardInteractions = {
     reportDashboardInteraction('edit_session_started', properties);
   },
 
-  // click "Take me there" button from the dashboard settings for annotations, variables or the JSON model
-  takeMeToSidebarClicked: (properties: { item: 'annotations' | 'variables' | 'json-model' }) => {
+  editPeriodStarted: (properties: {
+    dashboard_uid?: string;
+    source: 'assistant' | 'user';
+    edit_session_id: string;
+  }) => {
+    reportDashboardInteraction('edit_period_started', properties);
+  },
+
+  editPeriodEnded: (
+    properties: Partial<DashboardEditSessionTracking> & {
+      edit_session_id: string;
+      outcome: DashboardEditPeriodOutcome;
+      has_unsaved_changes?: boolean;
+    }
+  ) => {
+    reportDashboardInteraction('edit_period_ended', properties);
+  },
+
+  editActorFirstChange: (properties: { edit_session_id: string; actor: 'user' | 'assistant'; mode: DashboardMode }) => {
+    reportDashboardInteraction('edit_actor_first_change', properties);
+  },
+
+  modePickerShown: (properties: { dashboard_uid?: string; mode: DashboardMode }) => {
+    reportDashboardInteraction('mode_picker_shown', properties);
+  },
+
+  modePickerOpened: (properties: {
+    dashboard_uid?: string;
+    mode: DashboardMode;
+    edit_session_id?: string;
+    first_open: boolean;
+  }) => {
+    reportDashboardInteraction('mode_picker_opened', properties);
+  },
+
+  modeChanged: (properties: {
+    dashboard_uid?: string;
+    edit_session_id?: string;
+    previous_mode: DashboardMode;
+    mode: DashboardMode;
+    trigger: DashboardModeTrigger;
+    has_unsaved_changes: boolean;
+  }) => {
+    reportDashboardInteraction('mode_changed', properties);
+  },
+
+  // click "Take me there" button from the dashboard settings for annotations, variables, links or the JSON model
+  takeMeToSidebarClicked: (properties: { item: 'annotations' | 'variables' | 'links' | 'json-model' }) => {
     reportDashboardInteraction('take_me_to_sidebar_clicked', properties);
   },
 
@@ -416,8 +501,39 @@ export const DashboardInteractions = {
     reportDashboardInteraction('view_panel_action', properties);
   },
 
-  setVisualOption: (properties?: { ui: 'panel-edit' | 'view-panel'; option: string; value: string }) => {
+  // Quick edits in the panel edit popover; their changes report through setVisualOption with ui 'quick-edits'.
+  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number }) => {
+    reportDashboardInteraction('panel_quick_edits_shown', properties);
+  },
+  panelQuickEditOpened: (properties: { quick_edit: string; panel_type: string; panel_id: number }) => {
+    reportDashboardInteraction('panel_quick_edit_opened', properties);
+  },
+
+  setVisualOption: (properties?: {
+    // text-panel-editor: the Text panel's own editor, which writes its options directly.
+    ui: 'panel-edit' | 'view-panel' | 'text-panel-editor' | 'quick-edits';
+    option: string;
+    // Only set when the value cannot be free text; see getReportableOptionValue.
+    value?: string;
+    value_type: string;
+    panel_type: string;
+    panel_id: number;
+  }) => {
     reportDashboardInteraction('set_visualization_option', properties);
+  },
+
+  // Panels with options set from a variable, with grafana.panelOptionInterpolation
+  panelOptionVariableUsage: (properties: {
+    trigger: 'load' | 'save';
+    panel_count: number;
+    field_config_count: number;
+    threshold_count: number;
+    value_mapping_count: number;
+    // Saves only: the option ids set from variables with how many panels set each, as `min:2,unit:1`
+    options?: string;
+    dashboard_uid?: string;
+  }) => {
+    reportDashboardInteraction('panel_option_variable_usage', properties);
   },
 
   // tracks attempts to resize a panel that is managed by auto layout
@@ -435,6 +551,49 @@ export const DashboardInteractions = {
 };
 
 export type AutoLayoutScope = 'dashboard' | 'row' | 'tab';
+
+export type PanelSettingItem =
+  | 'change_panel_title'
+  | 'change_panel_description'
+  | 'toggle_panel_subtitle'
+  | 'change_panel_background'
+  | 'change_panel_repeat'
+  | 'change_panel_repeat_direction'
+  | 'change_panel_max_per_row'
+  | 'add_panel_link'
+  | 'remove_panel_link'
+  | 'edit_panel_link'
+  | 'reorder_panel_links'
+  | 'add_override'
+  | 'remove_override'
+  | 'change_override_matcher'
+  | 'add_override_property'
+  | 'change_override_property'
+  | 'remove_override_property'
+  | 'change_query_option';
+
+/**
+ * Ids that say which part of a setting changed. All come from code (matcher and option registries, query option
+ * names), never from what a user typed.
+ */
+export type PanelSettingDetails = {
+  matcher_id?: string;
+  property_id?: string;
+  option?: QueryOptionName;
+  editor?: 'classic' | 'next';
+};
+
+export type QueryOptionName =
+  | 'max_data_points'
+  | 'min_interval'
+  | 'cache_timeout'
+  | 'query_caching_ttl'
+  | 'relative_time'
+  | 'time_shift'
+  | 'hide_time_info';
+
+// genai: a title generated with the AI button in the panel editor.
+export type PanelSettingSource = 'edit_pane' | 'panel_editor' | 'outline' | 'genai';
 
 const reportDashboardInteraction = (
   name: string,

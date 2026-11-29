@@ -3,11 +3,26 @@ package pluginsettings
 import (
 	"errors"
 	"time"
+
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 )
 
 var (
-	ErrPluginSettingNotFound = errors.New("plugin setting not found")
+	ErrPluginSettingNotFound     = errors.New("plugin setting not found")
+	ErrPluginSettingDataTooLarge = errutil.ValidationFailed("pluginsettings.dataTooLarge", errutil.WithPublicMessage("Plugin settings data is too large to store."))
+	errDataTooLargeTemplate      = ErrPluginSettingDataTooLarge.MustTemplate(
+		"plugin {{ .Private.field }} is {{ .Private.size }} bytes, the limit is {{ .Private.limit }} bytes",
+		errutil.WithPublic("Plugin {{ .Public.field }} is too large to store."),
+	)
 )
+
+// NewDataTooLargeError builds an ErrPluginSettingDataTooLarge that names the oversized field.
+func NewDataTooLargeError(field string, size, limit int) error {
+	return errDataTooLargeTemplate.Build(errutil.TemplateData{
+		Private: map[string]any{"field": field, "size": size, "limit": limit},
+		Public:  map[string]any{"field": field},
+	})
+}
 
 type DTO struct {
 	ID             int64
@@ -17,7 +32,6 @@ type DTO struct {
 	JSONData       map[string]any
 	SecureJSONData map[string][]byte
 	Enabled        bool
-	Pinned         bool
 	Updated        time.Time
 }
 
@@ -25,14 +39,12 @@ type InfoDTO struct {
 	PluginID      string
 	OrgID         int64
 	Enabled       bool
-	Pinned        bool
 	PluginVersion string
 	AutoEnabled   bool
 }
 
 type UpdateArgs struct {
 	Enabled                 bool
-	Pinned                  bool
 	JSONData                map[string]any
 	SecureJSONData          map[string]string
 	PluginVersion           string
@@ -74,7 +86,6 @@ type PluginSettingInfo struct {
 	PluginID      string `xorm:"plugin_id"`
 	OrgID         int64  `xorm:"org_id"`
 	Enabled       bool   `xorm:"enabled"`
-	Pinned        bool   `xorm:"pinned"`
 	PluginVersion string `xorm:"plugin_version"`
 }
 
@@ -84,7 +95,6 @@ type PluginSettingInfo struct {
 // Also acts as api DTO
 type UpdatePluginSettingCmd struct {
 	Enabled        bool              `json:"enabled"`
-	Pinned         bool              `json:"pinned"`
 	JsonData       map[string]any    `json:"jsonData"`
 	SecureJsonData map[string]string `json:"secureJsonData"`
 	PluginVersion  string            `json:"version"`

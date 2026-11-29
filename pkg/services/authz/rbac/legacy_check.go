@@ -2,142 +2,350 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/authlib/types"
 
+	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	authzextv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
+	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/services/org"
 )
 
 // LegacyCheck is a deprecated compatibility RPC used by ST callers during the
 // migration from local AccessControl evaluation to centralized AuthZ checks.
 // Evaluation failures are returned as deny-with-error to avoid fail-open.
 func (s *Service) LegacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+	return s.withLegacyCheckInstrumentation(ctx, req, func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+		if req.GetInternalIdentity() != nil {
+			return &authzextv1.LegacyCheckResponse{
+				Allowed: false,
+				Error:   "internal legacy identities require the embedded server",
+			}, nil
+		}
+		if req.GetTeamIds() != nil {
+			return &authzextv1.LegacyCheckResponse{Error: "legacy team memberships require the embedded server"}, nil
+		}
+
+		return s.legacyCheck(ctx, req)
+	})
+}
+
+func (s *Service) withLegacyCheckInstrumentation(
+	ctx context.Context,
+	req *authzextv1.LegacyCheckRequest,
+	check func(context.Context, *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error),
+) (response *authzextv1.LegacyCheckResponse, err error) {
+	start := time.Now()
+	evaluation := "organization"
+	if req.GetInternalIdentity() != nil {
+		evaluation = "internal"
+	} else if req != nil && req.RequesterOrgId != nil && (req.GetRequesterOrgId() == accesscontrol.GlobalOrgID || req.GetRequesterOrgId() == accesscontrol.NoOrgID) {
+		evaluation = "global"
+	}
+
+	ctx, span := s.tracer.Start(ctx, "authz_direct_db.service.LegacyCheck", trace.WithAttributes(
+		attribute.String("evaluation", evaluation),
+		attribute.Bool("restricted", req.GetRestriction() != nil),
+		attribute.Bool("skip_cache", req.GetSkipCache()),
+		attribute.Bool("skip_scope_resolution", req.GetSkipScopeResolution()),
+	))
+
+	defer func() {
+		checkErr := err
+		errorType := "rpc"
+		// Application failures use a successful gRPC status, so inspect the response too.
+		if checkErr == nil && (response.GetError() != "" || response.GetErrorCode() != authzextv1.LegacyCheckErrorCode_LEGACY_CHECK_ERROR_CODE_UNSPECIFIED) {
+			checkErr = fmt.Errorf("legacy check failed (%s): %s", response.GetErrorCode(), response.GetError())
+			errorType = "application"
+		}
+		if checkErr != nil {
+			s.metrics.legacyCheckErrors.WithLabelValues(evaluation, errorType).Inc()
+			_ = tracing.Error(span, checkErr)
+		}
+
+		allowed := checkErr == nil && response.GetAllowed()
+
+		s.metrics.legacyCheckRequests.WithLabelValues(evaluation, strconv.FormatBool(allowed)).Inc()
+		s.metrics.legacyCheckDuration.WithLabelValues(evaluation, strconv.FormatBool(allowed)).Observe(time.Since(start).Seconds())
+		span.SetAttributes(attribute.Bool("allowed", allowed))
+
+		span.End()
+	}()
+
+	return check(ctx, req)
+}
+
+func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+	span := trace.SpanFromContext(ctx)
+
 	// TODO: Complete in subsequent PRs:
-	//   - ANY/ALL execution: multi-action permission loading and empty-permission denial.
-	//   - Scope resolution: inheritance, MutateScopes after denial, errors and WithoutResolvers.
-	//   - Resolver caching: tenant isolation, bypass and invalidation.
-	//   - Permissions: NoOrgID globals, contextual team grants, SharedWithMe and empty-permission denial.
-	ns, err := validateNamespace(ctx, req.GetNamespace())
+	//   - Standalone scope resolution: replace embedded service dependencies with namespace-aware providers.
+	//			MT AuthZ: https://github.com/grafana/identity-access-team/issues/2436
+	ns, err := s.validateLegacyCheckNamespace(ctx, req)
 	if err != nil {
 		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
 	}
-	userUID, idType, err := s.validateSubject(ctx, req.GetSubject())
+
+	if err := s.validateLegacyScopeNamespace(ns); err != nil {
+		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
+	}
+
+	requesterOrgID, err := legacyRequesterOrgID(req, ns)
 	if err != nil {
 		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
 	}
+
+	var (
+		userUID string
+		idType  types.IdentityType
+
+		isInternalIdentity = req.GetInternalIdentity() != nil
+	)
+	if !isInternalIdentity {
+		// An explicit empty restriction cannot grant access, even for an untyped requester.
+		if restriction := req.GetRestriction(); restriction != nil && len(restriction.GetActions()) == 0 {
+			return &authzextv1.LegacyCheckResponse{Allowed: false}, nil
+		}
+
+		userUID, idType, err = s.validateSubject(ctx, req.GetSubject())
+		if err != nil {
+			return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
+		}
+	}
+
+	if err := validateLegacyTeamIDs(req, idType, requesterOrgID); err != nil {
+		return &authzextv1.LegacyCheckResponse{Error: err.Error()}, nil
+	}
+
 	ctx = request.WithNamespace(ctx, ns.Value)
-
-	evaluator, err := convertLegacyExpression(req.GetExpression())
+	evaluator, actions, err := convertLegacyExpression(req.GetExpression())
 	if err != nil {
 		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
 	}
-	permission := req.GetExpression().GetPermission()
-	if permission == nil {
-		// Composite evaluation also needs complete permission loading and the
-		// AccessControl empty-permission guard before it can be enabled.
-		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: "composite legacy expressions are not supported yet"}, nil
+	span.SetAttributes(attribute.Int("action_count", len(actions)))
+
+	scopeRequest := legacyScopeRequest{
+		namespace:    ns,
+		identityType: idType,
+		userUID:      userUID,
+		skipCache:    req.GetSkipCache(),
 	}
 
-	scopes, err := s.getLegacyIdentityScopes(ctx, ns, idType, userUID, permission.GetAction(), req.GetSkipCache())
+	if req.GetTeamIds() != nil {
+		// Preserve explicit empty membership across protobuf's nil repeated fields.
+		scopeRequest.teamIDs = append([]int64{}, req.GetTeamIds().GetIds()...)
+	}
+
+	if restriction := req.GetRestriction(); restriction != nil {
+		// Preserve presence even when protobuf decodes an empty list as nil.
+		scopeRequest.restrictedActions = append([]string{}, restriction.GetActions()...)
+	}
+
+	var args legacyEvaluationArgs
+	if isInternalIdentity {
+		args, err = s.prepareLegacyInternalEvaluation(ctx, req, scopeRequest)
+	} else if requesterOrgID == accesscontrol.GlobalOrgID || requesterOrgID == accesscontrol.NoOrgID {
+		args, err = s.prepareLegacyGlobalEvaluation(ctx, requesterOrgID, actions, scopeRequest)
+	} else {
+		args, err = s.prepareLegacyPermissions(ctx, actions, scopeRequest)
+	}
+
 	if err != nil {
 		return &authzextv1.LegacyCheckResponse{Allowed: false, Error: err.Error()}, nil
 	}
 
-	permissions := make(map[string][]string, 1)
-	if len(scopes) > 0 {
-		permissions[permission.GetAction()] = scopes
+	if !args.hasAnyPermissions {
+		return &authzextv1.LegacyCheckResponse{Allowed: false}, nil
 	}
 
-	allowed := evaluator.Evaluate(permissions)
+	allowed, err := s.evaluateLegacyWithResolvers(
+		ctx,
+		evaluator,
+		args.permissions,
+		args.hasAnyPermissions,
+		req.GetSkipScopeResolution(),
+		args.scopeRequest,
+	)
+	if err != nil {
+		code := authzextv1.LegacyCheckErrorCode_LEGACY_CHECK_ERROR_CODE_UNSPECIFIED
+		if errors.Is(err, accesscontrol.ErrScopeResourceNotFound) {
+			code = authzextv1.LegacyCheckErrorCode_LEGACY_CHECK_ERROR_CODE_SCOPE_RESOURCE_NOT_FOUND
+		}
+		return &authzextv1.LegacyCheckResponse{
+			Allowed:   false,
+			Error:     err.Error(),
+			ErrorCode: code,
+		}, nil
+	}
 
 	return &authzextv1.LegacyCheckResponse{Allowed: allowed}, nil
 }
 
-func (s *Service) getLegacyIdentityScopes(
+func (s *Service) validateLegacyCheckNamespace(ctx context.Context, req *authzextv1.LegacyCheckRequest) (types.NamespaceInfo, error) {
+	namespace := req.GetNamespace()
+	if namespace == "*" {
+		if s.legacyScopeNamespace == nil {
+			return types.NamespaceInfo{}, errors.New("wildcard legacy namespace requires the embedded server")
+		}
+		if req.RequesterOrgId == nil {
+			return types.NamespaceInfo{}, errors.New("legacy check requires requester org ID")
+		}
+
+		orgID := req.GetRequesterOrgId()
+		if orgID < 1 {
+			return types.NamespaceInfo{}, errors.New("wildcard legacy namespace requires a positive requester org ID")
+		}
+		namespace = s.legacyScopeNamespace(orgID)
+	}
+
+	// Authorize the concrete target, including when the credential has a wildcard namespace.
+	return validateNamespace(ctx, namespace)
+}
+
+func legacyRequesterOrgID(req *authzextv1.LegacyCheckRequest, namespace types.NamespaceInfo) (int64, error) {
+	if namespace.OrgID < 1 {
+		return 0, errors.New("legacy check requires a concrete namespace")
+	}
+	if req.RequesterOrgId == nil {
+		if req.GetInternalIdentity() != nil {
+			return namespace.OrgID, nil
+		}
+		return 0, errors.New("legacy check requires requester org ID")
+	}
+
+	orgID := *req.RequesterOrgId
+	if orgID < accesscontrol.NoOrgID {
+		return 0, errors.New("requester org must be positive, 0 or NoOrgID")
+	}
+	if orgID > 0 && orgID != namespace.OrgID {
+		return 0, errors.New("requester org does not match namespace")
+	}
+	if req.GetInternalIdentity() != nil && orgID < 1 {
+		return 0, errors.New("internal legacy identity requires an organization requester")
+	}
+
+	return orgID, nil
+}
+
+// getLegacyIdentityPermissions loads only the requested actions, including
+// implicit grants that are not stored in the permission store.
+func (s *Service) getLegacyIdentityPermissions(
 	ctx context.Context,
 	ns types.NamespaceInfo,
 	idType types.IdentityType,
-	userUID,
-	action string,
+	userUID string,
+	actions []string,
 	skipCache bool,
-) ([]string, error) {
-	var actionSets []string
-	if s.actionResolver != nil {
-		actionSets = s.actionResolver.ResolveAction(action)
-	}
-
-	query := store.PermissionsQuery{Action: action, ActionSets: actionSets}
+	teamIDs []int64,
+) (map[string][]string, error) {
+	permissions := make(map[string][]string, len(actions))
+	query := store.PermissionsQuery{}
 	switch idType {
 	case types.TypeUser, types.TypeServiceAccount:
 		identifiers, err := s.getUserIdentifiers(ctx, ns, userUID, skipCache)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("could not get user identifiers: %w", err)
 		}
 
-		query, err = s.getLegacyUserPermissionQuery(ctx, ns, identifiers, action, actionSets, skipCache)
+		query, err = s.getLegacyUserPermissionQuery(ctx, ns, identifiers, skipCache, teamIDs)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("could not get legacy user permission query: %w", err)
 		}
 	case types.TypeAnonymous:
 		query.Role = s.settings.AnonOrgRole
 	case types.TypeRenderService:
-		scopes, err := s.getRendererPermissions(ctx, action)
-		if err != nil {
-			return nil, err
-		}
-
-		if scopes["*"] {
-			return []string{"*"}, nil
-		}
-
-		return nil, nil
+		// TODO: this is a "temporary" fix. We are aiming to ask a render team to use JWT tokens intead
+		//		and remove the types.TypeRenderService.
+		// Local evaluation authenticates the render service with the Admin org role.
+		query.Role = string(org.RoleAdmin)
 	default:
 		return nil, fmt.Errorf("unsupported identity type: %s", idType)
 	}
 
-	permissions, err := s.permissionStore.GetUserPermissions(ctx, ns, query)
-	if err != nil {
-		return nil, err
+	for _, action := range actions {
+		actionQuery := query
+		actionQuery.Action = action
+		if s.actionResolver != nil {
+			actionQuery.ActionSets = s.actionResolver.ResolveAction(action)
+		}
+
+		grants, err := s.permissionStore.GetUserPermissions(ctx, ns, actionQuery)
+		if err != nil {
+			return nil, fmt.Errorf("could not get user permissions: %w", err)
+		}
+		// Modern Kubernetes checks normalize scopes. Legacy evaluators need
+		// the original strings, including empty scopes on action-only grants.
+		for _, grant := range grants {
+			permissions[action] = append(permissions[action], grant.Scope)
+		}
+
+		if action == folder.ActionFoldersRead {
+			sharedWithMeScope := folder.ScopeFoldersProvider.GetResourceScopeUID(folder.SharedWithMeFolderUID)
+			permissions[action] = append(permissions[action], sharedWithMeScope)
+		}
 	}
 
-	// getIdentityPermissions normalizes wildcards and resolves granted scopes for
-	// Kubernetes checks. Legacy evaluators require the original scope strings.
-	scopes := make([]string, 0, len(permissions))
-	for _, permission := range permissions {
-		scopes = append(scopes, permission.Scope)
-	}
-
-	return scopes, nil
+	return permissions, nil
 }
 
 func (s *Service) getLegacyUserPermissionQuery(
 	ctx context.Context,
 	ns types.NamespaceInfo,
 	userIdentifiers *store.UserIdentifiers,
-	action string,
-	actionSets []string,
 	skipCache bool,
+	teamIDs []int64,
 ) (store.PermissionsQuery, error) {
 	basicRole, err := s.getUserBasicRoleWithCache(ctx, ns, userIdentifiers, skipCache)
 	if err != nil {
-		return store.PermissionsQuery{}, err
+		return store.PermissionsQuery{}, fmt.Errorf("could not get user basic role: %w", err)
 	}
 
-	teamIDs, err := s.getUserTeamsWithCache(ctx, ns, userIdentifiers, skipCache)
-	if err != nil {
-		return store.PermissionsQuery{}, err
+	if teamIDs == nil {
+		teamIDs, err = s.getUserTeamsWithCache(ctx, ns, userIdentifiers, skipCache)
+		if err != nil {
+			return store.PermissionsQuery{}, fmt.Errorf("could not get user teams: %w", err)
+		}
 	}
 
 	return store.PermissionsQuery{
 		UserID:        userIdentifiers.ID,
-		Action:        action,
-		ActionSets:    actionSets,
-		TeamIDs:       teamIDs,
+		TeamIDs:       slices.Clone(teamIDs),
 		Role:          basicRole.Role,
 		IsServerAdmin: basicRole.IsAdmin,
 	}, nil
+}
+
+func validateLegacyTeamIDs(req *authzextv1.LegacyCheckRequest, idType types.IdentityType, orgID int64) error {
+	if req.GetTeamIds() == nil {
+		return nil
+	}
+
+	if orgID < 1 || (idType != types.TypeUser && idType != types.TypeServiceAccount) {
+		return fmt.Errorf("legacy team memberships require an organization user or service account; got identity type %q with organization ID %d", idType, orgID)
+	}
+
+	for _, id := range req.GetTeamIds().GetIds() {
+		if id < 1 {
+			return errors.New("legacy team IDs must be positive")
+		}
+	}
+	return nil
+}
+
+type legacyEvaluationArgs struct {
+	permissions       map[string][]string
+	hasAnyPermissions bool
+	scopeRequest      legacyScopeRequest
 }

@@ -6,7 +6,6 @@ import {
   FieldType,
   getDefaultTimeRange,
 } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { ExpressionDatasourceRef } from '@grafana/runtime/internal';
 import {
   AdHocFiltersVariable,
@@ -14,7 +13,6 @@ import {
   ConstantVariable,
   CustomVariable,
   DataSourceVariable,
-  GroupByVariable,
   IntervalVariable,
   QueryVariable,
   SceneGridLayout,
@@ -43,6 +41,7 @@ import {
   type RowsLayoutSpec,
   type TabsLayoutSpec,
   defaultDataQueryKind,
+  type PanelKind,
   type PanelSpec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { GrafanaQueryType } from 'app/plugins/datasource/grafana/types';
@@ -66,12 +65,14 @@ import { PanelTimeRange } from '../scene/panel-timerange/PanelTimeRange';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
 import { type DashboardSceneState } from '../scene/types/dashboard';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { djb2Hash } from '../utils/djb2Hash';
 
+import { buildVizPanel } from './layoutSerializers/utils';
+import { normalizeDataSourceRef } from './normalizeDataSourceRef';
 import {
   getPersistedDSFor,
   getElementDatasource,
-  normalizeDataSourceRef,
   transformSceneToSaveModelSchemaV2,
   validateDashboardSchemaV2,
   getDataQueryKind,
@@ -81,64 +82,44 @@ import {
 } from './transformSceneToSaveModelSchemaV2';
 
 // Mock dependencies
-jest.mock('../utils/dashboardSceneGraph', () => {
-  const original = jest.requireActual('../utils/dashboardSceneGraph');
-  const getElementIdentifierForVizPanel = jest.fn().mockImplementation((panel) => {
-    // Return the panel key if it exists, otherwise use panel-1 as default
-    return panel?.state?.key || 'panel-1';
-  });
-  // Walk up from a panel collecting the full chain of enclosing repeat-clone section keys.
-  const getEnclosingRepeatCloneKeys = jest.fn().mockImplementation((panel) => {
-    const keys = [];
-    let current = panel?.parent;
-    while (current) {
-      if (current.state?.repeatSourceKey && current.state?.key) {
-        keys.push(current.state.key);
-      }
-      current = current.parent;
+// Return the panel key if it exists, otherwise use panel-1 as default
+jest
+  .spyOn(dashboardSceneGraph, 'getElementIdentifierForVizPanel')
+  .mockImplementation((panel) => panel?.state?.key || 'panel-1');
+
+// Walk up from a panel collecting the full chain of enclosing repeat-clone section keys.
+jest.spyOn(dashboardSceneGraph, 'getEnclosingRepeatCloneKeys').mockImplementation((panel) => {
+  const keys = [];
+  let current = panel?.parent;
+  while (current) {
+    const state: { repeatSourceKey?: string; key?: string } = current.state;
+    if (state.repeatSourceKey && state.key) {
+      keys.push(state.key);
     }
-    return keys;
-  });
-  return {
-    ...original,
-    dashboardSceneGraph: {
-      ...original.dashboardSceneGraph,
-      getElementIdentifierForVizPanel,
-      getEnclosingRepeatCloneKeys,
-      getSnapshotElementIdentifierForVizPanel: jest.fn().mockImplementation((panel) => {
-        const base =
-          panel?.state?.repeatSourceKey && panel?.state?.key ? panel.state.key : getElementIdentifierForVizPanel(panel);
-        const enclosingCloneKeys = getEnclosingRepeatCloneKeys(panel);
-        return enclosingCloneKeys.length ? `${enclosingCloneKeys.join('-')}-${base}` : base;
-      }),
-      getPanelLinks: jest.fn().mockImplementation(() => {
-        return new VizPanelLinks({
-          rawLinks: [
-            { title: 'Test Link 1', url: 'http://test1.com', targetBlank: true },
-            { title: 'Test Link 2', url: 'http://test2.com' },
-          ],
-          menu: new VizPanelLinksMenu({}),
-        });
-      }),
-    },
-  };
+    current = current.parent;
+  }
+  return keys;
 });
 
-jest.mock('../utils/utils', () => {
-  const original = jest.requireActual('../utils/utils');
-  return {
-    ...original,
-    getDashboardSceneFor: jest.fn().mockImplementation(() => ({
-      serializer: {
-        getDSReferencesMapping: jest.fn().mockReturnValue({
-          panels: new Map([['panel-1', new Set(['A'])]]),
-          variables: new Set(),
-          annotations: new Set(),
-        }),
-      },
-    })),
-  };
+jest.spyOn(dashboardSceneGraph, 'getSnapshotElementIdentifierForVizPanel').mockImplementation((panel) => {
+  const base =
+    panel?.state?.repeatSourceKey && panel?.state?.key
+      ? panel.state.key
+      : dashboardSceneGraph.getElementIdentifierForVizPanel(panel);
+  const enclosingCloneKeys = dashboardSceneGraph.getEnclosingRepeatCloneKeys(panel);
+  return enclosingCloneKeys.length ? `${enclosingCloneKeys.join('-')}-${base}` : base;
 });
+
+jest.spyOn(dashboardSceneGraph, 'getPanelLinks').mockImplementation(
+  () =>
+    new VizPanelLinks({
+      rawLinks: [
+        { title: 'Test Link 1', url: 'http://test1.com', targetBlank: true },
+        { title: 'Test Link 2', url: 'http://test2.com' },
+      ],
+      menu: new VizPanelLinksMenu({}),
+    })
+);
 
 function setupDashboardScene(state: Partial<DashboardSceneState>): DashboardScene {
   return new DashboardScene(state);
@@ -178,16 +159,6 @@ jest.mock('@grafana/runtime', () => ({
 
 describe('transformSceneToSaveModelSchemaV2', () => {
   let dashboardScene: DashboardScene;
-  let prevFeatureToggleValue: boolean;
-
-  beforeAll(() => {
-    prevFeatureToggleValue = !!config.featureToggles.groupByVariable;
-    config.featureToggles.groupByVariable = true;
-  });
-
-  afterAll(() => {
-    config.featureToggles.groupByVariable = prevFeatureToggleValue;
-  });
 
   beforeEach(() => {
     // The intention is to have a complete dashboard scene
@@ -400,22 +371,6 @@ describe('transformSceneToSaveModelSchemaV2', () => {
             hide: VariableHideV1.dontHide,
             value: 'value6',
           }),
-          new GroupByVariable({
-            name: 'groupByVar',
-            label: 'Group By Variable',
-            description: 'A group by variable',
-            skipUrlSync: false,
-            hide: VariableHideV1.dontHide,
-            value: 'value7',
-            text: 'text7',
-            datasource: { uid: 'datasource2', type: 'prometheus' },
-            defaultOptions: [
-              { text: 'option1', value: 'option1' },
-              { text: 'option2', value: 'option2' },
-            ],
-            isMulti: false,
-            includeAll: false,
-          }),
           new AdHocFiltersVariable({
             name: 'adhocVar',
             label: 'Adhoc Variable',
@@ -584,6 +539,13 @@ describe('transformSceneToSaveModelSchemaV2', () => {
     expect(() => {
       transformSceneToSaveModelSchemaV2(minimalScene);
     }).not.toThrow();
+  });
+
+  it('saves the questions on the dashboard, and leaves the key out when there are none', () => {
+    const questions = [{ text: 'What stands out on this dashboard?' }];
+
+    expect(transformSceneToSaveModelSchemaV2(new DashboardScene({ questions })).prompts).toEqual(questions);
+    expect(transformSceneToSaveModelSchemaV2(new DashboardScene({ questions: [] }))).not.toHaveProperty('prompts');
   });
 
   describe('getPersistedDSFor query', () => {
@@ -2043,6 +2005,40 @@ describe('vizPanelToSchemaV2 time range fields', () => {
 
     expect(queryOptions[field]).toBe(value);
     expectNoTimeRangeFields(queryOptions, field);
+  });
+});
+
+describe('vizPanelToSchemaV2 subtitle', () => {
+  it('should preserve the panel subtitle', () => {
+    const vizPanel = new VizPanel({
+      key: 'panel-1',
+      pluginId: 'timeseries',
+      title: 'Test',
+      subtitle: 'hello',
+    });
+
+    const result = vizPanelToSchemaV2(vizPanel, undefined, false);
+
+    expect(result.kind).toBe('Panel');
+    expect((result.spec as PanelSpec).subtitle).toBe('hello');
+    expect((result.spec as PanelSpec).description).toBe('');
+  });
+
+  it('should keep the subtitle after a save/load round trip', () => {
+    const vizPanel = new VizPanel({ key: 'panel-1', pluginId: 'timeseries', title: 'Test', subtitle: 'hello' });
+
+    const loaded = buildVizPanel(vizPanelToSchemaV2(vizPanel, undefined, false) as PanelKind);
+
+    expect(loaded.state.subtitle).toBe('hello');
+    expect(loaded.state.description).toBe('');
+  });
+
+  it('should omit subtitle when the panel has none', () => {
+    const vizPanel = new VizPanel({ key: 'panel-1', pluginId: 'timeseries', title: 'Test' });
+
+    const result = vizPanelToSchemaV2(vizPanel, undefined, false);
+
+    expect((result.spec as PanelSpec).subtitle).toBeUndefined();
   });
 });
 
