@@ -89,16 +89,30 @@ func (s *LocalInlineSecureValueService) CanReference(ctx context.Context, owner 
 	return nil
 }
 
-func (s *LocalInlineSecureValueService) isSecureValueOwnedByResource(ctx context.Context, owner common.ObjectReference, name string) (bool, error) {
-	sv, err := s.secureValueService.Read(ctx, xkube.Namespace(owner.Namespace), name)
+func (s *LocalInlineSecureValueService) readSecureValue(ctx context.Context, namespace, name string) (*secretv1beta1.SecureValue, error) {
+	sv, err := s.secureValueService.Read(ctx, xkube.Namespace(namespace), name)
 	if err != nil {
 		if errors.Is(err, contracts.ErrSecureValueNotFound) {
-			return false, contracts.ErrInlineSecureValueNotFound
+			return nil, contracts.ErrInlineSecureValueNotFound
 		}
 
-		return false, fmt.Errorf("error reading secure value %s: %w", name, err)
+		return nil, fmt.Errorf("error reading secure value %s: %w", name, err)
 	}
 
+	return sv, nil
+}
+
+func (s *LocalInlineSecureValueService) isSecureValueOwnedByResource(ctx context.Context, owner common.ObjectReference, name string) (bool, error) {
+	sv, err := s.readSecureValue(ctx, owner.Namespace, name)
+	if err != nil {
+		return false, err
+	}
+
+	return isOwnedBy(sv, owner)
+}
+
+func isOwnedBy(sv *secretv1beta1.SecureValue, owner common.ObjectReference) (bool, error) {
+	name := sv.GetName()
 	secureValueOwners := sv.GetOwnerReferences()
 	if len(secureValueOwners) > 1 {
 		return false, fmt.Errorf("bug found: secure value %s with multiple owners, expected only one", name)
@@ -116,6 +130,10 @@ func (s *LocalInlineSecureValueService) isSecureValueOwnedByResource(ctx context
 		}
 
 		sameOwner := owner.APIGroup == gv.Group && owner.Kind == actualOwner.Kind && owner.Name == actualOwner.Name
+		if sameOwner && contracts.IsStandalone(sv) {
+			pinnedUID := sv.GetAnnotations()[contracts.AnnoKeyOwnerUID]
+			sameOwner = pinnedUID != "" && string(owner.UID) == pinnedUID
+		}
 		if sameOwner {
 			return true, nil // The secure value is owned by the same owner reference, pass!
 		}
@@ -261,7 +279,16 @@ func (s *LocalInlineSecureValueService) DeleteWhenOwnedByResource(ctx context.Co
 	}
 
 	for _, name := range names {
-		owned, err := s.isSecureValueOwnedByResource(ctx, owner, name)
+		sv, err := s.readSecureValue(ctx, owner.Namespace, name)
+		if err != nil {
+			return fmt.Errorf("error checking if secure value %s is owned by %v: %w", name, owner, err)
+		}
+
+		if contracts.IsStandalone(sv) {
+			continue
+		}
+
+		owned, err := isOwnedBy(sv, owner)
 		if err != nil {
 			return fmt.Errorf("error checking if secure value %s is owned by %v: %w", name, owner, err)
 		}

@@ -594,3 +594,73 @@ func Test_SetAsActive(t *testing.T) {
 		require.Equal(t, k2.Name, keeperName)
 	})
 }
+
+func TestStandaloneSecureValues(t *testing.T) {
+	t.Parallel()
+
+	ns := "ns1"
+	owner := common.ObjectReference{
+		APIGroup:   "provisioning.grafana.app",
+		APIVersion: "v0alpha1",
+		Kind:       "Repository",
+		Name:       "platform-dashboards",
+		Namespace:  ns,
+		UID:        "repo-uid-1",
+	}
+	standalone := func(cfg *testutils.CreateSvConfig) {
+		cfg.Sv.Namespace = ns
+		cfg.Sv.Annotations = map[string]string{contracts.AnnoKeyLifecycle: contracts.LifecycleStandalone}
+		cfg.Sv.OwnerReferences = []metav1.OwnerReference{owner.ToOwnerReference()}
+	}
+
+	t.Run("pins the owner uid and uses the active keeper", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		keeper, err := sut.KeeperMetadataStorage.Create(t.Context(), &secretv1beta1.Keeper{
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "k1"},
+			Spec:       secretv1beta1.KeeperSpec{Aws: &secretv1beta1.KeeperAWSConfig{}},
+		}, "actor-uid")
+		require.NoError(t, err)
+		require.NoError(t, sut.KeeperMetadataStorage.SetAsActive(t.Context(), xkube.Namespace(ns), keeper.Name))
+
+		sv, err := sut.CreateSv(t.Context(), standalone)
+		require.NoError(t, err)
+		require.Equal(t, keeper.Name, sv.Status.Keeper)
+		require.Equal(t, string(owner.UID), sv.Annotations[contracts.AnnoKeyOwnerUID])
+	})
+
+	t.Run("requires an owner uid", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		_, err := sut.CreateSv(t.Context(), standalone, func(cfg *testutils.CreateSvConfig) {
+			cfg.Sv.OwnerReferences[0].UID = ""
+		})
+		require.Error(t, err)
+	})
+
+	t.Run("users can re-point the owner only to a specific instance", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv1, err := sut.CreateSv(t.Context(), standalone)
+		require.NoError(t, err)
+		ctx := testutils.CreateUserAuthContext(t.Context(), ns, nil)
+
+		withoutUID := sv1.DeepCopy()
+		withoutUID.OwnerReferences = []metav1.OwnerReference{{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "other"}}
+		withoutUID.Annotations[contracts.AnnoKeyOwnerUID] = "tampered"
+		sv2, err := sut.UpdateSv(ctx, withoutUID)
+		require.NoError(t, err)
+		require.Equal(t, owner.Name, sv2.OwnerReferences[0].Name)
+		require.Equal(t, string(owner.UID), sv2.Annotations[contracts.AnnoKeyOwnerUID])
+
+		withUID := sv2.DeepCopy()
+		withUID.OwnerReferences = []metav1.OwnerReference{{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "other", UID: "repo-uid-2"}}
+		sv3, err := sut.UpdateSv(ctx, withUID)
+		require.NoError(t, err)
+		require.Equal(t, "other", sv3.OwnerReferences[0].Name)
+		require.Equal(t, "repo-uid-2", sv3.Annotations[contracts.AnnoKeyOwnerUID])
+	})
+}

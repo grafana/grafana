@@ -71,7 +71,31 @@ func (v *secureValueValidator) Validate(sv, oldSv *secretv1beta1.SecureValue, op
 		return errs
 	}
 
+	errs = append(errs, validateLifecycle(sv)...)
+
 	return errs
+}
+
+func validateLifecycle(sv *secretv1beta1.SecureValue) field.ErrorList {
+	lifecyclePath := field.NewPath("metadata", "annotations").Key(contracts.AnnoKeyLifecycle)
+
+	lifecycle, ok := sv.GetAnnotations()[contracts.AnnoKeyLifecycle]
+	if !ok {
+		return nil
+	}
+	if lifecycle != contracts.LifecycleStandalone {
+		return field.ErrorList{field.NotSupported(lifecyclePath, lifecycle, []string{contracts.LifecycleStandalone})}
+	}
+
+	owners := sv.GetOwnerReferences()
+	if len(owners) != 1 {
+		return field.ErrorList{field.Invalid(field.NewPath("metadata", "ownerReferences"), len(owners), "a standalone secure value requires exactly one owner reference")}
+	}
+	if owners[0].UID == "" && sv.GetAnnotations()[contracts.AnnoKeyOwnerUID] == "" {
+		return field.ErrorList{field.Required(field.NewPath("metadata", "ownerReferences").Index(0).Child("uid"), "a standalone secure value must be pinned to its owner's uid")}
+	}
+
+	return nil
 }
 
 // validateSecureValueCreate does basic spec validation of a securevalue for the Create operation.
@@ -102,6 +126,10 @@ func validateSecureValueUpdate(sv, oldSv *secretv1beta1.SecureValue) field.Error
 		errs = append(errs, field.InternalError(field.NewPath("spec"), errors.New("old object is nil")))
 
 		return errs
+	}
+
+	if sv.GetAnnotations()[contracts.AnnoKeyLifecycle] != oldSv.GetAnnotations()[contracts.AnnoKeyLifecycle] {
+		errs = append(errs, field.Forbidden(field.NewPath("metadata", "annotations").Key(contracts.AnnoKeyLifecycle), "the lifecycle cannot change after creation"))
 	}
 
 	// Only validate if one of the fields is being changed/set.

@@ -33,5 +33,11 @@ func (*secureValueMutator) Mutate(sv *secretv1beta1.SecureValue, operation admis
 		sv.Status.Version = 0
 	}
 
+	if owners := sv.GetOwnerReferences(); contracts.IsStandalone(sv) && len(owners) == 1 && owners[0].UID != "" {
+		annotations := sv.GetAnnotations()
+		annotations[contracts.AnnoKeyOwnerUID] = string(owners[0].UID)
+		sv.SetAnnotations(annotations)
+	}
+
 	return nil
 }

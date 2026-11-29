@@ -96,7 +96,7 @@ func (s *SecureValueService) Create(ctx context.Context, sv *secretv1beta1.Secur
 
 	// Secure value creation for non-inline secure values uses the active keeper
 	// Inline secure values always use the `system` keeper.
-	if isInline := len(sv.OwnerReferences) > 0; !isInline {
+	if isInline := len(sv.OwnerReferences) > 0 && !contracts.IsStandalone(sv); !isInline {
 		activeKeeperName, activeKeeperCfg, err := s.keeperMetadataStorage.GetActiveKeeperConfig(ctx, sv.Namespace)
 		if err != nil {
 			return nil, fmt.Errorf("fetching active keeper config: namespace=%+v %w", sv.Namespace, err)
@@ -150,7 +150,8 @@ func (s *SecureValueService) Update(ctx context.Context, newSecureValue *secretv
 	}
 
 	// only service identities are allowed to mutate owner references after a secure value is created.
-	// for any other identity, preserve the existing ones to prevent unauthorized changes.
+	// for any other identity, preserve the existing ones to prevent unauthorized changes,
+	// except that standalone secure values may be re-pointed to another owner instance.
 	preserveOwnerReferencesForNonAccessPolicy(ctx, currentVersion, newSecureValue)
 
 	keeperCfg, err := s.keeperMetadataStorage.GetKeeperConfig(ctx, currentVersion.Namespace, currentVersion.Status.Keeper, contracts.ReadOpts{})
@@ -457,5 +458,22 @@ func preserveOwnerReferencesForNonAccessPolicy(ctx context.Context, currentSecur
 		return
 	}
 
+	if !contracts.IsStandalone(currentSecureValue) {
+		newSecureValue.OwnerReferences = currentSecureValue.OwnerReferences
+		return
+	}
+
+	// A standalone secure value may be re-pointed by anyone allowed to update it, but only
+	// to a specific owner instance. Otherwise the stored owner and its uid pin are kept.
+	if owners := newSecureValue.OwnerReferences; len(owners) == 1 && owners[0].UID != "" {
+		return
+	}
+
 	newSecureValue.OwnerReferences = currentSecureValue.OwnerReferences
+	annotations := newSecureValue.GetAnnotations()
+	if annotations == nil {
+		annotations = make(map[string]string)
+	}
+	annotations[contracts.AnnoKeyOwnerUID] = currentSecureValue.GetAnnotations()[contracts.AnnoKeyOwnerUID]
+	newSecureValue.SetAnnotations(annotations)
 }

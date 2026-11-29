@@ -16,6 +16,22 @@ const SecureValueRawInputMaxSizeBytes = 24 << 10 // 24 KiB
 // The legacy permission table stores resource identifiers in 40 characters.
 const SecureValueNameMaxLength = 40
 
+const (
+	// AnnoKeyLifecycle set to LifecycleStandalone keeps a secure value when its owner is
+	// deleted. The owner reference then only records which resource may reference it.
+	AnnoKeyLifecycle    = "secret.grafana.app/lifecycle"
+	LifecycleStandalone = "standalone"
+
+	// AnnoKeyOwnerUID pins a standalone secure value to one instance of its owner, so a
+	// recreated owner with the same name does not inherit it. Metadata storage does not
+	// persist owner reference UIDs, which is why it is kept as an annotation.
+	AnnoKeyOwnerUID = "secret.grafana.app/owner-uid"
+)
+
+func IsStandalone(sv *secretv1beta1.SecureValue) bool {
+	return sv != nil && sv.GetAnnotations()[AnnoKeyLifecycle] == LifecycleStandalone
+}
+
 type DecryptSecureValue struct {
 	Keeper     *string
 	Ref        string

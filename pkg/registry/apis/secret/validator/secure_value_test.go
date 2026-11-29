@@ -332,3 +332,63 @@ func TestValidateSecureValue(t *testing.T) {
 		require.Equal(t, "metadata.namespace", errs[0].Field)
 	})
 }
+
+func TestValidateSecureValueLifecycle(t *testing.T) {
+	validator := ProvideSecureValueValidator()
+	owner := metav1.OwnerReference{APIVersion: "provisioning.grafana.app/v0alpha1", Kind: "Repository", Name: "repo", UID: "repo-uid"}
+	standalone := &secretv1beta1.SecureValue{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            "test",
+			Namespace:       "test",
+			Annotations:     map[string]string{contracts.AnnoKeyLifecycle: contracts.LifecycleStandalone},
+			OwnerReferences: []metav1.OwnerReference{owner},
+		},
+		Spec: secretv1beta1.SecureValueSpec{
+			Description: "description",
+			Value:       new(secretv1beta1.NewExposedSecureValue("value")),
+		},
+	}
+
+	t.Run("a standalone secure value pinned to one owner is valid", func(t *testing.T) {
+		require.Empty(t, validator.Validate(standalone.DeepCopy(), nil, admission.Create))
+	})
+
+	t.Run("an unknown lifecycle is rejected", func(t *testing.T) {
+		sv := standalone.DeepCopy()
+		sv.Annotations[contracts.AnnoKeyLifecycle] = "forever"
+
+		errs := validator.Validate(sv, nil, admission.Create)
+		require.Len(t, errs, 1)
+		require.Equal(t, "metadata.annotations[secret.grafana.app/lifecycle]", errs[0].Field)
+	})
+
+	t.Run("exactly one owner is required", func(t *testing.T) {
+		sv := standalone.DeepCopy()
+		sv.OwnerReferences = nil
+		require.Len(t, validator.Validate(sv, nil, admission.Create), 1)
+
+		sv.OwnerReferences = []metav1.OwnerReference{owner, owner}
+		require.Len(t, validator.Validate(sv, nil, admission.Create), 1)
+	})
+
+	t.Run("the owner must be pinned by uid", func(t *testing.T) {
+		sv := standalone.DeepCopy()
+		sv.OwnerReferences[0].UID = ""
+
+		errs := validator.Validate(sv, nil, admission.Create)
+		require.Len(t, errs, 1)
+		require.Equal(t, "metadata.ownerReferences[0].uid", errs[0].Field)
+
+		sv.Annotations[contracts.AnnoKeyOwnerUID] = "repo-uid"
+		require.Empty(t, validator.Validate(sv, nil, admission.Create))
+	})
+
+	t.Run("the lifecycle cannot change on update", func(t *testing.T) {
+		inline := standalone.DeepCopy()
+		inline.Annotations = nil
+
+		require.Len(t, validator.Validate(standalone.DeepCopy(), inline, admission.Update), 1)
+		require.Len(t, validator.Validate(inline.DeepCopy(), standalone.DeepCopy(), admission.Update), 1)
+		require.Empty(t, validator.Validate(standalone.DeepCopy(), standalone.DeepCopy(), admission.Update))
+	})
+}

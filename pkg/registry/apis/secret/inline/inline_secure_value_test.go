@@ -671,3 +671,63 @@ func TestIntegration_InlineSecureValue_DeleteWhenOwnedByResource(t *testing.T) {
 		require.Equal(t, []string{"sv2"}, names) // sv1 was removed
 	})
 }
+
+func TestIntegration_InlineSecureValue_Standalone(t *testing.T) {
+	t.Parallel()
+
+	tracer := noop.NewTracerProvider().Tracer("test")
+
+	defaultNs := "org-1234"
+	owner := common.ObjectReference{
+		APIGroup:   "provisioning.grafana.app",
+		APIVersion: "v0alpha1",
+		Kind:       "Repository",
+		Name:       "platform-dashboards",
+		Namespace:  defaultNs,
+		UID:        "repo-uid-1",
+	}
+	recreatedOwner := owner
+	recreatedOwner.UID = "repo-uid-2"
+
+	setup := func(t *testing.T) (*testutils.Sut, contracts.InlineSecureValueSupport, string) {
+		tu := testutils.Setup(t)
+		sv, err := tu.CreateSv(t.Context(), func(cfg *testutils.CreateSvConfig) {
+			cfg.Sv.Name = "platform-gh-token"
+			cfg.Sv.Namespace = defaultNs
+			cfg.Sv.Annotations = map[string]string{contracts.AnnoKeyLifecycle: contracts.LifecycleStandalone}
+			cfg.Sv.OwnerReferences = []metav1.OwnerReference{owner.ToOwnerReference()}
+		})
+		require.NoError(t, err)
+
+		return &tu, inline.NewLocalInlineSecureValueService(tracer, tu.SecureValueService, tu.AccessClient), sv.Name
+	}
+
+	t.Run("the pinned owner can reference it without read permission", func(t *testing.T) {
+		t.Parallel()
+		_, svc, name := setup(t)
+
+		ctx := testutils.CreateUserAuthContext(t.Context(), defaultNs, map[string][]string{})
+		require.NoError(t, svc.CanReference(ctx, owner, name))
+	})
+
+	t.Run("a recreated owner with the same name cannot reference it", func(t *testing.T) {
+		t.Parallel()
+		_, svc, name := setup(t)
+
+		ctx := testutils.CreateUserAuthContext(t.Context(), defaultNs, map[string][]string{})
+		require.ErrorIs(t, svc.CanReference(ctx, recreatedOwner, name), contracts.ErrInlineSecureValueMismatchOwner)
+	})
+
+	t.Run("deleting the owner keeps it", func(t *testing.T) {
+		t.Parallel()
+		tu, svc, name := setup(t)
+
+		ctx := testutils.CreateServiceAuthContext(t.Context(), "", defaultNs, nil)
+		require.NoError(t, svc.DeleteWhenOwnedByResource(ctx, owner, name))
+		require.NoError(t, svc.DeleteWhenOwnedByResource(ctx, recreatedOwner, name))
+
+		sv, err := tu.SecureValueService.Read(ctx, xkube.Namespace(defaultNs), name)
+		require.NoError(t, err)
+		require.Equal(t, name, sv.GetName())
+	})
+}
