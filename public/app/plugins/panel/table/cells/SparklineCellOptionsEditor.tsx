@@ -67,15 +67,11 @@ function getChartCellConfig(cfg: GraphFieldConfig): SetFieldConfigOptionsArgs<Gr
  */
 export function getSparklineCellOptionTitles(): string[] {
   const registry = createFieldConfigRegistry(getChartCellConfig(defaultSparklineCellConfig), 'ChartCell');
-  // This registry is built outside the options pane, so there are no panel options or field config to
-  // put on the context - a showIf that reads one sees undefined and keeps the option hidden.
-  const context: StandardEditorContext<unknown> = { data: [] };
-  const values = defaultSparklineCellConfig;
 
-  return registry
-    .list(optionIds.map((id) => `custom.${id}`))
-    .filter((item) => !item.showIf || item.showIf(values, context.data, context.annotations, context))
-    .map((item) => item.name);
+  // No showIf filtering here: the editor renders some sub-options only under
+  // non-default config (e.g. Bar alignment needs drawStyle = Bars) or behind
+  // feature flags, and the search keywords must cover everything it CAN render.
+  return registry.list(optionIds.map((id) => `custom.${id}`)).map((item) => item.name);
 }
 
 export const SparklineCellOptionsEditor = (props: TableCellEditorProps<TableSparklineCellOptions>) => {

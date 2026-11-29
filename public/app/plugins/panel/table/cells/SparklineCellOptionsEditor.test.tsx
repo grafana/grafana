@@ -9,7 +9,7 @@ import { mockComboboxRect } from '@grafana/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { getAllOptionEditors } from 'app/core/components/OptionsUI/registry';
 
-import { SparklineCellOptionsEditor } from './SparklineCellOptionsEditor';
+import { getSparklineCellOptionTitles, SparklineCellOptionsEditor } from './SparklineCellOptionsEditor';
 
 // the graph field-config editors this component lists resolve standard option
 // editors from this registry; the panel framework normally initialises it
@@ -99,5 +99,13 @@ describe('SparklineCellOptionsEditor', () => {
   it('hides the bar-alignment option for non-Bars draw styles', async () => {
     await setup({ drawStyle: GraphDrawStyle.Line });
     expect(screen.queryByText('Bar alignment')).not.toBeInTheDocument();
+  });
+});
+
+// The options-pane search keywords must cover everything the editor CAN render,
+// including sub-options that only appear under non-default config.
+describe('getSparklineCellOptionTitles', () => {
+  it('indexes the bar-alignment option although the default draw style hides it', () => {
+    expect(getSparklineCellOptionTitles()).toContain('Bar alignment');
   });
 });
