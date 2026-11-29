@@ -132,6 +132,7 @@ func (g *GRPCInlineClient) CanReference(ctx context.Context, owner v0alpha1.Obje
 			Kind:       owner.Kind,
 			Namespace:  owner.Namespace,
 			Name:       owner.Name,
+			Uid:        string(owner.UID),
 		},
 		Names: names,
 	}
@@ -157,6 +158,7 @@ func (g *GRPCInlineClient) CreateInline(ctx context.Context, owner v0alpha1.Obje
 			Kind:       owner.Kind,
 			Namespace:  owner.Namespace,
 			Name:       owner.Name,
+			Uid:        string(owner.UID),
 		},
 		Value:       value.DangerouslyExposeAndConsumeValue(),
 		Description: desc,
@@ -183,6 +185,7 @@ func (g *GRPCInlineClient) DeleteWhenOwnedByResource(ctx context.Context, owner 
 			Kind:       owner.Kind,
 			Namespace:  owner.Namespace,
 			Name:       owner.Name,
+			Uid:        string(owner.UID),
 		},
 		Names: names,
 	}
