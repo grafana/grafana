@@ -269,9 +269,9 @@ Removing the manager from a repository-managed resource requires an administrato
 
 ##### Resource definition
 
-A resource's definition is the full description of the resource in JSON or YAML. For more information on resource definitions, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
+A resource's definition is the full description of the resource in JSON or YAML. For more information, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
 
-Some as code tools, such as Git Sync, keep Grafana in sync with the resource definiton file, which is the source of truth. Grafana records which file the provisioned resource comes from (along other information) with the following annotations:
+Some as code tools, such as Git Sync, keep Grafana in sync with the resource definition file, which is the source of truth. Grafana records which file the provisioned resource comes from (along other information) with the following annotations:
 
 | Annotation                    | Description                                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------------------------- |
