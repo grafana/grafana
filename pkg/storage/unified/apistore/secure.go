@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -57,6 +58,7 @@ func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupp
 		// Keep exactly what we had before
 		if len(secure) == 0 {
 			if len(previous) > 0 {
+				v.setReferencedSecureValues(previous)
 				return obj.SetSecureValues(previous)
 			}
 			return nil
@@ -152,7 +154,18 @@ func cleanupSecureValues(v *objectForStorage, obj utils.GrafanaMetaAccessor, sec
 	if len(v.deleteSecureValues) > 0 || len(v.createdSecureValues) > 0 {
 		v.hasChanged = true
 	}
+	v.setReferencedSecureValues(secure)
 	return obj.SetSecureValues(secure)
+}
+
+func (v *objectForStorage) setReferencedSecureValues(secure resource.InlineSecureValues) {
+	v.referencedSecureValues = nil
+	for _, sv := range secure {
+		if sv.Name != "" && !slices.Contains(v.createdSecureValues, sv.Name) && !slices.Contains(v.referencedSecureValues, sv.Name) {
+			v.referencedSecureValues = append(v.referencedSecureValues, sv.Name)
+		}
+	}
+	slices.Sort(v.referencedSecureValues)
 }
 
 // Mutation hook that will delete secure values

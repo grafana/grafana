@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
 	inlinev1beta1 "github.com/grafana/grafana/apps/secret/inline/v1beta1"
@@ -160,6 +162,71 @@ func TestGRPCInlineClient_CanReference_ForwardsRequester(t *testing.T) {
 			require.Equal(t, []string{"exchanged-token"}, (<-received).Get("x-access-token"))
 		})
 	}
+}
+
+func TestGRPCInlineClient_Bind(t *testing.T) {
+	t.Parallel()
+
+	owner := common.ObjectReference{APIGroup: "provisioning.grafana.app", APIVersion: "v0alpha1", Kind: "Repository", Namespace: "stacks-1234", Name: "repo", UID: "repo-uid"}
+
+	newClient := func(t *testing.T, srv inlinev1beta1.InlineSecureValueServiceServer) *GRPCInlineClient {
+		listener := bufconn.Listen(1024 * 1024)
+		t.Cleanup(func() { require.NoError(t, listener.Close()) })
+
+		server := grpc.NewServer()
+		t.Cleanup(server.Stop)
+		inlinev1beta1.RegisterInlineSecureValueServiceServer(server, srv)
+		go func() { _ = server.Serve(listener) }()
+
+		conn, err := grpc.NewClient("passthrough:///inline",
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return listener.Dial() }),
+		)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, conn.Close()) })
+
+		return &GRPCInlineClient{
+			conn:                       conn,
+			tracer:                     noop.NewTracerProvider().Tracer("test"),
+			tokenExchanger:             &referenceTokenExchanger{},
+			tokenExchangerNamespaceAll: true,
+		}
+	}
+
+	t.Run("sends the owner uid and names", func(t *testing.T) {
+		t.Parallel()
+		srv := &bindServer{received: make(chan *inlinev1beta1.BindRequest, 1)}
+
+		require.NoError(t, newClient(t, srv).Bind(t.Context(), owner, "a", "b"))
+		req := <-srv.received
+		require.Equal(t, "repo-uid", req.Owner.Uid)
+		require.Equal(t, []string{"a", "b"}, req.Names)
+	})
+
+	t.Run("a secrets service without Bind leaves the values reserved", func(t *testing.T) {
+		t.Parallel()
+		srv := &referenceServer{received: make(chan metadata.MD, 1)}
+
+		require.NoError(t, newClient(t, srv).Bind(t.Context(), owner, "a"))
+	})
+
+	t.Run("other errors are returned", func(t *testing.T) {
+		t.Parallel()
+		srv := &bindServer{received: make(chan *inlinev1beta1.BindRequest, 1), err: status.Error(codes.PermissionDenied, "denied")}
+
+		require.Equal(t, codes.PermissionDenied, status.Code(newClient(t, srv).Bind(t.Context(), owner, "a")))
+	})
+}
+
+type bindServer struct {
+	inlinev1beta1.UnimplementedInlineSecureValueServiceServer
+	received chan *inlinev1beta1.BindRequest
+	err      error
+}
+
+func (s *bindServer) Bind(_ context.Context, req *inlinev1beta1.BindRequest) (*inlinev1beta1.BindResponse, error) {
+	s.received <- req
+	return &inlinev1beta1.BindResponse{}, s.err
 }
 
 type referenceTokenExchanger struct {

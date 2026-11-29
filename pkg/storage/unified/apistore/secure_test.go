@@ -72,6 +72,7 @@ func TestSecureLifecycle(t *testing.T) {
 		require.True(t, info.hasChanged)
 		slices.Sort(info.createdSecureValues) // keep a predictable order
 		require.Equal(t, []string{"NameForA", "NameForB"}, info.createdSecureValues)
+		require.Empty(t, info.referencedSecureValues, "created values are owned, not referenced")
 		secure, err := obj.GetSecureValues()
 		require.NoError(t, err)
 		require.JSONEq(t, `{
@@ -177,6 +178,7 @@ func TestSecureLifecycle(t *testing.T) {
 		require.True(t, info.hasChanged)
 		require.Empty(t, info.createdSecureValues)
 		require.Equal(t, info.deleteSecureValues, []string{"111"}) // will be removed if storage succeeds
+		require.Equal(t, []string{"222", "333"}, info.referencedSecureValues)
 		secure, err := obj.GetSecureValues()
 		require.NoError(t, err)
 		require.JSONEq(t, `{
@@ -200,6 +202,7 @@ func TestSecureLifecycle(t *testing.T) {
 		err := prepareSecureValues(context.Background(), secureStore, objWithoutSecrets, previousObject, utils.ToObjectReference(objWithoutSecrets), info)
 		require.NoError(t, err)
 		require.False(t, info.hasChanged)
+		require.Equal(t, []string{"NameForA", "NameForB"}, info.referencedSecureValues, "binding is retried on every write")
 		secure, err := objWithoutSecrets.GetSecureValues()
 		require.NoError(t, err)
 		require.JSONEq(t, `{
@@ -243,6 +246,8 @@ func TestSecureLifecycle(t *testing.T) {
 		// When there is not an error, the finish command will do a real delete
 		owner := utils.ToObjectReference(obj)
 		secureStore.On("DeleteWhenOwnedByResource", mock.Anything, owner, "NameForB").
+			Return(nil).Once()
+		secureStore.On("Bind", mock.Anything, owner, "NameForA", "NameForC").
 			Return(nil).Once()
 		err = info.finish(context.Background(), nil, secureStore)
 		require.NoError(t, err)
@@ -454,6 +459,31 @@ func asJSON(v any, pretty bool) string {
 	}
 	bytes, _ := json.Marshal(v)
 	return string(bytes)
+}
+
+func TestFinishBindsReferencedSecureValues(t *testing.T) {
+	owner := common.ObjectReference{APIGroup: "provisioning.grafana.app", APIVersion: "v0alpha1", Kind: "Repository", Namespace: "default", Name: "repo", UID: "repo-uid"}
+	newV := func() *objectForStorage {
+		return &objectForStorage{ref: owner, referencedSecureValues: []string{"gh-token"}}
+	}
+
+	t.Run("binds after the object is stored", func(t *testing.T) {
+		secureStore := secret.NewMockInlineSecureValueSupport(t)
+		secureStore.On("Bind", mock.Anything, owner, "gh-token").Return(nil).Once()
+		require.NoError(t, newV().finish(context.Background(), nil, secureStore))
+	})
+
+	t.Run("a failed bind does not fail the write", func(t *testing.T) {
+		secureStore := secret.NewMockInlineSecureValueSupport(t)
+		secureStore.On("Bind", mock.Anything, owner, "gh-token").Return(fmt.Errorf("unavailable")).Once()
+		require.NoError(t, newV().finish(context.Background(), nil, secureStore))
+	})
+
+	t.Run("does not bind when storing failed", func(t *testing.T) {
+		secureStore := secret.NewMockInlineSecureValueSupport(t) // no Bind expected
+		storeErr := fmt.Errorf("store failed")
+		require.Equal(t, storeErr, newV().finish(context.Background(), storeErr, secureStore))
+	})
 }
 
 func TestCleanupSecretsAfterFailedPreparation(t *testing.T) {

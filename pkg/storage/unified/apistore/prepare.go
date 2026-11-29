@@ -50,6 +50,10 @@ type objectForStorage struct {
 	// These should be deleted if storage succeeds
 	deleteSecureValues []string
 
+	// These are referenced, not created, by the stored object; standalone ones reserved for
+	// it are bound once storage succeeds
+	referencedSecureValues []string
+
 	// We know something changed
 	// This will ensure that the generation increments
 	hasChanged bool
@@ -72,6 +76,13 @@ func (v *objectForStorage) finish(ctx context.Context, err error, secrets secret
 			if e := secrets.DeleteWhenOwnedByResource(ctx, v.ref, s); e != nil {
 				logging.FromContext(ctx).Warn("unable to clean up new secure value", "name", s, "err", e)
 			}
+		}
+	}
+
+	// Binding is retried on every successful write, so a failure here is repaired by the next one
+	if len(v.referencedSecureValues) > 0 && secrets != nil {
+		if e := secrets.Bind(ctx, v.ref, v.referencedSecureValues...); e != nil {
+			logging.FromContext(ctx).Warn("unable to bind referenced secure values", "names", v.referencedSecureValues, "err", e)
 		}
 	}
 

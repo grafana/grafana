@@ -14,8 +14,10 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 
 	"github.com/grafana/grafana-app-sdk/resource"
 	inlinev1beta1 "github.com/grafana/grafana/apps/secret/inline/v1beta1"
@@ -183,6 +185,10 @@ func (g *GRPCInlineClient) Bind(ctx context.Context, owner v0alpha1.ObjectRefere
 		Owner: toProtoObjectReference(owner),
 		Names: names,
 	})
+	// The secrets service is deployed separately and may predate Bind; its values then stay reserved
+	if status.Code(err) == codes.Unimplemented {
+		return nil
+	}
 	return err
 }
 
