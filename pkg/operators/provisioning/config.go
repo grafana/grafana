@@ -285,14 +285,14 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	return clients, nil
 }
 
-// ControllerCommon returns what every provisioning controller of the operator is
+// ControllerDeps returns what every provisioning controller of the operator is
 // built from.
-func (c *ProvisioningRunner) ControllerCommon() (controller.Common, error) {
+func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
 	provisioningClient, err := c.ProvisioningClient()
 	if err != nil {
-		return controller.Common{}, fmt.Errorf("failed to create provisioning client: %w", err)
+		return controller.Deps{}, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
-	return controller.Common{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
+	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
 }
 
 // ControllerInformer returns the delta source and queue settings of the

@@ -8,10 +8,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	clientrest "k8s.io/client-go/rest"
 
-	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
 	"github.com/grafana/grafana/pkg/setting"
@@ -53,9 +50,10 @@ func ProvideBootstrapService(cfg *setting.Cfg, builder *APIBuilder) (*BootstrapS
 		s.config = config
 		builder.bootstrapDone = done
 	}
-	// OnStop closes Done on every path, including shutdown before the API is
-	// served, so nothing waits on it forever.
-	s.loopbackService = newLoopbackService(BootstrapServiceName, builder, inprocess.Deps{Cfg: cfg, OnStop: s.closeDone}, nil, s.runController)
+	s.loopbackService = newLoopbackService(BootstrapServiceName, builder, false, s.runController)
+	// Closed on every path, including shutdown before the API is served, so
+	// nothing waits on Done forever.
+	s.onStop = s.closeDone
 	return s, nil
 }
 
@@ -72,11 +70,7 @@ func (s *BootstrapService) Done() <-chan struct{} {
 	return s.done
 }
 
-func (s *BootstrapService) runController(ctx context.Context, rt *runner.Runtime) error {
-	restConfig, err := rt.Clients.RESTConfig("provisioning_server_url", provisioningapis.GROUP)
-	if err != nil {
-		return err
-	}
+func (s *BootstrapService) runController(ctx context.Context, restConfig *clientrest.Config) error {
 	s.reconcile(ctx, restConfig)
 	s.closeDone()
 

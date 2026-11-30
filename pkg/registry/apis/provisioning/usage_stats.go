@@ -3,11 +3,11 @@ package provisioning
 import (
 	"context"
 
+	clientrest "k8s.io/client-go/rest"
+
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/infra/usagestats"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/usage"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -34,7 +34,7 @@ type UsageStatsService struct {
 func ProvideUsageStatsService(cfg *setting.Cfg, builder *APIBuilder, usageStats usagestats.Service, orgSvc org.Service, tracer tracing.Tracer) *UsageStatsService {
 	s := &UsageStatsService{usageStats: usageStats, namespaceLister: usage.UsageNamespaceLister(cfg, orgSvc), tracer: tracer}
 	// Not gated by disable_controllers: the collector reads API storage, not controller state.
-	s.loopbackService = newLoopbackService(UsageStatsServiceName, builder, inprocess.Deps{Cfg: cfg}, nil, s.register)
+	s.loopbackService = newLoopbackService(UsageStatsServiceName, builder, false, s.register)
 	return s
 }
 
@@ -43,7 +43,7 @@ func (s *UsageStatsService) IsDisabled() bool {
 	return s.loopbackService.IsDisabled() || s.usageStats == nil
 }
 
-func (s *UsageStatsService) register(ctx context.Context, _ *runner.Runtime) error {
+func (s *UsageStatsService) register(ctx context.Context, _ *clientrest.Config) error {
 	b := s.builder
 	s.usageStats.RegisterMetricsFunc(usage.MetricCollector(s.tracer, s.namespaceLister, b.repoLister.List, connection.NewStorageLister(b.connectionStore).List, b.unified))
 	<-ctx.Done()

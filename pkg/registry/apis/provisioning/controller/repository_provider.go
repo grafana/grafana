@@ -22,7 +22,7 @@ import (
 // standalone operator and the in-process apiserver so both wire the
 // controller identically.
 type RepositoryControllerDeps struct {
-	Common
+	Deps
 	Informer
 
 	RepoFactory       repository.Factory

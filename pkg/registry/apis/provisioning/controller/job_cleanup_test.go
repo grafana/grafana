@@ -43,7 +43,7 @@ func historicJobCreates(client *fake.Clientset) int {
 func TestProvideJobCleanup_ReapsExpiredJobs(t *testing.T) {
 	t.Run("records reaped jobs through the provisioning API by default", func(t *testing.T) {
 		client := fake.NewClientset(expiredJob())
-		cleanup, err := ProvideJobCleanup(Common{Client: client, Registry: prometheus.NewPedanticRegistry()}, nil, jobs.ClaimExpiry)
+		cleanup, err := ProvideJobCleanup(Deps{Client: client, Registry: prometheus.NewPedanticRegistry()}, nil, jobs.ClaimExpiry)
 		require.NoError(t, err)
 
 		require.NoError(t, cleanup.Cleanup(t.Context()))
@@ -60,7 +60,7 @@ func TestProvideJobCleanup_ReapsExpiredJobs(t *testing.T) {
 			return job.Name == "expired"
 		})).Return(nil).Once()
 
-		cleanup, err := ProvideJobCleanup(Common{Client: client, Registry: prometheus.NewPedanticRegistry()}, writer, jobs.ClaimExpiry)
+		cleanup, err := ProvideJobCleanup(Deps{Client: client, Registry: prometheus.NewPedanticRegistry()}, writer, jobs.ClaimExpiry)
 		require.NoError(t, err)
 
 		require.NoError(t, cleanup.Cleanup(t.Context()))

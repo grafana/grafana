@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
@@ -34,8 +33,7 @@ func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subs
 		expiration = setting.ProvisioningHistoryExpirationDefault
 	}
 	s := &HistoryJobCleanupService{expiration: expiration}
-	deps := inprocess.Deps{Cfg: cfg, Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, deps, nil, s.runController)
+	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, cfg.DisableControllers, controller.Deps{Subscriber: subscriber}, s.runController)
 	return s
 }
 
@@ -45,7 +43,7 @@ func (s *HistoryJobCleanupService) IsDisabled() bool {
 	return s.loopbackService.IsDisabled() || (s.builder.jobHistoryConfig != nil && s.builder.jobHistoryConfig.Loki != nil)
 }
 
-func (s *HistoryJobCleanupService) runController(ctx context.Context, common controller.Common) error {
+func (s *HistoryJobCleanupService) runController(ctx context.Context, common controller.Deps) error {
 	source, err := controller.ProvideHistoryJobCleanup(ctx, nats.Enabled(common.Subscriber), common.Client, s.expiration)
 	if err != nil {
 		return err

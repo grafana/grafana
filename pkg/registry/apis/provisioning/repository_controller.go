@@ -9,7 +9,6 @@ import (
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -54,17 +53,18 @@ func ProvideRepositoryControllerService(
 		informer:                      newControllerInformer(cfg, unified, informerMetrics),
 		webhookSecretRotationInterval: webhookSecretRotationInterval,
 	}
-	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
+	s.loopbackService = newControllerService(RepositoryControllerServiceName, builder, cfg.DisableControllers, common, s.runController)
 	// A changed or cleared bootstrap_path must be applied before the
 	// controller syncs the repository it replaces.
-	s.loopbackService = newControllerService(RepositoryControllerServiceName, builder, deps, bootstrap.Done(), s.runController)
+	s.waitFor = bootstrap.Done()
 	return s
 }
 
-func (s *RepositoryControllerService) runController(ctx context.Context, common controller.Common) error {
+func (s *RepositoryControllerService) runController(ctx context.Context, common controller.Deps) error {
 	b := s.builder
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
-		Common:                        common,
+		Deps:                          common,
 		Informer:                      s.informer.forResource(provisioningapis.RepositoryResourceInfo.GroupVersionResource()),
 		RepoFactory:                   b.repoFactory,
 		ConnectionFactory:             b.connectionFactory,

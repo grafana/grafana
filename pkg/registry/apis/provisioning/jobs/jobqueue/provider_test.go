@@ -24,7 +24,7 @@ import (
 
 func TestNewWorkers_EachActionHasExactlyOneWorker(t *testing.T) {
 	deps := Dependencies{
-		Common:             controller.Common{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
+		Deps:               controller.Deps{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
 		PerformanceEnabled: func(context.Context) bool { return true },
 		ScreenshotRenderer: pullrequest.NewNoOpRenderer(),
 	}
@@ -56,7 +56,7 @@ func TestNewWorkers_EachActionHasExactlyOneWorker(t *testing.T) {
 func TestNewWorkers_AppendsExtraWorkers(t *testing.T) {
 	extra := &actionWorker{action: "custom"}
 	deps := Dependencies{
-		Common:             controller.Common{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
+		Deps:               controller.Deps{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
 		PerformanceEnabled: func(context.Context) bool { return false },
 		ScreenshotRenderer: pullrequest.NewNoOpRenderer(),
 		ExtraWorkers:       []jobs.Worker{extra},
@@ -68,7 +68,7 @@ func TestNewWorkers_AppendsExtraWorkers(t *testing.T) {
 
 func TestNewWorkers_PerformanceDisabledSkipsTestJobs(t *testing.T) {
 	deps := Dependencies{
-		Common:             controller.Common{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
+		Deps:               controller.Deps{Tracer: tracing.NewNoopTracerService(), Registry: prometheus.NewPedanticRegistry()},
 		PerformanceEnabled: func(context.Context) bool { return false },
 		ScreenshotRenderer: pullrequest.NewNoOpRenderer(),
 	}
@@ -89,7 +89,7 @@ func TestProvideJobQueue(t *testing.T) {
 	}
 	newDeps := func(t *testing.T, store jobs.Store, objects ...runtime.Object) Dependencies {
 		return Dependencies{
-			Common: controller.Common{
+			Deps: controller.Deps{
 				Client:   fake.NewClientset(objects...),
 				Tracer:   tracing.NewNoopTracerService(),
 				Registry: prometheus.NewPedanticRegistry(),
@@ -138,10 +138,10 @@ func TestProvideJobQueue(t *testing.T) {
 }
 
 func TestDependencies_SetDefaults(t *testing.T) {
-	common := controller.Common{Client: fake.NewClientset(), Registry: prometheus.NewPedanticRegistry()}
+	common := controller.Deps{Client: fake.NewClientset(), Registry: prometheus.NewPedanticRegistry()}
 
 	t.Run("derives unset collaborators from the provisioning client", func(t *testing.T) {
-		deps := Dependencies{Common: common}
+		deps := Dependencies{Deps: common}
 		require.NoError(t, deps.setDefaults())
 
 		assert.NotNil(t, deps.Store)
@@ -154,7 +154,7 @@ func TestDependencies_SetDefaults(t *testing.T) {
 		store := jobs.NewMockStore(t)
 		writer := jobs.NewMockHistoryWriter(t)
 		getter := jobs.NewMockRepoGetter(t)
-		deps := Dependencies{Common: common, Store: store, HistoryWriter: writer, RepoGetter: getter}
+		deps := Dependencies{Deps: common, Store: store, HistoryWriter: writer, RepoGetter: getter}
 		require.NoError(t, deps.setDefaults())
 
 		assert.Same(t, store, deps.Store)

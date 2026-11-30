@@ -105,7 +105,6 @@ func RESTConfig(cfg *setting.Cfg, serverURLKey, audience string) (*rest.Config, 
 // apiserver client of an operator shares them and one token cache.
 type Clients struct {
 	cfg      *setting.Cfg
-	loopback *rest.Config
 	mu       sync.Mutex
 	tls      *rest.TLSClientConfig
 	exchange *authn.TokenExchangeClient
@@ -113,12 +112,6 @@ type Clients struct {
 
 func NewClients(cfg *setting.Cfg) *Clients {
 	return &Clients{cfg: cfg}
-}
-
-// NewLoopbackClients serves every API group from the Grafana server's
-// loopback config, for operators hosted in the Grafana process.
-func NewLoopbackClients(cfg *setting.Cfg, loopback *rest.Config) *Clients {
-	return &Clients{cfg: cfg, loopback: loopback}
 }
 
 func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
@@ -151,9 +144,6 @@ func (c *Clients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
 // serverURLKey, exchanging tokens for audience. Each API group can live on its
 // own apiserver, so each gets its own config.
 func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error) {
-	if c.loopback != nil {
-		return rest.CopyConfig(c.loopback), nil
-	}
 	cfg := c.cfg
 	serverURL := cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
 	if serverURL == "" {
@@ -181,16 +171,18 @@ func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error
 	return config, nil
 }
 
-// RESTClient builds an untyped client for group's apiserver at [operator]
-// serverURLKey, for dynamic clients and keys listers.
-func (c *Clients) RESTClient(serverURLKey, group string) (rest.Interface, error) {
-	restConfig, err := c.RESTConfig(serverURLKey, group)
+// RESTClient builds an untyped client for the apiserver at [operator]
+// serverURLKey, exchanging tokens for audience like [Clients.RESTConfig]. It
+// serves dynamic clients and keys listers; an API group's apiserver usually
+// expects the group as audience.
+func (c *Clients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
+	restConfig, err := c.RESTConfig(serverURLKey, audience)
 	if err != nil {
 		return nil, err
 	}
 	client, err := rest.UnversionedRESTClientFor(dynamic.ConfigFor(restConfig))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create %s REST client: %w", group, err)
+		return nil, fmt.Errorf("failed to create REST client for %s: %w", serverURLKey, err)
 	}
 	return client, nil
 }

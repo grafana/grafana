@@ -37,7 +37,7 @@ var RepoOperator = runner.Operator{
 }
 
 func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
-	common, err := r.ControllerCommon()
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 	}
 
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
-		Common:            common,
+		Deps:              common,
 		Informer:          repoInformer,
 		RepoFactory:       repoFactory,
 		ConnectionFactory: connectionFactory,

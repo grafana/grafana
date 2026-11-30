@@ -12,9 +12,9 @@ import (
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 )
 
-// Common is what every provisioning controller is built from, whether it runs
+// Deps is what every provisioning controller is built from, whether it runs
 // in the Grafana process or in a standalone operator.
-type Common struct {
+type Deps struct {
 	Client versioned.Interface
 	// Subscriber selects the NATS-backed delta sources when nats.Enabled; it
 	// may be nil.

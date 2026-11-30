@@ -1,9 +1,8 @@
 // Package runner defines a Grafana operator — its controllers, the services
-// they need and the runtime they are built from — and runs it, independently
-// of where it is hosted. pkg/operators/standalone hosts an operator as its own
-// process, and pkg/operators/inprocess hosts it inside the Grafana server.
-// Neither this package nor inprocess imports pkg/server, so code the Grafana
-// server depends on can declare operators.
+// they need and the runtime they are built from — and runs it.
+// pkg/operators/standalone hosts an operator as its own process. This package
+// does not import pkg/server, so code the Grafana server depends on can
+// declare operators.
 package runner
 
 import (
@@ -80,8 +79,7 @@ type Runtime struct {
 	// Subscriber delivers NATS deltas. It is nil when NATS is disabled or
 	// unusable, so controllers fall back to their apiserver watch.
 	Subscriber nats.Subscriber
-	// Options are the shared [operator] keys resolved against Defaults by the
-	// standalone host; in-process operators get Defaults.
+	// Options are the shared [operator] keys resolved against Defaults.
 	Options Options
 }
 

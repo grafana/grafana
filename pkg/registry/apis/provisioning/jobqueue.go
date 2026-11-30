@@ -8,7 +8,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -76,15 +75,15 @@ func ProvideJobQueueService(
 			AllowImageRendering:  cfg.ProvisioningAllowImageRendering,
 		},
 	}
-	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.loopbackService = newControllerService(JobQueueServiceName, builder, deps, nil, s.runController)
+	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
+	s.loopbackService = newControllerService(JobQueueServiceName, builder, cfg.DisableControllers, common, s.runController)
 	return s
 }
 
-func (s *JobQueueService) runController(ctx context.Context, common controller.Common) error {
+func (s *JobQueueService) runController(ctx context.Context, common controller.Deps) error {
 	b := s.builder
 	queue, err := jobqueue.ProvideJobQueue(s.cfg, jobqueue.Dependencies{
-		Common:              common,
+		Deps:                common,
 		Clients:             b.clients,
 		RepositoryResources: b.repositoryResources,
 		ResourceLister:      b.resourceLister,

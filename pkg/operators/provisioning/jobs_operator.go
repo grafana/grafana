@@ -31,7 +31,7 @@ var JobsOperator = runner.Operator{
 }
 
 func runJobController(ctx context.Context, logger logging.Logger, r *jobsRunner, ready func()) error {
-	common, err := r.ControllerCommon()
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return err
 	}

@@ -26,7 +26,7 @@ var ConnectionOperator = runner.Operator{
 }
 
 func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
-	common, err := r.ControllerCommon()
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 	}
 
 	connController, err := controller.ProvideConnectionController(controller.ConnectionControllerDeps{
-		Common:            common,
+		Deps:              common,
 		Informer:          connInformer,
 		ConnectionFactory: connectionFactory,
 	})

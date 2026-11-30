@@ -15,7 +15,7 @@ import (
 // buildJobQueue resolves the job queue dependencies from the operator config and
 // hands them to jobqueue.ProvideJobQueue, which the API server uses as well.
 func buildJobQueue(r *jobQueueRunner) (*jobqueue.Queue, error) {
-	common, err := r.ControllerCommon()
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func buildJobQueue(r *jobQueueRunner) (*jobqueue.Queue, error) {
 			SyncResourceTimeout:  r.Cfg.ProvisioningSyncResourceTimeout,
 		},
 		jobqueue.Dependencies{
-			Common:              common,
+			Deps:                common,
 			Clients:             clients,
 			RepositoryResources: resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister),
 			ResourceLister:      resourceLister,

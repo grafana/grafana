@@ -15,7 +15,7 @@ import (
 // ConnectionControllerDeps are the dependencies of a connection controller,
 // shared by the in-process apiserver and the standalone connection operator.
 type ConnectionControllerDeps struct {
-	Common
+	Deps
 	Informer
 	ConnectionFactory connection.Factory
 }

@@ -91,7 +91,7 @@ func TestReadinessIgnoresReadyAfterContextDone(t *testing.T) {
 	assert.False(t, health.ready)
 }
 
-// An in-process host has no health endpoint to report to.
+// A host without a health endpoint passes no Health.
 func TestReadinessWithoutHealth(t *testing.T) {
 	r := &readiness{ctx: t.Context()}
 	assert.True(t, r.ready())

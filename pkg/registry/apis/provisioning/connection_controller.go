@@ -8,7 +8,6 @@ import (
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -41,14 +40,14 @@ func ProvideConnectionControllerService(
 	s := &ConnectionControllerService{
 		informer: newControllerInformer(cfg, unified, informerMetrics),
 	}
-	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.loopbackService = newControllerService(ConnectionControllerServiceName, builder, deps, nil, s.runController)
+	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
+	s.loopbackService = newControllerService(ConnectionControllerServiceName, builder, cfg.DisableControllers, common, s.runController)
 	return s
 }
 
-func (s *ConnectionControllerService) runController(ctx context.Context, common controller.Common) error {
+func (s *ConnectionControllerService) runController(ctx context.Context, common controller.Deps) error {
 	connController, err := controller.ProvideConnectionController(controller.ConnectionControllerDeps{
-		Common:            common,
+		Deps:              common,
 		Informer:          s.informer.forResource(provisioning.ConnectionResourceInfo.GroupVersionResource()),
 		ConnectionFactory: s.builder.connectionFactory,
 	})

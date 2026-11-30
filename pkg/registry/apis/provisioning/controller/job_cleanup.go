@@ -9,7 +9,7 @@ import (
 
 // ProvideJobCleanup builds the expired-job reaper. A nil historyWriter records
 // reaped jobs through the provisioning API.
-func ProvideJobCleanup(common Common, historyWriter jobs.HistoryWriter, expiry time.Duration) (*jobs.JobCleanupController, error) {
+func ProvideJobCleanup(common Deps, historyWriter jobs.HistoryWriter, expiry time.Duration) (*jobs.JobCleanupController, error) {
 	client := common.Client.ProvisioningV0alpha1()
 	store, err := jobs.NewJobStore(client, jobs.ClaimExpiry, common.Registry)
 	if err != nil {

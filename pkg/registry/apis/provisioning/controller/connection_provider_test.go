@@ -48,7 +48,7 @@ func (s *gatedSource) Done() <-chan struct{}               { return s.synced }
 func testConnectionControllerDeps() ConnectionControllerDeps {
 	reg := prometheus.NewRegistry()
 	return ConnectionControllerDeps{
-		Common: Common{Client: fake.NewClientset(), Registry: reg, Tracer: tracing.NewNoopTracerService()},
+		Deps: Deps{Client: fake.NewClientset(), Registry: reg, Tracer: tracing.NewNoopTracerService()},
 		Informer: Informer{
 			RelistMetrics:    informer.NewRelistProjectionMetrics(reg),
 			FreshnessMetrics: informer.NewFreshnessMetrics(reg),

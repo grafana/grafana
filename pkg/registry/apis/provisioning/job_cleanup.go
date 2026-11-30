@@ -5,7 +5,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -29,12 +28,11 @@ type JobCleanupService struct {
 // the API server.
 func ProvideJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, registry prometheus.Registerer) *JobCleanupService {
 	s := &JobCleanupService{}
-	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Disabled: cfg.DisableControllers}
-	s.loopbackService = newControllerService(JobCleanupServiceName, builder, deps, nil, s.runController)
+	s.loopbackService = newControllerService(JobCleanupServiceName, builder, cfg.DisableControllers, controller.Deps{Registry: registry}, s.runController)
 	return s
 }
 
-func (s *JobCleanupService) runController(ctx context.Context, common controller.Common) error {
+func (s *JobCleanupService) runController(ctx context.Context, common controller.Deps) error {
 	cleanup, err := controller.ProvideJobCleanup(common, s.builder.historyWriter(), jobs.ClaimExpiry)
 	if err != nil {
 		return err

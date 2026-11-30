@@ -51,9 +51,9 @@ type Config struct {
 // between the in-process API server and the standalone operator, which is why
 // callers resolve them and ProvideJobQueue only wires them together.
 type Dependencies struct {
-	// Common feeds the jobs informer: a NATS-backed one when
+	// Deps feeds the jobs informer: a NATS-backed one when
 	// nats.Enabled(Subscriber), else an apiserver-backed one.
-	controller.Common
+	controller.Deps
 	Clients             resources.ClientFactory
 	RepositoryResources resources.RepositoryResourcesFactory
 	ResourceLister      resources.ResourceLister
