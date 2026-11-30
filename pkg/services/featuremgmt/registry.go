@@ -1959,6 +1959,14 @@ var (
 			Expression:  "true",
 		},
 		{
+			Name:        "adaptivelogs.enableTimeMachine",
+			Description: "Enables multiple points of integration for Adaptive Logs Time Machine.",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true}, // OFREP/goff-only, no legacy toggle
+			Owner:       grafanaAdaptiveTelemetrySquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "alertingNotificationHistory",
 			Description: "Enables the notification history feature",
 			Stage:       FeatureStageGeneralAvailability,
@@ -2812,6 +2820,15 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{Go: true, React: true},
+		},
+		{
+			Name:         "alerting.legacyGroupsMigration",
+			Description:  "Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:        "alerting.notificationsAPIV1Beta1",

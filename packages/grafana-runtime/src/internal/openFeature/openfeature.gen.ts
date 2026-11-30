@@ -14,6 +14,8 @@ import {
 
 // Flag key constants for programmatic access
 export const FlagKeys = {
+  /** Enables multiple points of integration for Adaptive Logs Time Machine. */
+  AdaptivelogsEnableTimeMachine: "adaptivelogs.enableTimeMachine",
   /** Enable configuration of alert enrichments in Grafana Cloud. */
   AlertEnrichment: "alertEnrichment",
   /** Enables the alert rule restore feature */
@@ -22,6 +24,8 @@ export const FlagKeys = {
   AlertingDataSourceManagedRouteProxy: "alerting.dataSourceManagedRouteProxy",
   /** Enables the separate Grafana-managed Alert rules and Recording rules list pages, replacing the combined rule list */
   AlertingGmaOnlyListView: "alerting.gmaOnlyListView",
+  /** Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView */
+  AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
@@ -439,6 +443,17 @@ export const FlagKeys = {
 } as const;
 
 /**
+ * Enables multiple points of integration for Adaptive Logs Time Machine.
+ *
+ * **Details:**
+ * - flag key: `adaptivelogs.enableTimeMachine`
+ * - default value: `false`
+ */
+export const useFlagAdaptivelogsEnableTimeMachine = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("adaptivelogs.enableTimeMachine", false, options).value;
+};
+
+/**
  * Enable configuration of alert enrichments in Grafana Cloud.
  *
  * **Details:**
@@ -480,6 +495,17 @@ export const useFlagAlertingDataSourceManagedRouteProxy = (options?: ReactFlagEv
  */
 export const useFlagAlertingGmaOnlyListView = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.gmaOnlyListView", false, options).value;
+};
+
+/**
+ * Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView
+ *
+ * **Details:**
+ * - flag key: `alerting.legacyGroupsMigration`
+ * - default value: `false`
+ */
+export const useFlagAlertingLegacyGroupsMigration = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.legacyGroupsMigration", false, options).value;
 };
 
 /**

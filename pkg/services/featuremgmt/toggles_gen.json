@@ -5,6 +5,20 @@
   "items": [
     {
       "metadata": {
+        "name": "adaptivelogs.enableTimeMachine",
+        "resourceVersion": "1795616925056",
+        "creationTimestamp": "2026-11-25T14:28:45Z"
+      },
+      "spec": {
+        "description": "Enables multiple points of integration for Adaptive Logs Time Machine.",
+        "stage": "experimental",
+        "codeowner": "@grafana/adaptive-telemetry",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alertEnrichment",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2025-06-06T12:16:07Z"
@@ -128,6 +142,24 @@
         "description": "Enables hybrid (lexical and semantic) search for alert rules in unified storage",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-search-and-storage",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "alerting.legacyGroupsMigration",
+        "resourceVersion": "1796036779938",
+        "creationTimestamp": "2026-11-23T10:06:11Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-11-30 11:06:19.938465241 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
         "expression": "false"
       }
     },
