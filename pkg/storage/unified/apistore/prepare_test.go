@@ -172,7 +172,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		require.Nil(t, ts)
 
 		// Change the user... and only update metadata
-		ctx = authlib.WithAuthInfo(context.WithoutCancel(t.Context()),
+		updateCtx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "user2", Type: authlib.TypeUser},
 		)
 
@@ -190,7 +190,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		meta.SetGeneration(123) // will be removed
 
 		// Update status without changing generation or update metadata
-		_, err = s.prepareObjectForUpdate(ctx, updatedObject, insertedObject)
+		_, err = s.prepareObjectForUpdate(updateCtx, updatedObject, insertedObject)
 		require.NoError(t, err)
 		require.Equal(t, "user:user-uid", meta.GetUpdatedBy())
 		require.Equal(t, int64(1), meta.GetGeneration())
@@ -202,7 +202,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		meta2, err := utils.MetaAccessor(dashboard2)
 		require.NoError(t, err)
 		meta2.SetFolder("xyz") // will bump generation
-		_, err = s.prepareObjectForUpdate(ctx, dashboard2, updatedObject)
+		_, err = s.prepareObjectForUpdate(updateCtx, dashboard2, updatedObject)
 		require.NoError(t, err)
 		require.Equal(t, "user:user2", meta2.GetUpdatedBy())
 		require.Equal(t, int64(2), meta2.GetGeneration())
