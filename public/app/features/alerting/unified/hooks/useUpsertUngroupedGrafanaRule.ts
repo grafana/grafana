@@ -35,47 +35,48 @@ export function useUpsertUngroupedGrafanaRule() {
       const version = await resolveRulesAPIVersion();
       const isV1beta1 = version === 'v1beta1';
       const isRecordingRule = isGrafanaRecordingRuleByType(values.type);
-      // The GMA list reads rules through v0alpha1, which a v1beta1 save doesn't invalidate.
-      const invalidateV0alpha1Cache = () => {
-        if (isV1beta1) {
-          dispatch(rulesAPIv0alpha1.util.invalidateTags([isRecordingRule ? 'RecordingRule' : 'AlertRule']));
+
+      const saveRule = async (): Promise<string> => {
+        if (existingUid) {
+          if (isRecordingRule) {
+            const replace = isV1beta1 ? replaceRecordingRule : replaceRecordingRuleV0alpha1;
+            await replace({
+              name: existingUid,
+              recordingRule: buildRecordingRuleResource(values, existingUid, version),
+            }).unwrap();
+          } else {
+            const replace = isV1beta1 ? replaceAlertRule : replaceAlertRuleV0alpha1;
+            await replace({
+              name: existingUid,
+              alertRule: buildAlertRuleResource(values, existingUid, version),
+            }).unwrap();
+          }
+          return existingUid;
         }
+
+        const created = isRecordingRule
+          ? await (isV1beta1 ? createRecordingRule : createRecordingRuleV0alpha1)({
+              recordingRule: buildRecordingRuleResource(values, undefined, version),
+            }).unwrap()
+          : await (isV1beta1 ? createAlertRule : createAlertRuleV0alpha1)({
+              alertRule: buildAlertRuleResource(values, undefined, version),
+            }).unwrap();
+
+        // Codegen reuses K8s ObjectMeta for both request bodies and responses, so `name` is
+        // typed as optional. The server always sets it on a successful create — this guard
+        // is a TS narrowing safety net, not a real runtime case.
+        if (!created.metadata.name) {
+          throw new Error('Server response missing rule UID');
+        }
+        return created.metadata.name;
       };
 
-      if (existingUid) {
-        if (isRecordingRule) {
-          const replace = isV1beta1 ? replaceRecordingRule : replaceRecordingRuleV0alpha1;
-          await replace({
-            name: existingUid,
-            recordingRule: buildRecordingRuleResource(values, existingUid, version),
-          }).unwrap();
-        } else {
-          const replace = isV1beta1 ? replaceAlertRule : replaceAlertRuleV0alpha1;
-          await replace({
-            name: existingUid,
-            alertRule: buildAlertRuleResource(values, existingUid, version),
-          }).unwrap();
-        }
-        invalidateV0alpha1Cache();
-        return existingUid;
+      const uid = await saveRule();
+      // The GMA list reads rules through v0alpha1, and a v1beta1 mutation only invalidates the v1beta1 cache.
+      if (isV1beta1) {
+        dispatch(rulesAPIv0alpha1.util.invalidateTags([isRecordingRule ? 'RecordingRule' : 'AlertRule']));
       }
-
-      const created = isRecordingRule
-        ? await (isV1beta1 ? createRecordingRule : createRecordingRuleV0alpha1)({
-            recordingRule: buildRecordingRuleResource(values, undefined, version),
-          }).unwrap()
-        : await (isV1beta1 ? createAlertRule : createAlertRuleV0alpha1)({
-            alertRule: buildAlertRuleResource(values, undefined, version),
-          }).unwrap();
-      invalidateV0alpha1Cache();
-
-      // Codegen reuses K8s ObjectMeta for both request bodies and responses, so `name` is
-      // typed as optional. The server always sets it on a successful create — this guard
-      // is a TS narrowing safety net, not a real runtime case.
-      if (!created.metadata.name) {
-        throw new Error('Server response missing rule UID');
-      }
-      return created.metadata.name;
+      return uid;
     },
     [
       dispatch,

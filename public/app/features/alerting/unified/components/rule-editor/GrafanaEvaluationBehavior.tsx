@@ -140,7 +140,7 @@ export function GrafanaEvaluationBehaviorStep({
 
   const {
     setValue,
-    formState: { errors, defaultValues },
+    formState: { errors },
     control,
     register,
   } = useFormContext<RuleFormValues>();
@@ -154,8 +154,9 @@ export function GrafanaEvaluationBehaviorStep({
   const isGrafanaRecordingRule = isGrafanaRecordingRuleByType(type);
 
   const gmaOnlyListView = shouldUseGmaOnlyListView();
-  const isInEvaluationGroup = Boolean(existing && defaultValues?.group && !isUngroupedRuleGroup(defaultValues.group));
-  const showGroupSelection = !isUngroupedRule && (!gmaOnlyListView || isInEvaluationGroup);
+  // With the GMA list view, only existing rules keep their evaluation group; new and duplicated rules get their own interval.
+  const isGroupedRule = !isUngroupedRule;
+  const showGroupSelection = gmaOnlyListView ? Boolean(existing) && isGroupedRule : isGroupedRule;
 
   const pauseContentText = isGrafanaRecordingRule
     ? t('alerting.rule-form.evaluation.pause.recording', 'Turn on to pause evaluation for this recording rule.')
