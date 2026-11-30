@@ -5,23 +5,23 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 )
 
-var JobsOperator = runner.Operator{
+var JobsOperator = operator.Operator{
 	Name:        "provisioning-jobs",
 	Description: "Manage provisioning job and history cleanup",
 	Logger:      "provisioning-job-controller",
 	Defaults:    operatorDefaults,
 	NoNATS:      true,
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+	Build: func(rt *operator.Runtime) (*operator.Parts, error) {
 		r, err := newJobsRunner(rt)
 		if err != nil {
 			return nil, err
 		}
-		return &runner.Parts{
+		return &operator.Parts{
 			Run: func(ctx context.Context, ready func()) error {
 				return runJobController(ctx, rt.Logger, r, ready)
 			},
@@ -83,7 +83,7 @@ type jobsRunner struct {
 	cleanupInterval   time.Duration
 }
 
-func newJobsRunner(rt *runner.Runtime) (*jobsRunner, error) {
+func newJobsRunner(rt *operator.Runtime) (*jobsRunner, error) {
 	r, err := newProvisioningRunner(rt)
 	if err != nil {
 		return nil, err

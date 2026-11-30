@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
@@ -33,7 +34,8 @@ func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subs
 		expiration = setting.ProvisioningHistoryExpirationDefault
 	}
 	s := &HistoryJobCleanupService{expiration: expiration}
-	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, cfg.DisableControllers, controller.Common{Subscriber: subscriber}, s.runController)
+	deps := inprocess.Deps{Cfg: cfg, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, deps, nil, s.runController)
 	return s
 }
 

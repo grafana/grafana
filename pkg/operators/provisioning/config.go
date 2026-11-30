@@ -16,7 +16,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -52,7 +52,7 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 // ProvisioningRunner extends the shared operator runtime with what only the
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
-	*runner.Runtime
+	*operator.Runtime
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
 	clients              resources.ClientFactory
@@ -106,7 +106,7 @@ type ProvisioningRunner struct {
 // token =
 // subscriber_credentials_file =
 // tls_enabled =
-func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
+func newProvisioningRunner(rt *operator.Runtime) (*ProvisioningRunner, error) {
 	if rt.Cfg == nil {
 		return nil, fmt.Errorf("no configuration available")
 	}
@@ -292,12 +292,7 @@ func (c *ProvisioningRunner) ControllerCommon() (controller.Common, error) {
 	if err != nil {
 		return controller.Common{}, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
-	common := controller.Common{Client: provisioningClient, Registry: c.Registerer, Tracer: c.Tracer}
-	// A nil *SubscriberService must stay a nil interface.
-	if c.Subscriber != nil {
-		common.Subscriber = c.Subscriber
-	}
-	return common, nil
+	return controller.NewCommon(c.Runtime, provisioningClient), nil
 }
 
 // ControllerInformer returns the delta source and queue settings of the
@@ -657,4 +652,4 @@ func defaultConnectionTypes(extras []connection.Extra) []string {
 	return types
 }
 
-var operatorDefaults = runner.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}
+var operatorDefaults = operator.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}

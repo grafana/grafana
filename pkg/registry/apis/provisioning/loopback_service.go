@@ -2,98 +2,67 @@ package provisioning
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"github.com/grafana/dskit/services"
-	"github.com/grafana/grafana-app-sdk/logging"
 	clientrest "k8s.io/client-go/rest"
 
+	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-// loopbackService is the background-service lifecycle shared by the
-// provisioning controllers that run in the Grafana process: it waits until the
-// provisioning API is served and then runs the controller on the post-start
-// hook's loopback config until shutdown.
+// loopbackService hosts a provisioning service in the Grafana process: once
+// the provisioning API is served, it runs on the post-start hook's loopback
+// config until shutdown.
 //
-// Controllers run on the loopback config rather than a routed one because
-// their writes carry the provisioning requester, and the router strips the
-// loopback credentials before a remote backend.
+// Services run on the loopback config rather than a routed one because their
+// writes carry the provisioning requester, and the router strips the loopback
+// credentials before a remote backend.
 type loopbackService struct {
-	services.NamedService
+	*inprocess.Service
 
 	builder *APIBuilder
-	// disabled is set from disable_controllers.
-	disabled bool
-	run      func(ctx context.Context, restConfig *clientrest.Config) error
-	// waitFor, when set, also delays run until it is closed.
-	waitFor <-chan struct{}
-	// onStop, when set, is called once the service stops, however it stopped.
-	onStop func()
+	run     func(ctx context.Context, rt *operator.Runtime) error
 }
 
-func newLoopbackService(name string, builder *APIBuilder, disabled bool, run func(ctx context.Context, restConfig *clientrest.Config) error) *loopbackService {
-	s := &loopbackService{builder: builder, disabled: disabled, run: run}
-	s.NamedService = services.NewBasicService(nil, s.running, s.stopping).WithName(name)
+// newLoopbackService hosts run with deps. A nil builder disables it; waitFor,
+// when set, also delays run until it is closed.
+func newLoopbackService(name string, builder *APIBuilder, deps inprocess.Deps, waitFor <-chan struct{}, run func(ctx context.Context, rt *operator.Runtime) error) *loopbackService {
+	s := &loopbackService{builder: builder, run: run}
+	deps.Disabled = deps.Disabled || builder == nil
+	deps.Start = func(ctx context.Context) (*clientrest.Config, error) {
+		restConfig, err := s.builder.awaitLoopbackConfig(ctx)
+		if err != nil || waitFor == nil {
+			return restConfig, err
+		}
+		select {
+		case <-waitFor:
+			return restConfig, nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	}
+	op := operator.Operator{Name: name, Build: func(rt *operator.Runtime) (*operator.Parts, error) {
+		return &operator.Parts{Run: func(ctx context.Context, _ func()) error { return s.run(ctx, rt) }}, nil
+	}}
+	s.Service = inprocess.New(op, deps)
 	return s
 }
 
 // newControllerService is a loopbackService for a provisioning controller: it
-// runs with common completed by a client for the provisioning API.
-func newControllerService(name string, builder *APIBuilder, disabled bool, common controller.Common, run func(ctx context.Context, common controller.Common) error) *loopbackService {
-	return newLoopbackService(name, builder, disabled, func(ctx context.Context, restConfig *clientrest.Config) error {
+// runs with a Common completed by a client for the provisioning API.
+func newControllerService(name string, builder *APIBuilder, deps inprocess.Deps, waitFor <-chan struct{}, run func(ctx context.Context, common controller.Common) error) *loopbackService {
+	return newLoopbackService(name, builder, deps, waitFor, func(ctx context.Context, rt *operator.Runtime) error {
+		restConfig, err := rt.Clients.RESTConfig("provisioning_server_url", provisioningapis.GROUP)
+		if err != nil {
+			return err
+		}
 		client, err := clientset.NewForConfig(restConfig)
 		if err != nil {
 			return fmt.Errorf("create provisioning clientset: %w", err)
 		}
-		common.Client = client
-		return run(ctx, common)
+		return run(ctx, controller.NewCommon(rt, client))
 	})
-}
-
-// IsDisabled implements registry.CanBeDisabled.
-func (s *loopbackService) IsDisabled() bool {
-	return s.builder == nil || s.disabled
-}
-
-// Run implements registry.BackgroundService.
-func (s *loopbackService) Run(ctx context.Context) error {
-	if err := s.StartAsync(ctx); err != nil {
-		return err
-	}
-	return s.AwaitTerminated(context.Background())
-}
-
-func (s *loopbackService) running(ctx context.Context) error {
-	restConfig, err := s.awaitStart(ctx)
-	if err == nil {
-		logging.FromContext(ctx).Info("starting provisioning service", "service", s.ServiceName())
-		err = s.run(ctx, restConfig)
-	}
-	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-		return nil
-	}
-	return err
-}
-
-func (s *loopbackService) awaitStart(ctx context.Context) (*clientrest.Config, error) {
-	restConfig, err := s.builder.awaitLoopbackConfig(ctx)
-	if err != nil || s.waitFor == nil {
-		return restConfig, err
-	}
-	select {
-	case <-s.waitFor:
-		return restConfig, nil
-	case <-ctx.Done():
-		return nil, context.Cause(ctx)
-	}
-}
-
-func (s *loopbackService) stopping(error) error {
-	if s.onStop != nil {
-		s.onStop()
-	}
-	return nil
 }

@@ -13,6 +13,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -44,7 +45,8 @@ func newTestConnectionControllerService(runErr error) (*ConnectionControllerServ
 	builder := &APIBuilder{loopbackReady: make(chan struct{})}
 	svc := ProvideConnectionControllerService(setting.NewCfg(), builder, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 	got := make(chan *clientrest.Config, 1)
-	svc.run = func(ctx context.Context, restConfig *clientrest.Config) error {
+	svc.run = func(ctx context.Context, rt *operator.Runtime) error {
+		restConfig, _ := rt.Clients.RESTConfig("provisioning_server_url", "")
 		got <- restConfig
 		if runErr != nil {
 			return runErr
@@ -68,7 +70,7 @@ func TestConnectionControllerService_Run(t *testing.T) {
 			loopback := &clientrest.Config{Host: "https://loopback", BearerToken: "loopback-token"}
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
-			require.Same(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
+			require.Equal(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)

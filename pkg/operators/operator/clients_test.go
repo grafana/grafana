@@ -1,4 +1,4 @@
-package runner
+package operator
 
 import (
 	"crypto/ecdsa"

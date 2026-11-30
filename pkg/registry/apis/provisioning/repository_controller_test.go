@@ -18,6 +18,7 @@ import (
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -49,7 +50,8 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, &BootstrapService{done: closedChan()})
 			got := make(chan *clientrest.Config, 1)
-			svc.run = func(ctx context.Context, restConfig *clientrest.Config) error {
+			svc.run = func(ctx context.Context, rt *operator.Runtime) error {
+				restConfig, _ := rt.Clients.RESTConfig("provisioning_server_url", "")
 				got <- restConfig
 				<-ctx.Done()
 				return context.Cause(ctx)
@@ -63,7 +65,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			loopback := &clientrest.Config{Host: "https://loopback", BearerToken: "loopback-token"}
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
-			require.Same(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
+			require.Equal(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
@@ -77,7 +79,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			bootstrapSvc := &BootstrapService{done: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, bootstrapSvc)
 			started := make(chan struct{})
-			svc.run = func(ctx context.Context, _ *clientrest.Config) error {
+			svc.run = func(ctx context.Context, _ *operator.Runtime) error {
 				close(started)
 				<-ctx.Done()
 				return context.Cause(ctx)

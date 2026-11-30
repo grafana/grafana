@@ -9,7 +9,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/operator"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 )
@@ -34,18 +34,18 @@ var dashboardGVR = schema.GroupVersionResource{
 // re-list-only if the live subscription can't open, rather than blocking
 // readiness on it — otherwise a plain apiserver watch, matching the pattern
 // in pkg/registry/apis/provisioning/informer's delta sources.
-var Operator = runner.Operator{
+var Operator = operator.Operator{
 	Name:        "folder-controller",
 	Description: "Delete the contents of folders being cascade-deleted",
 	Build:       build,
 }
 
-func build(rt *runner.Runtime) (*runner.Parts, error) {
-	restClient, err := buildRESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
+func build(rt *operator.Runtime) (*operator.Parts, error) {
+	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
 	}
-	dashboardClient, err := buildRESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
+	dashboardClient, err := rt.Clients.RESTClient("dashboards_server_url", dashboardGVR.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,7 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 		)
 	}
 
-	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
+	return &operator.Parts{Run: func(ctx context.Context, ready func()) error {
 		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Tracer, rt.Registerer)
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 			factory.Start(ctx.Done())
 		}
 
-		return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
+		return operator.SyncThenRun(ctx, ready, func(ctx context.Context) {
 			controller.Run(ctx, cascadedelete.DefaultWorkers)
 		}, reg.HasSynced)
 	}}, nil

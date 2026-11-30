@@ -379,38 +379,68 @@ func NewStorageApiSearchClient(cfg *setting.Cfg, features featuremgmt.FeatureTog
 // NewStandaloneRemoteResourceClientWithAuth creates a standalone remote client with explicit
 // authentication, using the storage and optional search-server addresses from [grafana-apiserver].
 func NewStandaloneRemoteResourceClientWithAuth(cfg *setting.Cfg, tracer trace.Tracer, reg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (resource.ResourceClient, error) {
-	apiserverCfg := cfg.SectionWithEnvOverrides("grafana-apiserver")
-	address := apiserverCfg.Key("address").MustString("")
-	if address == "" {
+	target := RemoteResourceTargetFromConfig(cfg)
+	if target.Address == "" {
 		return nil, fmt.Errorf("expecting address to be set for remote unified storage client under grafana-apiserver section")
 	}
-	keepaliveTime := apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime)
+	client, _, err := NewRemoteResourceClient(target, tracer, reg, auth)
+	return client, err
+}
+
+// RemoteResourceTarget is where a standalone remote resource client connects.
+type RemoteResourceTarget struct {
+	Address string
+	// SearchAddress serves search requests; empty sends them to Address.
+	SearchAddress string
+	KeepaliveTime time.Duration
+}
+
+// RemoteResourceTargetFromConfig reads the target from [grafana-apiserver]
+// address, search_server_address and grpc_client_keepalive_time.
+func RemoteResourceTargetFromConfig(cfg *setting.Cfg) RemoteResourceTarget {
+	apiserverCfg := cfg.SectionWithEnvOverrides("grafana-apiserver")
+	return RemoteResourceTarget{
+		Address:       apiserverCfg.Key("address").MustString(""),
+		SearchAddress: apiserverCfg.Key("search_server_address").MustString(""),
+		KeepaliveTime: apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime),
+	}
+}
+
+// NewRemoteResourceClient connects a standalone remote client to target. Both
+// connections report to one set of client metrics on reg; closeConns closes them.
+func NewRemoteResourceClient(target RemoteResourceTarget, tracer trace.Tracer, reg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (client resource.ResourceClient, closeConns func(), err error) {
+	if target.Address == "" {
+		return nil, nil, fmt.Errorf("remote unified storage client needs an address")
+	}
 	metrics := newClientMetrics(reg)
-	storageConn, err := grpcConn(address, metrics, keepaliveTime)
+	storageConn, err := grpcConn(target.Address, metrics, target.KeepaliveTime)
 	if err != nil {
-		return nil, fmt.Errorf("create unified storage connection: %w", err)
+		return nil, nil, fmt.Errorf("create unified storage connection: %w", err)
 	}
 
 	indexConn := grpc.ClientConnInterface(storageConn)
 	var searchConn *grpc.ClientConn
-	if searchAddress := apiserverCfg.Key("search_server_address").MustString(""); searchAddress != "" {
-		searchConn, err = grpcConn(searchAddress, metrics, keepaliveTime)
+	if target.SearchAddress != "" {
+		searchConn, err = grpcConn(target.SearchAddress, metrics, target.KeepaliveTime)
 		if err != nil {
 			_ = storageConn.Close()
-			return nil, fmt.Errorf("create search server connection: %w", err)
+			return nil, nil, fmt.Errorf("create search server connection: %w", err)
 		}
 		indexConn = searchConn
 	}
-
-	client, err := resource.NewStandaloneRemoteResourceClient(tracer, storageConn, indexConn, auth)
-	if err != nil {
+	closeConns = func() {
 		_ = storageConn.Close()
 		if searchConn != nil {
 			_ = searchConn.Close()
 		}
-		return nil, fmt.Errorf("create remote resource client: %w", err)
 	}
-	return client, nil
+
+	client, err = resource.NewStandaloneRemoteResourceClient(tracer, storageConn, indexConn, auth)
+	if err != nil {
+		closeConns()
+		return nil, nil, fmt.Errorf("create remote resource client: %w", err)
+	}
+	return client, closeConns, nil
 }
 
 func NewSearchClient(cfg *setting.Cfg, features featuremgmt.FeatureToggles) (resourcepb.ResourceIndexClient, error) {
