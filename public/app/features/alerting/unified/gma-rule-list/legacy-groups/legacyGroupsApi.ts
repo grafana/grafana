@@ -3,7 +3,7 @@ import { type GrafanaPromRuleGroupDTO, type GrafanaPromRulesResponse } from 'app
 import { alertingApi } from '../../api/alertingApi';
 import { isUngroupedRuleGroup } from '../../utils/rules';
 
-export { legacyGroupsAPI, useLegacyGroupsListingInfiniteQuery, splitFolderPath };
+export { useLegacyGroupsListingInfiniteQuery, splitFolderPath };
 
 /** Server-side filters; an empty string means no filter. */
 export interface LegacyGroupsListingArg {

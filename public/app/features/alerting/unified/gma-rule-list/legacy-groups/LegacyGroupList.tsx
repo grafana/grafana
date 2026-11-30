@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 
 import { Trans, t } from '@grafana/i18n';
 import { Box, EmptyState, LoadingBar, Text, useStyles2 } from '@grafana/ui';
-import { useSelector } from 'app/types/store';
 import { type GrafanaPromRuleGroupDTO, PromRuleType } from 'app/types/unified-alerting-dto';
 
 import { FolderListRow } from '../folder-browsing/FolderListRow';
@@ -17,7 +16,6 @@ import { LegacyGroupRow } from './LegacyGroupRow';
 import {
   type LegacyGroupsListingArg,
   type LegacyGroupsPage,
-  legacyGroupsAPI,
   splitFolderPath,
   useLegacyGroupsListingInfiniteQuery,
 } from './legacyGroupsApi';
@@ -38,10 +36,6 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
   // currentData, not data: data still holds the previous search's result while a new one loads.
   const { currentData, isFetching, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
     useLegacyGroupsListingInfiniteQuery(search);
-
-  // The hook's types leave this flag out.
-  const selectListing = useMemo(() => legacyGroupsAPI.endpoints.legacyGroupsListing.select(search), [search]);
-  const { isFetchNextPageError } = useSelector(selectListing);
 
   const folders = useMemo(() => groupByFolder(currentData?.pages ?? []), [currentData]);
   const rows = useMemo(() => toListRows(folders, expanded), [folders, expanded]);
@@ -91,12 +85,7 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
         footer={
           <>
             {isFetchingNextPage && <RuleListSkeleton />}
-            {isError && (
-              <PagedFailureAlert
-                failure={{ kind: isFetchNextPageError ? 'load-more' : 'refresh', error }}
-                onRetry={() => void (isFetchNextPageError ? fetchNextPage() : refetch())}
-              />
-            )}
+            {isError && <PagedFailureAlert failure={{ kind: 'load-more', error }} onRetry={() => void refetch()} />}
           </>
         }
       />
