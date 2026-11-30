@@ -383,7 +383,7 @@ func NewStandaloneRemoteResourceClientWithAuth(cfg *setting.Cfg, tracer trace.Tr
 	if target.Address == "" {
 		return nil, fmt.Errorf("expecting address to be set for remote unified storage client under grafana-apiserver section")
 	}
-	client, _, err := NewRemoteResourceClient(target, tracer, reg, auth)
+	client, _, err := NewRemoteResourceClient(target, tracer, reg, nil, auth)
 	return client, err
 }
 
@@ -406,9 +406,11 @@ func RemoteResourceTargetFromConfig(cfg *setting.Cfg) RemoteResourceTarget {
 	}
 }
 
-// NewRemoteResourceClient connects a standalone remote client to target. Both
-// connections report to one set of client metrics on reg; closeConns closes them.
-func NewRemoteResourceClient(target RemoteResourceTarget, tracer trace.Tracer, reg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (client resource.ResourceClient, closeConns func(), err error) {
+// NewRemoteResourceClient connects a standalone remote client to target and
+// reports client metrics on reg. A non-nil searchReg gets its own metrics for
+// the search connection; nil reports both connections on reg. closeConns
+// closes the connections.
+func NewRemoteResourceClient(target RemoteResourceTarget, tracer trace.Tracer, reg, searchReg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (client resource.ResourceClient, closeConns func(), err error) {
 	if target.Address == "" {
 		return nil, nil, fmt.Errorf("remote unified storage client needs an address")
 	}
@@ -421,7 +423,11 @@ func NewRemoteResourceClient(target RemoteResourceTarget, tracer trace.Tracer, r
 	indexConn := grpc.ClientConnInterface(storageConn)
 	var searchConn *grpc.ClientConn
 	if target.SearchAddress != "" {
-		searchConn, err = grpcConn(target.SearchAddress, metrics, target.KeepaliveTime)
+		searchMetrics := metrics
+		if searchReg != nil {
+			searchMetrics = newClientMetrics(searchReg)
+		}
+		searchConn, err = grpcConn(target.SearchAddress, searchMetrics, target.KeepaliveTime)
 		if err != nil {
 			_ = storageConn.Close()
 			return nil, nil, fmt.Errorf("create search server connection: %w", err)

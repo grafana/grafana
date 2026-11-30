@@ -60,7 +60,7 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 	}
 
 	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Tracer, rt.Registerer)
+		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
 		if err != nil {
 			return err
 		}

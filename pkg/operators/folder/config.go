@@ -3,6 +3,7 @@ package folder
 import (
 	"fmt"
 
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/trace"
 
@@ -12,44 +13,66 @@ import (
 )
 
 // buildSearchClient connects straight to unified storage, since finding a folder's children needs
-// the search index and there is no global search endpoint yet. It reads the storage and search
-// addresses from [grafana-apiserver] like the rest of Grafana, falling back to the operator's
-// older [unified_storage] keys so existing deployments keep working.
+// the search index and there is no global search endpoint yet.
 //
-// [grafana-apiserver]
-// address =
-// search_server_address =
-// grpc_client_keepalive_time =
 // [unified_storage]
-// grpc_address = (used when [grafana-apiserver] address is unset)
-// grpc_index_address = (used when [grafana-apiserver] address is unset)
 // allow_insecure =
 // audiences =
 // [grpc_client_authentication]
 // token =
 // token_exchange_url =
 // token_namespace =
-func buildSearchClient(cfg *setting.Cfg, tracer trace.Tracer, registry prometheus.Registerer) (resource.ResourceClient, func(), error) {
-	sec := cfg.SectionWithEnvOverrides("unified_storage")
-	target := unified.RemoteResourceTargetFromConfig(cfg)
-	if target.Address == "" {
-		target.Address = sec.Key("grpc_address").String()
-		target.SearchAddress = sec.Key("grpc_index_address").String()
-	}
+func buildSearchClient(cfg *setting.Cfg, logger logging.Logger, tracer trace.Tracer, registry prometheus.Registerer) (resource.ResourceClient, func(), error) {
+	target := searchTarget(cfg, logger)
 	if target.Address == "" {
 		return nil, nil, fmt.Errorf("address is required in the [grafana-apiserver] section")
 	}
 
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
 	audiences := sec.Key("audiences").Strings("|")
 	if len(audiences) == 0 {
 		audiences = []string{"resourceStore"}
 	}
 	gRPCAuth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
-	return unified.NewRemoteResourceClient(target, tracer, registry, resource.RemoteResourceClientConfig{
-		Token:            gRPCAuth.Key("token").String(),
-		TokenExchangeURL: gRPCAuth.Key("token_exchange_url").String(),
-		Namespace:        gRPCAuth.Key("token_namespace").String(),
-		AllowInsecure:    sec.Key("allow_insecure").MustBool(false),
-		Audiences:        audiences,
-	})
+	return unified.NewRemoteResourceClient(target, tracer,
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "storage"}, registry),
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "index"}, registry),
+		resource.RemoteResourceClientConfig{
+			Token:            gRPCAuth.Key("token").String(),
+			TokenExchangeURL: gRPCAuth.Key("token_exchange_url").String(),
+			Namespace:        gRPCAuth.Key("token_namespace").String(),
+			AllowInsecure:    sec.Key("allow_insecure").MustBool(false),
+			Audiences:        audiences,
+		})
+}
+
+// searchTarget reads the storage and search addresses from [grafana-apiserver] like the rest of
+// Grafana. The operator's older [unified_storage] keys still win, key by key, so upgrading never
+// moves an operator that set them to another server.
+//
+// [grafana-apiserver]
+// address =
+// search_server_address =
+// grpc_client_keepalive_time =
+// [unified_storage]
+// grpc_address = (deprecated: overrides [grafana-apiserver] address)
+// grpc_index_address = (deprecated: overrides [grafana-apiserver] search_server_address)
+func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourceTarget {
+	target := unified.RemoteResourceTargetFromConfig(cfg)
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
+	for _, legacy := range []struct {
+		key, replacement string
+		address          *string
+	}{
+		{"grpc_address", "address", &target.Address},
+		{"grpc_index_address", "search_server_address", &target.SearchAddress},
+	} {
+		value := sec.Key(legacy.key).String()
+		if value == "" {
+			continue
+		}
+		logger.Warn("[unified_storage] "+legacy.key+" is deprecated; use [grafana-apiserver] "+legacy.replacement, "value", value)
+		*legacy.address = value
+	}
+	return target
 }

@@ -292,7 +292,7 @@ func (c *ProvisioningRunner) ControllerCommon() (controller.Common, error) {
 	if err != nil {
 		return controller.Common{}, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
-	return controller.NewCommon(c.Runtime, provisioningClient), nil
+	return controller.Common{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
 }
 
 // ControllerInformer returns the delta source and queue settings of the

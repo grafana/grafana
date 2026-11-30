@@ -63,6 +63,6 @@ func newControllerService(name string, builder *APIBuilder, deps inprocess.Deps,
 		if err != nil {
 			return fmt.Errorf("create provisioning clientset: %w", err)
 		}
-		return run(ctx, controller.NewCommon(rt, client))
+		return run(ctx, controller.Common{Client: client, Subscriber: rt.Subscriber, Registry: rt.Registerer, Tracer: rt.Tracer})
 	})
 }
