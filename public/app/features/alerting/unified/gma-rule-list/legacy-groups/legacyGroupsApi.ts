@@ -4,7 +4,7 @@ import { type GrafanaPromRuleGroupDTO, type GrafanaPromRulesResponse } from 'app
 import { alertingApi } from '../../api/alertingApi';
 import { isUngroupedRuleGroup } from '../../utils/rules';
 
-export { legacyGroupsAPI, useLegacyGroupsListingInfiniteQuery, useFindSubfolderQuery, splitFolderPath };
+export { useLegacyGroupsListingInfiniteQuery, useFindSubfolderQuery, splitFolderPath };
 
 /** Server-side filters; an empty string means no filter. */
 export interface LegacyGroupsListingArg {

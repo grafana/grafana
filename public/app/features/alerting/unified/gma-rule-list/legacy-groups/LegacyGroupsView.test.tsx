@@ -514,7 +514,7 @@ describe('LegacyGroupsView', () => {
     const { user } = await expandPlatform();
     await convertCpu(user);
 
-    expect(await screen.findByText('Failed to refresh results')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to load more results')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
