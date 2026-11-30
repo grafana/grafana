@@ -182,6 +182,11 @@ To bring an existing app under Terraform management, import it with its stack ID
 terraform import grafana_frontend_o11y_app.my_app "<STACK_ID>:<APP_NAME>"
 ```
 
+Replace the following placeholders:
+
+- _`<STACK_ID>`_: The ID of your Grafana Cloud stack.
+- _`<APP_NAME>`_: The name of the existing Frontend Observability app.
+
 ## Read an existing Frontend Observability app
 
 To reference an existing Frontend Observability app without managing it in Terraform, use the [`grafana_frontend_o11y_app` data source](https://registry.terraform.io/providers/grafana/grafana/latest/docs/data-sources/frontend_o11y_app):
