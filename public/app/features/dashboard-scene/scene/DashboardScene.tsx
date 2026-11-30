@@ -112,7 +112,11 @@ import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
 import { normalizeTransformation } from '../serialization/transformationCompat';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
-import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
+import {
+  type DashboardActionMeta,
+  type DashboardEditActionEventPayload,
+  DashboardStateChangedEvent,
+} from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
 import { DashboardModelCompatibilityWrapper } from '../utils/DashboardModelCompatibilityWrapper';
 import { clearDefaultQuery } from '../utils/clearDefaultQuery';
@@ -224,6 +228,12 @@ const PLAN_ARRANGE_ACTIONS = new Set<DashboardActionMeta['actionId']>([
   'tab.reorder',
   'tab.move',
 ]);
+
+/**
+ * The only edits made by hand in Composer (the plugin's Pointer tool): arranging the layout, as in a
+ * plan preview, plus reordering within an auto grid, which a plan never has. Everything else is Assistant's.
+ */
+const COMPOSER_ARRANGE_ACTIONS = new Set<DashboardActionMeta['actionId']>([...PLAN_ARRANGE_ACTIONS, 'panel.reorder']);
 
 type PanelStyles = {
   fieldConfig?: { defaults: Partial<FieldConfig> };
@@ -497,13 +507,27 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
   }
 
-  public prepareEditAction(meta?: DashboardActionMeta) {
+  /**
+   * Whether an edit action may run. `applied` is a change the layout already made itself (a grid drag or
+   * resize), passed so it can be taken back while an edit session starts.
+   */
+  public prepareEditAction(
+    meta?: DashboardActionMeta,
+    applied?: Pick<DashboardEditActionEventPayload, 'perform' | 'undo'>
+  ) {
     if (isArrangingPlan(this.state)) {
       return meta !== undefined && PLAN_ARRANGE_ACTIONS.has(meta.actionId);
     }
-    // In Composer only Assistant writes; one over Viewing switches Composer to Editing first.
+    // In Composer Assistant writes, and by hand the layout can be arranged. Either one over Viewing switches
+    // Composer to Editing first.
     if (isComposerMode(this.state)) {
-      return this._assistantWrites > 0 && (isComposerEditing(this.state) || this.startComposerEditingForAssistant());
+      if (this._assistantWrites > 0) {
+        return isComposerEditing(this.state) || this.startComposerEditingForAssistant();
+      }
+      if (meta === undefined || !COMPOSER_ARRANGE_ACTIONS.has(meta.actionId)) {
+        return false;
+      }
+      return isComposerEditing(this.state) || this.startComposerEditingByHand(applied);
     }
     if (dashboardModesEnabled() && getDashboardMode(this.state) === 'agent' && this._assistantWrites === 0) {
       return this.setDashboardMode('edit', 'manual_change');
@@ -1082,15 +1106,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     if (editing) {
-      if (!this.state.editable || !this.canEditDashboard()) {
-        return;
-      }
-      if (this.state.isEditing) {
-        this.startEditPeriod('user');
-      } else if (!this.onEnterEditMode('user', 'picker')) {
-        return;
-      }
-      this.setState({ composerEditing: true });
+      this.startComposerEditing('user', 'picker');
       return;
     }
     if (this.getComposerSession()?.assistantWorking) {
@@ -1123,13 +1139,31 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * or entering edit mode was blocked.
    */
   public startComposerEditingForAssistant(): boolean {
+    return this.startComposerEditing('assistant', 'assistant');
+  }
+
+  /**
+   * A layout move by hand while Composer is over Viewing switches it to Editing, with a user edit session. A
+   * move the layout already made is taken back while the session starts, so its discard baseline is the layout
+   * from before the move, and then made again.
+   */
+  private startComposerEditingByHand(applied?: Pick<DashboardEditActionEventPayload, 'perform' | 'undo'>): boolean {
+    applied?.undo();
+    if (!this.startComposerEditing('user', 'manual_change')) {
+      return false;
+    }
+    applied?.perform();
+    return true;
+  }
+
+  private startComposerEditing(source: 'user' | 'assistant', trigger: DashboardModeTrigger): boolean {
     if (!isComposerMode(this.state) || !this.state.editable || !this.canEditDashboard()) {
       return false;
     }
     if (!isComposerEditing(this.state)) {
       if (this.state.isEditing) {
-        this.startEditPeriod('assistant');
-      } else if (!this.onEnterEditMode('assistant', 'assistant')) {
+        this.startEditPeriod(source);
+      } else if (!this.onEnterEditMode(source, trigger)) {
         return false;
       }
       this.setState({ composerEditing: true });
@@ -1195,8 +1229,10 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   public applyDashboardMode() {
     const fullEditing = isFullDashboardEditing(this.state);
-    this.state.body.editModeChanged?.(canArrangeLayout(this.state));
-    if (this.state.isEditing) {
+    const arranges = canArrangeLayout(this.state);
+    this.state.body.editModeChanged?.(arranges);
+    // Edit actions, moves by hand included, only run while the sidebar is active.
+    if (this.state.isEditing || arranges) {
       this.activateSidebar();
     }
     if (fullEditing) {

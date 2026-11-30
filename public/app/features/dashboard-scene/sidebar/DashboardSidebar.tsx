@@ -302,7 +302,7 @@ export class DashboardSidebar extends SceneObjectBase<DashboardSidebarState> imp
    * Adds to undo history and selects new object
    */
   private handleEditAction(action: DashboardEditActionEventPayload, skipPerform = false) {
-    if (!getDashboardSceneFor(this).prepareEditAction(action.meta)) {
+    if (!getDashboardSceneFor(this).prepareEditAction(action.meta, skipPerform ? action : undefined)) {
       return;
     }
     if (skipPerform) {
