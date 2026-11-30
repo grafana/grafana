@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"errors"
 	"strconv"
 	"testing"
@@ -350,10 +349,10 @@ func TestIntegrationGetQueryDataResponse(t *testing.T) {
 				IsEnabled: &isEnabled,
 			},
 		}
-		pubdashDto, err := service.Create(context.Background(), SignedInUser, dto)
+		pubdashDto, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		resp, _ := service.GetQueryDataResponse(context.Background(), true, publicDashboardQueryDTO, 1, pubdashDto.AccessToken)
+		resp, _ := service.GetQueryDataResponse(t.Context(), true, publicDashboardQueryDTO, 1, pubdashDto.AccessToken)
 		require.NotNil(t, resp)
 	})
 }
@@ -377,11 +376,11 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 		}
 		dash := dashboards.NewDashboard("testDashboard")
 
-		items, err := service.FindAnnotations(context.Background(), reqDTO, "abc123")
+		items, err := service.FindAnnotations(t.Context(), reqDTO, "abc123")
 		require.NoError(t, err)
 		assert.Len(t, items, 0)
 
-		_, svcIdent := identity.WithServiceIdentity(context.Background(), dash.OrgID)
+		_, svcIdent := identity.WithServiceIdentity(t.Context(), dash.OrgID)
 		require.Equal(t, "*", svcIdent.GetPermissions()["datasources:query"][0])
 		require.Equal(t, "*", svcIdent.GetPermissions()["dashboards:read"][0])
 		require.Equal(t, "*", svcIdent.GetPermissions()["annotations:read"][0])
@@ -439,7 +438,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 			},
 		}, nil).Maybe()
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		expected := models.AnnotationEvent{
 			Id:          1,
@@ -496,7 +495,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 			},
 		}, nil).Maybe()
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		expected := models.AnnotationEvent{
 			Id:          1,
@@ -565,7 +564,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 			},
 		}, nil).Maybe()
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		expected := models.AnnotationEvent{
 			Id:          1,
@@ -593,7 +592,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 		fakeDashboardService.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).Return(dashboard, nil)
 		service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		require.NoError(t, err)
 		assert.Empty(t, items)
@@ -623,7 +622,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 		fakeDashboardService.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).Return(dashboard, nil)
 		service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		require.NoError(t, err)
 		assert.Empty(t, items)
@@ -655,7 +654,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 
 		service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, annotationsRepo)
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		require.Error(t, err)
 		require.Nil(t, items)
@@ -696,7 +695,7 @@ func TestIntegrationFindAnnotations(t *testing.T) {
 
 		service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, annotationsRepo)
 
-		items, err := service.FindAnnotations(context.Background(), models.AnnotationsQueryDTO{}, "abc123")
+		items, err := service.FindAnnotations(t.Context(), models.AnnotationsQueryDTO{}, "abc123")
 
 		expected := models.AnnotationEvent{
 			Id:          1,
@@ -735,7 +734,7 @@ func TestIntegrationGetMetricRequest(t *testing.T) {
 			MaxDataPoints: int64(-1),
 		}
 
-		_, err := service.GetMetricRequest(context.Background(), dashboard, publicDashboard, 1, publicDashboardQueryDTO)
+		_, err := service.GetMetricRequest(t.Context(), dashboard, publicDashboard, 1, publicDashboardQueryDTO)
 
 		require.Error(t, err)
 	})
@@ -747,7 +746,7 @@ func TestIntegrationGetMetricRequest(t *testing.T) {
 		}
 		from, to := testhelpers.GetTimeRangeFromDashboard(t, dashboard.Data)
 
-		metricReq, err := service.GetMetricRequest(context.Background(), dashboard, publicDashboard, 1, publicDashboardQueryDTO)
+		metricReq, err := service.GetMetricRequest(t.Context(), dashboard, publicDashboard, 1, publicDashboardQueryDTO)
 
 		require.NoError(t, err)
 		require.Equal(t, from, metricReq.From)
@@ -781,7 +780,7 @@ func TestIntegrationBuildMetricRequest(t *testing.T) {
 		},
 	}
 
-	publicDashboardPD, err := service.Create(context.Background(), SignedInUser, dto)
+	publicDashboardPD, err := service.Create(t.Context(), SignedInUser, dto)
 	require.NoError(t, err)
 
 	isEnabled = false
@@ -793,7 +792,7 @@ func TestIntegrationBuildMetricRequest(t *testing.T) {
 		},
 	}
 
-	_, err = service.Create(context.Background(), SignedInUser, nonPublicDto)
+	_, err = service.Create(t.Context(), SignedInUser, nonPublicDto)
 	require.NoError(t, err)
 
 	t.Run("extracts queries from provided dashboard", func(t *testing.T) {
