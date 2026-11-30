@@ -29,9 +29,9 @@ type RenderedLogsWindow = {
  * A callback for an external component to include additional logs into the view. Only the first emission of
  * `frames$` is used; unsubscribe to cancel.
  */
-type IncludeAdditionalLogs = (frames$: Observable<DataFrame[]>) => Observable<IncludeAdditionalLogsResult>;
+export type IncludeAdditionalLogs = (frames$: Observable<DataFrame[]>) => Observable<IncludeAdditionalLogsResult>;
 
-type IncludeAdditionalLogsResult =
+export type IncludeAdditionalLogsResult =
   | { status: 'success'; addedUniqueLogs: number; totalUniqueLogs: number }
   | { status: 'cancelled' };
 

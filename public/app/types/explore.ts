@@ -24,6 +24,8 @@ import { type RichHistorySearchFilters, type RichHistorySettings } from 'app/cor
 
 export type ExploreQueryParams = UrlQueryMap;
 
+export type LogsResultChangeSource = 'query' | 'loadMore' | 'includeAdditionalLogs';
+
 export enum CORRELATION_EDITOR_POST_CONFIRM_ACTION {
   CLOSE_PANE,
   CHANGE_DATASOURCE,
@@ -174,6 +176,15 @@ export interface ExploreItemState {
   range: TimeRange;
 
   absoluteRange: AbsoluteTimeRange;
+
+  /**
+   * Running total of rows merged in via includeAdditionalLogs since the last query/loadMore run. Reset on each new query run.
+   */
+  includedAdditionalLogsCount?: number;
+
+  /** What caused the most recent `logsResult` update. */
+  logsResultChangeSource?: LogsResultChangeSource;
+
   /**
    * True if scanning for more results is active.
    */

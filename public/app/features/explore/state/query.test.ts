@@ -17,8 +17,9 @@ import {
 } from '@grafana/data';
 import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import config from 'app/core/config';
-import { queryLogsSample, queryLogsVolume } from 'app/features/logs/logsModel';
+import { dataFrameToLogsModel, queryLogsSample, queryLogsVolume } from 'app/features/logs/logsModel';
 import { LokiQueryDirection, SupportingQueryType } from 'app/features/loki-helpers/types';
+import { AppNotificationSeverity } from 'app/types/appNotifications';
 import { type ExploreItemState } from 'app/types/explore';
 import { type StoreState, type ThunkDispatch } from 'app/types/store';
 
@@ -38,6 +39,7 @@ import {
   cleanSupplementaryQueryAction,
   clearCache,
   importQueries,
+  includeAdditionalLogs,
   queryReducer,
   runLoadMoreLogsQueries,
   runQueries,
@@ -52,6 +54,7 @@ import {
   changeQueries,
 } from './query';
 import { createDefaultInitialState } from './testHelpers';
+import * as queryStateUtils from './utils';
 import { makeExplorePaneState } from './utils';
 
 jest.mock('app/features/logs/logsModel');
@@ -60,6 +63,13 @@ jest.mock('../../../core/utils/richHistory', () => {
   const actual = jest.requireActual('../../../core/utils/richHistory');
   return jest.requireActual('test/helpers/partialMock').partialMock(actual, {
     addToRichHistory: jest.fn((...args) => actual.addToRichHistory(...args)),
+  });
+});
+
+jest.mock('./utils', () => {
+  const actual = jest.requireActual('./utils');
+  return jest.requireActual('test/helpers/partialMock').partialMock(actual, {
+    getCorrelationsData: jest.fn((...args) => actual.getCorrelationsData(...args)),
   });
 });
 
@@ -345,8 +355,15 @@ describe('runLoadMoreLogsQueries', () => {
             },
             queryResponse: {
               state: LoadingState.Done,
+              // Needed so processQueryResponse's main branch runs, not its `!request` short-circuit.
+              request: { intervalMs: 1000 },
               series: [],
               logsFrames,
+              traceFrames: [],
+              nodeGraphFrames: [],
+              flameGraphFrames: [],
+              rawPrometheusFrames: [],
+              customFrames: [],
               logsResult: {
                 hasUniqueLabels: false,
                 rows: [],
@@ -405,6 +422,405 @@ describe('runLoadMoreLogsQueries', () => {
 
     expect(query).not.toHaveBeenCalled();
     expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
+  });
+
+  it('merges a real Done response into the existing series', async () => {
+    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' } };
+    const { dispatch, getState, query } = setup();
+    query.mockReturnValue(of({ data: [newFrame], state: LoadingState.Done }));
+
+    // next() dispatches asynchronously - let the pipeline settle before asserting on the dispatched result.
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getState().explore.panes.left!.queryResponse.series).toEqual([newFrame]);
+    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
+    expect(getState().explore.panes.left!.logsResultChangeSource).toBe('loadMore');
+  });
+});
+
+describe('includeAdditionalLogs', () => {
+  function setup() {
+    return configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            queryResponse: {
+              state: LoadingState.Done,
+              series: [],
+              logsFrames: [{ refId: 'A' }],
+              logsResult: {
+                hasUniqueLabels: false,
+                rows: [],
+                queries: [{ refId: 'A', expr: '{job="varlogs"}' }],
+              },
+            },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+  }
+
+  it('merges externally-sourced frames into the existing series', async () => {
+    const { dispatch, getState } = setup();
+    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
+
+    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [newFrame] }));
+
+    expect(getState().explore.panes.left!.queryResponse.series).toEqual([newFrame]);
+    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
+  });
+
+  // dataFrameToLogsModel is auto-mocked file-wide; these tests control its return value directly.
+  const stubLogsFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
+
+  function setupWithBaseline() {
+    // Shared by reference between the pane's top-level field and queryResponse, matching a real dispatch.
+    const logsResult = {
+      hasUniqueLabels: false,
+      rows: new Array(2).fill({}),
+      queries: [{ refId: 'A', expr: '{job="varlogs"}' }],
+      visibleRange: { from: 100_000, to: 400_000 },
+      bucketSize: 1000,
+    };
+    return configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            includedAdditionalLogsCount: 0,
+            logsResult,
+            queryResponse: {
+              state: LoadingState.Done,
+              request: { intervalMs: 1000 },
+              series: [stubLogsFrame],
+              logsFrames: [{ refId: 'A' }],
+              logsResult,
+            },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+  }
+
+  afterEach(() => {
+    jest.mocked(dataFrameToLogsModel).mockReset();
+  });
+
+  it('freezes visibleRange/bucketSize from before the merge, regardless of what the merged result recomputes', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+
+    // Deliberately different from the baseline - proves this recompute gets overridden by the pre-merge values.
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(4).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+      visibleRange: { from: -1_000_000_000, to: 5_000_000_000 },
+      bucketSize: 999,
+    });
+
+    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { logsResult, includedAdditionalLogsCount, logsResultChangeSource } = getState().explore.panes.left!;
+    expect(logsResult!.rows.length).toBe(4);
+    expect(logsResult!.visibleRange).toEqual({ from: 100_000, to: 400_000 });
+    expect(logsResult!.bucketSize).toBe(1000);
+    expect(includedAdditionalLogsCount).toBe(2);
+    expect(logsResultChangeSource).toBe('includeAdditionalLogs');
+  });
+
+  it('skips dispatching entirely when an include adds no new unique rows', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    const logsResultBefore = getState().explore.panes.left!.logsResult;
+    // Simulates the merge's own dedup dropping every row in the included frame as a duplicate.
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(2).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+
+    expect(result).toEqual({ addedUniqueLogs: 0, totalUniqueLogs: 0 });
+    const { logsResult, includedAdditionalLogsCount } = getState().explore.panes.left!;
+    // Same object reference as before - nothing was dispatched, so logsResult never got a needless new identity.
+    expect(logsResult).toBe(logsResultBefore);
+    expect(includedAdditionalLogsCount).toBe(0);
+  });
+
+  it('accumulates includedAdditionalLogsCount correctly across two sequential includes', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(5).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // A second include, now merging on top of the first merge's own (already-larger) result.
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(9).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(result).toEqual({ addedUniqueLogs: 4, totalUniqueLogs: 7 });
+    expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(7);
+  });
+
+  it('serializes overlapping calls so the second does not lose the first merge', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+
+    // Call A: baseline 2 rows -> 5 (3 new unique).
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(5).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+    // Call B: only runs once A has fully dispatched, so this merges on top of A's 5 rows, not the original 2.
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(9).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    // Fire both without awaiting the first - this is what actually exercises the serialization.
+    const callA = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const callB = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const [resultA, resultB] = await Promise.all([callA, callB]);
+
+    expect(resultA).toEqual({ addedUniqueLogs: 3, totalUniqueLogs: 3 });
+    expect(resultB).toEqual({ addedUniqueLogs: 4, totalUniqueLogs: 7 });
+    const { logsResult, includedAdditionalLogsCount } = getState().explore.panes.left!;
+    // Both calls' rows survive - B merged against A's already-dispatched result, not a stale snapshot.
+    expect(logsResult!.rows.length).toBe(9);
+    expect(includedAdditionalLogsCount).toBe(7);
+  });
+
+  it('treats every row as new when there is no previous logsResult to diff against', async () => {
+    const { dispatch, getState } = configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            queryResponse: {
+              state: LoadingState.Done,
+              request: { intervalMs: 1000 },
+              series: [],
+              logsFrames: [{ refId: 'A' }],
+              logsResult: null,
+            },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(3).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+
+    expect(result).toEqual({ addedUniqueLogs: 3, totalUniqueLogs: 3 });
+    expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(3);
+  });
+
+  it("resolves with the thunk's own addedUniqueLogs/totalUniqueLogs, not just updating Redux state", async () => {
+    const { dispatch } = setupWithBaseline();
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: new Array(3).fill({}),
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+
+    expect(result).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 1 });
+  });
+
+  it('skips dispatching when the merged frames contain no log-type frame at all', async () => {
+    const { dispatch, getState } = setup();
+    const nonLogFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'trace' as const } };
+
+    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [nonLogFrame] }));
+
+    expect(result).toEqual({ addedUniqueLogs: 0, totalUniqueLogs: 0 });
+    expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBeFalsy();
+  });
+
+  it('notifies the user and rejects when getCorrelationsData fails before the merge pipeline even starts', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
+    try {
+      const { dispatch, getState } = setupWithBaseline();
+
+      await expect(dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }))).rejects.toThrow(
+        'correlations setup failed'
+      );
+
+      const notifications = Object.values(getState().appNotifications.byId);
+      expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+
+  it('notifies the user and rejects when the merge pipeline throws', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { dispatch, getState } = setupWithBaseline();
+      jest.mocked(dataFrameToLogsModel).mockImplementationOnce(() => {
+        throw new Error('boom');
+      });
+
+      await expect(dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }))).rejects.toThrow(
+        'boom'
+      );
+
+      const notifications = Object.values(getState().appNotifications.byId);
+      expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
+  });
+});
+
+describe('includeAdditionalLogs / queryStreamUpdatedAction reducer', () => {
+  it('resets includedAdditionalLogsCount on a real query/loadMore update', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, {
+        ...makeExplorePaneState(),
+        includedAdditionalLogsCount: 3,
+      } as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            request: { intervalMs: 1000 },
+            logsResult: { hasUniqueLabels: false, rows: new Array(10).fill({}), queries: [] },
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+        })
+      )
+      .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 0);
+  });
+
+  it('accumulates includedAdditionalLogsCount on an include update', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, {
+        ...makeExplorePaneState(),
+        includedAdditionalLogsCount: 3,
+      } as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            request: { intervalMs: 1000 },
+            logsResult: { hasUniqueLabels: false, rows: new Array(7).fill({}), queries: [] },
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+          includedAdditionalLogsDelta: 2,
+        })
+      )
+      .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 5);
+  });
+
+  it('defaults logsResultChangeSource to query when the dispatch does not say otherwise', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, {
+        ...makeExplorePaneState(),
+        logsResultChangeSource: 'includeAdditionalLogs',
+      } as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            request: { intervalMs: 1000 },
+            logsResult: { hasUniqueLabels: false, rows: new Array(10).fill({}), queries: [] },
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+        })
+      )
+      .thenStatePredicateShouldEqual((state) => state.logsResultChangeSource === 'query');
+  });
+
+  it('stores the explicit logsResultChangeSource from an includeAdditionalLogs dispatch', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, makeExplorePaneState() as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            request: { intervalMs: 1000 },
+            logsResult: { hasUniqueLabels: false, rows: new Array(7).fill({}), queries: [] },
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+          includedAdditionalLogsDelta: 2,
+          logsResultChangeSource: 'includeAdditionalLogs',
+        })
+      )
+      .thenStatePredicateShouldEqual((state) => state.logsResultChangeSource === 'includeAdditionalLogs');
+  });
+
+  it('stores the explicit logsResultChangeSource from a loadMore dispatch', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, makeExplorePaneState() as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            request: { intervalMs: 1000 },
+            logsResult: { hasUniqueLabels: false, rows: new Array(7).fill({}), queries: [] },
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+          logsResultChangeSource: 'loadMore',
+        })
+      )
+      .thenStatePredicateShouldEqual((state) => state.logsResultChangeSource === 'loadMore');
   });
 });
 

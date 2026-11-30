@@ -16,6 +16,7 @@ import { LoadingState, LogsSortOrder, type TimeRange } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Spinner, useStyles2 } from '@grafana/ui';
+import { type LogsResultChangeSource } from 'app/types/explore';
 
 import {
   canScrollBottom,
@@ -59,6 +60,9 @@ interface ChildrenProps {
   Log: ComponentType<ListChildComponentProps<LogData>>;
 }
 
+/** `LogsResultChangeSource`, plus 'processed' for a logs update unrelated to a new logsResult (e.g. sortOrder). */
+export type LogsUpdateReason = LogsResultChangeSource | 'processed';
+
 export interface Props {
   children: (props: ChildrenProps) => ReactNode;
   displayedFields: string[];
@@ -69,6 +73,7 @@ export interface Props {
   loadingState?: LoadingState;
   loadMore?: LoadMoreLogsType;
   logs: LogListModel[];
+  logsUpdateReason?: LogsUpdateReason;
   onClick: (e: MouseEvent<HTMLElement>, log: LogListModel) => void;
   scrollElement: HTMLDivElement | null;
   setInitialScrollPosition: (log?: LogListModel) => void;
@@ -95,6 +100,7 @@ export const InfiniteScroll = ({
   loadingState,
   loadMore,
   logs,
+  logsUpdateReason,
   onClick,
   scrollElement,
   setInitialScrollPosition,
@@ -124,19 +130,24 @@ export const InfiniteScroll = ({
   // The request backing a load-more is in flight while its state is Loading or Streaming.
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
   const prevInFlight = usePrevious(requestInFlight);
-  // Fresh logs from a new query (not infinite scrolling).
-  const isFreshQuery = Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading';
+  const changedByIncludedAdditionalLogs = logsUpdateReason === 'includeAdditionalLogs';
+  const changedByFreshQuery =
+    Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading' && !changedByIncludedAdditionalLogs;
 
   useEffect(() => {
     // Reset paging and scroll, and clear a stale 'out-of-bounds' so re-running the query re-enables scrolling
     // instead of latching end-of-range.
-    if (isFreshQuery) {
+    if (changedByFreshQuery) {
       lastLogOfPage.current = [];
       scrollToLogLineRef.current = undefined;
       setAutoScroll(true);
       if (infiniteLoaderState !== 'idle') {
         setInfiniteLoaderState('idle');
       }
+      return;
+    }
+    // An includeAdditionalLogs-caused change isn't a fresh query and needs no scroll adjustment of its own.
+    if (prevLogs && prevLogs !== logs && infiniteLoaderState !== 'loading' && changedByIncludedAdditionalLogs) {
       return;
     }
     if (infiniteLoaderState === 'loading') {
@@ -174,7 +185,8 @@ export const InfiniteScroll = ({
   }, [
     infiniteLoaderState,
     infiniteScrollMode,
-    isFreshQuery,
+    changedByIncludedAdditionalLogs,
+    changedByFreshQuery,
     loadingState,
     requestInFlight,
     prevInFlight,
@@ -304,7 +316,7 @@ export const InfiniteScroll = ({
       displayedFields,
       handleOverflow,
       infiniteLoaderState,
-      lastLogOfPage: isFreshQuery ? [] : lastLogOfPage.current,
+      lastLogOfPage: changedByFreshQuery ? [] : lastLogOfPage.current,
       loadMoreBottom,
       logs,
       onClick,
@@ -320,7 +332,7 @@ export const InfiniteScroll = ({
       displayedFields,
       handleOverflow,
       infiniteLoaderState,
-      isFreshQuery,
+      changedByFreshQuery,
       loadMoreBottom,
       logs,
       onClick,
@@ -341,6 +353,7 @@ export const InfiniteScroll = ({
     (props: ListOnItemsRenderedProps) => {
       // This only triggers if the indices are different, so we cache them for separate calls to onRenderedLogsChanged
       cachedIndicesRef.current = props;
+
       if (onRenderedLogsChanged) {
         // undefined means nothing real is visible (e.g. only the loading row) - still notify, so a
         // previous non-empty window doesn't linger once nothing is actually shown.

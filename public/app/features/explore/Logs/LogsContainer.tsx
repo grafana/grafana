@@ -22,6 +22,7 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getDataSourceInstance } from '@grafana/runtime';
+import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
 import { PanelChrome } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
@@ -30,7 +31,12 @@ import { type ExploreItemState } from 'app/types/explore';
 import { type StoreState } from 'app/types/store';
 
 import { getTimeZone } from '../../profile/state/selectors';
-import { loadSupplementaryQueryData, selectIsWaitingForData, setSupplementaryQueryEnabled } from '../state/query';
+import {
+  includeAdditionalLogs,
+  loadSupplementaryQueryData,
+  selectIsWaitingForData,
+  setSupplementaryQueryEnabled,
+} from '../state/query';
 import { updateTimeRange, loadMoreLogs } from '../state/time';
 import { LiveTailControls } from '../useLiveTailControls';
 import { getFieldLinksForExplore } from '../utils/links';
@@ -99,15 +105,19 @@ const LogsContainer = memo(function LogsContainer({
   datasourceInstance,
   panelState,
   logsFrames,
+  includedAdditionalLogsCount,
+  logsResultChangeSource,
   isFilterLabelActive,
   onClickFilterString,
   onClickFilterOutString,
   eventBus,
   updateTimeRange,
   loadMoreLogs,
+  includeAdditionalLogs,
   loadSupplementaryQueryData,
   setSupplementaryQueryEnabled,
 }: LogsContainerProps) {
+  const timeMachineEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const [dsInstances, setDsInstances] = useState<Record<string, DataSourceInstance>>({});
 
   const updateDataSourceInstances = useCallback(() => {
@@ -166,6 +176,13 @@ const LogsContainer = memo(function LogsContainer({
       loadMoreLogs({ exploreId, absoluteRange });
     },
     [exploreId, loadMoreLogs]
+  );
+
+  const handleIncludeAdditionalLogs = useCallback(
+    (frames: DataFrame[]) => {
+      return includeAdditionalLogs({ exploreId, frames });
+    },
+    [exploreId, includeAdditionalLogs]
   );
 
   const getLogRowContext = useCallback(
@@ -317,6 +334,9 @@ const LogsContainer = memo(function LogsContainer({
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
           loadMoreLogs={handleLoadMoreLogs}
+          includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
+          includedAdditionalLogsCount={includedAdditionalLogsCount}
+          logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
           onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
           onStartScanning={onStartScanning}
@@ -358,6 +378,8 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     range,
     absoluteRange,
     supplementaryQueries,
+    includedAdditionalLogsCount,
+    logsResultChangeSource,
   } = item;
   const loading = selectIsWaitingForData(exploreId)(state);
   const panelState = item.panelsState;
@@ -382,12 +404,15 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     logsVolume,
     panelState,
     logsFrames: item.queryResponse.logsFrames,
+    includedAdditionalLogsCount,
+    logsResultChangeSource,
   };
 }
 
 const mapDispatchToProps = {
   updateTimeRange,
   loadMoreLogs,
+  includeAdditionalLogs,
   loadSupplementaryQueryData,
   setSupplementaryQueryEnabled,
 };
