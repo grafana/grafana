@@ -1,7 +1,6 @@
 package sync
 
 import (
-	"context"
 	"testing"
 
 	claims "github.com/grafana/authlib/types"
@@ -64,7 +63,7 @@ func TestGroupsClaimSync_SyncGroupsClaimHook(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := ProvideGroupsClaimSync(&setting.Cfg{IDUseExternalGroupsForGroupsClaim: tt.useExternal})
-			err := s.SyncGroupsClaimHook(context.Background(), tt.id, &authn.Request{})
+			err := s.SyncGroupsClaimHook(t.Context(), tt.id, &authn.Request{})
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedGroups, tt.id.GetGroups())
 		})

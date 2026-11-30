@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"iter"
 	"net/http"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,6 +23,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
@@ -35,6 +35,7 @@ type multiTypeStorage struct {
 
 	// Names whose stored body cannot be turned into a document.
 	broken map[string]bool
+	bodies map[string][]byte
 
 	live     map[NamespacedResource][]string
 	listRVs  map[NamespacedResource]int64
@@ -58,7 +59,7 @@ func (m *multiTypeStorage) ListIterator(_ context.Context, req *resourcepb.ListR
 	if rv == 0 {
 		rv = 1
 	}
-	return rv, cb(&namedListIterator{names: m.live[key], rv: rv, keysOnly: req.GetKeysOnly(), broken: m.broken})
+	return rv, cb(&namedListIterator{names: m.live[key], rv: rv, keysOnly: req.GetKeysOnly(), broken: m.broken, bodies: m.bodies})
 }
 
 // namedListIterator lists objects under their own names and resource version,
@@ -68,6 +69,7 @@ type namedListIterator struct {
 	rv       int64
 	keysOnly bool
 	broken   map[string]bool
+	bodies   map[string][]byte
 	pos      int
 }
 
@@ -89,6 +91,9 @@ func (i *namedListIterator) Value() []byte {
 	name := i.names[i.pos-1]
 	if i.broken[name] {
 		return []byte("not an object")
+	}
+	if value, ok := i.bodies[name]; ok {
+		return value
 	}
 	return testObjectJSON(name, name)
 }
@@ -116,6 +121,7 @@ func (m *multiTypeStorage) ListModifiedSince(_ context.Context, key NamespacedRe
 	}
 }
 
+// Construct outside synctest bubbles: the builder cache starts a cleanup goroutine with no stop hook.
 func globalTestServer(t *testing.T, storage StorageBackend, search *mockSearchBackend) *searchServer {
 	t.Helper()
 	server, err := newSearchServer(SearchOptions{
@@ -397,7 +403,8 @@ type reconcileStorage struct {
 	afterList func()
 	onListed  func(name string)
 	// Simulates storage being unavailable.
-	readErr error
+	readErr    error
+	readErrors map[string]*resourcepb.ErrorResult
 	// Answers one more batch read than was asked for, as a misbehaving reader would.
 	extraBatchResponse bool
 	// Titles of stored objects, by name, where a test needs to tell versions apart.
@@ -458,6 +465,9 @@ func (m *reconcileStorage) ReadResource(_ context.Context, request *resourcepb.R
 func (m *reconcileStorage) readOne(request *resourcepb.ReadRequest) *BackendReadResponse {
 	key := request.GetKey()
 	m.read = append(m.read, key.GetName())
+	if err := m.readErrors[key.GetName()]; err != nil {
+		return &BackendReadResponse{Error: err}
+	}
 
 	src := NamespacedResource{Namespace: key.GetNamespace(), Group: key.GetGroup(), Resource: key.GetResource()}
 	rv := m.storedRV(src, key.GetName())
@@ -468,7 +478,10 @@ func (m *reconcileStorage) readOne(request *resourcepb.ReadRequest) *BackendRead
 	if t, ok := m.titles[key.GetName()]; ok {
 		title = t
 	}
-	value := testObjectJSON(key.GetName(), title)
+	value, ok := m.bodies[key.GetName()]
+	if !ok {
+		value = testObjectJSON(key.GetName(), title)
+	}
 	if m.broken[key.GetName()] {
 		value = []byte("not an object")
 	}
@@ -497,6 +510,220 @@ func repairServer(t *testing.T, storage StorageBackend, refs map[schema.GroupRes
 	idx := &MockResourceIndex{documentRefs: refs}
 	search := &mockSearchBackend{cache: map[NamespacedResource]ResourceIndex{GlobalSearchKey("ns"): idx}}
 	return globalTestServer(t, storage, search), idx
+}
+
+type stalledIndexBlob struct{ BlobSupport }
+
+func (stalledIndexBlob) GetResourceBlob(ctx context.Context, _ *resourcepb.ResourceKey, _ *utils.BlobInfo, _ bool) (*resourcepb.GetBlobResponse, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New("missing blob read deadline")
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestColdGlobalIndexBuildSkipsTimedOutBlob(t *testing.T) {
+	for _, cancelBuild := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancel build: %t", cancelBuild), func(t *testing.T) {
+			src := dashboardType("ns")
+			storage := &multiTypeStorage{
+				live:   map[NamespacedResource][]string{src: {"dash-a", "dash-b"}},
+				bodies: map[string][]byte{"dash-a": fmt.Appendf(nil, `{"metadata":{"name":"dash-a","annotations":{%q:"blob-uid"}}}`, utils.AnnoKeyBlob)},
+			}
+			server := globalTestServer(t, storage, &mockSearchBackend{})
+			server.builders.blob = stalledIndexBlob{}
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				if cancelBuild {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, time.Second)
+					defer cancel()
+				}
+				idx, err := server.build(ctx, GlobalSearchKey(src.Namespace), 2, "test", false, time.Time{})
+				if cancelBuild {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+					require.Nil(t, idx)
+					require.Zero(t, server.reconcileQueue.Len())
+					return
+				}
+				require.NoError(t, err)
+				require.Equal(t, map[NamespacedResource][]string{src: {"dash-b"}}, indexedNames(t, idx.(*MockResourceIndex)))
+				lastReconcile, err := idx.ReconciledAt()
+				require.NoError(t, err)
+				require.True(t, lastReconcile.IsZero(), "a build missing a document must not be marked reconciled")
+				require.Equal(t, 1, server.reconcileQueue.Len())
+			})
+		})
+	}
+}
+
+type retryIndexBlob struct {
+	stalledIndexBlob
+	calls           int
+	succeedsOnRetry bool
+}
+
+func (b *retryIndexBlob) GetResourceBlob(ctx context.Context, key *resourcepb.ResourceKey, info *utils.BlobInfo, proxy bool) (*resourcepb.GetBlobResponse, error) {
+	b.calls++
+	if b.calls == 2 && b.succeedsOnRetry {
+		return &resourcepb.GetBlobResponse{Value: []byte(`{"title":"Dashboard title","tags":["blob-tag"]}`)}, nil
+	}
+	return b.stalledIndexBlob.GetResourceBlob(ctx, key, info, proxy)
+}
+
+func TestGlobalIndexReplacementRetriesTimedOutBlob(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		succeedsOnRetry bool
+		cancelBuild     bool
+	}{
+		{name: "retry succeeds", succeedsOnRetry: true},
+		{name: "retry times out"},
+		{name: "build context expires", cancelBuild: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := dashboardType("ns")
+			key := GlobalSearchKey(src.Namespace)
+			storage := &reconcileStorage{multiTypeStorage: multiTypeStorage{
+				live:    map[NamespacedResource][]string{src: {"dash-a", "dash-b"}},
+				listRVs: map[NamespacedResource]int64{src: 50},
+				bodies: map[string][]byte{"dash-b": fmt.Appendf(nil,
+					`{"metadata":{"name":"dash-b","labels":{"team":"search"},"annotations":{%q:"blob-uid"}}}`, utils.AnnoKeyBlob)},
+			}}
+			server, serving := repairServer(t, storage, nil)
+			blob := &retryIndexBlob{succeedsOnRetry: tc.succeedsOnRetry}
+			server.builders.blob = blob
+
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				if tc.cancelBuild {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, 45*time.Second)
+					defer cancel()
+				}
+				idx, err := server.build(ctx, key, 2, "test", true, time.Time{})
+				require.Equal(t, 2, blob.calls)
+				if tc.cancelBuild {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+					require.Nil(t, idx)
+					require.Same(t, serving, server.search.PeekIndex(key))
+					return
+				}
+
+				require.NoError(t, err)
+				built := idx.(*MockResourceIndex)
+				require.Equal(t, map[NamespacedResource][]string{src: {"dash-a", "dash-b"}}, indexedNames(t, built))
+				doc := built.indexedItems()[1].Doc
+				require.Equal(t, "search", doc.Labels["team"])
+				if tc.succeedsOnRetry {
+					require.Equal(t, "Dashboard title", doc.Title)
+					require.Equal(t, int64(50), doc.RV)
+					return
+				}
+
+				require.Equal(t, "dash-b", doc.Title)
+				require.Empty(t, doc.Tags)
+				require.Zero(t, doc.RV)
+				reconciledAt, err := built.ReconciledAt()
+				require.NoError(t, err)
+				require.True(t, reconciledAt.IsZero())
+				require.Equal(t, 1, server.reconcileQueue.Len())
+
+				// The next reconcile reads the fallback document even though its
+				// resource has not changed since the replacement was built.
+				built.documentRefs = map[schema.GroupResource][]DocumentRef{
+					dashboardsGroupResource: {{Name: "dash-a", RV: 50}, {Name: doc.Name, RV: doc.RV}},
+				}
+				server.builders.blob = &globalDocumentBlob{response: &resourcepb.GetBlobResponse{Value: []byte(`{"title":"Dashboard title"}`)}}
+				_, err = server.reconcileResourceType(ctx, built, key, src)
+				require.NoError(t, err)
+				require.Equal(t, []string{"dash-b"}, storage.read)
+				doc = built.indexedItems()[2].Doc
+				require.Equal(t, "Dashboard title", doc.Title)
+				require.Equal(t, int64(50), doc.RV)
+			})
+		})
+	}
+}
+
+func TestGlobalIndexRefreshesFolderOnBlobReadTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context, *searchServer, *MockResourceIndex, NamespacedResource) error
+	}{
+		{name: "write notification", run: func(ctx context.Context, s *searchServer, idx *MockResourceIndex, src NamespacedResource) error {
+			return s.writeCurrentState(ctx, idx, src, []string{"dash-a"})
+		}},
+		{name: "reconcile", run: func(ctx context.Context, s *searchServer, idx *MockResourceIndex, src NamespacedResource) error {
+			_, err := s.reconcileResourceType(ctx, idx, GlobalSearchKey(src.Namespace), src)
+			return err
+		}},
+		{name: "rebuild", run: func(ctx context.Context, s *searchServer, idx *MockResourceIndex, src NamespacedResource) error {
+			_, err := s.rebuildResourceType(ctx, idx, GlobalSearchKey(src.Namespace), src)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := dashboardType("ns")
+			storage := &reconcileStorage{multiTypeStorage: multiTypeStorage{
+				live:    map[NamespacedResource][]string{src: {"dash-a", "dash-b", "dash-c"}},
+				listRVs: map[NamespacedResource]int64{src: 50},
+				bodies: map[string][]byte{"dash-a": fmt.Appendf(nil,
+					`{"metadata":{"name":"dash-a","annotations":{%q:"blob-uid",%q:"new-folder"}}}`, utils.AnnoKeyBlob, utils.AnnoKeyFolder)},
+			}}
+			refs := []DocumentRef{{Name: "dash-b", RV: 40}, {Name: "gone", RV: 40}}
+			if tc.name != "reconcile" {
+				// Reconciliation should also keep processing both passes if a
+				// blob in the missing-document pass times out.
+				refs = append([]DocumentRef{{Name: "dash-a", RV: 40}}, refs...)
+			}
+			server, idx := repairServer(t, storage, map[schema.GroupResource][]DocumentRef{dashboardsGroupResource: refs})
+			server.builders.blob = stalledIndexBlob{}
+
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				err := tc.run(t.Context(), server, idx, src)
+				if tc.name == "write notification" {
+					require.NoError(t, err)
+				} else {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+				}
+				require.Equal(t, 30*time.Second, time.Since(start))
+				var indexed, removed []string
+				for _, item := range idx.indexedItems() {
+					if item.Action == ActionDelete {
+						removed = append(removed, item.Key.Name)
+					} else {
+						indexed = append(indexed, item.Doc.Key.Name)
+						if item.Doc.Key.Name == "dash-a" {
+							require.Equal(t, "new-folder", item.Doc.Folder)
+							require.Zero(t, item.Doc.RV, "a partial document must remain eligible for repair")
+						}
+					}
+				}
+				if tc.name == "write notification" {
+					require.Equal(t, []string{"dash-a"}, indexed)
+					require.Empty(t, removed)
+					return
+				}
+				require.ElementsMatch(t, []string{"dash-a", "dash-b", "dash-c"}, indexed)
+				require.Equal(t, []string{"gone"}, removed)
+			})
+
+			idx.bulkItems = nil
+			server.builders.blob = &globalDocumentBlob{response: &resourcepb.GetBlobResponse{Value: []byte(`{"title":"New title"}`)}}
+			require.NoError(t, tc.run(t.Context(), server, idx, src))
+			for _, item := range idx.indexedItems() {
+				if item.Action == ActionIndex && item.Doc.Key.Name == "dash-a" {
+					require.Equal(t, "New title", item.Doc.Title)
+					require.Equal(t, "new-folder", item.Doc.Folder)
+					require.Equal(t, int64(50), item.Doc.RV)
+					return
+				}
+			}
+			t.Fatal("retry did not index dash-a")
+		})
+	}
 }
 
 func TestReconcileIndexesWhatIsMissing(t *testing.T) {
@@ -659,6 +886,26 @@ func TestReconcileReturnsStorageFailures(t *testing.T) {
 	assert.Empty(t, idx.indexedItems())
 }
 
+func TestReconcileKeepsMissingDocumentRepairsWhenExistingReadFails(t *testing.T) {
+	src := dashboardType("ns")
+	storage := &reconcileStorage{
+		multiTypeStorage: multiTypeStorage{
+			live:    map[NamespacedResource][]string{src: {"existing", "missing"}},
+			listRVs: map[NamespacedResource]int64{src: 50},
+		},
+		readErrors: map[string]*resourcepb.ErrorResult{"existing": {Code: http.StatusServiceUnavailable, Message: "storage unavailable"}},
+	}
+	server, idx := repairServer(t, storage, map[schema.GroupResource][]DocumentRef{
+		dashboardsGroupResource: {{Name: "existing", RV: 40}},
+	})
+
+	res, err := server.reconcileResourceType(t.Context(), idx, GlobalSearchKey(src.Namespace), src)
+	require.ErrorContains(t, err, "storage unavailable")
+	require.Equal(t, repairResult{Reindexed: 1}, res)
+	require.Equal(t, []string{"missing", "existing"}, storage.read)
+	require.Equal(t, map[NamespacedResource][]string{src: {"missing"}}, indexedNames(t, idx))
+}
+
 // A build failure does not stop a reconcile, and the next one retries it. This is
 // the repair for changes the update path moves past.
 func TestReconcileRetriesWhatFailedToBuild(t *testing.T) {
@@ -777,9 +1024,9 @@ func TestReconcileMatchesNamesStorageListsInAnotherOrder(t *testing.T) {
 	require.NoError(t, err)
 	writer, err := NewResourceServer(ResourceServerOptions{Backend: store})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = writer.Stop(context.Background()) })
+	t.Cleanup(func() { _ = writer.Stop(context.WithoutCancel(t.Context())) })
 	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
-		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", OrgRole: identity.RoleAdmin, IsGrafanaAdmin: true,
+		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", OrgRole: authlib.RoleAdmin, IsGrafanaAdmin: true,
 	})
 
 	const ns = "default" // storage refuses names as short as "ns"
@@ -791,7 +1038,7 @@ func TestReconcileMatchesNamesStorageListsInAnotherOrder(t *testing.T) {
 		rsp, err := writer.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: fmt.Appendf(nil,
 			`{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":%q,"namespace":%q},"spec":{"title":%q}}`, name, ns, name)})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		read := store.ReadResource(ctx, &resourcepb.ReadRequest{Key: key})
 		require.Nil(t, read.Error)
 		refs = append(refs, DocumentRef{Name: name, RV: read.ResourceVersion})
@@ -1000,6 +1247,35 @@ func TestImportRebuildsOnlyTheImportedType(t *testing.T) {
 	assert.Equal(t, importTuesday, idx.completedTypeBuilds[dashboardsGroupResource].StorageImportTime)
 }
 
+func TestImportCheckContinuesAfterBlobTimeout(t *testing.T) {
+	dashboards, folders := dashboardType("ns"), folderType("ns")
+	storage := &reconcileStorage{multiTypeStorage: multiTypeStorage{
+		live:   map[NamespacedResource][]string{dashboards: {"dash-a"}, folders: {"folder-a"}},
+		bodies: map[string][]byte{"dash-a": fmt.Appendf(nil, `{"metadata":{"name":"dash-a","annotations":{%q:"blob-uid"}}}`, utils.AnnoKeyBlob)},
+	}}
+	storage.lastImportTimes = importedAt(importTuesday, importTuesday)
+	server, idx := repairServer(t, storage, nil)
+	idx.completedTypeBuilds = heldAt(importMonday, importMonday)
+	server.builders.blob = stalledIndexBlob{}
+	key := GlobalSearchKey("ns")
+
+	synctest.Test(t, func(t *testing.T) {
+		err := server.syncTypes(t.Context(), key, nil)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, []NamespacedResource{dashboards, folders}, storage.listed)
+		require.Equal(t, map[NamespacedResource][]string{dashboards: {"dash-a"}, folders: {"folder-a"}}, indexedNames(t, idx))
+		require.Equal(t, heldAt(importMonday, importTuesday), idx.completedTypeBuilds)
+	})
+
+	server.builders.blob = &globalDocumentBlob{response: &resourcepb.GetBlobResponse{Value: []byte(`{"title":"Restored"}`)}}
+	storage.listed = nil
+	idx.bulkItems = nil
+	require.NoError(t, server.syncTypes(t.Context(), key, nil))
+	require.Equal(t, []NamespacedResource{dashboards}, storage.listed)
+	require.Equal(t, map[NamespacedResource][]string{dashboards: {"dash-a"}}, indexedNames(t, idx))
+	require.Equal(t, heldAt(importTuesday, importTuesday), idx.completedTypeBuilds)
+}
+
 // Nothing is done when storage reports the import the index already caught up
 // with, or no import at all.
 func TestImportCheckLeavesCaughtUpTypesAlone(t *testing.T) {
@@ -1167,7 +1443,6 @@ func TestRebuildIndexesCatchesUpAGlobalIndexWithImports(t *testing.T) {
 		Keys:      []*resourcepb.ResourceKey{{Namespace: "ns", Group: GlobalSearchGroup, Resource: GlobalSearchResource}},
 	})
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	assert.Equal(t, int64(1), rsp.RebuildCount)
 	assert.Equal(t, importTuesday, idx.completedTypeBuilds[dashboardsGroupResource].StorageImportTime, "caught up before it returned")
 }
@@ -1178,13 +1453,12 @@ func TestRebuildIndexesReportsAFailedImportCheck(t *testing.T) {
 	server, idx := repairServer(t, &reconcileStorage{}, nil)
 	idx.completedTypeBuildsErr = errors.New("index unavailable")
 
-	rsp, err := server.RebuildIndexes(t.Context(), &resourcepb.RebuildIndexesRequest{
+	_, err := server.RebuildIndexes(t.Context(), &resourcepb.RebuildIndexesRequest{
 		Namespace: "ns",
 		Keys:      []*resourcepb.ResourceKey{{Namespace: "ns", Group: GlobalSearchGroup, Resource: GlobalSearchResource}},
 	})
-	require.NoError(t, err)
-	require.NotNil(t, rsp.Error)
-	assert.Contains(t, rsp.Error.Message, "index unavailable")
+	rspErr := rpcErrorResult(t, err)
+	assert.Contains(t, rspErr.Message, "index unavailable")
 }
 
 // Only a newer import counts, as for a per-resource index. An older time than
@@ -1368,23 +1642,36 @@ func TestWatchIgnoresWhatTheIndexDoesNotCover(t *testing.T) {
 
 // Keys are taken until the watch is cancelled; the stream itself never ends.
 func TestWatchAppliesKeysUntilCancelled(t *testing.T) {
-	storage := &watchStorage{keys: make(chan *WrittenEvent, 4)}
+	storage := &watchStorage{}
 	storage.live = map[NamespacedResource][]string{dashboardType("ns"): {"dash-a", "dash-b"}}
+	// Create the builder cache outside the bubble: its cleanup goroutine has no stop hook.
 	server, idx := repairServer(t, storage, nil)
-	ctx, cancel := context.WithCancel(t.Context())
 
-	storage.keys <- writtenKey(dashboardType("ns"), "dash-a")
-	storage.keys <- writtenKey(dashboardType("ns"), "dash-b")
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexWatch(ctx)
-	}()
-	require.Eventually(t, func() bool { return len(idx.indexedItems()) == 2 }, 5*time.Second, 10*time.Millisecond)
-	cancel()
-	<-done
+	synctest.Test(t, func(t *testing.T) {
+		storage.keys = make(chan *WrittenEvent, 4)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	assert.Equal(t, map[NamespacedResource][]string{dashboardType("ns"): {"dash-a", "dash-b"}}, indexedNames(t, idx))
+		storage.keys <- writtenKey(dashboardType("ns"), "dash-a")
+		storage.keys <- writtenKey(dashboardType("ns"), "dash-b")
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexWatch(ctx)
+		}()
+
+		// Consume the written keys before starting the watch batch deadline.
+		synctest.Wait()
+
+		// Flush the pending key batch and finish applying it to the global index.
+		synctest.Sleep(globalWatchBatchWait)
+
+		require.Len(t, idx.indexedItems(), 2)
+		cancel()
+		<-done
+
+		assert.Equal(t, map[NamespacedResource][]string{dashboardType("ns"): {"dash-a", "dash-b"}}, indexedNames(t, idx))
+	})
 }
 
 // Keys arriving shortly after the first go into one batch, so a burst of
@@ -1414,50 +1701,74 @@ func TestWatchBatchesKeysArrivingTogether(t *testing.T) {
 // and while it is disconnected, so every open global index this instance owns is
 // reconciled once the watch is ready and again after a reconnect.
 func TestWatchReconcilesOwnedIndexesWhenReadyAndOnReconnect(t *testing.T) {
-	storage := &watchStorage{keys: make(chan *WrittenEvent)}
+	storage := &watchStorage{}
 	server, _ := repairServer(t, storage, nil)
-	server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns"), dashboardType("ns")}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexWatch(ctx)
-	}()
-	require.Eventually(t, func() bool { return server.reconcileQueue.Len() == 1 }, 5*time.Second, 10*time.Millisecond, "queued once ready")
-	assert.Equal(t, GlobalSearchResourceTypes(), storage.watchedTypes())
-	req, err := server.reconcileQueue.Next(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, GlobalSearchKey("ns"), req.NamespacedResource)
-	assert.True(t, req.reconcile)
 
-	storage.reconnect()
-	require.Eventually(t, func() bool { return server.reconcileQueue.Len() == 1 }, 5*time.Second, 10*time.Millisecond, "queued again after a reconnect")
-	cancel()
-	<-done
+	synctest.Test(t, func(t *testing.T) {
+		storage.keys = make(chan *WrittenEvent)
+		server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns"), dashboardType("ns")}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexWatch(ctx)
+		}()
+
+		// Settle the global-index watch before inspecting its delivered or queued work.
+		synctest.Wait()
+
+		require.Equal(t, 1, server.reconcileQueue.Len())
+		assert.Equal(t, GlobalSearchResourceTypes(), storage.watchedTypes())
+		req, err := server.reconcileQueue.Next(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, GlobalSearchKey("ns"), req.NamespacedResource)
+		assert.True(t, req.reconcile)
+
+		storage.reconnect()
+
+		// Settle the global-index watch before inspecting its delivered or queued work.
+		synctest.Wait()
+
+		require.Equal(t, 1, server.reconcileQueue.Len())
+		cancel()
+		<-done
+	})
 }
 
 // The bus delivers keys only of the types the watch asked for, so the watch is
 // opened again when the covered types change.
 func TestWatchFollowsCoverageChanges(t *testing.T) {
 	yes := true
-	storage := &watchStorage{keys: make(chan *WrittenEvent)}
+	storage := &watchStorage{}
 	server, _ := repairServer(t, storage, nil)
-	server.globalCoverage = NewGlobalSearchCoverageRegistry(testBuiltinManifests())
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexWatch(ctx)
-	}()
-	require.Eventually(t, func() bool { return slices.Equal(storage.watchedTypes(), GlobalSearchResourceTypes()) },
-		5*time.Second, 10*time.Millisecond)
 
-	pages := schema.GroupResource{Group: "x.ext.grafana.app", Resource: "pages"}
-	server.globalCoverage.Reload(testBuiltinManifests(), []*app.ManifestData{testGlobalManifest(pages.Group, testGlobalKind("Page", "Pages", &yes))})
-	require.Eventually(t, func() bool { return slices.Contains(storage.watchedTypes(), pages) },
-		5*time.Second, 10*time.Millisecond, "opened again at once, with the added type")
-	cancel()
-	<-done
+	synctest.Test(t, func(t *testing.T) {
+		storage.keys = make(chan *WrittenEvent)
+		server.globalCoverage = NewGlobalSearchCoverageRegistry(testBuiltinManifests())
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexWatch(ctx)
+		}()
+
+		// Finish opening or replacing the watch before inspecting its covered resource types.
+		synctest.Wait()
+
+		require.Equal(t, GlobalSearchResourceTypes(), storage.watchedTypes())
+
+		pages := schema.GroupResource{Group: "x.ext.grafana.app", Resource: "pages"}
+		server.globalCoverage.Reload(testBuiltinManifests(), []*app.ManifestData{testGlobalManifest(pages.Group, testGlobalKind("Page", "Pages", &yes))})
+
+		// Finish opening or replacing the watch before inspecting its covered resource types.
+		synctest.Wait()
+
+		require.Contains(t, storage.watchedTypes(), pages)
+		cancel()
+		<-done
+	})
 }
 
 // scanCountingStorage counts the rebuild scans, each of which reads the import
@@ -1478,30 +1789,38 @@ func TestCoverageChangeSyncsTypesAtOnce(t *testing.T) {
 	yes := true
 	storage := &scanCountingStorage{reconcileStorage: &reconcileStorage{}}
 	server, idx := repairServer(t, storage, nil)
-	server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns")}
-	server.globalCoverage = NewGlobalSearchCoverageRegistry(testBuiltinManifests())
-	for _, gr := range GlobalSearchResourceTypes() {
-		require.NoError(t, idx.RecordCompletedTypeBuild(gr, TypeBuild{}))
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	server.bgTaskWg.Add(1)
-	go server.runPeriodicScanForIndexesToRebuild(ctx)
-	t.Cleanup(func() {
-		cancel()
-		server.bgTaskWg.Wait()
+
+	synctest.Test(t, func(t *testing.T) {
+		server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns")}
+		server.globalCoverage = NewGlobalSearchCoverageRegistry(testBuiltinManifests())
+		for _, gr := range GlobalSearchResourceTypes() {
+			require.NoError(t, idx.RecordCompletedTypeBuild(gr, TypeBuild{}))
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		server.bgTaskWg.Add(1)
+		go server.runPeriodicScanForIndexesToRebuild(ctx)
+		t.Cleanup(func() {
+			cancel()
+			server.bgTaskWg.Wait()
+		})
+
+		// After the scan at start, so only the change can queue the sync.
+
+		// Finish the initial index scan before changing coverage, so only the change queues a sync.
+		synctest.Wait()
+
+		require.Equal(t, int32(1), storage.scans.Load())
+
+		pages := schema.GroupResource{Group: "x.ext.grafana.app", Resource: "pages"}
+		server.globalCoverage.Reload(testBuiltinManifests(), []*app.ManifestData{testGlobalManifest(pages.Group, testGlobalKind("Page", "Pages", &yes))})
+		waitCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		req, err := server.rebuildQueue.Next(waitCtx)
+		require.NoError(t, err, "a type sync is queued")
+		assert.Equal(t, GlobalSearchKey("ns"), req.NamespacedResource)
+		assert.Equal(t, []schema.GroupResource{pages}, req.staleTypes)
 	})
-
-	// After the scan at start, so only the change can queue the sync.
-	require.Eventually(t, func() bool { return storage.scans.Load() == 1 }, 5*time.Second, 10*time.Millisecond)
-
-	pages := schema.GroupResource{Group: "x.ext.grafana.app", Resource: "pages"}
-	server.globalCoverage.Reload(testBuiltinManifests(), []*app.ManifestData{testGlobalManifest(pages.Group, testGlobalKind("Page", "Pages", &yes))})
-	waitCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-	defer stop()
-	req, err := server.rebuildQueue.Next(waitCtx)
-	require.NoError(t, err, "a type sync is queued")
-	assert.Equal(t, GlobalSearchKey("ns"), req.NamespacedResource)
-	assert.Equal(t, []schema.GroupResource{pages}, req.staleTypes)
 }
 
 // blockingTypesIndex holds the first DocumentTypes call, which a type-sync scan
@@ -1556,20 +1875,32 @@ func TestCoverageChangeDuringAScanSyncsTypes(t *testing.T) {
 // A backend that cannot report written keys is followed through its watch
 // stream instead, which is slower but still live.
 func TestWatchFallsBackToTheWatchStream(t *testing.T) {
-	storage := &watchStorage{err: ErrWrittenKeysUnsupported, events: make(chan *WrittenEvent, 1)}
+	storage := &watchStorage{err: ErrWrittenKeysUnsupported}
 	storage.live = map[NamespacedResource][]string{dashboardType("ns"): {"dash-a"}}
 	server, idx := repairServer(t, storage, nil)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexWatch(ctx)
-	}()
 
-	storage.events <- &WrittenEvent{Type: resourcepb.WatchEvent_MODIFIED, Key: writtenKey(dashboardType("ns"), "dash-a").Key}
-	require.Eventually(t, func() bool { return len(idx.indexedItems()) == 1 }, 5*time.Second, 10*time.Millisecond)
-	cancel()
-	<-done
+	synctest.Test(t, func(t *testing.T) {
+		storage.events = make(chan *WrittenEvent, 1)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexWatch(ctx)
+		}()
+
+		storage.events <- &WrittenEvent{Type: resourcepb.WatchEvent_MODIFIED, Key: writtenKey(dashboardType("ns"), "dash-a").Key}
+
+		// Consume the written keys before starting the watch batch deadline.
+		synctest.Wait()
+
+		// Flush the pending key batch and finish applying it to the global index.
+		synctest.Sleep(globalWatchBatchWait)
+
+		require.Len(t, idx.indexedItems(), 1)
+		cancel()
+		<-done
+	})
 }
 
 func TestSearchDoesNotWaitForGlobalIndex(t *testing.T) {
@@ -1691,21 +2022,30 @@ func TestWatchToleratesAnExtraReadResponse(t *testing.T) {
 
 // A stream that never sends does not hold up shutdown.
 func TestWatchStopsOnAnIdleStreamWhenCancelled(t *testing.T) {
-	storage := &watchStorage{keys: make(chan *WrittenEvent)}
+	storage := &watchStorage{}
 	server := globalTestServer(t, storage, &mockSearchBackend{})
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexWatch(ctx)
-	}()
-	require.Eventually(t, storage.onReconnectSet, 5*time.Second, 10*time.Millisecond)
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("still waiting for a key after cancellation")
-	}
+
+	synctest.Test(t, func(t *testing.T) {
+		storage.keys = make(chan *WrittenEvent)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexWatch(ctx)
+		}()
+
+		// Establish the idle watch before cancelling it to exercise shutdown while awaiting a key.
+		synctest.Wait()
+
+		require.True(t, storage.onReconnectSet())
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("still waiting for a key after cancellation")
+		}
+	})
 }
 
 var playlistsGroupResource = schema.GroupResource{Group: "playlist.grafana.app", Resource: "playlists"}
@@ -1781,20 +2121,26 @@ func TestStartupSyncsTheTypesOfAReusedGlobalIndex(t *testing.T) {
 		listRVs: map[NamespacedResource]int64{folderType("ns"): 50},
 	}}
 	server, idx := repairServer(t, storage, nil)
-	server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns")}
-	// Written when only dashboards were covered.
-	idx.completedTypeBuilds = map[schema.GroupResource]TypeBuild{dashboardsGroupResource: {}}
-	idx.buildInfo = IndexBuildInfo{BuildTime: time.Now(), Features: CurrentIndexFeatures(), SearchFieldsHash: GlobalSearchFieldsHash()}
 
-	require.NoError(t, server.init(t.Context()))
-	t.Cleanup(server.stop)
+	synctest.Test(t, func(t *testing.T) {
+		server.search.(*mockSearchBackend).openIndexes = []NamespacedResource{GlobalSearchKey("ns")}
+		// Written when only dashboards were covered.
+		idx.completedTypeBuilds = map[schema.GroupResource]TypeBuild{dashboardsGroupResource: {}}
+		idx.buildInfo = IndexBuildInfo{BuildTime: time.Now(), Features: CurrentIndexFeatures(), SearchFieldsHash: GlobalSearchFieldsHash()}
 
-	require.Eventually(t, func() bool {
-		builds, err := idx.CompletedTypeBuilds()
-		require.NoError(t, err)
-		_, ok := builds[foldersGroupResource]
-		return ok
-	}, 5*time.Second, 10*time.Millisecond, "folders were synced without waiting for the scan")
+		require.NoError(t, server.init(t.Context()))
+		t.Cleanup(server.stop)
+
+		// Finish the startup type sync before checking that the reused index includes folders.
+		synctest.Wait()
+
+		{
+			builds, err := idx.CompletedTypeBuilds()
+			require.NoError(t, err)
+			_, ok := builds[foldersGroupResource]
+			require.True(t, ok)
+		}
+	})
 }
 
 func TestBackgroundStartupSyncsTypesAfterTheInitialScan(t *testing.T) {
@@ -1833,10 +2179,15 @@ func TestBackgroundStartupSyncsTypesAfterTheInitialScan(t *testing.T) {
 				}
 				require.NoError(t, server.init(t.Context()))
 				defer server.stop()
+
+				// Finish the initial scan while the global build remains blocked, so it cannot queue the later type sync.
 				synctest.Wait()
+
 				require.Nil(t, backend.GetIndex(GlobalSearchKey("ns")), "the initial scan must finish before this index opens")
 				storage.lastImportTimes = importedAt(importTuesday, time.Time{})
 				close(release)
+
+				// Finish the released global build and its deferred startup type sync before reading completed types.
 				synctest.Wait()
 
 				builds, err := idx.CompletedTypeBuilds()
@@ -1891,13 +2242,13 @@ func TestGlobalSearchIsUnavailableWhileTheIndexIsDisabled(t *testing.T) {
 	server := globalTestServer(t, &multiTypeStorage{}, &mockSearchBackend{})
 	server.globalIndexEnabled = false
 
-	rsp, err := server.Search(t.Context(), &resourcepb.ResourceSearchRequest{
-		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Namespace: "ns", Group: GlobalSearchGroup, Resource: GlobalSearchResource}},
-		Limit:   10,
+	_, err := server.Search(t.Context(), &resourcepb.ResourceSearchRequest{
+		Options:      &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Namespace: "ns", Group: GlobalSearchGroup, Resource: GlobalSearchResource}},
+		Limit:        10,
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, rsp.Error)
-	assert.Equal(t, int32(http.StatusServiceUnavailable), rsp.Error.Code)
+	rspErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(http.StatusServiceUnavailable), rspErr.Code)
 }
 
 func TestRebuildRequestsCombineReconcile(t *testing.T) {
@@ -2105,22 +2456,30 @@ func TestReconcileWorkerRunsQueuedReconciles(t *testing.T) {
 		listRVs: map[NamespacedResource]int64{dashboardType("ns"): 50},
 	}}
 	server, idx := repairServer(t, storage, nil)
-	idx.buildInfo = IndexBuildInfo{BuildTime: time.Now(), Features: CurrentIndexFeatures(), SearchFieldsHash: GlobalSearchFieldsHash()}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		server.runGlobalIndexReconciler(ctx)
-	}()
 
-	server.queueReconcile(GlobalSearchKey("ns"))
-	require.Eventually(t, func() bool {
-		at, err := idx.ReconciledAt()
-		return err == nil && !at.IsZero()
-	}, 5*time.Second, 10*time.Millisecond)
-	assert.Equal(t, map[NamespacedResource][]string{dashboardType("ns"): {"dash-a"}}, indexedNames(t, idx))
-	cancel()
-	<-done
+	synctest.Test(t, func(t *testing.T) {
+		idx.buildInfo = IndexBuildInfo{BuildTime: time.Now(), Features: CurrentIndexFeatures(), SearchFieldsHash: GlobalSearchFieldsHash()}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			server.runGlobalIndexReconciler(ctx)
+		}()
+
+		server.queueReconcile(GlobalSearchKey("ns"))
+
+		// Finish the queued reconcile before inspecting its checkpoint and indexed documents.
+		synctest.Wait()
+
+		{
+			at, err := idx.ReconciledAt()
+			require.True(t, err == nil && !at.IsZero())
+		}
+		assert.Equal(t, map[NamespacedResource][]string{dashboardType("ns"): {"dash-a"}}, indexedNames(t, idx))
+		cancel()
+		<-done
+	})
 }
 
 // A reconcile that arrives while the index is being rebuilt is set aside, and

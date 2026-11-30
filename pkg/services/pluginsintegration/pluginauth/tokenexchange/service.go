@@ -29,6 +29,11 @@ import (
 // pluginGroupSuffix is the suffix of the API groups plugins serve.
 const pluginGroupSuffix = ".ext.grafana.app"
 
+// pluginGroupAudience is the audience the cloud API service for plugin groups
+// accepts. Plugins request it to work there; locally Grafana serves those
+// groups itself, so the audience grants nothing more.
+const pluginGroupAudience = "apiextensions.k8s.io"
+
 // maxRequestBytes bounds the request body, which holds at most a subject token.
 const maxRequestBytes = 64 << 10
 
@@ -94,6 +99,12 @@ func (s *Service) signAccessToken(c *contextmodel.ReqContext) response.Response 
 	}
 
 	policy := policyFor(pluginID, s.cfg.ExtJWTAuth.Audiences, manifest)
+	if req.Subject != nil {
+		if err := configureUnattendedDelegation(&policy, s.cfg.PluginSettings[pluginID]); err != nil {
+			s.log.Error("Invalid plugin unattended delegation configuration", "pluginId", pluginID, "error", err)
+			return errorResponse(http.StatusInternalServerError, "invalid unattended delegation configuration")
+		}
+	}
 	token, err := v3.SignLocalAccessToken(c.Req.Context(), policy, req)
 	if err != nil {
 		s.log.Warn("Refused to sign a plugin access token", "pluginId", pluginID, "error", err)
@@ -144,6 +155,7 @@ func policyFor(pluginID string, grafanaAudiences []string, manifest *app.Manifes
 	// Only a plugin group is the plugin's own. A manifest naming another group,
 	// such as a core one, must request it as an access kind.
 	if name, ok := strings.CutSuffix(manifest.Group, pluginGroupSuffix); ok && name != "" {
+		add(&policy.Audiences, pluginGroupAudience) // apiextensions.k8s.io
 		add(&policy.Permissions, manifest.Group+":*")
 	}
 	if manifest.ExtraPermissions != nil {

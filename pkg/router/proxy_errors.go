@@ -1,16 +1,16 @@
 package router
 
 import (
-	"context"
 	"errors"
 	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"sync"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 // backendResponseHeaderTimeout bounds how long a proxy waits for a backend's
@@ -42,23 +42,36 @@ func (p *proxyBufferPool) Put(buf []byte) { p.pool.Put(&buf) }
 // It is a policy decision, not evidence that the backend is unhealthy.
 var errBackendRedirect = errors.New("router: backend redirect rejected")
 
-type proxyFailureKey struct{}
-
-// proxyFailure records why a proxy could not relay a backend response, so the
-// breaker classifies the failure itself rather than inferring it from a 502.
-type proxyFailure struct{ err error }
-
-func withProxyFailure(req *http.Request) (*http.Request, *proxyFailure) {
-	failure := &proxyFailure{}
-	return req.WithContext(context.WithValue(req.Context(), proxyFailureKey{}, failure)), failure
+// localProxyError is a failure of the router's own before a request reached
+// its backend, such as failing to sign it. The caller gets its status, and it
+// never counts against the backend's breaker.
+type localProxyError struct {
+	status *apierrors.StatusError
+	// reason labels grafana_router_backend_failures_total. It is empty for a
+	// request the router refused, which says nothing about the router either.
+	reason string
 }
 
+func (e *localProxyError) Error() string { return e.status.Error() }
+
+func (e *localProxyError) Unwrap() error { return e.status }
+
 // proxyErrorHandler is the ReverseProxy ErrorHandler for every proxy. It
-// records the failure for the breaker and answers 504 for a timeout and 502
-// otherwise, as the default handler does.
+// records the failure for the breaker and answers a localProxyError with its
+// own status, a timeout with 504 and anything else with 502, as the default
+// handler does.
 func proxyErrorHandler(w http.ResponseWriter, req *http.Request, err error) {
-	if failure, ok := req.Context().Value(proxyFailureKey{}).(*proxyFailure); ok {
-		failure.err = err
+	backendCallFrom(req.Context()).setProxyErr(err)
+	var local *localProxyError
+	if errors.As(err, &local) {
+		if local.status.Status().Code == http.StatusServiceUnavailable {
+			w.Header().Set("Retry-After", "1")
+		}
+		if req.Context().Err() == nil && local.reason != "" {
+			logging.FromContext(req.Context()).Warn("router: request not sent to backend", "path", req.URL.Path, "err", err)
+		}
+		_ = errhttp.Write(req.Context(), local.status, w)
+		return
 	}
 	status := http.StatusBadGateway
 	var netErr net.Error
@@ -69,33 +82,4 @@ func proxyErrorHandler(w http.ResponseWriter, req *http.Request, err error) {
 		logging.FromContext(req.Context()).Warn("router: proxy request failed", "path", req.URL.Path, "status", status, "err", err)
 	}
 	w.WriteHeader(status)
-}
-
-// canonicalAPIPath reports whether an /apis or /openapi/v3 path can be routed
-// as sent: no empty, "." or ".." segments, and no encoded slash. Otherwise the
-// group the router routes by could differ from the path the backend receives.
-func canonicalAPIPath(u *url.URL) bool {
-	// Escaping Path never escapes a slash, so an encoded slash can only come
-	// from RawPath. EscapedPath also checks that RawPath still encodes Path.
-	if raw := u.RawPath; raw != "" && (strings.Contains(raw, "%2f") || strings.Contains(raw, "%2F")) && u.EscapedPath() == raw {
-		return false
-	}
-	// The same as path.Clean(p) == p, segment by segment and without
-	// building the cleaned path.
-	p := strings.TrimSuffix(u.Path, "/")
-	if p == "/" {
-		return true
-	}
-	rest, ok := strings.CutPrefix(p, "/")
-	if !ok || strings.HasSuffix(p, "/") {
-		return false
-	}
-	for rest != "" {
-		var segment string
-		segment, rest, _ = strings.Cut(rest, "/")
-		if segment == "" || segment == "." || segment == ".." {
-			return false
-		}
-	}
-	return true
 }

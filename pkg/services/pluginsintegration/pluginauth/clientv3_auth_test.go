@@ -1,12 +1,13 @@
 package pluginauth
 
 import (
-	"context"
 	"errors"
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana-app-sdk/plugin"
 
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/config"
@@ -88,7 +89,7 @@ func TestClientV3TokenExchanger(t *testing.T) {
 			"a development plugin that skips verification still sees the caller, as before local signing")
 		require.Equal(t, configured, exchangerFor(t, disabled(setting.Dev), "other-app", configured))
 	})
-	for _, key := range []string{v3.EnvVarSigningKeys, v3.EnvVarSigningKeysURL} {
+	for _, key := range []string{plugin.EnvVarGrafanaJWKS, plugin.EnvVarGrafanaJWKSURL} {
 		t.Run("not with "+key+" in the environment", func(t *testing.T) {
 			t.Setenv(key, "from-host")
 			require.Nil(t, exchangerFor(t, dev, "other-app", nil))
@@ -100,7 +101,7 @@ func TestInvalidClientV3TokenExchanger(t *testing.T) {
 	cfgErr := errors.New("the access policy token and token exchange URL must be set together")
 	invalid := InvalidClientV3TokenExchanger(cfgErr)
 
-	_, err := invalid.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
+	_, err := invalid.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
 	require.ErrorIs(t, err, cfgErr)
 	require.ErrorContains(t, err, "misconfigured")
 

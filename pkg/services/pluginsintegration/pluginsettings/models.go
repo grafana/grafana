@@ -8,9 +8,23 @@ import (
 )
 
 var (
-	ErrPluginSettingNotFound         = errors.New("plugin setting not found")
-	ErrPluginSettingJSONDataTooLarge = errutil.ValidationFailed("pluginsettings.jsonDataTooLarge", errutil.WithPublicMessage("Plugin jsonData is too large to store."))
+	ErrPluginSettingNotFound     = errors.New("plugin setting not found")
+	ErrPluginSettingDataTooLarge = errutil.ValidationFailed("pluginsettings.dataTooLarge", errutil.WithPublicMessage("Plugin settings data is too large to store."))
+	// ErrPluginSettingConflict means another write changed the setting after it was read.
+	ErrPluginSettingConflict = errutil.Conflict("pluginsettings.conflict", errutil.WithPublicMessage("Plugin settings were changed by another request. Reload them and try again."))
+	errDataTooLargeTemplate  = ErrPluginSettingDataTooLarge.MustTemplate(
+		"plugin {{ .Private.field }} is {{ .Private.size }} bytes, the limit is {{ .Private.limit }} bytes",
+		errutil.WithPublic("Plugin {{ .Public.field }} is too large to store."),
+	)
 )
+
+// NewDataTooLargeError builds an ErrPluginSettingDataTooLarge that names the oversized field.
+func NewDataTooLargeError(field string, size, limit int) error {
+	return errDataTooLargeTemplate.Build(errutil.TemplateData{
+		Private: map[string]any{"field": field, "size": size, "limit": limit},
+		Public:  map[string]any{"field": field},
+	})
+}
 
 type DTO struct {
 	ID             int64
@@ -20,7 +34,6 @@ type DTO struct {
 	JSONData       map[string]any
 	SecureJSONData map[string][]byte
 	Enabled        bool
-	Pinned         bool
 	Updated        time.Time
 }
 
@@ -28,14 +41,12 @@ type InfoDTO struct {
 	PluginID      string
 	OrgID         int64
 	Enabled       bool
-	Pinned        bool
 	PluginVersion string
 	AutoEnabled   bool
 }
 
 type UpdateArgs struct {
 	Enabled                 bool
-	Pinned                  bool
 	JSONData                map[string]any
 	SecureJSONData          map[string]string
 	PluginVersion           string
@@ -77,7 +88,6 @@ type PluginSettingInfo struct {
 	PluginID      string `xorm:"plugin_id"`
 	OrgID         int64  `xorm:"org_id"`
 	Enabled       bool   `xorm:"enabled"`
-	Pinned        bool   `xorm:"pinned"`
 	PluginVersion string `xorm:"plugin_version"`
 }
 
@@ -87,7 +97,6 @@ type PluginSettingInfo struct {
 // Also acts as api DTO
 type UpdatePluginSettingCmd struct {
 	Enabled        bool              `json:"enabled"`
-	Pinned         bool              `json:"pinned"`
 	JsonData       map[string]any    `json:"jsonData"`
 	SecureJsonData map[string]string `json:"secureJsonData"`
 	PluginVersion  string            `json:"version"`
@@ -95,6 +104,8 @@ type UpdatePluginSettingCmd struct {
 	PluginId                string            `json:"-"`
 	OrgId                   int64             `json:"-"`
 	EncryptedSecureJsonData map[string][]byte `json:"-"`
+	// RemovedSecureJsonKeys are the secureJsonData keys set to an empty value.
+	RemovedSecureJsonKeys []string `json:"-"`
 }
 
 // specific command, will only update version

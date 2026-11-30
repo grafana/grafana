@@ -1,7 +1,8 @@
 import { css } from '@emotion/css';
+import { partition } from 'lodash';
 import { useMemo } from 'react';
 
-import { type GrafanaTheme2, dateMath } from '@grafana/data';
+import { type GrafanaTheme2, type UrlQueryMap, dateMath } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   Alert,
@@ -18,7 +19,7 @@ import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { alertSilencesApi } from 'app/features/alerting/unified/api/alertSilencesApi';
 import { featureDiscoveryApi } from 'app/features/alerting/unified/api/featureDiscoveryApi';
 import { MATCHER_ALERT_RULE_UID, SILENCES_POLL_INTERVAL_MS } from 'app/features/alerting/unified/utils/constants';
-import { GRAFANA_RULES_SOURCE_NAME, getDatasourceAPIUid } from 'app/features/alerting/unified/utils/datasource';
+import { getDatasourceAPIUid } from 'app/features/alerting/unified/utils/datasource';
 import { type AlertmanagerAlert, type Silence, SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
 import { alertmanagerApi } from '../../api/alertmanagerApi';
@@ -39,6 +40,7 @@ import { NoSilencesSplash } from './NoSilencesCTA';
 import { SilenceDetails } from './SilenceDetails';
 import { SilenceStateTag } from './SilenceStateTag';
 import { SilencesFilter } from './SilencesFilter';
+import { canUpdateSilence } from './utils';
 
 export interface SilenceTableItem extends Silence {
   silencedAlerts: AlertmanagerAlert[] | undefined;
@@ -79,37 +81,24 @@ const SilencesTable = () => {
 
   const styles = useStyles2(getStyles);
   const [queryParams] = useQueryParams();
-  const filteredSilencesNotExpired = useFilteredSilences(silences, false);
-  const filteredSilencesExpired = useFilteredSilences(silences, true);
+  const filteredSilences = useFilteredSilences(silences, queryParams);
 
   const { silenceState: silenceStateInParams } = getSilenceFiltersFromUrlParams(queryParams);
   const showExpiredFromUrl = silenceStateInParams === SilenceState.Expired;
 
-  const itemsNotExpired = useMemo((): SilenceTableItemProps[] => {
-    const findSilencedAlerts = (id: string) => {
-      return alertManagerAlerts.filter((alert) => alert.status.silencedBy.includes(id));
-    };
-    return filteredSilencesNotExpired.map((silence) => {
-      const silencedAlerts = canPreview ? findSilencedAlerts(silence.id) : undefined;
-      return {
-        id: silence.id,
-        data: { ...silence, silencedAlerts },
-      };
-    });
-  }, [filteredSilencesNotExpired, alertManagerAlerts, canPreview]);
+  const [itemsExpired, itemsNotExpired] = useMemo(() => {
+    const items = filteredSilences.map<SilenceTableItemProps>((silence) => ({
+      id: silence.id,
+      data: {
+        ...silence,
+        silencedAlerts: canPreview
+          ? alertManagerAlerts.filter((alert) => alert.status.silencedBy.includes(silence.id))
+          : undefined,
+      },
+    }));
 
-  const itemsExpired = useMemo((): SilenceTableItemProps[] => {
-    const findSilencedAlerts = (id: string) => {
-      return alertManagerAlerts.filter((alert) => alert.status.silencedBy.includes(id));
-    };
-    return filteredSilencesExpired.map((silence) => {
-      const silencedAlerts = canPreview ? findSilencedAlerts(silence.id) : undefined;
-      return {
-        id: silence.id,
-        data: { ...silence, silencedAlerts },
-      };
-    });
-  }, [filteredSilencesExpired, alertManagerAlerts, canPreview]);
+    return partition(items, ({ data }) => data.status.state === SilenceState.Expired);
+  }, [filteredSilences, alertManagerAlerts, canPreview]);
 
   if (isLoading || amAlertsIsLoading) {
     return <LoadingPlaceholder text={t('alerting.silences-table.text-loading-silences', 'Loading silences...')} />;
@@ -224,40 +213,27 @@ function SilenceList({
   }
 }
 
-const useFilteredSilences = (silences: Silence[], expired = false) => {
-  const [queryParams] = useQueryParams();
+const useFilteredSilences = (silences: Silence[], queryParams: UrlQueryMap) => {
   return useMemo(() => {
     const { queryString } = getSilenceFiltersFromUrlParams(queryParams);
-    const silenceIdsString = queryParams?.silenceIds;
+    const silenceIds = typeof queryParams.silenceIds === 'string' ? queryParams.silenceIds.split(',') : undefined;
+    const matchers = queryString ? parsePromQLStyleMatcherLooseSafe(queryString) : [];
+
     return silences.filter((silence) => {
-      if (typeof silenceIdsString === 'string') {
-        const idsIncluded = silenceIdsString.split(',').includes(silence.id);
-        if (!idsIncluded) {
-          return false;
-        }
+      if (silenceIds && !silenceIds.includes(silence.id)) {
+        return false;
       }
-      if (queryString) {
-        const matchers = parsePromQLStyleMatcherLooseSafe(queryString);
-        const matchersMatch = matchers.every((matcher) =>
-          silence.matchers?.some(
-            ({ name, value, isEqual, isRegex }) =>
-              matcher.name === name &&
-              matcher.value === value &&
-              matcher.isEqual === isEqual &&
-              matcher.isRegex === isRegex
-          )
-        );
-        if (!matchersMatch) {
-          return false;
-        }
-      }
-      if (expired) {
-        return silence.status.state === SilenceState.Expired;
-      } else {
-        return silence.status.state !== SilenceState.Expired;
-      }
+      return matchers.every((matcher) =>
+        silence.matchers?.some(
+          ({ name, value, isEqual, isRegex }) =>
+            matcher.name === name &&
+            matcher.value === value &&
+            matcher.isEqual === isEqual &&
+            matcher.isRegex === isRegex
+        )
+      );
     });
-  }, [queryParams, silences, expired]);
+  }, [queryParams, silences]);
 };
 
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -280,10 +256,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
 });
 
 function useColumns(alertManagerSourceName: string) {
+  const { isGrafanaAlertmanager } = useAlertmanager();
   const updateAbility = useSilenceAbility({ action: SilenceAction.Update });
   const [expireSilence] = alertSilencesApi.endpoints.expireSilence.useMutation();
-
-  const isGrafanaFlavoredAlertmanager = alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME;
 
   return useMemo((): SilenceTableColumnProps[] => {
     const handleExpireSilenceClick = (silenceId: string) => {
@@ -361,17 +336,11 @@ function useColumns(alertManagerSourceName: string) {
       renderCell: function renderActions({ data: silence }) {
         const isExpired = silence.status.state === SilenceState.Expired;
 
-        const canCreate = silence?.accessControl?.create;
-        const canWrite = silence?.accessControl?.write;
-
         const canRecreate =
           isSupported(updateAbility) &&
           isExpired &&
-          (isGrafanaFlavoredAlertmanager ? canCreate : updateAbility.granted);
-        const canEdit =
-          isSupported(updateAbility) &&
-          !isExpired &&
-          (isGrafanaFlavoredAlertmanager ? canWrite : updateAbility.granted);
+          (isGrafanaAlertmanager ? silence.accessControl?.create : updateAbility.granted);
+        const canEdit = canUpdateSilence(silence, updateAbility, isGrafanaAlertmanager);
 
         return (
           <Stack gap={0.5} wrap="wrap">
@@ -423,7 +392,7 @@ function useColumns(alertManagerSourceName: string) {
       size: 5,
     });
     return columns;
-  }, [alertManagerSourceName, expireSilence, isGrafanaFlavoredAlertmanager, updateAbility]);
+  }, [alertManagerSourceName, expireSilence, isGrafanaAlertmanager, updateAbility]);
 }
 
 function SilencesTablePage() {
