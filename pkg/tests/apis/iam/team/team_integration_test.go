@@ -320,7 +320,9 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 	mustCreate := func(t *testing.T, ctx context.Context, teamClient *apis.K8sResourceClient, generateName, title string) *unstructured.Unstructured {
 		created, err := teamClient.Resource.Create(ctx, newTeam(generateName, title), metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 		return created
 	}
 
