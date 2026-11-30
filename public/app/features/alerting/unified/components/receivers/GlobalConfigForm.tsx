@@ -7,9 +7,9 @@ import { type AlertManagerCortexConfig } from 'app/plugins/datasource/alertmanag
 import { useDispatch } from 'app/types/store';
 
 import { useUnifiedAlertingSelector } from '../../hooks/useUnifiedAlertingSelector';
+import { useIsVanillaPrometheusAlertmanager } from '../../hooks/useVanillaPrometheusAlertmanagers';
 import { updateAlertManagerConfigAction } from '../../state/actions';
 import { globalConfigOptions } from '../../utils/cloud-alertmanager-notifier-types';
-import { useIsVanillaPrometheusAlertmanager } from '../../hooks/useVanillaPrometheusAlertmanagers';
 import { makeAMLink } from '../../utils/misc';
 import { omitEmptyValues } from '../../utils/receiver-form';
 import { initialAsyncRequestState } from '../../utils/redux';

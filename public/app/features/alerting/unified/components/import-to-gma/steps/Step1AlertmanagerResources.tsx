@@ -354,6 +354,7 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
   return (
     <DataSourceSelectField
       options={options}
+      isLoading={isLoadingAlertmanagerTypes}
       noOptionsMessage={t('alerting.import-to-gma.step1.no-datasources', 'No Alertmanager data sources found')}
     />
   );
@@ -362,10 +363,11 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
 interface DataSourceSelectFieldProps {
   options: Array<SelectableValue<string>>;
   noOptionsMessage: string;
+  isLoading: boolean;
 }
 
 /** Select + autofill logic for the Alertmanager data source picker. */
-function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFieldProps) {
+function DataSourceSelectField({ options, noOptionsMessage, isLoading }: DataSourceSelectFieldProps) {
   const {
     control,
     setValue,
@@ -408,6 +410,7 @@ function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFi
           <Select
             {...field}
             options={options}
+            isLoading={isLoading}
             onChange={(selected) => (selected?.value ? handleSelect(selected.value, onChange) : handleClear(onChange))}
             isClearable
             placeholder={t('alerting.import-to-gma.step1.select-datasource', 'Select data source')}

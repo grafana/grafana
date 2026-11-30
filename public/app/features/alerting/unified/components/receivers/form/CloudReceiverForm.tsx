@@ -10,9 +10,9 @@ import {
 } from 'app/features/alerting/unified/components/contact-points/useContactPoints';
 import { type Receiver } from 'app/plugins/datasource/alertmanager/types';
 
+import { useIsVanillaPrometheusAlertmanager } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import { type CloudChannelMap, type CloudChannelValues, type ReceiverFormValues } from '../../../types/receiver-form';
 import { cloudNotifierTypes } from '../../../utils/cloud-alertmanager-notifier-types';
-import { useIsVanillaPrometheusAlertmanager } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import { cloudReceiverToFormValues, formValuesToCloudReceiver } from '../../../utils/receiver-form';
 
 import { CloudCommonChannelSettings } from './CloudCommonChannelSettings';

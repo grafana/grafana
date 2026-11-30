@@ -20,8 +20,8 @@ import {
   type PostableGrafanaAlertingConfiguration,
 } from '../../../../plugins/datasource/alertmanager/types';
 import { withPerformanceLogging } from '../Analytics';
-import { matcherToMatcherField } from '../utils/alertmanager';
 import { isVanillaPrometheusAlertmanagerByName } from '../hooks/useVanillaPrometheusAlertmanagers';
+import { matcherToMatcherField } from '../utils/alertmanager';
 import { GRAFANA_RULES_SOURCE_NAME, getDatasourceAPIUid } from '../utils/datasource';
 import { retryWhile } from '../utils/misc';
 import { messageFromError, withSerializedError } from '../utils/redux';
