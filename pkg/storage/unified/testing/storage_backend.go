@@ -3,6 +3,7 @@ package test
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"slices"
 	"strings"
@@ -57,6 +58,15 @@ type TestOptions struct {
 	SkipTests           map[string]bool                                                             // tests to skip
 	NSPrefix            string                                                                      // namespace prefix for isolation
 	SearchServerFactory func(t *testing.T, backend resource.StorageBackend) resource.ResourceServer // factory for creating search-enabled servers (optional, needed for search tests)
+}
+
+// testNamespace returns the namespace for suffix in the run isolated by
+// nsPrefix. Storage only creates objects in Grafana namespaces (default,
+// org-<id>, stacks-<id>), so the pair is hashed into a stack ID.
+func testNamespace(nsPrefix, suffix string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(nsPrefix + "/" + suffix))
+	return fmt.Sprintf("stacks-%d", h.Sum64()>>1|1)
 }
 
 // GenerateRandomNSPrefix creates a random namespace prefix for test isolation
@@ -126,7 +136,7 @@ func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBa
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-ns1"
+	ns := testNamespace(nsPrefix, "ns1")
 	stream, err := backend.WatchWriteEvents(context.Background()) // Using a different context to avoid canceling the stream after the DefaultContextTimeout
 	require.NoError(t, err)
 	var rv1, rv2, rv3, rv4, rv5 int64
@@ -248,38 +258,38 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 	}
 	// Create resources across different namespaces/groups
 	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item3", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource2"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item4", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns2"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns2")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item5", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns2"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns2")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	t.Run("Get stats for ns1", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns1",
+			Namespace: testNamespace(nsPrefix, "stats-ns1"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 0)
 		require.NoError(t, err)
@@ -289,14 +299,14 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 		slices.SortFunc(stats, sortFunc)
 
 		// Check first resource stats
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
 		require.Greater(t, stats[0].ResourceVersion, int64(0))
 
 		// Check second resource stats
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[1].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[1].Namespace)
 		require.Equal(t, "group", stats[1].Group)
 		require.Equal(t, "resource2", stats[1].Resource)
 		require.Equal(t, int64(1), stats[1].Count)
@@ -305,13 +315,13 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 
 	t.Run("Get stats for ns2", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns2",
+			Namespace: testNamespace(nsPrefix, "stats-ns2"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 0)
 		require.NoError(t, err)
 		require.Len(t, stats, 1)
 
-		require.Equal(t, nsPrefix+"-stats-ns2", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns2"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
@@ -320,13 +330,13 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 
 	t.Run("Get stats with minimum count", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns1",
+			Namespace: testNamespace(nsPrefix, "stats-ns1"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 1)
 		require.NoError(t, err)
 		require.Len(t, stats, 1)
 
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
@@ -355,8 +365,8 @@ func runTestIntegrationBackendListStoredResources(t *testing.T, backend resource
 		return strings.Compare(a.Resource, b.Resource)
 	}
 
-	ns1 := nsPrefix + "-stored-ns1"
-	ns2 := nsPrefix + "-stored-ns2"
+	ns1 := testNamespace(nsPrefix, "stored-ns1")
+	ns2 := testNamespace(nsPrefix, "stored-ns2")
 
 	// Two objects of the same group/resource in ns1 must be reported once.
 	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED,
@@ -399,7 +409,7 @@ func runTestIntegrationBackendListStoredResources(t *testing.T, backend resource
 	})
 
 	t.Run("non-existent namespace is empty", func(t *testing.T) {
-		got, err := backend.ListStoredResources(ctx, resource.NamespacedResource{Namespace: nsPrefix + "-stored-missing"})
+		got, err := backend.ListStoredResources(ctx, resource.NamespacedResource{Namespace: testNamespace(nsPrefix, "stored-missing")})
 		require.NoError(t, err)
 		require.Empty(t, got)
 	})
@@ -413,7 +423,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 	ctx := testutil.NewTestContext(t, time.Now().Add(5*time.Second))
 
 	// Create a few resources before initing the watch
-	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(nsPrefix+"-watch-ns"))
+	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(testNamespace(nsPrefix, "watch-ns")))
 	require.NoError(t, err)
 
 	// Start the watch
@@ -421,7 +431,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 	require.NoError(t, err)
 
 	// Create one more event
-	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED, WithNamespace(nsPrefix+"-watch-ns"))
+	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED, WithNamespace(testNamespace(nsPrefix, "watch-ns")))
 	require.NoError(t, err)
 	require.Equal(t, "item2", (<-stream).Key.Name)
 
@@ -435,7 +445,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(5*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-list-ns"
+	ns := testNamespace(nsPrefix, "list-ns")
 	// Create a few resources before starting the watch
 	rv1, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.NoError(t, err)
@@ -603,7 +613,7 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 
 func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
-	ns := nsPrefix + "-ms-ns"
+	ns := testNamespace(nsPrefix, "ms-ns")
 	rvCreated, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.NoError(t, err)
 	require.Greater(t, rvCreated, int64(0))
@@ -759,8 +769,8 @@ func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.S
 		// Two namespaces, each with a resource named "shared". The
 		// cross-namespace scan must yield both rather than collapsing
 		// them through name-based dedup.
-		nsA := nsPrefix + "-cross-a"
-		nsB := nsPrefix + "-cross-b"
+		nsA := testNamespace(nsPrefix, "cross-a")
+		nsB := testNamespace(nsPrefix, "cross-b")
 		startRv, err := WriteEvent(ctx, backend, "shared", resourcepb.WatchEvent_ADDED, WithNamespace(nsA))
 		require.NoError(t, err)
 		rvA, err := WriteEvent(ctx, backend, "shared", resourcepb.WatchEvent_MODIFIED, WithNamespaceAndRV(nsA, startRv))
@@ -813,7 +823,7 @@ func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.S
 func runTestIntegrationBackendListHistory(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-history-ns"
+	ns := testNamespace(nsPrefix, "history-ns")
 	rv1, _ := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.Greater(t, rv1, int64(0))
 
@@ -1017,7 +1027,7 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 
 	t.Run("paginated history with NotOlderThan returns items in consistent order", func(t *testing.T) {
 		// Create 10 versions of a resource to test pagination
-		ns2 := nsPrefix + "-ns2"
+		ns2 := testNamespace(nsPrefix, "ns2")
 		resourceKey := &resourcepb.ResourceKey{
 			Namespace: ns2,
 			Group:     "group",
@@ -1187,7 +1197,7 @@ func runTestIntegrationBackendListHistoryErrorReporting(t *testing.T, backend re
 	ctx := testutil.NewTestContext(t, time.Now().Add(2*time.Minute))
 	server := newServer(t, backend)
 
-	ns := nsPrefix + "-short"
+	ns := testNamespace(nsPrefix, "short")
 	const (
 		name         = "it1"
 		group        = "group"
@@ -1239,7 +1249,7 @@ func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend
 	server := newServer(t, backend)
 	store, ok := backend.(resource.BlobSupport)
 	require.True(t, ok)
-	ns := nsPrefix + "-ns1"
+	ns := testNamespace(nsPrefix, "ns1")
 	// Blob RPCs gate on namespace match; the default empty-user ctx from
 	// NewTestContext would 403.
 	ctx := identity.WithServiceIdentityForSingleNamespaceContext(
@@ -1402,7 +1412,7 @@ func runTestIntegrationBackendCreateNewResource(t *testing.T, backend resource.S
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-create-rsrce" // create-resource
+	ns := testNamespace(nsPrefix, "create-rsrce") // create-resource
 	ctx = request.WithNamespace(ctx, ns)
 
 	request := &resourcepb.CreateRequest{
@@ -1597,7 +1607,7 @@ func newServer(t *testing.T, b resource.StorageBackend) resource.ResourceServer 
 func runTestIntegrationBackendTrash(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-ns-trash"
+	ns := testNamespace(nsPrefix, "ns-trash")
 
 	// item1 deleted with multiple history events
 	rv1, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
@@ -1699,7 +1709,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 
 	t.Run("no imported times by default", func(t *testing.T) {
 		key := resource.NamespacedResource{
-			Namespace: nsPrefix + "-not-imported",
+			Namespace: testNamespace(nsPrefix, "not-imported"),
 			Group:     "dashboards",
 			Resource:  "dashboard",
 		}
@@ -1712,7 +1722,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 	})
 
 	t.Run("last imported time after bulk import", func(t *testing.T) {
-		ns := nsPrefix + "-import"
+		ns := testNamespace(nsPrefix, "import")
 
 		collections := []*resourcepb.ResourceKey{
 			{Namespace: ns, Group: "dashboards", Resource: "dashboard"},
@@ -1756,7 +1766,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 	})
 
 	t.Run("last imported time after multiple bulk imports", func(t *testing.T) {
-		ns1 := nsPrefix + "-import1"
+		ns1 := testNamespace(nsPrefix, "import1")
 		collections1 := []*resourcepb.ResourceKey{
 			{Namespace: ns1, Group: "dashboards", Resource: "dashboard"},
 			{Namespace: ns1, Group: "folders", Resource: "folder"},
@@ -1795,7 +1805,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 
 		// Do another bulk import, without overwriting existing resources. We import into ns1-dashboards (same as before),
 		// and new ns2-folders. ns1-folders is unchanged.
-		ns2 := nsPrefix + "-import2"
+		ns2 := testNamespace(nsPrefix, "import2")
 		collections2 := []*resourcepb.ResourceKey{
 			{Namespace: ns1, Group: "dashboards", Resource: "dashboard"}, // Import MORE dashboards into ns1
 			{Namespace: ns2, Group: "folders", Resource: "folder"},
@@ -1879,7 +1889,7 @@ func (s *sliceBulkRequestIterator) RollbackRequested() bool {
 
 func runTestIntegrationBackendConcurrentWriteConflicts(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
-	ns := nsPrefix + "-write-conf" // Keep the suffix short enough not to exceed the 40-character namespace limit.
+	ns := testNamespace(nsPrefix, "write-conf") // Keep the suffix short enough not to exceed the 40-character namespace limit.
 
 	t.Run("concurrent updates with same RV - only one succeeds", func(t *testing.T) {
 		// Create initial resource with rv0 (no previous RV)
@@ -2086,7 +2096,7 @@ func runTestIntegrationBackendReadAtRVEdgeCases(t *testing.T, backend resource.S
 		Claims: jwt.Claims{Subject: "testuser"},
 		Rest:   authn.AccessTokenClaims{},
 	}))
-	ns := nsPrefix + "-read-rv"
+	ns := testNamespace(nsPrefix, "read-rv")
 	key := &resourcepb.ResourceKey{
 		Name:      "target",
 		Namespace: ns,
@@ -2175,7 +2185,7 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-err-resp"
+	ns := testNamespace(nsPrefix, "err-resp")
 
 	group := "test.grafana.app"
 	res := "errorresources"
