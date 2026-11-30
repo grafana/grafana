@@ -1,3 +1,4 @@
+import { t } from '@grafana/i18n';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { type IconName } from '@grafana/ui';
 import { type ResourceListItem } from 'app/api/clients/provisioning/v0alpha1';
@@ -86,7 +87,7 @@ export function getIconName({ kind }: Pick<TreeItem, 'kind'>): IconName {
 
 /** The text of the Type column: the item's Kubernetes kind, or `File` for a plain file. */
 export function getTypeLabel({ kind }: Pick<TreeItem, 'kind'>): string {
-  return kind?.kind ?? 'File';
+  return kind?.getLabel() ?? t('provisioning.resource-tree.type-file', 'File');
 }
 
 export function getStatus(fileHash?: string, resourceHash?: string): SyncStatus {

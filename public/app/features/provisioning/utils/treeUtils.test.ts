@@ -251,8 +251,8 @@ describe('getIconName', () => {
 });
 
 describe('getTypeLabel', () => {
-  it('should return the Kubernetes kind of the item, or File for an item without a kind', () => {
-    expect(getTypeLabel({ kind: CORE_KINDS.librarypanel })).toBe('LibraryPanel');
+  it('should return the label of the kind, or File for an item without a kind', () => {
+    expect(getTypeLabel({ kind: CORE_KINDS.librarypanel })).toBe('Library panel');
     expect(getTypeLabel({})).toBe('File');
   });
 });
