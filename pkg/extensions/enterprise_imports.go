@@ -606,6 +606,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/tsdb/graphite"
 	_ "github.com/grafana/grafana/pkg/util"
 	_ "github.com/grafana/grafana/pkg/util/errhttp"
+	_ "github.com/grafana/grafana/pkg/util/hedge"
 	_ "github.com/grafana/grafana/pkg/util/retryer"
 	_ "github.com/grafana/grafana/pkg/util/xorm"
 	_ "github.com/grafana/grafana/pkg/util/xorm/core"
