@@ -88,6 +88,7 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
     );
     return Array.from(resources, ([value, { group, resource }]) => ({
       label: findKindByResource(group, resource)?.getPluralLabel() ?? resource,
+      description: value,
       value,
     }));
   }, [resourcesQuery.data?.items]);
