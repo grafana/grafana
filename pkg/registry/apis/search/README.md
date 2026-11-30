@@ -139,7 +139,7 @@ So `title`, `description` and `tags` come from your spec: name them that way and
 
 Note that `created` and `updated` only declare `retrieve`. They can be returned, but they cannot be filtered, sorted or used in a range query, so "everything updated in the last week" is not a query you can write today. This is a limitation of the standard fields rather than something for your kind to work around, and it is likely to change: if you need it, say so and the standard fields can be given those capabilities.
 
-`managedBy` and the `manager.*` fields are read from the manager annotations on the object, which are defined in [Manager and source annotations](https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/apis/#manager-and-source-annotations). A resource only counts as managed when it carries a manager identity, so an object with no manager leaves these fields empty.
+`managedBy` and the `manager.*` fields are read from the manager annotations on the object, which are defined in [Annotations reference](https://grafana.com/docs/grafana/latest/as-code/resources/manage-resources/#annotations-reference). A resource only counts as managed when it carries a manager identity, so an object with no manager leaves these fields empty.
 
 ## 4. Request
 
