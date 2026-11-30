@@ -9,16 +9,16 @@ import (
 
 	"github.com/grafana/dskit/services"
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var RepoOperator = operator.Operator{
+var RepoOperator = runner.Operator{
 	Name:        "provisioning-repo",
 	Description: "Watch provisioning repositories",
 	Logger:      "provisioning-repo-controller",
 	Defaults:    operatorDefaults,
-	Build: func(rt *operator.Runtime) (*operator.Parts, error) {
+	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
 		r, err := newProvisioningRunner(rt)
 		if err != nil {
 			return nil, err
@@ -27,7 +27,7 @@ var RepoOperator = operator.Operator{
 		if err != nil {
 			return nil, err
 		}
-		return &operator.Parts{
+		return &runner.Parts{
 			Services: []services.Service{manifestWatcher},
 			Run: func(ctx context.Context, ready func()) error {
 				return runRepoController(ctx, r, ready)

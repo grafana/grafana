@@ -11,7 +11,7 @@ import (
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
 	"github.com/grafana/grafana/pkg/setting"
@@ -72,7 +72,7 @@ func (s *BootstrapService) Done() <-chan struct{} {
 	return s.done
 }
 
-func (s *BootstrapService) runController(ctx context.Context, rt *operator.Runtime) error {
+func (s *BootstrapService) runController(ctx context.Context, rt *runner.Runtime) error {
 	restConfig, err := rt.Clients.RESTConfig("provisioning_server_url", provisioningapis.GROUP)
 	if err != nil {
 		return err

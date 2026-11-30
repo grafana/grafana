@@ -9,7 +9,7 @@ import (
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
@@ -24,12 +24,12 @@ type loopbackService struct {
 	*inprocess.Service
 
 	builder *APIBuilder
-	run     func(ctx context.Context, rt *operator.Runtime) error
+	run     func(ctx context.Context, rt *runner.Runtime) error
 }
 
 // newLoopbackService hosts run with deps. A nil builder disables it; waitFor,
 // when set, also delays run until it is closed.
-func newLoopbackService(name string, builder *APIBuilder, deps inprocess.Deps, waitFor <-chan struct{}, run func(ctx context.Context, rt *operator.Runtime) error) *loopbackService {
+func newLoopbackService(name string, builder *APIBuilder, deps inprocess.Deps, waitFor <-chan struct{}, run func(ctx context.Context, rt *runner.Runtime) error) *loopbackService {
 	s := &loopbackService{builder: builder, run: run}
 	deps.Disabled = deps.Disabled || builder == nil
 	deps.Start = func(ctx context.Context) (*clientrest.Config, error) {
@@ -44,8 +44,8 @@ func newLoopbackService(name string, builder *APIBuilder, deps inprocess.Deps, w
 			return nil, context.Cause(ctx)
 		}
 	}
-	op := operator.Operator{Name: name, Build: func(rt *operator.Runtime) (*operator.Parts, error) {
-		return &operator.Parts{Run: func(ctx context.Context, _ func()) error { return s.run(ctx, rt) }}, nil
+	op := runner.Operator{Name: name, Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+		return &runner.Parts{Run: func(ctx context.Context, _ func()) error { return s.run(ctx, rt) }}, nil
 	}}
 	s.Service = inprocess.New(op, deps)
 	return s
@@ -54,7 +54,7 @@ func newLoopbackService(name string, builder *APIBuilder, deps inprocess.Deps, w
 // newControllerService is a loopbackService for a provisioning controller: it
 // runs with a Common completed by a client for the provisioning API.
 func newControllerService(name string, builder *APIBuilder, deps inprocess.Deps, waitFor <-chan struct{}, run func(ctx context.Context, common controller.Common) error) *loopbackService {
-	return newLoopbackService(name, builder, deps, waitFor, func(ctx context.Context, rt *operator.Runtime) error {
+	return newLoopbackService(name, builder, deps, waitFor, func(ctx context.Context, rt *runner.Runtime) error {
 		restConfig, err := rt.Clients.RESTConfig("provisioning_server_url", provisioningapis.GROUP)
 		if err != nil {
 			return err

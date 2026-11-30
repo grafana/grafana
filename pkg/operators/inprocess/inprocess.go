@@ -1,7 +1,7 @@
 // Package inprocess hosts an operator inside the Grafana server as a
 // background service, on the server's loopback apiserver config. It is the
-// in-process counterpart of pkg/operators/runner and, like the operator
-// package, does not import pkg/server.
+// in-process counterpart of pkg/operators/standalone and, like
+// pkg/operators/runner, does not import pkg/server.
 package inprocess
 
 import (
@@ -15,7 +15,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -39,11 +39,11 @@ type Deps struct {
 type Service struct {
 	services.NamedService
 
-	op   operator.Operator
+	op   runner.Operator
 	deps Deps
 }
 
-func New(op operator.Operator, deps Deps) *Service {
+func New(op runner.Operator, deps Deps) *Service {
 	s := &Service{op: op, deps: deps}
 	s.NamedService = services.NewBasicService(nil, s.running, s.stopping).WithName(op.Name)
 	return s
@@ -75,19 +75,19 @@ func (s *Service) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	rt := &operator.Runtime{
+	rt := &runner.Runtime{
 		Cfg:        s.deps.Cfg,
 		Logger:     logging.FromContext(ctx).With("logger", s.op.LoggerName()),
 		Registerer: s.deps.Registerer,
 		Tracer:     s.deps.Tracer,
-		Clients:    operator.NewLoopbackClients(s.deps.Cfg, loopback),
+		Clients:    runner.NewLoopbackClients(s.deps.Cfg, loopback),
 		Options:    s.op.Defaults,
 	}
 	if !s.op.NoNATS && nats.Enabled(s.deps.Subscriber) {
 		rt.Subscriber = s.deps.Subscriber
 	}
 	rt.Logger.Info("starting in-process operator", "operator", s.op.Name)
-	return operator.Run(ctx, s.op, rt, nil)
+	return runner.Run(ctx, s.op, rt, nil)
 }
 
 func (s *Service) stopping(error) error {

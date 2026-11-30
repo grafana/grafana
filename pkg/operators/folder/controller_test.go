@@ -21,7 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
-	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -88,7 +88,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	health := server.NewHealthNotifier()
 	done := make(chan error, 1)
 	go func() {
-		done <- runner.Run(ctx, Operator, server.OperatorDependencies{
+		done <- standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}()
@@ -158,7 +158,7 @@ func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		cancelOperator <- cancel
-		return runner.Run(ctx, Operator, server.OperatorDependencies{
+		return standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}, nil)

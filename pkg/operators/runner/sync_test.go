@@ -1,4 +1,4 @@
-package operator
+package runner
 
 import (
 	"context"

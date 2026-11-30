@@ -30,8 +30,8 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/operator"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/router/routertest"
 	"github.com/grafana/grafana/pkg/server"
@@ -225,9 +225,9 @@ func TestControllersOwnNATSSubscriber(t *testing.T) {
 		// Controllers that read managed resources keep their kinds current.
 		watchesManifests bool
 	}{
-		{"repository", runner.ServerOperator(RepoOperator).RunFunc, true},
-		{"connection", runner.ServerOperator(ConnectionOperator).RunFunc, false},
-		{"job queue", runner.ServerOperator(JobQueueOperator).RunFunc, true},
+		{"repository", standalone.ServerOperator(RepoOperator).RunFunc, true},
+		{"connection", standalone.ServerOperator(ConnectionOperator).RunFunc, false},
+		{"job queue", standalone.ServerOperator(JobQueueOperator).RunFunc, true},
 	} {
 		t.Run(controller.name, func(t *testing.T) {
 			srv, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true})
@@ -396,13 +396,13 @@ func TestRunPassesSuppliedDependenciesToProvisioningRunner(t *testing.T) {
 	globalPropagator := otel.GetTextMapPropagator()
 
 	var r *ProvisioningRunner
-	op := operator.Operator{Name: "test", NoNATS: true, Build: func(rt *operator.Runtime) (*operator.Parts, error) {
+	op := runner.Operator{Name: "test", NoNATS: true, Build: func(rt *runner.Runtime) (*runner.Parts, error) {
 		var err error
 		r, err = newProvisioningRunner(rt)
 		require.NoError(t, err)
 		return nil, context.Canceled
 	}}
-	err := runner.Run(t.Context(), op, server.OperatorDependencies{Config: setting.NewCfg(), Tracer: tracer, Registerer: registerer, HealthNotifier: server.NewHealthNotifier()})
+	err := standalone.Run(t.Context(), op, server.OperatorDependencies{Config: setting.NewCfg(), Tracer: tracer, Registerer: registerer, HealthNotifier: server.NewHealthNotifier()})
 	require.ErrorIs(t, err, context.Canceled)
 
 	require.Same(t, tracer, r.Tracer)
@@ -412,11 +412,11 @@ func TestRunPassesSuppliedDependenciesToProvisioningRunner(t *testing.T) {
 }
 
 func TestOperatorDefaultsKeepPreviousValues(t *testing.T) {
-	for _, op := range []operator.Operator{RepoOperator, ConnectionOperator, JobsOperator, JobQueueOperator} {
-		require.Equal(t, operator.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}, op.Defaults, op.Name)
+	for _, op := range []runner.Operator{RepoOperator, ConnectionOperator, JobsOperator, JobQueueOperator} {
+		require.Equal(t, runner.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}, op.Defaults, op.Name)
 	}
 }
 
-func testRuntime(cfg *setting.Cfg) *operator.Runtime {
-	return &operator.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: operator.NewClients(cfg)}
+func testRuntime(cfg *setting.Cfg) *runner.Runtime {
+	return &runner.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: runner.NewClients(cfg)}
 }

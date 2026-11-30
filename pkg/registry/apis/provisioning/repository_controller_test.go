@@ -18,7 +18,7 @@ import (
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -50,7 +50,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, &BootstrapService{done: closedChan()})
 			got := make(chan *clientrest.Config, 1)
-			svc.run = func(ctx context.Context, rt *operator.Runtime) error {
+			svc.run = func(ctx context.Context, rt *runner.Runtime) error {
 				restConfig, _ := rt.Clients.RESTConfig("provisioning_server_url", "")
 				got <- restConfig
 				<-ctx.Done()
@@ -79,7 +79,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			bootstrapSvc := &BootstrapService{done: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, bootstrapSvc)
 			started := make(chan struct{})
-			svc.run = func(ctx context.Context, _ *operator.Runtime) error {
+			svc.run = func(ctx context.Context, _ *runner.Runtime) error {
 				close(started)
 				<-ctx.Done()
 				return context.Cause(ctx)

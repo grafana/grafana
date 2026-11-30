@@ -1,4 +1,4 @@
-package operator
+package runner
 
 import (
 	"time"
@@ -7,7 +7,7 @@ import (
 )
 
 // Options are the [operator] keys every operator shares. An operator sets its
-// own defaults in [Operator.Defaults], and the standalone runner resolves them into
+// own defaults in [Operator.Defaults], and the standalone host resolves them into
 // [Runtime.Options].
 //
 // [operator]

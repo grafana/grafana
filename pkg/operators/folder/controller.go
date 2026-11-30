@@ -9,7 +9,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 )
@@ -34,13 +34,13 @@ var dashboardGVR = schema.GroupVersionResource{
 // re-list-only if the live subscription can't open, rather than blocking
 // readiness on it — otherwise a plain apiserver watch, matching the pattern
 // in pkg/registry/apis/provisioning/informer's delta sources.
-var Operator = operator.Operator{
+var Operator = runner.Operator{
 	Name:        "folder-controller",
 	Description: "Delete the contents of folders being cascade-deleted",
 	Build:       build,
 }
 
-func build(rt *operator.Runtime) (*operator.Parts, error) {
+func build(rt *runner.Runtime) (*runner.Parts, error) {
 	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func build(rt *operator.Runtime) (*operator.Parts, error) {
 		)
 	}
 
-	return &operator.Parts{Run: func(ctx context.Context, ready func()) error {
+	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
 		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Tracer, rt.Registerer)
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func build(rt *operator.Runtime) (*operator.Parts, error) {
 			factory.Start(ctx.Done())
 		}
 
-		return operator.SyncThenRun(ctx, ready, func(ctx context.Context) {
+		return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
 			controller.Run(ctx, cascadedelete.DefaultWorkers)
 		}, reg.HasSynced)
 	}}, nil

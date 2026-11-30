@@ -7,7 +7,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/infra/usagestats"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/usage"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -43,7 +43,7 @@ func (s *UsageStatsService) IsDisabled() bool {
 	return s.loopbackService.IsDisabled() || s.usageStats == nil
 }
 
-func (s *UsageStatsService) register(ctx context.Context, _ *operator.Runtime) error {
+func (s *UsageStatsService) register(ctx context.Context, _ *runner.Runtime) error {
 	b := s.builder
 	s.usageStats.RegisterMetricsFunc(usage.MetricCollector(s.tracer, s.namespaceLister, b.repoLister.List, connection.NewStorageLister(b.connectionStore).List, b.unified))
 	<-ctx.Done()

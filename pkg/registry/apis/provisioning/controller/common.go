@@ -9,7 +9,7 @@ import (
 	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
@@ -28,7 +28,7 @@ type Common struct {
 
 // NewCommon builds the Common of a controller hosted with rt, in the Grafana
 // process or a standalone operator.
-func NewCommon(rt *operator.Runtime, client versioned.Interface) Common {
+func NewCommon(rt *runner.Runtime, client versioned.Interface) Common {
 	return Common{Client: client, Subscriber: rt.Subscriber, Registry: rt.Registerer, Tracer: rt.Tracer}
 }
 

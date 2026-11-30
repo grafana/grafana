@@ -7,17 +7,17 @@ import (
 
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"k8s.io/client-go/tools/cache"
 )
 
-var JobQueueOperator = operator.Operator{
+var JobQueueOperator = runner.Operator{
 	Name:        "provisioning-jobqueue",
 	Description: "Pick and execute provisioning jobs using lease-based claiming",
 	Logger:      "provisioning-jobqueue-controller",
 	Defaults:    operatorDefaults,
-	Build: func(rt *operator.Runtime) (*operator.Parts, error) {
+	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
 		r, err := newJobQueueRunner(rt)
 		if err != nil {
 			return nil, err
@@ -26,7 +26,7 @@ var JobQueueOperator = operator.Operator{
 		if err != nil {
 			return nil, err
 		}
-		return &operator.Parts{
+		return &runner.Parts{
 			Services: []services.Service{manifestWatcher},
 			Run: func(ctx context.Context, ready func()) error {
 				return runJobQueueController(ctx, rt.Logger, r, ready)
@@ -69,7 +69,7 @@ type jobQueueRunner struct {
 	maxSyncWorkers       int
 }
 
-func newJobQueueRunner(rt *operator.Runtime) (*jobQueueRunner, error) {
+func newJobQueueRunner(rt *runner.Runtime) (*jobQueueRunner, error) {
 	r, err := newProvisioningRunner(rt)
 	if err != nil {
 		return nil, err

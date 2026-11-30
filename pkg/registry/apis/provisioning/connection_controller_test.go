@@ -13,7 +13,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -45,7 +45,7 @@ func newTestConnectionControllerService(runErr error) (*ConnectionControllerServ
 	builder := &APIBuilder{loopbackReady: make(chan struct{})}
 	svc := ProvideConnectionControllerService(setting.NewCfg(), builder, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 	got := make(chan *clientrest.Config, 1)
-	svc.run = func(ctx context.Context, rt *operator.Runtime) error {
+	svc.run = func(ctx context.Context, rt *runner.Runtime) error {
 		restConfig, _ := rt.Clients.RESTConfig("provisioning_server_url", "")
 		got <- restConfig
 		if runErr != nil {

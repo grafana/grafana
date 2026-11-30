@@ -9,13 +9,13 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/operator"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestLoopbackService_Run(t *testing.T) {
 	t.Run("is disabled without a builder", func(t *testing.T) {
-		svc := newLoopbackService("test", nil, inprocess.Deps{}, nil, func(context.Context, *operator.Runtime) error { return nil })
+		svc := newLoopbackService("test", nil, inprocess.Deps{}, nil, func(context.Context, *runner.Runtime) error { return nil })
 		require.True(t, svc.IsDisabled())
 	})
 
@@ -24,7 +24,7 @@ func TestLoopbackService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			ran := make(chan struct{})
 			waitFor := make(chan struct{})
-			svc := newLoopbackService("test", builder, inprocess.Deps{Cfg: setting.NewCfg()}, waitFor, func(context.Context, *operator.Runtime) error {
+			svc := newLoopbackService("test", builder, inprocess.Deps{Cfg: setting.NewCfg()}, waitFor, func(context.Context, *runner.Runtime) error {
 				close(ran)
 				return nil
 			})
