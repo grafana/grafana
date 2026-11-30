@@ -29,7 +29,7 @@ Before you begin, ensure you have the following:
 - [Terraform](https://developer.hashicorp.com/terraform/install) installed on your machine.
 
 {{< admonition type="note" >}}
-Save all of the following Terraform configuration files in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Create a Cloud stack

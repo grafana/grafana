@@ -32,7 +32,7 @@ Before you begin, ensure you have the following:
 - The JSON model of a dashboard that you want to provision. To export one from Grafana, refer to [Export a dashboard as code](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/share-dashboards-panels/#export-a-dashboard-as-code).
 
 {{< admonition type="note" >}}
-Save all of the following Terraform configuration files in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Create a service account token

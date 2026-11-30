@@ -36,7 +36,7 @@ You don't need to enable the Knowledge Graph before using Terraform. The [`grafa
 {{< /admonition >}}
 
 {{< admonition type="note" >}}
-All Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Configure the Grafana provider

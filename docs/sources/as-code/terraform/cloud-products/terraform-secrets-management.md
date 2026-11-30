@@ -61,7 +61,7 @@ If you don't have the Terraform CLI, refer to the [Terraform install documentati
 The `grafana/grafana` provider downloads automatically when you run `terraform init` in [Provision the secure value with Terraform](#provision-the-secure-value-with-terraform).
 
 {{< admonition type="note" >}}
-All of the following Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Create a service account token

@@ -70,7 +70,7 @@ Before you begin, ensure you have the following:
 - **Grafana Terraform provider:** Use `grafana/grafana` version 4.44.0 or later, which adds the `grafana_apps_servicemodel_component_v1alpha1` resource that this guide uses.
 
 {{< admonition type="note" >}}
-All of the following Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Find your stack ID

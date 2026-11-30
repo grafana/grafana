@@ -48,7 +48,7 @@ Before you begin, ensure you have the following:
     If using the OpenTelemetry Collector, you must also install the [OpAMP Supervisor](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/cmd/opampsupervisor).
 
 {{< admonition type="note" >}}
-All of the following Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Configure a provider for Grafana Cloud

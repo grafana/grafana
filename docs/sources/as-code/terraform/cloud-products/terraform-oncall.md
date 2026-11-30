@@ -19,17 +19,14 @@ aliases:
 
 # Manage Grafana IRM in Grafana Cloud using Terraform
 
-Learn how to use Terraform to manage [Grafana IRM](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/) resources.
-This guide shows you how to connect an integration, configure escalation policies, and add on-call schedules using Terraform.
+Learn how to use Terraform to manage [Grafana IRM](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/) resources. This guide shows you how to connect an integration, configure escalation policies, and add on-call schedules using Terraform.
 
-To illustrate the use of IRM across multiple teams, this guide features examples with two teams: `Devs` and `SREs`.
-Additionally, it includes the necessary steps to configure Slack for IRM.
-
-{{< admonition type="note" >}}
 Grafana IRM supports Terraform-based configuration for a limited set of resources, primarily those related to OnCall functionality.
 These resources use the `grafana_oncall_` naming convention in Terraform. Additional IRM components are not yet configurable via Terraform.
 For the full list of IRM resources and data sources, refer to [Other resources and data sources](#other-resources-and-data-sources).
-{{< /admonition >}}
+
+To illustrate the use of IRM across multiple teams, this guide features examples with two teams: `Devs` and `SREs`.
+Additionally, it includes the necessary steps to configure Slack for IRM.
 
 {{< admonition type="note" >}}
 The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
@@ -45,7 +42,7 @@ Before you begin, ensure you have the following:
 - (Optional) Administrator permissions in your Slack workspace, if you plan to integrate Slack with Grafana IRM
 
 {{< admonition type="note" >}}
-All of the following Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Connect Slack to Grafana IRM

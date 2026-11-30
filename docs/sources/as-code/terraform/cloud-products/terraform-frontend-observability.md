@@ -34,7 +34,7 @@ Before you begin, ensure you have the following:
 - Administrator permissions in your Grafana instance
 
 {{< admonition type="note" >}}
-All of the following Terraform configuration files should be saved in the same directory.
+Save all the Terraform configuration files in the same directory.
 {{< /admonition >}}
 
 ## Configure a provider for Grafana Cloud
