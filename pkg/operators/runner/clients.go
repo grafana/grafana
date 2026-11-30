@@ -9,6 +9,7 @@ import (
 
 	"github.com/grafana/authlib/authn"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
 
@@ -168,4 +169,20 @@ func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error
 		return otelhttp.NewTransport(rt)
 	})
 	return config, nil
+}
+
+// RESTClient builds an untyped client for the apiserver at [operator]
+// serverURLKey, exchanging tokens for audience like [Clients.RESTConfig]. It
+// serves dynamic clients and keys listers; an API group's apiserver usually
+// expects the group as audience.
+func (c *Clients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
+	restConfig, err := c.RESTConfig(serverURLKey, audience)
+	if err != nil {
+		return nil, err
+	}
+	client, err := rest.UnversionedRESTClientFor(dynamic.ConfigFor(restConfig))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create REST client for %s: %w", serverURLKey, err)
+	}
+	return client, nil
 }
