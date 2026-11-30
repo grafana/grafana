@@ -239,7 +239,7 @@ func TestInstrumentationMiddlewareStatusSource(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Cleanup(func() {
-					cdt.QueryDataCtx = nil
+					context.WithoutCancel(cdt.QueryDataCtx) = nil
 					cdt.QueryDataReq = nil
 				})
 				cdt.TestHandler.QueryDataFunc = func(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
