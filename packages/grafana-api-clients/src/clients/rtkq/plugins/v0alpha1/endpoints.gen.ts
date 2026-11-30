@@ -680,6 +680,20 @@ export type MetaEnterpriseFeatures = {
   /** Allow additional properties */
   healthDiagnosticsErrors?: boolean;
 };
+export type MetaComponentDiscoverySchema = {
+  [key: string]: any;
+};
+export type MetaExposedComponentDiscoveryEvent = {
+  name: string;
+  payload?: MetaComponentDiscoverySchema;
+};
+export type MetaExposedComponentDiscovery = {
+  datasource: string;
+  /** +listType=atomic */
+  events?: MetaExposedComponentDiscoveryEvent[];
+  prompt: string;
+  version: string;
+};
 export type MetaExtensions = {
   /** +listType=atomic */
   addedComponents?: {
@@ -706,6 +720,7 @@ export type MetaExtensions = {
     +listMapKey=id */
   exposedComponents?: {
     description?: string;
+    discovery?: MetaExposedComponentDiscovery;
     id: string;
     title?: string;
   }[];

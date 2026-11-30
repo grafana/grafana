@@ -1550,6 +1550,10 @@
           }
         ]
       },
+      "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaComponentDiscoverySchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
       "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaDependencies": {
         "type": "object",
         "required": [
@@ -1616,6 +1620,48 @@
             "description": "Allow additional properties",
             "type": "boolean",
             "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaExposedComponentDiscovery": {
+        "type": "object",
+        "required": [
+          "version",
+          "datasource",
+          "prompt"
+        ],
+        "properties": {
+          "datasource": {
+            "type": "string"
+          },
+          "events": {
+            "description": "+listType=atomic",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaExposedComponentDiscoveryEvent"
+            }
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaExposedComponentDiscoveryEvent": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaComponentDiscoverySchema"
           }
         },
         "additionalProperties": false
@@ -1715,6 +1761,9 @@
               "properties": {
                 "description": {
                   "type": "string"
+                },
+                "discovery": {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaExposedComponentDiscovery"
                 },
                 "id": {
                   "type": "string"
