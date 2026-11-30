@@ -62,7 +62,7 @@ func TestSimpleServer(t *testing.T) {
 		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true, // can do anything
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUserA)
+	ctx := authlib.WithAuthInfo(t.Context(), testUserA)
 
 	// Create in-memory BadgerDB for testing
 	db, err := badger.Open(badger.DefaultOptions("").
@@ -85,7 +85,7 @@ func TestSimpleServer(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(ctx)
 	})
@@ -620,7 +620,7 @@ func TestListStoredResources(t *testing.T) {
 		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
 	require.NoError(t, err)
@@ -632,7 +632,7 @@ func TestListStoredResources(t *testing.T) {
 	server, err := NewResourceServer(ResourceServerOptions{Backend: store})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(stopCtx)
 	})
@@ -687,7 +687,7 @@ func TestListStoredResources(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = errServer.Stop(stopCtx)
 		})
@@ -707,7 +707,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err := s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed")
 	})
@@ -737,7 +737,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), "", "read", runnable)
+		err := s.runInQueue(t.Context(), "", "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed with cluster-scoped tenantID")
 	})
@@ -750,12 +750,12 @@ func TestRunInQueue(t *testing.T) {
 		blockingRunnable := func() {
 			<-blocker
 		}
-		err := q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err := q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 		for q.Len() > 0 {
 			time.Sleep(100 * time.Millisecond)
 		}
-		err = q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err = q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 
 		// Task 2: This runnable should never execute because the queue is full.
@@ -767,7 +767,7 @@ func TestRunInQueue(t *testing.T) {
 			executed = true
 		}
 
-		err = s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err = s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.Error(t, err)
 		require.ErrorIs(t, err, scheduler.ErrTenantQueueFull)
 		require.False(t, executed, "runnable should not have been executed")
@@ -783,10 +783,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		Registerer:       prometheus.NewRegistry(),
 		Logger:           log.NewNopLogger(),
 	})
-	err := services.StartAndAwaitRunning(context.Background(), q)
+	err := services.StartAndAwaitRunning(t.Context(), q)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), q)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), q)
 		require.NoError(t, err)
 	})
 
@@ -796,10 +796,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		NumWorkers: numWorkers,
 	})
 	require.NoError(t, err)
-	err = services.StartAndAwaitRunning(context.Background(), worker)
+	err = services.StartAndAwaitRunning(t.Context(), worker)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), worker)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), worker)
 		require.NoError(t, err)
 	})
 
@@ -917,7 +917,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		resp, err := s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -957,7 +957,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		_, err = s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -1091,7 +1091,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			logger := &quotaLogRecorder{Logger: log.NewNopLogger()}
@@ -1158,7 +1158,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			require.NoError(t, server.checkQuota(ctx, nsr))
@@ -1295,7 +1295,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = server.Stop(ctx)
+			_ = server.Stop(context.WithoutCancel(ctx))
 		})
 	})
 }
@@ -1411,7 +1411,7 @@ func TestGracefulShutdown(t *testing.T) {
 		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	raw := []byte(`{
 		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -1450,7 +1450,7 @@ func TestGracefulShutdown(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = srv.Stop(ctx)
 		})
@@ -1461,7 +1461,7 @@ func TestGracefulShutdown(t *testing.T) {
 		srv := newServer(t)
 
 		// Stop the server
-		err := srv.Stop(context.Background())
+		err := srv.Stop(t.Context())
 		require.NoError(t, err)
 
 		// Create should be rejected
@@ -1504,7 +1504,7 @@ func TestGracefulShutdown(t *testing.T) {
 		// Stop should block until the in-flight write completes
 		stopDone := make(chan struct{})
 		go func() {
-			_ = srv.Stop(context.Background())
+			_ = srv.Stop(t.Context())
 			close(stopDone)
 		}()
 
@@ -1540,7 +1540,7 @@ func TestGracefulShutdown(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 
 		// Stop with a short deadline — should not wait forever
-		stopCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		stopCtx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 		defer cancel()
 
 		stopDone := make(chan struct{})
@@ -1660,7 +1660,7 @@ func newWatchTestServer(t *testing.T, opts watchTestServerOpts) *server {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -2940,7 +2940,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		group     = "playlist.grafana.app"
@@ -2982,7 +2982,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -3231,7 +3231,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		folderGroup     = "folder.grafana.app"
@@ -3274,7 +3274,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -3425,7 +3425,7 @@ func newBlobAuthzTestServer(t *testing.T, backendWrap func(StorageBackend) Stora
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -3464,7 +3464,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 	t.Run("rejects when no user in context", func(t *testing.T) {
 		srv, _, blob := newBlobAuthzTestServer(t, nil)
-		_, err := srv.PutBlob(context.Background(), &resourcepb.PutBlobRequest{Resource: key})
+		_, err := srv.PutBlob(t.Context(), &resourcepb.PutBlobRequest{Resource: key})
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, int32(http.StatusUnauthorized), rspErr.Code)
 		require.False(t, blob.putReached)
@@ -3608,7 +3608,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 func TestRequireUserNamespace(t *testing.T) {
 	userInNs := func(ns string, typ authlib.IdentityType) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: typ, Namespace: ns})
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: typ, Namespace: ns})
 	}
 	cases := []struct {
 		name      string
@@ -3616,7 +3616,7 @@ func TestRequireUserNamespace(t *testing.T) {
 		namespace string
 		wantCode  int32 // 0 means nil result
 	}{
-		{"no user in context", context.Background(), "default", http.StatusUnauthorized},
+		{"no user in context", t.Context(), "default", http.StatusUnauthorized},
 		{"matching namespace", userInNs("default", authlib.TypeUser), "default", 0},
 		{"cross-namespace", userInNs("org-1", authlib.TypeUser), "org-2", http.StatusForbidden},
 		{"wildcard user", userInNs("*", authlib.TypeAccessPolicy), "org-7", 0},
@@ -3670,7 +3670,7 @@ func TestDelegatedRPCsNamespaceGate(t *testing.T) {
 		reqNs    string
 		wantCode int32
 	}{
-		{"missing user", context.Background(), "org-1", http.StatusUnauthorized},
+		{"missing user", t.Context(), "org-1", http.StatusUnauthorized},
 		{"cross-namespace", ctxWithUserInNs("org-1"), "org-2", http.StatusForbidden},
 	}
 	for _, rpc := range rpcs {
@@ -3904,12 +3904,12 @@ func newKeysOnlyTestServerWithMaxPageBytes(t *testing.T, maxPageBytes int, autho
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(ctx)
 	})
 
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:           authlib.TypeUser,
 		Login:          "testuser",
 		UserID:         123,
@@ -3960,7 +3960,7 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -4502,13 +4502,13 @@ func newRecordingTestServer(t *testing.T, ac authlib.AccessClient, identityNames
 	srv, err = NewResourceServer(ResourceServerOptions{Backend: store, AccessClient: ac, AuthorizeBeforeFetchEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
 
 	authCtx := func(ns string) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeAccessPolicy, Name: "svc", UserUID: "svc",
 			Namespace: ns, OrgRole: authlib.RoleAdmin, IsGrafanaAdmin: true,
 		})
@@ -5167,7 +5167,9 @@ func TestResourceServerQOSQueueWaitSpan(t *testing.T) {
 func startQOSTestService(t *testing.T, service services.Service) {
 	t.Helper()
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), service))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), service)) })
+	t.Cleanup(func() {
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), service))
+	})
 }
 
 func awaitQOSTestResult[T any](t *testing.T, ch <-chan T) T {
@@ -5190,7 +5192,7 @@ func newQOSTestSpanRecorder(t *testing.T) *tracetest.SpanRecorder {
 	tracer = provider.Tracer("qos-test")
 	t.Cleanup(func() {
 		tracer = original
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
 }
@@ -5222,7 +5224,7 @@ func TestQueueRPCError(t *testing.T) {
 func TestServerReturnsStatusErrorsWithoutConversion(t *testing.T) {
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "example.grafana.app", Resource: "widgets", Name: "missing"}
 	want := &resourcepb.ErrorResult{Code: http.StatusNotFound, Message: "missing"}
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
@@ -5333,7 +5335,7 @@ func TestGetStatsPassesThroughClientResult(t *testing.T) {
 	stats.statsError = GRPCStatusError(want)
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}, SearchClient: stats})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 
 	rsp, err := srv.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: "default"})
