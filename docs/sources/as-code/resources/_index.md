@@ -46,15 +46,39 @@ A Grafana resource applies the same model to the objects that let you work with 
 
 You can create a resource in the Grafana UI, or use an as-code tool to create it for you. Grafana records the tool that created and manages your resource, and uses this information to decide whether you can change the resource in the UI.
 
-For what each tool records and allows, refer to [Manage resources in Grafana](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
+For what each tool records and allows, refer to [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
 
 ### Resource definitions
 
-A resource's _definition_ is the full description of the resource in JSON or YAML: its `apiVersion`, `kind`, `metadata`, and `spec`. For example, for a dashboard the definition is the dashboard JSON, including its title, panels, queries, and variables.
+A resource's _definition_ is the full description of the resource in JSON or YAML. For example, for a dashboard the definition is the dashboard JSON, including its title, panels, queries, and variables.
+
+The following example shows the definition of a dashboard in YAML:
+
+```yaml
+apiVersion: dashboard.grafana.app/v1
+kind: Dashboard
+metadata:
+  name: production-overview
+  namespace: default
+  annotations:
+    grafana.app/folder: platform-team
+spec:
+  title: Production overview
+  panels: []
+```
+
+Every definition has the same four fields:
+
+- **`apiVersion`:** The API group and version of the resource type, such as `dashboard.grafana.app/v1`.
+- **`kind`:** The resource type, such as `Dashboard` or `Folder`.
+- **`metadata`:** The information that identifies the resource, such as its `name` and `namespace`, and the annotations that Grafana and as code tools add to it.
+- **`spec`:** The content of the resource. Its fields depend on the resource type.
+
+For a full description of each field, refer to [Understand the components](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#understand-the-components) in the HTTP API documentation.
 
 The same definition can exist in two places:
 
 - **In Grafana:** The copy that Grafana stores and shows in the UI.
 - **Outside Grafana:** A file that you write or export, such as a dashboard JSON file in a Git repository or a Terraform configuration.
 
-Some as code tools keep Grafana in sync with the file, and Grafana records which file the resource comes from. To learn which tools do this, refer to [Manage your resource definition](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#manage-your-resource-definition).
+Some as code tools keep Grafana in sync with the file, and Grafana records which file the resource comes from. To learn which tools do this, refer to [Resource definition](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#resource-definition).

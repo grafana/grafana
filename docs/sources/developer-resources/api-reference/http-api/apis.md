@@ -219,11 +219,11 @@ Common annotations include:
 - **`grafana.app/createdBy` and `grafana.app/updatedBy`:** Identify who created or last updated the resource. Use the format `<USER_TYPE>:<UID>`, for example `user:u000000839`.
 - **`grafana.app/folder`:** If the resource supports folders, this contains the folder UID that the object belongs to.
 - **`grafana.app/updatedTimestamp`:** Stores the last update time as an RFC 3339 UTC timestamp, for example `2026-01-23T05:17:31Z`.
-- **`grafana.app/managedBy` and `grafana.app/managerId`:** Identify the tool that manages the resource, such as Git Sync or Terraform. Refer to [Manager and source annotations](#manager-and-source-annotations).
+- **`grafana.app/managedBy` and `grafana.app/managerId`:** Identify the tool that manages the resource, such as Git Sync or Terraform. Refer to [Annotations for managed resources](#annotations-for-managed-resources).
 
 #### Annotations for managed resources
 
-_Managed resources_ are resources created with as code tools, such as Git Sync, Terraform, or `kubectl`, and carry additional annotations that record which manager owns the resource, where the resource manager is, where the resource definition comes from, and whether you can edit it outside that tool. Grafana derives most of them, so before you set them by hand, understand how resources from as code tools are managed. For what each tool records and allows, refer to [Manage resources in Grafana](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
+_Managed resources_ are resources created with as code tools, such as Git Sync, Terraform, or `kubectl`, and carry additional annotations that record which manager owns the resource, where the resource manager is, where the resource definition comes from, and whether you can edit it outside that tool. Grafana derives most of them, so before you set them by hand, understand how resources from as code tools are managed. For what each tool records and allows, refer to [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
 
 Use the following annotations to manage these type of resources:
 

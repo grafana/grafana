@@ -1,9 +1,10 @@
 ---
-description: Understand how Grafana records which tool manages a resource, and what that means for editing it.
+description: Find out which tool manages a resource, whether you can edit it in the Grafana UI, and how to move it to another tool.
 keywords:
   - as code
   - as-code
   - provisioning
+  - provisioned resources
   - git sync
   - terraform
   - kubectl
@@ -13,22 +14,26 @@ labels:
     - enterprise
     - oss
     - cloud
-title: Manage resources in Grafana
-menuTitle: Manage resources in Grafana
+title: Work with managed resources
+menuTitle: Work with managed resources
 weight: 100
 canonical: https://grafana.com/docs/grafana/latest/as-code/resources/manage-resources/
 ---
 
-# Manage resources in Grafana
+# Work with managed resources
 
-A resource created using as code tools has additional information fields in the form of annotations:
+Use this page to find out which tool manages a resource, why you can't edit it in the Grafana UI, or how to move it to another tool.
+
+A _managed resource_ is a resource that an as code tool, such as Git Sync or Terraform, creates and owns. The Grafana UI and other parts of the documentation call these resources _provisioned_, for example in the _Cannot save provisioned dashboard_ message. Both terms refer to the same resources.
+
+Grafana records the tool that manages a resource in the following annotations:
 
 - `grafana.app/managedBy`: The manager of the resource, which depends on the as code tool that created it. Refer to [Resource annotations](#resource-annotations) for the available values.
 - `grafana.app/managerId`: The instance where the tool is. For Git Sync, this is the name of the repository resource. For Terraform, this is the provider identifier, for example `grafana-terraform-provider`.
 
-A resource that carries both annotations is a _managed resource_, and Grafana uses the record to decide whether you can change the resource in the UI and whether to reconcile it with an external source.
+Grafana treats a resource that carries both annotations as managed, and uses the record to decide whether you can change the resource in the UI and whether to reconcile it with an external source.
 
-This page covers what each tool records and what it allows. For the annotations themselves, refer to [Manager and source annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#manager-and-source-annotations). To choose a tool, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
+This page covers what each tool records and what it allows. For the annotations themselves, refer to [Annotations for managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#annotations-for-managed-resources). To choose a tool, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
 
 ## Resource annotations
 
