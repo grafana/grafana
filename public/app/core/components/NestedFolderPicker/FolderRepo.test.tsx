@@ -62,6 +62,15 @@ describe('FolderRepo', () => {
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
 
+  it('renders the plugin badge through the shared managed badge', async () => {
+    const folder: DashboardViewItem = { ...ROOT_FOLDER, managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+
+    const { user } = render(<FolderRepo folder={folder} canEdit />);
+    await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
+
+    expect(await screen.findByText('Read only, managed by: Plugin my-app')).toBeInTheDocument();
+  });
+
   it('renders the resolved repository badge for a managed folder', async () => {
     mockRepositories([REPOSITORY]);
 

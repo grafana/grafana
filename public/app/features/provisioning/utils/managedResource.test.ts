@@ -11,10 +11,14 @@ import {
   getManagerKind,
   getSourcePath,
   isAppGeneratedResource,
+  isItemManaged,
+  isItemManagedByPlugin,
   isItemManagedByRepository,
   isManaged,
   isManagedByRepository,
   isManagedResourceReadOnly,
+  isPluginManagedFolder,
+  isPluginManagedFolderReadOnly,
   type ManagedResource,
 } from './managedResource';
 
@@ -123,6 +127,75 @@ describe('managedResource helpers', () => {
       expect(isAppGeneratedResource('my-dashboard')).toBe(false);
       expect(isAppGeneratedResource('grafana-slo-app-x')).toBe(false); // hyphens, not the underscore prefix
       expect(isAppGeneratedResource(undefined)).toBe(false);
+    });
+  });
+
+  describe('isItemManaged', () => {
+    it.each([ManagerKind.Repo, ManagerKind.Terraform, ManagerKind.Kubectl, ManagerKind.Plugin, ManagerKind.ClassicFP])(
+      'returns true for any manager (%s)',
+      (managedBy) => {
+        expect(isItemManaged({ managedBy })).toBe(true);
+      }
+    );
+
+    it('returns false when not managed or undefined', () => {
+      expect(isItemManaged({})).toBe(false);
+      expect(isItemManaged(undefined)).toBe(false);
+    });
+  });
+
+  describe('isPluginManagedFolder', () => {
+    it('returns true for a plugin-managed folder, or an item with no kind (a folder DTO)', () => {
+      expect(isPluginManagedFolder({ managedBy: ManagerKind.Plugin, kind: 'folder' })).toBe(true);
+      expect(isPluginManagedFolder({ managedBy: ManagerKind.Plugin })).toBe(true);
+    });
+
+    it('returns false for other kinds and other managers', () => {
+      expect(isPluginManagedFolder({ managedBy: ManagerKind.Plugin, kind: 'dashboard' })).toBe(false);
+      expect(isPluginManagedFolder({ managedBy: ManagerKind.Repo, kind: 'folder' })).toBe(false);
+      expect(isPluginManagedFolder(undefined)).toBe(false);
+    });
+  });
+
+  describe('isPluginManagedFolderReadOnly', () => {
+    it('returns true for a plugin-managed folder whose plugin does not allow edits, or does not say', () => {
+      expect(isPluginManagedFolderReadOnly({ managedBy: ManagerKind.Plugin })).toBe(true);
+      expect(isPluginManagedFolderReadOnly({ managedBy: ManagerKind.Plugin, managerAllowsEdits: false })).toBe(true);
+    });
+
+    it('returns false when the plugin allows edits', () => {
+      expect(isPluginManagedFolderReadOnly({ managedBy: ManagerKind.Plugin, managerAllowsEdits: true })).toBe(false);
+    });
+
+    it.each([ManagerKind.Repo, ManagerKind.Terraform, ManagerKind.Kubectl, ManagerKind.FileProvisioning])(
+      'returns false for a folder managed by %s, whatever it allows',
+      (managedBy) => {
+        expect(isPluginManagedFolderReadOnly({ managedBy })).toBe(false);
+      }
+    );
+
+    it('returns false for a plugin-managed dashboard and for unmanaged items', () => {
+      expect(isPluginManagedFolderReadOnly({ managedBy: ManagerKind.Plugin, kind: 'dashboard' })).toBe(false);
+      expect(isPluginManagedFolderReadOnly({})).toBe(false);
+      expect(isPluginManagedFolderReadOnly(undefined)).toBe(false);
+    });
+  });
+
+  describe('isItemManagedByPlugin', () => {
+    it('returns true only for plugin-managed items', () => {
+      expect(isItemManagedByPlugin({ managedBy: ManagerKind.Plugin })).toBe(true);
+    });
+
+    it.each([ManagerKind.Repo, ManagerKind.Terraform, ManagerKind.Kubectl, ManagerKind.ClassicFP])(
+      'returns false for other managers (%s)',
+      (managedBy) => {
+        expect(isItemManagedByPlugin({ managedBy })).toBe(false);
+      }
+    );
+
+    it('returns false when not managed or undefined', () => {
+      expect(isItemManagedByPlugin({})).toBe(false);
+      expect(isItemManagedByPlugin(undefined)).toBe(false);
     });
   });
 

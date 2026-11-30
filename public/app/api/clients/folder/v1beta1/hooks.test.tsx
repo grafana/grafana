@@ -16,7 +16,13 @@ import { configureStore } from 'app/store/configureStore';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type StoreState } from 'app/types/store';
 
-import { AnnoKeyFolder, AnnoKeyGrantPermissions } from '../../../../features/apiserver/types';
+import {
+  AnnoKeyFolder,
+  AnnoKeyGrantPermissions,
+  AnnoKeyManagerAllowsEdits,
+  AnnoKeyManagerIdentity,
+  AnnoKeyManagerKind,
+} from '../../../../features/apiserver/types';
 
 import { useGetCombinedFolderQuery, useMoveFolders, getCombinedFolder, getFolderUrl } from './hooks';
 import { getWrapperWithNotifications, setupCreateFolder, setupUpdateFolder } from './test-utils';
@@ -182,6 +188,54 @@ describe('useGetCombinedFolderQuery', () => {
           url: expectedParentUrl,
         },
       ],
+    });
+  });
+
+  describe.each(['v1beta1', 'v1'] as const)('with folder.grafana.app/%s', (version) => {
+    beforeEach(() => {
+      folderAPIVersionResolver.set(version);
+      if (version === 'v1') {
+        // The fixtures serve v1beta1; answer the folder's other v1 requests from them.
+        server.use(
+          http.get('/apis/folder.grafana.app/v1/namespaces/:namespace/folders/:folderUid/:subresource', ({ request }) =>
+            fetch(request.url.replace('/folder.grafana.app/v1/', '/folder.grafana.app/v1beta1/'), {
+              headers: request.headers,
+            })
+          )
+        );
+      }
+    });
+
+    afterEach(() => {
+      // The tests that follow run against v1beta1.
+      folderAPIVersionResolver.set('v1beta1');
+    });
+
+    it.each([
+      { allowsEdits: undefined, want: false },
+      { allowsEdits: 'true', want: true },
+    ])('reads managerAllowsEdits $allowsEdits as $want', async ({ allowsEdits, want }) => {
+      server.use(
+        http.get(`/apis/folder.grafana.app/${version}/namespaces/:namespace/folders/:folderUid`, () =>
+          HttpResponse.json({
+            apiVersion: `folder.grafana.app/${version}`,
+            kind: 'Folder',
+            metadata: {
+              name: expectedUid,
+              annotations: {
+                [AnnoKeyManagerKind]: 'plugin',
+                [AnnoKeyManagerIdentity]: 'my-app',
+                ...(allowsEdits ? { [AnnoKeyManagerAllowsEdits]: allowsEdits } : {}),
+              },
+            },
+            spec: { title: expectedTitle },
+          })
+        )
+      );
+
+      const result = await renderFolderHook();
+
+      expect(result.current.data).toMatchObject({ managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: want });
     });
   });
 

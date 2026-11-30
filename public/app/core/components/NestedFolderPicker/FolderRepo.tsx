@@ -1,13 +1,8 @@
 import { memo } from 'react';
 
-import { ManagerKind } from 'app/features/apiserver/types';
-import { ManagedResourceBadge } from 'app/features/provisioning/components/ManagedResourceBadge';
+import { ManagedItemBadge } from 'app/features/provisioning/components/ManagedItemBadge';
 import { ensureFolderPathTrailingSlash } from 'app/features/provisioning/components/utils/path';
-import {
-  RepoViewStatus,
-  useGetResourceRepositoryView,
-} from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
-import { isItemManagedByRepository, type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 
 export interface Props {
   folder?: ManagedResourceItem;
@@ -19,36 +14,21 @@ export interface Props {
   canEdit?: boolean;
 }
 
+/** The managed badge of a folder; see {@link ManagedItemBadge}. */
 export const FolderRepo = memo(function FolderRepo({
   folder,
   enableRepositoryLink = false,
   sourcePath,
   canEdit = false,
 }: Props) {
-  const showBadge = isItemManagedByRepository(folder);
-  // The item's manager id names the repository directly, so no folder resource has to be fetched
-  // per row. Items from the legacy folder APIs carry no id: `includeInstance` keeps the settings
-  // lookup alive for them so instance-managed setups still hide the badge, and they fall back to
-  // the generic repository badge.
-  const { isReadOnlyRepo, repository, status, isInstanceManaged } = useGetResourceRepositoryView({
-    name: showBadge ? folder?.managerId : undefined,
-    includeInstance: showBadge,
-  });
-
-  if (!showBadge || isInstanceManaged) {
-    return null;
-  }
-
   return (
-    <ManagedResourceBadge
-      managerKind={ManagerKind.Repo}
-      name={repository?.title || repository?.name}
-      isOrphaned={status === RepoViewStatus.Orphaned}
-      isReadOnly={canEdit && isReadOnlyRepo}
-      repositoryName={enableRepositoryLink ? repository?.name : undefined}
+    <ManagedItemBadge
+      item={folder}
+      canEdit={canEdit}
+      enableRepositoryLink={enableRepositoryLink}
       // Trailing slash marks the path as a directory, so the source link points at the
       // provider's tree view instead of a blob view.
-      sourcePath={enableRepositoryLink && sourcePath ? ensureFolderPathTrailingSlash(sourcePath) : undefined}
+      sourcePath={sourcePath ? ensureFolderPathTrailingSlash(sourcePath) : undefined}
     />
   );
 });
