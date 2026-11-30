@@ -269,7 +269,7 @@ func TestRepositorySecureValues_DecryptTimeout(t *testing.T) {
 		svc := &ctxCapturingDecryptService{}
 		decrypter := ProvideDecrypter(svc, nil)
 
-		// context.Background() carries no deadline; get must impose one.
+		// t.Context() carries no deadline; get must impose one.
 		_, err := decrypter(cfg).Token(t.Context())
 		require.NoError(t, err)
 
