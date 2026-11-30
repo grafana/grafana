@@ -1,7 +1,6 @@
 package local
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -77,7 +76,7 @@ func TestLocalResolver(t *testing.T) {
 	}, resolver, nil)
 
 	// Verify we can read the tree
-	tree, err := repo.ReadTree(context.Background(), "")
+	tree, err := repo.ReadTree(t.Context(), "")
 	require.NoError(t, err)
 
 	// Collect all paths from the tree
@@ -105,7 +104,7 @@ func TestLocalResolver(t *testing.T) {
 	require.Equal(t, expectedPaths, paths)
 
 	// Test reading a specific file
-	file, err := repo.Read(context.Background(), "level1/level2/file2.txt", "")
+	file, err := repo.Read(t.Context(), "level1/level2/file2.txt", "")
 	require.NoError(t, err)
 	require.Equal(t, "level1/level2/file2.txt", file.Path)
 	require.Equal(t, []byte("level 2 content"), file.Data)
@@ -245,7 +244,7 @@ func TestLocalRepository_Test(t *testing.T) {
 			}
 
 			// Call the Test method
-			results, err := repo.Test(context.Background())
+			results, err := repo.Test(t.Context())
 
 			// Verify results
 			require.NoError(t, err, "Test method should not return an error")
@@ -467,7 +466,7 @@ func TestLocalRepository_Delete(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the delete operation
-			err := repo.Delete(context.Background(), tc.path, tc.ref, tc.comment)
+			err := repo.Delete(t.Context(), tc.path, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -657,7 +656,7 @@ func TestLocalRepository_Update(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the update operation
-			err := repo.Update(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Update(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -847,7 +846,7 @@ func TestLocalRepository_Write(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the write operation
-			err := repo.Write(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Write(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1047,7 +1046,7 @@ func TestLocalRepository_Create(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the create operation
-			err := repo.Create(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Create(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1212,7 +1211,7 @@ func TestLocalRepository_Read(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the read operation
-			data, err := repo.Read(context.Background(), tc.path, tc.ref)
+			data, err := repo.Read(t.Context(), tc.path, tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1352,7 +1351,7 @@ func TestLocalRepository_ReadTree(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the readTree operation
-			entries, err := repo.ReadTree(context.Background(), tc.ref)
+			entries, err := repo.ReadTree(t.Context(), tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1801,7 +1800,7 @@ func TestLocalRepository_Move(t *testing.T) {
 			tempDir, repo := tc.setup(t)
 
 			// Execute the move operation
-			err := repo.Move(context.Background(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
+			err := repo.Move(t.Context(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1830,4 +1829,118 @@ func TestLocalRepository_Move(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An unresolved root used to read as an empty tree, which a full sync takes for a mass delete.
+func TestLocalRepositoryUnresolvedRootFailsReadsInsteadOfLookingEmpty(t *testing.T) {
+	repo := NewRepository(
+		&provisioning.Repository{
+			Spec: provisioning.RepositorySpec{
+				Type:  provisioning.LocalRepositoryType,
+				Local: &provisioning.LocalRepositoryConfig{Path: "/no/longer/permitted"},
+			},
+		},
+		&LocalFolderResolver{PermittedPrefixes: []string{"/etc/grafana/provisioning"}, HomePath: "/usr/share/grafana"},
+		nil,
+	)
+
+	tree, err := repo.ReadTree(t.Context(), "")
+
+	require.Error(t, err, "an unresolved root must not read as an empty repository")
+	assert.Empty(t, tree)
+	assert.Contains(t, err.Error(), "matches no permitted prefix")
+}
+
+func TestResolvePath(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		homePath string
+		path     string
+		want     string
+	}{
+		{"absolute path is kept", "/usr/share/grafana", "/etc/grafana/bootstrap", "/etc/grafana/bootstrap"},
+		{"absolute path is cleaned", "/usr/share/grafana", "/etc/grafana/bootstrap/", "/etc/grafana/bootstrap"},
+		{"relative path resolves against the home path", "/usr/share/grafana", "conf/bootstrap/", "/usr/share/grafana/conf/bootstrap"},
+		{"traversal is collapsed against the home path", "/usr/share/grafana", "../../etc/passwd", "/usr/etc/passwd"},
+		{"an unclean home path is cleaned", "/usr/share/grafana/", "conf/bootstrap", "/usr/share/grafana/conf/bootstrap"},
+		{"an empty path is the home path", "/usr/share/grafana", "", "/usr/share/grafana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ResolvePath(tc.homePath, tc.path))
+		})
+	}
+}
+
+func TestResolvePathMatchesLocalPath(t *testing.T) {
+	const homePath = "/usr/share/grafana"
+
+	for _, p := range []string{
+		"/etc/grafana/bootstrap",
+		"/etc/grafana/bootstrap/",
+		"conf/bootstrap",
+		"conf/bootstrap/",
+		filepath.Join(homePath, "conf", "bootstrap"),
+	} {
+		t.Run(p, func(t *testing.T) {
+			resolved := ResolvePath(homePath, p)
+			r := &LocalFolderResolver{PermittedPrefixes: []string{resolved}, HomePath: homePath}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err, "a path permitted by its own resolution must resolve")
+			assert.Equal(t, resolved, got)
+		})
+	}
+}
+
+func TestLocalPathAcceptsSlashSuffixedPermittedPrefix(t *testing.T) {
+	// conf/defaults.ini documents prefixes written with a trailing slash, e.g.
+	// "permitted_provisioning_paths = grafana/ | /etc/grafana/provisioning/", and an absolute
+	// entry keeps it verbatim through setting.makeAbsolute.
+	const prefix = "/srv/grafana/repo/"
+
+	for _, p := range []string{"repo", "repo/", "/srv/grafana/repo", "/srv/grafana/repo/", "repo/nested/"} {
+		t.Run(p, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			got, err := r.LocalPath(p)
+			require.NoError(t, err)
+			assert.Equal(t, ResolvePath("/srv/grafana", p), got)
+		})
+	}
+}
+
+func TestLocalPathRejectsSiblingOfPermittedPrefix(t *testing.T) {
+	for _, prefix := range []string{"/srv/grafana/repo", "/srv/grafana/repo/"} {
+		t.Run(prefix, func(t *testing.T) {
+			r := &LocalFolderResolver{PermittedPrefixes: []string{prefix}, HomePath: "/srv/grafana"}
+
+			_, err := r.LocalPath("repo2/")
+			require.Error(t, err, "a sibling sharing a name prefix must not be permitted")
+			assert.Contains(t, err.Error(), "matches no permitted prefix")
+		})
+	}
+}
+
+func TestLocalPathDoesNotDependOnARepositoryHavingBeenBuilt(t *testing.T) {
+	// The prefixes were once cleaned in NewRepository, which mutated the shared resolver and
+	// made admission's answer depend on whether a repository had been built first.
+	const configured = "/srv/grafana/repo/"
+	resolver := &LocalFolderResolver{PermittedPrefixes: []string{configured}, HomePath: "/srv/grafana"}
+
+	before, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+
+	NewRepository(&provisioning.Repository{
+		Spec: provisioning.RepositorySpec{
+			Type:  provisioning.LocalRepositoryType,
+			Local: &provisioning.LocalRepositoryConfig{Path: "repo/"},
+		},
+	}, resolver, nil)
+
+	after, err := resolver.LocalPath("repo/")
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+	// Built fresh from the literal: comparing against the slice the resolver was handed would
+	// compare an in-place mutation against itself.
+	assert.Equal(t, []string{configured}, resolver.PermittedPrefixes, "the resolver's prefixes must not be mutated")
 }

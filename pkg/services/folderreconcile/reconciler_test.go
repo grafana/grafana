@@ -98,7 +98,7 @@ func TestReconcile(t *testing.T) {
 	}
 
 	r := newReconciler(folders, &fakeOrgs{ids: []int64{1}}, nil, 0, alerts, panels)
-	require.NoError(t, r.reconcile(context.Background()))
+	require.NoError(t, r.reconcile(t.Context()))
 
 	// Only the truly missing "gone" folder is cleaned up, for every consumer that referenced it.
 	require.Equal(t, []string{"gone"}, alerts.deleted)
@@ -119,12 +119,12 @@ func TestTick_OnlyReconcilesWhenLockAcquired(t *testing.T) {
 
 	lock := &fakeLock{acquired: false}
 	r := newReconciler(folders, &fakeOrgs{ids: []int64{1}}, lock, minInterval, alerts)
-	r.tick(context.Background())
+	r.tick(t.Context())
 	require.Equal(t, 1, lock.calls)
 	require.Empty(t, alerts.deleted)
 
 	lock.acquired = true
-	r.tick(context.Background())
+	r.tick(t.Context())
 	require.Equal(t, []string{"gone"}, alerts.deleted)
 }
 
@@ -132,7 +132,7 @@ func TestTick_LockMaxIntervalMatchesTickInterval(t *testing.T) {
 	lock := &fakeLock{acquired: true}
 	r := newReconciler(&fakeFolders{FakeService: foldertest.NewFakeService()}, &fakeOrgs{}, lock, 15*time.Minute, nil)
 
-	r.tick(context.Background())
+	r.tick(t.Context())
 
 	// maxInterval must equal the tick interval, so LockAndExecute is what caps actual run
 	// frequency to once per interval regardless of how many replicas tick.
@@ -145,7 +145,7 @@ func TestTick_BoundsPassToLockInterval(t *testing.T) {
 	r := newReconciler(&fakeFolders{FakeService: foldertest.NewFakeService()}, orgs, lock, minInterval, nil)
 
 	before := time.Now()
-	r.tick(context.Background())
+	r.tick(t.Context())
 
 	require.True(t, orgs.hasDL, "reconcile pass must run under a deadline so it can't outlive the lock")
 	require.WithinDuration(t, before.Add(minInterval-passTimeoutMargin), orgs.deadline, time.Second)
@@ -156,7 +156,7 @@ func TestReconcile_StopsEarlyWhenContextExpires(t *testing.T) {
 	folders := &fakeFolders{FakeService: foldertest.NewFakeService()}
 	r := newReconciler(folders, &fakeOrgs{ids: []int64{1, 2}}, nil, minInterval, alerts)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.NoError(t, r.reconcile(ctx))
 

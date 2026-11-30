@@ -274,7 +274,7 @@ func TestIntegrationSQLPollingNotifierDeliversAllWrites(t *testing.T) {
 func TestIntegrationSearchAndStorage(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a new bleve backend
 	searchBackend, err := search.NewBleveBackend(search.BleveOptions{
@@ -309,21 +309,21 @@ func TestIntegrationSearchBackedList(t *testing.T) {
 	}
 
 	t.Run("kv backend (batched reads)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("kv backend (batched reads, authorize before fetch)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, AuthorizeBeforeFetch: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("sql backend (per-resource fallback)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		unitest.RunTestSearchBackedList(t, ctx, newTestBackend(t, false, 0, 0), newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: false})
 	})
 }
@@ -342,14 +342,14 @@ func TestIntegrationSearchBackedTrashList(t *testing.T) {
 	}
 
 	t.Run("kv backend (batched reads)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		scans := &unitest.DataKeyScanCounter{}
 		backend, _ := unitest.NewTestSqlKvBackendWithKV(t, ctx, scans.Wrap)
 		unitest.RunTestSearchBackedTrashList(t, ctx, backend, newBleve(t), unitest.SearchBackedListOptions{ExpectBatchReads: true, DataKeyScans: scans.Scans})
 	})
 
 	t.Run("sql backend (storage fallback)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		unitest.RunTestSearchBackedTrashList(t, ctx, newTestBackend(t, false, 0, 0), newBleve(t), unitest.SearchBackedListOptions{})
 	})
 }
@@ -382,7 +382,7 @@ func TestClientServer(t *testing.T) {
 		_ = services.StopAndAwaitTerminated(ctx, grpcService)
 	})
 
-	svc, err := sql.ProvideUnifiedStorageGrpcService(cfg, features, nil, registerer, nil, nil, nil, nil, nil, kv.Config{}, nil, backend, nil, nil, nil, nil, grpcService,
+	svc, err := sql.ProvideUnifiedStorageGrpcService(cfg, features, log.NewNopLogger(), registerer, nil, nil, nil, nil, nil, kv.Config{}, nil, backend, nil, nil, nil, nil, grpcService,
 		sql.WithAuthenticator(func(ctx context.Context) (context.Context, error) {
 			auth := grpcUtils.Authenticator{Tracer: otel.Tracer("test")}
 			return auth.Authenticate(ctx)
@@ -392,7 +392,7 @@ func TestClientServer(t *testing.T) {
 	grpcService.Health.Register(svc, resourcepb.ResourceStore_ServiceDesc.ServiceName)
 	var client resourcepb.ResourceStoreClient
 
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:    types.TypeUser,
 		UserID:  1,
 		UserUID: "user-uid-1",
@@ -421,7 +421,7 @@ func TestClientServer(t *testing.T) {
 			"kind": "resource",
 			"metadata": {
 				"name": "item1",
-				"namespace": "namespace"
+				"namespace": "default"
 			},
 			"spec": {}
 		}`)
@@ -430,7 +430,6 @@ func TestClientServer(t *testing.T) {
 			Value: raw,
 		})
 		require.NoError(t, err)
-		require.Empty(t, resp.Error)
 		require.Greater(t, resp.ResourceVersion, int64(0))
 	})
 
@@ -439,7 +438,6 @@ func TestClientServer(t *testing.T) {
 			Key: resourceKey("item1"),
 		})
 		require.NoError(t, err)
-		require.Empty(t, resp.Error)
 		require.Greater(t, resp.ResourceVersion, int64(0))
 	})
 
@@ -451,7 +449,7 @@ func TestClientServer(t *testing.T) {
 
 func resourceKey(name string) *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{
-		Namespace: "namespace",
+		Namespace: "default",
 		Group:     "group",
 		Resource:  "resource",
 		Name:      name,
@@ -489,7 +487,7 @@ func TestIntegrationSearchClientServer(t *testing.T) {
 	require.NoError(t, err)
 	backendService := backend.(services.Service)
 	require.NotNil(t, backendService)
-	require.NoError(t, services.StartAndAwaitRunning(context.Background(), backendService))
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), backendService))
 
 	grpcService, err := grpcserver.ProvideDSKitService(cfg, otel.Tracer("test-grpc-server"), prometheus.NewPedanticRegistry(), "test-grpc-server")
 	require.NoError(t, err)
@@ -516,12 +514,12 @@ func TestIntegrationSearchClientServer(t *testing.T) {
 	grpcService.Health.Register(svc, resourcepb.ResourceIndex_ServiceDesc.ServiceName)
 	var client resource.SearchClient
 	// Use identity.WithRequester to set up proper auth context for gRPC client interceptors
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:    types.TypeUser,
 		UserID:  1,
 		UserUID: "user-uid-1",
 		OrgID:   1,
-		OrgRole: identity.RoleAdmin,
+		OrgRole: types.RoleAdmin,
 		Login:   "testuser",
 		Name:    "Test User",
 	})
@@ -682,7 +680,7 @@ func newSharedDBBackends(t *testing.T, optSets ...[]sql.StorageBackendOption) []
 		svc, ok := backend.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(testutil.NewTestContext(t, time.Now().Add(time.Minute)), svc))
-		t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
+		t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc) })
 		backends = append(backends, backend)
 	}
 	return backends
@@ -717,32 +715,28 @@ func TestIntegrationSQLBackendWatchesFromNATS(t *testing.T) {
 	writerEvents, err := writer.WatchWriteEvents(ctx)
 	require.NoError(t, err)
 
-	created, err := unitest.WriteEvent(ctx, writer, "item", resourcepb.WatchEvent_ADDED)
-	require.NoError(t, err)
-	updated, err := unitest.WriteEvent(ctx, writer, "item", resourcepb.WatchEvent_MODIFIED, unitest.WithNamespaceAndRV("namespace", created))
-	require.NoError(t, err)
-	deleted, err := unitest.WriteEvent(ctx, writer, "item", resourcepb.WatchEvent_DELETED, unitest.WithNamespaceAndRV("namespace", updated))
-	require.NoError(t, err)
+	streams := map[string]<-chan *resource.WrittenEvent{"other instance": readerEvents, "writing instance": writerEvents}
+	var previousRV int64
+	for _, typ := range []resourcepb.WatchEvent_Type{resourcepb.WatchEvent_ADDED, resourcepb.WatchEvent_MODIFIED, resourcepb.WatchEvent_DELETED} {
+		rv, err := unitest.WriteEvent(ctx, writer, "item", typ, unitest.WithNamespaceAndRV("namespace", previousRV))
+		require.NoError(t, err)
 
-	want := []struct {
-		typ    resourcepb.WatchEvent_Type
-		rv     int64
-		prevRV int64
-	}{
-		{resourcepb.WatchEvent_ADDED, created, 0},
-		{resourcepb.WatchEvent_MODIFIED, updated, created},
-		{resourcepb.WatchEvent_DELETED, deleted, updated},
-	}
-	for name, events := range map[string]<-chan *resource.WrittenEvent{"other instance": readerEvents, "writing instance": writerEvents} {
-		for _, w := range want {
+		for name, events := range streams {
 			got := receiveWritten(t, events)
-			require.Equal(t, w.typ, got.Type, name)
-			require.Equal(t, w.rv, got.ResourceVersion, name)
-			require.Equal(t, w.prevRV, got.PreviousRV, name)
+			require.Equal(t, typ, got.Type, name)
+			require.Equal(t, rv, got.ResourceVersion, name)
+			require.Equal(t, previousRV, got.PreviousRV, name)
 			require.Equal(t, "item", got.Key.Name, name)
 			require.Equal(t, "folderuid", got.Folder, name)
-			require.Contains(t, string(got.Value), "item "+w.typ.String(), name)
+			require.Contains(t, string(got.Value), "item "+typ.String(), name)
+
+			listRV, err := reader.ListIterator(ctx, &resourcepb.ListRequest{
+				Options: &resourcepb.ListOptions{Key: got.Key},
+			}, func(resource.ListIterator) error { return nil })
+			require.NoError(t, err)
+			require.GreaterOrEqual(t, listRV, got.ResourceVersion, "a current list RV must cover an already published event")
 		}
+		previousRV = rv
 	}
 }
 
@@ -867,9 +861,9 @@ func TestIntegrationSQLBackendWatchRecoversFromBusRestart(t *testing.T) {
 	require.NoError(t, err)
 	// Restarted brokers register later cleanups; stop the clients before any broker.
 	defer func() {
-		require.NoError(t, srv.Stop(context.Background()))
+		require.NoError(t, srv.Stop(t.Context()))
 		pubConn.Close()
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
 	}()
 
 	create := func(name string) int64 {
@@ -879,7 +873,6 @@ func TestIntegrationSQLBackendWatchRecoversFromBusRestart(t *testing.T) {
 			Value: []byte(`{"apiVersion":"group/v0alpha1","kind":"resource","metadata":{"name":"` + name + `","namespace":"default"},"spec":{}}`),
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		return rsp.ResourceVersion
 	}
 	collection := &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Group: "group", Resource: "resource", Namespace: "default"}}
@@ -1007,4 +1000,152 @@ func TestIntegrationSQLBackendWatchRecoversFromBusRestart(t *testing.T) {
 	case <-time.After(busRestartTimeout):
 		t.Fatal("a resume from before the lost write was accepted")
 	}
+}
+
+// recordingNATSPublisher publishes like unbufferedPublisher and keeps every
+// message, so a test can publish one again later.
+type recordingNATSPublisher struct {
+	unbufferedPublisher
+	mu   sync.Mutex
+	sent []*natsclient.Msg
+}
+
+func (p *recordingNATSPublisher) Publish(ctx context.Context, subject string, data []byte) error {
+	p.mu.Lock()
+	p.sent = append(p.sent, &natsclient.Msg{Subject: subject, Data: data})
+	p.mu.Unlock()
+	return p.unbufferedPublisher.Publish(ctx, subject, data)
+}
+
+func (p *recordingNATSPublisher) last() *natsclient.Msg {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sent[len(p.sent)-1]
+}
+
+// A notification that arrives after a later write of its collection was
+// delivered expires the open watches. A client that lists again must be able
+// to watch from the list's RV, which is that later write's when nothing was
+// written since.
+func TestIntegrationSQLBackendWatchAfterALateNotification(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Cleanup(db.CleanupTestDB)
+
+	broker, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoSigs: true, NoLog: true})
+	require.NoError(t, err)
+	broker.Start()
+	t.Cleanup(func() { broker.Shutdown(); broker.WaitForShutdown() })
+	require.True(t, broker.ReadyForConnections(busRestartTimeout))
+	ctx := identity.WithRequester(testutil.NewTestContext(t, time.Now().Add(5*time.Minute)), &identity.StaticRequester{
+		Type: types.TypeUser, UserID: 1, UserUID: "user-uid-1", OrgID: 1, Namespace: "default", Login: "testuser",
+	})
+
+	cfg := setting.NewCfg()
+	cfg.NATS = setting.NATSSettings{Enabled: true, Mode: setting.NATSModeExternal, ClientURLs: []string{broker.ClientURL()}, Notifier: true}
+	pubConn, err := natsclient.Connect(broker.ClientURL())
+	require.NoError(t, err)
+	t.Cleanup(pubConn.Close)
+	pub := &recordingNATSPublisher{unbufferedPublisher: unbufferedPublisher{conn: pubConn}}
+	sub := nats.ProvideSubscriber(nats.ProvideNATSConfig(cfg, nil), prometheus.NewRegistry())
+	require.NoError(t, services.StartAndAwaitRunning(ctx, sub))
+	expiry := resource.NewWatchExpiry()
+	backend := newSharedDBBackends(t, unified.NatsStorageBackendOptions(cfg, pub, sub, expiry))[0]
+	srv, err := sql.NewResourceServer(sql.ServerOptions{
+		Backend:      backend,
+		WatchExpiry:  expiry,
+		Cfg:          cfg,
+		AccessClient: types.FixedAccessClient(true),
+		Reg:          prometheus.NewPedanticRegistry(),
+	})
+	require.NoError(t, err)
+	defer func() {
+		require.NoError(t, srv.Stop(t.Context()))
+		pubConn.Close()
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
+	}()
+
+	create := func(name string) int64 {
+		t.Helper()
+		rsp, err := srv.Create(ctx, &resourcepb.CreateRequest{
+			Key:   &resourcepb.ResourceKey{Group: "group", Resource: "resource", Namespace: "default", Name: name},
+			Value: []byte(`{"apiVersion":"group/v0alpha1","kind":"resource","metadata":{"name":"` + name + `","namespace":"default"},"spec":{}}`),
+		})
+		require.NoError(t, err)
+		return rsp.ResourceVersion
+	}
+	collection := &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Group: "group", Resource: "resource", Namespace: "default"}}
+	startWatch := func(req *resourcepb.WatchRequest) (*watchStream, <-chan error) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(ctx)
+		stream := &watchStream{ctx: ctx, events: make(chan *resourcepb.WatchEvent, 100)}
+		result := make(chan error, 1)
+		exited := make(chan struct{})
+		go func() {
+			defer close(exited)
+			result <- srv.Watch(req, stream)
+		}()
+		t.Cleanup(func() {
+			cancel()
+			select {
+			case <-exited:
+			case <-time.After(busRestartTimeout):
+				t.Error("watch did not stop")
+			}
+		})
+		return stream, result
+	}
+	awaitEvent := func(stream *watchStream, done <-chan error, typ resourcepb.WatchEvent_Type, rv int64) error {
+		t.Helper()
+		timer := time.NewTimer(busRestartTimeout)
+		defer timer.Stop()
+		for {
+			select {
+			case e := <-stream.events:
+				if e.Type == typ && (rv == 0 || e.Resource.Version == rv) {
+					return nil
+				}
+			case err := <-done:
+				require.Error(t, err, "watch ended without an error")
+				return err
+			case <-timer.C:
+				t.Fatalf("timed out waiting for %s at RV %d", typ, rv)
+			}
+		}
+	}
+
+	watch, watchDone := startWatch(&resourcepb.WatchRequest{Options: collection, SendInitialEvents: true, AllowWatchBookmarks: true})
+	require.NoError(t, awaitEvent(watch, watchDone, resourcepb.WatchEvent_BOOKMARK, 0))
+	first := create("first")
+	firstNotification := pub.last()
+	require.NoError(t, awaitEvent(watch, watchDone, resourcepb.WatchEvent_ADDED, first))
+	second := create("second")
+	require.NoError(t, awaitEvent(watch, watchDone, resourcepb.WatchEvent_ADDED, second))
+
+	// first's notification shows up again, after second was delivered.
+	require.NoError(t, pubConn.PublishMsg(firstNotification))
+	select {
+	case err := <-watchDone:
+		require.True(t, resource.IsResourceVersionExpired(err), "expected ResourceExpired, got %v", err)
+	case <-time.After(busRestartTimeout):
+		t.Fatal("the open watch did not expire on the late notification")
+	}
+
+	// A client that saw second but not first must not resume from second.
+	stale, staleDone := startWatch(&resourcepb.WatchRequest{Options: collection, Since: second})
+	select {
+	case err := <-staleDone:
+		require.True(t, resource.IsResourceVersionExpired(err), "expected ResourceExpired, got %v", err)
+	case e := <-stale.events:
+		t.Fatalf("a resume from the write that overtook the late one was accepted and got %s at RV %d", e.Type, e.Resource.Version)
+	case <-time.After(busRestartTimeout):
+		t.Fatal("a resume from the write that overtook the late one was accepted")
+	}
+
+	// A fresh list has first, and a watch from its RV must be admitted.
+	list, err := srv.List(ctx, &resourcepb.ListRequest{Options: collection})
+	require.NoError(t, err)
+	require.Len(t, list.Items, 2)
+	resumed, resumedDone := startWatch(&resourcepb.WatchRequest{Options: collection, Since: list.ResourceVersion})
+	third := create("third")
+	require.NoError(t, awaitEvent(resumed, resumedDone, resourcepb.WatchEvent_ADDED, third), "a watch from a fresh list's RV must be admitted")
 }

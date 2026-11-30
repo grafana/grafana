@@ -9,13 +9,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/apis/auth"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
+	"github.com/grafana/grafana/pkg/setting"
 )
+
+func TestProvideSupportedResourceProvider(t *testing.T) {
+	t.Run("returns an empty provider when provisioning is disabled", func(t *testing.T) {
+		supportedResourceProvider, err := ProvideSupportedResourceProvider(&setting.Cfg{ProvisioningResources: []string{"invalid"}})
+		require.NoError(t, err)
+		require.Empty(t, supportedResourceProvider.Configured())
+	})
+
+	t.Run("returns the configured resources", func(t *testing.T) {
+		supportedResourceProvider, err := ProvideSupportedResourceProvider(&setting.Cfg{
+			ProvisioningEnabled:   true,
+			ProvisioningResources: []string{"folder.grafana.app/Folder:folder"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, []resources.SupportedResource{{
+			GroupKind:    resources.FolderKind.GroupKind(),
+			Capabilities: sets.New(resources.CapabilityFolder),
+		}}, supportedResourceProvider.Configured())
+	})
+
+	t.Run("rejects an invalid configuration", func(t *testing.T) {
+		_, err := ProvideSupportedResourceProvider(&setting.Cfg{ProvisioningEnabled: true, ProvisioningResources: []string{"invalid"}})
+		require.ErrorContains(t, err, "invalid [provisioning] resources configuration")
+	})
+}
 
 func subresourceAttrsWithVerb(sub, name, ns, verb string) authorizer.Attributes {
 	return authorizer.AttributesRecord{
@@ -37,7 +66,7 @@ func subresourceAttrsWithVerb(sub, name, ns, verb string) authorizer.Attributes 
 // inspection view (always connections:read) and authorize mutates connection secrets
 // (always connections:write), regardless of the HTTP method used to reach them.
 func TestAuthorizeConnectionSubresource(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	const ns, name = "default", "my-connection"
 
 	connReq := func(verb string) func(authlib.CheckRequest) bool {
@@ -180,4 +209,88 @@ func TestAuthorizeConnectionSubresource(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, authorizer.DecisionDeny, decision)
 	})
+}
+
+func TestBootstrapConfigFromSettings(t *testing.T) {
+	tests := []struct {
+		name            string
+		path            string
+		repositoryTypes []string
+		allowedTargets  []string
+		want            bootstrap.Config
+		wantErr         bool
+	}{
+		{
+			// Still carries the namespace: the post-start hook needs one to find and stop a
+			// repository an earlier run registered.
+			name: "disabled but still reconcilable when no path is configured",
+			want: bootstrap.Config{Namespace: "default"},
+		},
+		{
+			name: "targets the default org namespace",
+			path: "conf/provisioning/bootstrap",
+			want: bootstrap.Config{Path: "conf/provisioning/bootstrap", Namespace: "default"},
+		},
+		{
+			name:            "accepts an explicit type list that enables local repositories",
+			path:            "conf/provisioning/bootstrap",
+			repositoryTypes: []string{"github", "local"},
+			want:            bootstrap.Config{Path: "conf/provisioning/bootstrap", Namespace: "default"},
+		},
+		{
+			// The path is added to the local-repository allowlist, which is matched by prefix,
+			// so the empty prefix a cleaned root produces would permit every path.
+			name:    "rejects the filesystem root",
+			path:    "/",
+			wantErr: true,
+		},
+		{
+			name:    "rejects a path admission would reject",
+			path:    "../../../etc",
+			wantErr: true,
+		},
+		{
+			name:            "rejects a bootstrap path when local repositories are disabled",
+			path:            "conf/provisioning/bootstrap",
+			repositoryTypes: []string{"github"},
+			wantErr:         true,
+		},
+		{
+			// Admission would reject the repository, leaving the instance unprovisioned with
+			// nothing in the configuration to say why.
+			name:           "rejects a bootstrap path when its sync target is not allowed",
+			path:           "conf/provisioning/bootstrap",
+			allowedTargets: []string{"folder"},
+			wantErr:        true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allowedTargets := tt.allowedTargets
+			if allowedTargets == nil {
+				allowedTargets = []string{"folder", "folderless"}
+			}
+			got, err := bootstrapConfigFromSettings(&setting.Cfg{
+				ProvisioningBootstrapPath:   tt.path,
+				ProvisioningRepositoryTypes: tt.repositoryTypes,
+				ProvisioningAllowedTargets:  allowedTargets,
+			})
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestAllowedSyncTargets(t *testing.T) {
+	configured := []string{"folder", "instance", "folderless"}
+
+	assert.Equal(t, []provisioning.SyncTargetType{"folder", "instance", "folderless"},
+		allowedSyncTargets(configured, false))
+	assert.Equal(t, []provisioning.SyncTargetType{"folder", "folderless"},
+		allowedSyncTargets(configured, true))
 }
