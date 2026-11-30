@@ -33,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/util/workqueue"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
@@ -1185,7 +1186,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		attribute.Int("limit", limit),
 	)
 
-	if err := s.checkVectorSearchRateLimit(ctx, searchQuotaNamespace(req.Key.Namespace)); err != nil {
+	if err := s.checkVectorSearchRateLimit(ctx, user, req.Key.Namespace); err != nil {
 		return nil, err
 	}
 
@@ -1200,7 +1201,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(NewNotFoundError(req.Key))
 	}
 
-	dense, err := s.embedVectorSearchQuery(ctx, searchQuotaNamespace(req.Key.Namespace), req.Query)
+	dense, err := s.embedVectorSearchQuery(ctx, queryEmbeddingNamespace(req.Key.Namespace), req.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -1266,14 +1267,26 @@ func validateVectorSearchRequest(req *resourcepb.VectorSearchRequest) *resourcep
 	return nil
 }
 
+const clusterSearchQuotaPrefix = ClusterNamespace + ":"
+
 // checkVectorSearchRateLimit returns a gRPC status error when the
 // request must be rejected (over quota or limiter unreachable), nil
 // when it should proceed.
-func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, namespace string) error {
+func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, user types.AuthInfo, namespace string) error {
 	if s.rateLimiter == nil {
 		return nil
 	}
-	allowed, count, err := s.rateLimiter.Allow(ctx, namespace, s.rateLimitWindow, s.rateLimitPerTenant)
+	bucket := namespace
+	scope := "tenant"
+	if namespace == "" {
+		scope = "cluster search"
+		bucket = ClusterNamespace
+		if ids := user.GetExtra()[authnlib.ServiceIdentityKey]; len(ids) == 1 && ids[0] != "" {
+			// Rate buckets store their keys in a bounded namespace column.
+			bucket = clusterSearchQuotaPrefix + sha256Hex(ids[0])
+		}
+	}
+	allowed, count, err := s.rateLimiter.Allow(ctx, bucket, s.rateLimitWindow, s.rateLimitPerTenant)
 	if err != nil {
 		s.log.Error("vector search: rate-limit check failed, fail-closed", "err", err, "namespace", namespace)
 		s.vectorMetrics.RateLimiterErrorsTotal.Inc()
@@ -1281,7 +1294,7 @@ func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, namespace
 	}
 	if !allowed {
 		s.vectorMetrics.RateLimitedRequestsTotal.Inc()
-		return status.Errorf(codes.ResourceExhausted, "tenant rate limit exceeded: %d requests in window", count)
+		return status.Errorf(codes.ResourceExhausted, "%s rate limit exceeded: %d requests in window", scope, count)
 	}
 	return nil
 }

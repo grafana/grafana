@@ -3,6 +3,7 @@ package resource
 import (
 	"context"
 	"testing"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
@@ -418,6 +419,7 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		{"namespaced caller", "stacks-1", "", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
 		{"user cannot call directly", "*", "", group + "/" + plural + ":get", authlib.TypeUser, codes.PermissionDenied},
 		{"private marker", "*", "**cluster**", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
+		{"private quota key", "*", "**cluster**:service-hash", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
 		{"tenant query cannot see cluster", "*", "stacks-1", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.NotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -449,6 +451,43 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			}
 		})
 	}
+	t.Run("quota is shared across RPCs and isolated by service", func(t *testing.T) {
+		limiter := &perBucketRateLimiter{counts: map[string]int64{}}
+		s.rateLimiter = limiter
+		s.rateLimitPerTenant = 1
+		s.rateLimitWindow = time.Minute
+		t.Cleanup(func() { s.rateLimiter = nil })
+
+		serviceContext := func(service string) context.Context {
+			return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+				Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
+				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					ServiceIdentity: service,
+					Permissions:     []string{group + "/" + plural + ":get"},
+				}},
+			})
+		}
+		key := &resourcepb.ResourceKey{Group: group, Resource: plural}
+		hybridSearch := func(ctx context.Context) error {
+			_, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
+				Query:     "database", SkipRerank: true,
+			})
+			return err
+		}
+		vectorSearch := func(ctx context.Context) error {
+			_, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{Key: key, Query: "database"})
+			return err
+		}
+
+		require.NoError(t, hybridSearch(serviceContext("schema-reader")))
+		require.Equal(t, codes.ResourceExhausted, status.Code(vectorSearch(serviceContext("schema-reader"))))
+		require.NoError(t, vectorSearch(serviceContext("another-reader")))
+		require.Equal(t, codes.ResourceExhausted, status.Code(hybridSearch(serviceContext("another-reader"))))
+		require.NoError(t, hybridSearch(serviceContext("")))
+		require.Equal(t, codes.ResourceExhausted, status.Code(vectorSearch(serviceContext(""))))
+		require.Equal(t, int64(2), limiter.counts[ClusterNamespace])
+	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
 		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)
 		s.hybridSearchConfig.Reload(manifest)
@@ -464,4 +503,18 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		_, err = s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{Key: key, Query: "database"})
 		require.Equal(t, codes.NotFound, status.Code(err), "%v", err)
 	})
+}
+
+type perBucketRateLimiter struct {
+	counts map[string]int64
+}
+
+func (r *perBucketRateLimiter) Allow(_ context.Context, key string, _ time.Duration, limit int) (bool, int64, error) {
+	r.counts[key]++
+	count := r.counts[key]
+	return count <= int64(limit), count, nil
+}
+
+func (r *perBucketRateLimiter) SweepOlderThan(context.Context, time.Time) (int64, error) {
+	return 0, nil
 }

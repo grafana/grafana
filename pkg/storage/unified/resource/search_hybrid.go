@@ -121,7 +121,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	}
 	semanticEnabled := s.embedder != nil && s.vectorBackend != nil
 	if semanticEnabled {
-		if err := s.checkVectorSearchRateLimit(ctx, searchQuotaNamespace(namespace)); err != nil {
+		if err := s.checkVectorSearchRateLimit(ctx, user, namespace); err != nil {
 			return nil, err
 		}
 	}
@@ -156,7 +156,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 }
 
 func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey) error {
-	if key.Namespace == ClusterNamespace {
+	if key.Namespace == ClusterNamespace || strings.HasPrefix(key.Namespace, clusterSearchQuotaPrefix) {
 		return status.Error(codes.PermissionDenied, "reserved search namespace")
 	}
 	if key.Namespace == "" && !s.isClusterSearchTarget(key.Group, key.Resource) {
@@ -187,7 +187,7 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 	return nil
 }
 
-func searchQuotaNamespace(namespace string) string {
+func queryEmbeddingNamespace(namespace string) string {
 	if namespace == "" {
 		return ClusterNamespace
 	}
@@ -281,7 +281,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 	// All semantic legs share one vector while lexical retrieval runs concurrently.
 	// The shared group lets either leg cancel embedding without waiting on another resource.
 	embedding := sync.OnceValues(func() ([]float32, error) {
-		return s.embedVectorSearchQuery(gctx, searchQuotaNamespace(targets[0].key.Namespace), semanticQuery)
+		return s.embedVectorSearchQuery(gctx, queryEmbeddingNamespace(targets[0].key.Namespace), semanticQuery)
 	})
 	lex := make([][]lexicalHit, len(targets))
 	sem := make([][]vector.VectorSearchResult, len(targets))

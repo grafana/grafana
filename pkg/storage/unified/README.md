@@ -474,6 +474,12 @@ namespace. The caller needs a wildcard-scoped access-policy token with the
 parent resource's read grant. The served kind must opt into hybrid search.
 These RPCs support an exact `uid` filter.
 
+When rate limiting is enabled, each authenticated service identity shares
+one quota across both RPCs and all cluster kinds. Calls without a service
+identity share a fallback quota. The quota uses `[database_vector]`
+`rate_limit_per_tenant` and `rate_limit_window`, which default to 60
+requests per minute.
+
 ### Publish and search a shared external collection
 
 In `custom.ini` on every serving storage and search server, map each shared `group/resource` collection to its allowed publisher service identities.
