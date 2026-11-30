@@ -1000,6 +1000,38 @@ func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	require.Empty(t, store.ensured)
 }
 
+func TestVectorStoreRejectsClusterNamespaceBeforePublisherMutations(t *testing.T) {
+	store := &fakeWriteStore{resolveFound: true, collection: vector.Collection{
+		Group: "g", Resource: "r", PartitionKey: "r_external", IsExternal: true, Scope: vector.ScopeShared,
+	}}
+	s := sharedWriteServer(store)
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+		Type: authlib.TypeAccessPolicy, Namespace: "*",
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{ServiceIdentity: "publisher"}},
+	})
+
+	upsert := validUpsertReq()
+	upsert.Namespace = ClusterNamespace
+	_, err := s.Upsert(ctx, upsert)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.Delete(ctx, &resourcepb.VectorDeleteRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Selector: &resourcepb.VectorDeleteRequest_DeleteAll{DeleteAll: true},
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.UpdateMetadata(ctx, &resourcepb.VectorUpdateMetadataRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Filter: []byte(`{"x":1}`), Set: []byte(`{"x":2}`),
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	require.Zero(t, store.resolveCalls)
+	require.Empty(t, store.ensured)
+	require.Empty(t, store.upserts)
+	require.Empty(t, store.deleteCalls)
+	require.Empty(t, store.updateCalls)
+}
+
 func TestSharedVectorStoreDeleteAndMetadataDoNotProvisionOnMissingOrFailedLookup(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

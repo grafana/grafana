@@ -674,6 +674,8 @@ approval_rules:
           - ^(?:(?:[^/]*(?:/|$))*)go\.work$
           - ^(?:(?:[^/]*(?:/|$))*)go\.work\.sum$
           - ^pkg\/storage\/unified\/resource\/embedding_config\.go$
+          - ^pkg\/storage\/unified\/resource\/hybrid_search_config\.go$
+          - ^pkg\/storage\/unified\/resource\/keys\.go$
           - ^pkg\/storage\/unified\/resource\/search\.go$
           - ^pkg\/storage\/unified\/resource\/search_field_manifest\.go$
           - ^pkg\/storage\/unified\/resource\/search_hybrid(?:[^/]*)\.go$
