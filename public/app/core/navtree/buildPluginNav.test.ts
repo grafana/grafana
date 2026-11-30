@@ -663,8 +663,8 @@ describe('applyPluginNav', () => {
 
       const merged = merge(
         app('some-app', 'Some app', [page('Page', '/a/some-app/page')]),
-        app('grafana-assistant-onboarding-app', 'Assistant onboarding', [
-          page('Home', '/a/grafana-assistant-onboarding-app/home'),
+        app('grafana-assistantonboarding-app', 'Assistant onboarding', [
+          page('Home', '/a/grafana-assistantonboarding-app/home'),
         ])
       );
 
