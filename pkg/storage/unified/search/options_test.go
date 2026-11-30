@@ -1,20 +1,94 @@
 package search
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/grafana/grafana/pkg/infra/features"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
+
+func TestNewSearchOptionsDashboardPilot(t *testing.T) {
+	const namespace = "stacks-12332"
+	var enabled, unavailable atomic.Bool
+	var requests atomic.Int64
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var req struct {
+			Context map[string]any `json:"context"`
+		}
+		if !assert.Equal(t, "/ofrep/v1/evaluate/flags/"+featuremgmt.FlagSearchElasticsearchPilot, r.URL.Path) ||
+			!assert.NoError(t, json.NewDecoder(r.Body).Decode(&req)) ||
+			!assert.NotEmpty(t, req.Context["namespace"]) ||
+			!assert.Equal(t, req.Context["namespace"], req.Context["targetingKey"]) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if unavailable.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"key":%q,"value":%t,"reason":"TARGETING_MATCH"}`, featuremgmt.FlagSearchElasticsearchPilot, enabled.Load() && req.Context["namespace"] == namespace)
+	}))
+	t.Cleanup(relay.Close)
+	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
+	provider, err := features.NewOFREPProvider(relay.URL, relay.Client())
+	require.NoError(t, err)
+	require.NoError(t, openfeature.SetProviderAndWait(provider))
+
+	cfg := snapshotOptionsTestCfg(t)
+	cfg.EnableSearch = true
+	cfg.ExternalSearchAdapterAddress = "localhost:1"
+	options, err := NewSearchOptions(cfg, nil, nil, nil, nil)
+	require.NoError(t, err)
+	t.Cleanup(options.Backend.Stop)
+	backend, ok := options.Backend.(*routedSearchBackend)
+	require.True(t, ok)
+	key := resource.NamespacedResource{Namespace: namespace, Group: dashboardGroup, Resource: dashboardResource}
+	require.False(t, backend.useRemote(key))
+	enabled.Store(true)
+	require.True(t, backend.useRemote(key))
+	require.Nil(t, backend.GetIndex(key), "reads must not create an index")
+	require.Empty(t, backend.remoteIndexes())
+	other := key
+	other.Namespace = "stacks-456"
+	require.False(t, backend.useRemote(other))
+	folder := resource.NamespacedResource{Namespace: namespace, Group: "folder.grafana.app", Resource: "folders"}
+	require.False(t, backend.useRemote(folder))
+	require.EqualValues(t, 4, requests.Load(), "do not evaluate the pilot flag for other kinds")
+	remote, err := backend.getOrCreateRemote(key)
+	require.NoError(t, err)
+	scope := remote.index.writer.Scope
+	require.Equal(t, namespace, scope.GetNamespace())
+	require.NotEmpty(t, scope.Indexes[0].Generation)
+	again, err := backend.getOrCreateRemote(key)
+	require.NoError(t, err)
+	require.Same(t, remote, again)
+	fresh, err := backend.newRemote(key)
+	require.NoError(t, err)
+	require.NotEqual(t, scope.Indexes[0].Generation, fresh.index.writer.Scope.Indexes[0].Generation)
+	enabled.Store(false)
+	require.False(t, backend.useRemote(key))
+	enabled.Store(true)
+	unavailable.Store(true)
+	require.False(t, backend.useRemote(key))
+}
 
 func TestNewSearchOptionsExactCountThreshold(t *testing.T) {
 	for _, threshold := range []int{0, 100} {

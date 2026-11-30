@@ -47,7 +47,7 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 			{Name: "summary", Path: "spec.summary", Type: resource.SearchFieldTypeString, Capabilities: []resource.SearchCapability{resource.SearchCapabilityText, resource.SearchCapabilityPartial}},
 		},
 	}, nil)
-	opts := ElasticsearchAdapterOptions{Endpoint: endpoint, Index: index, Key: indexKey, Generation: generation, SchemaRevision: revision, Fields: provider}
+	opts := ElasticsearchAdapterOptions{Endpoint: endpoint, Index: index, Key: indexKey, SchemaRevision: revision, Fields: provider}
 	client := startTestAdapter(t, opts)
 	gr := resource.NewLowerGroupResource(key.Group, key.Resource)
 	builder := resource.StandardDocumentBuilder(resource.NewSearchFieldsRegistry(nil, nil, map[resource.LowerGroupResource]resource.SearchFieldsProvider{gr: provider}))
@@ -158,18 +158,27 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	_, err = query("Renamed").Search(ctx, enginequery.Request{Size: 1, SearchAfter: hits[0].Cursor})
 	require.Equal(t, codes.InvalidArgument, status.Code(err), "cursor must not be reused with a different query")
 
-	// The request matches the second adapter's scope, but the physical index is older.
+	// Without a configured generation, the index metadata still rejects other builds.
 	wrongGeneration := query("Initial")
-	opts.Generation = "new-generation"
 	wrongGeneration.Scope = proto.CloneOf(scope)
-	wrongGeneration.Scope.Indexes[0].Generation = opts.Generation
-	wrongGeneration.Client = startTestAdapter(t, opts)
+	wrongGeneration.Scope.Indexes[0].Generation = "another-generation"
+	_, err = wrongGeneration.Search(ctx, enginequery.Request{Size: 1, SearchAfter: hits[0].Cursor})
+	require.Equal(t, codes.InvalidArgument, status.Code(err), "cursor must not cross generations")
 	_, err = wrongGeneration.Search(ctx, enginequery.Request{Size: 1})
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
 	_, err = wrongGeneration.ReadAuthzMetadata(ctx, []string{id})
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
 	_, err = wrongGeneration.Lookup(ctx, lookup)
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: wrongGeneration.Scope, RequireNew: true})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err), "do not adopt an existing index under a new generation")
+	deletion := &enginepb.DocumentWrite{Key: key, Action: &enginepb.DocumentWrite_Delete{Delete: &emptypb.Empty{}}}
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: wrongGeneration.Scope, Writes: []*enginepb.DocumentWrite{deletion}})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	wrongTenant := proto.CloneOf(scope)
+	wrongTenant.Namespace = "another-tenant"
+	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: wrongTenant, RequireNew: true})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
 
 	wrong := proto.CloneOf(key)
 	wrong.Namespace = "another-tenant"

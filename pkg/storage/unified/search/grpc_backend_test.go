@@ -52,7 +52,14 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	grpcBackend, err := newGRPCSearchBackend(enginepb.NewSearchEngineClient(conn), key, scope.Indexes[0].Generation, registry, PostRankAuthzConfig{MaxWindow: 2}, metrics)
 	require.NoError(t, err)
 	var enabled atomic.Bool
-	backend := &routedSearchBackend{SearchBackend: bleve, remote: grpcBackend, key: key, enabled: func(string) bool { return enabled.Load() }}
+	backend := &routedSearchBackend{
+		SearchBackend: bleve,
+		enabled:       func(namespace string) bool { return namespace == key.Namespace && enabled.Load() },
+		newRemote: func(requested resource.NamespacedResource) (*grpcSearchBackend, error) {
+			require.Equal(t, key, requested)
+			return grpcBackend, nil
+		},
+	}
 	t.Cleanup(backend.Stop)
 
 	builder := resource.StandardDocumentBuilder(registry)
