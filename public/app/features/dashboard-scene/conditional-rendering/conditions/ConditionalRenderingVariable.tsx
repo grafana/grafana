@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useMemo, useState } from 'react';
 
 import { parseFlags } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -237,7 +237,11 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
 
   const [newValue, setNewValue] = useState(value);
 
-  useEffect(() => setNewValue(value), [value]);
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
+    setNewValue(value);
+  }
 
   const variables = useUserDefinedVariables(model);
 
@@ -305,6 +309,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
 
                 if (newVariable !== variable) {
                   edit({
+                    meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-name' },
                     description: undoText,
                     source: model,
                     perform: () => model.changeVariable(newVariable),
@@ -326,6 +331,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
 
               if (newOperator !== operator) {
                 edit({
+                  meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-operator' },
                   description: undoText,
                   source: model,
                   perform: () => model.changeOperator(newOperator),
@@ -349,6 +355,7 @@ function ConditionalRenderingVariableRenderer({ model }: SceneComponentProps<Con
             onBlur={() => {
               if (newValue !== value) {
                 edit({
+                  meta: { actionId: 'conditional-rendering.changeRule', scope: 'variable-value' },
                   description: undoText,
                   source: model,
                   perform: () => model.changeValue(newValue),

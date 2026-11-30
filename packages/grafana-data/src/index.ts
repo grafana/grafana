@@ -137,6 +137,7 @@ export {
 export {
   getFieldColorModeForField,
   getFieldColorMode,
+  isReversibleFieldColorMode,
   fieldColorModeRegistry,
   type FieldColorMode,
   /** @internal */
@@ -276,7 +277,7 @@ export { UnaryOperationID, type UnaryOperation, unaryOperators } from './utils/u
 export { NodeGraphDataFrameFieldNames } from './utils/nodeGraph';
 export { toOption } from './utils/selectUtils';
 export * as arrayUtils from './utils/arrayUtils';
-export { store, Store } from './utils/store';
+export { store, Store, type StoreSetOptions } from './utils/store';
 export { LocalStorageValueProvider } from './utils/LocalStorageValueProvider';
 export { throwIfAngular } from './utils/throwIfAngular';
 export { fuzzySearch } from './utils/fuzzySearch';
@@ -446,6 +447,19 @@ export {
   type RangeValueMatcherOptions,
 } from './transformations/matchers/valueMatchers/types';
 export { LayoutModes, type LayoutMode } from './types/layout';
+export type {
+  PanelStatusAction,
+  PanelStatusActions,
+  PanelNotice,
+  PanelStatusItem,
+  PanelStatusActionContext,
+  PanelStatusActionResolver,
+  PanelNoticeSource,
+  PanelStatusActionState,
+  PanelStatusSnapshot,
+  PanelNotices,
+} from './panel/PanelNotices';
+
 export {
   PanelPlugin,
   type PanelOptionsSupplier,
@@ -453,6 +467,9 @@ export {
   type StandardOptionConfig,
   type PanelScreenshotContext,
   type PanelScreenshotHandler,
+  type PanelInteraction,
+  type PanelInteractions,
+  type PanelInteractionPromotionContext,
 } from './panel/PanelPlugin';
 export {
   getPanelOptionsWithDefaults,
@@ -462,6 +479,16 @@ export {
   isStandardFieldProp,
   type OptionDefaults,
 } from './panel/getPanelOptionsWithDefaults';
+export {
+  type PanelQuickEdit,
+  type PanelQuickEditContext,
+  type PanelQuickEditSummary,
+  type PanelQuickEditsSupplier,
+  unitQuickEdit,
+  rangeQuickEdit,
+  thresholdsQuickEdit,
+  presetsQuickEdit,
+} from './panel/quickEdits';
 export { type PanelDataSummary, getPanelDataSummary } from './panel/suggestions/getPanelDataSummary';
 export { createFieldConfigRegistry } from './panel/registryFactories';
 export { type QueryRunner, type QueryRunnerOptions } from './types/queryRunner';
@@ -475,6 +502,7 @@ export {
   type RestrictedGrafanaApisContextType,
   type RestrictedGrafanaApisAllowList,
   type DashboardMutationAPI,
+  type ExtensionSidebarAPI,
   type DashboardMutationResult,
   RestrictedGrafanaApisContext,
   RestrictedGrafanaApisContextProvider,
@@ -505,6 +533,8 @@ export type {
   GrafanaJavascriptAgentConfig,
   BuildInfo,
   LicenseInfo,
+  NavigationConfig,
+  NavigationPlacement,
   PreinstalledPlugin,
   UnifiedAlertingConfig,
 } from './types/config';
@@ -616,6 +646,8 @@ export {
   type PluginExtensionEventHelpers,
   type DataSourceConfigErrorStatusContext,
   type PluginExtensionPanelContext,
+  type PluginExtensionDashboardControlsContext,
+  type PluginExtensionDashboardControlsPanel,
   type PluginExtensionQueryEditorRowAdaptiveTelemetryV1Context,
   type PluginExtensionQueryEditorRowActionsV1Context,
   type PluginExtensionDataSourceConfigContext,

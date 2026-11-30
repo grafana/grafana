@@ -60,6 +60,12 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 		return result
 	}
 
+	// Namespaces differ between the recursive and non-recursive runs.
+	recursiveID := 0
+	if recursive {
+		recursiveID = 1
+	}
+
 	tests := []struct {
 		name       string
 		namespace  string
@@ -68,12 +74,12 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 		watchTests []*testWatchStruct
 	}{{
 		name:       "create a key",
-		namespace:  fmt.Sprintf("test-ns-1-%t", recursive),
+		namespace:  fmt.Sprintf("stacks-111%d", recursiveID),
 		watchTests: []*testWatchStruct{{basePod, true, watch.Added}},
 		pred:       storage.Everything,
 	}, {
 		name:       "key updated to match predicate",
-		namespace:  fmt.Sprintf("test-ns-2-%t", recursive),
+		namespace:  fmt.Sprintf("stacks-112%d", recursiveID),
 		watchTests: []*testWatchStruct{{basePod, false, ""}, {basePodAssigned, true, watch.Added}},
 		pred: storage.SelectionPredicate{
 			Label: labels.Everything(),
@@ -85,12 +91,12 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 		},
 	}, {
 		name:       "update",
-		namespace:  fmt.Sprintf("test-ns-3-%t", recursive),
+		namespace:  fmt.Sprintf("stacks-113%d", recursiveID),
 		watchTests: []*testWatchStruct{{basePod, true, watch.Added}, {basePodAssigned, true, watch.Modified}},
 		pred:       storage.Everything,
 	}, {
 		name:       "delete because of being filtered",
-		namespace:  fmt.Sprintf("test-ns-4-%t", recursive),
+		namespace:  fmt.Sprintf("stacks-114%d", recursiveID),
 		watchTests: []*testWatchStruct{{basePod, true, watch.Added}, {basePodAssigned, true, watch.Deleted}},
 		pred: storage.SelectionPredicate{
 			Label: labels.Everything(),
@@ -102,7 +108,7 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 		},
 	}, {
 		name:      "filtering",
-		namespace: fmt.Sprintf("test-ns-5-%t", recursive),
+		namespace: fmt.Sprintf("stacks-115%d", recursiveID),
 		watchTests: []*testWatchStruct{
 			{selectedPod(basePod), true, watch.Added},
 			{basePod, true, watch.Deleted},
@@ -140,12 +146,12 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 
 			// Create a pod in a different namespace first to ensure
 			// that its corresponding event will not be propagated.
-			badKey := KeyFunc(fmt.Sprintf("%s-bad", tt.namespace), "foo")
+			badKey := KeyFunc(tt.namespace+"0", "foo")
 			badOut := &example.Pod{}
 			err = store.GuaranteedUpdate(ctx, badKey, badOut, true, nil, storage.SimpleUpdate(
 				func(runtime.Object) (runtime.Object, error) {
 					obj := basePod.DeepCopy()
-					obj.Namespace = fmt.Sprintf("%s-bad", tt.namespace)
+					obj.Namespace = tt.namespace + "0"
 					return obj, nil
 				}), nil)
 			if err != nil {
@@ -193,7 +199,7 @@ func testWatch(ctx context.Context, t *testing.T, store storage.Interface, recur
 //     whose previous version has been compacted. If testing with cacher, we
 //     expect compaction to be nil.
 func RunTestWatchFromZero(ctx context.Context, t *testing.T, store storage.Interface, compaction Compaction) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	w, err := store.Watch(ctx, key, storage.ListOptions{ResourceVersion: "0", Predicate: storage.Everything})
 	if err != nil {
@@ -205,7 +211,7 @@ func RunTestWatchFromZero(ctx context.Context, t *testing.T, store storage.Inter
 	out := &example.Pod{}
 	err = store.GuaranteedUpdate(ctx, key, out, true, nil, storage.SimpleUpdate(
 		func(runtime.Object) (runtime.Object, error) {
-			return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns", Annotations: map[string]string{"a": "1"}}}, nil
+			return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039", Annotations: map[string]string{"a": "1"}}}, nil
 		}), nil)
 	if err != nil {
 		t.Fatalf("GuaranteedUpdate failed: %v", err)
@@ -237,7 +243,7 @@ func RunTestWatchFromZero(ctx context.Context, t *testing.T, store storage.Inter
 	newOut := &example.Pod{}
 	err = store.GuaranteedUpdate(ctx, key, newOut, true, nil, storage.SimpleUpdate(
 		func(runtime.Object) (runtime.Object, error) {
-			return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, nil
+			return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, nil
 		}), nil)
 	if err != nil {
 		t.Fatalf("GuaranteedUpdate failed: %v", err)
@@ -278,7 +284,7 @@ func RunTestWatchFromZero(ctx context.Context, t *testing.T, store storage.Inter
 }
 
 func RunTestDeleteTriggerWatch(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	w, err := store.Watch(ctx, key, storage.ListOptions{ResourceVersion: storedObj.ResourceVersion, Predicate: storage.Everything})
 	if err != nil {
 		t.Fatalf("Watch failed: %v", err)
@@ -290,7 +296,7 @@ func RunTestDeleteTriggerWatch(ctx context.Context, t *testing.T, store storage.
 }
 
 func RunTestWatchFromNonZero(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	w, err := store.Watch(ctx, key, storage.ListOptions{ResourceVersion: storedObj.ResourceVersion, Predicate: storage.Everything})
 	if err != nil {
@@ -307,10 +313,10 @@ func RunTestWatchFromNonZero(ctx context.Context, t *testing.T, store storage.In
 }
 
 func RunTestDelayedWatchDelivery(ctx context.Context, t *testing.T, store storage.Interface) {
-	_, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	_, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	startRV := storedObj.ResourceVersion
 
-	watcher, err := store.Watch(ctx, KeyFunc("test-ns", ""), storage.ListOptions{ResourceVersion: startRV, Predicate: storage.Everything, Recursive: true})
+	watcher, err := store.Watch(ctx, KeyFunc("stacks-1039", ""), storage.ListOptions{ResourceVersion: startRV, Predicate: storage.Everything, Recursive: true})
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -324,7 +330,7 @@ func RunTestDelayedWatchDelivery(ctx context.Context, t *testing.T, store storag
 	for i := range totalPods {
 		out := &example.Pod{}
 		pod := &example.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("foo-%d", i), Namespace: "test-ns"},
+			ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("foo-%d", i), Namespace: "stacks-1039"},
 		}
 		err := store.GuaranteedUpdate(ctx, computePodKey(pod), out, true, nil, storage.SimpleUpdate(
 			func(runtime.Object) (runtime.Object, error) {
@@ -361,7 +367,7 @@ func RunTestDelayedWatchDelivery(ctx context.Context, t *testing.T, store storag
 }
 
 func RunTestWatchError(ctx context.Context, t *testing.T, store InterfaceWithPrefixTransformer) {
-	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	key := computePodKey(obj)
 
 	// Compute the initial resource version from which we can start watching later.
@@ -401,7 +407,7 @@ func RunTestWatchContextCancel(ctx context.Context, t *testing.T, store storage.
 	cancel()
 	// When we watch with a canceled context, we should detect that it's context canceled.
 	// We won't take it as error and also close the watcher.
-	w, err := store.Watch(canceledCtx, KeyFunc("not-existing", ""), storage.ListOptions{
+	w, err := store.Watch(canceledCtx, KeyFunc("stacks-1007", ""), storage.ListOptions{
 		ResourceVersion: "0",
 		Predicate:       storage.Everything,
 	})
@@ -440,7 +446,7 @@ func RunTestWatcherTimeout(ctx context.Context, t *testing.T, store storage.Inte
 	// Create a number of watchers that will not be reading any result.
 	nonReadingWatchers := 50
 	for range nonReadingWatchers {
-		watcher, err := store.Watch(ctx, KeyFunc("test-ns", ""), options)
+		watcher, err := store.Watch(ctx, KeyFunc("stacks-1039", ""), options)
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -448,7 +454,7 @@ func RunTestWatcherTimeout(ctx context.Context, t *testing.T, store storage.Inte
 	}
 
 	// Create a second watcher that will be reading result.
-	readingWatcher, err := store.Watch(ctx, KeyFunc("test-ns", ""), options)
+	readingWatcher, err := store.Watch(ctx, KeyFunc("stacks-1039", ""), options)
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -465,7 +471,7 @@ func RunTestWatcherTimeout(ctx context.Context, t *testing.T, store storage.Inte
 	startTime := time.Now()
 	for i := range 22 {
 		out := &example.Pod{}
-		pod := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("foo-%d", i), Namespace: "test-ns"}}
+		pod := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("foo-%d", i), Namespace: "stacks-1039"}}
 		if err := store.Create(ctx, computePodKey(pod), pod, out, 0); err != nil {
 			t.Fatalf("Create failed: %v", err)
 		}
@@ -477,7 +483,7 @@ func RunTestWatcherTimeout(ctx context.Context, t *testing.T, store storage.Inte
 }
 
 func RunTestWatchDeleteEventObjectHaveLatestRV(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	watchCtx, cancel := context.WithTimeout(ctx, wait.ForeverTestTimeout)
 	t.Cleanup(cancel)
@@ -505,7 +511,7 @@ func RunTestWatchInitializationSignal(ctx context.Context, t *testing.T, store s
 	initSignal := utilflowcontrol.NewInitializationSignal()
 	ctx = utilflowcontrol.WithInitializationSignal(ctx, initSignal)
 
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	_, err := store.Watch(ctx, key, storage.ListOptions{ResourceVersion: storedObj.ResourceVersion, Predicate: storage.Everything})
 	if err != nil {
 		t.Fatalf("Watch failed: %v", err)
@@ -519,7 +525,7 @@ func RunTestWatchInitializationSignal(ctx context.Context, t *testing.T, store s
 // (it rather is used by wrappers of storage.Interface to implement its functionalities)
 // this test is currently considered optional.
 func RunOptionalTestProgressNotify(ctx context.Context, t *testing.T, store storage.Interface) {
-	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}}
+	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}}
 	key := computePodKey(input)
 	out := &example.Pod{}
 	if err := store.Create(ctx, key, input, out, 0); err != nil {
@@ -683,7 +689,7 @@ func RunTestClusterScopedWatch(ctx context.Context, t *testing.T, store storage.
 			currentObjs := map[string]*example.Pod{}
 			for _, watchTest := range tt.watchTests {
 				out := &example.Pod{}
-				key := "pods/ns-1/" + watchTest.obj.Name
+				key := "pods/stacks-1042/" + watchTest.obj.Name
 				err := store.GuaranteedUpdate(ctx, key, out, true, nil, storage.SimpleUpdate(
 					func(runtime.Object) (runtime.Object, error) {
 						obj := watchTest.obj.DeepCopy()
@@ -731,21 +737,21 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			recursive:     true,
 			fieldSelector: fields.Everything(),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t1-foo1", "t1-ns1"), true, watch.Added},
-				{baseNamespacedPod("t1-foo2", "t1-ns2"), true, watch.Added},
-				{baseNamespacedPodUpdated("t1-foo1", "t1-ns1"), true, watch.Modified},
-				{baseNamespacedPodUpdated("t1-foo2", "t1-ns2"), true, watch.Modified},
+				{baseNamespacedPod("t1-foo1", "stacks-1010"), true, watch.Added},
+				{baseNamespacedPod("t1-foo2", "stacks-1011"), true, watch.Added},
+				{baseNamespacedPodUpdated("t1-foo1", "stacks-1010"), true, watch.Modified},
+				{baseNamespacedPodUpdated("t1-foo2", "stacks-1011"), true, watch.Modified},
 			},
 		},
 		{
 			name:          "namespaced watch, request without name, request without namespace, field selector with metadata.namespace",
 			recursive:     true,
-			fieldSelector: fields.ParseSelectorOrDie("metadata.namespace=t2-ns1"),
+			fieldSelector: fields.ParseSelectorOrDie("metadata.namespace=stacks-1024"),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t2-foo1", "t2-ns1"), true, watch.Added},
-				{baseNamespacedPod("t2-foo1", "t2-ns2"), false, ""},
-				{baseNamespacedPodUpdated("t2-foo1", "t2-ns1"), true, watch.Modified},
-				{baseNamespacedPodUpdated("t2-foo1", "t2-ns2"), false, ""},
+				{baseNamespacedPod("t2-foo1", "stacks-1024"), true, watch.Added},
+				{baseNamespacedPod("t2-foo1", "stacks-1025"), false, ""},
+				{baseNamespacedPodUpdated("t2-foo1", "stacks-1024"), true, watch.Modified},
+				{baseNamespacedPodUpdated("t2-foo1", "stacks-1025"), false, ""},
 			},
 		},
 		{
@@ -754,10 +760,10 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			fieldSelector: fields.ParseSelectorOrDie("spec.nodeName=t3-bar1"),
 			indexFields:   []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t3-foo1", "t3-ns1"), false, ""},
-				{baseNamespacedPod("t3-foo2", "t3-ns2"), false, ""},
-				{baseNamespacedPodAssigned("t3-foo1", "t3-ns1", "t3-bar1"), true, watch.Added},
-				{baseNamespacedPodAssigned("t3-foo2", "t3-ns2", "t3-bar1"), true, watch.Added},
+				{baseNamespacedPod("t3-foo1", "stacks-1026"), false, ""},
+				{baseNamespacedPod("t3-foo2", "stacks-1027"), false, ""},
+				{baseNamespacedPodAssigned("t3-foo1", "stacks-1026", "t3-bar1"), true, watch.Added},
+				{baseNamespacedPodAssigned("t3-foo2", "stacks-1027", "t3-bar1"), true, watch.Added},
 			},
 		},
 		{
@@ -766,72 +772,72 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			fieldSelector: fields.ParseSelectorOrDie("spec.nodeName!=t4-bar1"),
 			indexFields:   []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t4-foo1", "t4-ns1"), true, watch.Added},
-				{baseNamespacedPod("t4-foo2", "t4-ns1"), true, watch.Added},
-				{baseNamespacedPodUpdated("t4-foo1", "t4-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t4-foo1", "t4-ns1", "t4-bar1"), true, watch.Deleted},
+				{baseNamespacedPod("t4-foo1", "stacks-1028"), true, watch.Added},
+				{baseNamespacedPod("t4-foo2", "stacks-1028"), true, watch.Added},
+				{baseNamespacedPodUpdated("t4-foo1", "stacks-1028"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t4-foo1", "stacks-1028", "t4-bar1"), true, watch.Deleted},
 			},
 		},
 		{
 			name:               "namespaced watch, request without name, request with namespace, without field selector",
-			requestedNamespace: "t5-ns1",
+			requestedNamespace: "stacks-1029",
 			recursive:          true,
 			fieldSelector:      fields.Everything(),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t5-foo1", "t5-ns1"), true, watch.Added},
-				{baseNamespacedPod("t5-foo1", "t5-ns2"), false, ""},
-				{baseNamespacedPod("t5-foo2", "t5-ns1"), true, watch.Added},
-				{baseNamespacedPodUpdated("t5-foo1", "t5-ns1"), true, watch.Modified},
-				{baseNamespacedPodUpdated("t5-foo1", "t5-ns2"), false, ""},
+				{baseNamespacedPod("t5-foo1", "stacks-1029"), true, watch.Added},
+				{baseNamespacedPod("t5-foo1", "stacks-1030"), false, ""},
+				{baseNamespacedPod("t5-foo2", "stacks-1029"), true, watch.Added},
+				{baseNamespacedPodUpdated("t5-foo1", "stacks-1029"), true, watch.Modified},
+				{baseNamespacedPodUpdated("t5-foo1", "stacks-1030"), false, ""},
 			},
 		},
 		{
 			name:               "namespaced watch, request without name, request with namespace, field selector with matched metadata.namespace",
-			requestedNamespace: "t6-ns1",
+			requestedNamespace: "stacks-1031",
 			recursive:          true,
-			fieldSelector:      fields.ParseSelectorOrDie("metadata.namespace=t6-ns1"),
+			fieldSelector:      fields.ParseSelectorOrDie("metadata.namespace=stacks-1031"),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t6-foo1", "t6-ns1"), true, watch.Added},
-				{baseNamespacedPod("t6-foo1", "t6-ns2"), false, ""},
-				{baseNamespacedPodUpdated("t6-foo1", "t6-ns1"), true, watch.Modified},
+				{baseNamespacedPod("t6-foo1", "stacks-1031"), true, watch.Added},
+				{baseNamespacedPod("t6-foo1", "stacks-1032"), false, ""},
+				{baseNamespacedPodUpdated("t6-foo1", "stacks-1031"), true, watch.Modified},
 			},
 		},
 		{
 			name:               "namespaced watch, request without name, request with namespace, field selector with non-matched metadata.namespace",
-			requestedNamespace: "t7-ns1",
+			requestedNamespace: "stacks-1033",
 			recursive:          true,
-			fieldSelector:      fields.ParseSelectorOrDie("metadata.namespace=t7-ns2"),
+			fieldSelector:      fields.ParseSelectorOrDie("metadata.namespace=stacks-1034"),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t7-foo1", "t7-ns1"), false, ""},
-				{baseNamespacedPod("t7-foo1", "t7-ns2"), false, ""},
-				{baseNamespacedPodUpdated("t7-foo1", "t7-ns1"), false, ""},
-				{baseNamespacedPodUpdated("t7-foo1", "t7-ns2"), false, ""},
+				{baseNamespacedPod("t7-foo1", "stacks-1033"), false, ""},
+				{baseNamespacedPod("t7-foo1", "stacks-1034"), false, ""},
+				{baseNamespacedPodUpdated("t7-foo1", "stacks-1033"), false, ""},
+				{baseNamespacedPodUpdated("t7-foo1", "stacks-1034"), false, ""},
 			},
 		},
 		{
 			name:               "namespaced watch, request without name, request with namespace, field selector with spec.nodename",
-			requestedNamespace: "t8-ns1",
+			requestedNamespace: "stacks-1035",
 			recursive:          true,
 			fieldSelector:      fields.ParseSelectorOrDie("spec.nodeName=t8-bar2"),
 			indexFields:        []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t8-foo1", "t8-ns1"), false, ""},
-				{baseNamespacedPodAssigned("t8-foo1", "t8-ns1", "t8-bar1"), false, ""},
-				{baseNamespacedPodAssigned("t8-foo1", "t8-ns2", "t8-bar2"), false, ""},
-				{baseNamespacedPodAssigned("t8-foo1", "t8-ns1", "t8-bar2"), true, watch.Added},
+				{baseNamespacedPod("t8-foo1", "stacks-1035"), false, ""},
+				{baseNamespacedPodAssigned("t8-foo1", "stacks-1035", "t8-bar1"), false, ""},
+				{baseNamespacedPodAssigned("t8-foo1", "stacks-1036", "t8-bar2"), false, ""},
+				{baseNamespacedPodAssigned("t8-foo1", "stacks-1035", "t8-bar2"), true, watch.Added},
 			},
 		},
 		{
 			name:               "namespaced watch, request without name, request with namespace, field selector with spec.nodename to filter out watch",
-			requestedNamespace: "t9-ns2",
+			requestedNamespace: "stacks-1038",
 			recursive:          true,
 			fieldSelector:      fields.ParseSelectorOrDie("spec.nodeName!=t9-bar1"),
 			indexFields:        []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t9-foo1", "t9-ns1"), false, ""},
-				{baseNamespacedPod("t9-foo1", "t9-ns2"), true, watch.Added},
-				{baseNamespacedPodAssigned("t9-foo1", "t9-ns2", "t9-bar1"), true, watch.Deleted},
-				{baseNamespacedPodAssigned("t9-foo1", "t9-ns2", "t9-bar2"), true, watch.Added},
+				{baseNamespacedPod("t9-foo1", "stacks-1037"), false, ""},
+				{baseNamespacedPod("t9-foo1", "stacks-1038"), true, watch.Added},
+				{baseNamespacedPodAssigned("t9-foo1", "stacks-1038", "t9-bar1"), true, watch.Deleted},
+				{baseNamespacedPodAssigned("t9-foo1", "stacks-1038", "t9-bar2"), true, watch.Added},
 			},
 		},
 		{
@@ -840,11 +846,11 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			recursive:     true,
 			fieldSelector: fields.ParseSelectorOrDie("metadata.name=t10-foo1"),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t10-foo1", "t10-ns1"), true, watch.Added},
-				{baseNamespacedPod("t10-foo1", "t10-ns2"), true, watch.Added},
-				{baseNamespacedPod("t10-foo2", "t10-ns1"), false, ""},
-				{baseNamespacedPodUpdated("t10-foo1", "t10-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t10-foo1", "t10-ns1", "t10-bar1"), true, watch.Modified},
+				{baseNamespacedPod("t10-foo1", "stacks-1012"), true, watch.Added},
+				{baseNamespacedPod("t10-foo1", "stacks-1013"), true, watch.Added},
+				{baseNamespacedPod("t10-foo2", "stacks-1012"), false, ""},
+				{baseNamespacedPodUpdated("t10-foo1", "stacks-1012"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t10-foo1", "stacks-1012", "t10-bar1"), true, watch.Modified},
 			},
 		},
 		{
@@ -853,14 +859,14 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			recursive:     true,
 			fieldSelector: fields.SelectorFromSet(fields.Set{
 				"metadata.name":      "t11-foo1",
-				"metadata.namespace": "t11-ns1",
+				"metadata.namespace": "stacks-1014",
 			}),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t11-foo1", "t11-ns1"), true, watch.Added},
-				{baseNamespacedPod("t11-foo2", "t11-ns1"), false, ""},
-				{baseNamespacedPod("t11-foo1", "t11-ns2"), false, ""},
-				{baseNamespacedPodUpdated("t11-foo1", "t11-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t11-foo1", "t11-ns1", "t11-bar1"), true, watch.Modified},
+				{baseNamespacedPod("t11-foo1", "stacks-1014"), true, watch.Added},
+				{baseNamespacedPod("t11-foo2", "stacks-1014"), false, ""},
+				{baseNamespacedPod("t11-foo1", "stacks-1015"), false, ""},
+				{baseNamespacedPodUpdated("t11-foo1", "stacks-1014"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t11-foo1", "stacks-1014", "t11-bar1"), true, watch.Modified},
 			},
 		},
 		{
@@ -873,9 +879,9 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			}),
 			indexFields: []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t12-foo1", "t12-ns1"), false, ""},
-				{baseNamespacedPodUpdated("t12-foo1", "t12-ns1"), false, ""},
-				{baseNamespacedPodAssigned("t12-foo1", "t12-ns1", "t12-bar1"), true, watch.Added},
+				{baseNamespacedPod("t12-foo1", "stacks-1016"), false, ""},
+				{baseNamespacedPodUpdated("t12-foo1", "stacks-1016"), false, ""},
+				{baseNamespacedPodAssigned("t12-foo1", "stacks-1016", "t12-bar1"), true, watch.Added},
 			},
 		},
 		{
@@ -888,73 +894,73 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 			),
 			indexFields: []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t15-foo1", "t15-ns1"), true, watch.Added},
-				{baseNamespacedPod("t15-foo2", "t15-ns1"), false, ""},
-				{baseNamespacedPodUpdated("t15-foo1", "t15-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t15-foo1", "t15-ns1", "t15-bar1"), true, watch.Deleted},
-				{baseNamespacedPodAssigned("t15-foo1", "t15-ns1", "t15-bar2"), true, watch.Added},
+				{baseNamespacedPod("t15-foo1", "stacks-1017"), true, watch.Added},
+				{baseNamespacedPod("t15-foo2", "stacks-1017"), false, ""},
+				{baseNamespacedPodUpdated("t15-foo1", "stacks-1017"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t15-foo1", "stacks-1017", "t15-bar1"), true, watch.Deleted},
+				{baseNamespacedPodAssigned("t15-foo1", "stacks-1017", "t15-bar2"), true, watch.Added},
 			},
 		},
 		{
 			name:               "namespaced watch, request with name, request with namespace, with field selector metadata.name",
 			requestedName:      "t16-foo1",
-			requestedNamespace: "t16-ns1",
+			requestedNamespace: "stacks-1018",
 			fieldSelector:      fields.ParseSelectorOrDie("metadata.name=t16-foo1"),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t16-foo1", "t16-ns1"), true, watch.Added},
-				{baseNamespacedPod("t16-foo2", "t16-ns1"), false, ""},
-				{baseNamespacedPodUpdated("t16-foo1", "t16-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t16-foo1", "t16-ns1", "t16-bar1"), true, watch.Modified},
+				{baseNamespacedPod("t16-foo1", "stacks-1018"), true, watch.Added},
+				{baseNamespacedPod("t16-foo2", "stacks-1018"), false, ""},
+				{baseNamespacedPodUpdated("t16-foo1", "stacks-1018"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t16-foo1", "stacks-1018", "t16-bar1"), true, watch.Modified},
 			},
 		},
 		{
 			name:               "namespaced watch, request with name, request with namespace, with field selector metadata.name and metadata.namespace",
 			requestedName:      "t17-foo2",
-			requestedNamespace: "t17-ns1",
+			requestedNamespace: "stacks-1019",
 			fieldSelector: fields.SelectorFromSet(fields.Set{
 				"metadata.name":      "t17-foo2",
-				"metadata.namespace": "t17-ns1",
+				"metadata.namespace": "stacks-1019",
 			}),
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t17-foo1", "t17-ns1"), false, ""},
-				{baseNamespacedPod("t17-foo2", "t17-ns1"), true, watch.Added},
-				{baseNamespacedPodUpdated("t17-foo1", "t17-ns1"), false, ""},
-				{baseNamespacedPodAssigned("t17-foo2", "t17-ns1", "t17-bar1"), true, watch.Modified},
+				{baseNamespacedPod("t17-foo1", "stacks-1019"), false, ""},
+				{baseNamespacedPod("t17-foo2", "stacks-1019"), true, watch.Added},
+				{baseNamespacedPodUpdated("t17-foo1", "stacks-1019"), false, ""},
+				{baseNamespacedPodAssigned("t17-foo2", "stacks-1019", "t17-bar1"), true, watch.Modified},
 			},
 		},
 		{
 			name:               "namespaced watch, request with name, request with namespace, with field selector metadata.name, metadata.namespace and spec.nodename",
 			requestedName:      "t18-foo1",
-			requestedNamespace: "t18-ns1",
+			requestedNamespace: "stacks-1020",
 			fieldSelector: fields.SelectorFromSet(fields.Set{
 				"metadata.name":      "t18-foo1",
-				"metadata.namespace": "t18-ns1",
+				"metadata.namespace": "stacks-1020",
 				"spec.nodeName":      "t18-bar1",
 			}),
 			indexFields: []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t18-foo1", "t18-ns1"), false, ""},
-				{baseNamespacedPod("t18-foo2", "t18-ns1"), false, ""},
-				{baseNamespacedPod("t18-foo1", "t18-ns2"), false, ""},
-				{baseNamespacedPodUpdated("t18-foo1", "t18-ns1"), false, ""},
-				{baseNamespacedPodAssigned("t18-foo1", "t18-ns1", "t18-bar1"), true, watch.Added},
+				{baseNamespacedPod("t18-foo1", "stacks-1020"), false, ""},
+				{baseNamespacedPod("t18-foo2", "stacks-1020"), false, ""},
+				{baseNamespacedPod("t18-foo1", "stacks-1021"), false, ""},
+				{baseNamespacedPodUpdated("t18-foo1", "stacks-1020"), false, ""},
+				{baseNamespacedPodAssigned("t18-foo1", "stacks-1020", "t18-bar1"), true, watch.Added},
 			},
 		},
 		{
 			name:               "namespaced watch, request with name, request with namespace, with field selector metadata.name, metadata.namespace, and with spec.nodename to filter out watch",
 			requestedName:      "t19-foo2",
-			requestedNamespace: "t19-ns1",
+			requestedNamespace: "stacks-1022",
 			fieldSelector: fields.AndSelectors(
 				fields.ParseSelectorOrDie("spec.nodeName!=t19-bar1"),
-				fields.SelectorFromSet(fields.Set{"metadata.name": "t19-foo2", "metadata.namespace": "t19-ns1"}),
+				fields.SelectorFromSet(fields.Set{"metadata.name": "t19-foo2", "metadata.namespace": "stacks-1022"}),
 			),
 			indexFields: []string{"spec.nodeName"},
 			watchTests: []*testWatchStruct{
-				{baseNamespacedPod("t19-foo1", "t19-ns1"), false, ""},
-				{baseNamespacedPod("t19-foo2", "t19-ns2"), false, ""},
-				{baseNamespacedPod("t19-foo2", "t19-ns1"), true, watch.Added},
-				{baseNamespacedPodUpdated("t19-foo2", "t19-ns1"), true, watch.Modified},
-				{baseNamespacedPodAssigned("t19-foo2", "t19-ns1", "t19-bar1"), true, watch.Deleted},
+				{baseNamespacedPod("t19-foo1", "stacks-1022"), false, ""},
+				{baseNamespacedPod("t19-foo2", "stacks-1023"), false, ""},
+				{baseNamespacedPod("t19-foo2", "stacks-1022"), true, watch.Added},
+				{baseNamespacedPodUpdated("t19-foo2", "stacks-1022"), true, watch.Modified},
+				{baseNamespacedPodAssigned("t19-foo2", "stacks-1022", "t19-bar1"), true, watch.Deleted},
 			},
 		},
 	}
@@ -1027,7 +1033,7 @@ func RunTestNamespaceScopedWatch(ctx context.Context, t *testing.T, store storag
 //
 //	functionality, so we should refactor this functionality to share the same input.
 func RunTestWatchDispatchBookmarkEvents(ctx context.Context, t *testing.T, store storage.Interface, expectedWatchBookmarks bool) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	startRV := storedObj.ResourceVersion
 
 	tests := []struct {
@@ -1065,7 +1071,7 @@ func RunTestWatchDispatchBookmarkEvents(ctx context.Context, t *testing.T, store
 
 			// Create events of pods in a different namespace
 			out := &example.Pod{}
-			obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: fmt.Sprintf("other-ns-%d", i)}}
+			obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: fmt.Sprintf("stacks-%d", 1200+i)}}
 			objKey := computePodKey(obj)
 
 			if err := store.Create(ctx, objKey, obj, out, 0); err != nil {
@@ -1109,7 +1115,7 @@ func RunTestOptionalWatchBookmarksWithCorrectResourceVersion(ctx context.Context
 	}
 	startRV := list.ResourceVersion
 
-	key := KeyFunc("test-ns", "")
+	key := KeyFunc("stacks-1039", "")
 	pred := storage.Everything
 	pred.AllowWatchBookmarks = true
 
@@ -1142,7 +1148,7 @@ func RunTestOptionalWatchBookmarksWithCorrectResourceVersion(ctx context.Context
 				pod := &example.Pod{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      fmt.Sprintf("foo-%d", i),
-						Namespace: "test-ns",
+						Namespace: "stacks-1039",
 					},
 				}
 				podKey := computePodKey(pod)
@@ -1210,7 +1216,8 @@ func RunSendInitialEventsBackwardCompatibility(ctx context.Context, t *testing.T
 // +=================+=====================+===================+
 // | Unset           | true/false          | true/false        |
 // | 0               | true/false          | true/false        |
-// | 1               | true/false          | true/false        |
+// | 1               | true/false          | true              |
+// | Before writes   | true/false          | false             |
 // | Current         | true/false          | true/false        |
 // +-----------------+---------------------+-------------------+
 // where:
@@ -1225,17 +1232,6 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		}
 		return ret
 	}
-	initialEventsEndFromLastCreatedPod := func(createdInitialPods []*example.Pod) watch.Event {
-		return watch.Event{
-			Type: watch.Bookmark,
-			Object: &example.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					ResourceVersion: createdInitialPods[len(createdInitialPods)-1].ResourceVersion,
-					Annotations:     map[string]string{"k8s.io/initial-events-end": "true"},
-				},
-			},
-		}
-	}
 	scenarios := []struct {
 		name                string
 		allowWatchBookmarks bool
@@ -1243,7 +1239,9 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		resourceVersion     string
 		// useCurrentRV if set gets the current RV from the storage
 		// after adding the initial pods which is then used to establish a new watch request
-		useCurrentRV bool
+		useCurrentRV           bool
+		useRVBeforeInitialPods bool
+		expectInitialEventsEnd bool
 
 		initialPods                []*example.Pod
 		podsAfterEstablishingWatch []*example.Pod
@@ -1253,14 +1251,12 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		expectedEventsAfterEstablishingWatch func(createdPodsAfterWatch []*example.Pod) []watch.Event
 	}{
 		{
-			name:                               "allowWatchBookmarks=true, sendInitialEvents=true, RV=unset",
-			allowWatchBookmarks:                true,
-			sendInitialEvents:                  &trueVal,
-			initialPods:                        []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
-			expectedInitialEventsInRandomOrder: addEventsFromCreatedPods,
-			expectedInitialEventsInStrictOrder: func(createdInitialPods []*example.Pod) []watch.Event {
-				return []watch.Event{initialEventsEndFromLastCreatedPod(createdInitialPods)}
-			},
+			name:                                 "allowWatchBookmarks=true, sendInitialEvents=true, RV=unset",
+			allowWatchBookmarks:                  true,
+			sendInitialEvents:                    &trueVal,
+			expectInitialEventsEnd:               true,
+			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
+			expectedInitialEventsInRandomOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
 			expectedEventsAfterEstablishingWatch: addEventsFromCreatedPods,
 		},
@@ -1289,15 +1285,13 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		},
 
 		{
-			name:                               "allowWatchBookmarks=true, sendInitialEvents=true, RV=0",
-			allowWatchBookmarks:                true,
-			sendInitialEvents:                  &trueVal,
-			resourceVersion:                    "0",
-			initialPods:                        []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
-			expectedInitialEventsInRandomOrder: addEventsFromCreatedPods,
-			expectedInitialEventsInStrictOrder: func(createdInitialPods []*example.Pod) []watch.Event {
-				return []watch.Event{initialEventsEndFromLastCreatedPod(createdInitialPods)}
-			},
+			name:                                 "allowWatchBookmarks=true, sendInitialEvents=true, RV=0",
+			allowWatchBookmarks:                  true,
+			sendInitialEvents:                    &trueVal,
+			resourceVersion:                      "0",
+			expectInitialEventsEnd:               true,
+			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
+			expectedInitialEventsInRandomOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
 			expectedEventsAfterEstablishingWatch: addEventsFromCreatedPods,
 		},
@@ -1329,32 +1323,30 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		},
 
 		{
-			name:                               "allowWatchBookmarks=true, sendInitialEvents=true, RV=1",
-			allowWatchBookmarks:                true,
-			sendInitialEvents:                  &trueVal,
-			resourceVersion:                    "1",
-			initialPods:                        []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
-			expectedInitialEventsInRandomOrder: addEventsFromCreatedPods,
-			expectedInitialEventsInStrictOrder: func(createdInitialPods []*example.Pod) []watch.Event {
-				return []watch.Event{initialEventsEndFromLastCreatedPod(createdInitialPods)}
-			},
+			name:                                 "allowWatchBookmarks=true, sendInitialEvents=true, RV=1",
+			allowWatchBookmarks:                  true,
+			sendInitialEvents:                    &trueVal,
+			resourceVersion:                      "1",
+			expectInitialEventsEnd:               true,
+			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
+			expectedInitialEventsInRandomOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
 			expectedEventsAfterEstablishingWatch: addEventsFromCreatedPods,
 		},
 		{
-			name:                                 "allowWatchBookmarks=true, sendInitialEvents=false, RV=1",
+			name:                                 "allowWatchBookmarks=true, sendInitialEvents=false, RV=beforeInitialPods",
 			allowWatchBookmarks:                  true,
 			sendInitialEvents:                    &falseVal,
-			resourceVersion:                      "1",
+			useRVBeforeInitialPods:               true,
 			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
 			expectedInitialEventsInStrictOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
 			expectedEventsAfterEstablishingWatch: addEventsFromCreatedPods,
 		},
 		{
-			name:                                 "allowWatchBookmarks=false, sendInitialEvents=false, RV=1",
+			name:                                 "allowWatchBookmarks=false, sendInitialEvents=false, RV=beforeInitialPods",
 			sendInitialEvents:                    &falseVal,
-			resourceVersion:                      "1",
+			useRVBeforeInitialPods:               true,
 			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
 			expectedInitialEventsInStrictOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
@@ -1371,15 +1363,13 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 		},
 
 		{
-			name:                               "allowWatchBookmarks=true, sendInitialEvents=true, RV=useCurrentRV",
-			allowWatchBookmarks:                true,
-			sendInitialEvents:                  &trueVal,
-			useCurrentRV:                       true,
-			initialPods:                        []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
-			expectedInitialEventsInRandomOrder: addEventsFromCreatedPods,
-			expectedInitialEventsInStrictOrder: func(createdInitialPods []*example.Pod) []watch.Event {
-				return []watch.Event{initialEventsEndFromLastCreatedPod(createdInitialPods)}
-			},
+			name:                                 "allowWatchBookmarks=true, sendInitialEvents=true, RV=useCurrentRV",
+			allowWatchBookmarks:                  true,
+			sendInitialEvents:                    &trueVal,
+			useCurrentRV:                         true,
+			expectInitialEventsEnd:               true,
+			initialPods:                          []*example.Pod{makePod("1"), makePod("2"), makePod("3")},
+			expectedInitialEventsInRandomOrder:   addEventsFromCreatedPods,
 			podsAfterEstablishingWatch:           []*example.Pod{makePod("4"), makePod("5")},
 			expectedEventsAfterEstablishingWatch: addEventsFromCreatedPods,
 		},
@@ -1444,7 +1434,25 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 			}
 
 			var createdPods []*example.Pod
-			ns := fmt.Sprintf("ns-%v", idx)
+			ns := fmt.Sprintf("stacks-%d", 1300+idx)
+			if scenario.useRVBeforeInitialPods {
+				// A durable baseline keeps the LIST RV resumable even if watch startup
+				// is still seeding an otherwise empty store. Use a different namespace
+				// so the baseline does not appear in this scenario's watch.
+				baseline := makePod("baseline")
+				baseline.Namespace = ns + "0"
+				require.NoError(t, store.Create(ctx, computePodKey(baseline), baseline, &example.Pod{}, 0))
+
+				// Literal RV 1 may precede the retained watch history on non-etcd stores.
+				out := &example.PodList{}
+				require.NoError(t, store.GetList(ctx, KeyFunc(ns, ""), storage.ListOptions{
+					Predicate: storage.Everything,
+					Recursive: true,
+				}, out))
+				require.NotEmpty(t, out.ResourceVersion)
+				require.NotEqual(t, "0", out.ResourceVersion)
+				scenario.resourceVersion = out.ResourceVersion
+			}
 			for _, obj := range scenario.initialPods {
 				obj.Namespace = ns
 				out := &example.Pod{}
@@ -1470,6 +1478,24 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 				currentStorageRV, err := strconv.ParseInt(out.ResourceVersion, 10, 64)
 				require.NoError(t, err)
 				scenario.resourceVersion = fmt.Sprintf("%d", currentStorageRV)
+			}
+
+			if scenario.expectInitialEventsEnd {
+				// The bookmark identifies the list snapshot, whose RV can differ from
+				// the last object's RV (the SQL backend uses an exclusive upper bound).
+				out := &example.PodList{}
+				require.NoError(t, store.GetList(ctx, KeyFunc("", ""), storage.ListOptions{
+					Predicate: storage.Everything,
+					Recursive: true,
+				}, out))
+				scenario.expectedInitialEventsInStrictOrder = func(_ []*example.Pod) []watch.Event {
+					return []watch.Event{{Type: watch.Bookmark, Object: &example.Pod{
+						ObjectMeta: metav1.ObjectMeta{
+							ResourceVersion: out.ResourceVersion,
+							Annotations:     map[string]string{"k8s.io/initial-events-end": "true"},
+						},
+					}}}
+				}
 			}
 
 			opts := storage.ListOptions{Predicate: storage.Everything, Recursive: true}
@@ -1511,12 +1537,12 @@ func RunWatchSemantics(ctx context.Context, t *testing.T, store storage.Interfac
 // by adding the pod to a different ns to advance the global RV
 func RunWatchSemanticInitialEventsExtended(ctx context.Context, t *testing.T, store storage.Interface) {
 	trueVal := true
-	expectedInitialEventsInStrictOrder := func(firstPod, secondPod *example.Pod) []watch.Event {
+	expectedInitialEventsInStrictOrder := func(firstPod *example.Pod, snapshotRV string) []watch.Event {
 		return []watch.Event{
 			{Type: watch.Added, Object: firstPod},
 			{Type: watch.Bookmark, Object: &example.Pod{
 				ObjectMeta: metav1.ObjectMeta{
-					ResourceVersion: secondPod.ResourceVersion,
+					ResourceVersion: snapshotRV,
 					Annotations:     map[string]string{"k8s.io/initial-events-end": "true"},
 				},
 			}},
@@ -1524,7 +1550,7 @@ func RunWatchSemanticInitialEventsExtended(ctx context.Context, t *testing.T, st
 	}
 	defer featuregatetesting.SetFeatureGateDuringTest(t, utilfeature.DefaultFeatureGate, features.WatchList, true)
 
-	ns := "ns-foo"
+	ns := "stacks-1008"
 	pod := makePod("1")
 	pod.Namespace = ns
 	firstPod := &example.Pod{}
@@ -1533,10 +1559,21 @@ func RunWatchSemanticInitialEventsExtended(ctx context.Context, t *testing.T, st
 
 	// add the pod to a different ns to advance the global RV
 	pod = makePod("2")
-	pod.Namespace = "other-ns-foo"
+	pod.Namespace = "stacks-1043"
 	secondPod := &example.Pod{}
 	err = store.Create(ctx, computePodKey(pod), pod, secondPod, 0)
 	require.NoError(t, err, "failed to add a pod: %v")
+
+	out := &example.PodList{}
+	require.NoError(t, store.GetList(ctx, KeyFunc("", ""), storage.ListOptions{
+		Predicate: storage.Everything,
+		Recursive: true,
+	}, out))
+	snapshotRV, err := strconv.ParseInt(out.ResourceVersion, 10, 64)
+	require.NoError(t, err)
+	secondPodRV, err := strconv.ParseInt(secondPod.ResourceVersion, 10, 64)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, snapshotRV, secondPodRV)
 
 	opts := storage.ListOptions{Predicate: storage.Everything, Recursive: true}
 	opts.SendInitialEvents = &trueVal
@@ -1548,7 +1585,7 @@ func RunWatchSemanticInitialEventsExtended(ctx context.Context, t *testing.T, st
 
 	// make sure we only get initial events from the first ns
 	// followed by the bookmark with the global RV
-	testCheckResultsInStrictOrder(t, w, expectedInitialEventsInStrictOrder(firstPod, secondPod))
+	testCheckResultsInStrictOrder(t, w, expectedInitialEventsInStrictOrder(firstPod, out.ResourceVersion))
 	testCheckNoMoreResults(t, w)
 }
 
@@ -1606,15 +1643,15 @@ func clusterScopedNodeNameAttrFunc(obj runtime.Object) (labels.Set, fields.Set, 
 }
 
 func basePod(podName string) *example.Pod {
-	return baseNamespacedPod(podName, "ns-1")
+	return baseNamespacedPod(podName, "stacks-1042")
 }
 
 func basePodUpdated(podName string) *example.Pod {
-	return baseNamespacedPodUpdated(podName, "ns-1")
+	return baseNamespacedPodUpdated(podName, "stacks-1042")
 }
 
 func basePodAssigned(podName, nodeName string) *example.Pod {
-	return baseNamespacedPodAssigned(podName, "ns-1", nodeName)
+	return baseNamespacedPodAssigned(podName, "stacks-1042", nodeName)
 }
 
 func baseNamespacedPod(podName, namespace string) *example.Pod {

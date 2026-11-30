@@ -3,14 +3,16 @@ package apistore
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	secret "github.com/grafana/grafana/pkg/storage/unified/apistore/securevalue"
 )
 
 // This prefix is used when modeling datasources from legacy SQL + secrets
@@ -20,16 +22,15 @@ const LEGACY_DATASOURCE_SECURE_VALUE_NAME_PREFIX = "lds-sv-"
 
 // prepareSecureValues will create any new secure values and register changes inside the provided objectForStorage
 // any call to this function MUST be followed by a call to info.finish(ctx, nil, store) to ensure that the secure values are cleaned up
-func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupport, obj utils.GrafanaMetaAccessor, previousObject utils.GrafanaMetaAccessor, v *objectForStorage) (err error) {
+func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupport, obj utils.GrafanaMetaAccessor, previousObject utils.GrafanaMetaAccessor, owner common.ObjectReference, v *objectForStorage) (err error) {
 	secure, err := obj.GetSecureValues()
 	if err != nil {
 		return err
 	}
 
-	// Owner reference for inline values
-	v.ref = utils.ToObjectReference(obj)
+	v.ref = owner
 
-	var previous common.InlineSecureValues
+	var previous resource.InlineSecureValues
 	if previousObject == nil {
 		if len(secure) == 0 {
 			return nil // nothing needs to change
@@ -37,13 +38,16 @@ func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupp
 		if store == nil {
 			return fmt.Errorf("secure value support is not configured (create)")
 		}
-		previous = make(common.InlineSecureValues, 0)
+		previous = make(resource.InlineSecureValues, 0)
 	} else {
 		// Merge in any values from the previous object and handle remove
 		previous, err = previousObject.GetSecureValues()
 		if err != nil {
 			return err
 		}
+		// The accessor can return the live map. The code below removes keys, and callers compare
+		// the previous object with the new one afterwards, so it must not change the previous object.
+		previous = maps.Clone(previous)
 		for _, p := range previous {
 			if p.Name == "" || p.Remove || !p.Create.IsZero() {
 				return fmt.Errorf("invalid state, saved values must only have a name")
@@ -80,7 +84,7 @@ func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupp
 				}
 				v.createdSecureValues = append(v.createdSecureValues, n)
 				v.hasChanged = true
-				secure[k] = common.InlineSecureValue{Name: n}
+				secure[k] = resource.InlineSecureValue{Name: n}
 
 				// Avoid exposing a raw secret in the kubectl metadata
 				obj.SetAnnotation(utils.AnnoKeyKubectlLastAppliedConfig, "")
@@ -94,7 +98,7 @@ func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupp
 				v.hasChanged = true
 				continue
 			}
-			return newSecureValueError("invalid secure value state: %s", k)
+			return newSecureValueError("invalid secure value state", k)
 		}
 
 		if !val.Create.IsZero() || val.Remove {
@@ -127,7 +131,7 @@ func prepareSecureValues(ctx context.Context, store secret.InlineSecureValueSupp
 }
 
 // make sure the registered changes are unique and valid
-func cleanupSecureValues(v *objectForStorage, obj utils.GrafanaMetaAccessor, secure common.InlineSecureValues) error {
+func cleanupSecureValues(v *objectForStorage, obj utils.GrafanaMetaAccessor, secure resource.InlineSecureValues) error {
 	// Make sure the deleted list is unique and does not contain any referenced values
 	if len(v.deleteSecureValues) > 0 && len(secure) > 0 {
 		confirm := v.deleteSecureValues
@@ -152,7 +156,7 @@ func cleanupSecureValues(v *objectForStorage, obj utils.GrafanaMetaAccessor, sec
 }
 
 // Mutation hook that will delete secure values
-func handleSecureValuesDelete(ctx context.Context, store secret.InlineSecureValueSupport, obj utils.GrafanaMetaAccessor) error {
+func handleSecureValuesDelete(ctx context.Context, store secret.InlineSecureValueSupport, obj utils.GrafanaMetaAccessor, owner common.ObjectReference) error {
 	secure, err := obj.GetSecureValues()
 	if err != nil || len(secure) == 0 {
 		return err
@@ -162,7 +166,6 @@ func handleSecureValuesDelete(ctx context.Context, store secret.InlineSecureValu
 		return fmt.Errorf("secure value support is not configured (delete)")
 	}
 
-	owner := utils.ToObjectReference(obj)
 	for _, v := range secure {
 		if err = store.DeleteWhenOwnedByResource(ctx, owner, v.Name); err != nil {
 			return err

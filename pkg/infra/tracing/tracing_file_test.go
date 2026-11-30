@@ -2,7 +2,6 @@ package tracing
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -19,11 +18,11 @@ import (
 
 func newFileTracingConfig(path string) *TracingConfig {
 	cfg := NewEmptyTracingConfig()
-	cfg.enabled = fileExporter
+	cfg.Exporter = FileExporter
 	cfg.ServiceName = "grafana"
 	cfg.FilePath = path
-	cfg.FileMaxSize = defaultTraceFileMaxSize
-	cfg.FileCaptureDuration = defaultTraceCaptureDuration
+	cfg.FileMaxSize = DefaultTraceFileMaxSize
+	cfg.FileCaptureDuration = DefaultTraceCaptureDuration
 	cfg.Sampler = "const"
 	cfg.SamplerParam = 1
 	return cfg
@@ -34,7 +33,7 @@ func TestFileExporter_WritesSpecCompliantOTLPJSON(t *testing.T) {
 	ots, err := ProvideService(newFileTracingConfig(path))
 	require.NoError(t, err)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 
 	// Shutdown flushes the batch processor and closes the capture file.
@@ -77,10 +76,10 @@ func TestFileExporter_DisablesWhenCaptureDirectoryIsUnavailable(t *testing.T) {
 	ots, err := ProvideService(cfg)
 	require.NoError(t, err)
 
-	assert.Equal(t, noopExporter, cfg.enabled)
+	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -94,10 +93,10 @@ func TestFileExporter_DisablesWhenMaxSizeIsInvalid(t *testing.T) {
 	ots, err := ProvideService(cfg)
 	require.NoError(t, err)
 
-	assert.Equal(t, noopExporter, cfg.enabled)
+	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -111,10 +110,10 @@ func TestFileExporter_DisablesWhenCaptureDurationIsInvalid(t *testing.T) {
 	ots, err := ProvideService(cfg)
 	require.NoError(t, err)
 
-	assert.Equal(t, noopExporter, cfg.enabled)
+	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -127,9 +126,9 @@ func TestFileExporter_DisablesWhenSamplerIsInvalid(t *testing.T) {
 
 	ots, err := ProvideService(cfg)
 	require.NoError(t, err, "an invalid sampler must disable the file exporter, not block startup")
-	assert.Equal(t, noopExporter, cfg.enabled)
+	assert.Equal(t, NoopExporter, cfg.Exporter)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 
@@ -150,12 +149,12 @@ func TestFileClient_SkipsUploadsOnceCaptureEnds(t *testing.T) {
 	require.NoError(t, err)
 
 	spans := []*tracepb.ResourceSpans{{}}
-	require.NoError(t, client.UploadTraces(context.Background(), spans))
+	require.NoError(t, client.UploadTraces(t.Context(), spans))
 	require.True(t, client.writer.Done(), "first upload should trip the size cap")
 
 	// Later batches must be discarded without error or writes.
-	require.NoError(t, client.UploadTraces(context.Background(), spans))
-	require.NoError(t, client.Stop(context.Background()))
+	require.NoError(t, client.UploadTraces(t.Context(), spans))
+	require.NoError(t, client.Stop(t.Context()))
 
 	contents, err := os.ReadFile(path) //nolint:gosec // G304: path is a test-controlled t.TempDir() path
 	require.NoError(t, err)
@@ -179,7 +178,7 @@ func TestBoundedFileWriter_StopsAtMaxSize(t *testing.T) {
 
 func TestBoundedFileWriter_CreatesOwnerOnlyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "private.json")
-	w, err := newBoundedFileWriter(path, defaultTraceFileMaxSize, time.Hour, log.New("test"))
+	w, err := newBoundedFileWriter(path, DefaultTraceFileMaxSize, time.Hour, log.New("test"))
 	require.NoError(t, err)
 	require.NoError(t, w.Close())
 
@@ -190,7 +189,7 @@ func TestBoundedFileWriter_CreatesOwnerOnlyFile(t *testing.T) {
 
 func TestBoundedFileWriter_StopsAtDeadline(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "deadline.json")
-	w, err := newBoundedFileWriter(path, defaultTraceFileMaxSize, time.Hour, log.New("test"))
+	w, err := newBoundedFileWriter(path, DefaultTraceFileMaxSize, time.Hour, log.New("test"))
 	require.NoError(t, err)
 	// Simulate a capture whose window has already elapsed.
 	w.deadline = time.Now().Add(-time.Second)
@@ -236,7 +235,7 @@ func TestBoundedFileWriter_RollsBackPartialRecordOnWriteError(t *testing.T) {
 	w := &boundedFileWriter{
 		log:      log.New("test"),
 		f:        f,
-		maxSize:  defaultTraceFileMaxSize,
+		maxSize:  DefaultTraceFileMaxSize,
 		deadline: time.Now().Add(time.Hour),
 	}
 
@@ -254,26 +253,26 @@ func TestBoundedFileWriter_RollsBackPartialRecordOnWriteError(t *testing.T) {
 
 func TestBoundedFileWriter_RejectsInvalidDuration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "traces.json")
-	_, err := newBoundedFileWriter(path, defaultTraceFileMaxSize, 0, log.New("test"))
+	_, err := newBoundedFileWriter(path, DefaultTraceFileMaxSize, 0, log.New("test"))
 	require.Error(t, err)
 	assert.NoFileExists(t, path)
 }
 
 func TestBoundedFileWriter_RejectsEmptyPath(t *testing.T) {
-	_, err := newBoundedFileWriter("", defaultTraceFileMaxSize, defaultTraceCaptureDuration, log.New("test"))
+	_, err := newBoundedFileWriter("", DefaultTraceFileMaxSize, DefaultTraceCaptureDuration, log.New("test"))
 	require.Error(t, err)
 }
 
 func TestBoundedFileWriter_RejectsMissingParentDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "traces.json")
-	_, err := newBoundedFileWriter(path, defaultTraceFileMaxSize, defaultTraceCaptureDuration, log.New("test"))
+	_, err := newBoundedFileWriter(path, DefaultTraceFileMaxSize, DefaultTraceCaptureDuration, log.New("test"))
 	require.Error(t, err)
 	assert.NoDirExists(t, filepath.Dir(path), "writer must not create capture directories")
 }
 
 func TestBoundedFileWriter_RejectsInvalidMaxSize(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "traces.json")
-	_, err := newBoundedFileWriter(path, 0, defaultTraceCaptureDuration, log.New("test"))
+	_, err := newBoundedFileWriter(path, 0, DefaultTraceCaptureDuration, log.New("test"))
 	require.Error(t, err)
 	assert.NoFileExists(t, path)
 }

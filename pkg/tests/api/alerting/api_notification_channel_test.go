@@ -39,7 +39,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
-	"github.com/grafana/grafana/pkg/services/ngalert/store"
+	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -166,11 +166,11 @@ func TestIntegrationNotificationChannels(t *testing.T) {
 
 	{
 		// Create rules that will fire as quickly as possible
-		originalFunction := store.GenerateNewAlertRuleUID
+		originalFunction := rulestore.GenerateNewAlertRuleUID
 		t.Cleanup(func() {
-			store.GenerateNewAlertRuleUID = originalFunction
+			rulestore.GenerateNewAlertRuleUID = originalFunction
 		})
-		store.GenerateNewAlertRuleUID = func(_ *db.Session, _ int64, ruleTitle string) (string, error) {
+		rulestore.GenerateNewAlertRuleUID = func(_ *db.Session, _ int64, ruleTitle string) (string, error) {
 			return "UID_" + ruleTitle, nil
 		}
 
@@ -1864,7 +1864,6 @@ var expNonEmailNotifications = map[string][]string{
 	},
 	"googlechat_recv/googlechat_test": {
 		`{
-		  "previewText": "[FIRING:1] GoogleChatAlert (default)",
 		  "fallbackText": "[FIRING:1] GoogleChatAlert (default)",
 		  "cards": [
 			{
@@ -2000,7 +1999,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 	cfgToSave, err := legacy_storage.SerializeAlertmanagerConfig(*config)
 	require.NoError(t, err)
 
-	err = env.Server.HTTPServer.AlertNG.Api.AlertingStore.SaveAlertmanagerConfiguration(context.Background(), &models.SaveAlertmanagerConfigurationCmd{
+	err = env.Server.HTTPServer.AlertNG.Api.AlertingStore.SaveAlertmanagerConfiguration(t.Context(), &models.SaveAlertmanagerConfigurationCmd{
 		AlertmanagerConfiguration: string(cfgToSave),
 		ConfigurationVersion:      "v1",
 		Default:                   false,
@@ -2008,7 +2007,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 	})
 	require.NoError(t, err)
 
-	_, err = env.Server.HTTPServer.AlertNG.MultiOrgAlertmanager.ApplyConfig(context.Background(), org, &models.AlertConfiguration{
+	_, err = env.Server.HTTPServer.AlertNG.MultiOrgAlertmanager.ApplyConfig(t.Context(), org, &models.AlertConfiguration{
 		AlertmanagerConfiguration: string(cfgToSave),
 	})
 	require.NoError(t, err)

@@ -5,6 +5,8 @@ import { notifyApp } from 'app/core/reducers/appNotification';
 import { createBridgeURL } from 'app/features/alerting/unified/components/PluginBridge';
 import { dispatch } from 'app/store/store';
 
+import { NotebookAnalytics } from '../analytics/main';
+import { NOTEBOOK_INCIDENT_ACTION } from '../analytics/types';
 import { notebookShareUrl } from '../urls';
 
 import { type AttachToIncidentFormData, useNotebookIncidents } from './useNotebookIncidents';
@@ -33,6 +35,7 @@ export function AttachToIncidentModal({ uid, title, onDismiss }: Props) {
     // Belt and braces: their form calls onDismiss right after, but the props are transcribed by
     // hand, so nothing enforces that.
     onDismiss();
+    NotebookAnalytics.incidentActionCompleted(uid, NOTEBOOK_INCIDENT_ACTION.ATTACH);
 
     const incident = data.selectedIncident?.incident;
     if (!incident) {
@@ -67,8 +70,8 @@ export function AttachToIncidentModal({ uid, title, onDismiss }: Props) {
         attachURL={notebookShareUrl(uid)}
         defaultCaption={t('notebooks.incidents.caption', 'Notebook: {{title}}', {
           title,
-          // Data, not display: IRM stores this as the attachment's label, so `errors/sec` must not
-          // be filed as `errors&#x2F;sec`.
+          // Data, not display: IRM stores this as the attachment's label, so `Checkout's` must not
+          // be filed as `Checkout&#39;s`.
           interpolation: { escapeValue: false },
         })}
         onAttach={onAttach}

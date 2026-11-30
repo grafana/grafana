@@ -148,7 +148,7 @@ func TestNewAnnotationAPIClient_PropagatesTraceContext(t *testing.T) {
 	next := &stubRoundTripper{}
 	rt := restCfg.WrapTransport(next)
 
-	ctx, span := tracer.Start(context.Background(), "test")
+	ctx, span := tracer.Start(t.Context(), "test")
 	defer span.End()
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, UserUID: "u1", OrgID: 1})
 
@@ -176,7 +176,7 @@ func TestBuildRESTConfig_TracesRateLimiterWait(t *testing.T) {
 	require.IsType(t, tracedRateLimiter{}, restCfg.RateLimiter)
 	assert.Equal(t, defaultQPS, restCfg.RateLimiter.QPS(), "rate limiter must be configured with the default QPS")
 
-	ctx, parent := tracer.Start(context.Background(), "caller")
+	ctx, parent := tracer.Start(t.Context(), "caller")
 	require.NoError(t, restCfg.RateLimiter.Wait(ctx))
 	parent.End()
 
@@ -219,7 +219,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		return c, &seen
 	}
 
-	ctx := identity.WithRequester(context.Background(),
+	ctx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgID: 1})
 
 	const base = "/apis/annotation.grafana.app/v0alpha1/namespaces/default"

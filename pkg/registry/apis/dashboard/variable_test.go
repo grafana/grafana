@@ -9,6 +9,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	types "k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/admission"
@@ -16,6 +17,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 
+	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -31,42 +33,41 @@ import (
 
 func TestValidateVariable(t *testing.T) {
 	t.Run("valid custom variable", func(t *testing.T) {
-		v := newCustomVariable("region", "region")
-		require.NoError(t, validateVariable(v))
-	})
-
-	t.Run("metadata and spec names can differ", func(t *testing.T) {
-		v := newCustomVariable("region", "env")
-		require.NoError(t, validateVariable(v))
+		v := newCustomVariableV2("region", "region")
+		require.NoError(t, validateVariable(v.Spec))
 	})
 
 	t.Run("empty variable name is rejected", func(t *testing.T) {
-		v := newCustomVariable("", "")
-		require.ErrorContains(t, validateVariable(v), "variable name must not be empty")
+		v := newCustomVariableV2("", "")
+		require.ErrorContains(t, validateVariable(v.Spec), "variable name must not be empty")
 	})
 
 	t.Run("reserved prefix is rejected", func(t *testing.T) {
-		v := newCustomVariable("__region", "__region")
-		require.ErrorContains(t, validateVariable(v), "must not start with '__'")
+		v := newCustomVariableV2("__region", "__region")
+		require.ErrorContains(t, validateVariable(v.Spec), "must not start with '__'")
 	})
 
 	t.Run("name with spaces is rejected", func(t *testing.T) {
-		v := newCustomVariable("my variable", "my-variable")
-		require.ErrorContains(t, validateVariable(v), "must contain only letters, digits, and underscores")
+		v := newCustomVariableV2("my variable", "my-variable")
+		require.ErrorContains(t, validateVariable(v.Spec), "must contain only letters, digits, and underscores")
 	})
 
 	t.Run("name with dot is rejected", func(t *testing.T) {
-		v := newCustomVariable("my.var", "my-var")
-		require.ErrorContains(t, validateVariable(v), "must contain only letters, digits, and underscores")
+		v := newCustomVariableV2("my.var", "my-var")
+		require.ErrorContains(t, validateVariable(v.Spec), "must contain only letters, digits, and underscores")
+	})
+
+	t.Run("missing variable kind is rejected", func(t *testing.T) {
+		require.ErrorContains(t, validateVariable(dashv2.VariableSpec{}), "exactly one variable kind")
 	})
 
 	t.Run("multiple variable kinds are rejected", func(t *testing.T) {
-		v := newCustomVariable("region", "region")
-		queryVariable := dashv2beta1.NewDashboardQueryVariableKind()
+		v := newCustomVariableV2("region", "region")
+		queryVariable := dashv2.NewDashboardQueryVariableKind()
 		queryVariable.Spec.Name = "region"
 		v.Spec.QueryVariableKind = queryVariable
 
-		require.ErrorContains(t, validateVariable(v), "exactly one variable kind")
+		require.ErrorContains(t, validateVariable(v.Spec), "exactly one variable kind")
 	})
 }
 
@@ -74,7 +75,7 @@ func TestDashboardsAPIBuilderValidateVariable(t *testing.T) {
 	generalScope := folder.ScopeFoldersProvider.GetResourceScopeUID(accesscontrol.GeneralFolderUID)
 	builder := &DashboardsAPIBuilder{accessControl: acimpl.ProvideAccessControl(featuremgmt.WithFeatures())}
 	v := newCustomVariable("region", "region")
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 		Permissions: map[int64]map[string][]string{
 			1: {ActionVariablesCreate: {generalScope}},
@@ -104,7 +105,7 @@ func TestDashboardsAPIBuilderValidateVariableCreateRequiresFolderPermission(t *t
 	v.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
 	generalScope := folder.ScopeFoldersProvider.GetResourceScopeUID(accesscontrol.GeneralFolderUID)
 
-	ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+	ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 		OrgID: 1,
 		// Root create only — not enough for folder-a.
@@ -142,7 +143,7 @@ func TestDashboardsAPIBuilderValidateVariableCreateMissingFolderHandlerReturnsEr
 	v.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
 	folderScope := folder.ScopeFoldersProvider.GetResourceScopeUID(folderUID)
 
-	ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+	ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 		OrgID: 1,
 		Permissions: map[int64]map[string][]string{
@@ -175,7 +176,7 @@ func TestDashboardsAPIBuilderValidateVariableCreateMissingFolderHandlerReturnsEr
 
 func TestDashboardsAPIBuilderValidateVariableCreateMetadataNameContract(t *testing.T) {
 	generalScope := folder.ScopeFoldersProvider.GetResourceScopeUID(accesscontrol.GeneralFolderUID)
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 		Permissions: map[int64]map[string][]string{
 			1: {ActionVariablesCreate: {generalScope, folder.ScopeFoldersAll}},
@@ -206,9 +207,9 @@ func TestDashboardsAPIBuilderValidateVariableUpdateScopeChangeRejected(t *testin
 	newVariable := newCustomVariable("region", "region")
 	newVariable.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "folder-a"})
 
-	ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+	ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{
-		OrgRole: identity.RoleEditor,
+		OrgRole: authlib.RoleEditor,
 		OrgID:   1,
 	})
 
@@ -228,9 +229,9 @@ func TestDashboardsAPIBuilderValidateVariableUpdateScopeChangeToGlobalRejected(t
 	oldVariable.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "folder-a"})
 	newVariable := newCustomVariable("region", "region")
 
-	ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+	ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{
-		OrgRole: identity.RoleEditor,
+		OrgRole: authlib.RoleEditor,
 		OrgID:   1,
 	})
 
@@ -249,9 +250,9 @@ func TestDashboardsAPIBuilderValidateVariableUpdateRenameRejected(t *testing.T) 
 	oldVariable := newCustomVariable("region", "region")
 	newVariable := newCustomVariable("status", "region")
 
-	ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+	ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{
-		OrgRole: identity.RoleEditor,
+		OrgRole: authlib.RoleEditor,
 		OrgID:   1,
 	})
 
@@ -291,7 +292,7 @@ func TestVariableMutationPermissionsStackWide(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				OrgID: 1,
 				Permissions: map[int64]map[string][]string{
 					1: tc.perms,
@@ -333,7 +334,7 @@ func TestVariableMutationPermissionsStandaloneAccessClient(t *testing.T) {
 			},
 		}
 
-		err := builder.Validate(identity.WithRequester(context.Background(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
+		err := builder.Validate(identity.WithRequester(t.Context(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
 		require.Error(t, err)
 		require.True(t, apierrors.IsForbidden(err))
 		require.Equal(t, authlib.CheckRequest{
@@ -355,7 +356,7 @@ func TestVariableMutationPermissionsStandaloneAccessClient(t *testing.T) {
 			},
 		}
 
-		err := builder.Validate(identity.WithRequester(context.Background(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
+		err := builder.Validate(identity.WithRequester(t.Context(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
 		require.NoError(t, err)
 	})
 
@@ -370,7 +371,7 @@ func TestVariableMutationPermissionsStandaloneAccessClient(t *testing.T) {
 			},
 		}
 
-		err := builder.Validate(identity.WithRequester(context.Background(), requester), buildVariableAttributesForOp(admission.Update, newVariable, oldVariable), nil)
+		err := builder.Validate(identity.WithRequester(t.Context(), requester), buildVariableAttributesForOp(admission.Update, newVariable, oldVariable), nil)
 		require.NoError(t, err)
 		require.Equal(t, accesscontrol.GeneralFolderUID, gotFolder)
 	})
@@ -389,7 +390,7 @@ func TestVariableMutationPermissionsStandaloneAccessClient(t *testing.T) {
 			folderClientProvider: &staticHandlerProvider{handler: &variableFolderAccessHandler{}},
 		}
 
-		ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+		ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 		ctx = identity.WithRequester(ctx, requester)
 		err := builder.Validate(ctx, buildVariableAttributesForOp(admission.Create, folderVariable, nil), nil)
 		require.NoError(t, err)
@@ -401,7 +402,7 @@ func TestVariableMutationPermissionsStandaloneAccessClient(t *testing.T) {
 
 	t.Run("both accessControl and accessClient nil is forbidden", func(t *testing.T) {
 		builder := &DashboardsAPIBuilder{}
-		err := builder.Validate(identity.WithRequester(context.Background(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
+		err := builder.Validate(identity.WithRequester(t.Context(), requester), buildVariableAttributesForOp(admission.Create, newVariable, nil), nil)
 		require.Error(t, err)
 		require.True(t, apierrors.IsForbidden(err))
 		require.Contains(t, err.Error(), "access control is not configured")
@@ -440,7 +441,7 @@ func TestVariableMutationPermissionsFolderScoped(t *testing.T) {
 				folderClientProvider: &staticHandlerProvider{handler: folderHandler},
 			}
 
-			ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+			ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 			ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 				OrgID: 1,
 				Permissions: map[int64]map[string][]string{
@@ -472,7 +473,7 @@ func TestVariableMutationPermissionsFolderScopedDryRun(t *testing.T) {
 			accessControl:        acimpl.ProvideAccessControl(featuremgmt.WithFeatures()),
 			folderClientProvider: &staticHandlerProvider{handler: &variableFolderAccessHandler{}},
 		}
-		ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+		ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 		ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 			OrgID: 1,
 			Permissions: map[int64]map[string][]string{
@@ -503,7 +504,7 @@ func TestVariableMutationPermissionsFolderScopedDryRun(t *testing.T) {
 			accessControl:        acimpl.ProvideAccessControl(featuremgmt.WithFeatures()),
 			folderClientProvider: &staticHandlerProvider{handler: &variableFolderAccessHandler{}},
 		}
-		ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+		ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 		ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 			OrgID: 1,
 			Permissions: map[int64]map[string][]string{
@@ -566,7 +567,7 @@ func TestVariableMutationPermissionsMissingFolder(t *testing.T) {
 				folderClientProvider: &staticHandlerProvider{handler: folderHandler},
 			}
 
-			ctx := k8srequest.WithNamespace(context.Background(), "stacks-1")
+			ctx := k8srequest.WithNamespace(t.Context(), "stacks-1")
 			ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 				OrgID: 1,
 				Permissions: map[int64]map[string][]string{
@@ -600,9 +601,27 @@ func newCustomVariable(variableName, metadataName string) *dashv2beta1.Variable 
 	}
 }
 
+func newCustomVariableV2(variableName, metadataName string) *dashv2.Variable {
+	customVariable := dashv2.NewDashboardCustomVariableKind()
+	customVariable.Spec.Name = variableName
+
+	spec := dashv2.NewVariableSpec()
+	spec.CustomVariableKind = customVariable
+
+	return &dashv2.Variable{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: metadataName,
+		},
+		Spec: *spec,
+	}
+}
+
 func TestDeriveVariableMetadataName(t *testing.T) {
 	t.Run("global scope uses spec name", func(t *testing.T) {
 		require.Equal(t, "status", deriveVariableMetadataName("status", ""))
+	})
+	t.Run("general folder uid is treated as root", func(t *testing.T) {
+		require.Equal(t, "status", deriveVariableMetadataName("status", "general"))
 	})
 	t.Run("folder scope appends folder uid with delimiter", func(t *testing.T) {
 		require.Equal(t, "status--folder-a", deriveVariableMetadataName("status", "folder-a"))
@@ -618,6 +637,9 @@ func TestValidateVariableMetadataName(t *testing.T) {
 	})
 	t.Run("matching global metadata name is accepted", func(t *testing.T) {
 		require.NoError(t, validateVariableMetadataName("status", "status", ""))
+	})
+	t.Run("global metadata name is accepted when folder uid is the general sentinel", func(t *testing.T) {
+		require.NoError(t, validateVariableMetadataName("status", "status", "general"))
 	})
 	t.Run("mismatch returns actionable folder-scoped error", func(t *testing.T) {
 		err := validateVariableMetadataName("status5", "status", "abcdef")
@@ -638,15 +660,37 @@ func TestValidateVariableMetadataName(t *testing.T) {
 }
 
 func buildVariableAttributesForOp(op admission.Operation, newVariable, oldVariable *dashv2beta1.Variable) admission.Attributes {
+	var newObj, oldObj runtime.Object
+	if newVariable != nil {
+		newObj = newVariable
+	}
+	if oldVariable != nil {
+		oldObj = oldVariable
+	}
+	return buildVariableAttributes(op, newObj, oldObj, dashv2beta1.VariableResourceInfo)
+}
+
+func buildV2VariableAttributesForOp(op admission.Operation, newVariable, oldVariable *dashv2.Variable) admission.Attributes {
+	var newObj, oldObj runtime.Object
+	if newVariable != nil {
+		newObj = newVariable
+	}
+	if oldVariable != nil {
+		oldObj = oldVariable
+	}
+	return buildVariableAttributes(op, newObj, oldObj, dashv2.VariableResourceInfo)
+}
+
+func buildVariableAttributes(op admission.Operation, newObj, oldObj runtime.Object, info utils.ResourceInfo) admission.Attributes {
 	switch op {
 	case admission.Create:
 		return admission.NewAttributesRecord(
-			newVariable,
+			newObj,
 			nil,
-			dashv2beta1.VariableResourceInfo.GroupVersionKind(),
+			info.GroupVersionKind(),
 			"stacks-1",
-			newVariable.GetName(),
-			dashv2beta1.VariableResourceInfo.GroupVersionResource(),
+			newObj.(metav1.Object).GetName(),
+			info.GroupVersionResource(),
 			"",
 			admission.Create,
 			&metav1.CreateOptions{},
@@ -655,12 +699,12 @@ func buildVariableAttributesForOp(op admission.Operation, newVariable, oldVariab
 		)
 	case admission.Update:
 		return admission.NewAttributesRecord(
-			newVariable,
-			oldVariable,
-			dashv2beta1.VariableResourceInfo.GroupVersionKind(),
+			newObj,
+			oldObj,
+			info.GroupVersionKind(),
 			"stacks-1",
-			newVariable.GetName(),
-			dashv2beta1.VariableResourceInfo.GroupVersionResource(),
+			newObj.(metav1.Object).GetName(),
+			info.GroupVersionResource(),
 			"",
 			admission.Update,
 			&metav1.UpdateOptions{},
@@ -670,11 +714,11 @@ func buildVariableAttributesForOp(op admission.Operation, newVariable, oldVariab
 	default:
 		return admission.NewAttributesRecord(
 			nil,
-			oldVariable,
-			dashv2beta1.VariableResourceInfo.GroupVersionKind(),
+			oldObj,
+			info.GroupVersionKind(),
 			"stacks-1",
-			oldVariable.GetName(),
-			dashv2beta1.VariableResourceInfo.GroupVersionResource(),
+			oldObj.(metav1.Object).GetName(),
+			info.GroupVersionResource(),
 			"",
 			admission.Delete,
 			&metav1.DeleteOptions{},

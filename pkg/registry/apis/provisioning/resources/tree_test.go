@@ -298,7 +298,7 @@ func TestFolderTree(t *testing.T) {
 		}
 
 		visited := make(map[string]string)
-		err := tree.Walk(context.Background(), func(ctx context.Context, folder Folder, parent string) error {
+		err := tree.Walk(t.Context(), func(ctx context.Context, folder Folder, parent string) error {
 			visited[folder.ID] = parent
 			return nil
 		})
@@ -423,4 +423,16 @@ func TestFolderTree_Add_SetsParentID(t *testing.T) {
 	gotRoot, ok := tree.Get("root")
 	require.True(t, ok)
 	assert.Empty(t, gotRoot.ParentID, "root folder should have empty ParentID")
+}
+
+func TestFolderTreeCanonicalRoot(t *testing.T) {
+	tree := NewEmptyFolderTree()
+	tree.Add(Folder{ID: "parent", Title: "Parent"}, "general")
+	tree.Add(Folder{ID: "child", Title: "Child"}, "parent")
+	require.True(t, tree.In("general"))
+	legacy, legacyOK := tree.DirPath("child", "")
+	canonical, canonicalOK := tree.DirPath("child", "general")
+	require.True(t, legacyOK)
+	require.True(t, canonicalOK)
+	require.Equal(t, legacy, canonical)
 }

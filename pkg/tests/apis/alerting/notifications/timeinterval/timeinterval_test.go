@@ -20,18 +20,14 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1/fakes"
-	"github.com/grafana/grafana/pkg/bus"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/notifications/timeinterval"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
-	"github.com/grafana/grafana/pkg/services/dashboards"
-	"github.com/grafana/grafana/pkg/services/folder/foldertest"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1model "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
-	"github.com/grafana/grafana/pkg/services/ngalert/store"
+	v1store "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -56,7 +52,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -71,11 +67,52 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		},
 	}
 
-	t.Run("create should fail if object name is specified", func(t *testing.T) {
+	t.Run("create should fail if object name is not a valid UID", func(t *testing.T) {
 		interval := newInterval.Copy().(*v1beta1.TimeInterval)
-		interval.Name = "time-newInterval"
+		interval.Name = "time-newInterval" // contains an uppercase letter, not a valid DNS subdomain
 		_, err := client.Create(ctx, interval, resource.CreateOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "Expected BadRequest but got %s", err)
+	})
+
+	t.Run("create should honor a client-supplied object name as the UID", func(t *testing.T) {
+		interval := newInterval.Copy().(*v1beta1.TimeInterval)
+		interval.Name = "my-custom-uid"
+		actual, err := client.Create(ctx, interval, resource.CreateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "my-custom-uid", actual.Name)
+
+		t.Run("create should fail if the UID is already taken", func(t *testing.T) {
+			other := interval.Copy().(*v1beta1.TimeInterval)
+			other.Spec.Name = "a-different-title"
+			_, err := client.Create(ctx, other, resource.CreateOptions{})
+			require.Truef(t, errors.IsConflict(err), "Expected Conflict but got %s", err)
+		})
+
+		require.NoError(t, client.Delete(ctx, actual.GetStaticMetadata().Identifier(), resource.DeleteOptions{}))
+	})
+
+	t.Run("delete should address the interval by UID even if it equals another interval's name", func(t *testing.T) {
+		// B has UID "x-uid" and name "foo-title"; A has UID "foo-title" and name "bar-title".
+		b := newInterval.Copy().(*v1beta1.TimeInterval)
+		b.Name = "x-uid"
+		b.Spec.Name = "foo-title"
+		b, err := client.Create(ctx, b, resource.CreateOptions{})
+		require.NoError(t, err)
+
+		a := newInterval.Copy().(*v1beta1.TimeInterval)
+		a.Name = "foo-title"
+		a.Spec.Name = "bar-title"
+		a, err = client.Create(ctx, a, resource.CreateOptions{})
+		require.NoError(t, err)
+
+		require.NoError(t, client.Delete(ctx, a.GetStaticMetadata().Identifier(), resource.DeleteOptions{}))
+
+		_, err = client.Get(ctx, a.GetStaticMetadata().Identifier())
+		require.Truef(t, errors.IsNotFound(err), "Expected NotFound for the deleted interval but got %v", err)
+		_, err = client.Get(ctx, b.GetStaticMetadata().Identifier())
+		require.NoError(t, err, "the interval whose name matches the deleted UID must remain")
+
+		require.NoError(t, client.Delete(ctx, b.GetStaticMetadata().Identifier(), resource.DeleteOptions{}))
 	})
 
 	var resourceID resource.Identifier
@@ -96,7 +133,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		existingInterval = actual
 	})
 
-	t.Run("update should rename interval if name in the specification changes", func(t *testing.T) {
+	t.Run("update should preserve UID when name in the specification changes", func(t *testing.T) {
 		if existingInterval == nil {
 			t.Skip()
 		}
@@ -105,7 +142,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		actual, err := client.Update(ctx, updated, resource.UpdateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, updated.Spec, actual.Spec)
-		require.NotEqualf(t, updated.Name, actual.Name, "Update should change the resource name but it didn't")
+		require.Equalf(t, updated.Name, actual.Name, "Renaming a time interval should preserve its UID (resource name), but it changed")
 		require.NotEqualf(t, updated.ResourceVersion, actual.ResourceVersion, "Update should change the resource version but it didn't")
 
 		resource, err := client.Get(ctx, actual.GetStaticMetadata().Identifier())
@@ -117,7 +154,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -345,7 +382,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -418,7 +455,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 		unprov, err := writerClient.Create(ctx, newInterval("update-unprov"), resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		provInterval := newInterval("update-prov")
@@ -426,7 +463,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 		prov, err := provisionerClient.Create(ctx, provInterval, resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		t.Run("writer can update resource without provenance", func(t *testing.T) {
@@ -494,7 +531,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 			created, err := provisionerClient.Create(ctx, interval, resource.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = provisionerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+				_ = provisionerClient.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			})
 			err = writerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
@@ -514,7 +551,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 func TestIntegrationTimeIntervalOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -599,7 +636,7 @@ func TestIntegrationTimeIntervalOptimisticConcurrency(t *testing.T) {
 func TestIntegrationTimeIntervalPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -661,7 +698,7 @@ func TestIntegrationTimeIntervalPatch(t *testing.T) {
 func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -691,9 +728,7 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	interval2, err = adminClient.Create(ctx, interval2, resource.CreateOptions{})
 	require.NoError(t, err)
 	env := helper.GetEnv()
-	ac := acimpl.ProvideAccessControl(env.FeatureToggles)
-	db, err := store.ProvideDBStore(env.Cfg, env.FeatureToggles, env.SQLStore, &foldertest.FakeService{}, &dashboards.FakeDashboardService{}, ac, bus.ProvideBus(tracing.InitializeTracerForTest()))
-	require.NoError(t, err)
+	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
 	require.NoError(t, db.SetProvenance(ctx, &v1model.TimeInterval{
 		Title: interval2.Spec.Name,
 	}, helper.Org1.Admin.Identity.GetOrgID(), "API"))
@@ -746,12 +781,10 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	env := helper.GetEnv()
-	ac := acimpl.ProvideAccessControl(env.FeatureToggles)
-	db, err := store.ProvideDBStore(env.Cfg, env.FeatureToggles, env.SQLStore, &foldertest.FakeService{}, &dashboards.FakeDashboardService{}, ac, bus.ProvideBus(tracing.InitializeTracerForTest()))
-	require.NoError(t, err)
+	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
 
 	cliCfg := helper.Org1.Admin.NewRestConfig()
@@ -760,7 +793,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 	// Prepare environment and create notification policy and rule that use time interval
 	alertmanagerRaw, err := testData.ReadFile(path.Join("test-data", "notification-settings.json"))
 	require.NoError(t, err)
-	var amConfig definitions.PostableUserConfig
+	var amConfig v1store.AMConfigDB
 	require.NoError(t, json.Unmarshal(alertmanagerRaw, &amConfig))
 
 	mtis := make([]v1model.TimeInterval, 0, len(amConfig.AlertmanagerConfig.MuteTimeIntervals))
@@ -825,6 +858,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 
 			actual, err := adminClient.Update(ctx, renamed, resource.UpdateOptions{})
 			require.NoError(t, err)
+			require.Equalf(t, interval.Name, actual.Name, "renaming a time interval should preserve its UID (resource name)")
 
 			updatedRuleGroup, status := legacyCli.GetRulesGroup(t, folderUID, ruleGroup.Name)
 			require.Equal(t, http.StatusAccepted, status)
@@ -853,7 +887,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 			t.Run("provisioned route", func(t *testing.T) {
 				require.NoError(t, db.SetProvenance(ctx, &currentRoute, orgID, "API"))
 				t.Cleanup(func() {
-					require.NoError(t, db.DeleteProvenance(ctx, &currentRoute, orgID))
+					require.NoError(t, db.DeleteProvenance(context.WithoutCancel(ctx), &currentRoute, orgID))
 				})
 				actual, err := adminClient.Update(ctx, renamed, resource.UpdateOptions{})
 				require.Errorf(t, err, "Expected error but got successful result: %v", actual)
@@ -865,7 +899,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 				rule := &ngmodels.AlertRule{UID: ruleUid}
 				require.NoError(t, db.SetProvenance(ctx, rule, orgID, "API"))
 				t.Cleanup(func() {
-					require.NoError(t, db.DeleteProvenance(ctx, rule, orgID))
+					require.NoError(t, db.DeleteProvenance(context.WithoutCancel(ctx), rule, orgID))
 				})
 
 				actual, err := adminClient.Update(ctx, renamed, resource.UpdateOptions{})
@@ -905,7 +939,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 func TestIntegrationTimeIntervalValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())

@@ -31,6 +31,8 @@ const (
 	folderGroup    = "folder.grafana.app"
 	folderResource = "folders"
 
+	annotationGroup = "annotation.grafana.app"
+
 	teamGroup    = "iam.grafana.app"
 	teamResource = "teams"
 
@@ -91,7 +93,7 @@ func setup(t *testing.T, srv *Server) *Server {
 		common.NewResourceTuple("team:ctx-list#member", common.RelationGet, dashboardGroup, dashboardResource, "", "ctx-list-dashboard"),
 		common.NewResourceTuple("team:ctx-batch#member", common.RelationGet, dashboardGroup, dashboardResource, "", "ctx-batch-dashboard"),
 		common.NewResourceTuple("team:ctx-1000#member", common.RelationGet, dashboardGroup, dashboardResource, "", "ctx-1000-dashboard"),
-		common.NewResourceTuple("user:u1", common.RelationCreate, datasourceGroup, datasourceResource, datasourceQuerySubresource, "ds-1"),
+		common.NewResourceTuple("user:u1", common.RelationCreate, "datasource.grafana.app", datasourceResource, datasourceQuerySubresource, "ds-1"),
 	}
 
 	return setupOpenFGADatabase(t, srv, tuples)
@@ -105,6 +107,10 @@ func setupOpenFGAServer(t *testing.T) *Server {
 
 	// Use a test-specific database to avoid migration conflicts
 	testStore := sqlstore.NewTestStore(t, sqlstore.WithCfg(cfg))
+	// Bound OpenFGA query fan-out and retain connections between checks to avoid
+	// exhausting database connections during the integration suite.
+	cfg.Raw.Section("database").Key("max_open_conn").SetValue("10")
+	cfg.Raw.Section("database").Key("max_idle_conn").SetValue("10")
 
 	// Hack to skip these tests on mysql 5.7
 	if testStore.GetDialect().DriverName() == migrator.MySQL {
@@ -129,11 +135,11 @@ func setupOpenFGAServer(t *testing.T) *Server {
 func setupOpenFGADatabase(t *testing.T, srv *Server, tuples []*openfgav1.TupleKey) *Server {
 	t.Helper()
 
-	storeInf, err := srv.getStoreInfo(context.Background(), namespace)
+	storeInf, err := srv.getStoreInfo(t.Context(), namespace)
 	require.NoError(t, err)
 
 	// Clean up any existing store
-	_, err = srv.openFGAClient.DeleteStore(context.Background(), &openfgav1.DeleteStoreRequest{
+	_, err = srv.openFGAClient.DeleteStore(t.Context(), &openfgav1.DeleteStoreRequest{
 		StoreId: storeInf.ID,
 	})
 	require.NoError(t, err)
@@ -155,7 +161,7 @@ func setupOpenFGADatabase(t *testing.T, srv *Server, tuples []*openfgav1.TupleKe
 	}
 
 	// Try to delete existing tuples (ignore errors if they don't exist)
-	_, err = srv.openFGAClient.Write(context.Background(), &openfgav1.WriteRequest{
+	_, err = srv.openFGAClient.Write(t.Context(), &openfgav1.WriteRequest{
 		StoreId:              storeInf.ID,
 		AuthorizationModelId: storeInf.ModelID,
 		Deletes: &openfgav1.WriteRequestDeletes{
@@ -166,7 +172,7 @@ func setupOpenFGADatabase(t *testing.T, srv *Server, tuples []*openfgav1.TupleKe
 	require.NoError(t, err)
 
 	// Now write the new tuples
-	_, err = srv.openFGAClient.Write(context.Background(), &openfgav1.WriteRequest{
+	_, err = srv.openFGAClient.Write(t.Context(), &openfgav1.WriteRequest{
 		StoreId:              storeInf.ID,
 		AuthorizationModelId: storeInf.ModelID,
 		Writes:               writes,

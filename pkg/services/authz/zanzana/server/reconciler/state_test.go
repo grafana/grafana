@@ -10,21 +10,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 )
 
 // fakeStateStore is an in-memory StateStore with optional error injection.
 type fakeStateStore struct {
-	mu     sync.Mutex
-	values map[string]string
-	getErr error
-	setErr error
-	delErr error
+	mu        sync.Mutex
+	values    map[string]string
+	snapshots map[string]string
+	getErr    error
+	setErr    error
+	delErr    error
 }
 
 func newFakeStateStore() *fakeStateStore {
-	return &fakeStateStore{values: map[string]string{}}
+	return &fakeStateStore{values: map[string]string{}, snapshots: map[string]string{}}
 }
 
 func (f *fakeStateStore) Get(_ context.Context, key string) (string, bool, error) {
@@ -57,6 +57,26 @@ func (f *fakeStateStore) Del(_ context.Context, key string) error {
 	return nil
 }
 
+func (f *fakeStateStore) GetGlobalRoleSnapshot(_ context.Context, key string) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.getErr != nil {
+		return "", false, f.getErr
+	}
+	v, ok := f.snapshots[key]
+	return v, ok, nil
+}
+
+func (f *fakeStateStore) SetGlobalRoleSnapshot(_ context.Context, key, value string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.setErr != nil {
+		return f.setErr
+	}
+	f.snapshots[key] = value
+	return nil
+}
+
 func (f *fakeStateStore) has(key string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -84,7 +104,7 @@ func (f *fakeStateStore) record(t *testing.T, key string, state namespaceState) 
 	f.values[key] = string(raw)
 }
 
-func newReconcilerWithState(srv *stubServer, cf resources.ClientFactory, ss StateStore) *Reconciler {
+func newReconcilerWithState(srv *stubServer, cf ClientFactory, ss StateStore) *Reconciler {
 	r := newReconcilerForTest(srv, cf)
 	r.stateStore = ss
 	return r
@@ -101,7 +121,7 @@ func TestEnsureNamespace_ReconcilesStoreWithoutRecord(t *testing.T) {
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{{ID: "store-1", Name: "hooked-ns"}}}
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, newFakeStateStore())
 
-	err := r.EnsureNamespace(context.Background(), "hooked-ns")
+	err := r.EnsureNamespace(t.Context(), "hooked-ns")
 	require.ErrorContains(t, err, "store disappeared during reconciliation")
 
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load(), "namespace with no record should be reconciled")
@@ -115,7 +135,7 @@ func TestEnsureNamespace_SkipsReconcileOnMatchingRecord(t *testing.T) {
 	state.record(t, "done-ns", namespaceState{StoreID: "store-1", Version: stateVersion})
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.NoError(t, r.EnsureNamespace(context.Background(), "done-ns"))
+	require.NoError(t, r.EnsureNamespace(t.Context(), "done-ns"))
 
 	assert.Equal(t, int32(0), srv.deleteStoreCalls.Load(), "reconciled namespace should not be reconciled again")
 	_, cached := r.ensuredNamespaces.Load("done-ns")
@@ -131,7 +151,7 @@ func TestEnsureNamespace_ReconcilesWhenRecordNamesAnotherStore(t *testing.T) {
 	state.record(t, "rebuilt-ns", namespaceState{StoreID: "store-1", Version: stateVersion})
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.ErrorContains(t, r.EnsureNamespace(context.Background(), "rebuilt-ns"), "store disappeared")
+	require.ErrorContains(t, r.EnsureNamespace(t.Context(), "rebuilt-ns"), "store disappeared")
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 }
 
@@ -141,7 +161,7 @@ func TestEnsureNamespace_ReconcilesOnOutdatedRecordVersion(t *testing.T) {
 	state.record(t, "old-ns", namespaceState{StoreID: "store-1", Version: stateVersion - 1})
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.ErrorContains(t, r.EnsureNamespace(context.Background(), "old-ns"), "store disappeared")
+	require.ErrorContains(t, r.EnsureNamespace(t.Context(), "old-ns"), "store disappeared")
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 }
 
@@ -153,7 +173,7 @@ func TestEnsureNamespace_SkipsReconcileOnNewerRecordVersion(t *testing.T) {
 	state.record(t, "ahead-ns", namespaceState{StoreID: "store-1", Version: stateVersion + 1})
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.NoError(t, r.EnsureNamespace(context.Background(), "ahead-ns"))
+	require.NoError(t, r.EnsureNamespace(t.Context(), "ahead-ns"))
 
 	assert.Equal(t, int32(0), srv.deleteStoreCalls.Load())
 	assert.Equal(t, namespaceState{StoreID: "store-1", Version: stateVersion + 1}, state.state(t, "ahead-ns"),
@@ -167,17 +187,17 @@ func TestEnsureNamespace_ReconcilesWhenStateStoreFails(t *testing.T) {
 	state.getErr = errors.New("kv unavailable")
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.ErrorContains(t, r.EnsureNamespace(context.Background(), "broken-ns"), "store disappeared")
+	require.ErrorContains(t, r.EnsureNamespace(t.Context(), "broken-ns"), "store disappeared")
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 }
 
 func TestEnsureNamespace_ReconcilesOnUndecodableRecord(t *testing.T) {
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{{ID: "store-1", Name: "garbage-ns"}}}
 	state := newFakeStateStore()
-	require.NoError(t, state.Set(context.Background(), "garbage-ns", "not json"))
+	require.NoError(t, state.Set(t.Context(), "garbage-ns", "not json"))
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	require.ErrorContains(t, r.EnsureNamespace(context.Background(), "garbage-ns"), "store disappeared")
+	require.ErrorContains(t, r.EnsureNamespace(t.Context(), "garbage-ns"), "store disappeared")
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 }
 
@@ -186,7 +206,7 @@ func TestMarkReconciled_RecordsCurrentStore(t *testing.T) {
 	state := newFakeStateStore()
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	r.markReconciled(context.Background(), "ns-1")
+	r.markReconciled(t.Context(), "ns-1")
 
 	recorded := state.state(t, "ns-1")
 	assert.Equal(t, "store-1", recorded.StoreID)
@@ -200,7 +220,7 @@ func TestMarkReconciled_SkipsWhenStoreIsGone(t *testing.T) {
 	state := newFakeStateStore()
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	r.markReconciled(context.Background(), "missing-ns")
+	r.markReconciled(t.Context(), "missing-ns")
 
 	assert.False(t, state.has("missing-ns"), "no record should be written without a store to name")
 }
@@ -214,7 +234,7 @@ func TestReconcileNamespace_ClearsRecordOnNotFound(t *testing.T) {
 	state.record(t, "gone-ns", namespaceState{StoreID: "store-1", Version: stateVersion})
 	r := newReconcilerWithState(srv, notFoundClientFactory{}, state)
 
-	_, err := r.reconcileNamespace(context.Background(), "gone-ns")
+	_, err := r.reconcileNamespace(t.Context(), "gone-ns")
 	require.NoError(t, err)
 
 	assert.False(t, state.has("gone-ns"))

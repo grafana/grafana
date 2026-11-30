@@ -3,6 +3,7 @@ package pullrequest
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,6 +13,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -41,11 +45,49 @@ func setupTempFile(t *testing.T) (string, func()) {
 	return tmpFile, cleanup
 }
 
+func TestScreenshotRenderer_PutBlobErrors(t *testing.T) {
+	result := &resourcepb.ErrorResult{
+		Code: http.StatusForbidden, Reason: string(metav1.StatusReasonForbidden), Message: "blob write denied",
+		Details: &resourcepb.ErrorDetails{
+			Group: provisioning.GROUP, Kind: "repositories", Name: "repo",
+			Causes: []*resourcepb.ErrorCause{{Reason: "FieldValueForbidden", Field: "value", Message: "not allowed"}},
+		},
+	}
+	st, err := status.New(codes.PermissionDenied, result.Message).WithDetails(result)
+	require.NoError(t, err)
+	transportErr := errors.New("transport failed")
+	for _, tc := range []struct {
+		name     string
+		response *resourcepb.PutBlobResponse
+		err      error
+	}{
+		{name: "grpc details", err: st.Err()},
+		{name: "grpc details with partial response", response: &resourcepb.PutBlobResponse{Url: "https://example.com/invalid.png", Uid: "invalid"}, err: st.Err()},
+		{name: "ordinary transport", err: transportErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file, cleanup := setupTempFile(t)
+			t.Cleanup(cleanup)
+			render := rendering.NewMockService(gomock.NewController(t))
+			render.EXPECT().Render(gomock.Any(), rendering.RenderPNG, gomock.Any()).Return(&rendering.RenderResult{FilePath: file}, nil)
+			blobstore := NewMockBlobStoreClient(t)
+			blobstore.EXPECT().PutBlob(mock.Anything, mock.Anything).Return(tc.response, tc.err).Once()
+
+			url, err := NewScreenshotRenderer(render, blobstore).RenderScreenshot(t.Context(), provisioning.ResourceRepositoryInfo{
+				Namespace: "default", Name: "repo",
+			}, "dashboard", nil)
+			require.Error(t, err)
+			require.Empty(t, url)
+			require.Same(t, tc.err, err)
+		})
+	}
+}
+
 func TestScreenshotRenderer_IsAvailable(t *testing.T) {
 	t.Run("should return false when render service is nil", func(t *testing.T) {
 		blobstore := NewMockBlobStoreClient(t)
 		renderer := NewScreenshotRenderer(nil, blobstore)
-		require.False(t, renderer.IsAvailable(context.Background()))
+		require.False(t, renderer.IsAvailable(t.Context()))
 	})
 
 	t.Run("should return false when render service is not available", func(t *testing.T) {
@@ -57,7 +99,7 @@ func TestScreenshotRenderer_IsAvailable(t *testing.T) {
 		blobstore := NewMockBlobStoreClient(t)
 
 		renderer := NewScreenshotRenderer(render, blobstore)
-		require.False(t, renderer.IsAvailable(context.Background()))
+		require.False(t, renderer.IsAvailable(t.Context()))
 	})
 
 	t.Run("should return false when blobstore is nil", func(t *testing.T) {
@@ -68,7 +110,7 @@ func TestScreenshotRenderer_IsAvailable(t *testing.T) {
 		render.EXPECT().IsAvailable(gomock.Any()).Return(true)
 
 		renderer := NewScreenshotRenderer(render, nil)
-		require.False(t, renderer.IsAvailable(context.Background()))
+		require.False(t, renderer.IsAvailable(t.Context()))
 	})
 
 	t.Run("should return true when both services are available", func(t *testing.T) {
@@ -80,7 +122,7 @@ func TestScreenshotRenderer_IsAvailable(t *testing.T) {
 		blobstore := NewMockBlobStoreClient(t)
 
 		renderer := NewScreenshotRenderer(render, blobstore)
-		require.True(t, renderer.IsAvailable(context.Background()))
+		require.True(t, renderer.IsAvailable(t.Context()))
 	})
 }
 
@@ -253,7 +295,7 @@ func TestScreenshotRenderer_RenderScreenshot(t *testing.T) {
 						// UserID 0 selects the synthetic render-service identity
 						// rather than a real user, so OrgRedirect never fires.
 						require.Equal(t, int64(0), opts.UserID)
-						require.Equal(t, identity.RoleAdmin, opts.OrgRole)
+						require.Equal(t, authlib.RoleAdmin, opts.OrgRole)
 						return &rendering.RenderResult{
 							FilePath: tmpFile,
 						}, nil
@@ -285,7 +327,7 @@ func TestScreenshotRenderer_RenderScreenshot(t *testing.T) {
 					DoAndReturn(func(_ context.Context, _ rendering.RenderType, opts rendering.Opts) (*rendering.RenderResult, error) {
 						require.Equal(t, int64(1), opts.OrgID)
 						require.Equal(t, int64(0), opts.UserID)
-						require.Equal(t, identity.RoleAdmin, opts.OrgRole)
+						require.Equal(t, authlib.RoleAdmin, opts.OrgRole)
 						return &rendering.RenderResult{
 							FilePath: tmpFile,
 						}, nil
@@ -343,7 +385,7 @@ func TestScreenshotRenderer_RenderScreenshot(t *testing.T) {
 
 			// Mirror production: the job driver stamps the worker identity for the
 			// repository's org onto the context before the renderer runs.
-			ctx := context.Background()
+			ctx := t.Context()
 			if identityCtx, _, idErr := identity.WithProvisioningIdentity(ctx, tc.repoInfo.Namespace); idErr == nil {
 				ctx = identityCtx
 			}
@@ -391,7 +433,7 @@ func TestScreenshotRenderer_PropagatesIdentity(t *testing.T) {
 		UserUID:   "u1",
 		Namespace: "test-ns",
 	}
-	inCtx := authlib.WithAuthInfo(context.Background(), user)
+	inCtx := authlib.WithAuthInfo(t.Context(), user)
 
 	// Assert outside the mock callback: require.* inside MatchedBy calls
 	// runtime.Goexit on failure and deadlocks the test waiting on a PutBlob

@@ -1,8 +1,7 @@
 import { getDataSourceRef, type IntervalVariableModel, type ScopedVars } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { config, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient, useFlagGrafanaScenesFlickeringFix } from '@grafana/runtime/internal';
-import { getDataSourceInstanceSettings } from '@grafana/runtime/unstable';
 import {
   type CancelActivationHandler,
   type CustomVariable,
@@ -21,8 +20,10 @@ import {
 import { type Dashboard, type Panel, type RowPanel } from '@grafana/schema';
 import { createLogger } from '@grafana/ui';
 import kbn from 'app/core/utils/kbn';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { type RowItem } from 'app/features/dashboard-scene/scene/layout-rows/RowItem';
 import { type TabItem } from 'app/features/dashboard-scene/scene/layout-tabs/TabItem';
+import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
 import { initialIntervalVariableModelState } from 'app/features/variables/interval/reducer';
 
 import { DashboardDatasourceBehaviour } from '../scene/DashboardDatasourceBehaviour';
@@ -56,7 +57,7 @@ const V1_PANEL_PROPERTIES = {
  * Whether the new panel query errors & notices UI (header popover + dedicated inspector tab) is enabled.
  */
 export function isNewPanelQueryErrorsUIEnabled(): boolean {
-  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaNewPanelQueryErrorsUI, false);
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaNewPanelQueryErrorsUI, true);
 }
 
 export function findEditPanel(scene: SceneObject, key: string | undefined): VizPanel | null {
@@ -182,6 +183,12 @@ export function getCurrentValueForOldIntervalModel(variable: IntervalVariableMod
   return intervals[0];
 }
 
+/** Whether the object is in a dashboard that is saved with the v2 schema */
+export function isInV2Dashboard(sceneObject: SceneObject): boolean {
+  const root = sceneObject.getRoot();
+  return root instanceof DashboardScene && root.isV2();
+}
+
 export function getDashboardSceneFor(sceneObject: SceneObject): DashboardScene {
   const root = sceneObject.getRoot();
 
@@ -204,8 +211,8 @@ export function getClosestVizPanel(sceneObject: SceneObject): VizPanel | null {
   return null;
 }
 
-export function getDefaultPluginId(): string {
-  return config.featureToggles.dashboardNewLayouts ? UNCONFIGURED_PANEL_PLUGIN_ID : 'timeseries';
+function getDefaultPluginId(): string {
+  return isDashboardNewLayoutsEnabled() ? UNCONFIGURED_PANEL_PLUGIN_ID : 'timeseries';
 }
 
 export async function getDefaultVizPanel(): Promise<VizPanel> {
@@ -229,13 +236,11 @@ export async function getDefaultVizPanel(): Promise<VizPanel> {
     menu: new VizPanelMenu({
       $behaviors: [panelMenuBehavior],
     }),
-    headerActions: new VizPanelHeaderActions({
-      hideGroupByAction: !config.featureToggles.dashboardUnifiedDrilldownControls,
-    }),
+    headerActions: new VizPanelHeaderActions({}),
     $data: datasourceSettings
       ? new SceneDataTransformer({
           $data: new SceneQueryRunner({
-            queries: [{ refId: 'A' }],
+            queries: [createDefaultQuery()],
             datasource: getDataSourceRef(datasourceSettings),
             $behaviors: [new DashboardDatasourceBehaviour({})],
           }),
@@ -291,41 +296,6 @@ export function activateSceneObjectAndParentTree(so: SceneObject): CancelActivat
     cancel();
   };
 }
-
-/**
- * Adaptation of activateSceneObjectAndParentTree specific for PanelSearchLayout use case with
- *   with panelSearch and panelsPerRow custom panel filtering logic.
- *
- * Activating the whole tree because dashboard does not react to variable updates such as panel repeats
- */
-export function forceActivateFullSceneObjectTree(so: SceneObject): CancelActivationHandler | undefined {
-  let cancel: CancelActivationHandler | undefined;
-  let parentCancel: CancelActivationHandler | undefined;
-
-  if (so.parent) {
-    parentCancel = forceActivateFullSceneObjectTree(so.parent);
-  }
-
-  if (!so.isActive) {
-    cancel = so.activate();
-    return () => {
-      parentCancel?.();
-      cancel?.();
-    };
-  }
-
-  return () => {
-    parentCancel?.();
-    cancel?.();
-  };
-}
-
-/**
- * @deprecated use activateSceneObjectAndParentTree instead.
- * Activates any inactive ancestors of the scene object.
- * Useful when rendering a scene object out of context of it's parent
- */
-export const activateInActiveParents = activateSceneObjectAndParentTree;
 
 export function useDashboard(scene: SceneObject): DashboardScene {
   return getDashboardSceneFor(scene);
