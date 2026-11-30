@@ -19,8 +19,8 @@ import (
 
 // RunStorageServerTest runs the storage server test suite
 func RunStorageServerTest(t *testing.T, newBackend NewBackendFunc) {
-	runTestResourcePermissionScenarios(t, newBackend(context.Background()), GenerateRandomNSPrefix())
-	runTestListTrashAccessControl(t, newBackend(context.Background()), GenerateRandomNSPrefix())
+	runTestResourcePermissionScenarios(t, newBackend(t.Context()), GenerateRandomNSPrefix())
+	runTestListTrashAccessControl(t, newBackend(t.Context()), GenerateRandomNSPrefix())
 }
 
 // func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
@@ -145,7 +145,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 			})
 			require.NoError(t, err)
 
-			ctx := types.WithAuthInfo(context.Background(), testUser)
+			ctx := types.WithAuthInfo(t.Context(), testUser)
 
 			key := &resourcepb.ResourceKey{
 				Group:     "test.grafana.app",
@@ -314,7 +314,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	require.NoError(t, err)
 
 	// Create a resource and delete it with user A
-	ctxA := types.WithAuthInfo(context.Background(), testUserA)
+	ctxA := types.WithAuthInfo(t.Context(), testUserA)
 
 	raw := []byte(`{
 		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -378,7 +378,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	require.Len(t, trashList.Items, 1, "Admin user should see the deleted resource in trash")
 
 	// Test 2: Non-admin user (user B) who didn't delete the resource should NOT see it in trash
-	ctxB := types.WithAuthInfo(context.Background(), testUserB)
+	ctxB := types.WithAuthInfo(t.Context(), testUserB)
 	trashListB, err := server.List(ctxB, &resourcepb.ListRequest{
 		Source: resourcepb.ListRequest_TRASH,
 		Options: &resourcepb.ListOptions{

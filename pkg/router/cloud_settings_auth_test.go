@@ -39,7 +39,7 @@ func (e *recordingExchanger) Exchange(_ context.Context, r authnlib.TokenExchang
 
 func TestV2AuthenticationMiddleware(t *testing.T) {
 	callerCtx := func(access, id string) context.Context {
-		return identity.WithRequester(context.Background(), &user.SignedInUser{
+		return identity.WithRequester(t.Context(), &user.SignedInUser{
 			Namespace: "stacks-1", AccessToken: access, IDToken: id,
 		})
 	}
@@ -95,20 +95,20 @@ func TestV2AuthenticationMiddleware(t *testing.T) {
 		require.Empty(t, ex.reqs)
 	})
 	t.Run("rejects a missing caller", func(t *testing.T) {
-		require.Error(t, health(handler(&recordingExchanger{}), context.Background(), "stacks-1"))
+		require.Error(t, health(handler(&recordingExchanger{}), t.Context(), "stacks-1"))
 	})
 	t.Run("fails the request when the exchange fails", func(t *testing.T) {
 		require.Error(t, health(handler(&recordingExchanger{err: errors.New("boom")}), callerCtx("at", ""), "stacks-1"))
 	})
 	t.Run("nil exchanger leaves the request untouched", func(t *testing.T) {
 		gotHeader = ""
-		require.NoError(t, health(handler(nil), context.Background(), "stacks-1"))
+		require.NoError(t, health(handler(nil), t.Context(), "stacks-1"))
 		require.Equal(t, "caller-supplied", gotHeader)
 	})
 }
 
 func TestCloudPluginContextFromRequestInfo(t *testing.T) {
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "stacks-1"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "stacks-1"})
 	ctx = request.WithRequestInfo(ctx, &request.RequestInfo{APIVersion: "v0alpha1", Namespace: "stacks-1"})
 	_, pCtx, err := cloudPluginContext{}.PluginContextForApp(ctx, "my-app", nil)
 	require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestV2AuthenticationWithCoreMiddleware(t *testing.T) {
 	signedIn := &user.SignedInUser{Namespace: "default", IDToken: "id"}
 	httpReq, err := http.NewRequest(http.MethodGet, "/", nil)
 	require.NoError(t, err)
-	ctx := context.WithValue(identity.WithRequester(context.Background(), signedIn), ctxkey.Key{}, &contextmodel.ReqContext{
+	ctx := context.WithValue(identity.WithRequester(t.Context(), signedIn), ctxkey.Key{}, &contextmodel.ReqContext{
 		Context: &web.Context{Req: httpReq}, SignedInUser: signedIn,
 	})
 	req := &backend.CallResourceRequest{PluginContext: backend.PluginContext{Namespace: "default"}}

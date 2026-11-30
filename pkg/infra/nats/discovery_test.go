@@ -188,7 +188,7 @@ func routesTo(peers ...testPeer) map[string]struct{} {
 var observerSelf = peer{ServerName: "self", RouteURL: "nats://10.0.0.1:6222"}
 
 func TestDiscoveryReconcile(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("adds peer routes and skips self and empty routes", func(t *testing.T) {
 		reg := newFakeRegistry()

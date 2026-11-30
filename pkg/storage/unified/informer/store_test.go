@@ -1,7 +1,6 @@
 package informer
 
 import (
-	"context"
 	"strconv"
 	"testing"
 
@@ -31,7 +30,7 @@ func objRV(name string, rv int64) *metav1.PartialObjectMetadata {
 // (removed) — so the informer can emit adds, updates, and deletes for them.
 func TestStore_ReplaceReportsDiff(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	added, updated, removed := s.Replace([]runtime.Object{obj("a"), obj("b")}, 0)
 	assert.ElementsMatch(t, []string{"a", "b"}, storeNames(added), "first replace adds everything")
@@ -51,7 +50,7 @@ func TestStore_ReplaceReportsDiff(t *testing.T) {
 // re-lists; List reflects them immediately.
 func TestStore_WriteThrough(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	s.Replace([]runtime.Object{obj("a")}, 0)
 
 	s.Update(ctx, obj("b"))
@@ -68,7 +67,7 @@ func TestStore_WriteThrough(t *testing.T) {
 // live-add / re-list race.
 func TestStore_ReplaceCarriesForwardLiveWriteNewerThanSnapshot(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	s.Replace([]runtime.Object{objRV("a", 100)}, 100)
 
 	// "b" is live-added at rv 200 — after a snapshot the next re-list reads at 150.
@@ -93,7 +92,7 @@ func TestStore_ReplaceCarriesForwardLiveWriteNewerThanSnapshot(t *testing.T) {
 // Regression test for the live-delete / re-list race.
 func TestStore_ReplaceSuppressesResurrectionOfLiveDeleted(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	s.Replace([]runtime.Object{objRV("a", 100), objRV("x", 120)}, 120)
 
 	// x is live-deleted at rv 200.
@@ -119,7 +118,7 @@ func TestStore_ReplaceSuppressesResurrectionOfLiveDeleted(t *testing.T) {
 // version-dated DeleteAt guards against resurrection.
 func TestStore_ReaderDeleteLeavesNoTombstone(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	s.Replace([]runtime.Object{objRV("a", 100)}, 100)
 
 	s.Delete(ctx, testNamespace, "a")
@@ -135,7 +134,7 @@ func TestStore_ReaderDeleteLeavesNoTombstone(t *testing.T) {
 // pin deleted objects in the cache forever), and no tombstone lingers.
 func TestStore_ZeroListRVDoesWholesaleSwap(t *testing.T) {
 	s := NewStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	s.Replace([]runtime.Object{objRV("a", 100), objRV("b", 200)}, 0)
 
 	added, updated, removed := s.Replace([]runtime.Object{objRV("a", 100)}, 0)
@@ -151,13 +150,13 @@ func TestStore_ZeroListRVDoesWholesaleSwap(t *testing.T) {
 }
 
 func TestStore_ListEmpty(t *testing.T) {
-	assert.Empty(t, NewStore().List(context.Background()))
+	assert.Empty(t, NewStore().List(t.Context()))
 }
 
 // Update reports whether the store took the write; a refused write leaves the
 // contents unchanged, so callers cannot tell from them.
 func TestStore_UpdateReportsWhetherItTookTheWrite(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("plain write", func(t *testing.T) {
 		s := NewStore()
