@@ -7,11 +7,13 @@
 package searchroutes
 
 import (
+	"context"
 	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
 
@@ -202,7 +204,11 @@ func BuildForServedGroupVersions(
 // It is mounted under the search group itself, because it belongs to no kind's
 // group. Nothing serves kinds there, so the route is in no discovery document
 // and a caller has to know the path.
-func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClient) []builder.GroupVersionRoutes {
+//
+// restConfig, when set, lets the search show each external resource type as its
+// own group and resource. Without it, or without the external resource plugin
+// installed, the search shows links as externalresources.
+func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClient, restConfig func(context.Context) (*rest.Config, error)) []builder.GroupVersionRoutes {
 	if index == nil {
 		return nil
 	}
@@ -213,6 +219,9 @@ func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClie
 	// No field provider: the global index has a fixed field set, which the
 	// manifests do not declare.
 	handler := searchapi.NewHandler(index, nil, tracer)
+	if restConfig != nil {
+		handler.WithExternalTypes(searchapi.NewExternalTypeLister(restConfig))
+	}
 	gv := schema.GroupVersion{Group: searchv0.GROUP, Version: searchv0.VERSION}
 	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalSearchRoute(kinds)}})
 }

@@ -784,11 +784,11 @@ func TestBuildForServedGroupVersions_RejectsAMalformedDeclaration(t *testing.T) 
 func TestBuildGlobalSearch(t *testing.T) {
 	const searchGV = searchv0.GROUP + "/" + searchv0.VERSION
 
-	got := paths(BuildGlobalSearch(nil, fakeClient{}))
+	got := paths(BuildGlobalSearch(nil, fakeClient{}, nil))
 	assert.Equal(t, map[string][]string{searchGV: {resource.GlobalSearchResource + "/" + searchv0.SearchPathSegment}}, got,
 		"only the one route, under the search group")
 
-	assert.Nil(t, BuildGlobalSearch(nil, nil), "nothing to serve it with without a client")
+	assert.Nil(t, BuildGlobalSearch(nil, nil, nil), "nothing to serve it with without a client")
 }
 
 func TestBuildGlobalHybridSearch(t *testing.T) {

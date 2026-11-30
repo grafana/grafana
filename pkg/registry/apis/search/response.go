@@ -1,9 +1,11 @@
 package search
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -249,4 +251,174 @@ func facets(in map[string]*resourcepb.ResourceSearchResponse_Facet) map[string][
 		out[name] = terms
 	}
 	return out
+}
+
+// externalTypeResults merges the two responses of a global search split by
+// splitByExternalType. Either request may be nil, when it was not run.
+//
+// Hits are ordered by score, then title, and the limit applies to the merged
+// list. A continue token is offered from the last merged hit, but resuming both
+// queries from one token is not coordinated: continuing across the two queries
+// is out of scope, so later pages may repeat or skip hits.
+func externalTypeResults(
+	nativeReq *resourcepb.ResourceSearchRequest, nativeRes *resourcepb.ResourceSearchResponse,
+	linksReq *resourcepb.ResourceSearchRequest, linksRes *resourcepb.ResourceSearchResponse,
+	kind kindRef, types *externalTypes, limit int64,
+) (*searchv0.GlobalSearchResults, error) {
+	type hit struct {
+		item       searchv0.GlobalResultItem
+		sortFields []string
+	}
+	var hits []hit
+	seen := map[string]bool{}
+	add := func(item searchv0.GlobalResultItem, row *resourcepb.ResourceSearchRow) {
+		key := item.Resource.Group + "/" + item.Resource.Resource + "/" + item.Resource.Name
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		hits = append(hits, hit{item: item, sortFields: row.GetSortFields()})
+	}
+
+	out := &searchv0.GlobalSearchResults{
+		TypeMeta: metaForKind(searchv0.KindGlobalSearchResults),
+	}
+	exact := true
+	if nativeReq != nil {
+		native, err := globalSearchResults(nativeReq, nativeRes, kind)
+		if err != nil {
+			return nil, err
+		}
+		for i, item := range native.Items {
+			if item.Resource.Group+"/"+item.Resource.Resource == externalResourceGroupResource {
+				continue
+			}
+			add(item, nativeRes.GetRows()[i])
+		}
+		out.Metadata.TotalHits += native.Metadata.TotalHits
+		exact = exact && nativeRes.GetTotalHitsExact()
+		out.Facets = native.Facets
+		out.FolderPaths = native.FolderPaths
+		out.Metadata.SkippedTypes = slices.DeleteFunc(native.Metadata.SkippedTypes, func(gr string) bool {
+			return gr == externalResourceGroupResource
+		})
+	}
+
+	var linkTypeCounts []searchv0.FacetTerm
+	if linksReq != nil {
+		links, err := globalSearchResults(linksReq, linksRes, kind)
+		if err != nil {
+			return nil, err
+		}
+		for i, item := range links.Items {
+			t, ok := types.forLink(item.Resource.Name)
+			if !ok {
+				continue
+			}
+			item.Resource.Group, item.Resource.Resource = t.SearchGroup, t.SearchResource
+			add(item, linksRes.GetRows()[i])
+		}
+		out.Metadata.TotalHits += links.Metadata.TotalHits
+		exact = exact && linksRes.GetTotalHitsExact()
+		linkTypeCounts = links.Facets[externalTypeField]
+		for name, path := range links.FolderPaths {
+			if out.FolderPaths == nil {
+				out.FolderPaths = map[string][]searchv0.FolderPathItem{}
+			}
+			if _, ok := out.FolderPaths[name]; !ok {
+				out.FolderPaths[name] = path
+			}
+		}
+	}
+
+	slices.SortStableFunc(hits, func(a, b hit) int {
+		if sa, sb := scoreOf(a.item), scoreOf(b.item); sa != sb {
+			return cmp.Compare(sb, sa)
+		}
+		return strings.Compare(titleOf(a.item), titleOf(b.item))
+	})
+	if limit > 0 && int64(len(hits)) > limit {
+		hits = hits[:limit]
+	}
+	out.Items = make([]searchv0.GlobalResultItem, len(hits))
+	for i, h := range hits {
+		out.Items[i] = h.item
+	}
+	var lastSortFields []string
+	if len(hits) > 0 {
+		lastSortFields = hits[len(hits)-1].sortFields
+	}
+	out.Metadata.TotalHitsRelation = totalHitsRelation(exact)
+	out.Metadata.Continue = continueToken(len(hits), lastSortFields, limit, exact)
+
+	if nativeReq.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE] != nil || linksReq.GetFacet()[externalTypeField] != nil {
+		if out.Facets == nil {
+			out.Facets = map[string][]searchv0.FacetTerm{}
+		}
+		out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE] = typeFacet(out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE], linkTypeCounts, linksReq, types)
+	}
+	return out, nil
+}
+
+// typeFacet reports each external type under its own group and resource, and
+// never externalresources.
+func typeFacet(native, linkTypeCounts []searchv0.FacetTerm, linksReq *resourcepb.ResourceSearchRequest, types *externalTypes) []searchv0.FacetTerm {
+	counts := map[string]int64{}
+	var order []string
+	count := func(gr string, n int64) {
+		if _, ok := counts[gr]; !ok {
+			order = append(order, gr)
+		}
+		counts[gr] += n
+	}
+	for _, t := range native {
+		if t.Value != externalResourceGroupResource {
+			count(t.Value, t.Count)
+		}
+	}
+	for _, t := range linkTypeCounts {
+		if et, ok := types.byName[t.Value]; ok {
+			count(et.groupResource(), t.Count)
+		}
+	}
+	// Like withEmptyTypes, every searched type is listed, even without hits.
+	for _, r := range linksReq.GetOptions().GetFields() {
+		if r.GetKey() != externalTypeField {
+			continue
+		}
+		for _, name := range r.GetValues() {
+			if et, ok := types.byName[name]; ok {
+				count(et.groupResource(), 0)
+			}
+		}
+	}
+	terms := make([]searchv0.FacetTerm, 0, len(order))
+	for _, gr := range order {
+		terms = append(terms, searchv0.FacetTerm{Value: gr, Count: counts[gr]})
+	}
+	slices.SortStableFunc(terms, func(a, b searchv0.FacetTerm) int {
+		if a.Count != b.Count {
+			return cmp.Compare(b.Count, a.Count)
+		}
+		if a.Count == 0 {
+			return strings.Compare(a.Value, b.Value)
+		}
+		return 0
+	})
+	return terms
+}
+
+func scoreOf(item searchv0.GlobalResultItem) float64 {
+	if item.Score == nil {
+		return 0
+	}
+	return *item.Score
+}
+
+func titleOf(item searchv0.GlobalResultItem) string {
+	if item.Fields == nil {
+		return ""
+	}
+	title, _ := item.Fields.Object[resource.SEARCH_FIELD_TITLE].(string)
+	return title
 }
