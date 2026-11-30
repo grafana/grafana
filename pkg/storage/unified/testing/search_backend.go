@@ -53,7 +53,7 @@ func RunSearchBackendTest(t *testing.T, newBackend NewSearchBackendFunc, opts *T
 func runTestSearchBackendBuildIndex(t *testing.T, backend resource.SearchBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(5*time.Second))
 	ns := resource.NamespacedResource{
-		Namespace: nsPrefix + "-ns1",
+		Namespace: testNamespace(nsPrefix, "ns1"),
 		Group:     "group",
 		Resource:  "resource",
 	}
@@ -103,7 +103,7 @@ func runTestSearchBackendTotalDocs(t *testing.T, backend resource.SearchBackend,
 func runTestResourceIndex(t *testing.T, backend resource.SearchBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(50*time.Second))
 	ns := resource.NamespacedResource{
-		Namespace: nsPrefix + "-ns1",
+		Namespace: testNamespace(nsPrefix, "ns1"),
 		Group:     "group",
 		Resource:  "resource",
 	}

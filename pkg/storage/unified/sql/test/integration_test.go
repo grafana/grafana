@@ -421,7 +421,7 @@ func TestClientServer(t *testing.T) {
 			"kind": "resource",
 			"metadata": {
 				"name": "item1",
-				"namespace": "namespace"
+				"namespace": "default"
 			},
 			"spec": {}
 		}`)
@@ -449,7 +449,7 @@ func TestClientServer(t *testing.T) {
 
 func resourceKey(name string) *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{
-		Namespace: "namespace",
+		Namespace: "default",
 		Group:     "group",
 		Resource:  "resource",
 		Name:      name,
