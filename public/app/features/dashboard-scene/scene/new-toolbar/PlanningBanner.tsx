@@ -1,17 +1,29 @@
 import { css } from '@emotion/css';
+import { useSyncExternalStore } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { Trans } from '@grafana/i18n';
-import { Badge, Button, Icon, ToolbarButtonRow, useStyles2 } from '@grafana/ui';
+import { t, Trans } from '@grafana/i18n';
+import { Badge, Button, Icon, ToolbarButton, ToolbarButtonRow, Tooltip, useStyles2 } from '@grafana/ui';
 
+import { canEnterPlanComposer } from '../../composer/composerAccess';
+import { getPendingComposerEnterTarget, subscribeToComposerEnterRequests } from '../../composer/composerEntryRequests';
+import { useAssistantComposerEntry } from '../../composer/useAssistantComposerEntry';
+import { type DashboardScene } from '../DashboardScene';
+import { isComposerMode } from '../dashboardModes';
 import { type DashboardPlanPreviewState } from '../types/dashboard';
 
 /**
  * Plan actions replace normal dashboard actions until the user builds or dismisses
  * the proposal.
  */
-export function PlanningBanner({ planning }: { planning: DashboardPlanPreviewState }) {
+export function PlanningBanner({
+  dashboard,
+  planning,
+}: {
+  dashboard: DashboardScene;
+  planning: DashboardPlanPreviewState;
+}) {
   const { planTitle, onBuild, onDismiss } = planning;
   const styles = useStyles2(getStyles);
 
@@ -27,6 +39,7 @@ export function PlanningBanner({ planning }: { planning: DashboardPlanPreviewSta
         <span className={styles.planTitle}>{planTitle}</span>
       </div>
       <ToolbarButtonRow alignment="right">
+        <PlanComposerButton dashboard={dashboard} planId={planning.planId} />
         <Button
           variant="secondary"
           size="sm"
@@ -45,6 +58,45 @@ export function PlanningBanner({ planning }: { planning: DashboardPlanPreviewSta
         </Button>
       </ToolbarButtonRow>
     </div>
+  );
+}
+
+/**
+ * Composer on the plan: comments on the placeholders revise the plan. Offered once the preview owns
+ * the plan (plan editing on) and Assistant listens for plan entry requests.
+ */
+function PlanComposerButton({ dashboard, planId }: { dashboard: DashboardScene; planId: string }) {
+  const entry = useAssistantComposerEntry('plan');
+  const pending = useSyncExternalStore(subscribeToComposerEnterRequests, getPendingComposerEnterTarget);
+  const state = dashboard.useState();
+  const inComposer = isComposerMode(state);
+  if (!entry || (!inComposer && !canEnterPlanComposer(dashboard, planId).ok)) {
+    return null;
+  }
+  const opening = pending?.resource === 'plan' && pending.uid === planId;
+  return (
+    <Tooltip
+      placement="bottom"
+      content={
+        opening
+          ? t('dashboard.planning-banner.composer-opening', 'Opening Composer…')
+          : t(
+              'dashboard.planning-banner.composer-description',
+              'Point at a planned panel and ask the Assistant to change it.'
+            )
+      }
+    >
+      <ToolbarButton
+        variant={inComposer ? 'active' : 'canvas'}
+        icon={opening ? 'spinner' : 'ai-select'}
+        aria-label={t('dashboard.planning-banner.composer', 'Composer')}
+        aria-pressed={inComposer}
+        aria-busy={opening}
+        onClick={() =>
+          inComposer ? dashboard.leaveComposer() : !opening && entry.request({ resource: 'plan', uid: planId })
+        }
+      />
+    </Tooltip>
   );
 }
 

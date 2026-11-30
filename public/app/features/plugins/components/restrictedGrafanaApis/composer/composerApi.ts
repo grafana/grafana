@@ -12,7 +12,7 @@ import {
   onExtensionSidebarClosed,
   setExtensionSidebarFloatingOverride,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
-import { canEnterComposer } from 'app/features/dashboard-scene/composer/composerAccess';
+import { canEnterComposer, canEnterPlanComposer } from 'app/features/dashboard-scene/composer/composerAccess';
 import {
   addComposerEnterRequestListener,
   settleComposerEnterRequest,
@@ -24,6 +24,7 @@ import {
   type ComposerTarget,
 } from 'app/features/dashboard-scene/composer/types';
 import type { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
+import { type DashboardPlan } from 'app/features/dashboard-scene/scene/dashboardPlan';
 
 import { getMountedDashboardScene } from '../dashboardMutation/dashboardMutationApi';
 
@@ -33,6 +34,10 @@ function resolveTarget(target?: ComposerTarget): { scene: DashboardScene } | { r
     return { refusal: { ok: false, reason: 'unsupported' } };
   }
   const scene = getMountedDashboardScene();
+  // A plan preview is named by its plan's id; it has no dashboard uid.
+  if (target?.resource === 'plan') {
+    return scene?.state.planning?.planId === target.uid ? { scene } : { refusal: { ok: false, reason: 'no_document' } };
+  }
   if (!scene || (target && scene.state.uid !== target.uid)) {
     return { refusal: { ok: false, reason: 'no_document' } };
   }
@@ -44,7 +49,12 @@ export const composerApi: ComposerAPI = {
   onEnterRequested: addComposerEnterRequestListener,
   canEnter: (target) => {
     const resolved = resolveTarget(target);
-    return 'refusal' in resolved ? resolved.refusal : canEnterComposer(resolved.scene);
+    if ('refusal' in resolved) {
+      return resolved.refusal;
+    }
+    return target?.resource === 'plan'
+      ? canEnterPlanComposer(resolved.scene, target.uid)
+      : canEnterComposer(resolved.scene);
   },
   enter: async (target, { presentation = 'floating' } = {}) => {
     const resolved = resolveTarget(target);
@@ -53,13 +63,14 @@ export const composerApi: ComposerAPI = {
       settleComposerEnterRequest(uid);
       throw new Error(`Composer is not available: ${resolved.refusal.ok ? 'no_document' : resolved.refusal.reason}`);
     }
-    let session: ComposerSessionAPI;
+    let session: ComposerSessionAPI | ComposerSessionAPI<DashboardPlan>;
     try {
       // The session pulls in the scene serializers, so it loads on first use rather than with every plugin.
       const { ComposerSession } = await import(
         /* webpackChunkName: "dashboard-composer-session" */ 'app/features/dashboard-scene/composer/ComposerSession'
       );
-      session = ComposerSession.enter(resolved.scene);
+      session =
+        target?.resource === 'plan' ? ComposerSession.enterPlan(resolved.scene) : ComposerSession.enter(resolved.scene);
     } catch (error) {
       settleComposerEnterRequest(uid);
       throw error;

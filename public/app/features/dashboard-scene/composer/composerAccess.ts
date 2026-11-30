@@ -1,7 +1,7 @@
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import type { DashboardScene } from '../scene/DashboardScene';
-import { dashboardComposerEnabled, isComposerMode } from '../scene/dashboardModes';
+import { dashboardComposerEnabled, dashboardPlanEditingEnabled, isComposerMode } from '../scene/dashboardModes';
 
 import { type ComposerEnterCheck } from './types';
 
@@ -29,6 +29,21 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
   }
   if (!canStillEdit(scene) || !editable) {
     return { ok: false, reason: 'no_permission' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Whether Composer can start on the plan an editable preview owns, `planId`. The preview is never saved,
+ * so unlike a dashboard it needs no uid; it needs the preview to own the plan, which plan editing gives it.
+ */
+export function canEnterPlanComposer(scene: DashboardScene | null, planId?: string): ComposerEnterCheck {
+  const planning = scene?.state.planning;
+  if (!scene?.isActive || planning?.phase !== 'preview' || (planId !== undefined && planning.planId !== planId)) {
+    return { ok: false, reason: 'no_document' };
+  }
+  if (!dashboardPlanEditingEnabled() || !planning.editable || isComposerMode(scene.state)) {
+    return { ok: false, reason: 'unsupported' };
   }
   return { ok: true };
 }

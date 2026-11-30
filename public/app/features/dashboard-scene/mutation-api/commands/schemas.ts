@@ -1134,6 +1134,21 @@ const getPlanPayloadSchema = z.object({
   planId: z.string().check(z.describe('The plan being previewed. GET_PLAN is refused if this does not match.')),
 });
 
+const updatePlanPayloadSchema = z.object({
+  planId: z.string().check(z.describe('The plan being previewed. UPDATE_PLAN is refused if this does not match.')),
+  baseRevision: z
+    .number()
+    .check(z.int(), z.describe('The revision GET_PLAN returned. Refused as stale when the plan has changed since.')),
+  plan: z
+    .omit(renderPlanEditableFields, { planId: true })
+    .check(
+      z.describe(
+        'The whole plan, as GET_PLAN returned it with your changes. Keep the ids of panels and sections you keep, ' +
+          'and their gridPos: a section where every panel has one keeps its arrangement.'
+      )
+    ),
+});
+
 const endPlanningPayloadSchema = z.object({
   planId: z.string().check(z.describe('The plan being previewed. END_PLANNING is refused if this does not match.')),
   restoreUserLocation: z
@@ -1249,6 +1264,11 @@ export const payloads = {
     z.describe(
       'Read the plan being previewed, with the layout the user has arranged, and its revision. The revision ' +
         'goes up with every change to the plan.'
+    )
+  ),
+  updatePlan: updatePlanPayloadSchema.check(
+    z.describe(
+      'Replace the plan being previewed with a revised one, and re-render the preview from it. The revision goes up by one.'
     )
   ),
   reloadFromServer: z

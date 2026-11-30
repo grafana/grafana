@@ -1,6 +1,7 @@
 import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { useStyles2 } from '@grafana/ui';
 
 import { type DashboardScene } from '../DashboardScene';
@@ -25,9 +26,11 @@ export function PlanningControls({
   const styles = useStyles2(getStyles);
 
   return (
-    <div className={styles.container}>
+    // The dashboard controls' id: Composer leaves presses there to the controls, so the banner and the
+    // variables stay usable while Composer is open on the plan.
+    <div className={styles.container} data-testid={selectors.pages.Dashboard.Controls}>
       <div className={styles.banner}>
-        <PlanningBanner planning={planning} />
+        <PlanningBanner dashboard={dashboard} planning={planning} />
       </div>
       {/*
        * `:empty` in the styles below, rather than asking whether there are visible variables here:

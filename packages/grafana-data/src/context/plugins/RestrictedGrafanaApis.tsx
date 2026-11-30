@@ -21,19 +21,20 @@ export interface DashboardMutationAPI {
 }
 
 /**
- * Composer for dashboards and, on their own route, notebooks. Only the entry point is typed here; consumers
- * declare the session contract themselves and check it at runtime until the shape settles.
+ * Composer for dashboards, an Assistant plan's preview (`plan`, by plan id) and, on their own route, notebooks.
+ * Only the entry point is typed here; consumers declare the session contract themselves and check it at runtime
+ * until the shape settles.
  *
  * @alpha
  */
 interface ComposerAPI {
   readonly version: 1;
   canEnter(target?: {
-    resource: 'dashboard' | 'notebook';
+    resource: 'dashboard' | 'notebook' | 'plan';
     uid: string;
   }): { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
   enter(
-    target?: { resource: 'dashboard' | 'notebook'; uid: string },
+    target?: { resource: 'dashboard' | 'notebook' | 'plan'; uid: string },
     options?: { presentation?: 'floating' | 'none' }
   ): Promise<unknown>;
   /**
@@ -43,10 +44,10 @@ interface ComposerAPI {
    */
   onEnterRequested(
     listener: (
-      target: { resource: 'dashboard' | 'notebook'; uid: string },
+      target: { resource: 'dashboard' | 'notebook' | 'plan'; uid: string },
       request: { assistantEdit: boolean }
     ) => boolean | void,
-    options?: { resources?: Array<'dashboard' | 'notebook'> }
+    options?: { resources?: Array<'dashboard' | 'notebook' | 'plan'> }
   ): () => void;
 }
 

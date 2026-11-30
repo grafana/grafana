@@ -194,8 +194,8 @@ import { DashboardPlanChangedEvent, DashboardPlanningEvent } from './planningEve
 import { clearUnsavedDashboardConsent, copyDashboardConsent } from './sandbox-consent/sandboxConsent';
 import { type AnyDashboardLayoutManager, type DashboardLayoutManager } from './types/DashboardLayoutManager';
 import {
-  isArrangingPlan,
   canArrangeLayout,
+  isArrangingPlan,
   isFullDashboardEditing,
   isDashboardReviewing,
   type DashboardSceneLike,
@@ -296,7 +296,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _sidebarActivation?: CancelActivationHandler;
   private _assistantWrites = 0;
   /** The open Composer session and the mode to return to when it ends. Set only while mode is `composer`. */
-  private _composer?: { session: ComposerSession; modeBefore: DashboardMode };
+  // A dashboard's session or a plan preview's: the scene only enters, leaves and renders it.
+  private _composer?: { session: ComposerSession<unknown>; modeBefore: DashboardMode };
   private _modePickerShown = false;
   private _modePickerOpened = false;
   private _editSession?: {
@@ -933,7 +934,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (
       !dashboardModesEnabled() ||
       !this.canEditDashboard() ||
-      this.state.planning ||
+      // Composer is the one mode a plan preview takes, over Viewing: its comments revise the plan.
+      (this.state.planning && !(mode === 'composer' && isArrangingPlan(this.state) && !this.state.composerEditing)) ||
       this.state.editPanel ||
       this.state.editview ||
       (this.state.viewPanel && mode !== 'edit') ||
@@ -1049,7 +1051,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * From Editing it writes inside the edit session, as unsaved changes with native undo. From Viewing it
    * starts no edit session until the user (`setComposerEditing`) or an Assistant edit switches it to Editing.
    */
-  public enterComposerMode(session: ComposerSession): boolean {
+  public enterComposerMode(session: ComposerSession<unknown>): boolean {
     if (this._composer || !dashboardComposerEnabled()) {
       return false;
     }
@@ -1214,7 +1216,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     );
   }
 
-  public getComposerSession(): ComposerSession | undefined {
+  public getComposerSession(): ComposerSession<unknown> | undefined {
     return isComposerMode(this.state) ? this._composer?.session : undefined;
   }
 

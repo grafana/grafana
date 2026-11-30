@@ -80,6 +80,7 @@ export const LAZY_DASHBOARD_COMMANDS: LazyMutationCommand[] = [
   { name: 'RENDER_PLAN', load: () => import('./renderPlan').then((module) => module.renderPlanCommand) },
   { name: 'END_PLANNING', load: () => import('./endPlanning').then((module) => module.endPlanningCommand) },
   { name: 'GET_PLAN', readOnly: true, load: () => import('./getPlan').then((module) => module.getPlanCommand) },
+  { name: 'UPDATE_PLAN', load: () => import('./updatePlan').then((module) => module.updatePlanCommand) },
   {
     name: 'RELOAD_FROM_SERVER',
     readOnly: true,

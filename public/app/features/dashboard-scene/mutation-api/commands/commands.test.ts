@@ -91,6 +91,7 @@ describe('Command consistency', () => {
       'UPDATE_LAYOUT',
       'UPDATE_METADATA_ANNOTATIONS',
       'UPDATE_PANEL',
+      'UPDATE_PLAN',
       'UPDATE_ROW',
       'UPDATE_TAB',
       'UPDATE_VARIABLE',
