@@ -12,7 +12,7 @@ import { useDatasources } from '../../hooks';
 import { AddNewDataSourceButton } from './AddNewDataSourceButton';
 import { BuiltInDataSourceList } from './BuiltInDataSourceList';
 import { DataSourceList } from './DataSourceList';
-import { type DataSourceListFilterFlags, getListFilters } from './utils';
+import { type DataSourceListFilterProps, getListFilters } from './utils';
 
 const INTERACTION_EVENT_NAME = 'dashboards_dspickermodal_clicked';
 const INTERACTION_ITEM = {
@@ -24,7 +24,7 @@ const INTERACTION_ITEM = {
   OPEN_MODAL: 'open_modal',
 };
 
-export interface DataSourceModalProps extends DataSourceListFilterFlags {
+export interface DataSourceModalProps extends DataSourceListFilterProps {
   onChange: (ds: DataSourceInstanceSettings) => void;
   current: DataSourceRef | string | null | undefined;
   onDismiss: () => void;

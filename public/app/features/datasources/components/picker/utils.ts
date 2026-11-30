@@ -8,8 +8,8 @@ import {
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type QueryGroupDataSource } from 'app/types/query';
 
-/** The list filter flags that the picker and the modal pass to the list request. */
-export type DataSourceListFilterFlags = Pick<
+/** The list filter props of the picker and the modal, which they pass to the list request. */
+export type DataSourceListFilterProps = Pick<
   GetDataSourceListFilters,
   | 'alerting'
   | 'annotations'
@@ -24,7 +24,7 @@ export type DataSourceListFilterFlags = Pick<
 >;
 
 /** Picks the list filter flags out of a props object, so that other props don't end up in the list request. */
-export function getListFilters(props: DataSourceListFilterFlags): DataSourceListFilterFlags {
+export function getListFilters(props: DataSourceListFilterProps): DataSourceListFilterProps {
   return {
     alerting: props.alerting,
     annotations: props.annotations,

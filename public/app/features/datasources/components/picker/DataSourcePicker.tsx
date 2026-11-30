@@ -32,7 +32,7 @@ import { useDatasource, useDatasources } from '../../hooks';
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
-import { type DataSourceListFilterFlags, dataSourceLabel, getListFilters } from './utils';
+import { type DataSourceListFilterProps, dataSourceLabel, getListFilters } from './utils';
 
 export const INTERACTION_EVENT_NAME = 'dashboards_dspicker_clicked';
 export const INTERACTION_ITEM = {
@@ -44,7 +44,7 @@ export const INTERACTION_ITEM = {
   TOGGLE_FAVORITE: 'toggle_favorite',
 };
 
-export interface DataSourcePickerProps extends DataSourceListFilterFlags {
+export interface DataSourcePickerProps extends DataSourceListFilterProps {
   onChange: (ds: DataSourceInstanceSettings) => void;
   current?: DataSourceInstanceSettings | string | DataSourceRef | null;
   recentlyUsed?: string[];
