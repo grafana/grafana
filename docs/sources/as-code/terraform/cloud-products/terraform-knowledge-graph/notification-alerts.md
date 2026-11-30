@@ -17,13 +17,13 @@ aliases:
 
 # Configure notification alerts using Terraform
 
-Notification alerts configurations in [Knowledge Graph](/docs/grafana-cloud/knowledge-graph/) allow you to manage how alerts are processed and routed. You can specify match labels to filter alerts, add custom labels, set duration requirements, and control silencing.
+Notification alerts configurations in [Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/) allow you to manage how alerts are processed and routed. You can specify match labels to filter alerts, add custom labels, set duration requirements, and control silencing.
 
 {{< admonition type="note" >}}
 The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
 {{< /admonition >}}
 
-For information about configuring notification alerts in the Knowledge Graph UI, refer to [Configure notifications](/docs/grafana-cloud/knowledge-graph/configure/notifications/).
+For information about configuring notification alerts in the Knowledge Graph UI, refer to [Configure notifications](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/notifications/).
 
 ## Basic notification alerts configuration
 
@@ -229,6 +229,6 @@ After applying the Terraform configuration, verify that:
 
 ## Related documentation
 
-- [Configure notifications in Knowledge Graph](/docs/grafana-cloud/knowledge-graph/configure/notifications/)
-- [Get started with Terraform for Knowledge Graph](../getting-started/)
-- [Configure alerts in Knowledge Graph](/docs/grafana-cloud/knowledge-graph/configure/alerts/)
+- [Configure notifications in Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/notifications/)
+- [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
+- [Configure alerts in Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/alerts/)

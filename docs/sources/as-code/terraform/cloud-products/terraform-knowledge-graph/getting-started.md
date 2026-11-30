@@ -27,12 +27,12 @@ The Grafana Terraform provider is updated frequently. For the latest provider ve
 
 Before you begin, ensure you have the following:
 
-- A Grafana Cloud account, as shown in [Get started](/docs/grafana-cloud/get-started/)
+- A Grafana Cloud account, as shown in [Get started](https://grafana.com/docs/grafana-cloud/get-started/)
 - [Terraform](https://www.terraform.io/downloads) installed on your machine
 - Administrator permissions in your Grafana instance
 
 {{< admonition type="note" >}}
-You don't need to enable the Knowledge Graph before using Terraform. The [`grafana_asserts_stack` resource](../knowledge-graph-stack/) handles the full onboarding flow, including enabling the Knowledge Graph on your stack.
+You don't need to enable the Knowledge Graph before using Terraform. The [`grafana_asserts_stack` resource](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/knowledge-graph-stack/) handles the full onboarding flow, including enabling the Knowledge Graph on your stack.
 {{< /admonition >}}
 
 {{< admonition type="note" >}}
@@ -43,13 +43,13 @@ All Terraform configuration files should be saved in the same directory.
 
 This Terraform configuration sets up the [Grafana provider](https://registry.terraform.io/providers/grafana/grafana/latest/docs) to provide necessary authentication when managing knowledge graph resources.
 
-You can reuse a similar setup to the one described in [Creating and managing a Grafana Cloud stack using Terraform](../../../terraform-cloud-stack/) to set up a service account and a token.
+You can reuse a similar setup to the one described in [Creating and managing a Grafana Cloud stack using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/terraform-cloud-stack/) to set up a service account and a token.
 
 ### Steps
 
 1. Create a Service account and token in Grafana.
 
-   To create a new one, refer to [Service account tokens](/docs/grafana/latest/administration/service-accounts/#service-account-tokens).
+   To create a new one, refer to [Service account tokens](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/#service-account-tokens).
 
 1. Create a file named `main.tf` and add the following:
 
@@ -143,10 +143,10 @@ When managing Knowledge Graph resources with Terraform, consider the following b
 
 Now that you have configured the Terraform provider, you can start managing knowledge graph resources:
 
-- [Configure notification alerts](../notification-alerts/)
-- [Define suppressed assertions](../suppressed-assertions/)
-- [Create custom model rules](../custom-model-rules/)
-- [Set up log configurations](../log-configurations/)
-- [Configure thresholds](../thresholds/)
-- [Configure the Knowledge Graph stack](../knowledge-graph-stack/)
-- [Define Prometheus rules](../prometheus-rules/)
+- [Configure notification alerts](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/notification-alerts/)
+- [Define suppressed assertions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/suppressed-assertions/)
+- [Create custom model rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/custom-model-rules/)
+- [Set up log configurations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/log-configurations/)
+- [Configure thresholds](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/thresholds/)
+- [Configure the Knowledge Graph stack](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/knowledge-graph-stack/)
+- [Define Prometheus rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/prometheus-rules/)

@@ -28,4 +28,4 @@ The following Grafana resources document Terraform in their own sections:
 - **Git Sync:** [Set up Git Sync with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-terraform/) — Create the connection and repository resources that synchronize a Git repository with Grafana.
 - **Role-based access control:** [Provisioning RBAC with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/rbac-terraform-provisioning/) — Set basic roles for users and service accounts, create custom roles, and assign fixed or custom roles to users, teams, and service accounts.
 
-For the full list across Grafana and Grafana Cloud, refer to the [Terraform guides by area](../#terraform-guides-by-area).
+For the full list across Grafana and Grafana Cloud, refer to the [Terraform guides by area](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/#terraform-guides-by-area).

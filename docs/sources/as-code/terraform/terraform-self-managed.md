@@ -156,6 +156,6 @@ After Terraform applies the configuration, check the following in Grafana:
 
 You created a data source, a folder, and a dashboard in a self-managed Grafana instance using Terraform. To continue:
 
-- Manage dashboards from a Git repository with CI/CD. Refer to [Create and manage dashboards using Terraform and GitHub Actions](../grafana-resources/dashboards-github-action/).
+- Manage dashboards from a Git repository with CI/CD. Refer to [Create and manage dashboards using Terraform and GitHub Actions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/dashboards-github-action/).
 - Provision alerting resources. Refer to [Use Terraform to provision alerting resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/).
 - Explore all available resources in the [Grafana provider documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs).

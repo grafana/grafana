@@ -66,7 +66,7 @@ refs:
 # Provisioning RBAC with Terraform
 
 {{< admonition type="note" >}}
-Available in [Grafana Enterprise](/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](/docs/grafana-cloud).
+Available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud).
 {{< /admonition >}}
 
 You can create, change or remove [Custom roles](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role) and create or remove [role assignments](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role_assignment) with the [Grafana Terraform provider](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
@@ -280,4 +280,4 @@ Similarly, you can look up and use `id`s of users, teams and service accounts th
 - [Plan your RBAC rollout strategy](ref:plan-rbac-rollout-strategy)
 - [Manage RBAC roles](ref:manage-rbac-roles)
 - [RBAC setup with Grafana provisioning](ref:rbac-grafana-provisioning)
-- [Grafana Cloud Terraform provisioning](/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/)
+- [Grafana Cloud Terraform provisioning](https://grafana.com/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/)

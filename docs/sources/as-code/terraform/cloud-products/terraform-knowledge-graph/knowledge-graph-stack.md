@@ -30,24 +30,24 @@ By default, datasets are auto-configured based on detected metrics. To manually 
 
 Before you begin, ensure you have the following:
 
-- A Grafana Cloud account, as shown in [Get started](/docs/grafana-cloud/get-started/)
+- A Grafana Cloud account, as shown in [Get started](https://grafana.com/docs/grafana-cloud/get-started/)
 - [Terraform](https://www.terraform.io/downloads) installed on your machine
-- The Grafana Terraform provider configured, as shown in [Get started with Terraform for Knowledge Graph](../getting-started/)
+- The Grafana Terraform provider configured, as shown in [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
 - A Grafana Cloud Access Policy token with the `accesspolicies:read`, `accesspolicies:write`, `accesspolicies:delete`, `stacks:read`, and `stack-service-accounts:write` scopes, if you create the required stack tokens with Terraform in the next section
 
 ## Dataset types
 
 The following dataset types are available:
 
-- **`kubernetes`**: Kubernetes metrics. Requires [Kubernetes Monitoring](/docs/grafana-cloud/monitor-infrastructure/kubernetes-monitoring/) to be enabled on your stack.
-- **`otel`**: Application Observability metrics. Requires [Application Observability](/docs/grafana-cloud/monitor-applications/application-observability/) to be enabled on your stack.
+- **`kubernetes`**: Kubernetes metrics. Requires [Kubernetes Monitoring](https://grafana.com/docs/grafana-cloud/monitor-infrastructure/kubernetes-monitoring/) to be enabled on your stack.
+- **`otel`**: Application Observability metrics. Requires [Application Observability](https://grafana.com/docs/grafana-cloud/monitor-applications/application-observability/) to be enabled on your stack.
 - **`prometheus`**: Standard Prometheus metrics.
 - **`aws`**: Amazon Web Services metrics.
 
 ## Create the required tokens
 
 Before you configure the Knowledge Graph stack, create the Cloud Access Policy and Grafana Service Account tokens that the resource requires.
-Because `grafana_cloud_access_policy` and `grafana_cloud_stack_service_account` call the Grafana Cloud API, configure a `grafana.cloud` provider alias with `cloud_access_policy_token` alongside the `grafana.asserts` provider from [Get started](../getting-started/).
+Because `grafana_cloud_access_policy` and `grafana_cloud_stack_service_account` call the Grafana Cloud API, configure a `grafana.cloud` provider alias with `cloud_access_policy_token` alongside the `grafana.asserts` provider from [Get started](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/).
 
 Create a file named `knowledge-graph-stack.tf` and add the following:
 
@@ -355,8 +355,8 @@ output "stack_version" {
 
 ## Related documentation
 
-- [Knowledge Graph documentation](/docs/grafana-cloud/knowledge-graph/)
-- [Get started with Terraform for Knowledge Graph](../getting-started/)
+- [Knowledge Graph documentation](https://grafana.com/docs/grafana-cloud/knowledge-graph/)
+- [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
 - [Grafana Terraform Provider documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs)
-- [Cloud Access Policies](/docs/grafana-cloud/account-management/authentication-and-permissions/access-policies/)
-- [Service accounts](/docs/grafana/latest/administration/service-accounts/)
+- [Cloud Access Policies](https://grafana.com/docs/grafana-cloud/account-management/authentication-and-permissions/access-policies/)
+- [Service accounts](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/)

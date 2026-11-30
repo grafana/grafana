@@ -71,8 +71,8 @@ Terraform authenticates against Grafana with a service account token.
 To create a service account and token, follow these steps:
 
 1. Create a service account and token in Grafana.
-   To create them, refer to [Service account tokens](https://grafana.com/docs/grafana/latest/administration/service-accounts/#service-account-tokens).
-   You can also refer to [Create and manage a Grafana Cloud stack using Terraform](../../terraform-cloud-stack/) to set up a service account and token.
+   To create them, refer to [Service account tokens](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/#service-account-tokens).
+   You can also refer to [Create and manage a Grafana Cloud stack using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/terraform-cloud-stack/) to set up a service account and token.
 
 1. Make sure the service account has the role-based access control (RBAC) actions needed to manage secure values:
    - `secret.securevalues:create`
@@ -135,7 +135,7 @@ You can also use a secrets manager or a `terraform.tfvars` file.
 Don't set variables in a file that you commit.
 
 For other authentication options, refer to the [Grafana provider documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs#authentication).
-For end-to-end stack management, refer to [Create and manage a Grafana Cloud stack using Terraform](../../terraform-cloud-stack/).
+For end-to-end stack management, refer to [Create and manage a Grafana Cloud stack using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/terraform-cloud-stack/).
 
 ## Define a secure value
 

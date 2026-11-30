@@ -83,7 +83,7 @@ canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/cloud-produ
 
 ## Overview
 
-Terraform enables you to manage [Grafana Cloud Knowledge Graph](/docs/grafana-cloud/knowledge-graph/) resources using infrastructure as code. With Terraform, you can define, version control, and deploy Knowledge Graph configurations including stack onboarding, alert rules, suppression policies, entity models, log, trace, and profile correlations, and thresholds.
+Terraform enables you to manage [Grafana Cloud Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/) resources using infrastructure as code. With Terraform, you can define, version control, and deploy Knowledge Graph configurations including stack onboarding, alert rules, suppression policies, entity models, log, trace, and profile correlations, and thresholds.
 
 ## Explore
 
@@ -94,5 +94,5 @@ Terraform enables you to manage [Grafana Cloud Knowledge Graph](/docs/grafana-cl
 ## Related resources
 
 - [Grafana Terraform Provider Documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs)
-- [Knowledge Graph Documentation](/docs/grafana-cloud/knowledge-graph/)
+- [Knowledge Graph Documentation](https://grafana.com/docs/grafana-cloud/knowledge-graph/)
 - [Terraform Best Practices](https://www.terraform.io/docs/cloud/guides/recommended-practices/index.html)
