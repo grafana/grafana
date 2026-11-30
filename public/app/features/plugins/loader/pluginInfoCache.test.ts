@@ -68,6 +68,14 @@ describe('Cache Functions', () => {
       expect(extractCacheKeyFromPath('public/plugins/plugin6/datasource/module.js')).toBe('plugin6');
     });
 
+    it('should extract plugin ID from a private CDN url', () => {
+      expect(
+        extractCacheKeyFromPath(
+          'https://cdn.example.com/_s/dev.1767225600.abc123/plugin6/1.2.3+dabeef/public/plugins/plugin6/module.js'
+        )
+      ).toBe('plugin6');
+    });
+
     it('should extract plugin ID from a url', () => {
       expect(extractCacheKeyFromPath('https://my-url.com/plugin6/1.0.0/public/plugins/plugin6/module.js')).toBe(
         'plugin6'
