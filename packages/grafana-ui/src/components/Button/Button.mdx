@@ -35,7 +35,6 @@ Use `Button` to trigger an action, such as saving a form, running a query or ope
 - Do maintain the same style about using or not an icon with the label text in the button group.
 - Don't use two primary buttons in a button group.
 - Don't use buttons with icons and buttons without icons in a button group.
-- Don't have more than one primary action.
 - Don't pair a solid primary and solid destructive button -- one must take precedence over the other.
 - Don't use buttons with icons only. Follow the icon-only rule under Never use for, as in the split button example below.
 
@@ -125,7 +124,7 @@ The API also supports `accent`, `success` and `fill="outline"`. For example, `Cl
 
 ### Primary
 
-Used for "call to action", i.e. triggering the main action. There should never be more than one on a page. If you need multiple buttons for different actions, decide which action is the most important and make that the primary `Button`. All other `Button` components should be secondary.
+Use one primary action per view. A page, drawer, or modal can each have its own primary action. If a view has multiple actions, use a primary `Button` for the most important action and give supporting actions lower emphasis.
 
 If there is no primary action, all `Button` components should be secondary.
 
@@ -242,11 +241,11 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
 
 - **Primary/Destructive Button -- High Emphasis:**
 
-  A single page should only display one button with the highest importance for the main action. Other buttons should have lower emphasis and be visually different within the UI. This primary button has to attract the user's attention.
+  Use high emphasis for the main action in the current view. See [Primary](#primary) for how to choose that action.
 
 - **Secondary/Icon Button -- Default Emphasis:**
 
-  A single screen can show more than one button, the other buttons can be in the same page with a primary button, these buttons have to be less important according to the actions, and do not distract users from the main content page. You should only group calls to action that are related to each other. A higher emphasis button can be paired with multiple buttons which are lower emphasis.
+  Use lower emphasis for supporting actions in the same view. Group related actions together.
 
 - **Secondary text Button** for low emphasis.
 
