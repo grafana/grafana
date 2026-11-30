@@ -295,6 +295,12 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 	}
 
 	b.setResourceLister(resources.NewResourceLister(deps.ResourceClient, clients, deps.SupportedResourceProvider.Get()))
+	// Built here rather than with the API group because the in-process
+	// operators take them as options when Wire constructs them.
+	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
+	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
+		b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
+	}
 
 	for _, builder := range deps.ExtraBuilders {
 		b.extras = append(b.extras, builder(b))
@@ -342,6 +348,7 @@ func (b *APIBuilder) GetReadyzChecks() []healthz.HealthChecker {
 // of [NewAPIBuilder], which has no way to pass them.
 func (b *APIBuilder) SetRepoValidatorOptions(opts ...repository.ValidatorOption) {
 	b.repoValidatorOpts = opts
+	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, opts...)
 }
 
 // setResourceLister points the lister, the namespace-wide stats route and the factory that captures
@@ -878,6 +885,34 @@ func (b *APIBuilder) GetHealthChecker() *controller.RepositoryHealthChecker {
 	return b.healthChecker
 }
 
+// GetResourceClients returns the clients for the resources repositories
+// manage. They resolve every group through the API server's config, which
+// routes kinds the router alone serves.
+func (b *APIBuilder) GetResourceClients() resources.ClientFactory {
+	return b.clients
+}
+
+func (b *APIBuilder) GetResourceLister() resources.ResourceLister {
+	return b.resourceLister
+}
+
+func (b *APIBuilder) GetRepoValidator() repository.Validator {
+	return b.repoValidator
+}
+
+func (b *APIBuilder) GetQuotaGetter() quotas.QuotaGetter {
+	return b.quotaGetter
+}
+
+// HistoryWriter returns where finished jobs are recorded when that is not the
+// provisioning API, and nil otherwise.
+func (b *APIBuilder) HistoryWriter() jobs.HistoryWriter {
+	if b.jobHistoryLoki == nil {
+		return nil
+	}
+	return b.jobHistoryLoki
+}
+
 func (b *APIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 	err := provisioning.AddKnownTypes(b.gv, scheme)
 	if err != nil {
@@ -939,7 +974,9 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	b.admissionHandler = appadmission.NewHandler()
 
 	// Repository mutator and validator
-	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
+	if b.repoValidator == nil {
+		b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
+	}
 
 	existingReposValidator := repository.NewVerifyAgainstExistingRepositoriesValidator(b.repoLister, b.quotaGetter)
 	connWebhookValidator := repogithub.NewConnectionWebhookValidator(b)
@@ -975,7 +1012,9 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// Default to unified storage if no config provided
 	var jobHistory jobs.HistoryReader
 	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
-		b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
+		if b.jobHistoryLoki == nil {
+			b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
+		}
 		jobHistory = b.jobHistoryLoki
 	} else {
 		historicJobStore, err := grafanaregistry.NewCompleteRegistryStore(opts.Scheme, provisioning.HistoricJobResourceInfo, opts.OptsGetter)

@@ -35,14 +35,20 @@ import (
 	provisioningresources "github.com/grafana/grafana/apps/provisioning/pkg/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/jobqueue"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/webhooks"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/webhooks/pullrequest"
 	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 )
 
 var registeredRunnerOptions = []RunnerOption{}
 
+// RegisterRunnerOptions adds hooks to the standalone operator definitions
+// ([RepoOperator], [ConnectionOperator], [JobQueueOperator], [JobsOperator]).
+// Operators a host builds with New*Operator do not run them.
 func RegisterRunnerOptions(opts ...RunnerOption) {
 	registeredRunnerOptions = append(registeredRunnerOptions, opts...)
 }
@@ -70,6 +76,16 @@ type ProvisioningRunner struct {
 	QuotaGetterFunc      func() (quotas.QuotaGetter, error)
 	urlProvider          func(ctx context.Context, namespace string) string
 	URLProviderFunc      func() (func(ctx context.Context, namespace string) string, error)
+
+	applyRegisteredOptions bool
+	resourceLister         resources.ResourceLister
+	repositoryValidator    repository.Validator
+	historyWriter          jobs.HistoryWriter
+	screenshotRenderer     pullrequest.ScreenshotRenderer
+	pullRequestURLs        *pullrequest.URLProvider
+	repositorySettings     *RepositorySettings
+	jobQueueConfig         *jobqueue.Config
+	jobsSettings           *JobsSettings
 }
 
 // expects:
@@ -113,21 +129,26 @@ func newProvisioningRunner(rt *runner.Runtime, opts ...Option) (*ProvisioningRun
 	}
 
 	r := &ProvisioningRunner{Runtime: rt}
-
+	for _, opt := range opts {
+		opt(r)
+	}
+	if !r.applyRegisteredOptions {
+		return r, nil
+	}
 	for _, opt := range registeredRunnerOptions {
 		if err := opt(context.Background(), r); err != nil {
 			return nil, fmt.Errorf("failed to apply runner option: %w", err)
 		}
 	}
-	for _, opt := range opts {
-		opt(r)
-	}
-
 	return r, nil
 }
 
-// ResourceLister reads what a repository manages from the provisioning API server.
+// ResourceLister returns the supplied lister or reads what a repository
+// manages from the provisioning API server.
 func (c *ProvisioningRunner) ResourceLister() (resources.ResourceLister, error) {
+	if c.resourceLister != nil {
+		return c.resourceLister, nil
+	}
 	provisioningAPI, err := c.ProvisioningRESTClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create provisioning REST client: %w", err)
@@ -153,12 +174,38 @@ func (c *ProvisioningRunner) NewSupportedResourceProvider() (resources.Supported
 }
 
 // ManifestWatcher returns the unstarted service that keeps the supported
-// resources of [ProvisioningRunner.Clients] in sync with the API servers.
+// resources of [ProvisioningRunner.Clients] in sync with the API servers, or
+// nil when the clients were supplied and their host keeps them in sync.
 func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
 	if _, err := c.ResourceClients(); err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
 	}
 	return c.manifestWatcher, nil
+}
+
+// manifestServices are the services that keep the resource clients current.
+func (c *ProvisioningRunner) manifestServices() ([]services.Service, error) {
+	watcher, err := c.ManifestWatcher()
+	if err != nil || watcher == nil {
+		return nil, err
+	}
+	return []services.Service{watcher}, nil
+}
+
+// RepositoryValidator returns the supplied validator or one that checks a
+// repository against its type only.
+func (c *ProvisioningRunner) RepositoryValidator() (repository.Validator, error) {
+	if c.repositoryValidator != nil {
+		return c.repositoryValidator, nil
+	}
+	repoFactory, err := c.RepositoryFactory()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get repository factory: %w", err)
+	}
+	// TODO: Consider adding ExistingRepositoriesValidator for reconciliation to detect conflicts
+	// that may arise from manual edits or migrations (e.g., duplicate paths, instance sync conflicts).
+	c.repositoryValidator = repository.NewValidator(c.RepositorySettings().AllowImageRendering, repoFactory)
+	return c.repositoryValidator, nil
 }
 
 // Clients Clients are clients that are used to connect to the different API servers.

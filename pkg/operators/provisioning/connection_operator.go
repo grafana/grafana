@@ -9,7 +9,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var ConnectionOperator = NewConnectionOperator()
+var ConnectionOperator = NewConnectionOperator(withRegisteredRunnerOptions())
 
 // NewConnectionOperator declares the connection operator with services its
 // host supplies. In the Grafana server it needs [WithConnectionFactory]: the

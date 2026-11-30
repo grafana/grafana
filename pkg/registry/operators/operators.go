@@ -4,7 +4,6 @@ package operators
 
 import (
 	"github.com/grafana/grafana/pkg/registry"
-	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 )
 
 // Operators are the in-process operators the background service registry runs.
@@ -15,10 +14,10 @@ type Operators []registry.BackgroundService
 // registry; a background service that is not an operator is not.
 func ProvideOperators(
 	connectionController *ConnectionControllerService,
-	historyJobCleanup *provisioningapis.HistoryJobCleanupService,
-	repositoryController *provisioningapis.RepositoryControllerService,
-	jobQueue *provisioningapis.JobQueueService,
-	jobCleanup *provisioningapis.JobCleanupService,
+	historyJobCleanup *HistoryJobCleanupService,
+	repositoryController *RepositoryControllerService,
+	jobQueue *JobQueueService,
+	jobCleanup *JobCleanupService,
 ) Operators {
 	return Operators{
 		connectionController,

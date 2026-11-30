@@ -6,15 +6,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/registry"
-	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 )
 
 func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
 	connectionController := &ConnectionControllerService{}
-	historyJobCleanup := &provisioningapis.HistoryJobCleanupService{}
-	repositoryController := &provisioningapis.RepositoryControllerService{}
-	jobQueue := &provisioningapis.JobQueueService{}
-	jobCleanup := &provisioningapis.JobCleanupService{}
+	historyJobCleanup := &HistoryJobCleanupService{}
+	repositoryController := &RepositoryControllerService{}
+	jobQueue := &JobQueueService{}
+	jobCleanup := &JobCleanupService{}
 
 	got := ProvideOperators(connectionController, historyJobCleanup, repositoryController, jobQueue, jobCleanup)
 
