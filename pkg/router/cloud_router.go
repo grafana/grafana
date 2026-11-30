@@ -125,6 +125,9 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		if section.Key("plugins_url").MustString("") == "" || deps.Settings.LegacyStore == nil || deps.AccessClient == nil {
 			return nil, fmt.Errorf("cloud_router: app_settings_plugins requires plugins_url, a legacy settings provider, and an AuthZ client for app access")
 		}
+		if len(cloudAppSettingsWritablePlugins(cfg)) > 0 && (deps.Settings.WritableStore == nil || deps.Settings.WriteChecker == nil) {
+			return nil, fmt.Errorf("cloud_router: app_settings_writable_plugins requires a writable settings provider and an AuthZ client for settings writes")
+		}
 	}
 	deps.Cfg = cfg
 

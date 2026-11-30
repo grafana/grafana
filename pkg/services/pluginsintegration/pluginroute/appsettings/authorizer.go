@@ -19,7 +19,11 @@ func (b *Builder) GetAuthorizer() authorizer.Authorizer {
 // permission of the legacy endpoint that updates plugin settings.
 func newSettingsAuthorizer(pluginID string, appAccess pluginaccesscontrol.AppAccessChecker, opts Options) authorizer.Authorizer {
 	var writeChecker pluginaccesscontrol.AppAccessChecker
-	if !opts.ReadOnly && opts.AccessControl != nil {
+	switch {
+	case opts.ReadOnly:
+	case opts.WriteChecker != nil:
+		writeChecker = opts.WriteChecker
+	case opts.AccessControl != nil:
 		writeChecker = pluginaccesscontrol.NewSettingsWriteChecker(opts.AccessControl)
 	}
 	return authorizer.AuthorizerFunc(
