@@ -5,6 +5,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -20,7 +21,7 @@ var _ registry.CanBeDisabled = (*JobCleanupService)(nil)
 // process once the provisioning API is served: it requeues or fails jobs whose
 // claim has expired, until shutdown.
 type JobCleanupService struct {
-	*loopbackService
+	*inprocessService
 }
 
 // ProvideJobCleanupService is called by Wire. Depending on the builder orders it
@@ -28,7 +29,7 @@ type JobCleanupService struct {
 // the API server.
 func ProvideJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, registry prometheus.Registerer) *JobCleanupService {
 	s := &JobCleanupService{}
-	s.loopbackService = newControllerService(JobCleanupServiceName, builder, cfg.DisableControllers, controller.Deps{Registry: registry}, s.runController)
+	s.inprocessService = newControllerService(JobCleanupServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, inprocess.Options{Disabled: cfg.DisableControllers}, s.runController)
 	return s
 }
 
