@@ -1,4 +1,4 @@
-import { HttpResponse, delay, http } from 'msw';
+import { HttpResponse, delay } from 'msw';
 import { Route, Routes, useLocation } from 'react-router-dom-v5-compat';
 import { clickSelectOption } from 'test/helpers/selectOptionInTest';
 import { render, screen, waitFor } from 'test/test-utils';
@@ -14,7 +14,11 @@ import {
   mockDataSource,
   mockSilence,
 } from '../../mocks';
-import { setAlertmanagerAlertsHandler, setSilenceGetResolver } from '../../mocks/server/configure';
+import {
+  setAlertmanagerAlertsHandler,
+  setSilenceDeleteResolver,
+  setSilenceGetResolver,
+} from '../../mocks/server/configure';
 import { MOCK_GRAFANA_ALERT_RULE_TITLE } from '../../mocks/server/constants';
 import { setupDataSources } from '../../testSetup/datasources';
 import { DataSourceType } from '../../utils/datasource';
@@ -22,8 +26,13 @@ import { DataSourceType } from '../../utils/datasource';
 import SilenceViewPage from './SilenceViewPage';
 
 const MOCK_RULE_UID = 'abc-rule-uid-123';
+const externalAlertmanager = mockDataSource({
+  name: 'external-alertmanager',
+  uid: 'external-alertmanager-uid',
+  type: DataSourceType.Alertmanager,
+});
 
-const server = setupMswServer();
+setupMswServer();
 
 function RoutedSilenceViewPage() {
   // GrafanaRouteWrapper re-renders the page when the Alertmanager query parameter changes.
@@ -31,14 +40,16 @@ function RoutedSilenceViewPage() {
   return <SilenceViewPage />;
 }
 
-function renderSilenceViewPage(silenceId: string) {
+function renderSilenceViewPage(silenceId: string, alertmanagerName?: string) {
+  const search = alertmanagerName ? `?alertmanager=${encodeURIComponent(alertmanagerName)}` : '';
+
   return render(
     <Routes>
       <Route path="/alerting/silence/:id/view" element={<RoutedSilenceViewPage />} />
     </Routes>,
     {
       historyOptions: {
-        initialEntries: [`/alerting/silence/${silenceId}/view`],
+        initialEntries: [`/alerting/silence/${silenceId}/view${search}`],
       },
     }
   );
@@ -159,23 +170,37 @@ describe('SilenceViewPage', () => {
   });
 
   describe('unsilence', () => {
-    it('should expire the silence when clicking Unsilence', async () => {
-      grantUserPermissions([
-        AccessControlAction.AlertingInstanceRead,
-        AccessControlAction.AlertingSilenceRead,
-        AccessControlAction.AlertingSilenceUpdate,
-      ]);
-      const silenceId = MOCK_SILENCE_ID_EXISTING;
-      let state = SilenceState.Active;
-      setSilenceGetResolver(() => HttpResponse.json(mockSilence({ id: silenceId, status: { state } })));
-      server.use(
-        http.delete(`/api/alertmanager/grafana/api/v2/silence/${silenceId}`, () => {
-          state = SilenceState.Expired;
-          return HttpResponse.json({ message: 'silence deleted' });
-        })
-      );
+    it.each(['Grafana', 'external'] as const)('expires a silence on the %s Alertmanager', async (manager) => {
+      const isExternal = manager === 'external';
+      if (isExternal) {
+        setupDataSources(externalAlertmanager);
+        grantUserPermissions([
+          AccessControlAction.AlertingInstancesExternalRead,
+          AccessControlAction.AlertingInstancesExternalWrite,
+        ]);
+      } else {
+        grantUserPermissions([
+          AccessControlAction.AlertingInstanceRead,
+          AccessControlAction.AlertingSilenceRead,
+          AccessControlAction.AlertingSilenceUpdate,
+        ]);
+      }
 
-      const { user } = renderSilenceViewPage(silenceId);
+      const datasourceUid = isExternal ? externalAlertmanager.uid : 'grafana';
+      const silence = mockSilence({ id: MOCK_SILENCE_ID_EXISTING });
+      if (isExternal) {
+        delete silence.accessControl;
+      }
+      setSilenceGetResolver(() => HttpResponse.json(silence));
+      setSilenceDeleteResolver(({ params }) => {
+        if (params.datasourceUid !== datasourceUid || params.uuid !== silence.id) {
+          return HttpResponse.json({ message: 'silence not found' }, { status: 404 });
+        }
+        silence.status.state = SilenceState.Expired;
+        return HttpResponse.json({ message: 'silence deleted' });
+      });
+
+      const { user } = renderSilenceViewPage(silence.id, isExternal ? externalAlertmanager.name : undefined);
 
       await user.click(await screen.findByRole('button', { name: 'Unsilence' }));
 
@@ -196,12 +221,10 @@ describe('SilenceViewPage', () => {
           labels: { alertname: 'TestAlert', severity: 'warning' },
         }),
       ]);
-      server.use(
-        http.delete('/api/alertmanager/:datasourceUid/api/v2/silence/:uuid', () => {
-          setAlertmanagerAlertsHandler([]);
-          return HttpResponse.json({ message: 'silence deleted' });
-        })
-      );
+      setSilenceDeleteResolver(() => {
+        setAlertmanagerAlertsHandler([]);
+        return HttpResponse.json({ message: 'silence deleted' });
+      });
 
       const { user } = renderSilenceViewPage(MOCK_SILENCE_ID_EXISTING);
 
@@ -242,11 +265,6 @@ describe('SilenceViewPage', () => {
     });
 
     it('hides Unsilence while loading the silence from another Alertmanager', async () => {
-      const externalAlertmanager = mockDataSource({
-        name: 'external-alertmanager',
-        uid: 'external-alertmanager-uid',
-        type: DataSourceType.Alertmanager,
-      });
       setupDataSources(externalAlertmanager);
       grantUserPermissions([
         AccessControlAction.AlertingInstanceRead,
@@ -255,15 +273,12 @@ describe('SilenceViewPage', () => {
         AccessControlAction.AlertingInstancesExternalRead,
         AccessControlAction.AlertingInstancesExternalWrite,
       ]);
-      server.use(
-        http.get(
-          `/api/alertmanager/${externalAlertmanager.uid}/api/v2/silence/${MOCK_SILENCE_ID_EXISTING}`,
-          async () => {
-            await delay('infinite');
-            return HttpResponse.json(mockSilence({ id: MOCK_SILENCE_ID_EXISTING }));
-          }
-        )
-      );
+      setSilenceGetResolver(async ({ params }) => {
+        if (params.datasourceUid === externalAlertmanager.uid) {
+          await delay('infinite');
+        }
+        return HttpResponse.json(mockSilence({ id: MOCK_SILENCE_ID_EXISTING }));
+      });
 
       renderSilenceViewPage(MOCK_SILENCE_ID_EXISTING);
 

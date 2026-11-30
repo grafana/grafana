@@ -18,6 +18,10 @@ import {
   getSpecificPluginHandler,
 } from 'app/features/alerting/unified/mocks/server/handlers/plugins';
 import {
+  type SilenceDeleteResolver,
+  silenceDeleteHandler,
+} from 'app/features/alerting/unified/mocks/server/handlers/silences';
+import {
   ALERTING_API_SERVER_BASE_URL,
   getK8sResponse,
   paginatedHandlerFor,
@@ -364,6 +368,10 @@ export const setSilenceGetResolver = (
       resolver
     )
   );
+};
+
+export const setSilenceDeleteResolver = (resolver: SilenceDeleteResolver) => {
+  server.use(silenceDeleteHandler(resolver));
 };
 
 /**

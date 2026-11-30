@@ -2,10 +2,8 @@ import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { Alert, LoadingPlaceholder, Stack, Text } from '@grafana/ui';
 import { EntityNotFound } from 'app/core/components/PageNotFound/EntityNotFound';
-import { SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
 import { alertSilencesApi } from '../../api/alertSilencesApi';
-import { isSupported } from '../../hooks/abilities/abilityUtils';
 import { useSilenceAbility } from '../../hooks/abilities/alertmanager/useSilenceAbility';
 import { SilenceAction } from '../../hooks/abilities/types';
 import { useSilenceViewData } from '../../hooks/useSilenceViewData';
@@ -15,6 +13,7 @@ import { AlertmanagerPageWrapper } from '../AlertingPageWrapper';
 
 import { SilenceStateTag } from './SilenceStateTag';
 import { SilenceViewContent } from './SilenceViewContent';
+import { canUpdateSilence } from './utils';
 
 function Title({ title }: { title: string }) {
   const { silence } = useSilenceViewData();
@@ -54,10 +53,7 @@ function SilenceView() {
     return <EntityNotFound entity="Silence" />;
   }
 
-  const canExpire =
-    isSupported(updateAbility) &&
-    silence.status.state !== SilenceState.Expired &&
-    (isGrafanaAlertmanager ? silence.accessControl?.write : updateAbility.granted);
+  const canExpire = canUpdateSilence(silence, updateAbility, isGrafanaAlertmanager);
 
   return (
     <SilenceViewContent
