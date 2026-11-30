@@ -62,7 +62,7 @@ func watchSendError(err error) error {
 func queueRPCError(err error) error {
 	switch {
 	case errors.Is(err, scheduler.ErrQueueClosed):
-		return status.Error(codes.Unavailable, "request queue is closed")
+		return GRPCStatusError(NewServiceUnavailableError("request queue is closed"))
 	case errors.Is(err, scheduler.ErrTenantQueueFull):
 		return GRPCStatusError(NewTooManyRequestsError("tenant queue is full, please try again later"))
 	default:
