@@ -60,7 +60,7 @@ func Test_Download(t *testing.T) {
 			}))
 			cli := fakeServer.Client()
 			repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test"), grafanaEdition: edition}
-			_, err := repo.Download(context.Background(), fakeServer.URL, "", CompatOpts{})
+			_, err := repo.Download(t.Context(), fakeServer.URL, "", CompatOpts{})
 			fakeServer.Close()
 			require.NoError(t, err)
 			if edition == "" {
