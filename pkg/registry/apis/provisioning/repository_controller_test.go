@@ -18,22 +18,24 @@ import (
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestRepositoryControllerService_IsDisabled(t *testing.T) {
 	tests := []struct {
-		name    string
-		builder *APIBuilder
-		want    bool
+		name                string
+		builder             *APIBuilder
+		controllersDisabled bool
+		want                bool
 	}{
 		{name: "provisioning disabled", builder: nil, want: true},
-		{name: "controllers disabled", builder: &APIBuilder{onlyApiServer: true}, want: true},
+		{name: "controllers disabled", builder: &APIBuilder{}, controllersDisabled: true, want: true},
 		{name: "controllers enabled", builder: &APIBuilder{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := newTestRepositoryControllerService(tt.builder, &BootstrapService{})
+			svc := ProvideRepositoryControllerService(&setting.Cfg{DisableControllers: tt.controllersDisabled}, tt.builder, &BootstrapService{}, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 			require.Equal(t, tt.want, svc.IsDisabled())
 			// The background service manager looks up this name in its
 			// dependency map; any other name would start it after Core.
@@ -48,7 +50,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, &BootstrapService{done: closedChan()})
 			got := make(chan *clientrest.Config, 1)
-			svc.run = func(ctx context.Context, restConfig *clientrest.Config) error {
+			svc.run = func(ctx context.Context, _ *runner.Runtime, restConfig *clientrest.Config) error {
 				got <- restConfig
 				<-ctx.Done()
 				return context.Cause(ctx)
@@ -62,7 +64,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			loopback := &clientrest.Config{Host: "https://loopback", BearerToken: "loopback-token"}
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
-			require.Same(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
+			requireLoopbackConfig(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
@@ -76,7 +78,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 			bootstrapSvc := &BootstrapService{done: make(chan struct{})}
 			svc := newTestRepositoryControllerService(builder, bootstrapSvc)
 			started := make(chan struct{})
-			svc.run = func(ctx context.Context, _ *clientrest.Config) error {
+			svc.run = func(ctx context.Context, _ *runner.Runtime, _ *clientrest.Config) error {
 				close(started)
 				<-ctx.Done()
 				return context.Cause(ctx)
@@ -133,7 +135,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 		builder.publishLoopbackConfig(&clientrest.Config{Host: server.URL})
 		svc := newTestRepositoryControllerService(builder, &BootstrapService{done: closedChan()})
 		runErr := make(chan error, 1)
-		go func() { runErr <- svc.Run(context.Background()) }()
+		go func() { runErr <- svc.Run(t.Context()) }()
 		t.Cleanup(svc.StopAsync)
 
 		receive(t, listed, runErr)
@@ -206,7 +208,7 @@ func newTestRepositoryControllerService(builder *APIBuilder, bootstrap *Bootstra
 func TestProvideRepositoryControllerService_Intervals(t *testing.T) {
 	t.Run("defaults when unset", func(t *testing.T) {
 		svc := newTestRepositoryControllerService(&APIBuilder{}, &BootstrapService{})
-		require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, svc.resyncInterval)
+		require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, svc.informer.resync)
 		require.Equal(t, defaultWebhookSecretRotationInterval, svc.webhookSecretRotationInterval)
 	})
 	t.Run("reads cfg", func(t *testing.T) {
@@ -214,7 +216,7 @@ func TestProvideRepositoryControllerService_Intervals(t *testing.T) {
 		cfg.ProvisioningControllerResyncInterval = 5 * time.Minute
 		cfg.ProvisioningWebhookSecretRotationInterval = 48 * time.Hour
 		svc := ProvideRepositoryControllerService(cfg, &APIBuilder{}, &BootstrapService{done: closedChan()}, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
-		require.Equal(t, 5*time.Minute, svc.resyncInterval)
+		require.Equal(t, 5*time.Minute, svc.informer.resync)
 		require.Equal(t, 48*time.Hour, svc.webhookSecretRotationInterval)
 	})
 }

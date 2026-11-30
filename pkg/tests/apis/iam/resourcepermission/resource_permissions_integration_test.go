@@ -1,7 +1,6 @@
 package resourcepermission
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -167,7 +166,7 @@ func testIntegrationResourcePermissions(t *testing.T) {
 
 func doResourcePermissionCRUDTests(t *testing.T, helper *apis.K8sTestHelper, clients *k8sTestClients, parentUID string) {
 	t.Run("should create/get/update/delete ResourcePermission using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create ResourcePermission for the folder
 		permission := newPermission("ServiceAccount", helper.Org1.ViewerServiceAccount.UID, "view")
@@ -220,7 +219,7 @@ func doResourcePermissionCRUDTests(t *testing.T, helper *apis.K8sTestHelper, cli
 	})
 
 	t.Run("should return 404 for non-existent ResourcePermission", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		_, err := clients.rpAdmin.Resource.Get(ctx, "folder.grafana.app-folders-unknown", metav1.GetOptions{})
 		require.Error(t, err)
@@ -232,7 +231,7 @@ func doResourcePermissionCRUDTests(t *testing.T, helper *apis.K8sTestHelper, cli
 
 func doResourcePermissionAuthzTests(t *testing.T, helper *apis.K8sTestHelper, clients *k8sTestClients, parentUID string) {
 	t.Run("admin can create/update/delete ResourcePermission", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "test-folder-admin", parentUID)
 		folderUID := folder.GetName()
@@ -264,7 +263,7 @@ func doResourcePermissionAuthzTests(t *testing.T, helper *apis.K8sTestHelper, cl
 	})
 
 	t.Run("editor cannot create ResourcePermission (insufficient permissions)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "test-folder-editor-deny", parentUID)
 		folderUID := folder.GetName()
@@ -279,7 +278,7 @@ func doResourcePermissionAuthzTests(t *testing.T, helper *apis.K8sTestHelper, cl
 	})
 
 	t.Run("viewer cannot create ResourcePermission (insufficient permissions)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "test-folder-viewer-deny", parentUID)
 		folderUID := folder.GetName()
@@ -294,7 +293,7 @@ func doResourcePermissionAuthzTests(t *testing.T, helper *apis.K8sTestHelper, cl
 	})
 
 	t.Run("viewer can update ResourcePermission of folder they can admin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "test-folder-viewer-admin", parentUID)
 		folderUID := folder.GetName()
@@ -325,7 +324,7 @@ func doResourcePermissionHierarchyTests(t *testing.T, helper *apis.K8sTestHelper
 	permission := newPermission("BasicRole", "Editor", "admin")
 
 	t.Run("should respect folder hierarchy for folder permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		sub1 := createTestFolder(t, helper, helper.Org1.Admin, "sub1-folder-hierarchy", parentUID)
 		sub1UID := sub1.GetName()
@@ -382,7 +381,7 @@ func doResourcePermissionHierarchyTests(t *testing.T, helper *apis.K8sTestHelper
 	})
 
 	t.Run("should respect folder hierarchy for dashboard permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create folder and a nested dashboard
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "sub1-dashboard-hierarchy", parentUID)
@@ -430,7 +429,7 @@ func doResourcePermissionListFilteringTests(t *testing.T, helper *apis.K8sTestHe
 	viewerCanView := newPermission("BasicRole", "Viewer", "view")
 	editorCanAdmin := newPermission("BasicRole", "Editor", "admin")
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create two folders
 	editorFolder := createTestFolder(t, helper, helper.Org1.Admin, "editor-only-folder", parentUID)
@@ -511,7 +510,7 @@ func doResourcePermissionListFilteringTests(t *testing.T, helper *apis.K8sTestHe
 
 func createTestFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, title string, parentUID string) *unstructured.Unstructured {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	folderClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      user,
@@ -552,7 +551,7 @@ func createTestFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, 
 
 // Helper function to delete default permissions
 func deleteDefaultPermissions(t *testing.T, client *apis.K8sResourceClient, resourceName string) {
-	ctx := context.Background()
+	ctx := t.Context()
 	// Delete the resource permission
 	err := client.Resource.Delete(ctx, resourceName, metav1.DeleteOptions{})
 	require.NoError(t, err)
@@ -587,7 +586,7 @@ func createRootFolderWithoutDefaultPermissions(t *testing.T, helper *apis.K8sTes
 
 func createTestDashboard(t *testing.T, helper *apis.K8sTestHelper, user apis.User, title, folderUID string) *unstructured.Unstructured {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	dashboardClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      user,
@@ -665,7 +664,7 @@ func testIntegrationResourcePermissionSearch(t *testing.T) {
 	parentFolder := createRootFolderWithoutDefaultPermissions(t, helper)
 	parentUID := parentFolder.GetName()
 	clients := newk8sTestHelperClients(helper)
-	ctx := context.Background()
+	ctx := t.Context()
 	ns := helper.Namespacer(helper.Org1.OrgID)
 	viewerUID := helper.Org1.Viewer.Identity.GetIdentifier()
 	require.NotEmpty(t, viewerUID, "viewer must have UID for search test")
@@ -939,7 +938,7 @@ func doResourcePermissionRevocationTests(t *testing.T, helper *apis.K8sTestHelpe
 
 		for _, kind := range kinds {
 			t.Run(string(kind), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				name := fmt.Sprintf("revocation-%s", kind)
 				target := createTestFolder(t, helper, helper.Org1.Admin, name, parentUID)
 				caller := helper.CreateUser(name, apis.Org1, org.RoleNone, nil)

@@ -13,22 +13,24 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestConnectionControllerService_IsDisabled(t *testing.T) {
 	tests := []struct {
-		name    string
-		builder *APIBuilder
-		want    bool
+		name                string
+		builder             *APIBuilder
+		controllersDisabled bool
+		want                bool
 	}{
 		{name: "provisioning disabled", builder: nil, want: true},
-		{name: "controllers disabled", builder: &APIBuilder{onlyApiServer: true}, want: true},
+		{name: "controllers disabled", builder: &APIBuilder{}, controllersDisabled: true, want: true},
 		{name: "controllers enabled", builder: &APIBuilder{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := ProvideConnectionControllerService(setting.NewCfg(), tt.builder, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
+			svc := ProvideConnectionControllerService(&setting.Cfg{DisableControllers: tt.controllersDisabled}, tt.builder, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 			require.Equal(t, tt.want, svc.IsDisabled())
 			// The background service manager looks up this name in its
 			// dependency map; any other name would start it after Core.
@@ -43,7 +45,7 @@ func newTestConnectionControllerService(runErr error) (*ConnectionControllerServ
 	builder := &APIBuilder{loopbackReady: make(chan struct{})}
 	svc := ProvideConnectionControllerService(setting.NewCfg(), builder, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 	got := make(chan *clientrest.Config, 1)
-	svc.run = func(ctx context.Context, restConfig *clientrest.Config) error {
+	svc.run = func(ctx context.Context, _ *runner.Runtime, restConfig *clientrest.Config) error {
 		got <- restConfig
 		if runErr != nil {
 			return runErr
@@ -67,7 +69,7 @@ func TestConnectionControllerService_Run(t *testing.T) {
 			loopback := &clientrest.Config{Host: "https://loopback", BearerToken: "loopback-token"}
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
-			require.Same(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
+			requireLoopbackConfig(t, loopback, <-got, "controller must use the hook's loopback config for reads and writes")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
@@ -104,9 +106,9 @@ func TestConnectionControllerService_Run(t *testing.T) {
 func TestProvideConnectionControllerService_ResyncInterval(t *testing.T) {
 	cfg := setting.NewCfg()
 	svc := ProvideConnectionControllerService(cfg, &APIBuilder{}, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
-	require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, svc.resyncInterval)
+	require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, svc.informer.resync)
 
 	cfg.ProvisioningControllerResyncInterval = 5 * time.Minute
 	svc = ProvideConnectionControllerService(cfg, &APIBuilder{}, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
-	require.Equal(t, 5*time.Minute, svc.resyncInterval)
+	require.Equal(t, 5*time.Minute, svc.informer.resync)
 }

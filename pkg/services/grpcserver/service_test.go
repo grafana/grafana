@@ -89,7 +89,7 @@ func TestGracefulShutdown(t *testing.T) {
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
 		// Start the server in a goroutine
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -113,7 +113,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		// Make a health check call to ensure server is working
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Trigger shutdown
@@ -132,7 +132,7 @@ func TestGracefulShutdown(t *testing.T) {
 			"Shutdown should take some time")
 
 		// Verify server is actually stopped by attempting another call
-		ctx, cancel = context.WithTimeout(context.Background(), 1*time.Second)
+		ctx, cancel = context.WithTimeout(t.Context(), 1*time.Second)
 		defer cancel()
 		_, err = healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should not accept new connections after shutdown")
@@ -156,7 +156,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -180,7 +180,7 @@ func TestGracefulShutdown(t *testing.T) {
 		healthClient := grpc_health_v1.NewHealthClient(conn)
 
 		// Start a watch that simulates a hanging connection
-		streamCtx, streamCancel := context.WithCancel(context.Background())
+		streamCtx, streamCancel := context.WithCancel(t.Context())
 		defer streamCancel()
 
 		stream, err := healthClient.Watch(streamCtx, &grpc_health_v1.HealthCheckRequest{})
@@ -222,7 +222,7 @@ func TestGracefulShutdown(t *testing.T) {
 			server:      grpc.NewServer(),
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		err := service.Run(ctx)
 
 		// Should return error immediately without hanging
@@ -248,7 +248,7 @@ func TestGracefulShutdown(t *testing.T) {
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
 		// Create a context with timeout
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -283,7 +283,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -307,7 +307,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 			// Make a call to ensure connection is established
 			healthClient := grpc_health_v1.NewHealthClient(conn)
-			_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+			_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 			require.NoError(t, err)
 		}
 
@@ -373,7 +373,7 @@ func TestDelayShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -392,7 +392,7 @@ func TestDelayShutdown(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Cancel context to trigger shutdown
@@ -403,7 +403,7 @@ func TestDelayShutdown(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Server should be stopped - new connections should fail
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx, checkCancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel()
 		_, err = healthClient.Check(checkCtx, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should be stopped after Run() returns with separateShutdown=false")
@@ -427,7 +427,7 @@ func TestDelayShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -446,7 +446,7 @@ func TestDelayShutdown(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Cancel context
@@ -457,7 +457,7 @@ func TestDelayShutdown(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Server should STILL be running - connections should work
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx, checkCancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel()
 		_, err = healthClient.Check(checkCtx, &grpc_health_v1.HealthCheckRequest{})
 		assert.NoError(t, err, "Server should still be running after Run() returns with separateShutdown=true")
@@ -466,7 +466,7 @@ func TestDelayShutdown(t *testing.T) {
 		service.shutdown()
 
 		// Now server should be stopped
-		checkCtx2, checkCancel2 := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx2, checkCancel2 := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel2()
 		_, err = healthClient.Check(checkCtx2, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should be stopped after explicit shutdown() call")
@@ -544,7 +544,7 @@ func BenchmarkGracefulShutdown(b *testing.B) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(b.Context())
 		serverDone := make(chan error, 1)
 
 		go func() {
@@ -578,7 +578,7 @@ func TestRunUsesProvidedListener(t *testing.T) {
 	}
 	grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	serverDone := make(chan error, 1)
@@ -595,7 +595,7 @@ func TestRunUsesProvidedListener(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()
 
-	_, err = grpc_health_v1.NewHealthClient(conn).Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+	_, err = grpc_health_v1.NewHealthClient(conn).Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 	require.NoError(t, err)
 
 	cancel()

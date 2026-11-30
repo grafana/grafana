@@ -420,7 +420,7 @@ type testSetup struct {
 
 func setupTest(t *testing.T) *testSetup {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	teamID := int64(1)
 	teamUID := "team-test-uid"
 	orgID := int64(1)
