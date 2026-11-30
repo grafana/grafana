@@ -10,6 +10,8 @@ import * as languageLoader from '../languageLoader';
 
 import { DiffEditor } from './DiffEditor';
 
+jest.mock('./languageLoader', () => makeSpyable('./languageLoader'));
+
 function DiffWithParentInput({ lineSeparator }: { lineSeparator: string }): ReactElement {
   const [value, setValue] = useState('');
 

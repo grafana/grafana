@@ -96,7 +96,7 @@ func TestWatchOptionsNormalize(t *testing.T) {
 
 func runNotifierTestWith(t *testing.T, storeName string, newStoreFn func(*testing.T) (*pollingNotifier, *eventStore), testFn func(*testing.T, context.Context, *pollingNotifier, *eventStore)) {
 	t.Run(storeName, func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		notifier, eventStore := newStoreFn(t)
 		testFn(t, ctx, notifier, eventStore)
 	})
