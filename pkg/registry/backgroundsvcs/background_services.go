@@ -8,6 +8,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	uss "github.com/grafana/grafana/pkg/infra/usagestats/service"
 	"github.com/grafana/grafana/pkg/infra/usagestats/statscollector"
+	folderoperator "github.com/grafana/grafana/pkg/operators/folder"
 	"github.com/grafana/grafana/pkg/registry"
 	apiregistry "github.com/grafana/grafana/pkg/registry/apis"
 	iamsso "github.com/grafana/grafana/pkg/registry/apis/iam/sso"
@@ -103,6 +104,7 @@ func ProvideBackgroundServiceRegistry(
 	provisioningJobQueue *provisioningapis.JobQueueService,
 	provisioningJobCleanup *provisioningapis.JobCleanupService,
 	provisioningUsageStats *provisioningapis.UsageStatsService,
+	folderCascadeDelete *folderoperator.InProcessService,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
@@ -169,6 +171,7 @@ func ProvideBackgroundServiceRegistry(
 		provisioningJobQueue,
 		provisioningJobCleanup,
 		provisioningUsageStats,
+		folderCascadeDelete,
 	)
 }
 

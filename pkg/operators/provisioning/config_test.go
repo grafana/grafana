@@ -27,6 +27,7 @@ import (
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	client "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
+	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -398,7 +399,7 @@ func TestRunPassesSuppliedDependenciesToProvisioningRunner(t *testing.T) {
 	var r *ProvisioningRunner
 	op := runner.Operator{Name: "test", NoNATS: true, Build: func(rt *runner.Runtime) (*runner.Parts, error) {
 		var err error
-		r, err = newProvisioningRunner(rt)
+		r, err = newProvisioningRunner(rt, Server{})
 		require.NoError(t, err)
 		return nil, context.Canceled
 	}}
@@ -419,4 +420,26 @@ func TestOperatorDefaultsKeepPreviousValues(t *testing.T) {
 
 func testRuntime(cfg *setting.Cfg) *runner.Runtime {
 	return &runner.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: runner.NewClients(cfg)}
+}
+
+type serverDecrypt struct{ decrypt.DecryptService }
+
+func TestServerServicesReplaceConfiguredOnes(t *testing.T) {
+	cfg := setting.NewCfg()
+	rt := testRuntime(cfg)
+	rt.Clients = runner.NewLoopbackClients(cfg, &rest.Config{Host: "https://loopback", BearerToken: "loopback-token"})
+	srv := Server{Decrypt: &serverDecrypt{}}
+	r, err := newProvisioningRunner(rt, srv)
+	require.NoError(t, err)
+
+	decryptSvc, err := r.DecryptService()
+	require.NoError(t, err)
+	require.Same(t, srv.Decrypt, decryptSvc)
+
+	// No [operator] server URLs or token exchange: every group is served on loopback.
+	_, err = r.ResourceClients()
+	require.NoError(t, err)
+	watcher, err := r.ManifestWatcher()
+	require.NoError(t, err)
+	require.NotNil(t, watcher)
 }

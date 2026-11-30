@@ -13,27 +13,33 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var RepoOperator = runner.Operator{
-	Name:        "provisioning-repo",
-	Description: "Watch provisioning repositories",
-	Logger:      "provisioning-repo-controller",
-	Defaults:    operatorDefaults,
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-		r, err := newProvisioningRunner(rt)
-		if err != nil {
-			return nil, err
-		}
-		manifestWatcher, err := r.ManifestWatcher()
-		if err != nil {
-			return nil, err
-		}
-		return &runner.Parts{
-			Services: []services.Service{manifestWatcher},
-			Run: func(ctx context.Context, ready func()) error {
-				return runRepoController(ctx, r, ready)
-			},
-		}, nil
-	},
+var RepoOperator = NewRepoOperator(Server{})
+
+// NewRepoOperator returns the repository operator, using server's services
+// where they are set.
+func NewRepoOperator(server Server) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-repo",
+		Description: "Watch provisioning repositories",
+		Logger:      "provisioning-repo-controller",
+		Defaults:    operatorDefaults,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, server)
+			if err != nil {
+				return nil, err
+			}
+			manifestWatcher, err := r.ManifestWatcher()
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{
+				Services: []services.Service{manifestWatcher},
+				Run: func(ctx context.Context, ready func()) error {
+					return runRepoController(ctx, r, ready)
+				},
+			}, nil
+		},
+	}
 }
 
 func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func()) error {

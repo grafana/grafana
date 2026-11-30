@@ -84,7 +84,7 @@ type jobsRunner struct {
 }
 
 func newJobsRunner(rt *runner.Runtime) (*jobsRunner, error) {
-	r, err := newProvisioningRunner(rt)
+	r, err := newProvisioningRunner(rt, Server{})
 	if err != nil {
 		return nil, err
 	}

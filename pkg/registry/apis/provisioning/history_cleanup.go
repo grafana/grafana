@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
@@ -19,7 +20,7 @@ var _ registry.CanBeDisabled = (*HistoryJobCleanupService)(nil)
 // HistoryJobCleanupService deletes expired HistoricJobs in the Grafana process
 // once the provisioning API is served, until shutdown.
 type HistoryJobCleanupService struct {
-	*loopbackService
+	*inprocessService
 
 	expiration time.Duration
 }
@@ -33,14 +34,15 @@ func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subs
 		expiration = setting.ProvisioningHistoryExpirationDefault
 	}
 	s := &HistoryJobCleanupService{expiration: expiration}
-	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, cfg.DisableControllers, controller.Deps{Subscriber: subscriber}, s.runController)
+	deps := inprocess.Deps{Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(HistoryJobCleanupServiceName, builder, deps, false, s.runController)
 	return s
 }
 
 // IsDisabled implements registry.CanBeDisabled. Loki-backed history stores no
 // HistoricJobs, so there is nothing to clean.
 func (s *HistoryJobCleanupService) IsDisabled() bool {
-	return s.loopbackService.IsDisabled() || (s.builder.jobHistoryConfig != nil && s.builder.jobHistoryConfig.Loki != nil)
+	return s.inprocessService.IsDisabled() || (s.builder.jobHistoryConfig != nil && s.builder.jobHistoryConfig.Loki != nil)
 }
 
 func (s *HistoryJobCleanupService) runController(ctx context.Context, common controller.Deps) error {

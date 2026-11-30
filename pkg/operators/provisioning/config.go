@@ -49,10 +49,22 @@ func RegisterRunnerOptions(opts ...RunnerOption) {
 
 type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 
+// Server holds services of a Grafana server that hosts the provisioning
+// operators in-process. Each one set replaces what the operator would build
+// from its configuration.
+type Server struct {
+	// Decrypt reads secure values inside the server instead of over gRPC.
+	Decrypt decrypt.DecryptService
+	// Manifests is the server's manifest discovery, which keeps the supported
+	// resources current instead of polling aggregated_server_url.
+	Manifests resource.ManifestDiscovery
+}
+
 // ProvisioningRunner extends the shared operator runtime with what only the
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
 	*runner.Runtime
+	server               Server
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
 	clients              resources.ClientFactory
@@ -106,12 +118,12 @@ type ProvisioningRunner struct {
 // token =
 // subscriber_credentials_file =
 // tls_enabled =
-func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
+func newProvisioningRunner(rt *runner.Runtime, server Server) (*ProvisioningRunner, error) {
 	if rt.Cfg == nil {
 		return nil, fmt.Errorf("no configuration available")
 	}
 
-	r := &ProvisioningRunner{Runtime: rt}
+	r := &ProvisioningRunner{Runtime: rt, server: server}
 
 	for _, opt := range registeredRunnerOptions {
 		if err := opt(context.Background(), r); err != nil {
@@ -149,7 +161,8 @@ func (c *ProvisioningRunner) NewSupportedResourceProvider() (resources.Supported
 }
 
 // ManifestWatcher returns the unstarted service that keeps the supported
-// resources of [ProvisioningRunner.Clients] in sync with the API servers.
+// resources of [ProvisioningRunner.ResourceClients] in sync with the API
+// servers.
 func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
 	if _, err := c.ResourceClients(); err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
@@ -161,6 +174,9 @@ func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
 func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
 	if c.clients != nil {
 		return c.clients, nil
+	}
+	if c.Clients.Loopback() {
+		return c.loopbackResourceClients()
 	}
 
 	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
@@ -285,6 +301,26 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	return clients, nil
 }
 
+// loopbackResourceClients reaches every resource group through the server's
+// loopback config, which serves them all.
+func (c *ProvisioningRunner) loopbackResourceClients() (resources.ClientFactory, error) {
+	config, err := c.Clients.RESTConfig("", provisioning.GROUP)
+	if err != nil {
+		return nil, err
+	}
+	supportedResourceProvider, err := c.NewSupportedResourceProvider()
+	if err != nil {
+		return nil, err
+	}
+	if c.server.Manifests != nil {
+		c.manifestWatcher = resource.NewLocalManifestWatcher(c.server.Manifests, c.Registerer, supportedResourceProvider.Update, c.Cfg.Logger)
+	} else {
+		c.manifestWatcher = services.NewIdleService(nil, nil)
+	}
+	c.clients = resources.NewClientFactory(NewDirectConfigProvider(config), supportedResourceProvider)
+	return c.clients, nil
+}
+
 // ControllerDeps returns what every provisioning controller of the operator is
 // built from.
 func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
@@ -354,6 +390,10 @@ func (c *ProvisioningRunner) ProvisioningRESTClient() (rest.Interface, error) {
 
 func (c *ProvisioningRunner) DecryptService() (decrypt.DecryptService, error) {
 	if c.decryptService != nil {
+		return c.decryptService, nil
+	}
+	if c.server.Decrypt != nil {
+		c.decryptService = c.server.Decrypt
 		return c.decryptService, nil
 	}
 
