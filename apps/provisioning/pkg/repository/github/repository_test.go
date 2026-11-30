@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -13,10 +12,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	repo "github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/git"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestNewGitHub(t *testing.T) {
@@ -86,11 +85,11 @@ func TestNewGitHub(t *testing.T) {
 
 			// Call the function under test
 			repo, err := NewRepository(
-				context.Background(),
+				t.Context(),
 				tt.config,
 				gitRepo,
 				factory,
-				common.RawSecureValue(tt.token),
+				resource.RawSecureValue(tt.token),
 			)
 
 			// Check results
@@ -183,7 +182,7 @@ func TestGitHubRepositoryTest(t *testing.T) {
 					Type: provisioning.GitHubRepositoryType,
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
+					Token: resource.InlineSecureValue{
 						Name: "with-name",
 					},
 				},
@@ -210,7 +209,7 @@ func TestGitHubRepositoryTest(t *testing.T) {
 					Type: provisioning.GitHubRepositoryType,
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
+					Token: resource.InlineSecureValue{
 						Name: "with-name",
 					},
 				},
@@ -244,7 +243,7 @@ func TestGitHubRepositoryTest(t *testing.T) {
 				repo:          "grafana",
 			}
 
-			result, err := repo.Test(context.Background())
+			result, err := repo.Test(t.Context())
 
 			if tt.expectedError != nil {
 				assert.Error(t, err)
@@ -593,7 +592,7 @@ func TestGitHubRepositoryHistory(t *testing.T) {
 				repo:   "grafana",
 			}
 
-			history, err := repo.History(context.Background(), tt.path, tt.ref)
+			history, err := repo.History(t.Context(), tt.path, tt.ref)
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -745,7 +744,7 @@ func TestGitHubRepositoryResourceURLs(t *testing.T) {
 				repo:   "grafana",
 			}
 
-			urls, err := repo.ResourceURLs(context.Background(), tt.file)
+			urls, err := repo.ResourceURLs(t.Context(), tt.file)
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -832,7 +831,7 @@ func TestGitHubRepositoryRefURLs(t *testing.T) {
 				repo:   "grafana",
 			}
 
-			urls, err := repo.RefURLs(context.Background(), tt.ref)
+			urls, err := repo.RefURLs(t.Context(), tt.ref)
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -847,7 +846,7 @@ func TestGitHubRepositoryRefURLs(t *testing.T) {
 
 // Test simple delegation functions
 func TestGitHubRepositoryDelegation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	config := &provisioning.Repository{
 		Spec: provisioning.RepositorySpec{
@@ -858,7 +857,7 @@ func TestGitHubRepositoryDelegation(t *testing.T) {
 			Type: provisioning.GitHubRepositoryType,
 		},
 		Secure: provisioning.SecureValues{
-			Token: common.InlineSecureValue{
+			Token: resource.InlineSecureValue{
 				Name: "with-name",
 			},
 		},
@@ -1239,7 +1238,7 @@ func TestGitHubRepository_GetDefaultBranch(t *testing.T) {
 				repo:   "grafana",
 			}
 
-			branch, err := repo.GetDefaultBranch(context.Background())
+			branch, err := repo.GetDefaultBranch(t.Context())
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
@@ -1271,7 +1270,7 @@ func TestGithubRepository_Move(t *testing.T) {
 			ref:     "main",
 			comment: "move file",
 			setupMock: func(mockGitRepo *git.MockGitRepository) {
-				mockGitRepo.EXPECT().Move(context.Background(), "old.yaml", "new.yaml", "main", "move file").Return(nil)
+				mockGitRepo.EXPECT().Move(t.Context(), "old.yaml", "new.yaml", "main", "move file").Return(nil)
 			},
 			expectedErr: nil,
 		},
@@ -1282,7 +1281,7 @@ func TestGithubRepository_Move(t *testing.T) {
 			ref:     "main",
 			comment: "move file",
 			setupMock: func(mockGitRepo *git.MockGitRepository) {
-				mockGitRepo.EXPECT().Move(context.Background(), "old.yaml", "new.yaml", "main", "move file").Return(errors.New("git move failed"))
+				mockGitRepo.EXPECT().Move(t.Context(), "old.yaml", "new.yaml", "main", "move file").Return(errors.New("git move failed"))
 			},
 			expectedErr: errors.New("git move failed"),
 		},
@@ -1293,7 +1292,7 @@ func TestGithubRepository_Move(t *testing.T) {
 			ref:     "main",
 			comment: "move directory",
 			setupMock: func(mockGitRepo *git.MockGitRepository) {
-				mockGitRepo.EXPECT().Move(context.Background(), "old/", "new/", "main", "move directory").Return(nil)
+				mockGitRepo.EXPECT().Move(t.Context(), "old/", "new/", "main", "move directory").Return(nil)
 			},
 			expectedErr: nil,
 		},
@@ -1328,7 +1327,7 @@ func TestGithubRepository_Move(t *testing.T) {
 			}
 
 			// Execute move operation
-			err := githubRepo.Move(context.Background(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
+			err := githubRepo.Move(t.Context(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
 
 			// Verify results
 			if tt.expectedErr != nil {
@@ -1489,7 +1488,7 @@ func TestGitHubRepository_Test_BranchProtection(t *testing.T) {
 				repo:          "grafana",
 			}
 
-			result, err := repo.Test(context.Background())
+			result, err := repo.Test(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			assert.Equal(t, tt.expectedSuccess, result.Success)
@@ -1707,7 +1706,7 @@ func TestGitHubRepository_Test_Rulesets(t *testing.T) {
 				repo:          "grafana",
 			}
 
-			result, err := repo.Test(context.Background())
+			result, err := repo.Test(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			assert.Equal(t, tt.expectedSuccess, result.Success)
@@ -1863,7 +1862,7 @@ func TestGitHubRepository_Test_CombinedProtection(t *testing.T) {
 				repo:          "grafana",
 			}
 
-			result, err := repo.Test(context.Background())
+			result, err := repo.Test(t.Context())
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			assert.Equal(t, tt.expectedSuccess, result.Success)
@@ -2065,7 +2064,7 @@ func TestGitHubRepository_Test_EmptyBranch(t *testing.T) {
 			}
 
 			// Execute
-			result, err := githubRepo.Test(context.Background())
+			result, err := githubRepo.Test(t.Context())
 
 			// Verify
 			require.NoError(t, err, "Test() must surface failures via TestResults, not Go errors")

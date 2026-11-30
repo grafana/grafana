@@ -61,7 +61,7 @@ import (
 func Test_NoopServiceDoesNothing(t *testing.T) {
 	t.Parallel()
 	s := &NoopServiceImpl{}
-	_, e := s.CreateToken(context.Background())
+	_, e := s.CreateToken(t.Context())
 	assert.ErrorIs(t, e, cloudmigration.ErrFeatureDisabledError)
 }
 
@@ -70,22 +70,22 @@ func Test_CreateGetAndDeleteToken(t *testing.T) {
 
 	s := setUpServiceTest(t)
 
-	createResp, err := s.CreateToken(context.Background())
+	createResp, err := s.CreateToken(t.Context())
 	assert.NoError(t, err)
 	assert.NotEmpty(t, createResp.Token)
 
-	token, err := s.GetToken(context.Background())
+	token, err := s.GetToken(t.Context())
 	assert.NoError(t, err)
 	assert.NotEmpty(t, token.Name)
 
-	err = s.DeleteToken(context.Background(), token.ID)
+	err = s.DeleteToken(t.Context(), token.ID)
 	assert.NoError(t, err)
 
-	_, err = s.GetToken(context.Background())
+	_, err = s.GetToken(t.Context())
 	assert.ErrorIs(t, err, cloudmigration.ErrTokenNotFound)
 
 	cm := cloudmigration.CloudMigrationSession{}
-	err = s.ValidateToken(context.Background(), cm)
+	err = s.ValidateToken(t.Context(), cm)
 	assert.NoError(t, err)
 }
 
@@ -374,7 +374,7 @@ func TestDeleteSession(t *testing.T) {
 	user := &user.SignedInUser{UserUID: "user123"}
 
 	t.Run("when deleting a session that does not exist in the database, it returns an error", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		session, err := s.DeleteSession(ctx, 2, user, "invalid-session-uid")
@@ -383,7 +383,7 @@ func TestDeleteSession(t *testing.T) {
 	})
 
 	t.Run("when deleting an existing session, it returns the deleted session and no error", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		createTokenResp, err := s.CreateToken(ctx)
@@ -417,7 +417,7 @@ func TestReportEvent(t *testing.T) {
 	t.Run("when the session is nil, it does not report the event", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		gmsMock := &gmsClientMock{}
@@ -435,7 +435,7 @@ func TestReportEvent(t *testing.T) {
 	t.Run("when the session is not nil, it reports the event", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		gmsMock := &gmsClientMock{}
@@ -455,7 +455,7 @@ func TestGetFolderNamesForFolderUIDs(t *testing.T) {
 	t.Parallel()
 
 	s := setUpServiceTest(t).(*Service)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	user := &user.SignedInUser{OrgID: 1}
@@ -520,7 +520,7 @@ func TestGetFolderNamesForFolderUIDs(t *testing.T) {
 func TestGetParentNames(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	s := setUpServiceTest(t).(*Service)
@@ -614,7 +614,7 @@ func TestGetLibraryElementsCommands(t *testing.T) {
 
 	s := setUpServiceTest(t).(*Service)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	libraryElementService, ok := s.libraryElementsService.(*libraryelementsfake.LibraryElementService)
@@ -680,7 +680,7 @@ func TestGetPlugins(t *testing.T) {
 
 	s := setUpServiceTest(t).(*Service)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	user := &user.SignedInUser{
@@ -841,7 +841,7 @@ func setUpServiceTest(t *testing.T, cfgOverrides ...configOverrides) cloudmigrat
 	ng, err := ngalert.ProvideService(
 		cfg, featureToggles, nil, nil, rr, sqlStore, kvStore, nil, nil, ngalertprovisioning.NoopRuleMutationValidator{}, quotatest.New(false, nil),
 		secretsService, nil, alertMetrics, mockFolder, accessControl, dashboardService, nil, bus, fakeAccessControlService,
-		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleService, provenanceStore,
+		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleService, ruleStore, provenanceStore,
 		httpclient.NewProvider(), nil, ngalertfakes.NewFakeReceiverPermissionsService(), ngalertfakes.NewFakeRoutePermissionsService(), ngalertfakes.NewFakeFolderPermissionsService(), usertest.NewUserServiceFake(), orgtest.NewOrgServiceFake(),
 		nil, // clientGenerator
 		nil, // cfgProvider
@@ -866,14 +866,14 @@ func setUpServiceTest(t *testing.T, cfgOverrides ...configOverrides) cloudmigrat
 			}]
 		}
 	}`
-	require.NoError(t, ng.Api.AlertingStore.SaveAlertmanagerConfiguration(context.Background(), &models.SaveAlertmanagerConfigurationCmd{
+	require.NoError(t, ng.Api.AlertingStore.SaveAlertmanagerConfiguration(t.Context(), &models.SaveAlertmanagerConfigurationCmd{
 		AlertmanagerConfiguration: validConfig,
 		OrgID:                     1,
 		LastApplied:               time.Now().Unix(),
 	}))
 
 	// Insert test data for dashboard test, should be removed later when we move GetAllDashboardsByOrgId() to the dashboard service
-	_, err = sqlStore.GetSqlxSession().Exec(context.Background(), `
+	_, err = sqlStore.GetSqlxSession().Exec(t.Context(), `
 		INSERT INTO
 			dashboard (id, org_id, data, deleted, slug, title, created, version, updated )
 		VALUES

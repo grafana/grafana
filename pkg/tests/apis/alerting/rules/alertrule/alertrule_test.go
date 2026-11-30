@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -21,7 +22,11 @@ import (
 
 	prom_model "github.com/prometheus/common/model"
 
+	rulescommon "github.com/grafana/grafana/pkg/registry/apps/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
@@ -37,7 +42,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -133,7 +138,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	// Test with admin user for basic functionality
@@ -215,7 +220,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -477,7 +482,7 @@ func TestIntegrationCRUD(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -554,7 +559,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationBasicAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -576,7 +581,7 @@ func TestIntegrationBasicAPI(t *testing.T) {
 func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -715,13 +720,21 @@ func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 		created, err := client.Create(ctx, alertRule, v1.CreateOptions{})
 		require.Error(t, err)
 		require.Nil(t, created)
+
+		t.Run("unless the write opts in with the annotation", func(t *testing.T) {
+			alertRule.Annotations[v0alpha1.AllowGroupWritesAnnotationKey] = "true"
+			created, err := client.Create(ctx, alertRule, v1.CreateOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "some-group", created.Labels[v0alpha1.GroupLabelKey])
+			require.Equal(t, "0", created.Labels[v0alpha1.GroupIndexLabelKey])
+		})
 	})
 }
 
 func TestIntegrationNotificationSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1018,12 +1031,22 @@ func TestIntegrationNotificationSettings(t *testing.T) {
 	})
 }
 
-func TestIntegrationListWithLabelSelectors(t *testing.T) {
+func TestIntegrationList(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
+	folderlessReader := helper.CreateUser("folderless-rule-reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+		{
+			Actions:           []string{accesscontrol.ActionAlertingRuleRead},
+			Resource:          "folders",
+			ResourceID:        "folder-with-no-rules",
+			ResourceAttribute: "uid",
+		},
+	})
+	folderlessReaderClient := common.NewAlertRuleClient(t, folderlessReader)
 
 	common.CreateTestFolder(t, helper, "folder-alpha")
 	common.CreateTestFolder(t, helper, "folder-beta")
@@ -1078,10 +1101,10 @@ func TestIntegrationListWithLabelSelectors(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
-		_ = client.Delete(ctx, alpha1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, alpha2.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta2.Name, v1.DeleteOptions{})
 	})
 
 	t.Run("filter by folder label include", func(t *testing.T) {
@@ -1101,12 +1124,188 @@ func TestIntegrationListWithLabelSelectors(t *testing.T) {
 			require.Equal(t, "folder-beta", item.Labels[v0alpha1.FolderLabelKey])
 		}
 	})
+
+	t.Run("non-existent folder label returns no rules for viewer", func(t *testing.T) {
+		list, err := viewerClient.List(ctx, v1.ListOptions{LabelSelector: "grafana.app/folder=non-existent-folder"})
+		require.NoError(t, err)
+		require.Empty(t, list.Items)
+	})
+
+	t.Run("reader with no accessible folders gets no rules", func(t *testing.T) {
+		_, err := folderlessReaderClient.Get(ctx, beta1.Name, v1.GetOptions{})
+		require.True(t, k8serrors.IsForbidden(err))
+
+		list, err := folderlessReaderClient.List(ctx, v1.ListOptions{})
+		require.NoError(t, err)
+		require.Empty(t, list.Items)
+	})
+}
+
+func TestIntegrationDeleteCollection(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	helper := common.GetTestHelper(t)
+	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
+	recordingClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+
+	common.CreateTestFolder(t, helper, "dc-folder-alpha")
+	common.CreateTestFolder(t, helper, "dc-folder-beta")
+
+	makeRule := func(folder string) *v0alpha1.AlertRule {
+		rule := ngmodels.RuleGen.With(
+			ngmodels.RuleMuts.WithUniqueUID(),
+			ngmodels.RuleMuts.WithUniqueTitle(),
+			ngmodels.RuleMuts.WithNamespaceUID(folder),
+			ngmodels.RuleMuts.WithIntervalMatching(time.Duration(10)*time.Second),
+		).Generate()
+		return &v0alpha1.AlertRule{
+			ObjectMeta: v1.ObjectMeta{
+				Namespace:   "default",
+				Annotations: map[string]string{"grafana.app/folder": folder},
+			},
+			Spec: v0alpha1.AlertRuleSpec{
+				Title: rule.Title,
+				Expressions: v0alpha1.AlertRuleExpressionMap{
+					"A": {
+						QueryType:     new("query"),
+						DatasourceUID: new(v0alpha1.AlertRuleDatasourceUID(rule.Data[0].DatasourceUID)),
+						Model:         rule.Data[0].Model,
+						Source:        new(true),
+						RelativeTimeRange: &v0alpha1.AlertRuleRelativeTimeRange{
+							From: v0alpha1.AlertRulePromDurationWMillis("5m"),
+							To:   v0alpha1.AlertRulePromDurationWMillis("0s"),
+						},
+					},
+				},
+				Trigger: v0alpha1.AlertRuleIntervalTrigger{
+					Interval: v0alpha1.AlertRulePromDuration(fmt.Sprintf("%ds", rule.IntervalSeconds)),
+				},
+				NoDataState:  common.ToK8sNoDataState(rule.NoDataState),
+				ExecErrState: common.ToK8sExecErrState(rule.ExecErrState),
+			},
+		}
+	}
+
+	alpha1, err := client.Create(ctx, makeRule("dc-folder-alpha"), v1.CreateOptions{})
+	require.NoError(t, err)
+	alpha2, err := client.Create(ctx, makeRule("dc-folder-alpha"), v1.CreateOptions{})
+	require.NoError(t, err)
+	beta1, err := client.Create(ctx, makeRule("dc-folder-beta"), v1.CreateOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		for _, name := range []string{alpha1.Name, alpha2.Name, beta1.Name} {
+			_ = client.Delete(context.WithoutCancel(ctx), name, v1.DeleteOptions{})
+		}
+	})
+
+	// A recording rule in the folder being deleted from must survive: the two kinds share a table and a folder.
+	recordingRule := ngmodels.RuleGen.With(
+		ngmodels.RuleMuts.WithUniqueUID(),
+		ngmodels.RuleMuts.WithUniqueTitle(),
+		ngmodels.RuleMuts.WithAllRecordingRules(),
+		ngmodels.RuleMuts.WithIntervalMatching(time.Duration(10)*time.Second),
+	).Generate()
+	recording, err := recordingClient.Create(ctx, &v0alpha1.RecordingRule{
+		ObjectMeta: v1.ObjectMeta{
+			Namespace:   "default",
+			Annotations: map[string]string{"grafana.app/folder": "dc-folder-alpha"},
+		},
+		Spec: v0alpha1.RecordingRuleSpec{
+			Title:               recordingRule.Title,
+			Metric:              v0alpha1.RecordingRuleMetricName(recordingRule.Record.Metric),
+			TargetDatasourceUID: v0alpha1.RecordingRuleDatasourceUID(recordingRule.Record.TargetDatasourceUID),
+			Expressions: v0alpha1.RecordingRuleExpressionMap{
+				"A": {
+					QueryType:     new(recordingRule.Data[0].QueryType),
+					DatasourceUID: new(v0alpha1.RecordingRuleDatasourceUID(recordingRule.Data[0].DatasourceUID)),
+					Model:         recordingRule.Data[0].Model,
+					Source:        new(true),
+					RelativeTimeRange: &v0alpha1.RecordingRuleRelativeTimeRange{
+						From: v0alpha1.RecordingRulePromDurationWMillis("5m"),
+						To:   v0alpha1.RecordingRulePromDurationWMillis("0s"),
+					},
+				},
+			},
+			Trigger: v0alpha1.RecordingRuleIntervalTrigger{
+				Interval: v0alpha1.RecordingRulePromDuration(fmt.Sprintf("%ds", recordingRule.IntervalSeconds)),
+			},
+		},
+	}, v1.CreateOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = recordingClient.Delete(context.WithoutCancel(ctx), recording.Name, v1.DeleteOptions{}) })
+
+	alphaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-alpha"}
+	betaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-beta"}
+
+	t.Run("a user without delete permission cannot delete the collection", func(t *testing.T) {
+		err := viewerClient.Client.DeleteCollection(ctx, v1.DeleteOptions{}, alphaSelector)
+		require.True(t, k8serrors.IsForbidden(err), "got %v", err)
+
+		list, err := client.List(ctx, alphaSelector)
+		require.NoError(t, err)
+		require.Len(t, list.Items, 2)
+	})
+
+	t.Run("dry-run deletes nothing", func(t *testing.T) {
+		err := client.Client.DeleteCollection(ctx, v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}, alphaSelector)
+		require.NoError(t, err)
+
+		list, err := client.List(ctx, alphaSelector)
+		require.NoError(t, err)
+		require.Len(t, list.Items, 2)
+	})
+
+	t.Run("honors a limit larger than a page", func(t *testing.T) {
+		pageSize := rulescommon.DeleteCollectionPageSize
+		rulescommon.DeleteCollectionPageSize = 1
+		t.Cleanup(func() { rulescommon.DeleteCollectionPageSize = pageSize })
+		common.CreateTestFolder(t, helper, "dc-folder-gamma")
+		for range 3 {
+			created, err := client.Create(ctx, makeRule("dc-folder-gamma"), v1.CreateOptions{})
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
+		}
+		selector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-gamma"}
+
+		limited := selector
+		limited.Limit = 2
+		require.NoError(t, client.Client.DeleteCollection(ctx, v1.DeleteOptions{}, limited))
+
+		list, err := client.List(ctx, selector)
+		require.NoError(t, err)
+		require.Len(t, list.Items, 1, "the limit spans two pages, so two of the three rules are deleted")
+	})
+
+	t.Run("deletes only the rules matching the selector", func(t *testing.T) {
+		// One rule per page makes the two matching rules take two list-and-delete rounds.
+		pageSize := rulescommon.DeleteCollectionPageSize
+		rulescommon.DeleteCollectionPageSize = 1
+		t.Cleanup(func() { rulescommon.DeleteCollectionPageSize = pageSize })
+
+		require.NoError(t, client.Client.DeleteCollection(ctx, v1.DeleteOptions{}, alphaSelector))
+
+		list, err := client.List(ctx, alphaSelector)
+		require.NoError(t, err)
+		require.Empty(t, list.Items)
+
+		list, err = client.List(ctx, betaSelector)
+		require.NoError(t, err)
+		require.Len(t, list.Items, 1)
+		require.Equal(t, beta1.Name, list.Items[0].Name)
+
+		recordings, err := recordingClient.List(ctx, alphaSelector)
+		require.NoError(t, err)
+		require.Len(t, recordings.Items, 1)
+		require.Equal(t, recording.Name, recordings.Items[0].Name)
+	})
 }
 
 func TestIntegrationListWithFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1160,8 +1359,8 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		created2, err := client.Create(ctx, r2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, created1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, created2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), created1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), created2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1203,10 +1402,10 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		ca2, err := client.Create(ctx, active2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, cp1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, cp2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("true returns only paused rules", func(t *testing.T) {
@@ -1251,9 +1450,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1296,9 +1495,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1352,9 +1551,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only rules with the matching receiver", func(t *testing.T) {
@@ -1409,9 +1608,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only rules with simplified routing", func(t *testing.T) {
@@ -1448,7 +1647,7 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1479,8 +1678,8 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 	_, err = routingTreeClient.Create(ctx, otherTree, resource.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = routingTreeClient.Delete(ctx, matchTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
-		_ = routingTreeClient.Delete(ctx, otherTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		_ = routingTreeClient.Delete(context.WithoutCancel(ctx), matchTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		_ = routingTreeClient.Delete(context.WithoutCancel(ctx), otherTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 	})
 
 	baseRule := func(folder string) *v0alpha1.AlertRule {
@@ -1550,9 +1749,9 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1604,9 +1803,9 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		list, err := client.List(ctx, v1.ListOptions{
@@ -1628,7 +1827,7 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 func TestIntegrationAlertRuleStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client, err := v0alpha1.NewAlertRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -1672,7 +1871,9 @@ func TestIntegrationAlertRuleStatusSubresource(t *testing.T) {
 
 	created, err := client.Create(ctx, ruleResource, resource.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{}) })
+	t.Cleanup(func() {
+		_ = client.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+	})
 
 	evalTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 

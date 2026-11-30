@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -185,7 +184,7 @@ func setupDB(b testing.TB) benchScenario {
 
 	userIDs := make([]int64, 0, TEAM_MEMBER_NUM)
 	for i := range TEAM_MEMBER_NUM {
-		u, err := userSvc.Create(context.Background(), &user.CreateUserCommand{
+		u, err := userSvc.Create(b.Context(), &user.CreateUserCommand{
 			OrgID: orgID,
 			Login: fmt.Sprintf("user%d", i),
 		})
@@ -245,7 +244,7 @@ func setupDB(b testing.TB) benchScenario {
 			Created: now,
 		})
 	}
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("team", teams, opts)
 		require.NoError(b, err)
 
@@ -372,7 +371,7 @@ func setupDB(b testing.TB) benchScenario {
 		}
 	}
 
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("folder", folders, opts)
 		require.NoError(b, err)
 
@@ -423,10 +422,11 @@ func setupServer(b testing.TB, sc benchScenario, features featuremgmt.FeatureTog
 	folderSearchMock.On("GetStats", mock.Anything, mock.Anything, mock.Anything).Return(emptyStatsResponse, nil).Maybe()
 	folderServiceWithFlagOn := folderimpl.ProvideService(
 		ac, sc.userSvc, features, supportbundlestest.NewFakeBundleService(), nil, cfg, nil, tracing.InitializeTracerForTest(), folderSearchMock, sort.ProvideService(), apiserver.WithoutRestConfig)
-	acSvc := acimpl.ProvideOSSService(
+	acSvc, initErr := acimpl.ProvideOSSService(
 		sc.cfg, acdb.ProvideService(sc.db), actionSets, localcache.ProvideService(),
 		features, tracing.InitializeTracerForTest(), sc.db, permreg.ProvidePermissionRegistry(), nil, iam.Features{}, nil, nil,
 	)
+	require.NoError(b, initErr)
 	serviceAccountRetriever := &serviceaccountstest.FakeServiceAccountService{}
 	folderPermissions, err := ossaccesscontrol.ProvideFolderPermissions(
 		cfg, features, routing.NewRouteRegister(), sc.db, ac, iam.Features{}, license, folderServiceWithFlagOn, acSvc, sc.teamSvc, sc.userSvc, serviceAccountRetriever, actionSets, &mockDirectRestConfigProvider{host: "http://localhost"})
