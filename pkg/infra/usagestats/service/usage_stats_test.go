@@ -121,7 +121,7 @@ func TestMetrics(t *testing.T) {
 		t.Cleanup(wg.Wait)
 		go func() {
 			defer wg.Done()
-			_, err := uss.sendUsageStats(t.Context())
+			_, err := uss.sendUsageStats(context.WithoutCancel(t.Context()))
 			assert.NoError(t, err)
 		}()
 
