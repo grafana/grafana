@@ -21,6 +21,7 @@ jest.mock('@grafana/assistant', () => ({
 jest.mock('@openfeature/react-sdk', () => ({
   ...jest.requireActual('@openfeature/react-sdk'),
   useBooleanFlagValue: (_flag: string, defaultValue: boolean) => defaultValue,
+  useFlag: (_flag: string, defaultValue: boolean) => ({ value: defaultValue }),
 }));
 
 const defaultTz = 'browser';
@@ -910,6 +911,37 @@ describe('InfiniteScroll onRenderedLogsChanged', () => {
     onRenderedLogsChanged.mockClear();
 
     rerender(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={[]} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    await waitFor(() => expect(onRenderedLogsChanged).toHaveBeenCalledWith(undefined, []));
+  });
+
+  test('notifies with undefined indices on initial mount with zero logs', async () => {
+    // react-window never calls onItemsRendered for a zero-item list, so there are no cached indices
+    // to react to here. The notification has to happen without them.
+    const onRenderedLogsChanged = jest.fn();
+    const { element } = getMockElement(0);
+
+    render(
       <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
         <InfiniteScroll {...defaultProps} logs={[]} scrollElement={element as unknown as HTMLDivElement}>
           {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (

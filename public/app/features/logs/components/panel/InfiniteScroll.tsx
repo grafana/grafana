@@ -378,7 +378,15 @@ export const InfiniteScroll = ({
   );
 
   useEffect(() => {
-    if (cachedIndicesRef.current && onRenderedLogsChanged) {
+    if (!onRenderedLogsChanged) {
+      return;
+    }
+    if (logs.length === 0) {
+      // react-window never calls onItemsRendered for a zero-row list, so there's nothing cached to
+      // notice the empty state from (e.g. remounting after a filter clears all rows). Report it explicitly
+      // so a stale non-empty window doesn't linger.
+      onRenderedLogsChanged(undefined, logs);
+    } else if (cachedIndicesRef.current) {
       // Cached indices are needed when the indices don't change but the logs do
       onRenderedLogsChanged(clampIndicesToLogs(cachedIndicesRef.current, logs), logs);
     }
