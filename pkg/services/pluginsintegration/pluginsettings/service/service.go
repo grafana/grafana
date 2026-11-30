@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/secrets"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 // maxJSONDataBytes is the MySQL TEXT size of plugin_setting.json_data and secure_json_data, used as the limit on all databases.
@@ -19,23 +20,35 @@ import (
 // can no longer be read.
 const maxJSONDataBytes = 65535
 
+const pluginSettingTable = "plugin_setting"
+
 func ProvideService(db db.DB,
 	secretsService secrets.Service, //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 ) *Service {
-	s := &Service{
-		db: db,
+	return NewService(legacysql.NewDatabaseProvider(db), secretsService)
+}
+
+// NewService stores plugin settings through dbProvider, which must resolve to
+// one tenant's database: decrypted values are cached by row ID.
+//
+// Updates take no row locks, so they also work where SELECT FOR UPDATE is
+// unavailable. An update applies only if the row is unchanged since the same
+// transaction read it, and otherwise fails with ErrPluginSettingConflict.
+func NewService(dbProvider legacysql.LegacyDatabaseProvider,
+	secretsService secrets.Service, //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
+) *Service {
+	return &Service{
+		db: dbProvider,
 		decryptionCache: secureJSONDecryptionCache{
 			cache: make(map[int64]cachedDecryptedJSON),
 		},
 		secretsService: secretsService,
 		logger:         log.New("pluginsettings"),
 	}
-
-	return s
 }
 
 type Service struct {
-	db              db.DB
+	db              legacysql.LegacyDatabaseProvider
 	decryptionCache secureJSONDecryptionCache
 	secretsService  secrets.Service //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 
@@ -146,7 +159,12 @@ func (s *Service) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
 }
 
 func (s *Service) getPluginSettingsInfo(ctx context.Context, orgID int64) ([]*pluginsettings.PluginSettingInfo, error) {
-	sql := `SELECT org_id, plugin_id, enabled, plugin_version FROM plugin_setting `
+	helper, err := s.db(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	sql := `SELECT org_id, plugin_id, enabled, plugin_version FROM ` + helper.Table(pluginSettingTable) + ` `
 	params := make([]any, 0)
 
 	if orgID != 0 {
@@ -155,7 +173,7 @@ func (s *Service) getPluginSettingsInfo(ctx context.Context, orgID int64) ([]*pl
 	}
 
 	var rslt []*pluginsettings.PluginSettingInfo
-	err := s.db.WithDbSession(ctx, func(sess *db.Session) error {
+	err = helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
 		return sess.SQL(sql, params...).Find(&rslt)
 	})
 	if err != nil {
@@ -166,9 +184,13 @@ func (s *Service) getPluginSettingsInfo(ctx context.Context, orgID int64) ([]*pl
 }
 
 func (s *Service) getPluginSettingById(ctx context.Context, query *pluginsettings.GetPluginSettingByIdQuery) error {
-	return s.db.WithDbSession(ctx, func(sess *db.Session) error {
+	helper, err := s.db(ctx)
+	if err != nil {
+		return err
+	}
+	return helper.DB.WithDbSession(ctx, func(sess *db.Session) error {
 		pluginSetting := pluginsettings.PluginSetting{OrgId: query.OrgId, PluginId: query.PluginId}
-		has, err := sess.Get(&pluginSetting)
+		has, err := sess.Table(helper.Table(pluginSettingTable)).Get(&pluginSetting)
 		if err != nil {
 			return err
 		} else if !has {
@@ -180,15 +202,19 @@ func (s *Service) getPluginSettingById(ctx context.Context, query *pluginsetting
 }
 
 func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.UpdatePluginSettingCmd) error {
-	return s.db.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	helper, err := s.db(ctx)
+	if err != nil {
+		return err
+	}
+	return helper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		var pluginSetting pluginsettings.PluginSetting
 
-		exists, err := sess.Where("org_id=? and plugin_id=?", cmd.OrgId, cmd.PluginId).Get(&pluginSetting)
+		exists, err := sess.Table(helper.Table(pluginSettingTable)).Where("org_id=? and plugin_id=?", cmd.OrgId, cmd.PluginId).Get(&pluginSetting)
 		if err != nil {
 			return err
 		}
-		sess.UseBool("enabled")
 		if !exists {
+			now := nextUpdated(time.Time{})
 			pluginSetting = pluginsettings.PluginSetting{
 				PluginId:       cmd.PluginId,
 				OrgId:          cmd.OrgId,
@@ -196,8 +222,8 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 				JsonData:       cmd.JsonData,
 				PluginVersion:  cmd.PluginVersion,
 				SecureJsonData: cmd.EncryptedSecureJsonData,
-				Created:        time.Now(),
-				Updated:        time.Now(),
+				Created:        now,
+				Updated:        now,
 			}
 
 			// add state change event on commit success
@@ -211,8 +237,7 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 				return err
 			}
 
-			_, err = sess.Insert(&pluginSetting)
-			return err
+			return insertPluginSetting(sess, helper, &pluginSetting)
 		}
 
 		maps.Copy(pluginSetting.SecureJsonData, cmd.EncryptedSecureJsonData)
@@ -229,19 +254,71 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 			})
 		}
 
-		pluginSetting.Updated = time.Now()
+		read := pluginSetting.Updated
 		pluginSetting.Enabled = cmd.Enabled
 		pluginSetting.JsonData = cmd.JsonData
 		pluginSetting.PluginVersion = cmd.PluginVersion
-
-		_, err = sess.ID(pluginSetting.Id).Update(&pluginSetting)
-		return err
+		return updateReadPluginSetting(sess, helper, &pluginSetting, read)
 	})
 }
 
+// insertPluginSetting reports a concurrent insert of the same setting, which
+// violates the (org_id, plugin_id) unique index, as a conflict.
+func insertPluginSetting(sess *db.Session, helper *legacysql.LegacyDatabaseHelper, ps *pluginsettings.PluginSetting) error {
+	_, err := sess.Table(helper.Table(pluginSettingTable)).UseBool("enabled").Insert(ps)
+	if err != nil && helper.DB.GetDialect().IsUniqueConstraintViolation(err) {
+		return pluginsettings.ErrPluginSettingConflict.Errorf("plugin setting %s was created concurrently: %w", ps.PluginId, err)
+	}
+	return err
+}
+
+// updateReadPluginSetting writes ps only if the row is still at the updated
+// time read, so a write committed in between is reported, not overwritten.
+func updateReadPluginSetting(sess *db.Session, helper *legacysql.LegacyDatabaseHelper, ps *pluginsettings.PluginSetting, read time.Time) error {
+	ps.Updated = nextUpdated(read)
+	// Empty values keep the stored ones, as a struct update does. The columns
+	// are listed because UseBool("enabled") would also make enabled a condition.
+	cols := []string{"enabled", "updated"}
+	if len(ps.JsonData) > 0 {
+		cols = append(cols, "json_data")
+	}
+	if len(ps.SecureJsonData) > 0 {
+		cols = append(cols, "secure_json_data")
+	}
+	if ps.PluginVersion != "" {
+		cols = append(cols, "plugin_version")
+	}
+	affected, err := sess.Table(helper.Table(pluginSettingTable)).ID(ps.Id).
+		Cols(cols...).
+		Update(ps, &pluginsettings.PluginSetting{Updated: read})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return pluginsettings.ErrPluginSettingConflict.Errorf("plugin setting %s changed after it was read", ps.PluginId)
+	}
+	return nil
+}
+
+// nextUpdated returns the updated time for a write that replaces a row last
+// updated at prev. The column stores whole seconds, so the time is truncated
+// and moved past prev: every write then changes it, which both the conflict
+// check and the decryption cache rely on.
+func nextUpdated(prev time.Time) time.Time {
+	now := time.Now().Truncate(time.Second)
+	if !now.After(prev) {
+		return prev.Truncate(time.Second).Add(time.Second)
+	}
+	return now
+}
+
 func (s *Service) updatePluginSettingVersion(ctx context.Context, cmd *pluginsettings.UpdatePluginSettingVersionCmd) error {
-	return s.db.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
-		_, err := sess.Exec("UPDATE plugin_setting SET plugin_version=? WHERE org_id=? AND plugin_id=?", cmd.PluginVersion, cmd.OrgId, cmd.PluginId)
+	helper, err := s.db(ctx)
+	if err != nil {
+		return err
+	}
+	return helper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		_, err := sess.Exec("UPDATE "+helper.Table(pluginSettingTable)+" SET plugin_version=? WHERE org_id=? AND plugin_id=?", cmd.PluginVersion, cmd.OrgId, cmd.PluginId)
 		return err
 	})
 }
