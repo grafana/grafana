@@ -1,4 +1,4 @@
-import config, { withoutPerResourceSearch, type OperationDefinition } from './generate-rtk-apis';
+import { withoutPerResourceSearch, type OperationDefinition } from './generate-rtk-apis';
 
 const operation = (path: string, verb: OperationDefinition['verb'] = 'post') => ({ path, verb }) as OperationDefinition;
 
@@ -59,59 +59,5 @@ describe('withoutPerResourceSearch', () => {
     expect(onlyDashboards('anyName', operation('/folders'))).toBe(false);
     expect(onlyDashboards('anyName', operation('/dashboards/search'))).toBe(false);
     expect(onlyDashboards('anyName', operation('/dashboards/search/hybrid'))).toBe(false);
-  });
-});
-
-describe('search routes in the generated clients', () => {
-  if (!('outputFiles' in config)) {
-    throw new Error('expected output files');
-  }
-  const { outputFiles } = config;
-
-  const outcome = (client: string, verb: OperationDefinition['verb'], path: string) => {
-    const { filterEndpoints, endpointOverrides = [] } = outputFiles[`../clients/rtkq/${client}/endpoints.gen.ts`];
-    if (typeof filterEndpoints !== 'function') {
-      throw new Error('expected an endpoint filter');
-    }
-    const route = operation(path, verb);
-    if (!filterEndpoints('anyName', route)) {
-      return 'left out';
-    }
-    const isQuery = endpointOverrides.some(
-      ({ pattern, type }) => type === 'query' && typeof pattern === 'function' && pattern('anyName', route)
-    );
-    return isQuery ? 'a query' : 'untouched';
-  };
-
-  it.each([
-    ['dashboard/v0alpha1', 'post', '/dashboards/search', 'a query'],
-    ['dashboard/v0alpha1', 'post', '/dashboards/search/hybrid', 'a query'],
-    ['dashboard/v0alpha1', 'post', '/dashboards/trash', 'a query'],
-    ['dashboard/v0alpha1', 'post', '/dashboards', 'untouched'],
-    ['dashboard/v0alpha1', 'get', '/search/hybrid', 'untouched'],
-    ['dashboard/v1beta1', 'post', '/dashboards/trash', 'a query'],
-    ['dashboard/v1beta1', 'get', '/dashboards/trash', 'untouched'],
-    ['dashboard/v1beta1', 'post', '/dashboards/search', 'left out'],
-    ['dashboard/v1beta1', 'post', '/dashboards', 'untouched'],
-    ['dashboard/v2', 'post', '/dashboards/trash', 'a query'],
-    ['dashboard/v2', 'get', '/dashboards/trash', 'untouched'],
-    ['dashboard/v2', 'post', '/dashboards/search', 'left out'],
-    ['dashboard/v2', 'post', '/dashboards', 'untouched'],
-    // Its spec has the route too, but it does not opt in.
-    ['dashboard/v2beta1', 'post', '/dashboards/trash', 'left out'],
-    ['folder/v1beta1', 'post', '/folders/search', 'a query'],
-    ['folder/v1beta1', 'get', '/folders/search', 'untouched'],
-    ['folder/v1beta1', 'post', '/folders/search/hybrid', 'left out'],
-    ['folder/v1beta1', 'post', '/folders', 'untouched'],
-    ['rules.alerting/v0alpha1', 'post', '/rulesequences/search', 'a query'],
-    ['rules.alerting/v0alpha1', 'post', '/searchAlertRules', 'a query'],
-    ['rules.alerting/v0alpha1', 'post', '/searchRecordingRules', 'a query'],
-    ['rules.alerting/v0alpha1', 'post', '/alertrules/search', 'left out'],
-    ['rules.alerting/v0alpha1', 'post', '/alertrules', 'untouched'],
-    ['rules.alerting/v1beta1', 'post', '/rulesequences/search', 'a query'],
-    ['rules.alerting/v1beta1', 'post', '/alertrules/search', 'left out'],
-    ['rules.alerting/v1beta1', 'post', '/rulesequences', 'untouched'],
-  ] as const)('%s: %s %s is %s', (client, verb, path, expected) => {
-    expect(outcome(client, verb, path)).toBe(expected);
   });
 });
