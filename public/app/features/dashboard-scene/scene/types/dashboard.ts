@@ -112,9 +112,14 @@ export function isFullDashboardEditing(state: Pick<DashboardSceneState, 'mode' |
   return Boolean(state.isEditing && mode !== 'composer' && (!dashboardModesEnabled() || mode === 'edit'));
 }
 
-/** A plan preview stays in view mode, but its layout can still be arranged by hand. */
-export function isArrangingPlan(state: Pick<DashboardSceneState, 'planning'>): boolean {
+/** A plan preview the user can edit, which they do in Composer: it stays in view mode otherwise. */
+export function isEditablePlanPreview(state: Pick<DashboardSceneState, 'planning'>): boolean {
   return state.planning?.phase === 'preview' && dashboardPlanEditingEnabled();
+}
+
+/** Composer is open on an editable plan preview, so its layout can be arranged by hand. */
+export function isArrangingPlan(state: Pick<DashboardSceneState, 'planning' | 'mode' | 'isEditing'>): boolean {
+  return isEditablePlanPreview(state) && isComposerMode(state);
 }
 
 /**
@@ -123,7 +128,7 @@ export function isArrangingPlan(state: Pick<DashboardSceneState, 'planning'>): b
  * tool), and the first move over Viewing switches Composer to Editing.
  */
 export function canArrangeLayout(state: Pick<DashboardSceneState, 'mode' | 'isEditing' | 'planning'>): boolean {
-  return isFullDashboardEditing(state) || isArrangingPlan(state) || isComposerMode(state);
+  return isFullDashboardEditing(state) || isComposerMode(state);
 }
 
 export function isDashboardReviewing(state: Pick<DashboardSceneState, 'mode' | 'isEditing'>): boolean {
