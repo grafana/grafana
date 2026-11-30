@@ -544,7 +544,7 @@ importers:
         version: 12.3.0
       micro-memoize:
         specifier: ^5.0.0
-        version: 5.2.2
+        version: 5.2.3
       ml-regression-polynomial:
         specifier: ^4.0.0
         version: 4.0.0
@@ -1400,7 +1400,7 @@ importers:
         version: 4.18.1
       micro-memoize:
         specifier: ^5.0.0
-        version: 5.2.2
+        version: 5.2.3
       msw:
         specifier: ^2.0.0
         version: 2.10.4(@types/node@26.6.11)(@typescript/typescript6@6.0.2)
@@ -1826,7 +1826,7 @@ importers:
         version: 2.2.1
       micro-memoize:
         specifier: ^5.0.0
-        version: 5.2.2
+        version: 5.2.3
       react:
         specifier: '>=19'
         version: 19.2.8
@@ -2481,7 +2481,7 @@ importers:
         version: 4.18.1
       micro-memoize:
         specifier: ^5.0.0
-        version: 5.2.2
+        version: 5.2.3
       monaco-editor:
         specifier: ^0.34.1
         version: 0.34.1
@@ -12123,8 +12123,8 @@ packages:
     resolution: {integrity: sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw==}
     engines: {node: '>=22.12.0'}
 
-  micro-memoize@5.2.2:
-    resolution: {integrity: sha512-BQGcwWF+rFFN9kdxnoUP0bdjPSBFfuusK4N5EncO7ORWunkfu1BFeLrR6aPmD5OkPdQi6xYxrSeEtKqNe0JaMA==}
+  micro-memoize@5.2.3:
+    resolution: {integrity: sha512-oXCKwxqhydAgRtuetoQlMCAzNxiBDKRUOEsjpjb+4YK5ogoL99qYqE0qrqSk1VzmKBuQ7dnCJnf+VrxigvNgUg==}
 
   micromark-util-character@2.1.1:
     resolution: {integrity: sha512-wv8tdUTJ3thSFFFJKtpYKOYiGP2+v96Hvk4Tu8KpCAsTMs6yi+nVmGh1syvSCsaxz45J6Jbw+9DD6g97+NV67Q==}
@@ -26575,7 +26575,7 @@ snapshots:
       stylis: 4.4.0
       ts-dedent: 2.3.0
 
-  micro-memoize@5.2.2:
+  micro-memoize@5.2.3:
     dependencies:
       fast-equals: 5.4.5
       fast-stringify: 4.0.3
