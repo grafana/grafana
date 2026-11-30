@@ -409,7 +409,7 @@ describe('RulesTable RBAC', () => {
         .join(';');
 
       expect(tableCss).toContain('minmax(75px, max-content)');
-      expect(tableCss).toContain('minmax(215px, max-content)');
+      expect(tableCss).toContain('minmax(min-content, max-content)');
 
       unmount();
     });

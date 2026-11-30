@@ -186,7 +186,7 @@ const getStyles = <T extends unknown>(
     }
 
     if (typeof col.size === 'number') {
-      return `minmax(0, ${col.size}fr)`;
+      return `${col.size}fr`;
     }
 
     return col.size;
@@ -263,8 +263,7 @@ const getStyles = <T extends unknown>(
       css({
         display: 'flex',
         alignItems: 'center',
-        minWidth: 0,
-        overflow: 'hidden',
+        overflowWrap: 'break-word',
         padding: theme.spacing(1),
         justifyContent: alignColumn || 'initial',
 
@@ -274,7 +273,9 @@ const getStyles = <T extends unknown>(
         },
       }),
     bodyCell: css({
+      minWidth: 0,
       overflow: 'hidden',
+      overflowWrap: 'anywhere',
 
       [theme.breakpoints.down('sm')]: {
         gridColumnEnd: 'right',

@@ -113,7 +113,7 @@ export const RuleActionsButtons = ({ compact, showViewButton, rule, rulesSource 
     (rulerRuleType.grafana.alertingRule(rule.rulerRule) || prometheusRuleType.grafana.alertingRule(rule.promRule));
 
   return (
-    <Stack gap={1} alignItems="center" wrap="nowrap">
+    <Stack gap={1} alignItems="center" wrap="wrap">
       {buttons}
       <AlertRuleMenu
         rulerRule={rule.rulerRule}

@@ -305,7 +305,7 @@ function useColumns(
       label: t('alerting.use-columns.label.actions', 'Actions'),
       // eslint-disable-next-line react/display-name
       renderCell: ({ data: rule }) => <RuleActionsCell rule={rule} isLoadingRuler={isRulerLoading} />,
-      size: 'minmax(215px, max-content)',
+      size: 'minmax(min-content, max-content)',
     });
 
     return columns;
