@@ -9,6 +9,7 @@ import {
   filterTree,
   flattenTree,
   getIconName,
+  getResourceFilterKey,
   getTreeItemKind,
   getTypeLabel,
   getStatus,
@@ -1460,6 +1461,34 @@ describe('filterByStatusAndResources by resource', () => {
     const result = filterByStatusAndResources(tree, [], ['example.ext.grafana.app/dashboards']);
 
     expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
+  });
+
+  it('should match every member group of a collection kind by its collection group', () => {
+    const dataSources: TreeItem[] = [
+      {
+        path: 'prom.json',
+        title: 'prom',
+        group: 'prometheus.datasource.grafana.app',
+        resource: 'datasources',
+        level: 0,
+        children: [],
+      },
+      {
+        path: 'loki.json',
+        title: 'loki',
+        group: 'loki.datasource.grafana.app',
+        resource: 'datasources',
+        level: 0,
+        children: [],
+      },
+    ];
+    const key = getResourceFilterKey('prometheus.datasource.grafana.app', 'datasources');
+
+    expect(key).toBe('datasource.grafana.app/datasources');
+    expect(filterByStatusAndResources(dataSources, [], [key]).map((item) => item.path)).toEqual([
+      'prom.json',
+      'loki.json',
+    ]);
   });
 });
 

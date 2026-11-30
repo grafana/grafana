@@ -295,7 +295,8 @@ export function getStatusCategory(node: TreeItem): StatusCategory | undefined {
  * empty list disables that filter.
  */
 export function getResourceFilterKey(group: string, resource: string): string {
-  return `${group}/${resource}`;
+  const kind = findKindByResource(group, resource);
+  return `${kind?.collectionGroup ? kind.group : group}/${resource}`;
 }
 
 export function filterByStatusAndResources(
