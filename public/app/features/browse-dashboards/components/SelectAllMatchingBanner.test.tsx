@@ -118,23 +118,54 @@ describe('SelectAllMatchingBanner', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('does not select anything if the results change while loading', async () => {
-    const { result, loadMoreItems } = makeResult(120);
-    let finishLoading = () => {};
-    loadMoreItems.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
+  describe('when the search changes while loading', () => {
+    async function startLoad() {
+      const { result, loadMoreItems } = makeResult(120);
+      const loadRows = loadMoreItems.getMockImplementation()!;
+      let finishLoading = () => {};
+      loadMoreItems.mockImplementationOnce(async (stopIndex: number) => {
+        await new Promise<void>((resolve) => {
           finishLoading = resolve;
-        })
-    );
+        });
+        await loadRows(stopIndex);
+      });
 
-    const { user, store, rerender } = setup(result);
-    await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+      const rendered = setup(result);
+      await rendered.user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+      return { result, finishLoading: () => finishLoading(), ...rendered };
+    }
 
-    rerender(<SelectAllMatchingBanner result={makeResult(300).result} permissions={permissions} />);
-    finishLoading();
+    const selectedCount = (store: ReturnType<typeof configureStore>) =>
+      Object.values(store.getState().browseDashboards.selectedItems.dashboard).filter(Boolean).length;
 
-    await waitFor(() => expect(loadMoreItems).toHaveBeenCalled());
-    expect(Object.keys(store.getState().browseDashboards.selectedItems.dashboard)).toHaveLength(PAGE_SIZE);
+    it('does not select rows from the replaced result, and re-enables the button', async () => {
+      const { result, finishLoading, store, rerender } = await startLoad();
+
+      rerender(<SelectAllMatchingBanner result={makeResult(300).result} permissions={permissions} />);
+      finishLoading();
+
+      await waitFor(() => expect(result.view.length).toBe(120));
+      expect(selectedCount(store)).toBe(PAGE_SIZE);
+      expect(screen.getByRole('button', { name: 'Select all 300 items matching this search' })).toBeEnabled();
+    });
+
+    it('does not select rows when a new search started but its result has not arrived', async () => {
+      const { result, finishLoading, store, rerender } = await startLoad();
+
+      rerender(<SelectAllMatchingBanner result={result} permissions={permissions} searchLoading />);
+      finishLoading();
+
+      await waitFor(() => expect(result.view.length).toBe(120));
+      expect(selectedCount(store)).toBe(PAGE_SIZE);
+    });
+  });
+
+  it('does not offer to select more when the cap is already loaded and selected', () => {
+    const { result } = makeResult(1000, 600);
+    setup(result, 600);
+
+    expect(screen.getByText('600 items selected')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only the first/)).not.toBeInTheDocument();
   });
 });

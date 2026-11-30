@@ -15,6 +15,7 @@ import { TableCellHeight } from '@grafana/schema';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 import { useTableStyles, TableCell } from '@grafana/ui/internal';
 import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/customFlexTableLayout';
+import { MAX_SELECT_ALL_ITEMS } from 'app/features/browse-dashboards/constants';
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
 import { type QueryResponse } from '../../service/types';
@@ -133,7 +134,8 @@ export const SearchResultsTable = React.memo(
           return;
         }
 
-        for (let index = startIndex; index < response.view.length; index++) {
+        // Capped so scrolling can't grow a "select all matching" selection past the limit it advertises
+        for (let index = startIndex; index < Math.min(response.view.length, MAX_SELECT_ALL_ITEMS); index++) {
           const item = response.view.get(index);
           const itemIsSelected = selection(item.kind, item.uid);
           if (!itemIsSelected) {

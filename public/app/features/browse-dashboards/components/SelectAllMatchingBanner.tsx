@@ -15,22 +15,26 @@ import { areAllSelected, getSelectableItems } from '../utils/selectAll';
 interface Props {
   result: QueryResponse;
   permissions: BrowseDashboardsPermissions;
+  /** True while a search is in flight; the previous result is still passed in until it lands */
+  searchLoading?: boolean;
 }
 
 /**
  * Once every loaded search result is selected, offers to select the results that haven't been
  * loaded yet, up to MAX_SELECT_ALL_ITEMS.
  */
-export function SelectAllMatchingBanner({ result, permissions }: Props) {
+export function SelectAllMatchingBanner({ result, permissions, searchLoading }: Props) {
   const dispatch = useDispatch();
   const selectedItems = useSelector((state) => state.browseDashboards.selectedItems);
   const [isLoading, setIsLoading] = useState(false);
 
-  const latestResult = useRef(result);
+  // Bumped whenever the search is replaced or re-run, so a load that started earlier can tell it is stale.
+  // The state manager keeps the previous result while a new search is pending, so the result alone is not enough.
+  const generation = useRef(0);
   const isMounted = useRef(true);
   useEffect(() => {
-    latestResult.current = result;
-  }, [result]);
+    generation.current++;
+  }, [result, searchLoading]);
   useEffect(() => {
     isMounted.current = true;
     return () => {
@@ -43,6 +47,7 @@ export function SelectAllMatchingBanner({ result, permissions }: Props) {
   const isCapped = totalRows > MAX_SELECT_ALL_ITEMS;
 
   const onSelectAll = async () => {
+    const startedAt = generation.current;
     setIsLoading(true);
     try {
       await result.loadMoreItems(target - 1);
@@ -57,7 +62,11 @@ export function SelectAllMatchingBanner({ result, permissions }: Props) {
     }
 
     // The query or filters changed while loading, so these rows are no longer what the user sees
-    if (!isMounted.current || latestResult.current !== result) {
+    if (!isMounted.current) {
+      return;
+    }
+    if (generation.current !== startedAt) {
+      setIsLoading(false);
       return;
     }
 
@@ -74,7 +83,7 @@ export function SelectAllMatchingBanner({ result, permissions }: Props) {
   // Derived from the selection rather than local state, so it survives deselecting and reselecting
   const coversTarget =
     view.length >= target && areAllSelected(getSelectableItems(view, permissions, target), selectedItems);
-  const canOfferSelectAll = !coversTarget && view.length < totalRows && areAllSelected(loadedItems, selectedItems);
+  const canOfferSelectAll = view.length < target && areAllSelected(loadedItems, selectedItems);
 
   return (
     <>
@@ -86,7 +95,12 @@ export function SelectAllMatchingBanner({ result, permissions }: Props) {
         })}
       </Text>
       {canOfferSelectAll && (
-        <Button variant="secondary" disabled={isLoading} icon={isLoading ? 'spinner' : undefined} onClick={onSelectAll}>
+        <Button
+          variant="secondary"
+          disabled={isLoading || searchLoading}
+          icon={isLoading ? 'spinner' : undefined}
+          onClick={onSelectAll}
+        >
           {isCapped
             ? t('browse-dashboards.select-all-matching.select-first', 'Select the first {{max}} of {{total}} items', {
                 max: MAX_SELECT_ALL_ITEMS,
@@ -99,7 +113,7 @@ export function SelectAllMatchingBanner({ result, permissions }: Props) {
               })}
         </Button>
       )}
-      {isCapped && coversTarget && (
+      {isCapped && coversTarget && selectedCount <= MAX_SELECT_ALL_ITEMS && (
         <Text color="secondary">
           {t(
             'browse-dashboards.select-all-matching.capped',
