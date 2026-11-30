@@ -250,7 +250,7 @@ func TestBackend_Init(t *testing.T) {
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
-		require.NoError(t, services.StartAndAwaitRunning(context.Background(), svc))
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 
 		// cannot start service twice
 		require.ErrorContains(t, services.StartAndAwaitRunning(ctx, svc), "invalid service state")

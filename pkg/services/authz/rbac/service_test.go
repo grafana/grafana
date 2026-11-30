@@ -480,6 +480,56 @@ func TestService_checkPermission(t *testing.T) {
 			expected: false,
 		},
 		{
+			name: "should allow reading a notebook's comments with the comment read action on it",
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:read", Scope: "notebooks:uid:nb1", Kind: "notebooks", Attribute: "uid", Identifier: "nb1"},
+			},
+			check: checkRequest{
+				Action:      "notebooks.comments:read",
+				Group:       "dashboard.grafana.app",
+				Resource:    "notebooks",
+				Subresource: "comments",
+				Name:        "nb1",
+				Verb:        utils.VerbGet,
+			},
+			expected: true,
+		},
+		{
+			name: "should deny reading a notebook's comments when the comment read action is on another notebook",
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:read", Scope: "notebooks:uid:nb2", Kind: "notebooks", Attribute: "uid", Identifier: "nb2"},
+			},
+			check: checkRequest{
+				Action:      "notebooks.comments:read",
+				Group:       "dashboard.grafana.app",
+				Resource:    "notebooks",
+				Subresource: "comments",
+				Name:        "nb1",
+				Verb:        utils.VerbGet,
+			},
+			expected: false,
+		},
+		{
+			name: "should allow commenting on a notebook through a parent folder's grant",
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks.comments:write", Scope: "folders:uid:parent", Kind: "folders", Attribute: "uid", Identifier: "parent"},
+			},
+			folders: []store.Folder{
+				{UID: "parent"},
+				{UID: "child", ParentUID: new("parent")},
+			},
+			check: checkRequest{
+				Action:       "notebooks.comments:write",
+				Group:        "dashboard.grafana.app",
+				Resource:     "notebooks",
+				Subresource:  "comments",
+				Name:         "nb1",
+				ParentFolder: "child",
+				Verb:         utils.VerbCreate,
+			},
+			expected: true,
+		},
+		{
 			name: "should allow creating a notebook in a folder the user can edit",
 			permissions: []accesscontrol.Permission{
 				{
@@ -850,6 +900,28 @@ func TestService_mapping(t *testing.T) {
 				Subresource: "annotations",
 				Name:        "dash1",
 				Verb:        "create",
+				Namespace: types.NamespaceInfo{
+					Value: ns,
+					OrgID: 1,
+				},
+			},
+		},
+		{
+			name: "should map notebook comments subresource to comment actions without action sets",
+			input: &authzv1.CheckRequest{
+				Group:       "dashboard.grafana.app",
+				Resource:    "notebooks",
+				Subresource: "comments",
+				Name:        "nb1",
+				Verb:        utils.VerbGet,
+			},
+			output: &checkRequest{
+				Action:      "notebooks.comments:read",
+				Group:       "dashboard.grafana.app",
+				Resource:    "notebooks",
+				Subresource: "comments",
+				Name:        "nb1",
+				Verb:        "get",
 				Namespace: types.NamespaceInfo{
 					Value: ns,
 					OrgID: 1,
@@ -2230,6 +2302,80 @@ func TestService_Check(t *testing.T) {
 			},
 			permissions: []accesscontrol.Permission{
 				{Action: "dashboardtemplates:read", Scope: ""},
+			},
+			expected: false,
+		},
+		{
+			name: "should allow named templategroups get with unscoped alert.notifications.templates:read",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "notifications.alerting.grafana.app",
+				Resource:  "templategroups",
+				Verb:      "get",
+				Name:      "tpl1",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "alert.notifications.templates:read", Scope: ""},
+			},
+			expected: true,
+		},
+		{
+			name: "should deny templategroups delete with only alert.notifications.templates:write",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "notifications.alerting.grafana.app",
+				Resource:  "templategroups",
+				Verb:      "delete",
+				Name:      "tpl1",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "alert.notifications.templates:write", Scope: ""},
+			},
+			expected: false,
+		},
+		{
+			name: "should allow queries create with unscoped queries:write",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "queries.grafana.app",
+				Resource:  "queries",
+				Verb:      "create",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "queries:write", Scope: ""},
+			},
+			expected: true,
+		},
+		{
+			name: "should allow inhibitionrules get with inhibition-rules:read scoped to its uid",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "notifications.alerting.grafana.app",
+				Resource:  "inhibitionrules",
+				Verb:      "get",
+				Name:      "rule1",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "alert.notifications.inhibition-rules:read", Scope: "inhibition-rules:uid:rule1"},
+			},
+			expected: true,
+		},
+		{
+			name: "should deny inhibitionrules get with inhibition-rules:read scoped to another uid",
+			req: &authzv1.CheckRequest{
+				Namespace: "org-12",
+				Subject:   "user:test-uid",
+				Group:     "notifications.alerting.grafana.app",
+				Resource:  "inhibitionrules",
+				Verb:      "get",
+				Name:      "rule1",
+			},
+			permissions: []accesscontrol.Permission{
+				{Action: "alert.notifications.inhibition-rules:read", Scope: "inhibition-rules:uid:rule2"},
 			},
 			expected: false,
 		},

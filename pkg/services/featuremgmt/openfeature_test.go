@@ -1,7 +1,6 @@
 package featuremgmt
 
 import (
-	"context"
 	"errors"
 	"net/url"
 	"testing"
@@ -150,7 +149,7 @@ func TestCreateProvider(t *testing.T) {
 func testOFREPProvider(t *testing.T, failSigning bool) {
 	// this tests with a fake identity with * namespace access, but in any case, it proves what the requester
 	// is scoped to is what is used to sign the token with
-	ctx, _ := identity.WithServiceIdentity(context.Background(), 1)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 
 	// Test that the flag evaluation can be attempted (though it will fail due to non-existent service)
 	// The important thing is that the authentication middleware is properly integrated
