@@ -476,7 +476,7 @@ func (h *ProvisioningTestHelper) logUnarchivedJob(t *testing.T, job *unstructure
 	t.Helper()
 
 	// t.Context() is already cancelled by the time a timed-out wait unwinds.
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 	defer cancel()
 
 	name := job.GetName()
