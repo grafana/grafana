@@ -12,7 +12,7 @@ Storybook writes `manifests/components.json` and `manifests/docs.json` when `fea
 
 The manifests do not hold the written usage guidance, such as Do's and Don'ts. That text lives in a `.mdx` file next to each component, which the component's story file imports as its docs page. The script finds the story file from the `path` in `components.json`, follows its `.mdx` import, cleans the MDX and adds it as the "Guidance" section of the component page. This is why the script must run from the package folder: it reads the source files as well as the build output. Components with no `.mdx` file get no Guidance section.
 
-The cleaner drops demo components, `<ArgTypes>` (the props table is already there), images and imports. It turns HTML tables into markdown tables and keeps the prose, including prose inside `<Stack>` and `<div>` wrappers. If a guidance page looks wrong, run the cleaner on that `.mdx` file first.
+The cleaner drops demo components, `<ArgTypes>` (the props table is already there), images and imports. It also drops headings with nothing under them, such as the `### Props` heading that is left behind when `<ArgTypes>` is removed. A heading that only introduces sub-headings stays. It turns HTML tables into markdown tables and keeps the prose, including prose inside `<Stack>` and `<div>` wrappers. If a guidance page looks wrong, run the cleaner on that `.mdx` file first.
 
 Run `pnpm storybook:llms` to generate the files again from an existing build without building Storybook a second time.
 

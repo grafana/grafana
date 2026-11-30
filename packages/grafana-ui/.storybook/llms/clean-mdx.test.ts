@@ -14,15 +14,18 @@ describe('cleanMdx', () => {
       "} from '@storybook/addon-docs/blocks';",
       '',
       '# Title',
+      '',
+      'Text.',
     ].join('\n');
 
-    expect(cleanMdx(mdx)).toBe('# Title');
+    expect(cleanMdx(mdx)).toBe('# Title\n\nText.');
   });
 
   it('removes the Meta tag, including one that spans lines', () => {
-    const mdx = '<Meta\n  title="Docs/Intro"\n  parameters={{ options: { isToolshown: false } }}\n/>\n\n# Title';
+    const mdx =
+      '<Meta\n  title="Docs/Intro"\n  parameters={{ options: { isToolshown: false } }}\n/>\n\n# Title\n\nText.';
 
-    expect(cleanMdx(mdx)).toBe('# Title');
+    expect(cleanMdx(mdx)).toBe('# Title\n\nText.');
   });
 
   it('turns anchor tags into markdown links whatever the attribute order', () => {
@@ -159,6 +162,40 @@ describe('cleanMdx', () => {
 
   it('keeps the text after an unclosed component tag', () => {
     expect(cleanMdx('<Widget>\nsome text')).toBe('some text');
+  });
+
+  it('removes a heading that has nothing under it before the next heading of the same level', () => {
+    expect(cleanMdx('## Empty\n\n## Full\n\nText.')).toBe('## Full\n\nText.');
+  });
+
+  it('removes empty headings at the end, such as the ones left behind by a dropped props table', () => {
+    expect(cleanMdx('Text.\n\n### Accessibility\n\n### Props\n\n<ArgTypes of={Button} />')).toBe('Text.');
+  });
+
+  it('removes a heading that is followed by a higher level heading', () => {
+    expect(cleanMdx('### Props\n\n## Next\n\nText.')).toBe('## Next\n\nText.');
+  });
+
+  it('removes a parent heading that is left empty once its only sub-heading is removed', () => {
+    expect(cleanMdx('Intro.\n\n## Parent\n\n### Child')).toBe('Intro.');
+  });
+
+  it('keeps a heading that only introduces sub-headings', () => {
+    const mdx = '## Usage\n\n### Detail\n\nText.';
+
+    expect(cleanMdx(mdx)).toBe(mdx);
+  });
+
+  it('keeps a heading that has a line of text, even a placeholder', () => {
+    const mdx = "### Do's and don'ts\n\nNo component-specific guidance documented yet.";
+
+    expect(cleanMdx(mdx)).toBe(mdx);
+  });
+
+  it('keeps a heading whose content is a code block, and ignores hash lines inside code', () => {
+    const mdx = '## Install\n\n```sh\n# a comment\nnpm install\n```';
+
+    expect(cleanMdx(mdx)).toBe(mdx);
   });
 
   it('collapses runs of blank lines and trims the ends', () => {

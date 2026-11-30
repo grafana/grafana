@@ -151,6 +151,39 @@ function htmlTableToMarkdown(table: string, restore: (text: string) => string): 
   return [toLine(header), toLine(Array<string>(width).fill('---')), ...body.map(toLine)].join('\n');
 }
 
+const HEADING_PATTERN = /^(#{1,6})\s+\S/;
+
+function findEmptyHeading(lines: string[]): number {
+  for (let position = 0; position < lines.length; position++) {
+    const heading = lines[position].match(HEADING_PATTERN);
+    if (!heading) {
+      continue;
+    }
+
+    const nextLine = lines.slice(position + 1).find((line) => line.trim() !== '');
+    if (nextLine === undefined) {
+      return position;
+    }
+
+    const nextHeading = nextLine.match(HEADING_PATTERN);
+    if (nextHeading && nextHeading[1].length <= heading[1].length) {
+      return position;
+    }
+  }
+
+  return -1;
+}
+
+function removeEmptyHeadings(text: string): string {
+  const lines = text.split('\n');
+
+  for (let emptyAt = findEmptyHeading(lines); emptyAt !== -1; emptyAt = findEmptyHeading(lines)) {
+    lines.splice(emptyAt, 1);
+  }
+
+  return lines.join('\n');
+}
+
 export function cleanMdx(content: string): string {
   const { masked, restore } = maskCode(content);
 
@@ -175,7 +208,11 @@ export function cleanMdx(content: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return restore(cleaned);
+  return restore(
+    removeEmptyHeadings(cleaned)
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 export function firstParagraph(markdown: string): string {
