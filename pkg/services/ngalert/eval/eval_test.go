@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -605,7 +607,7 @@ func TestValidate(t *testing.T) {
 				dsquerierclient.NewNullQSDatasourceClientBuilder(),
 			)
 			validator := NewConditionValidator(cacheService, expressions, store)
-			evalCtx := NewContext(context.Background(), u)
+			evalCtx := NewContext(t.Context(), u)
 
 			err := validator.Validate(evalCtx, condition)
 			if testCase.error {
@@ -735,7 +737,7 @@ func TestCreate_HysteresisCommand(t *testing.T) {
 					dsquerierclient.NewNullQSDatasourceClientBuilder(),
 				),
 			)
-			evalCtx := NewContextWithPreviousResults(context.Background(), u, testCase.reader)
+			evalCtx := NewContextWithPreviousResults(t.Context(), u, testCase.reader)
 
 			eval, err := evaluator.Create(evalCtx, condition)
 			if testCase.error {
@@ -750,7 +752,7 @@ func TestCreate_HysteresisCommand(t *testing.T) {
 			if testCase.reader == nil {
 				require.Empty(t, cmds[0].LoadedDimensions)
 			} else {
-				require.EqualValues(t, testCase.reader.Read(context.Background()), cmds[0].LoadedDimensions)
+				require.EqualValues(t, testCase.reader.Read(t.Context()), cmds[0].LoadedDimensions)
 			}
 		})
 	}
@@ -1257,7 +1259,7 @@ func TestEvaluate(t *testing.T) {
 			}
 			// Use a time far in the past so we can easily check if eval duration times are influenced by scheduledAt.
 			scheduledAt := time.Now().Add(-24 * time.Hour)
-			results, err := ev.Evaluate(context.Background(), scheduledAt)
+			results, err := ev.Evaluate(t.Context(), scheduledAt)
 			if tc.error != "" {
 				require.EqualError(t, err, tc.error)
 			} else {
@@ -1279,28 +1281,22 @@ func TestEvaluate(t *testing.T) {
 
 func TestEvaluateRaw(t *testing.T) {
 	t.Run("should timeout if request takes too long", func(t *testing.T) {
-		unexpectedResponse := &backend.QueryDataResponse{}
-
-		e := conditionEvaluator{
-			pipeline: nil,
-			expressionService: &fakeExpressionService{
-				hook: func(ctx context.Context, now time.Time, pipeline expr.DataPipeline) (*backend.QueryDataResponse, error) {
-					ts := time.Now()
-					for time.Since(ts) <= 10*time.Second {
-						if ctx.Err() != nil {
-							return nil, ctx.Err()
-						}
-						time.Sleep(10 * time.Millisecond)
-					}
-					return unexpectedResponse, nil
+		synctest.Test(t, func(t *testing.T) {
+			e := conditionEvaluator{
+				pipeline: nil,
+				expressionService: &fakeExpressionService{
+					hook: func(ctx context.Context, now time.Time, pipeline expr.DataPipeline) (*backend.QueryDataResponse, error) {
+						<-ctx.Done()
+						return nil, ctx.Err()
+					},
 				},
-			},
-			condition:   models.Condition{},
-			evalTimeout: 10 * time.Millisecond,
-		}
+				condition:   models.Condition{},
+				evalTimeout: 10 * time.Millisecond,
+			}
 
-		_, err := e.EvaluateRaw(context.Background(), time.Now())
-		require.ErrorIs(t, err, context.DeadlineExceeded)
+			_, err := e.EvaluateRaw(t.Context(), time.Now())
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		})
 	})
 }
 
@@ -1389,7 +1385,7 @@ func TestEvaluateRawLimit(t *testing.T) {
 					evalResultLimit: tc.evalResultLimit,
 				}
 
-				result, err := e.EvaluateRaw(context.Background(), time.Now())
+				result, err := e.EvaluateRaw(t.Context(), time.Now())
 
 				if tc.error != "" {
 					require.Error(t, err)
@@ -1435,7 +1431,7 @@ func TestEvaluateRawLimit(t *testing.T) {
 					evalResultLimit: tc.evalResultLimit,
 				}
 
-				result, err := e.EvaluateRaw(context.Background(), time.Now())
+				result, err := e.EvaluateRaw(t.Context(), time.Now())
 				require.Error(t, err)
 				require.Equal(t, err, tc.queryEvalError)
 				require.Equal(t, result, tc.queryEvalResult)
@@ -1568,7 +1564,7 @@ func TestResults_Error(t *testing.T) {
 func TestCreate(t *testing.T) {
 	t.Run("should generate headers from metadata", func(t *testing.T) {
 		orgID := rand.Int63()
-		ctx := models.WithRuleKey(context.Background(), models.GenerateRuleKey(orgID))
+		ctx := models.WithRuleKey(t.Context(), models.GenerateRuleKey(orgID))
 		q := models.CreateClassicConditionExpression("A", "B", "avg", "gt", 1)
 		condition := models.Condition{
 			Condition: q.RefID,
@@ -1723,3 +1719,41 @@ func TestSanitizeHeaderValue(t *testing.T) {
 		})
 	}
 }
+
+func TestFindConditionError(t *testing.T) {
+	t.Run("follows the dependency chain to the root error", func(t *testing.T) {
+		rootErr := errors.New("root")
+		resp := &backend.QueryDataResponse{Responses: backend.Responses{
+			"A": {Error: rootErr},
+			"B": {Error: expr.MakeDependencyError("B", "A")},
+		}}
+		require.Equal(t, rootErr, FindConditionError(resp, "B"))
+	})
+
+	t.Run("returns the condition error when the payload has no depRefId", func(t *testing.T) {
+		depErr := expr.DependencyError.Build(errutil.TemplateData{})
+		resp := &backend.QueryDataResponse{Responses: backend.Responses{"B": {Error: depErr}}}
+		require.NotPanics(t, func() {
+			require.ErrorIs(t, FindConditionError(resp, "B"), expr.DependencyError)
+		})
+	})
+
+	t.Run("returns the condition error when the dependency is not in the responses", func(t *testing.T) {
+		depErr := expr.MakeDependencyError("B", "A")
+		resp := &backend.QueryDataResponse{Responses: backend.Responses{"B": {Error: depErr}}}
+		require.Equal(t, depErr, FindConditionError(resp, "B"))
+	})
+
+	t.Run("returns the condition error when it cannot be unwrapped to an errutil.Error", func(t *testing.T) {
+		depErr := fakeDependencyError{}
+		resp := &backend.QueryDataResponse{Responses: backend.Responses{"B": {Error: depErr}}}
+		require.Equal(t, depErr, FindConditionError(resp, "B"))
+	})
+}
+
+// fakeDependencyError matches expr.DependencyError via errors.Is without being an errutil.Error.
+type fakeDependencyError struct{}
+
+func (fakeDependencyError) Error() string { return "fake dependency error" }
+
+func (fakeDependencyError) Is(target error) bool { return target == expr.DependencyError }

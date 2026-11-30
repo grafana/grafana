@@ -1,4 +1,4 @@
-import yaml from 'js-yaml';
+import { dump } from 'js-yaml';
 
 import { t } from '@grafana/i18n';
 import { type Dashboard } from '@grafana/schema';
@@ -10,13 +10,14 @@ import { ensureV2Response } from '../../dashboard/api/ResponseTransformers';
 import { isDashboardV2Spec } from '../../dashboard/api/utils';
 import { applyDashboardSpec } from '../actions/dashboard/applyDashboardSpec';
 import { type DashboardScene } from '../scene/DashboardScene';
+import { mobileEditNotAvailableMessage } from '../utils/mobileEditDeprecation';
 import { type SchemaEditorFormat } from '../v2schema/DashboardSchemaEditor';
 
 import { buildDashboardResource, validateDashboardResourceEnvelope } from './dashboardResource';
 
 function serializeResource(resource: unknown, format: SchemaEditorFormat): string {
   if (format === 'yaml') {
-    return yaml.dump(resource, { indent: 2, lineWidth: -1, noRefs: true });
+    return dump(resource, { indent: 2, lineWidth: -1, noRefs: true });
   }
   return JSON.stringify(resource, null, 2);
 }
@@ -95,14 +96,15 @@ export function applyJsonToDashboard(
       return validation;
     }
 
-    if (!dashboard.state.isEditing) {
-      dashboard.onEnterEditMode();
+    if (!dashboard.state.isEditing && !dashboard.onEnterEditMode()) {
+      return { success: false, error: mobileEditNotAvailableMessage() };
     }
 
     applyDashboardSpec({
       scene: dashboard,
       spec,
       description: t('dashboard.sidebar.edit-schema.undo-title', 'Schema edit'),
+      scope: 'code-pane',
     });
 
     return { success: true };

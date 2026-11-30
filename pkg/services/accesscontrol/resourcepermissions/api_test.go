@@ -1,7 +1,6 @@
 package resourcepermissions
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -128,7 +127,7 @@ func TestIntegrationApi_getDescription(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			service, _, _ := setupTestEnvironment(t, tt.options)
-			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)}}, service)
+			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)}}, service)
 
 			req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("/api/access-control/%s/description", tt.options.Resource), nil)
 			require.NoError(t, err)
@@ -184,7 +183,7 @@ func TestIntegrationApi_getDescription_K8sFormat(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			service, _, _ := setupTestEnvironment(t, tt.options)
-			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)}}, service)
+			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)}}, service)
 
 			// Verify endpoint still works at legacy URL
 			req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("/api/access-control/%s/description", tt.options.Resource), nil)
@@ -232,7 +231,7 @@ func TestIntegrationApi_getPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			service, usrSvc, teamSvc := setupTestEnvironment(t, testOptions)
-			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)}}, service)
+			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)}}, service)
 
 			seedPermissions(t, tt.resourceID, usrSvc, teamSvc, service)
 
@@ -311,7 +310,7 @@ func TestIntegrationApi_setBuiltinRolePermission(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			service, _, _ := setupTestEnvironment(t, testOptions)
-			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)}}, service)
+			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)}}, service)
 
 			recorder := setPermission(t, server, testOptions.Resource, tt.resourceID, tt.permission, "builtInRoles", tt.builtInRole)
 			assert.Equal(t, tt.expectedStatus, recorder.Code)
@@ -406,7 +405,7 @@ func TestIntegrationApi_setTeamPermission(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			service, _, teamSvc := setupTestEnvironment(t, testOptions)
-			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)}}, service)
+			server := setupTestServer(t, &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)}}, service)
 
 			// seed team
 			teamCmd := team.CreateTeamCommand{
@@ -414,7 +413,7 @@ func TestIntegrationApi_setTeamPermission(t *testing.T) {
 				Email: "test@test.com",
 				OrgID: 1,
 			}
-			team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+			team, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 			require.NoError(t, err)
 
 			assignTo := strconv.Itoa(int(tt.teamID))
@@ -503,10 +502,10 @@ func TestIntegrationApi_setUserPermission(t *testing.T) {
 			service, usrSvc, _ := setupTestEnvironment(t, testOptions)
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)},
 			}, service)
 
-			_, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			_, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
 
 			recorder := setPermission(t, server, testOptions.Resource, tt.resourceID, tt.permission, "users", strconv.Itoa(int(tt.userID)))
@@ -592,13 +591,13 @@ func TestIntegrationApi_setUserPermissionForTeams(t *testing.T) {
 			service, usrSvc, teamSvc := setupTestEnvironment(t, testOptionsForTeams)
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), tt.permissions)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), tt.permissions)},
 			}, service)
 
-			_, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			_, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
 
-			expectedTeam, err := teamSvc.CreateTeam(context.Background(), tt.teamCmd)
+			expectedTeam, err := teamSvc.CreateTeam(t.Context(), tt.teamCmd)
 			require.NoError(t, err)
 
 			resourceID := strconv.Itoa(int(expectedTeam.ID))
@@ -640,20 +639,19 @@ func TestIntegrationApi_setUserPermission_dualWriterModeFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlags(t, map[string]bool{
 				featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect: true,
-				featuremgmt.FlagKubernetesAuthzResourcePermissionApis:      true,
 			})
 
-			service, usrSvc, _, cfg := setupTestEnvironmentWithCfg(t, testOptions, featuremgmt.WithFeatures())
+			service, usrSvc, _, cfg := setupTestEnvironmentWithCfg(t, testOptions, featuremgmt.WithFeatures(), true)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.ResourcePermissionInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
 
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), perms)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), perms)},
 			}, service)
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
 
 			recorder := setPermission(t, server, testOptions.Resource, "1", "Edit", "users", strconv.Itoa(int(createdUser.ID)))
@@ -694,17 +692,16 @@ func TestIntegrationApi_getPermissions_dualWriterModeFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlags(t, map[string]bool{
 				featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect: true,
-				featuremgmt.FlagKubernetesAuthzResourcePermissionApis:      true,
 			})
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptions, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptions, featuremgmt.WithFeatures(), true)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.ResourcePermissionInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
 
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), perms)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), perms)},
 			}, service)
 
 			seedPermissions(t, "1", usrSvc, teamSvc, service)
@@ -869,19 +866,19 @@ func TestIntegrationApi_setUserPermissionForTeams_dualWriterModeFallback(t *test
 			// The teams redirect is gated on the kubernetesTeamsRedirect toggle.
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
 
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), perms)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), perms)},
 			}, service)
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			recorder := setPermission(t, server, testOptionsForTeams.Resource, strconv.Itoa(int(createdTeam.ID)), "Member", "users", strconv.Itoa(int(createdUser.ID)))
@@ -960,27 +957,27 @@ func TestIntegrationApi_setUserPermissionForTeams_removeMemberDualWrite(t *testi
 				opts.RestConfigProvider = &mockDirectRestConfigProvider{restConfig: &clientrest.Config{Host: ts.URL}}
 			}
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, opts, featuremgmt.WithFeatures())
-			dbHelper, err := legacysql.NewDatabaseProvider(service.sqlStore)(context.Background())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, opts, featuremgmt.WithFeatures(), false)
+			dbHelper, err := legacysql.NewDatabaseProvider(service.sqlStore)(t.Context())
 			require.NoError(t, err)
 			// Mode1 is non-authoritative, so the request dual-writes and falls through to legacy.
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode1},
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			// Never add the member to the legacy store: emulates the redirect having already removed it.
-			usr, err := usrSvc.GetByID(context.Background(), &user.GetUserByIDQuery{ID: createdUser.ID})
+			usr, err := usrSvc.GetByID(t.Context(), &user.GetUserByIDQuery{ID: createdUser.ID})
 			require.NoError(t, err)
 			memberUID = usr.UID
 
 			server := setupTestServer(t, &user.SignedInUser{
 				OrgID:       1,
-				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), perms)},
+				Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), perms)},
 			}, service)
 
 			// permission "" removes the user from the team.
@@ -1134,13 +1131,12 @@ func runBulkPermissionHTTPScenario(t *testing.T, redirect bool, initial, command
 	if redirect {
 		setOpenFeatureFlags(t, map[string]bool{
 			featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect: true,
-			featuremgmt.FlagKubernetesAuthzResourcePermissionApis:      true,
 		})
 		k8sServer := newResourcePermissionAPIServer(t)
 		options.RestConfigProvider = &mockDirectRestConfigProvider{restConfig: &clientrest.Config{Host: k8sServer.URL}}
 	}
 
-	service, userSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, options, featuremgmt.WithFeatures())
+	service, userSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, options, featuremgmt.WithFeatures(), redirect)
 	if redirect {
 		cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 			iamv0.ResourcePermissionInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
@@ -1148,13 +1144,13 @@ func runBulkPermissionHTTPScenario(t *testing.T, redirect bool, initial, command
 	}
 	userIDs := make([]int64, 3)
 	for i := range userIDs {
-		createdUser, err := userSvc.Create(context.Background(), &user.CreateUserCommand{Login: fmt.Sprintf("parity-user-%d", i), OrgID: 1})
+		createdUser, err := userSvc.Create(t.Context(), &user.CreateUserCommand{Login: fmt.Sprintf("parity-user-%d", i), OrgID: 1})
 		require.NoError(t, err)
 		userIDs[i] = createdUser.ID
 	}
-	createdServiceAccount, err := userSvc.CreateServiceAccount(context.Background(), &user.CreateUserCommand{Login: "parity-service-account", OrgID: 1})
+	createdServiceAccount, err := userSvc.CreateServiceAccount(t.Context(), &user.CreateUserCommand{Login: "parity-service-account", OrgID: 1})
 	require.NoError(t, err)
-	createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "parity-team", Email: "parity-team@example.com", OrgID: 1})
+	createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "parity-team", Email: "parity-team@example.com", OrgID: 1})
 	require.NoError(t, err)
 	initial = materializeParitySubjects(initial, userIDs, createdServiceAccount.ID, createdTeam.ID)
 	commands = materializeParitySubjects(commands, userIDs, createdServiceAccount.ID, createdTeam.ID)
@@ -1169,7 +1165,7 @@ func runBulkPermissionHTTPScenario(t *testing.T, redirect bool, initial, command
 	server := setupTestServer(t, &user.SignedInUser{
 		OrgID:       1,
 		Namespace:   "default",
-		Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(context.Background(), authorized)},
+		Permissions: map[int64]map[string][]string{1: accesscontrol.GroupScopesByActionContext(t.Context(), authorized)},
 	}, service)
 
 	assertBulkPermissionsResponse(t, server, initial)
@@ -1286,16 +1282,16 @@ func seedPermissions(t *testing.T, resourceID string, usrSvc user.Service, teamS
 		Email: "test@test.com",
 		OrgID: 1,
 	}
-	team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+	team, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 	require.NoError(t, err)
-	_, err = service.SetTeamPermission(context.Background(), team.OrgID, team.ID, resourceID, "Edit")
+	_, err = service.SetTeamPermission(t.Context(), team.OrgID, team.ID, resourceID, "Edit")
 	require.NoError(t, err)
 	// seed user 1 with "View" permission on dashboard 1
-	u, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+	u, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 	require.NoError(t, err)
-	_, err = service.SetUserPermission(context.Background(), u.OrgID, accesscontrol.User{ID: u.ID}, resourceID, "View")
+	_, err = service.SetUserPermission(t.Context(), u.OrgID, accesscontrol.User{ID: u.ID}, resourceID, "View")
 	require.NoError(t, err)
 	// seed built in role Admin with "Edit" permission on dashboard 1
-	_, err = service.SetBuiltInRolePermission(context.Background(), 1, "Admin", resourceID, "Edit")
+	_, err = service.SetBuiltInRolePermission(t.Context(), 1, "Admin", resourceID, "Edit")
 	require.NoError(t, err)
 }

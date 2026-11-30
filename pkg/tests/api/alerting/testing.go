@@ -2,7 +2,6 @@ package alerting
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,8 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -202,7 +201,7 @@ func generateAlertRuleGroup(rulesCount int, gen func() apimodels.PostableExtende
 		rules = append(rules, gen())
 	}
 	return apimodels.PostableRuleGroupConfig{
-		Name:     "arulegroup-" + uuid.NewString(),
+		Name:     "arulegroup-" + uuid.NewV4().String(),
 		Interval: model.Duration(10 * time.Second),
 		Rules:    rules,
 	}
@@ -792,7 +791,7 @@ func (a apiClient) CreateTestDatasource(t *testing.T) (result api.CreateOrUpdate
 func (a apiClient) CreateDatasource(t *testing.T, dsType string) (result api.CreateOrUpdateDatasourceResponse) {
 	t.Helper()
 
-	payload := fmt.Sprintf(`{"name":"TestDatasource-%s","type":"%s","access":"proxy","isDefault":false}`, uuid.NewString(), dsType)
+	payload := fmt.Sprintf(`{"name":"TestDatasource-%s","type":"%s","access":"proxy","isDefault":false}`, uuid.NewV4().String(), dsType)
 	buf := bytes.Buffer{}
 	buf.Write([]byte(payload))
 
@@ -1645,7 +1644,7 @@ func createUser(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUserCom
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(db), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(db), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -1654,7 +1653,7 @@ func createUser(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUserCom
 	)
 	require.NoError(t, err)
 
-	u, err := usrSvc.Create(context.Background(), &cmd)
+	u, err := usrSvc.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return u.ID
 }

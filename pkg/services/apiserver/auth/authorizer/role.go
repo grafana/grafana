@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"slices"
 
+	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/org"
 )
 
-var _ authorizer.Authorizer = &roleAuthorizer{}
+var _ authorizer.Authorizer = (*roleAuthorizer)(nil)
 
 var orgRoleNoneAsViewerAPIGroups = []string{
 	"productactivation.ext.grafana.com",
@@ -78,6 +79,6 @@ func (auth roleAuthorizer) EvaluateConditions(_ context.Context, _ authorizer.Co
 	return authorizer.DecisionDeny, "", authorizer.ErrorConditionEvaluationNotSupported
 }
 
-func errorMessageForGrafanaOrgRole(orgRole identity.RoleType, a authorizer.Attributes) string {
+func errorMessageForGrafanaOrgRole(orgRole authlib.RoleType, a authorizer.Attributes) string {
 	return fmt.Sprintf("Grafana org role (%s) didn't allow %s access on requested resource=%s, path=%s", orgRole, a.GetVerb(), a.GetResource(), a.GetPath())
 }

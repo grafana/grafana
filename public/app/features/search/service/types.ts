@@ -29,15 +29,14 @@ export interface SearchQuery {
   uid?: string[];
 
   facet?: FacetField[];
-  explain?: boolean;
   panelTitleSearch?: boolean;
-  withAllowedActions?: boolean;
   accessInfo?: boolean;
   limit?: number;
   // Used for pagination. See also offset param.
   from?: number;
   starred?: boolean;
-  permission?: PermissionLevel;
+  // `create` means the user can create dashboards in the folder
+  permission?: PermissionLevel | 'create';
   deleted?: boolean;
   // Same as from, but as we have 2 different searcher backends, one uses from and the other offset
   offset?: number;
@@ -57,9 +56,6 @@ export interface DashboardQueryResult {
   // When the object was deleted, as an ISO timestamp. Only deleted results carry it.
   deletionTimestamp?: string;
 
-  // debugging fields
-  score: number;
-  explain: {};
   /**
    * Who manages this resource (e.g. provisioning). From unified search this is
    * the full object { kind, id }; from legacy or other paths it may be just the
@@ -71,6 +67,12 @@ export interface DashboardQueryResult {
   // enterprise sends extra properties through for sorting (views, errors, etc)
   [key: string]: unknown;
 }
+
+/**
+ * The fields of a search row that an object of any kind has a value for. A row of the dashboard search is one as
+ * it stands.
+ */
+export type SearchRow = Pick<DashboardQueryResult, 'kind' | 'uid' | 'name' | 'url' | 'description' | 'location'>;
 
 export interface LocationInfo {
   kind: string;
@@ -105,6 +107,7 @@ export interface GrafanaSearcher {
   getSortOptions: () => Promise<SelectableValue[]>;
   sortPlaceholder?: string;
   getLocationInfo: () => Promise<Record<string, LocationInfo>>;
+  reloadLocationInfo: () => Promise<Record<string, LocationInfo>>;
 
   /** Gets the default sort used for the Folder view */
   getFolderViewSort: () => string;

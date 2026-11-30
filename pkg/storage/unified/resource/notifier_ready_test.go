@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana-app-sdk/logging"
 )
 
 type acknowledgedEventSubscriber struct {
@@ -37,13 +37,13 @@ func TestNATSCaptureReadinessFailure(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				subscriber := &acknowledgedEventSubscriber{established: make(chan struct{})}
 				expiry := NewWatchExpiry()
-				n := newNatsNotifier(subscriber, expiry, nil, log.NewNopLogger())
+				n := newNatsNotifier(subscriber, expiry, nil, &logging.NoOpLogger{})
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				if mode == "canceled" {
 					cancel()
 				}
-				require.False(t, n.trySubscribe(ctx, func(string, []byte) {}))
+				require.False(t, n.trySubscribe(ctx, func(string, []byte) {}, n.invalidate))
 				require.True(t, subscriber.wasUnsubscribed(), "failed readiness must release the subscription before retrying")
 			})
 		})
@@ -54,14 +54,14 @@ func TestNATSCaptureReadinessAcknowledgment(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		subscriber := &acknowledgedEventSubscriber{established: make(chan struct{})}
 		expiry := NewWatchExpiry()
-		n := newNatsNotifier(subscriber, expiry, nil, log.NewNopLogger())
+		n := newNatsNotifier(subscriber, expiry, nil, &logging.NoOpLogger{})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		ready := make(chan error, 1)
 		generation := expiry.WatchInvalidation()
 		returned := make(chan struct{})
 		go func() {
-			n.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond, captureReady: ready})
+			n.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond, CaptureReady: ready})
 			close(returned)
 		}()
 		time.Sleep(time.Second)
@@ -95,12 +95,12 @@ func TestNATSInitialCaptureRecoveryInvalidatesWatches(t *testing.T) {
 					restore = func() { close(sub.established) }
 				}
 				expiry := NewWatchExpiry()
-				n := newNatsNotifier(subscriber, expiry, nil, log.NewNopLogger())
+				n := newNatsNotifier(subscriber, expiry, nil, &logging.NoOpLogger{})
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				ready := make(chan error, 1)
 				generation := expiry.WatchInvalidation()
-				events := n.Watch(ctx, WatchOptions{captureReady: ready})
+				events := n.Watch(ctx, WatchOptions{CaptureReady: ready})
 				defer func() {
 					cancel()
 					_, ok := <-events
@@ -140,7 +140,7 @@ func TestNATSReconnectWaitsForRestoredCapture(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				sub := &reconnectReadySubscriber{waiting: make(chan struct{}, 1), responses: make(chan error)}
 				expiry := NewWatchExpiry()
-				n := newNatsNotifier(sub, expiry, nil, log.NewNopLogger())
+				n := newNatsNotifier(sub, expiry, nil, &logging.NoOpLogger{})
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				events := n.Watch(ctx, WatchOptions{})

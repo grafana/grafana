@@ -1,4 +1,5 @@
 import type { BooleanFieldSettings } from '@react-awesome-query-builder/ui';
+import { type ComponentType, lazy, Suspense, useState } from 'react';
 
 import {
   type FieldConfigPropertyItem,
@@ -31,25 +32,117 @@ import {
 } from '@grafana/data';
 import { actionsOverrideProcessor } from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type FieldConfig } from '@grafana/schema';
-import { RadioButtonGroup, TimeZonePicker, Switch } from '@grafana/ui';
-import { FieldNamePicker } from '@grafana/ui/internal';
-import { ThresholdsValueEditor } from 'app/features/dimensions/editors/ThresholdsEditor/thresholds';
-import { ValueMappingsEditor } from 'app/features/dimensions/editors/ValueMappingsEditor/ValueMappingsEditor';
+import { RadioButtonGroup, Switch, TimeZonePicker } from '@grafana/ui';
 
-import { DashboardPicker, type DashboardPickerOptions } from './DashboardPicker';
-import { ActionsValueEditor } from './actions';
-import { ColorValueEditor, type ColorValueEditorSettings } from './color';
-import { FieldColorEditor } from './fieldColor';
-import { DataLinksValueEditor } from './links';
-import { MultiSelectValueEditor } from './multiSelect';
-import { NumberValueEditor } from './number';
-import { SelectValueEditor } from './select';
-import { SliderValueEditor } from './slider';
-import { StatsPickerEditor } from './stats';
-import { StringValueEditor } from './string';
-import { StringArrayEditor } from './strings';
-import { UnitValueEditor } from './units';
+import type { DashboardPickerOptions } from './DashboardPicker';
+import type { ColorValueEditorSettings } from './color';
+
+const editorLoads: Array<() => Promise<unknown>> = [];
+
+// Wraps lazily-loaded editor components in a Suspense fallback so they can be used as standard editors. Once an
+// editor's code has loaded, editors mounted after that render it at once, rather than nothing for a moment as lazy()
+// does on each first render, so what holds them sees their full size as they mount.
+function lazyEditor<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  let loaded: ComponentType<P> | undefined;
+  let loading: Promise<ComponentType<P>> | undefined;
+  const loadOnce = () =>
+    (loading ??= load().then(
+      (component) => (loaded = component),
+      (error) => {
+        // Forgotten, so a load that failed, e.g. while preloading, is tried again by the next preload or render.
+        loading = undefined;
+        throw error;
+      }
+    ));
+  editorLoads.push(loadOnce);
+
+  const LazyComponent = lazy(() => loadOnce().then((component) => ({ default: component })));
+  const LazyEditor = (props: P) => {
+    // Kept for as long as the editor is mounted, as switching from the lazy component would remount it.
+    const [Loaded] = useState(() => loaded);
+    return Loaded ? (
+      <Loaded {...props} />
+    ) : (
+      <Suspense fallback={null}>
+        <LazyComponent {...props} />
+      </Suspense>
+    );
+  };
+  return LazyEditor;
+}
+
+let editorsPreloaded = false;
+
+/** Loads the code of every lazily loaded option editor, so the editors mounted after it resolves render in full. */
+export function preloadOptionEditors(): Promise<void> {
+  return Promise.all(editorLoads.map((load) => load())).then(() => {
+    editorsPreloaded = true;
+  });
+}
+
+export function areOptionEditorsPreloaded(): boolean {
+  return editorsPreloaded;
+}
+
+// Because this OptionsUI is built eagerly into the initial chunks, all editors are lazy-loaded.
+// To avoid then needing to async load 16 editors when a panel editor opened, grouped into a few bundles
+// depending on their size and how often they're used.
+// The webpackChunkName comments are magically used by the build system. Don't change them unless you know
+// what you're doing :D
+const ThresholdsValueEditor = lazyEditor(() =>
+  import(
+    /* webpackChunkName: "options-ui-editors-core" */ 'app/features/dimensions/editors/ThresholdsEditor/thresholds'
+  ).then((m) => m.ThresholdsValueEditor)
+);
+const ValueMappingsEditor = lazyEditor(() =>
+  import(
+    /* webpackChunkName: "options-ui-editors-mappings" */ 'app/features/dimensions/editors/ValueMappingsEditor/ValueMappingsEditor'
+  ).then((m) => m.ValueMappingsEditor)
+);
+const DashboardPicker = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './DashboardPicker').then((m) => m.DashboardPicker)
+);
+const ActionsValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-links" */ './actions').then((m) => m.ActionsValueEditor)
+);
+const ColorValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './color').then((m) => m.ColorValueEditor)
+);
+const FieldColorEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './fieldColor').then((m) => m.FieldColorEditor)
+);
+const DataLinksValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-links" */ './links').then((m) => m.DataLinksValueEditor)
+);
+const MultiSelectValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './multiSelect').then((m) => m.MultiSelectValueEditor)
+);
+const NumberValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './number').then((m) => m.NumberValueEditor)
+);
+const SelectValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './select').then((m) => m.SelectValueEditor)
+);
+const SliderValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './slider').then((m) => m.SliderValueEditor)
+);
+const StatsPickerEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './stats').then((m) => m.StatsPickerEditor)
+);
+const StringValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './string').then((m) => m.StringValueEditor)
+);
+const StringArrayEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ './strings').then((m) => m.StringArrayEditor)
+);
+const UnitValueEditor = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-unit" */ './units').then((m) => m.UnitValueEditor)
+);
+const FieldNamePicker = lazyEditor(() =>
+  import(/* webpackChunkName: "options-ui-editors-core" */ '@grafana/ui/internal').then((m) => m.FieldNamePicker)
+);
 
 /**
  * Returns collection of standard option editors definitions
@@ -426,7 +519,9 @@ export const getAllStandardFieldConfigs = () => {
     editor: standardEditorsRegistry.get('mappings').editor,
     override: standardEditorsRegistry.get('mappings').editor,
     process: valueMappingsOverrideProcessor,
-    settings: {},
+    settings: {
+      interpolateText: getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelOptionInterpolation, false),
+    },
     defaultValue: [],
     shouldApply: (x) => x.type !== FieldType.time,
     category: [t('options-ui.registry.standard-field-configs.category-value-mappings', 'Value mappings')],
@@ -456,7 +551,11 @@ export const getAllStandardFieldConfigs = () => {
   const filterable: FieldConfigPropertyItem<FieldConfig, boolean | undefined, {}> = {
     id: 'filterable',
     path: 'filterable',
-    name: t('options-ui.registry.standard-field-configs.name-ad-hoc', 'Filterable'),
+    name: t('options-ui.registry.standard-field-configs.name-ad-hoc', 'Cross-filter'),
+    description: t(
+      'options-ui.registry.standard-field-configs.description-ad-hoc',
+      'Allow viewers to update dashboard filters by interacting with this panel.'
+    ),
     hideFromDefaults: true,
     editor: standardEditorsRegistry.get('boolean').editor,
     override: standardEditorsRegistry.get('boolean').editor,

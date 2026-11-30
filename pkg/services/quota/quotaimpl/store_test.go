@@ -69,7 +69,7 @@ func TestIntegrationQuotaDataAccess(t *testing.T) {
 	}
 
 	t.Run("quota deleted", func(t *testing.T) {
-		ctx := quota.FromContext(context.Background(), &quota.TargetToSrv{})
+		ctx := quota.FromContext(t.Context(), &quota.TargetToSrv{})
 		err := quotaStore.DeleteByUser(ctx, 1)
 		require.NoError(t, err)
 	})
@@ -93,7 +93,7 @@ func TestSQLStoreUsesProviderTable(t *testing.T) {
 
 	legacyDB := &sqlmockQuotaDB{engine: engine}
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "provider context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "provider context")
 	calls := 0
 	provider := func(gotCtx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		require.Equal(t, "provider context", gotCtx.Value(contextKey{}))

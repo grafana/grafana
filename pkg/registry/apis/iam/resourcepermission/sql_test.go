@@ -118,7 +118,7 @@ func setupBackend(t *testing.T) *ResourcePermSqlBackend {
 func setupTestRoles(t *testing.T, store db.DB) {
 	sess := store.GetSqlxSession()
 
-	_, err := sess.Exec(context.Background(),
+	_, err := sess.Exec(t.Context(),
 		`INSERT INTO role (id, version, org_id, uid, name, display_name, description, group_name, hidden, created, updated)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
 		(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -132,7 +132,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	require.NoError(t, err)
 
 	// Permissions
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO permission (role_id, action, scope, created, updated)
 		VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)`,
 		// Permissions for managed:users:1:permissions
@@ -149,7 +149,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	)
 	require.NoError(t, err)
 
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO`+store.GetDialect().Quote("user")+`(id, org_id, uid, login, email, is_admin, is_service_account, created, updated, version)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		// Users
@@ -159,7 +159,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	)
 	require.NoError(t, err)
 
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO team (id, org_id, uid, name, created, updated)
 	VALUES (?, ?, ?, ?, ?, ?)`,
 		// Teams
@@ -168,7 +168,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	require.NoError(t, err)
 
 	// User role bindings
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO user_role (org_id, user_id, role_id, created)
 	VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)`,
 		1, 1, 1, "2025-09-02 00:00:00", // User-1 -> managed:users:1:permissions
@@ -178,7 +178,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	require.NoError(t, err)
 
 	// Team role bindings
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO team_role (org_id, team_id, role_id, created)
 	VALUES (?, ?, ?, ?)`,
 		1, 1, 5, "2025-09-02 00:00:00", // Team-1 -> managed:teams:1:permissions
@@ -186,7 +186,7 @@ func setupTestRoles(t *testing.T, store db.DB) {
 	require.NoError(t, err)
 
 	// basic role bindings
-	_, err = sess.Exec(context.Background(),
+	_, err = sess.Exec(t.Context(),
 		`INSERT INTO builtin_role (org_id, role, role_id, created, updated)
 	VALUES (?, ?, ?, ?, ?)`,
 		1, "Editor", 4, "2025-09-02 00:00:00", "2025-09-02 00:00:00", // Builtin Editor -> managed:builtins:editor:permissions
@@ -198,7 +198,7 @@ func setupFineGrainedPermissions(t *testing.T, store db.DB) {
 	sess := store.GetSqlxSession()
 
 	// Permissions
-	_, err := sess.Exec(context.Background(),
+	_, err := sess.Exec(t.Context(),
 		`INSERT INTO permission (role_id, action, scope, created, updated)
 		VALUES (?, ?, ?, ?, ?), (?, ?, ?, ?, ?)`,
 		// Permissions for managed:users:2:permissions
@@ -212,7 +212,7 @@ func TestIntegration_ResourcePermSqlBackend_newRoleIterator(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	backend := setupBackend(t)
-	sql, err := backend.dbProvider(context.Background())
+	sql, err := backend.dbProvider(t.Context())
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
 
@@ -246,7 +246,7 @@ func TestIntegration_ResourcePermSqlBackend_newRoleIterator(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ns := types.NamespaceInfo{OrgID: tt.orgID}
-			it, err := backend.newRoleIterator(context.Background(), sql, ns, &tt.pagination)
+			it, err := backend.newRoleIterator(t.Context(), sql, ns, &tt.pagination)
 			require.NoError(t, err)
 			var result []v0alpha1.ResourcePermission
 			for it.Next() {
@@ -272,7 +272,7 @@ func TestIntegration_ResourcePermSqlBackend_getResourcePermission(t *testing.T) 
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	backend := setupBackend(t)
-	sql, err := backend.dbProvider(context.Background())
+	sql, err := backend.dbProvider(t.Context())
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
 
@@ -315,8 +315,8 @@ func TestIntegration_ResourcePermSqlBackend_getResourcePermission(t *testing.T) 
 				OrgID: tt.orgID,
 			}
 			var got *v0alpha1.ResourcePermission
-			err = sql.DB.GetSqlxSession().WithTransaction(context.Background(), func(tx *session.SessionTx) error {
-				got, err = backend.getResourcePermission(context.Background(), sql, tx, ns, tt.resource)
+			err = sql.DB.GetSqlxSession().WithTransaction(t.Context(), func(tx *session.SessionTx) error {
+				got, err = backend.getResourcePermission(t.Context(), sql, tx, ns, tt.resource)
 				return err
 			})
 
@@ -341,7 +341,7 @@ func TestIntegration_ResourcePermSqlBackend_deleteResourcePermission(t *testing.
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	backend := setupBackend(t)
-	sql, err := backend.dbProvider(context.Background())
+	sql, err := backend.dbProvider(t.Context())
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
 
@@ -382,7 +382,7 @@ func TestIntegration_ResourcePermSqlBackend_deleteResourcePermission(t *testing.
 			ns := types.NamespaceInfo{
 				OrgID: tt.orgID,
 			}
-			err := backend.deleteResourcePermission(context.Background(), sql, ns, tt.resource)
+			err := backend.deleteResourcePermission(t.Context(), sql, ns, tt.resource)
 			if tt.err != nil {
 				require.Error(t, err)
 				require.ErrorIs(t, err, tt.err)
@@ -391,8 +391,8 @@ func TestIntegration_ResourcePermSqlBackend_deleteResourcePermission(t *testing.
 			require.NoError(t, err)
 
 			// check that the resource has been deleted
-			err = sql.DB.GetSqlxSession().WithTransaction(context.Background(), func(tx *session.SessionTx) error {
-				_, err = backend.getResourcePermission(context.Background(), sql, tx, ns, tt.resource)
+			err = sql.DB.GetSqlxSession().WithTransaction(t.Context(), func(tx *session.SessionTx) error {
+				_, err = backend.getResourcePermission(t.Context(), sql, tx, ns, tt.resource)
 				return err
 			})
 			require.Error(t, err)
@@ -446,7 +446,7 @@ func TestIntegration_ResourcePermSqlBackend_CreateResourcePermission(t *testing.
 			},
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		backend := setupBackend(t)
 		sqlHelper, _ := backend.dbProvider(ctx)
 		backend.identityStore = NewFakeIdentityStore(t)
@@ -520,7 +520,7 @@ func TestIntegration_ResourcePermSqlBackend_UpdateResourcePermission(t *testing.
 
 	backend := setupBackend(t)
 	backend.identityStore = NewFakeIdentityStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	sql, err := backend.dbProvider(ctx)
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
@@ -716,7 +716,7 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	backend := setupBackend(t)
-	sql, err := backend.dbProvider(context.Background())
+	sql, err := backend.dbProvider(t.Context())
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
 
@@ -772,7 +772,7 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := backend.ListDirectPermissionsForSubject(context.Background(), tt.namespace, tt.subject)
+			result, err := backend.ListDirectPermissionsForSubject(t.Context(), tt.namespace, tt.subject)
 			require.NoError(t, err)
 			if tt.wantNil {
 				require.Nil(t, result)
@@ -811,13 +811,13 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject_SAMa
 	// Seed a serviceaccounts:id:3 permission onto user-1's role.
 	// The backend should resolve it to serviceaccounts:uid:sa-1 on read.
 	sess := store.GetSqlxSession()
-	_, err := sess.Exec(context.Background(),
+	_, err := sess.Exec(t.Context(),
 		`INSERT INTO permission (role_id, action, scope, created, updated) VALUES (?, ?, ?, ?, ?)`,
 		1, "serviceaccounts:admin", "serviceaccounts:id:3", "2025-09-02", "2025-09-02",
 	)
 	require.NoError(t, err)
 
-	result, err := backend.ListDirectPermissionsForSubject(context.Background(), "default", "user-1")
+	result, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "user-1")
 	require.NoError(t, err)
 
 	got := make(map[string]string, len(result))
@@ -836,7 +836,7 @@ func TestIntegration_UpdateResourcePermission_VerbChange(t *testing.T) {
 
 	backend := setupBackend(t)
 	backend.identityStore = NewFakeIdentityStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	sql, err := backend.dbProvider(ctx)
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
@@ -911,36 +911,32 @@ func TestIntegration_UpdateResourcePermission_VerbChange(t *testing.T) {
 	})
 }
 
-// TestDatasource_WriteAndReadBackConcreteGroup demonstrates that:
-//  1. We can write a resource permission with a concrete datasource group (loki.datasource.grafana.app)
-//  2. When reading it back, it returns with ApiGroup as "loki.datasource.grafana.app"
-//     because datasource_type is stored in the permission row and resolved via resolveGroup
-func TestIntegration_Datasource_WriteAndReadBackConcreteGroup(t *testing.T) {
+func TestIntegration_Datasource_WriteAndReadBackSharedGroup(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	backend := setupBackend(t)
 	backend.identityStore = NewFakeIdentityStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	sql, err := backend.dbProvider(ctx)
 	require.NoError(t, err)
 	setupTestRoles(t, sql.DB)
 
 	backend.mappers = NewMappersRegistry()
 	backend.mappers.RegisterMapper(
-		schema.GroupResource{Group: "*.datasource.grafana.app", Resource: "datasources"},
+		schema.GroupResource{Group: "datasource.grafana.app", Resource: "datasources"},
 		NewMapper("datasources", []string{"query", "edit", "admin"}),
 		func() bool { return true },
 	)
 
-	// Write: Create a resource permission for loki.datasource.grafana.app
+	// Write: Create a resource permission for datasource.grafana.app
 	resourcePerm := &v0alpha1.ResourcePermission{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "loki.datasource.grafana.app-datasources-loki-ds",
+			Name:      "datasource.grafana.app-datasources-loki-ds",
 			Namespace: "default",
 		},
 		Spec: v0alpha1.ResourcePermissionSpec{
 			Resource: v0alpha1.ResourcePermissionspecResource{
-				ApiGroup: "loki.datasource.grafana.app",
+				ApiGroup: "datasource.grafana.app",
 				Resource: "datasources",
 				Name:     "loki-ds",
 			},
@@ -961,21 +957,25 @@ func TestIntegration_Datasource_WriteAndReadBackConcreteGroup(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = backend.createResourcePermission(ctx, sql, types.NamespaceInfo{Value: "default", OrgID: 1}, mapper, grn, resourcePerm)
-	require.NoError(t, err, "should write loki.datasource.grafana.app permission")
+	require.NoError(t, err, "should write datasource.grafana.app permission")
 
-	// Read: Get the resource permission back - it should show loki.datasource.grafana.app
-	var got *v0alpha1.ResourcePermission
-	err = sql.DB.GetSqlxSession().WithTransaction(ctx, func(tx *session.SessionTx) error {
-		got, err = backend.getResourcePermission(ctx, sql, tx, types.NamespaceInfo{Value: "default", OrgID: 1}, "loki.datasource.grafana.app-datasources-loki-ds")
-		return err
-	})
-	require.NoError(t, err, "should read back the permission")
-	require.NotNil(t, got)
-
-	// Assert: ApiGroup should be loki.datasource.grafana.app because datasource_type
-	// is stored in the permission row and used by ParseScope to resolve the concrete group
-	assert.Equal(t, "loki.datasource.grafana.app-datasources-loki-ds", got.Name)
-	assert.Equal(t, "loki.datasource.grafana.app", got.Spec.Resource.ApiGroup)
-	assert.Equal(t, "datasources", got.Spec.Resource.Resource)
-	assert.Equal(t, "loki-ds", got.Spec.Resource.Name)
+	var storedType string
+	require.NoError(t, sql.DB.GetSqlxSession().Get(ctx, &storedType, "SELECT COALESCE(datasource_type, '') FROM permission WHERE scope = ?", "datasources:uid:loki-ds"))
+	require.Empty(t, storedType)
+	for _, dsType := range []any{nil, "", "loki"} {
+		t.Run(fmt.Sprintf("stored type %v", dsType), func(t *testing.T) {
+			// Existing typed rows and new untyped rows must expose the same shared group.
+			_, err := sql.DB.GetSqlxSession().Exec(ctx, "UPDATE permission SET datasource_type = ? WHERE scope = ?", dsType, "datasources:uid:loki-ds")
+			require.NoError(t, err)
+			var got *v0alpha1.ResourcePermission
+			err = sql.DB.GetSqlxSession().WithTransaction(ctx, func(tx *session.SessionTx) error {
+				got, err = backend.getResourcePermission(ctx, sql, tx, types.NamespaceInfo{Value: "default", OrgID: 1}, resourcePerm.Name)
+				return err
+			})
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, resourcePerm.Name, got.Name)
+			assert.Equal(t, resourcePerm.Spec, got.Spec)
+		})
+	}
 }

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/aws/smithy-go"
 	"github.com/grafana/grafana/apps/provisioning/pkg/controller"
@@ -151,7 +151,7 @@ func (b skippingBuilder) Extract(ctx context.Context, key *resourcepb.ResourceKe
 func TestRunBackfill_NoIncompleteJobs_NoOp(t *testing.T) {
 	vec := newFakeVector()
 	o := newBackfiller(t, newFakeStorage(), vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 	assert.Empty(t, vec.checkpoints)
 	assert.Empty(t, vec.completedJobIDs)
 }
@@ -167,7 +167,7 @@ func TestRun_LockUnavailable_SkipsAllWork(t *testing.T) {
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	require.NoError(t, o.Run(context.Background()))
+	require.NoError(t, o.Run(t.Context()))
 
 	assert.Equal(t, 1, vec.lockAttempts, "should attempt to acquire the lock")
 	assert.Equal(t, 0, vec.lockReleases, "should not release a lock it didn't acquire")
@@ -177,23 +177,25 @@ func TestRun_LockUnavailable_SkipsAllWork(t *testing.T) {
 }
 
 func TestRun_LockAcquired_ReleasedOnReturn(t *testing.T) {
-	vec := newFakeVector()
-	o := newBackfiller(t, newFakeStorage(), vec)
+	synctest.Test(t, func(t *testing.T) {
+		vec := newFakeVector()
+		o := newBackfiller(t, newFakeStorage(), vec)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- o.Run(ctx) }()
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- o.Run(ctx) }()
 
-	// Run loops on a ticker; wait for the lock, then stop it.
-	require.Eventually(t, func() bool {
-		vec.mu.Lock()
-		defer vec.mu.Unlock()
-		return vec.lockAttempts == 1
-	}, time.Second, time.Millisecond)
-	cancel()
-	require.ErrorIs(t, <-done, context.Canceled)
+		// Run loops on a ticker; wait for the lock, then stop it.
 
-	assert.Equal(t, 1, vec.lockReleases, "lock must be released when Run returns")
+		// Let Run acquire the lock and finish its first backfill pass before cancelling.
+		synctest.Wait()
+
+		require.Equal(t, 1, vec.lockAttempts)
+		cancel()
+		require.ErrorIs(t, <-done, context.Canceled)
+
+		assert.Equal(t, 1, vec.lockReleases, "lock must be released when Run returns")
+	})
 }
 
 // TestBackfill_ObservesItemDuration verifies the per-item histogram
@@ -219,11 +221,11 @@ func TestBackfill_ObservesItemDuration(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	b.runBackfill(context.Background())
+	b.runBackfill(t.Context())
 
 	// One successful observation under the (group, resource, status) labels
 	// the production code uses.
-	require.Equal(t, 1, testutil.CollectAndCount(m.BackfillItemDuration, "vector_storage_backfill_item_duration_seconds"))
+	require.Equal(t, 1, testutil.CollectAndCount(m.BackfillItemDuration, "grafana_vector_storage_backfill_item_duration_seconds"))
 }
 
 // TestRunBackfillJob_FolderTitle_PrefixesBreadcrumb covers the wiring: the
@@ -238,7 +240,7 @@ func TestRunBackfillJob_FolderTitle_PrefixesBreadcrumb(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1)
 	require.NotEmpty(t, vec.upserts[0])
@@ -259,7 +261,7 @@ func TestRunBackfillJob_FolderTitleCache_ScopedToJobRun(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 2)
 	assert.Contains(t, vec.upserts[0][0].Content, "Production →")
@@ -281,7 +283,7 @@ func TestRunBackfillJob_FolderTitleResolveError_FailsJob(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	require.Len(t, vec.errorMarks, 1, "resolver error must fail the job for retry, not skip the item")
@@ -302,7 +304,7 @@ func TestRunBackfillJob_HappyPath_EmbedsAndCompletes(t *testing.T) {
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 3, "one upsert per dashboard")
 	require.Len(t, vec.completedJobIDs, 1)
@@ -328,7 +330,7 @@ func TestRunBackfillJob_StampsBuilderVersion(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1)
 	require.NotEmpty(t, vec.upserts[0])
@@ -350,7 +352,7 @@ func TestRunBackfillJob_VersionBump_ReEmbedsAtNewVersion(t *testing.T) {
 
 	builder := versionedBuilder{dashboard.New(), 2}
 	o := newBackfillerWithBuilders(t, storage, vec, builder)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "version bump must re-embed, not skip")
 	for _, v := range vec.upserts[0] {
@@ -370,7 +372,7 @@ func TestRunBackfillJob_SameVersion_Skips(t *testing.T) {
 
 	builder := versionedBuilder{dashboard.New(), 2}
 	o := newBackfillerWithBuilders(t, storage, vec, builder)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "same version must skip re-embedding")
 }
@@ -388,7 +390,7 @@ func TestRunBackfillJob_StoredVersionAheadOfBuilder_Skips(t *testing.T) {
 
 	builder := versionedBuilder{dashboard.New(), 2}
 	o := newBackfillerWithBuilders(t, storage, vec, builder)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "stored version ahead of the builder must still skip")
 }
@@ -409,7 +411,7 @@ func TestRunBackfillJob_ReEmbedDropsStalePanel_DeletesStaleSubresource(t *testin
 
 	builder := versionedBuilder{dashboard.New(), 2}
 	o := newBackfillerWithBuilders(t, storage, vec, builder)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.replaceCalls, 1)
 	assert.Equal(t, []string{"panel/1"}, vec.replaceCalls[0].Desired, "extractor no longer emits panel/2")
@@ -424,7 +426,7 @@ func TestRunBackfillJob_ReEmbedDropsStalePanel_DeletesStaleSubresource(t *testin
 func extractDashboardItems(t *testing.T, ns, name string, value []byte, folderTitle string) []embed.Item {
 	t.Helper()
 	key := &resourcepb.ResourceKey{Group: "dashboard.grafana.app", Resource: "dashboards", Namespace: ns, Name: name}
-	items, err := dashboard.New().Extract(context.Background(), key, value, folderTitle)
+	items, err := dashboard.New().Extract(t.Context(), key, value, folderTitle)
 	require.NoError(t, err)
 	return items
 }
@@ -456,7 +458,7 @@ func TestRunBackfillJob_EmptyExtractDelete_GuardedByLiveRV(t *testing.T) {
 	vec.seedEmbeddedRows("ns", "test-model", "dashboards", "dash-a", 1, "panel/1")
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.deletes, "stale empty extract must not delete the newer revision's rows")
 }
@@ -472,7 +474,7 @@ func TestRunBackfillJob_DeletedSinceScan_SkipsWrite(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "deleted dashboard must not be re-embedded")
 	assert.Empty(t, vec.replaceCalls)
@@ -490,7 +492,7 @@ func TestRunBackfillJob_LiveReadError_FailsJob(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Empty(t, vec.replaceCalls)
@@ -512,7 +514,7 @@ func TestRunBackfillJob_RVChangedSinceScan_SkipsWrite(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "stale scan must not overwrite the newer revision")
 	assert.Empty(t, vec.replaceCalls)
@@ -532,7 +534,7 @@ func TestRunBackfillJob_VersionStale_EmptyExtract_DeletesOldRows(t *testing.T) {
 	vec.seedEmbeddedRows("ns", "test-model", "dashboards", "dash-a", 1, "panel/1")
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.deletes, 1, "stale rows must be deleted when the new extract is empty")
 	assert.Equal(t, "dash-a", vec.deletes[0].UID)
@@ -649,7 +651,7 @@ func TestRunBackfillJob_Fresh_EmptyExtract_StillSkips(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.deletes)
 	assert.Empty(t, vec.upserts)
@@ -666,7 +668,7 @@ func TestRunBackfillJob_GetSubresourceContentError_FailsJob(t *testing.T) {
 	vec.getContentErr = errors.New("pg connection reset")
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.errorMarks, 1, "stored-content read failure must mark the job errored")
 	assert.Empty(t, vec.completedJobIDs, "job must not complete in the same backfill run")
@@ -688,7 +690,7 @@ func TestRunBackfillJob_UpdateContentVersionError_FailsJob(t *testing.T) {
 	vec.updateErr = errors.New("pg connection reset")
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.errorMarks, 1, "version-stamp failure must mark the job errored, not skip silently")
 	assert.Empty(t, vec.completedJobIDs)
@@ -826,7 +828,7 @@ func TestRunBackfillJob_VersionStale_IdenticalContent_SkipsEmbedAndTouchesVersio
 		Metrics:       m,
 	})
 	require.NoError(t, err)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "identical content must not be re-embedded")
 	assert.Empty(t, vec.replaceCalls)
@@ -862,7 +864,7 @@ func TestRunBackfillJob_VersionStale_FolderedDashboard_ContentDiffers_FullReEmbe
 	vec.seedStoredContent("ns", "test-model", "dashboards", "dash-a", oldItems[0].Subresource, oldItems[0].Content, 1)
 
 	o, text := newBackfillerWithEmbedder(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "folder-title prefix makes the content differ, so the full re-embed path must run")
 	assert.Equal(t, 1, text.calls, "embedder must be called on the full re-embed path")
@@ -893,7 +895,7 @@ func TestRunBackfillJob_VersionStale_SubresourceSetDiffers_FullReEmbed(t *testin
 	vec.seedStoredContent("ns", "test-model", "dashboards", "dash-a", "panel/2", "stale content", 1)
 
 	o, text := newBackfillerWithEmbedder(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.replaceCalls, 1, "subresource-set drift must force the full re-embed path")
 	assert.Equal(t, []string{items[0].Subresource}, vec.replaceCalls[0].Desired)
@@ -914,7 +916,7 @@ func TestReopenStaleJobs_ZeroCheckpoint_SkipsReopen(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100, IsComplete: true}}
 
 	o := newBackfiller(t, newFakeStorage(), vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.reopenCalls)
 }
@@ -926,7 +928,7 @@ func TestReopenStaleJobs_UsesCheckpointAsStoppingRV(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100, IsComplete: true}}
 
 	o := newBackfiller(t, newFakeStorage(), vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.NotEmpty(t, vec.reopenCalls)
 	assert.Equal(t, int64(424242), vec.reopenCalls[0].StoppingRV)
@@ -951,7 +953,7 @@ func TestRunBackfill_CompletedJobStaleVersion_ReopensAndProcesses(t *testing.T) 
 
 	builder := versionedBuilder{dashboard.New(), 2}
 	o := newBackfillerWithBuilders(t, storage, vec, builder)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.reopenCalls, 1)
 	assert.Equal(t, 2, vec.reopenCalls[0].Version)
@@ -983,7 +985,7 @@ func TestRunBackfillJob_SkipsExistingEmbeddings(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "only the missing dashboard is embedded")
 	v := vec.upserts[0][0]
@@ -1006,7 +1008,7 @@ func TestRunBackfillJob_SkipsItemsAboveStoppingRV(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "items past stopping_rv belong to the live worker")
 	assert.Equal(t, "old", vec.upserts[0][0].UID)
@@ -1033,11 +1035,67 @@ func TestRunBackfillJob_ResumesFromLastSeenKey(t *testing.T) {
 	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "resume should only embed the remaining item")
 	assert.Equal(t, "c", vec.upserts[0][0].UID)
 	require.Len(t, vec.completedJobIDs, 1)
+}
+
+// A checkpoint written in a token format the storage backend no longer accepts
+// must not wedge the job: the collection scan restarts and already embedded
+// items are skipped.
+func TestRunBackfillJob_RejectedCheckpointToken_RestartsCollectionScan(t *testing.T) {
+	storage := newFakeStorage()
+	storage.listItems = []listItem{
+		makeListItem("ns", "a", 1),
+		makeListItem("ns", "b", 2),
+		makeListItem("ns", "c", 3),
+	}
+	storage.rejectedTokens = map[string]bool{"tok-old-format": true}
+
+	vec := newFakeVector()
+	vec.jobs = []vector.BackfillJob{{
+		ID: 1, Model: "test-model", StoppingRV: 100,
+		LastSeenKey: encodeCursor("dashboards", "tok-old-format"),
+	}}
+	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
+	vec.seedEmbeddedRows("ns", "test-model", "dashboards", "a", dashboard.New().Version(), "panel/1")
+
+	o := newBackfiller(t, storage, vec)
+	o.runBackfill(t.Context())
+
+	require.GreaterOrEqual(t, len(storage.listCalls), 2)
+	assert.Equal(t, []string{"tok-old-format", ""}, storage.listCalls[:2], "the scan restarts from the beginning")
+	upserted := make([]string, 0, len(vec.upserts))
+	for _, batch := range vec.upserts {
+		upserted = append(upserted, batch[0].UID)
+	}
+	assert.Equal(t, []string{"b", "c"}, upserted, "already embedded items are skipped")
+	assert.Empty(t, vec.errorMarks)
+	require.Equal(t, []int64{1}, vec.completedJobIDs)
+}
+
+// The restart covers the persisted cursor only. A rejection on a fresh scan is
+// not something a restart can fix, so it fails the job instead of looping.
+func TestRunBackfillJob_RejectedAfterRestart_FailsJob(t *testing.T) {
+	storage := newFakeStorage()
+	storage.listItems = []listItem{makeListItem("ns", "a", 1)}
+	storage.rejectedTokens = map[string]bool{"tok-old-format": true, "": true}
+
+	vec := newFakeVector()
+	vec.jobs = []vector.BackfillJob{{
+		ID: 1, Model: "test-model", StoppingRV: 100,
+		LastSeenKey: encodeCursor("dashboards", "tok-old-format"),
+	}}
+	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
+
+	o := newBackfiller(t, storage, vec)
+	o.runBackfill(t.Context())
+
+	assert.Equal(t, []string{"tok-old-format", ""}, storage.listCalls)
+	assert.Len(t, vec.errorMarks, 1)
+	assert.Empty(t, vec.completedJobIDs)
 }
 
 func TestRunBackfillJob_CursorForUnknownResource_StartsFromScratch(t *testing.T) {
@@ -1058,7 +1116,7 @@ func TestRunBackfillJob_CursorForUnknownResource_StartsFromScratch(t *testing.T)
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 2, "every dashboard should be embedded after cursor is ignored")
 	require.Len(t, vec.completedJobIDs, 1)
@@ -1078,7 +1136,7 @@ func TestRunBackfillJob_TargetedUnknownResource_LeftUntouched(t *testing.T) {
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts, "no builder for the targeted resource → no embeddings")
 	assert.Empty(t, vec.completedJobIDs, "another instance may own this resource; do not complete it")
@@ -1097,7 +1155,7 @@ func TestRunBackfillJob_MalformedCursor_StartsFromScratch(t *testing.T) {
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "malformed cursor → start fresh, embed everything")
 	require.Len(t, vec.completedJobIDs, 1)
@@ -1117,7 +1175,7 @@ func TestRunBackfillJob_DifferentModel_IgnoredCompletely(t *testing.T) {
 	}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Empty(t, vec.completedJobIDs, "another instance owns this job; do not complete it")
@@ -1158,7 +1216,7 @@ func TestRunBackfillJob_ViewsFilter_SkipsZeroViewDashboards(t *testing.T) {
 	stats.set("ns", "hot", map[string]int64{"views_last_30_days": 12})
 
 	o := newBackfillerWithStats(t, storage, vec, stats)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "only the viewed dashboard should be embedded")
 	assert.Equal(t, "hot", vec.upserts[0][0].UID)
@@ -1182,7 +1240,7 @@ func TestRunBackfillJob_ViewsFilter_StaleZeroViewRows_ReembedsAnyway(t *testing.
 	stats.set("ns", "dusty", map[string]int64{"views_last_30_days": 0})
 
 	o := newBackfillerWithStats(t, storage, vec, stats)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.deletes)
 	require.Len(t, vec.replaceCalls, 1, "stale rows re-embed even with zero views")
@@ -1204,7 +1262,7 @@ func TestRunBackfillJob_ViewsFilter_ExistsShortCircuitSkipsStats(t *testing.T) {
 	stats.set("ns", "already-indexed", map[string]int64{"views_last_30_days": 0})
 
 	o := newBackfillerWithStats(t, storage, vec, stats)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Equal(t, 0, stats.calls, "Exists short-circuit must come before stats lookup")
@@ -1218,14 +1276,14 @@ func TestShouldSkipForZeroViews_ZeroViews_Skips(t *testing.T) {
 	stats := newFakeDashboardStats()
 	stats.set("ns", "uid", map[string]int64{"views_last_30_days": 0})
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	assert.True(t, b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "uid"))
+	assert.True(t, b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "uid"))
 }
 
 func TestShouldSkipForZeroViews_HasViews_DoesNotSkip(t *testing.T) {
 	stats := newFakeDashboardStats()
 	stats.set("ns", "uid", map[string]int64{"views_last_30_days": 1})
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	assert.False(t, b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "uid"))
+	assert.False(t, b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "uid"))
 }
 
 func TestShouldSkipForZeroViews_MissingKey_DoesNotSkip(t *testing.T) {
@@ -1233,19 +1291,19 @@ func TestShouldSkipForZeroViews_MissingKey_DoesNotSkip(t *testing.T) {
 	// Map present but views_last_30_days key absent.
 	stats.set("ns", "uid", map[string]int64{"views_total": 9})
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	assert.False(t, b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "uid"))
+	assert.False(t, b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "uid"))
 }
 
 func TestShouldSkipForZeroViews_ProviderError_DoesNotSkip(t *testing.T) {
 	stats := newFakeDashboardStats()
 	stats.err = fmt.Errorf("boom")
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	assert.False(t, b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "uid"))
+	assert.False(t, b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "uid"))
 }
 
 func TestShouldSkipForZeroViews_NilProvider_DoesNotConsultAndDoesNotSkip(t *testing.T) {
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), nil)
-	assert.False(t, b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "uid"))
+	assert.False(t, b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "uid"))
 }
 
 func TestShouldSkipForZeroViews_NonDashboardBuilder_DoesNotConsult(t *testing.T) {
@@ -1256,7 +1314,7 @@ func TestShouldSkipForZeroViews_NonDashboardBuilder_DoesNotConsult(t *testing.T)
 	stats := newFakeDashboardStats()
 	stats.set("ns", "uid", map[string]int64{"views_last_30_days": 0})
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	skip := b.shouldSkipForZeroViews(context.Background(), fakeNonDashboardBuilder{}, "ns", "uid")
+	skip := b.shouldSkipForZeroViews(t.Context(), fakeNonDashboardBuilder{}, "ns", "uid")
 	assert.False(t, skip)
 	assert.Equal(t, 0, stats.calls)
 }
@@ -1264,7 +1322,7 @@ func TestShouldSkipForZeroViews_NonDashboardBuilder_DoesNotConsult(t *testing.T)
 func TestShouldSkipForZeroViews_EmptyName_DoesNotConsult(t *testing.T) {
 	stats := newFakeDashboardStats()
 	b := newBackfillerWithStats(t, newFakeStorage(), newFakeVector(), stats)
-	skip := b.shouldSkipForZeroViews(context.Background(), dashboard.New(), "ns", "")
+	skip := b.shouldSkipForZeroViews(t.Context(), dashboard.New(), "ns", "")
 	assert.False(t, skip)
 	assert.Equal(t, 0, stats.calls)
 }
@@ -1305,7 +1363,7 @@ func TestRunBackfillJob_PendingDeleteLabel_SkipsLabeledResources(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "only the unlabeled resource should be embedded")
 	assert.Equal(t, "dash-b", vec.upserts[0][0].UID)
@@ -1321,7 +1379,7 @@ func TestRunBackfillJob_PendingDeleteLabel_RunsBeforeStatsLookup(t *testing.T) {
 	stats := newFakeDashboardStats()
 
 	o := newBackfillerWithStats(t, storage, vec, stats)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Equal(t, 0, stats.calls, "pending-delete skip must come before stats lookup")
@@ -1379,7 +1437,7 @@ func TestRunBackfillJob_CorruptResource_SkippedNotFatal(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.upserts, 1, "corrupt item skipped, good item embedded")
 	assert.Equal(t, "good", vec.upserts[0][0].UID)
@@ -1396,7 +1454,7 @@ func TestRunBackfillJob_PermanentUpsertError_SkipsItem(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	assert.Empty(t, vec.errorMarks)
 	assert.Equal(t, []int64{1}, vec.completedJobIDs)
@@ -1411,7 +1469,7 @@ func TestRunBackfillJob_RetryableUpsertError_FailsJob(t *testing.T) {
 	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 
 	o := newBackfiller(t, storage, vec)
-	o.runBackfill(context.Background())
+	o.runBackfill(t.Context())
 
 	require.Len(t, vec.errorMarks, 1, "retryable errors keep failing the job for the next backfill run")
 	assert.Empty(t, vec.completedJobIDs)
@@ -1432,7 +1490,7 @@ func TestRunBackfillJob_EmbedProviderError_FailsJob(t *testing.T) {
 		Builders:      []embed.Builder{dashboard.New()},
 	})
 	require.NoError(t, err)
-	b.runBackfill(context.Background())
+	b.runBackfill(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	require.Len(t, vec.errorMarks, 1)

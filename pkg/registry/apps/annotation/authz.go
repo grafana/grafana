@@ -67,13 +67,14 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 
 	folderByDash, err := resolveDashboardFolders(ctx, tracer, folderResolver, namespace, items)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve dashboard folders: %w", err)
 	}
 
 	checks := make([]authtypes.BatchCheckItem, 0, len(items))
+	correlationIDs := make([]string, len(items))
+	idByKey := make(map[string]string)
 	for i, anno := range items {
 		var item authtypes.BatchCheckItem
-		item.CorrelationID = strconv.Itoa(i)
 		item.Verb = verb
 
 		if anno.Spec.DashboardUID == nil || *anno.Spec.DashboardUID == "" {
@@ -88,10 +89,21 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 			item.Folder = folderByDash[*anno.Spec.DashboardUID]
 		}
 
+		// Deduplicate checks for the same dashboard across multiple annotations.
+		key := item.Resource + "/" + item.Name
+		if id, ok := idByKey[key]; ok {
+			correlationIDs[i] = id
+			continue
+		}
+		item.CorrelationID = strconv.Itoa(len(checks))
+		idByKey[key] = item.CorrelationID
+		correlationIDs[i] = item.CorrelationID
+
 		checks = append(checks, item)
 	}
+	span.SetAttributes(attribute.Int("unique_check_count", len(checks)))
 
-	allowed := make([]bool, len(items))
+	allowedByID := make(map[string]bool, len(checks))
 	for start := 0; start < len(checks); start += authtypes.MaxBatchCheckItems {
 		end := min(start+authtypes.MaxBatchCheckItems, len(checks))
 		res, err := accessClient.BatchCheck(ctx, authInfo, authtypes.BatchCheckRequest{
@@ -99,15 +111,18 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 			Checks:    checks[start:end],
 		})
 		if err != nil {
-			return nil, apierrors.NewInternalError(fmt.Errorf("batch authz check failed: %w", err))
+			return nil, fmt.Errorf("batch authz check failed: %w", err)
 		}
 		for id, result := range res.Results {
-			if idx, err := strconv.Atoi(id); err == nil {
-				allowed[idx] = result.Allowed
-			}
+			allowedByID[id] = result.Allowed
 		}
 	}
 
+	// Map authorization results back to the original items based on their correlation IDs
+	allowed := make([]bool, len(items))
+	for i, id := range correlationIDs {
+		allowed[i] = allowedByID[id]
+	}
 	return allowed, nil
 }
 
@@ -154,7 +169,7 @@ func authorizeReadOrganizationAnnotations(ctx context.Context, accessClient auth
 		Verb:      utils.VerbList,
 	}, "") // organization-scoped annotations have no parent folder
 	if err != nil {
-		return apierrors.NewInternalError(fmt.Errorf("annotation authz check failed: %w", err))
+		return fmt.Errorf("annotation authz check failed: %w", err)
 	}
 	if !resp.Allowed {
 		return apierrors.NewForbidden(annotationGR, "tags", fmt.Errorf("requires the annotations:read permission with the organization scope"))

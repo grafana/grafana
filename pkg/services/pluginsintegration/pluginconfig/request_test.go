@@ -2,7 +2,9 @@ package pluginconfig
 
 import (
 	"context"
+	"net/url"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -16,8 +18,8 @@ import (
 )
 
 func TestRequestConfigProvider_PluginRequestConfig_Defaults(t *testing.T) {
-	cfg := setting.NewCfg()
-	pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+	cfg := newTestServerConfig()
+	pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 	require.NoError(t, err)
 
 	p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
@@ -26,7 +28,7 @@ func TestRequestConfigProvider_PluginRequestConfig_Defaults(t *testing.T) {
 		"GF_SQL_MAX_OPEN_CONNS_DEFAULT":            "0",
 		"GF_SQL_MAX_IDLE_CONNS_DEFAULT":            "0",
 		"GF_SQL_MAX_CONN_LIFETIME_SECONDS_DEFAULT": "0",
-	}, p.PluginRequestConfig(context.Background(), "", nil))
+	}, p.PluginRequestConfig(t.Context(), "", nil))
 }
 
 func TestRequestConfigProvider_PluginRequestConfig(t *testing.T) {
@@ -136,7 +138,7 @@ func TestRequestConfigProvider_PluginRequestConfig(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			p := NewRequestConfigProvider(tc.cfg, &fakeSSOSettingsProvider{})
-			require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), tc.expected)
+			require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), tc.expected)
 		})
 	}
 }
@@ -166,42 +168,65 @@ func TestRequestConfigProvider_PluginRequestConfig_featureToggles(t *testing.T) 
 		}
 
 		for _, tc := range tcs {
-			cfg := setting.NewCfg()
-			pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), tc.features)
+			cfg := newTestServerConfig()
+			pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), tc.features, nil)
 			require.NoError(t, err)
 
 			p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-			require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), tc.expectedConfig)
+			require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), tc.expectedConfig)
 		}
 	})
 }
 
 func TestRequestConfigProvider_PluginRequestConfig_appURL(t *testing.T) {
 	t.Run("Uses the configured app URL", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.AppURL = "https://myorg.com/"
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), map[string]string{"GF_APP_URL": "https://myorg.com/"})
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{"GF_APP_URL": "https://myorg.com/"})
+	})
+}
+
+func TestRequestConfigProvider_PluginRequestConfig_SeriesLimit(t *testing.T) {
+	t.Run("Sends the configured series limit", func(t *testing.T) {
+		cfg := newTestServerConfig()
+		cfg.DataProxySeriesLimit = 500000
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{"GF_SERIES_LIMIT": "500000"})
+	})
+
+	t.Run("Sends no series limit when it is zero", func(t *testing.T) {
+		cfg := newTestServerConfig()
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		require.NotContains(t, p.PluginRequestConfig(t.Context(), "", nil), "GF_SERIES_LIMIT")
 	})
 }
 
 func TestRequestConfigProvider_PluginRequestConfig_SQL(t *testing.T) {
 	t.Run("Uses the configured values", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.DataProxyRowLimit = 23
 		cfg.SqlDatasourceMaxOpenConnsDefault = 24
 		cfg.SqlDatasourceMaxIdleConnsDefault = 25
 		cfg.SqlDatasourceMaxConnLifetimeDefault = 26
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{
 			"GF_SQL_ROW_LIMIT":                         "23",
 			"GF_SQL_MAX_OPEN_CONNS_DEFAULT":            "24",
 			"GF_SQL_MAX_IDLE_CONNS_DEFAULT":            "25",
@@ -210,12 +235,12 @@ func TestRequestConfigProvider_PluginRequestConfig_SQL(t *testing.T) {
 	})
 
 	t.Run("Uses the configured max-default-values, even when they are zero", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.SqlDatasourceMaxOpenConnsDefault = 0
 		cfg.SqlDatasourceMaxIdleConnsDefault = 0
 		cfg.SqlDatasourceMaxConnLifetimeDefault = 0
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
@@ -224,54 +249,54 @@ func TestRequestConfigProvider_PluginRequestConfig_SQL(t *testing.T) {
 			"GF_SQL_MAX_OPEN_CONNS_DEFAULT":            "0",
 			"GF_SQL_MAX_IDLE_CONNS_DEFAULT":            "0",
 			"GF_SQL_MAX_CONN_LIFETIME_SECONDS_DEFAULT": "0",
-		}, p.PluginRequestConfig(context.Background(), "", nil))
+		}, p.PluginRequestConfig(t.Context(), "", nil))
 	})
 }
 
 func TestRequestConfigProvider_PluginRequestConfig_concurrentQueryCount(t *testing.T) {
 	t.Run("Uses the configured concurrent query count", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.ConcurrentQueryCount = 42
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), map[string]string{"GF_CONCURRENT_QUERY_COUNT": "42"})
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{"GF_CONCURRENT_QUERY_COUNT": "42"})
 	})
 
 	t.Run("Doesn't set the concurrent query count if it is not in the config", func(t *testing.T) {
-		cfg := setting.NewCfg()
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		cfg := newTestServerConfig()
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.NotContains(t, p.PluginRequestConfig(context.Background(), "", nil), "GF_CONCURRENT_QUERY_COUNT")
+		require.NotContains(t, p.PluginRequestConfig(t.Context(), "", nil), "GF_CONCURRENT_QUERY_COUNT")
 	})
 
 	t.Run("Doesn't set the concurrent query count if it is zero", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.ConcurrentQueryCount = 0
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.NotContains(t, p.PluginRequestConfig(context.Background(), "", nil), "GF_CONCURRENT_QUERY_COUNT")
+		require.NotContains(t, p.PluginRequestConfig(t.Context(), "", nil), "GF_CONCURRENT_QUERY_COUNT")
 	})
 }
 
 func TestRequestConfigProvider_PluginRequestConfig_liveClientQueueMaxSize(t *testing.T) {
 	t.Run("Sets the live client queue max size only for Tempo", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.LiveClientQueueMaxSize = 123
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
 
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "tempo", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "tempo", nil), map[string]string{
 			"GF_LIVE_CLIENT_QUEUE_MAX_SIZE": "123",
 		})
 	})
@@ -285,7 +310,7 @@ func TestRequestConfigProvider_PluginRequestConfig_azureAuthEnabled(t *testing.T
 		}
 
 		p := NewRequestConfigProvider(cfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "", nil), map[string]string{"GFAZPL_AZURE_AUTH_ENABLED": "true"})
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{"GFAZPL_AZURE_AUTH_ENABLED": "true"})
 	})
 
 	t.Run("Doesn't set the azureAuthEnabled if it is not in the config", func(t *testing.T) {
@@ -294,7 +319,7 @@ func TestRequestConfigProvider_PluginRequestConfig_azureAuthEnabled(t *testing.T
 		}
 
 		p := NewRequestConfigProvider(cfg, &fakeSSOSettingsProvider{})
-		require.NotContains(t, p.PluginRequestConfig(context.Background(), "", nil), "GFAZPL_AZURE_AUTH_ENABLED")
+		require.NotContains(t, p.PluginRequestConfig(t.Context(), "", nil), "GFAZPL_AZURE_AUTH_ENABLED")
 	})
 
 	t.Run("Doesn't set the azureAuthEnabled if it is false", func(t *testing.T) {
@@ -304,7 +329,7 @@ func TestRequestConfigProvider_PluginRequestConfig_azureAuthEnabled(t *testing.T
 		}
 
 		p := NewRequestConfigProvider(cfg, &fakeSSOSettingsProvider{})
-		require.NotContains(t, p.PluginRequestConfig(context.Background(), "", nil), "GFAZPL_AZURE_AUTH_ENABLED")
+		require.NotContains(t, p.PluginRequestConfig(t.Context(), "", nil), "GFAZPL_AZURE_AUTH_ENABLED")
 	})
 }
 
@@ -335,14 +360,14 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 	}
 
 	t.Run("uses the azure settings for an Azure plugin", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = azSettings
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "grafana-azure-monitor-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "grafana-azure-monitor-datasource", nil), map[string]string{
 			"GFAZPL_AZURE_CLOUD": "AzureCloud", "GFAZPL_MANAGED_IDENTITY_ENABLED": "true",
 			"GFAZPL_MANAGED_IDENTITY_CLIENT_ID":                         "mock_managed_identity_client_id",
 			"GFAZPL_WORKLOAD_IDENTITY_ENABLED":                          "true",
@@ -362,7 +387,7 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 	})
 
 	t.Run("azure settings include custom clouds when set", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = azSettings
 
 		customCloudJson := `[{"name":"CustomCloud1","displayName":"Custom Cloud 1","aadAuthority":"https://login.contoso.com/","properties":null}]`
@@ -372,11 +397,11 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 		// Sanity check to make sure SetCustomClouds call above also desirializes the JSON
 		require.Equal(t, len(azSettings.CustomCloudList), 1)
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "grafana-azure-monitor-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "grafana-azure-monitor-datasource", nil), map[string]string{
 			"GFAZPL_AZURE_CLOUD": "AzureCloud", "GFAZPL_MANAGED_IDENTITY_ENABLED": "true",
 			"GFAZPL_MANAGED_IDENTITY_CLIENT_ID":                         "mock_managed_identity_client_id",
 			"GFAZPL_AZURE_CLOUDS_CONFIG":                                customCloudJson,
@@ -397,14 +422,14 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 	})
 
 	t.Run("does not use the azure settings for a non-Azure plugin", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = azSettings
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		m := p.PluginRequestConfig(context.Background(), "", nil)
+		m := p.PluginRequestConfig(t.Context(), "", nil)
 		require.NotContains(t, m, "GFAZPL_AZURE_CLOUD")
 		require.NotContains(t, m, "GFAZPL_MANAGED_IDENTITY_ENABLED")
 		require.NotContains(t, m, "GFAZPL_MANAGED_IDENTITY_CLIENT_ID")
@@ -426,14 +451,14 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 
 	t.Run("uses the azure settings for a non-Azure user-specified plugin", func(t *testing.T) {
 		azSettings.ForwardSettingsPlugins = append(azSettings.ForwardSettingsPlugins, "test-datasource")
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = azSettings
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "test-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "test-datasource", nil), map[string]string{
 			"GFAZPL_AZURE_CLOUD": "AzureCloud", "GFAZPL_MANAGED_IDENTITY_ENABLED": "true",
 			"GFAZPL_MANAGED_IDENTITY_CLIENT_ID":                         "mock_managed_identity_client_id",
 			"GFAZPL_WORKLOAD_IDENTITY_ENABLED":                          "true",
@@ -454,16 +479,16 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 	})
 
 	t.Run("sets user token endpoint settings from SSO settings for an Azure plugin", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = azSettings
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{
 			GetForProviderFunc: getAzureSSOSettings,
 		})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "grafana-azure-monitor-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "grafana-azure-monitor-datasource", nil), map[string]string{
 			"GFAZPL_AZURE_CLOUD": "AzureCloud", "GFAZPL_MANAGED_IDENTITY_ENABLED": "true",
 			"GFAZPL_MANAGED_IDENTITY_CLIENT_ID":                         "mock_managed_identity_client_id",
 			"GFAZPL_WORKLOAD_IDENTITY_ENABLED":                          "true",
@@ -484,7 +509,7 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 	})
 
 	t.Run("does not use SSO settings if overrides have been set for an Azure plugin", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 		cfg.Azure = &azsettings.AzureSettings{
 			Cloud:                   azsettings.AzurePublic,
 			ManagedIdentityEnabled:  true,
@@ -516,13 +541,13 @@ func TestRequestConfigProvider_PluginRequestConfig_azure(t *testing.T) {
 			AzureEntraPasswordCredentialsEnabled:   true,
 		}
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{
 			GetForProviderFunc: getAzureSSOSettings,
 		})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "grafana-azure-monitor-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "grafana-azure-monitor-datasource", nil), map[string]string{
 			"GFAZPL_AZURE_CLOUD": "AzureCloud", "GFAZPL_MANAGED_IDENTITY_ENABLED": "true",
 			"GFAZPL_MANAGED_IDENTITY_CLIENT_ID":                         "mock_managed_identity_client_id",
 			"GFAZPL_WORKLOAD_IDENTITY_ENABLED":                          "true",
@@ -572,7 +597,7 @@ func TestRequestConfigProvider_PluginRequestConfig_aws(t *testing.T) {
 	p := NewRequestConfigProvider(cfg, &fakeSSOSettingsProvider{})
 
 	t.Run("uses the aws settings for an AWS plugin", func(t *testing.T) {
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "cloudwatch", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "cloudwatch", nil), map[string]string{
 			"AWS_AUTH_AssumeRoleEnabled":             "false",
 			"AWS_AUTH_PerDatasourceHTTPProxyEnabled": "true",
 			"AWS_AUTH_AllowedAuthProviders":          "grafana_assume_role,keys",
@@ -583,7 +608,7 @@ func TestRequestConfigProvider_PluginRequestConfig_aws(t *testing.T) {
 	})
 
 	t.Run("does not use the aws settings for a non-aws plugin", func(t *testing.T) {
-		m := p.PluginRequestConfig(context.Background(), "", nil)
+		m := p.PluginRequestConfig(t.Context(), "", nil)
 		require.NotContains(t, m, "AWS_AUTH_AssumeRoleEnabled")
 		require.NotContains(t, m, "AWS_AUTH_PerDatasourceHTTPProxyEnabled")
 		require.NotContains(t, m, "AWS_AUTH_AllowedAuthProviders")
@@ -596,7 +621,7 @@ func TestRequestConfigProvider_PluginRequestConfig_aws(t *testing.T) {
 		cfg.AWSForwardSettingsPlugins = append(cfg.AWSForwardSettingsPlugins, "test-datasource")
 
 		p = NewRequestConfigProvider(cfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "test-datasource", nil), map[string]string{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "test-datasource", nil), map[string]string{
 			"AWS_AUTH_AssumeRoleEnabled":             "false",
 			"AWS_AUTH_PerDatasourceHTTPProxyEnabled": "true",
 			"AWS_AUTH_AllowedAuthProviders":          "grafana_assume_role,keys",
@@ -609,13 +634,13 @@ func TestRequestConfigProvider_PluginRequestConfig_aws(t *testing.T) {
 
 func TestRequestConfigProvider_PluginRequestConfig_appClientSecret(t *testing.T) {
 	t.Run("Uses the configured app URL", func(t *testing.T) {
-		cfg := setting.NewCfg()
+		cfg := newTestServerConfig()
 
-		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures())
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
 		require.NoError(t, err)
 
 		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
-		require.Subset(t, p.PluginRequestConfig(context.Background(), "", &auth.ExternalService{
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", &auth.ExternalService{
 			ClientSecret: "mysecret",
 		}), map[string]string{backend.AppClientSecret: "mysecret"})
 	})
@@ -630,4 +655,84 @@ func (m *fakeSSOSettingsProvider) GetForProvider(ctx context.Context, provider s
 		return m.GetForProviderFunc(ctx, provider)
 	}
 	return nil, nil
+}
+
+func TestRequestConfigProvider_PluginRequestConfig_openFeature(t *testing.T) {
+	t.Run("Does not add OpenFeature discovery when no provider is configured", func(t *testing.T) {
+		cfg := newTestServerConfig()
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		m := p.PluginRequestConfig(t.Context(), "", nil)
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_PROVIDER_URL")
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_PROVIDER_TYPE")
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_CACHE_TTL")
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_CONTEXT")
+	})
+
+	t.Run("Static provider advertises the Grafana app URL and context attributes", func(t *testing.T) {
+		cfg := newTestServerConfig()
+		cfg.AppURL = "https://myorg.com/"
+		cfg.OpenFeature = setting.OpenFeatureSettings{
+			ProviderType: setting.StaticProviderType,
+			CacheTTL:     time.Minute,
+			ContextAttrs: map[string]string{"namespace": "default", "grafana_version": "12.3.0"},
+		}
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		require.Subset(t, p.PluginRequestConfig(t.Context(), "", nil), map[string]string{
+			"GF_INSTANCE_OPENFEATURE_PROVIDER_URL":  "https://myorg.com/",
+			"GF_INSTANCE_OPENFEATURE_PROVIDER_TYPE": "static",
+			"GF_INSTANCE_OPENFEATURE_CACHE_TTL":     "60",
+			"GF_INSTANCE_OPENFEATURE_CONTEXT":       `{"grafana_version":"12.3.0","namespace":"default"}`,
+		})
+	})
+
+	t.Run("Unknown provider type advertises nothing", func(t *testing.T) {
+		cfg := newTestServerConfig()
+		cfg.AppURL = "https://myorg.com/"
+		cfg.OpenFeature = setting.OpenFeatureSettings{
+			ProviderType: "some-future-provider",
+			CacheTTL:     time.Minute,
+		}
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		m := p.PluginRequestConfig(t.Context(), "", nil)
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_PROVIDER_URL")
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_PROVIDER_TYPE")
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_CACHE_TTL")
+	})
+
+	t.Run("Remote provider URL is passed through", func(t *testing.T) {
+		u, err := url.Parse("http://features.example.com:1031")
+		require.NoError(t, err)
+
+		cfg := newTestServerConfig()
+		cfg.AppURL = "https://myorg.com/"
+		cfg.OpenFeature = setting.OpenFeatureSettings{
+			ProviderType: setting.OFREPProviderType,
+			URL:          u,
+			CacheTTL:     30 * time.Second,
+		}
+
+		pCfg, err := ProvidePluginInstanceConfig(cfg, setting.ProvideProvider(cfg), featuremgmt.WithFeatures(), nil)
+		require.NoError(t, err)
+
+		p := NewRequestConfigProvider(pCfg, &fakeSSOSettingsProvider{})
+		m := p.PluginRequestConfig(t.Context(), "", nil)
+		require.Subset(t, m, map[string]string{
+			"GF_INSTANCE_OPENFEATURE_PROVIDER_URL":  "http://features.example.com:1031",
+			"GF_INSTANCE_OPENFEATURE_PROVIDER_TYPE": "ofrep",
+			"GF_INSTANCE_OPENFEATURE_CACHE_TTL":     "30",
+		})
+		require.NotContains(t, m, "GF_INSTANCE_OPENFEATURE_CONTEXT")
+	})
 }

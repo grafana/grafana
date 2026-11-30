@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	iam "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -68,7 +70,7 @@ func TestIntegrationUsers(t *testing.T) {
 
 func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create user and delete it using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -120,7 +122,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should update user using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -133,7 +135,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
 		})
 
 		// Get the user to update
@@ -176,7 +178,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", user.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 					User:      user,
 					Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -194,7 +196,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user with a duplicate email", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -220,7 +222,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user with a duplicate login", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -246,7 +248,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to update a user with an existing email", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -289,7 +291,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to update a user with an existing login", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -334,7 +336,7 @@ func doUserCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create user using legacy APIs and delete it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrUsers,
@@ -359,7 +361,7 @@ func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper)
 		require.NotEmpty(t, rsp.Result.UID)
 
 		// Now try to fetch the user via the new API
-		user, err := userClient.Resource.Get(context.Background(), rsp.Result.UID, metav1.GetOptions{})
+		user, err := userClient.Resource.Get(t.Context(), rsp.Result.UID, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, user)
 
@@ -398,7 +400,7 @@ func doUserCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper)
 // field-selector tests.
 func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("list is allowed at the API layer and filtered by permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -414,7 +416,7 @@ func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 		t.Cleanup(func() {
-			_ = adminClient.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
 		})
 
 		// A user with no basic role has no users:read permission.
@@ -439,7 +441,7 @@ func doUserListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should hide users from the hidden users list on Get and List", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		const hiddenLogin = "hidden-integration-user"
 
@@ -465,7 +467,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 		// Cleanup: remove from hidden list first so that Delete can succeed.
 		t.Cleanup(func() {
 			delete(helper.GetEnv().Cfg.HiddenUsers, hiddenLogin)
-			_ = adminClient.Resource.Delete(context.Background(), createdUID, metav1.DeleteOptions{})
+			_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), createdUID, metav1.DeleteOptions{})
 		})
 
 		// Get should return 404 when the requester is not the hidden user.
@@ -503,7 +505,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create a user whose login is in the hidden users list", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		const hiddenLogin = "hidden-create-blocked-user"
 
@@ -535,7 +537,7 @@ func doHiddenUsersTests(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should list users using field selectors", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		var userNames []string
 
@@ -563,7 +565,7 @@ func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 		createUser("fs-user-3", "fs-user3@example.com", "fs-user3")
 
 		t.Cleanup(func() {
-			cleanupCtx := context.Background()
+			cleanupCtx := context.WithoutCancel(t.Context())
 			for _, name := range userNames {
 				_ = userClient.Resource.Delete(cleanupCtx, name, metav1.DeleteOptions{})
 			}
@@ -600,7 +602,7 @@ func doUserFieldSelectorTests(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doUserStatusUpdateTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should update lastSeenAt via status subresource with the provided value", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -614,7 +616,7 @@ func doUserStatusUpdateTests(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NotNil(t, created)
 		createdUID := created.GetName()
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.Background(), createdUID, metav1.DeleteOptions{})
+			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), createdUID, metav1.DeleteOptions{})
 		})
 
 		// Get the user and check initial lastSeenAt (should be old — set to 10 years ago on creation)
@@ -675,6 +677,15 @@ func doDisplayTests(t *testing.T, helper *apis.K8sTestHelper) {
 		}, res)
 
 		require.Equal(t, 200, rsp.Response.StatusCode)
+		var rawDisplay struct {
+			Items []map[string]json.RawMessage `json:"display"`
+		}
+		require.NoError(t, json.Unmarshal(rsp.Body, &rawDisplay))
+		require.Greater(t, len(rawDisplay.Items), 1)
+		for _, item := range rawDisplay.Items {
+			require.NotContains(t, item, "authenticatedBy")
+			require.NotContains(t, item, "email")
+		}
 		require.ElementsMatch(t, []string{adminUID, adminIDKey, "0", "anonymous:", "api-key:my-key", "bogus:1"}, res.Keys)
 		require.Equal(t, []string{"bogus:1"}, res.InvalidKeys)
 
@@ -728,14 +739,14 @@ func doSelfTests(t *testing.T, helper *apis.K8sTestHelper) {
 	// shadowed by the users/{name} resource route.
 	const selfPath = "/apis/iam.grafana.app/v0alpha1/namespaces/default/users/~"
 
-	assertSelf := func(t *testing.T, caller apis.User) {
+	assertSelf := func(t *testing.T, caller apis.User, path string) {
 		t.Helper()
 
-		res := &iam.Display{}
+		res := &iam.CurrentUserInfo{}
 		rsp := apis.DoRequest(helper, apis.RequestParams{
 			User:   caller,
 			Method: "GET",
-			Path:   selfPath,
+			Path:   path,
 		}, res)
 		require.Equal(t, 200, rsp.Response.StatusCode)
 
@@ -749,16 +760,28 @@ func doSelfTests(t *testing.T, helper *apis.K8sTestHelper) {
 		require.NotEmpty(t, res.AvatarURL)
 		require.Contains(t, res.AvatarURL, "/avatar/")
 		require.Equal(t, wantID, res.InternalID)
+		require.Equal(t, "default", res.Namespace)
 		require.NotEmpty(t, res.Role)
 		require.Equal(t, string(caller.Identity.GetOrgRole()), res.Role)
+		require.Equal(t, login.PasswordAuthModule, res.AuthenticatedBy)
+		require.Equal(t, caller.Identity.GetEmail(), res.Email)
+		require.NotEmpty(t, res.Email)
 	}
 
 	t.Run("self endpoint returns the calling user's display info", func(t *testing.T) {
-		assertSelf(t, helper.Org1.Admin)
+		assertSelf(t, helper.Org1.Admin, selfPath)
 	})
 
 	t.Run("self endpoint works for a non-admin reading their own info", func(t *testing.T) {
-		assertSelf(t, helper.Org1.Viewer)
+		assertSelf(t, helper.Org1.Viewer, selfPath)
+	})
+
+	t.Run("whoami returns the calling user's display info", func(t *testing.T) {
+		assertSelf(t, helper.Org1.Admin, "/apis/iam.grafana.app/v0alpha1/whoami")
+	})
+
+	t.Run("whoami works for a non-admin reading their own info", func(t *testing.T) {
+		assertSelf(t, helper.Org1.Viewer, "/apis/iam.grafana.app/v0alpha1/whoami")
 	})
 }
 

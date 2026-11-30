@@ -28,7 +28,7 @@ func TestRunner_Run(t *testing.T) {
 	t.Run("handles context cancellation gracefully", func(t *testing.T) {
 		runner := createTestRunner(&MockClient{}, &MockClient{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel() // Cancel immediately
 
 		err := runner.Run(ctx)
@@ -38,7 +38,7 @@ func TestRunner_Run(t *testing.T) {
 	t.Run("handles timeout gracefully", func(t *testing.T) {
 		runner := createTestRunner(&MockClient{}, &MockClient{})
 
-		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 1*time.Millisecond)
 		defer cancel()
 
 		err := runner.Run(ctx)
@@ -59,7 +59,7 @@ func TestRunner_Run(t *testing.T) {
 		}
 
 		runner := createTestRunner(mockClient, mockTypesClient)
-		err := runner.Run(context.Background())
+		err := runner.Run(t.Context())
 		assert.ErrorContains(t, err, "list checks error")
 	})
 }
@@ -369,7 +369,7 @@ func (m *MockClient) PatchInto(ctx context.Context, identifier resource.Identifi
 }
 
 // fakeMetadataGetter is a function-backed metadata.Getter for tests. Only the
-// namespace-scoped List path used by Runner.listChecksMetadata is implemented;
+// namespace-scoped List path used by Runner.forEachCheckMetadata is implemented;
 // other methods fall through to the embedded nil interface and would panic if
 // called.
 type fakeMetadataGetter struct {
@@ -427,6 +427,15 @@ type MockCheckService struct {
 
 func (m *MockCheckService) Checks() []checks.Check {
 	return m.checks
+}
+
+func (m *MockCheckService) Check(id string) (checks.Check, bool) {
+	for _, c := range m.checks {
+		if c.ID() == id {
+			return c, true
+		}
+	}
+	return nil, false
 }
 
 type mockCheck struct {

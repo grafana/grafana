@@ -1,7 +1,6 @@
 package libraryelements
 
 import (
-	"context"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -122,7 +121,7 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 
 	reqContext := &contextmodel.ReqContext{
 		Context: &web.Context{
-			Req: httptest.NewRequest("GET", "/", nil).WithContext(context.Background()),
+			Req: httptest.NewRequest("GET", "/", nil).WithContext(t.Context()),
 		},
 		SignedInUser: &user.SignedInUser{
 			UserID:  1,
@@ -180,12 +179,16 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 	require.Empty(t, result.Meta.FolderName)
 	require.Zero(t, result.FolderID) // nolint:staticcheck
 
-	meta.SetFolder(ac.GeneralFolderUID)
-	result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)
-	require.NoError(t, err)
-	require.Equal(t, ac.GeneralFolderUID, result.FolderUID)
-	require.Equal(t, dashboards.RootFolderName, result.Meta.FolderName)
-	require.Zero(t, result.FolderID) // nolint:staticcheck
+	handler.folderService = nil // Root panels must not fetch a synthetic folder.
+	for _, root := range []string{"", ac.GeneralFolderUID} {
+		meta.SetFolder(root)
+		result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)
+		require.NoError(t, err)
+		require.Empty(t, result.FolderUID)
+		require.Empty(t, result.Meta.FolderUID)
+		require.Equal(t, dashboards.RootFolderName, result.Meta.FolderName)
+		require.Zero(t, result.FolderID) // nolint:staticcheck
+	}
 
 	// Missing creator metadata must not prevent a valid updater from being
 	// resolved. GetUsersFromMeta stops at an untyped/empty identity string.

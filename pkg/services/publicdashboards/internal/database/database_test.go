@@ -18,8 +18,10 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/publicdashboards/internal/models"
 	"github.com/grafana/grafana/pkg/services/publicdashboards/internal/service"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -84,7 +86,7 @@ func TestIntegrationListPublicDashboard(t *testing.T) {
 			{Action: dashboards.ActionDashboardsRead, Scope: fmt.Sprintf("dashboards:uid:%s", cDash.UID)},
 		}
 
-		usr := &user.SignedInUser{UserID: 1, OrgID: orgId, Permissions: map[int64]map[string][]string{orgId: accesscontrol.GroupScopesByActionContext(context.Background(), permissions)}}
+		usr := &user.SignedInUser{UserID: 1, OrgID: orgId, Permissions: map[int64]map[string][]string{orgId: accesscontrol.GroupScopesByActionContext(t.Context(), permissions)}}
 
 		actest.AddUserPermissionToDB(t, sqlStore, usr)
 
@@ -95,7 +97,7 @@ func TestIntegrationListPublicDashboard(t *testing.T) {
 			Limit:  50,
 			Offset: 0,
 		}
-		resp, err := publicdashboardStore.FindAll(context.Background(), query)
+		resp, err := publicdashboardStore.FindAll(t.Context(), query)
 		require.NoError(t, err)
 
 		assert.Len(t, resp.PublicDashboards, 3)
@@ -126,7 +128,7 @@ func TestIntegrationExistsEnabledByAccessToken(t *testing.T) {
 	t.Run("ExistsEnabledByAccessToken will return true when at least one public dashboard has a matching access token", func(t *testing.T) {
 		setup()
 
-		_, err := publicdashboardStore.Create(context.Background(), models.SavePublicDashboardCommand{
+		_, err := publicdashboardStore.Create(t.Context(), models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
 				IsEnabled:    true,
 				Uid:          "abc123",
@@ -139,7 +141,7 @@ func TestIntegrationExistsEnabledByAccessToken(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		res, err := publicdashboardStore.ExistsEnabledByAccessToken(context.Background(), "accessToken")
+		res, err := publicdashboardStore.ExistsEnabledByAccessToken(t.Context(), "accessToken")
 		require.NoError(t, err)
 
 		require.True(t, res)
@@ -148,7 +150,7 @@ func TestIntegrationExistsEnabledByAccessToken(t *testing.T) {
 	t.Run("ExistsEnabledByAccessToken will return false when IsEnabled=false", func(t *testing.T) {
 		setup()
 
-		_, err := publicdashboardStore.Create(context.Background(), models.SavePublicDashboardCommand{
+		_, err := publicdashboardStore.Create(t.Context(), models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
 				IsEnabled:    false,
 				Uid:          "abc123",
@@ -161,7 +163,7 @@ func TestIntegrationExistsEnabledByAccessToken(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		res, err := publicdashboardStore.ExistsEnabledByAccessToken(context.Background(), "accessToken")
+		res, err := publicdashboardStore.ExistsEnabledByAccessToken(t.Context(), "accessToken")
 		require.NoError(t, err)
 
 		require.False(t, res)
@@ -170,7 +172,7 @@ func TestIntegrationExistsEnabledByAccessToken(t *testing.T) {
 	t.Run("ExistsEnabledByAccessToken will return false when no public dashboard has matching access token", func(t *testing.T) {
 		setup()
 
-		res, err := publicdashboardStore.ExistsEnabledByAccessToken(context.Background(), "accessToken")
+		res, err := publicdashboardStore.ExistsEnabledByAccessToken(t.Context(), "accessToken")
 
 		require.NoError(t, err)
 		require.False(t, res)
@@ -194,7 +196,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 	t.Run("ExistsEnabledByDashboardUid Will return true when dashboard has at least one enabled public dashboard", func(t *testing.T) {
 		setup()
 
-		_, err := publicdashboardStore.Create(context.Background(), models.SavePublicDashboardCommand{
+		_, err := publicdashboardStore.Create(t.Context(), models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
 				IsEnabled:    true,
 				Uid:          "abc123",
@@ -207,7 +209,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 
 		require.True(t, res)
@@ -216,7 +218,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 	t.Run("ExistsEnabledByDashboardUid will return false when dashboard has public dashboards but they are not enabled", func(t *testing.T) {
 		setup()
 
-		_, err := publicdashboardStore.Create(context.Background(), models.SavePublicDashboardCommand{
+		_, err := publicdashboardStore.Create(t.Context(), models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
 				IsEnabled:    false,
 				Uid:          "abc123",
@@ -229,7 +231,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 
 		require.False(t, res)
@@ -238,7 +240,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 	t.Run("ExistsEnabledByDashboardUid will return false for a different org", func(t *testing.T) {
 		setup()
 
-		_, err := publicdashboardStore.Create(context.Background(), models.SavePublicDashboardCommand{
+		_, err := publicdashboardStore.Create(t.Context(), models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
 				IsEnabled:    true,
 				Uid:          "abc123",
@@ -251,7 +253,7 @@ func TestIntegrationExistsEnabledByDashboardUid(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(context.Background(), savedDashboard.OrgID+1, savedDashboard.UID)
+		res, err := publicdashboardStore.ExistsEnabledByDashboardUid(t.Context(), savedDashboard.OrgID+1, savedDashboard.UID)
 		require.NoError(t, err)
 
 		require.False(t, res)
@@ -275,14 +277,14 @@ func TestIntegrationFindByDashboardUid(t *testing.T) {
 	t.Run("returns public dashboard by dashboardUid", func(t *testing.T) {
 		setup()
 		savedPubdash := insertPublicDashboard(t, publicdashboardStore, savedDashboard.UID, savedDashboard.OrgID, false, models.PublicShareType)
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 		assert.Equal(t, savedPubdash, pubdash)
 	})
 
 	t.Run("returns nil when identifier is not set", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, "")
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, "")
 		assert.Nil(t, err)
 		assert.Nil(t, pubdash)
 	})
@@ -302,11 +304,11 @@ func TestIntegrationFindByDashboardUid(t *testing.T) {
 		}
 
 		// insert test public dashboard
-		_, err := publicdashboardStore.Create(context.Background(), cmd)
+		_, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 
 		// retrieve from db
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 
 		assert.True(t, assert.ObjectsAreEqualValues(&cmd.PublicDashboard, pubdash))
@@ -314,7 +316,7 @@ func TestIntegrationFindByDashboardUid(t *testing.T) {
 
 	t.Run("returns nil when public dashboard doesn't exist", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), 9, "fake-dashboard-uid")
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), 9, "fake-dashboard-uid")
 		require.NoError(t, err)
 		assert.Nil(t, pubdash)
 	})
@@ -338,14 +340,14 @@ func TestIntegrationFindByOrgAndUid(t *testing.T) {
 
 	t.Run("returns public dashboard by org and uid", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByOrgAndUid(context.Background(), savedDashboard.OrgID, savedPubdash.Uid)
+		pubdash, err := publicdashboardStore.FindByOrgAndUid(t.Context(), savedDashboard.OrgID, savedPubdash.Uid)
 		require.NoError(t, err)
 		assert.Equal(t, savedPubdash, pubdash)
 	})
 
 	t.Run("returns nil for a different org", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByOrgAndUid(context.Background(), savedDashboard.OrgID+1, savedPubdash.Uid)
+		pubdash, err := publicdashboardStore.FindByOrgAndUid(t.Context(), savedDashboard.OrgID+1, savedPubdash.Uid)
 		require.NoError(t, err)
 		assert.Nil(t, pubdash)
 	})
@@ -368,14 +370,14 @@ func TestIntegrationFindByAccessToken(t *testing.T) {
 	t.Run("returns public dashboard by accessToken", func(t *testing.T) {
 		setup()
 		savedPubdash := insertPublicDashboard(t, publicdashboardStore, savedDashboard.UID, savedDashboard.OrgID, false, models.PublicShareType)
-		pubdash, err := publicdashboardStore.FindByAccessToken(context.Background(), savedPubdash.AccessToken)
+		pubdash, err := publicdashboardStore.FindByAccessToken(t.Context(), savedPubdash.AccessToken)
 		require.NoError(t, err)
 		assert.Equal(t, savedPubdash, pubdash)
 	})
 
 	t.Run("returns nil when identifier is not set", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByAccessToken(context.Background(), "")
+		pubdash, err := publicdashboardStore.FindByAccessToken(t.Context(), "")
 		assert.Nil(t, err)
 		assert.Nil(t, pubdash)
 	})
@@ -396,11 +398,11 @@ func TestIntegrationFindByAccessToken(t *testing.T) {
 		}
 
 		// insert test public dashboard
-		_, err := publicdashboardStore.Create(context.Background(), cmd)
+		_, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 
 		// retrieve from db
-		pubdash, err := publicdashboardStore.FindByAccessToken(context.Background(), cmd.PublicDashboard.AccessToken)
+		pubdash, err := publicdashboardStore.FindByAccessToken(t.Context(), cmd.PublicDashboard.AccessToken)
 		require.NoError(t, err)
 
 		assert.True(t, assert.ObjectsAreEqualValues(&cmd.PublicDashboard, pubdash))
@@ -408,7 +410,7 @@ func TestIntegrationFindByAccessToken(t *testing.T) {
 
 	t.Run("returns error when public dashboard doesn't exist", func(t *testing.T) {
 		setup()
-		pubdash, err := publicdashboardStore.FindByAccessToken(context.Background(), "fake-accessToken-uid")
+		pubdash, err := publicdashboardStore.FindByAccessToken(t.Context(), "fake-accessToken-uid")
 		require.NoError(t, err)
 		assert.Nil(t, pubdash)
 	})
@@ -448,11 +450,11 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 				AccessToken:          "NOTAREALUUID",
 			},
 		}
-		affectedRows, err := publicdashboardStore.Create(context.Background(), cmd)
+		affectedRows, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 1)
 
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 		assert.Equal(t, cmd.PublicDashboard.AccessToken, pubdash.AccessToken)
 		assert.True(t, pubdash.IsEnabled)
@@ -461,7 +463,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 		assert.Equal(t, cmd.PublicDashboard.Share, pubdash.Share)
 
 		// verify we didn't update all dashboards
-		pubdash2, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard2.OrgID, savedDashboard2.UID)
+		pubdash2, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard2.OrgID, savedDashboard2.UID)
 		require.NoError(t, err)
 		assert.False(t, pubdash2.IsEnabled)
 	})
@@ -480,7 +482,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 				AccessToken:  "NOTAREALUUID",
 			},
 		}
-		affectedRows, err := publicdashboardStore.Create(context.Background(), cmd)
+		affectedRows, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.Error(t, err)
 		assert.Equal(t, err, dashboards.ErrDashboardIdentifierNotSet)
 		assert.EqualValues(t, affectedRows, 0)
@@ -520,7 +522,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 				AccessToken:          "NOTAREALUUID",
 			},
 		}
-		affectedRows, err := publicdashboardStore.Create(context.Background(), cmd)
+		affectedRows, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 1)
 
@@ -541,7 +543,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		affectedRows, err = publicdashboardStore.Create(context.Background(), cmd)
+		affectedRows, err = publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 1)
 
@@ -560,12 +562,12 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 
 		// update initial record
 		cmd = models.SavePublicDashboardCommand{PublicDashboard: updatedPublicDashboard}
-		rowsAffected, err := publicdashboardStore.Update(context.Background(), cmd)
+		rowsAffected, err := publicdashboardStore.Update(t.Context(), cmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, rowsAffected, 1)
 
 		// updated dashboard should have changed
-		pdRetrieved, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pdRetrieved, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 
 		assert.Equal(t, updatedPublicDashboard.UpdatedAt, pdRetrieved.UpdatedAt)
@@ -577,7 +579,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 		assert.Equal(t, updatedPublicDashboard.Share, pdRetrieved.Share)
 
 		// not updated dashboard shouldn't have changed
-		pdNotUpdatedRetrieved, err := publicdashboardStore.FindByDashboardUid(context.Background(), anotherSavedDashboard.OrgID, anotherSavedDashboard.UID)
+		pdNotUpdatedRetrieved, err := publicdashboardStore.FindByDashboardUid(t.Context(), anotherSavedDashboard.OrgID, anotherSavedDashboard.UID)
 		require.NoError(t, err)
 		assert.NotEqual(t, updatedPublicDashboard.UpdatedAt, pdNotUpdatedRetrieved.UpdatedAt)
 		assert.NotEqual(t, updatedPublicDashboard.IsEnabled, pdNotUpdatedRetrieved.IsEnabled)
@@ -603,7 +605,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 				AccessToken:          "anotherfakeaccesstoken",
 			},
 		}
-		affectedRows, err := publicdashboardStore.Create(context.Background(), createCmd)
+		affectedRows, err := publicdashboardStore.Create(t.Context(), createCmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 1)
 
@@ -621,11 +623,11 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		rowsAffected, err := publicdashboardStore.Update(context.Background(), updateCmd)
+		rowsAffected, err := publicdashboardStore.Update(t.Context(), updateCmd)
 		require.NoError(t, err)
 		assert.EqualValues(t, rowsAffected, 0)
 
-		pdRetrieved, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pdRetrieved, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 		assert.NotNil(t, pdRetrieved)
 		assert.Equal(t, false, pdRetrieved.IsEnabled)
@@ -661,16 +663,16 @@ func TestIntegrationGetOrgIdByAccessToken(t *testing.T) {
 				AccessToken:  "accessToken",
 			},
 		}
-		_, err := publicdashboardStore.Create(context.Background(), cmd)
+		_, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 
-		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(context.Background(), "accessToken")
+		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(t.Context(), "accessToken")
 		require.NoError(t, err)
 
 		assert.Equal(t, savedDashboard.OrgID, orgId)
 	})
 
-	t.Run("GetOrgIdByAccessToken will return current OrgId when IsEnabled=false", func(t *testing.T) {
+	t.Run("GetOrgIdByAccessToken will return 0 when IsEnabled=false", func(t *testing.T) {
 		setup()
 		cmd := models.SavePublicDashboardCommand{
 			PublicDashboard: models.PublicDashboard{
@@ -684,20 +686,52 @@ func TestIntegrationGetOrgIdByAccessToken(t *testing.T) {
 			},
 		}
 
-		_, err := publicdashboardStore.Create(context.Background(), cmd)
+		_, err := publicdashboardStore.Create(t.Context(), cmd)
 		require.NoError(t, err)
 
-		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(context.Background(), "accessToken")
+		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(t.Context(), "accessToken")
 		require.NoError(t, err)
-		assert.Equal(t, savedDashboard.OrgID, orgId)
+		assert.Zero(t, orgId)
 	})
 
 	t.Run("GetOrgIdByAccessToken will return 0 when no public dashboard has matching access token", func(t *testing.T) {
 		setup()
 
-		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(context.Background(), "nonExistentAccessToken")
+		orgId, err := publicdashboardStore.GetOrgIdByAccessToken(t.Context(), "nonExistentAccessToken")
 		require.NoError(t, err)
 		assert.NotEqual(t, savedDashboard.OrgID, orgId)
+	})
+
+	t.Run("GetOrgIdByAccessToken will return 0 when a public dashboard token is deleted", func(t *testing.T) {
+		setup()
+
+		const at = "accessToken"
+		const uid = "abc123"
+
+		cmd := models.SavePublicDashboardCommand{
+			PublicDashboard: models.PublicDashboard{
+				IsEnabled:    true,
+				Uid:          uid,
+				DashboardUid: savedDashboard.UID,
+				OrgId:        savedDashboard.OrgID,
+				CreatedAt:    time.Now(),
+				CreatedBy:    7,
+				AccessToken:  at,
+			},
+		}
+		_, err := publicdashboardStore.Create(t.Context(), cmd)
+		require.NoError(t, err)
+
+		orgID, err := publicdashboardStore.GetOrgIdByAccessToken(t.Context(), at)
+		require.NoError(t, err)
+		assert.Equal(t, savedDashboard.OrgID, orgID)
+
+		_, err = publicdashboardStore.Delete(t.Context(), orgID, uid)
+		require.NoError(t, err)
+
+		orgID, err = publicdashboardStore.GetOrgIdByAccessToken(t.Context(), at)
+		require.NoError(t, err)
+		assert.Zero(t, orgID)
 	})
 }
 
@@ -720,12 +754,12 @@ func TestIntegrationDelete(t *testing.T) {
 	t.Run("Delete success", func(t *testing.T) {
 		setup()
 		// Do the deletion
-		affectedRows, err := publicdashboardStore.Delete(context.Background(), savedPublicDashboard.OrgId, savedPublicDashboard.Uid)
+		affectedRows, err := publicdashboardStore.Delete(t.Context(), savedPublicDashboard.OrgId, savedPublicDashboard.Uid)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 1)
 
 		// Verify public dashboard is actually deleted
-		deletedDashboard, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedPublicDashboard.OrgId, savedPublicDashboard.DashboardUid)
+		deletedDashboard, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedPublicDashboard.OrgId, savedPublicDashboard.DashboardUid)
 		require.NoError(t, err)
 		require.Nil(t, deletedDashboard)
 	})
@@ -733,7 +767,7 @@ func TestIntegrationDelete(t *testing.T) {
 	t.Run("Non-existent public dashboard deletion doesn't throw an error", func(t *testing.T) {
 		setup()
 
-		affectedRows, err := publicdashboardStore.Delete(context.Background(), savedPublicDashboard.OrgId, "non-existent-uid")
+		affectedRows, err := publicdashboardStore.Delete(t.Context(), savedPublicDashboard.OrgId, "non-existent-uid")
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 0)
 	})
@@ -741,11 +775,11 @@ func TestIntegrationDelete(t *testing.T) {
 	t.Run("Delete does not remove a dashboard from another org", func(t *testing.T) {
 		setup()
 
-		affectedRows, err := publicdashboardStore.Delete(context.Background(), savedPublicDashboard.OrgId+1, savedPublicDashboard.Uid)
+		affectedRows, err := publicdashboardStore.Delete(t.Context(), savedPublicDashboard.OrgId+1, savedPublicDashboard.Uid)
 		require.NoError(t, err)
 		assert.EqualValues(t, affectedRows, 0)
 
-		existingDashboard, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedPublicDashboard.OrgId, savedPublicDashboard.DashboardUid)
+		existingDashboard, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedPublicDashboard.OrgId, savedPublicDashboard.DashboardUid)
 		require.NoError(t, err)
 		require.NotNil(t, existingDashboard)
 	})
@@ -770,7 +804,7 @@ func TestIntegrationDeleteByDashboardUIDs(t *testing.T) {
 		setup()
 		var dashboardUIDs []string
 		store := ProvideStore(sqlStore, cfg, featuremgmt.WithFeatures())
-		err := store.DeleteByDashboardUIDs(context.Background(), 1, dashboardUIDs)
+		err := store.DeleteByDashboardUIDs(t.Context(), 1, dashboardUIDs)
 
 		require.NoError(t, err)
 		assert.Nil(t, err)
@@ -780,22 +814,109 @@ func TestIntegrationDeleteByDashboardUIDs(t *testing.T) {
 		setup()
 
 		// confirm the pubdash exists
-		pubdash, err := publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pubdash, err := publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 		assert.NotNil(t, pubdash)
 
 		dashboardUIDs := []string{savedDashboard.UID}
 
 		// delete the pubdash by dashboard uid
-		err = publicdashboardStore.DeleteByDashboardUIDs(context.Background(), 1, dashboardUIDs)
+		err = publicdashboardStore.DeleteByDashboardUIDs(t.Context(), 1, dashboardUIDs)
 		require.NoError(t, err)
 		assert.Nil(t, err)
 
 		// confirm the pubdash was deleted
-		pubdash, err = publicdashboardStore.FindByDashboardUid(context.Background(), savedDashboard.OrgID, savedDashboard.UID)
+		pubdash, err = publicdashboardStore.FindByDashboardUid(t.Context(), savedDashboard.OrgID, savedDashboard.UID)
 		require.NoError(t, err)
 		assert.Nil(t, pubdash)
 	})
+}
+
+// dbSpy wraps a db.DB and records whether WithDbSession was called on it, and the session it last
+// handed out, so a test can prove a write went through this specific connection/session rather
+// than through the store's own sqlStore directly.
+type dbSpy struct {
+	db.DB
+	withDbSessionCalled bool
+	lastSession         *db.Session
+}
+
+func (s *dbSpy) WithDbSession(ctx context.Context, callback sqlstore.DBTransactionFunc) error {
+	s.withDbSessionCalled = true
+	return s.DB.WithDbSession(ctx, func(sess *db.Session) error {
+		s.lastSession = sess
+		return callback(sess)
+	})
+}
+
+// TestIntegration_DeleteByDashboardUIDs_DoesNotReuseAmbientSession is a regression test:
+// sqlstore.startSessionOrUseExisting reuses whatever session is on ctx regardless of which db.DB
+// created it, so a routed delete must strip that session first or it silently runs on the wrong
+// connection when called from inside another db.DB's InTransaction (as the folder/dashboard
+// cascade-delete paths do).
+func TestIntegration_DeleteByDashboardUIDs_DoesNotReuseAmbientSession(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	sqlStore, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	store := ProvideStore(sqlStore, cfg, featuremgmt.WithFeatures())
+	savedDashboard := createTestDashboard("testDashie", 1, "", true)
+	insertPublicDashboard(t, store, savedDashboard.UID, savedDashboard.OrgID, true, models.PublicShareType)
+
+	spy := &dbSpy{DB: sqlStore}
+	store.LegacyDatabaseProvider = func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return &legacysql.LegacyDatabaseHelper{
+			DB:    spy,
+			Table: func(n string) string { return n },
+		}, nil
+	}
+
+	var ambientSess *db.Session
+	err := sqlStore.InTransaction(t.Context(), func(ctx context.Context) error {
+		if err := sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
+			ambientSess = sess
+			return nil
+		}); err != nil {
+			return err
+		}
+		return store.DeleteByDashboardUIDs(ctx, savedDashboard.OrgID, []string{savedDashboard.UID})
+	})
+	require.NoError(t, err)
+
+	require.NotNil(t, ambientSess)
+	require.NotNil(t, spy.lastSession)
+	assert.NotSame(t, ambientSess, spy.lastSession, "routed delete should not reuse the ambient session from the caller's transaction")
+}
+
+// TestIntegration_DeleteByDashboardUIDs_DefaultPathJoinsAmbientSession asserts the opposite: when
+// LegacyDatabaseProvider is unset, the delete must still join whatever transaction the caller
+// already opened, so it stays atomic with the rest of the cascade delete.
+func TestIntegration_DeleteByDashboardUIDs_DefaultPathJoinsAmbientSession(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	sqlStore, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	store := ProvideStore(sqlStore, cfg, featuremgmt.WithFeatures())
+	savedDashboard := createTestDashboard("testDashie", 1, "", true)
+	insertPublicDashboard(t, store, savedDashboard.UID, savedDashboard.OrgID, true, models.PublicShareType)
+
+	spy := &dbSpy{DB: sqlStore}
+	store.sqlStore = spy
+
+	var ambientSess *db.Session
+	err := spy.InTransaction(t.Context(), func(ctx context.Context) error {
+		if err := spy.WithDbSession(ctx, func(sess *db.Session) error {
+			ambientSess = sess
+			return nil
+		}); err != nil {
+			return err
+		}
+		spy.lastSession = nil // the setup call above also recorded a session; reset so only the target call below can set it
+		return store.DeleteByDashboardUIDs(ctx, savedDashboard.OrgID, []string{savedDashboard.UID})
+	})
+	require.NoError(t, err)
+
+	require.NotNil(t, ambientSess)
+	require.NotNil(t, spy.lastSession, "the target call itself must have used a session")
+	assert.Same(t, ambientSess, spy.lastSession, "default delete should join the caller's ambient transaction")
 }
 
 func TestIntegrationGetMetrics(t *testing.T) {
@@ -825,7 +946,7 @@ func TestIntegrationGetMetrics(t *testing.T) {
 	t.Run("returns correct list of metrics", func(t *testing.T) {
 		setup()
 
-		metrics, err := publicdashboardStore.GetMetrics(context.Background())
+		metrics, err := publicdashboardStore.GetMetrics(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, 3, len(metrics.TotalPublicDashboards))
@@ -878,7 +999,7 @@ func createTestDashboard(title string, orgID int64, folderUID string, isFolder b
 
 // helper function to insert a public dashboard
 func insertPublicDashboard(t *testing.T, publicdashboardStore *PublicDashboardStoreImpl, dashboardUid string, orgId int64, isEnabled bool, shareType models.ShareType) *models.PublicDashboard {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	uid := util.GenerateShortUID()
 

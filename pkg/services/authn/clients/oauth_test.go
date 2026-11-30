@@ -370,7 +370,7 @@ func TestOAuth_Authenticate(t *testing.T) {
 
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, setting.ProvideProvider(runtimeCfg), featuremgmt.WithFeatures(tt.features...), tracing.InitializeTracerForTest())
 
-			identity, err := c.Authenticate(context.Background(), tt.req)
+			identity, err := c.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
 
 			if tt.expectedIdentity != nil {
@@ -451,7 +451,7 @@ func TestOAuth_RedirectURL(t *testing.T) {
 
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
-			redirect, err := c.RedirectURL(context.Background(), nil)
+			redirect, err := c.RedirectURL(t.Context(), nil)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.Equal(t, tt.authCodeUrlCalled, authCodeUrlCalled)
 
@@ -564,7 +564,7 @@ func TestOAuth_Logout(t *testing.T) {
 			}
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, tt.cfg), mockService, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
-			redirect, ok := c.Logout(context.Background(), &authn.Identity{ID: "1", Type: claims.TypeUser}, &usertoken.UserToken{})
+			redirect, ok := c.Logout(t.Context(), &authn.Identity{ID: "1", Type: claims.TypeUser}, &usertoken.UserToken{})
 
 			assert.Equal(t, tt.expectedOK, ok)
 			if tt.expectedOK {
@@ -669,7 +669,7 @@ func (m mockConnector) AuthCodeURL(state string, opts ...oauth2.AuthCodeOption) 
 	return ""
 }
 
-var _ social.SocialConnector = new(fakeConnector)
+var _ social.SocialConnector = (*fakeConnector)(nil)
 
 type fakeConnector struct {
 	ExpectedUserInfo        *social.BasicUserInfo

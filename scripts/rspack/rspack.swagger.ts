@@ -39,6 +39,11 @@ export default (env: Env = {}): Configuration => {
         createSwcRule(),
         cssRule,
         {
+          // codemirror-json-schema publishes extensionless imports in its ESM build.
+          test: /node_modules[\\/]codemirror-json-schema[\\/].*\.js$/,
+          resolve: { fullySpecified: false },
+        },
+        {
           test: /\.(svg)(\?.*)?$/,
           type: 'asset/resource',
           generator: { filename: 'static/img/[name].[hash:8][ext]' },
@@ -63,8 +68,10 @@ export default (env: Env = {}): Configuration => {
       filename: env.develop ? '[name].js' : '[name].[contenthash].js',
       // Enable es module output
       module: true,
-      chunkFormat: 'module',
-      chunkLoading: 'import',
+      // Lazy chunks load through <script> tags rather than import(), which can't carry an
+      // integrity attribute and would leave them unchecked when SRI checks are enabled.
+      chunkFormat: 'array-push',
+      chunkLoading: 'jsonp',
       workerChunkLoading: 'import',
     },
     plugins: [

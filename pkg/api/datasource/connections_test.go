@@ -103,7 +103,7 @@ func TestGetConnectionByUID(t *testing.T) {
 				namespaceMapper: func(orgID int64) string { return "default" },
 			}
 
-			result, err := client.GetConnectionByUID(context.Background(), 1, tt.uid)
+			result, err := client.GetConnectionByUID(t.Context(), 1, tt.uid)
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
@@ -155,10 +155,9 @@ func TestGetConnectionByUIDLegacy(t *testing.T) {
 			expectedResult: &dsV0.DataSourceConnectionList{
 				Items: []dsV0.DataSourceConnection{
 					{
-						Name:       "uid",
-						APIGroup:   "type.datasource.grafana.app",
-						APIVersion: "v0alpha1",
-						Plugin:     "type",
+						Name:     "uid",
+						APIGroup: "type.datasource.grafana.app",
+						Plugin:   "type",
 					},
 				},
 			},
@@ -174,7 +173,7 @@ func TestGetConnectionByUIDLegacy(t *testing.T) {
 				},
 			}
 
-			conn, err := client.GetConnectionByUID(context.Background(), 1, "uid")
+			conn, err := client.GetConnectionByUID(t.Context(), 1, "uid")
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -199,7 +198,7 @@ func TestGetConnectionByUIDLegacy_BuiltinGrafana(t *testing.T) {
 		},
 	}
 
-	conn, err := client.GetConnectionByUID(context.Background(), 0, "grafana")
+	conn, err := client.GetConnectionByUID(t.Context(), 0, "grafana")
 
 	require.NoError(t, err)
 	require.NotNil(t, conn)

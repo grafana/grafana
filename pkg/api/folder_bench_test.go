@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -17,7 +16,6 @@ import (
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/components/simplejson"
-	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -78,7 +76,7 @@ const (
 )
 
 type benchScenario struct {
-	db db.DB
+	db *sqlstore.SQLStore
 	// signedInUser is the user that is signed in to the server
 	cfg          *setting.Cfg
 	signedInUser *user.SignedInUser
@@ -186,7 +184,7 @@ func setupDB(b testing.TB) benchScenario {
 
 	userIDs := make([]int64, 0, TEAM_MEMBER_NUM)
 	for i := range TEAM_MEMBER_NUM {
-		u, err := userSvc.Create(context.Background(), &user.CreateUserCommand{
+		u, err := userSvc.Create(b.Context(), &user.CreateUserCommand{
 			OrgID: orgID,
 			Login: fmt.Sprintf("user%d", i),
 		})
@@ -246,7 +244,7 @@ func setupDB(b testing.TB) benchScenario {
 			Created: now,
 		})
 	}
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("team", teams, opts)
 		require.NoError(b, err)
 
@@ -373,7 +371,7 @@ func setupDB(b testing.TB) benchScenario {
 		}
 	}
 
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("folder", folders, opts)
 		require.NoError(b, err)
 
@@ -424,18 +422,19 @@ func setupServer(b testing.TB, sc benchScenario, features featuremgmt.FeatureTog
 	folderSearchMock.On("GetStats", mock.Anything, mock.Anything, mock.Anything).Return(emptyStatsResponse, nil).Maybe()
 	folderServiceWithFlagOn := folderimpl.ProvideService(
 		ac, sc.userSvc, features, supportbundlestest.NewFakeBundleService(), nil, cfg, nil, tracing.InitializeTracerForTest(), folderSearchMock, sort.ProvideService(), apiserver.WithoutRestConfig)
-	acSvc := acimpl.ProvideOSSService(
+	acSvc, initErr := acimpl.ProvideOSSService(
 		sc.cfg, acdb.ProvideService(sc.db), actionSets, localcache.ProvideService(),
-		features, tracing.InitializeTracerForTest(), sc.db, permreg.ProvidePermissionRegistry(), nil, iam.Features{},
+		features, tracing.InitializeTracerForTest(), sc.db, permreg.ProvidePermissionRegistry(), nil, iam.Features{}, nil, nil,
 	)
+	require.NoError(b, initErr)
 	serviceAccountRetriever := &serviceaccountstest.FakeServiceAccountService{}
 	folderPermissions, err := ossaccesscontrol.ProvideFolderPermissions(
-		cfg, features, routing.NewRouteRegister(), sc.db, ac, license, folderServiceWithFlagOn, acSvc, sc.teamSvc, sc.userSvc, serviceAccountRetriever, actionSets, &mockDirectRestConfigProvider{host: "http://localhost"})
+		cfg, features, routing.NewRouteRegister(), sc.db, ac, iam.Features{}, license, folderServiceWithFlagOn, acSvc, sc.teamSvc, sc.userSvc, serviceAccountRetriever, actionSets, &mockDirectRestConfigProvider{host: "http://localhost"})
 	require.NoError(b, err)
 	dashboardSvc, err := dashboardservice.ProvideDashboardServiceImpl(
 		sc.cfg,
 		sc.db,
-		features,
+		iam.Features{},
 		folderPermissions,
 		ac,
 		actest.FakeService{},
@@ -461,7 +460,7 @@ func setupServer(b testing.TB, sc benchScenario, features featuremgmt.FeatureTog
 	require.NoError(b, err)
 
 	_, err = ossaccesscontrol.ProvideDashboardPermissions(
-		cfg, features, routing.NewRouteRegister(), sc.db, ac, license, dashboardSvc, folderServiceWithFlagOn, acSvc, sc.teamSvc, sc.userSvc, serviceAccountRetriever, actionSets, dashboardSvc, &mockDirectRestConfigProvider{host: "http://localhost"})
+		cfg, features, routing.NewRouteRegister(), sc.db, ac, iam.Features{}, license, dashboardSvc, folderServiceWithFlagOn, acSvc, sc.teamSvc, sc.userSvc, serviceAccountRetriever, actionSets, dashboardSvc, &mockDirectRestConfigProvider{host: "http://localhost"})
 	require.NoError(b, err)
 
 	starClient := starapi.NewMockK8sClients(b)

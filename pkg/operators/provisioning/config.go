@@ -2,78 +2,73 @@ package provisioning
 
 import (
 	"context"
-	"crypto/x509"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/grafana/authlib/authn"
+	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/prometheus/client_golang/prometheus"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
 
 	"github.com/grafana/grafana/pkg/clientauth"
-	"github.com/grafana/grafana/pkg/configprovider"
-	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/storage/unified"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	githubconnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection/githuboauth"
+	"github.com/grafana/grafana/apps/provisioning/pkg/connection/gitoauth"
 	client "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	gitrepo "github.com/grafana/grafana/apps/provisioning/pkg/repository/git"
 	githubrepo "github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/local"
+	provisioningresources "github.com/grafana/grafana/apps/provisioning/pkg/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/webhooks"
 	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
+	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 )
 
-var registeredConfigOptions = []ConfigOption{}
+var registeredRunnerOptions = []RunnerOption{}
 
-func RegisterConfigOptions(opts ...ConfigOption) {
-	registeredConfigOptions = append(registeredConfigOptions, opts...)
+func RegisterRunnerOptions(opts ...RunnerOption) {
+	registeredRunnerOptions = append(registeredRunnerOptions, opts...)
 }
 
-type ConfigOption func(ctx context.Context, cfg *ControllerConfig) error
+type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 
-// ControllerConfig contains the configuration that overlaps for the jobs and repo controllers
-type ControllerConfig struct {
-	Settings              *setting.Cfg
-	workerCount           int
-	resyncInterval        time.Duration
-	drainTimeout          time.Duration
-	provisioningClient    *client.Clientset
-	natsSubscriber        *nats.SubscriberService
-	unified               resources.ResourceStore
-	clients               resources.ClientFactory
-	tokenExchangeClient   *authn.TokenExchangeClient
-	tlsConfig             *rest.TLSClientConfig
-	decryptService        decrypt.DecryptService
-	registry              prometheus.Registerer
-	repositoryFactory     repository.Factory
-	repositoryExtras      []repository.Extra
-	RepositoryExtrasFunc  func() ([]repository.Extra, error)
-	connectionFactory     connection.Factory
-	connectionExtras      []connection.Extra
-	ConnectionExtrasFunc  func() ([]connection.Extra, error)
-	healthMetricsRecorder controller.HealthMetricsRecorder
-	tracer                tracing.Tracer
-	quotaGetter           quotas.QuotaGetter
-	QuotaGetterFunc       func() (quotas.QuotaGetter, error)
-	urlProvider           func(ctx context.Context, namespace string) string
-	URLProviderFunc       func() (func(ctx context.Context, namespace string) string, error)
+// ProvisioningRunner extends the shared operator runtime with what only the
+// provisioning operators need: their apiserver clients, factories and extras.
+type ProvisioningRunner struct {
+	*runner.Runtime
+	provisioningClient   *client.Clientset
+	provisioningRESTCfg  *rest.Config
+	clients              resources.ClientFactory
+	manifestWatcher      services.Service
+	decryptService       decrypt.DecryptService
+	informerMetrics      *informer.ControllerMetrics
+	repositoryFactory    repository.Factory
+	repositoryExtras     []repository.Extra
+	RepositoryExtrasFunc func() ([]repository.Extra, error)
+	connectionFactory    connection.Factory
+	connectionExtras     []connection.Extra
+	ConnectionExtrasFunc func() ([]connection.Extra, error)
+	quotaGetter          quotas.QuotaGetter
+	QuotaGetterFunc      func() (quotas.QuotaGetter, error)
+	urlProvider          func(ctx context.Context, namespace string) string
+	URLProviderFunc      func() (func(ctx context.Context, namespace string) string, error)
 }
 
 // expects:
@@ -86,11 +81,6 @@ type ControllerConfig struct {
 // grpc_server_use_tls =
 // grpc_server_tls_ca_file =
 // grpc_server_tls_skip_verify =
-// [unified_storage]
-// grpc_address =
-// grpc_index_address =
-// allow_insecure =
-// audiences =
 // [operator]
 // provisioning_server_url =
 // provisioning_server_public_url =
@@ -116,104 +106,74 @@ type ControllerConfig struct {
 // token =
 // subscriber_credentials_file =
 // tls_enabled =
-func setupFromConfig(cfg *setting.Cfg, registry prometheus.Registerer) (*ControllerConfig, error) {
-	if cfg == nil {
+func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
+	if rt.Cfg == nil {
 		return nil, fmt.Errorf("no configuration available")
 	}
 
-	operatorSec := cfg.SectionWithEnvOverrides("operator")
-	controllerCfg := &ControllerConfig{
-		registry: registry,
-		Settings: cfg,
-		// Operators run against an external NATS (no embedded server), so a nil
-		// server yields a config that dials the configured client URLs. Each
-		// consuming controller owns the subscriber service lifecycle.
-		natsSubscriber: nats.ProvideSubscriber(nats.ProvideNATSConfig(cfg, nil), registry),
-		resyncInterval: operatorSec.Key("resync_interval").MustDuration(60 * time.Second),
-		workerCount:    operatorSec.Key("worker_count").MustInt(1),
-		drainTimeout:   operatorSec.Key("drain_timeout").MustDuration(30 * time.Second),
-	}
+	r := &ProvisioningRunner{Runtime: rt}
 
-	for _, opt := range registeredConfigOptions {
-		if err := opt(context.Background(), controllerCfg); err != nil {
-			return nil, fmt.Errorf("failed to apply config option: %w", err)
+	for _, opt := range registeredRunnerOptions {
+		if err := opt(context.Background(), r); err != nil {
+			return nil, fmt.Errorf("failed to apply runner option: %w", err)
 		}
 	}
 
-	return controllerCfg, nil
+	return r, nil
 }
 
-func buildTLSConfig(insecure bool, certFile, keyFile, caFile string) (rest.TLSClientConfig, error) {
-	tlsConfig := rest.TLSClientConfig{
-		Insecure: insecure,
+// ResourceLister reads what a repository manages from the provisioning API server.
+func (c *ProvisioningRunner) ResourceLister() (resources.ResourceLister, error) {
+	provisioningAPI, err := c.ProvisioningRESTClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create provisioning REST client: %w", err)
 	}
-
-	if certFile != "" && keyFile != "" {
-		tlsConfig.CertFile = certFile
-		tlsConfig.KeyFile = keyFile
-	}
-
-	if caFile != "" {
-		// caFile is set in operator.ini file
-		// nolint:gosec
-		caCert, err := os.ReadFile(caFile)
-		if err != nil {
-			return tlsConfig, fmt.Errorf("failed to read CA certificate file: %w", err)
-		}
-
-		caCertPool := x509.NewCertPool()
-		if !caCertPool.AppendCertsFromPEM(caCert) {
-			return tlsConfig, fmt.Errorf("failed to parse CA certificate")
-		}
-
-		tlsConfig.CAData = caCert
-	}
-
-	return tlsConfig, nil
+	return resources.NewResourceListerFromProvisioningAPI(provisioningAPI, c.Cfg.ProvisioningResourceListerPageSize), nil
 }
 
-// Unified Storage Client
-// HACK: This logic directly connects to unified storage. We are doing this for now as there is no global
-// search endpoint. But controllers, in general, should not connect directly to unified storage and instead
-// go through the api server. Once there is a global search endpoint, we will switch to that here as well.
-func (c *ControllerConfig) UnifiedStorageClient() (resources.ResourceStore, error) {
-	if c.unified != nil {
-		return c.unified, nil
-	}
-
-	tracer, err := c.Tracer()
+// SupportedResources is the configured provisionable set, which may name collections as wildcards.
+func (c *ProvisioningRunner) SupportedResources() ([]resources.SupportedResource, error) {
+	supported, err := resources.ParseSupportedResources(c.Cfg.ProvisioningResources)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get tracer: %w", err)
+		return nil, fmt.Errorf("invalid [provisioning] resources configuration: %w", err)
 	}
+	return supported, nil
+}
 
-	gRPCAuth := c.Settings.SectionWithEnvOverrides("grpc_client_authentication")
-	resourceClientCfg := resource.RemoteResourceClientConfig{
-		Token:            gRPCAuth.Key("token").String(),
-		TokenExchangeURL: gRPCAuth.Key("token_exchange_url").String(),
-		Namespace:        gRPCAuth.Key("token_namespace").String(),
-	}
-	unified, err := setupUnifiedStorageClient(c.Settings, tracer, c.Registry(), resourceClientCfg)
+func (c *ProvisioningRunner) NewSupportedResourceProvider() (resources.SupportedResourceProvider, error) {
+	configured, err := c.SupportedResources()
 	if err != nil {
-		return nil, fmt.Errorf("failed to setup unified storage: %w", err)
+		return nil, err
 	}
+	return resources.NewSupportedResourceProvider(configured), nil
+}
 
-	c.unified = unified
-	return unified, nil
+// ManifestWatcher returns the unstarted service that keeps the supported
+// resources of [ProvisioningRunner.Clients] in sync with the API servers.
+func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
+	if _, err := c.ResourceClients(); err != nil {
+		return nil, fmt.Errorf("failed to get clients: %w", err)
+	}
+	return c.manifestWatcher, nil
 }
 
 // Clients Clients are clients that are used to connect to the different API servers.
-func (c *ControllerConfig) Clients() (resources.ClientFactory, error) {
+func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
 	if c.clients != nil {
 		return c.clients, nil
 	}
 
-	operatorSec := c.Settings.SectionWithEnvOverrides("operator")
-	tlsConfig, err := c.TLSConfig()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
+	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
 	}
 
-	tokenExchangeClient, err := c.TokenExchangeClient()
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
@@ -237,30 +197,34 @@ func (c *ControllerConfig) Clients() (resources.ClientFactory, error) {
 		provisioning.GROUP:                provisioningServerURL,
 	}
 
-	supportedResources, err := resources.ParseSupportedResources(c.Settings.ProvisioningResources)
+	supportedResourceProvider, err := c.NewSupportedResourceProvider()
 	if err != nil {
-		return nil, fmt.Errorf("invalid [provisioning] resources configuration: %w", err)
+		return nil, err
 	}
 
-	// Dashboards and folders have dedicated server URLs; everything else is served by the
-	// aggregated API server. Skip the built-in groups, then ensure every other active
-	// resource's group resolves to the aggregated server — failing loudly if a resource needs
-	// it and it is unset, rather than hitting "no clients provider for group" at request time.
-	for _, r := range supportedResources {
+	// Dashboards and folders have dedicated server URLs; every other active resource must
+	// resolve to the aggregated server — failing loudly when it is unset, rather than hitting
+	// "no clients provider for group" at request time. A collection is registered under the
+	// collection group, not its members: those cannot be discovered before there is a client to
+	// discover through.
+	for _, r := range supportedResourceProvider.Configured() {
 		if !r.IsActive() {
 			continue
 		}
-		switch r.Group {
+		group := provisioningresources.CollectionGroup(r.Group)
+		switch group {
 		case resources.DashboardResource.Group, resources.FolderResource.Group, provisioning.GROUP:
 			continue // built-in groups with dedicated server URLs
 		}
-		if _, ok := apiServerURLs[r.Group]; ok {
+		if _, ok := apiServerURLs[group]; ok {
 			continue
 		}
 		if aggregatedServerURL == "" {
 			return nil, fmt.Errorf("aggregated_server_url is required in [operator] section to serve resource %s/%s", r.Group, r.Kind)
 		}
-		apiServerURLs[r.Group] = aggregatedServerURL
+	}
+	if aggregatedServerURL != "" {
+		apiServerURLs[resources.AnyGroup] = aggregatedServerURL
 	}
 
 	configProviders := make(map[string]apiserver.RestConfigProvider)
@@ -276,13 +240,20 @@ func (c *ControllerConfig) Clients() (resources.ClientFactory, error) {
 		if group != provisioning.GROUP {
 			audiences = append(audiences, provisioning.GROUP)
 		}
+		if group == resources.AnyGroup {
+			audiences = []string{provisioning.GROUP}
+		}
+		var audienceProvider clientauth.AudienceProvider = clientauth.NewStaticAudienceProvider(audiences...)
+		if group == resources.AnyGroup && c.Cfg.ProvisioningRouterClient {
+			audienceProvider = clientauth.NewRequestGroupAudienceProvider(setting.ExtJWTAccessTokenExpectAudience)
+		}
 
 		config := &rest.Config{
 			APIPath: "/apis",
 			Host:    url,
 			WrapTransport: clientauth.NewTokenExchangeTransportWrapper(
 				tokenExchangeClient,
-				clientauth.NewStaticAudienceProvider(audiences...),
+				audienceProvider,
 				clientauth.NewStaticNamespaceProvider(clientauth.WildcardNamespace),
 			),
 			Transport: &http.Transport{
@@ -296,46 +267,67 @@ func (c *ControllerConfig) Clients() (resources.ClientFactory, error) {
 		configProviders[group] = NewDirectConfigProvider(config)
 	}
 
-	clients := resources.NewClientFactoryForMultipleAPIServers(configProviders, supportedResources...)
+	c.manifestWatcher, err = resources.NewRemoteManifestWatcher(supportedResourceProvider, c.Registerer, resource.ManifestWatcherConfig{
+		DiscoveryURL:      aggregatedServerURL,
+		DiscoveryAudience: setting.ExtJWTAccessTokenExpectAudience,
+		Exchanger:         tokenExchangeClient,
+		TLS:               &tlsConfig,
+		PollInterval:      time.Minute,
+		Log:               c.Cfg.Logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create manifest watcher: %w", err)
+	}
+	clients := resources.NewClientFactoryForMultipleAPIServers(configProviders, supportedResourceProvider)
+	if c.Cfg.ProvisioningRouterClient {
+		if aggregatedServerURL == "" {
+			return nil, fmt.Errorf("aggregated_server_url is required in [operator] section when [provisioning] router_client is enabled")
+		}
+		clients = resources.NewClientFactory(configProviders[resources.AnyGroup], supportedResourceProvider)
+	}
 	c.clients = clients
 	return clients, nil
 }
 
-func (c *ControllerConfig) ProvisioningClient() (*client.Clientset, error) {
+// ControllerDeps returns what every provisioning controller of the operator is
+// built from.
+func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
+	provisioningClient, err := c.ProvisioningClient()
+	if err != nil {
+		return controller.Deps{}, fmt.Errorf("failed to create provisioning client: %w", err)
+	}
+	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
+}
+
+// ControllerInformer returns the delta source and queue settings of the
+// controller for gvr.
+func (c *ProvisioningRunner) ControllerInformer(gvr schema.GroupVersionResource) (controller.Informer, error) {
+	keys, err := c.ProvisioningKeysLister(gvr)
+	if err != nil {
+		return controller.Informer{}, err
+	}
+	if c.informerMetrics == nil {
+		c.informerMetrics = informer.NewControllerMetrics(c.Registerer)
+	}
+	relist, freshness := c.informerMetrics.Get()
+	return controller.Informer{
+		Keys:             keys,
+		RelistMetrics:    relist,
+		FreshnessMetrics: freshness,
+		ResyncInterval:   c.Options.Resync,
+		DrainTimeout:     c.Options.DrainTimeout,
+	}, nil
+}
+
+func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 	if c.provisioningClient != nil {
 		return c.provisioningClient, nil
 	}
 
-	tokenExchangeClient, err := c.TokenExchangeClient()
+	config, err := c.Clients.RESTConfig("provisioning_server_url", provisioning.GROUP)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
+		return nil, err
 	}
-
-	tlsConfig, err := c.TLSConfig()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
-	}
-
-	operatorSec := c.Settings.SectionWithEnvOverrides("operator")
-	provisioningServerURL := operatorSec.Key("provisioning_server_url").String()
-	if provisioningServerURL == "" {
-		return nil, fmt.Errorf("provisioning_server_url is required in [operator] section")
-	}
-	config := &rest.Config{
-		APIPath: "/apis",
-		Host:    provisioningServerURL,
-		WrapTransport: clientauth.NewStaticTokenExchangeTransportWrapper(
-			tokenExchangeClient,
-			provisioning.GROUP,
-			clientauth.WildcardNamespace,
-		),
-		TLSClientConfig: tlsConfig,
-		RateLimiter:     flowcontrol.NewFakeAlwaysRateLimiter(),
-	}
-
-	// Propagate W3C trace context on Job updates and Repository/Connection status
-	// patches; otherwise they are leaf spans with no children on the apiserver side.
-	wrapWithTracing(config)
 
 	provisioningClient, err := client.NewForConfig(config)
 	if err != nil {
@@ -343,42 +335,42 @@ func (c *ControllerConfig) ProvisioningClient() (*client.Clientset, error) {
 	}
 
 	c.provisioningClient = provisioningClient
+	// Kept for callers that need a route the typed clientset has no method for,
+	// such as the keys-only re-list.
+	c.provisioningRESTCfg = config
 
 	return provisioningClient, nil
 }
 
-// wrapWithTracing wraps the rest config transport with otelhttp so outbound
-// requests carry W3C trace context. It composes with any existing WrapTransport
-// (e.g. the token-exchange wrapper) rather than replacing it.
-func wrapWithTracing(config *rest.Config) {
-	config.Wrap(func(rt http.RoundTripper) http.RoundTripper {
-		return otelhttp.NewTransport(rt)
-	})
+// ProvisioningRESTClient returns a REST client for the provisioning apiserver,
+// for endpoints outside the typed clientset. It shares the clientset's config, so
+// building the clientset first is what supplies it.
+func (c *ProvisioningRunner) ProvisioningRESTClient() (rest.Interface, error) {
+	if _, err := c.ProvisioningClient(); err != nil {
+		return nil, err
+	}
+
+	cfg := rest.CopyConfig(c.provisioningRESTCfg)
+	cfg.GroupVersion = &schema.GroupVersion{Group: provisioning.GROUP, Version: provisioning.VERSION}
+	cfg.NegotiatedSerializer = scheme.Codecs.WithoutConversion()
+	return rest.RESTClientFor(cfg)
 }
 
-func (c *ControllerConfig) ResyncInterval() time.Duration {
-	return c.resyncInterval
-}
-
-func (c *ControllerConfig) NumberOfWorkers() int {
-	return c.workerCount
-}
-
-func (c *ControllerConfig) DrainTimeout() time.Duration {
-	return c.drainTimeout
-}
-
-func (c *ControllerConfig) DecryptService() (decrypt.DecryptService, error) {
+func (c *ProvisioningRunner) DecryptService() (decrypt.DecryptService, error) {
 	if c.decryptService != nil {
 		return c.decryptService, nil
 	}
 
-	tokenExchangeClient, err := c.TokenExchangeClient()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
 
-	decryptSvc, err := setupDecryptService(c.Settings, tracing.NewNoopTracerService(), tokenExchangeClient)
+	decryptSvc, err := setupDecryptService(c.Cfg, c.Tracer, tokenExchangeClient)
 	if err != nil {
 		return nil, fmt.Errorf("setup decrypt service: %w", err)
 	}
@@ -388,7 +380,7 @@ func (c *ControllerConfig) DecryptService() (decrypt.DecryptService, error) {
 	return decryptSvc, nil
 }
 
-func (c *ControllerConfig) QuotaGetter() (quotas.QuotaGetter, error) {
+func (c *ProvisioningRunner) QuotaGetter() (quotas.QuotaGetter, error) {
 	if c.quotaGetter != nil {
 		return c.quotaGetter, nil
 	}
@@ -403,8 +395,8 @@ func (c *ControllerConfig) QuotaGetter() (quotas.QuotaGetter, error) {
 	}
 
 	quotaStatus := provisioning.QuotaStatus{
-		MaxResourcesPerRepository: c.Settings.SectionWithEnvOverrides("provisioning").Key("max_resources_per_repository").MustInt64(0),
-		MaxRepositories:           c.Settings.SectionWithEnvOverrides("provisioning").Key("max_repositories").MustInt64(10),
+		MaxResourcesPerRepository: c.Cfg.SectionWithEnvOverrides("provisioning").Key("max_resources_per_repository").MustInt64(0),
+		MaxRepositories:           c.Cfg.SectionWithEnvOverrides("provisioning").Key("max_repositories").MustInt64(10),
 	}
 
 	c.quotaGetter = quotas.NewFixedQuotaGetter(quotaStatus)
@@ -412,90 +404,18 @@ func (c *ControllerConfig) QuotaGetter() (quotas.QuotaGetter, error) {
 	return c.quotaGetter, nil
 }
 
-func (c *ControllerConfig) Registry() prometheus.Registerer {
-	if c.registry != nil {
-		return c.registry
+// ProvisioningKeysLister returns the keys lister the informer re-list reads one
+// kind through.
+func (c *ProvisioningRunner) ProvisioningKeysLister(gvr schema.GroupVersionResource) (keysapi.Lister, error) {
+	restClient, err := c.ProvisioningRESTClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create provisioning REST client: %w", err)
 	}
 
-	c.registry = prometheus.NewPedanticRegistry()
-
-	return c.registry
+	return keysapi.NewHTTPLister(restClient, gvr), nil
 }
 
-func (c *ControllerConfig) Tracer() (tracing.Tracer, error) {
-	if c.tracer != nil {
-		return c.tracer, nil
-	}
-
-	cfgProvider, err := configprovider.ProvideService(c.Settings)
-	if err != nil {
-		return nil, fmt.Errorf("failed to provide config: %w", err)
-	}
-	tracingConfig, err := tracing.ProvideTracingConfig(cfgProvider)
-	if err != nil {
-		return nil, fmt.Errorf("failed to provide tracing config: %w", err)
-	}
-
-	tracer, err := tracing.ProvideService(tracingConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to provide tracing service: %w", err)
-	}
-
-	c.tracer = tracer
-
-	return c.tracer, nil
-}
-
-func (c *ControllerConfig) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
-	if c.tokenExchangeClient != nil {
-		return c.tokenExchangeClient, nil
-	}
-
-	gRPCAuth := c.Settings.SectionWithEnvOverrides("grpc_client_authentication")
-	token := gRPCAuth.Key("token").String()
-	if token == "" {
-		return nil, fmt.Errorf("token is required in [grpc_client_authentication] section")
-	}
-	tokenExchangeURL := gRPCAuth.Key("token_exchange_url").String()
-	if tokenExchangeURL == "" {
-		return nil, fmt.Errorf("token_exchange_url is required in [grpc_client_authentication] section")
-	}
-
-	tokenExchangeClient, err := authn.NewTokenExchangeClient(authn.TokenExchangeConfig{
-		TokenExchangeURL: tokenExchangeURL,
-		Token:            token,
-	})
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
-	c.tokenExchangeClient = tokenExchangeClient
-
-	return tokenExchangeClient, nil
-}
-
-func (c *ControllerConfig) TLSConfig() (rest.TLSClientConfig, error) {
-	if c.tlsConfig != nil {
-		return *c.tlsConfig, nil
-	}
-
-	tlsConfig, err := buildTLSConfig(
-		c.Settings.SectionWithEnvOverrides("operator").Key("tls_insecure").MustBool(false),
-		c.Settings.SectionWithEnvOverrides("operator").Key("tls_cert_file").String(),
-		c.Settings.SectionWithEnvOverrides("operator").Key("tls_key_file").String(),
-		c.Settings.SectionWithEnvOverrides("operator").Key("tls_ca_file").String(),
-	)
-
-	if err != nil {
-		return rest.TLSClientConfig{}, fmt.Errorf("failed to build TLS configuration: %w", err)
-	}
-
-	c.tlsConfig = &tlsConfig
-
-	return tlsConfig, nil
-}
-
-func (c *ControllerConfig) RepositoryFactory() (repository.Factory, error) {
+func (c *ProvisioningRunner) RepositoryFactory() (repository.Factory, error) {
 	if c.repositoryFactory != nil {
 		return c.repositoryFactory, nil
 	}
@@ -511,10 +431,7 @@ func (c *ControllerConfig) RepositoryFactory() (repository.Factory, error) {
 		enabledTypes[extra.Type()] = struct{}{}
 	}
 
-	tracer, err := c.Tracer()
-	if err != nil {
-		return nil, err
-	}
+	tracer := c.Tracer
 
 	repositoryFactory, err := repository.ProvideFactory(enabledTypes, extras, tracer)
 	if err != nil {
@@ -526,7 +443,7 @@ func (c *ControllerConfig) RepositoryFactory() (repository.Factory, error) {
 	return repositoryFactory, nil
 }
 
-func (c *ControllerConfig) ConnectionFactory() (connection.Factory, error) {
+func (c *ProvisioningRunner) ConnectionFactory() (connection.Factory, error) {
 	if c.connectionFactory != nil {
 		return c.connectionFactory, nil
 	}
@@ -536,15 +453,12 @@ func (c *ControllerConfig) ConnectionFactory() (connection.Factory, error) {
 		return nil, err
 	}
 
-	types := c.Settings.ProvisioningConnectionTypes
+	types := c.Cfg.ProvisioningConnectionTypes
 	if len(types) == 0 {
 		types = defaultConnectionTypes(extras)
 	}
 
-	tracer, err := c.Tracer()
-	if err != nil {
-		return nil, err
-	}
+	tracer := c.Tracer
 
 	connectionFactory, err := connection.ProvideFactory(connection.ToConnectionTypes(types), extras, tracer)
 	if err != nil {
@@ -556,17 +470,7 @@ func (c *ControllerConfig) ConnectionFactory() (connection.Factory, error) {
 	return connectionFactory, nil
 }
 
-func (c *ControllerConfig) HealthMetricsRecorder() (controller.HealthMetricsRecorder, error) {
-	if c.healthMetricsRecorder != nil {
-		return c.healthMetricsRecorder, nil
-	}
-
-	c.healthMetricsRecorder = controller.NewHealthMetricsRecorder(c.Registry())
-
-	return c.healthMetricsRecorder, nil
-}
-
-func (c *ControllerConfig) URLProvider() (func(ctx context.Context, namespace string) string, error) {
+func (c *ProvisioningRunner) URLProvider() (func(ctx context.Context, namespace string) string, error) {
 	if c.urlProvider != nil {
 		return c.urlProvider, nil
 	}
@@ -581,18 +485,18 @@ func (c *ControllerConfig) URLProvider() (func(ctx context.Context, namespace st
 	}
 
 	c.urlProvider = func(ctx context.Context, namespace string) string {
-		return c.Settings.AppURL
+		return c.Cfg.AppURL
 	}
 
 	return c.urlProvider, nil
 }
 
-func (c *ControllerConfig) RepositoryExtras() ([]repository.Extra, error) {
+func (c *ProvisioningRunner) RepositoryExtras() ([]repository.Extra, error) {
 	// Folder metadata read metrics are a process-global singleton recorded by the
 	// code that uses them rather than threaded through the returned extras, so they
 	// must be registered regardless of which extras path is taken below — including
 	// the custom RepositoryExtrasFunc path, which returns early.
-	resources.RegisterFolderMetadataMetrics(c.Registry())
+	resources.RegisterFolderMetadataMetrics(c.Registerer)
 
 	if c.repositoryExtras != nil {
 		return c.repositoryExtras, nil
@@ -612,12 +516,12 @@ func (c *ControllerConfig) RepositoryExtras() ([]repository.Extra, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get decrypt service: %w", err)
 	}
-	decrypter := repository.ProvideDecrypter(decryptSvc, repository.RegisterDecryptMetrics(c.Registry()))
-	operationMetrics := repository.RegisterOperationMetrics(c.Registry())
-	clientMetrics := gitrepo.RegisterClientMetrics(c.Registry())
+	decrypter := repository.ProvideDecrypter(decryptSvc, repository.RegisterDecryptMetrics(c.Registerer))
+	operationMetrics := repository.RegisterOperationMetrics(c.Registerer)
+	clientMetrics := gitrepo.RegisterClientMetrics(c.Registerer)
 
-	operatorSec := c.Settings.SectionWithEnvOverrides("operator")
-	provisioningSec := c.Settings.SectionWithEnvOverrides("provisioning")
+	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
+	provisioningSec := c.Cfg.SectionWithEnvOverrides("provisioning")
 	repoTypes := provisioningSec.Key("repository_types").Strings("|")
 	if len(repoTypes) == 0 {
 		repoTypes = []string{"git", "github"}
@@ -625,27 +529,28 @@ func (c *ControllerConfig) RepositoryExtras() ([]repository.Extra, error) {
 
 	// http:// URLs with a token are only allowed in development or when explicitly opted in,
 	// since the token would otherwise travel in cleartext.
-	allowInsecure := c.Settings.Env == setting.Dev || provisioningSec.Key("allow_insecure").MustBool(false)
+	allowInsecure := c.Cfg.Env == setting.Dev || provisioningSec.Key("allow_insecure").MustBool(false)
+	userAgent := gitrepo.UserAgent(c.Cfg.BuildVersion)
 
 	extras := make([]repository.Extra, 0)
 	for _, t := range repoTypes {
 		switch provisioning.RepositoryType(t) {
 		case provisioning.GitRepositoryType:
-			extras = append(extras, gitrepo.Extra(decrypter, allowInsecure, operationMetrics, clientMetrics))
+			extras = append(extras, gitrepo.Extra(decrypter, allowInsecure, operationMetrics, clientMetrics, userAgent))
 		case provisioning.GitHubRepositoryType:
 			var webhook *webhooks.WebhookExtraBuilder
 			provisioningAppURL := operatorSec.Key("provisioning_server_public_url").String()
 			if provisioningAppURL != "" {
 				webhook = webhooks.ProvideWebhooks(
 					provisioningAppURL,
-					c.Registry(),
+					c.Registerer,
 					webhooks.NewConfiguredRateLimiter(
 						provisioningSec.Key("webhook_rate_limit_rps").MustInt(0),
 						provisioningSec.Key("webhook_trusted_ip_header").MustString(""),
 					),
 				)
 			}
-			extras = append(extras, githubrepo.Extra(decrypter, githubrepo.ProvideFactory(), webhook, allowInsecure, operationMetrics, clientMetrics))
+			extras = append(extras, githubrepo.Extra(decrypter, githubrepo.ProvideFactory(), webhook, allowInsecure, operationMetrics, clientMetrics, userAgent))
 		case provisioning.LocalRepositoryType:
 			homePath := operatorSec.Key("home_path").String()
 			if homePath == "" {
@@ -665,7 +570,7 @@ func (c *ControllerConfig) RepositoryExtras() ([]repository.Extra, error) {
 	return extras, nil
 }
 
-func (c *ControllerConfig) ConnectionExtras() ([]connection.Extra, error) {
+func (c *ProvisioningRunner) ConnectionExtras() ([]connection.Extra, error) {
 	if c.connectionExtras != nil {
 		return c.connectionExtras, nil
 	}
@@ -684,11 +589,16 @@ func (c *ControllerConfig) ConnectionExtras() ([]connection.Extra, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get decrypt service: %w", err)
 	}
-	decrypter := connection.ProvideDecrypter(decryptSvc, connection.RegisterDecryptMetrics(c.Registry()))
+	decrypter := connection.ProvideDecrypter(decryptSvc, connection.RegisterDecryptMetrics(c.Registerer))
+
+	// http:// OAuth endpoints are only allowed in development or when explicitly opted in,
+	// since the client secret and tokens would otherwise travel in cleartext.
+	allowInsecure := c.Cfg.Env == setting.Dev || c.Cfg.SectionWithEnvOverrides("provisioning").Key("allow_insecure").MustBool(false)
 
 	extras := []connection.Extra{
 		githubconnection.Extra(decrypter, githubconnection.ProvideFactory()),
 		githuboauth.Extra(decrypter, githubrepo.ProvideFactory()),
+		gitoauth.Extra(decrypter, allowInsecure),
 	}
 
 	c.connectionExtras = extras
@@ -719,51 +629,13 @@ func setupDecryptService(cfg *setting.Cfg, tracer tracing.Tracer, tokenExchangeC
 		address,
 		secretsTls,
 		secretsSec.Key("grpc_client_load_balancing").MustBool(false),
+		secretsSec.Key("grpc_token_exchanger_namespace_all").MustBool(false),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create decrypt service: %w", err)
 	}
 
 	return decryptSvc, nil
-}
-
-// HACK: This logic directly connects to unified storage. We are doing this for now as there is no global
-// search endpoint. But controllers, in general, should not connect directly to unified storage and instead
-// go through the api server. Once there is a global search endpoint, we will switch to that here as well.
-func setupUnifiedStorageClient(cfg *setting.Cfg, tracer tracing.Tracer, registry prometheus.Registerer, resourceClientCfg resource.RemoteResourceClientConfig) (resources.ResourceStore, error) {
-	unifiedStorageSec := cfg.SectionWithEnvOverrides("unified_storage")
-	// Connect to Server
-	address := unifiedStorageSec.Key("grpc_address").String()
-	if address == "" {
-		return nil, fmt.Errorf("grpc_address is required in [unified_storage] section")
-	}
-	conn, err := unified.GrpcConn(address, registry)
-	if err != nil {
-		return nil, fmt.Errorf("create unified storage gRPC connection: %w", err)
-	}
-
-	// Connect to Index
-	indexConn := conn
-	indexAddress := unifiedStorageSec.Key("grpc_index_address").String()
-	if indexAddress != "" {
-		// The index connection registers the same client metrics as the storage connection, so
-		// prefix them to avoid a duplicate-registration collision on the shared registry.
-		indexConn, err = unified.GrpcConn(indexAddress, prometheus.WrapRegistererWithPrefix("index_", registry))
-		if err != nil {
-			return nil, fmt.Errorf("create unified storage index gRPC connection: %w", err)
-		}
-	}
-
-	// Create client
-	resourceClientCfg.AllowInsecure = unifiedStorageSec.Key("allow_insecure").MustBool(false)
-	resourceClientCfg.Audiences = unifiedStorageSec.Key("audiences").Strings("|")
-
-	client, err := resource.NewRemoteResourceClient(tracer, conn, indexConn, resourceClientCfg)
-	if err != nil {
-		return nil, fmt.Errorf("create unified storage client: %w", err)
-	}
-
-	return client, nil
 }
 
 // directConfigProvider is a simple RestConfigProvider that always returns the same rest.Config
@@ -781,11 +653,11 @@ func (r *directConfigProvider) GetRestConfig(ctx context.Context) (*rest.Config,
 }
 
 func defaultConnectionTypes(extras []connection.Extra) []string {
-	types := []string{string(provisioning.GithubConnectionType)}
+	types := make([]string, 0, len(extras))
 	for _, extra := range extras {
-		if extra.Type() == provisioning.GithubEnterpriseConnectionType {
-			types = append(types, string(extra.Type()))
-		}
+		types = append(types, string(extra.Type()))
 	}
 	return types
 }
+
+var operatorDefaults = runner.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}
