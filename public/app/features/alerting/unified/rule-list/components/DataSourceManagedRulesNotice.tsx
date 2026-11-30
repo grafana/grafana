@@ -30,10 +30,10 @@ function useHandedOverRules(): { visible: boolean; count?: number; pluginRulesLi
   const routeProxyActive = useRouteProxyActive();
   const { searchQuery } = useRulesFilter();
 
-  const { items: rulesDataSources, error } = useDataSourcesForRules();
-  // A failed list has no items, but the plugin still has the data source managed rules. So the notices stay, and
-  // only the count is unknown.
-  const count = error ? undefined : rulesDataSources.length;
+  const { items: rulesDataSources, isLoading, error } = useDataSourcesForRules();
+  // A loading or failed list has no items, but the plugin still has the data source managed rules. So the notices
+  // stay, and only the count is unknown.
+  const count = isLoading || error ? undefined : rulesDataSources.length;
   const visible = routeProxyActive && count !== 0;
   const pluginRulesLink = createBridgeURL(
     SupportedPlugin.PrometheusAlerting,

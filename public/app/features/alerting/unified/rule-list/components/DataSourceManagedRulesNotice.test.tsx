@@ -80,6 +80,18 @@ describe('DataSourceManagedRulesBanner with the Prometheus Alerting plugin', () 
     expect(link).toHaveAttribute('href', `/a/${SupportedPlugin.PrometheusAlerting}/rules`);
   });
 
+  it('still points to the plugin while the data source list loads, without a count', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: true });
+
+    render(<DataSourceManagedRulesBanner />);
+
+    expect(await screen.findByText('Data sources are managed by the Prometheus Alerting plugin')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view rules in prometheus alerting/i })).toBeInTheDocument();
+    listSpy.mockRestore();
+  });
+
   it('still points to the plugin when the data source list fails, without a count', async () => {
     const listSpy = jest
       .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
