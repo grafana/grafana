@@ -104,7 +104,7 @@ For more information on resource definitions, refer to [Resource definitions](ht
 
 ## Edit a managed resource
 
-Grafana reads the `grafana.app/managerAllowsEdits` annotation to decide whether a requester other than the manager can change a resource. 
+Grafana reads the `grafana.app/managerAllowsEdits` annotation to decide whether a requester other than the manager can change a resource.
 Grafana only writes the annotation when it's `true`, so an absent annotation and `false` both mean no: only the resource manager can edit the resource.
 In API responses that expose manager properties, such as search results, the same value appears as the `allowEdits` field.
 
