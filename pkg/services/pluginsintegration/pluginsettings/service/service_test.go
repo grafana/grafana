@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 
 func TestService_DecryptedValuesCache(t *testing.T) {
 	t.Run("When plugin settings hasn't been updated, decrypted JSON should be fetched from cache", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		psService := ProvideService(nil, secretsService)
@@ -56,7 +56,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 	})
 
 	t.Run("When secure JSON changes within the same updated time, encrypted JSON should not be fetched from cache", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		psService := ProvideService(nil, secretsService)
@@ -311,7 +311,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 	})
 
 	t.Run("UpdatePluginSetting removes secure keys set to an empty value", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		storedKeys := func(t *testing.T, pluginID string) []string {
 			t.Helper()
 			ps, err := psService.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{OrgID: 1, PluginID: pluginID})
@@ -346,7 +346,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 		if store.GetDialect().DriverName() != migrator.SQLite {
 			t.Skip("uses a SQLite trigger")
 		}
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
 			OrgID: 1, PluginID: "concurrent-app", Enabled: true,
 			SecureJSONData: map[string]string{"a": "x"},
@@ -354,14 +354,15 @@ func TestIntegrationPluginSettings(t *testing.T) {
 
 		// A save that writes the secure map it read could overwrite a secure value that
 		// another request committed in the meantime. The trigger fails any such write.
-		exec := func(sql string) {
+		exec := func(ctx context.Context, sql string) {
 			require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
 				_, err := sess.Exec(sql)
 				return err
 			}))
 		}
-		exec(`CREATE TRIGGER block_secure_write BEFORE UPDATE OF secure_json_data ON plugin_setting BEGIN SELECT RAISE(ABORT, 'secure_json_data written'); END`)
-		t.Cleanup(func() { exec(`DROP TRIGGER block_secure_write`) })
+		exec(ctx, `CREATE TRIGGER block_secure_write BEFORE UPDATE OF secure_json_data ON plugin_setting BEGIN SELECT RAISE(ABORT, 'secure_json_data written'); END`)
+		// t.Context() is canceled before cleanups run.
+		t.Cleanup(func() { exec(context.WithoutCancel(ctx), `DROP TRIGGER block_secure_write`) })
 
 		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
 			OrgID: 1, PluginID: "concurrent-app", Enabled: false, JSONData: map[string]any{"key": "value"},

@@ -114,7 +114,7 @@ func TestSettingsGet_ListsSecureKeysWithoutDecrypting(t *testing.T) {
 		calls:     &calls,
 	})
 
-	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(context.Background(), "default"))
+	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(t.Context(), "default"))
 	obj, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 
@@ -144,7 +144,7 @@ func TestSettingsGet_DecryptedValuesOmitEmptyValues(t *testing.T) {
 		decrypted: map[string]string{"kept": "secret", "removed": ""},
 	})
 
-	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(context.Background(), "default"))
+	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(t.Context(), "default"))
 	_, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 
@@ -160,7 +160,7 @@ func TestSettingsGet_DecryptedValuesAreCopiedPerCall(t *testing.T) {
 		"test-app": {PluginID: "test-app", OrgID: 1, SecureJSONData: map[string][]byte{"key": []byte("secret")}},
 	})
 
-	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(context.Background(), "default"))
+	ctx := pluginsettings.WithSecureContextShim(request.WithNamespace(t.Context(), "default"))
 	obj, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 	meta, err := utils.MetaAccessor(obj)
