@@ -8847,6 +8847,7 @@
         }
       },
       "text": {
+        "components": "Components",
         "dashboards": "Dashboards"
       }
     },
@@ -8858,6 +8859,19 @@
     "cloud-info-box": {
       "body-alert": "Or skip the effort and get {{dsName}} as fully-managed, scalable, and hosted data source from Grafana Labs with the <4>free-forever Grafana Cloud plan</4>.",
       "title-alert": "Configure your {{dsName}} data source below"
+    },
+    "components": {
+      "assistant": "Assistant",
+      "empty": "No components are available for this data source type.",
+      "load-error": "Could not load components",
+      "loading": "Loading components…",
+      "not-implemented": "Not implemented yet.",
+      "pages": "Pages",
+      "preview": "Preview with...",
+      "preview-component": "Preview {{title}}",
+      "provider": "Provided by {{name}}",
+      "use-in-assistant": "Use in Assistant",
+      "use-in-pages": "Use in a Page"
     },
     "dashboards-table": {
       "aria-label-delete-dashboard": "Delete dashboard",
@@ -8961,6 +8975,26 @@
       "description": {
         "hosted-graphite-prometheus-and-loki": "Hosted Graphite, Prometheus, and Loki"
       }
+    },
+    "instance-components": {
+      "back": "Back to components",
+      "close": "Close preview",
+      "filter": "Filter components",
+      "filter-placeholder": "Filter by name or description",
+      "full-width": "Full width",
+      "medium": "Medium",
+      "no-matches": "No components match your filter.",
+      "phone-width": "Phone width",
+      "preview": "Preview",
+      "preview-size-large-short": "L",
+      "preview-size-medium-short": "M",
+      "preview-size-small-short": "S",
+      "preview-width": "Preview width",
+      "prompt": "Prompt",
+      "result-count_one": "{{count}} component",
+      "result-count_other": "{{count}} components",
+      "results": "Components",
+      "unavailable": "This component is not available for this data source."
     },
     "list": {
       "failed-high": "failed",
@@ -14685,6 +14719,11 @@
         "downgrade-title": "Downgrade plugin version"
       }
     },
+    "catalog-preview": {
+      "invalid-datasource": "Datasource unavailable or incompatible.",
+      "loading": "Loading preview…",
+      "unavailable": "Component unavailable."
+    },
     "details": {
       "connections-tab": {
         "description": "You currently have the following data sources configured for {{pluginName}}, click a tile to view the configuration details. You can find all of your data source connections in <4><0>Connections</0> - <3>Data sources</3>.</4>"
@@ -14891,6 +14930,7 @@
       "placeholder-search-grafana-plugins": "Search Grafana plugins"
     },
     "use-plugin-details-tabs": {
+      "components": "Components",
       "nav-model-children": {
         "text": {
           "dashboards": "Dashboards"
