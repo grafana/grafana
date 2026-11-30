@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets/fakes"
 	secretsManager "github.com/grafana/grafana/pkg/services/secrets/manager"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -419,4 +420,140 @@ func TestIntegrationPluginSettings(t *testing.T) {
 			})
 		})
 	})
+}
+
+func TestNextUpdated(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+
+	require.Equal(t, now, nextUpdated(now.Add(-time.Hour)), "a past write moves to the current second")
+	require.Equal(t, now.Add(time.Second), nextUpdated(now), "a write in the same second moves past it")
+	require.Equal(t, now.Add(time.Hour+time.Second), nextUpdated(now.Add(time.Hour)), "a write after a future time moves past it")
+	require.Zero(t, nextUpdated(now.Add(-time.Hour)).Nanosecond(), "the column stores whole seconds")
+}
+
+func TestIntegrationUpdatePluginSetting_Conflicts(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	helper, err := legacysql.NewDatabaseProvider(store)(t.Context())
+	require.NoError(t, err)
+	psService := NewService(legacysql.NewDatabaseProvider(store), secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore()))
+
+	update := func(t *testing.T, pluginID string, value string) {
+		t.Helper()
+		require.NoError(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
+			PluginID: pluginID,
+			OrgID:    1,
+			JSONData: map[string]any{"key": value},
+		}))
+	}
+	get := func(t *testing.T, pluginID string) *pluginsettings.DTO {
+		t.Helper()
+		ps, err := psService.GetPluginSettingByPluginID(t.Context(), &pluginsettings.GetByPluginIDArgs{PluginID: pluginID, OrgID: 1})
+		require.NoError(t, err)
+		return ps
+	}
+
+	t.Run("each write in the same second advances updated", func(t *testing.T) {
+		update(t, "rapid-app", "a")
+		first := get(t, "rapid-app")
+		update(t, "rapid-app", "b")
+		update(t, "rapid-app", "c")
+		last := get(t, "rapid-app")
+
+		require.Equal(t, map[string]any{"key": "c"}, last.JSONData)
+		require.True(t, last.Updated.After(first.Updated), "updated %s must be after %s", last.Updated, first.Updated)
+	})
+
+	t.Run("an update of a row changed after it was read is a conflict", func(t *testing.T) {
+		update(t, "raced-app", "first")
+		stored := get(t, "raced-app")
+		// A second writer commits after the first one read the row.
+		update(t, "raced-app", "second")
+
+		err := store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
+			return updateReadPluginSetting(sess, helper, &pluginsettings.PluginSetting{
+				Id:       stored.ID,
+				OrgId:    1,
+				PluginId: "raced-app",
+				JsonData: map[string]any{"key": "lost"},
+			}, stored.Updated, false)
+		})
+		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingConflict)
+		require.Equal(t, map[string]any{"key": "second"}, get(t, "raced-app").JSONData, "the later write is kept")
+	})
+
+	t.Run("an insert of a setting created after the read is a conflict", func(t *testing.T) {
+		update(t, "created-app", "first")
+
+		err := store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
+			now := time.Now()
+			return insertPluginSetting(sess, helper, &pluginsettings.PluginSetting{
+				OrgId:    1,
+				PluginId: "created-app",
+				JsonData: map[string]any{"key": "lost"},
+				Created:  now,
+				Updated:  now,
+			})
+		})
+		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingConflict)
+		require.Equal(t, map[string]any{"key": "first"}, get(t, "created-app").JSONData)
+	})
+
+	t.Run("an update keeps enabled false and existing secure values", func(t *testing.T) {
+		require.NoError(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
+			PluginID:       "toggled-app",
+			OrgID:          1,
+			Enabled:        true,
+			SecureJSONData: map[string]string{"kept": "secret"},
+		}))
+		require.NoError(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
+			PluginID: "toggled-app",
+			OrgID:    1,
+			Enabled:  false,
+			JSONData: map[string]any{"key": "value"},
+		}))
+
+		ps := get(t, "toggled-app")
+		require.False(t, ps.Enabled)
+		require.Equal(t, map[string]string{"kept": "secret"}, psService.DecryptedValues(ps))
+	})
+
+	t.Run("an update without json data or a plugin version keeps the stored ones", func(t *testing.T) {
+		require.NoError(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
+			PluginID:      "versioned-app",
+			OrgID:         1,
+			PluginVersion: "1.2.3",
+			JSONData:      map[string]any{"key": "value"},
+		}))
+		require.NoError(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
+			PluginID: "versioned-app",
+			OrgID:    1,
+			Enabled:  true,
+		}))
+
+		ps := get(t, "versioned-app")
+		require.True(t, ps.Enabled)
+		require.Equal(t, "1.2.3", ps.PluginVersion)
+		require.Equal(t, map[string]any{"key": "value"}, ps.JSONData)
+	})
+}
+
+func TestIntegrationPluginSettings_ProviderTable(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	// Every query must use the provider's table name: a name with no table fails them all.
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	provider := func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return &legacysql.LegacyDatabaseHelper{DB: store, Table: func(n string) string { return "missing_" + n }}, nil
+	}
+	psService := NewService(provider, secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore()))
+
+	require.Error(t, psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{PluginID: "table-app", OrgID: 1}))
+	_, err := psService.GetPluginSettingByPluginID(t.Context(), &pluginsettings.GetByPluginIDArgs{PluginID: "table-app", OrgID: 1})
+	require.Error(t, err)
+	require.NotErrorIs(t, err, pluginsettings.ErrPluginSettingNotFound)
+	_, err = psService.GetPluginSettings(t.Context(), &pluginsettings.GetArgs{OrgID: 1})
+	require.Error(t, err)
+	require.Error(t, psService.UpdatePluginSettingPluginVersion(t.Context(), &pluginsettings.UpdatePluginVersionArgs{PluginID: "table-app", OrgID: 1, PluginVersion: "2.0.0"}))
 }
