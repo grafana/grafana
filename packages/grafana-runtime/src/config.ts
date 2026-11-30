@@ -13,6 +13,7 @@ import {
   type GrafanaTheme2,
   type LicenseInfo,
   type MapLayerOptions,
+  type NavigationConfig,
   type OAuthSettings,
   type PanelPluginMeta,
   type PreinstalledPlugin as PreinstalledPluginGrafanaData,
@@ -31,6 +32,7 @@ import {
 } from '@grafana/data';
 
 import { getLegacyFeatureToggleMode, reportOrBlockLegacyFeatureToggles } from './utils/legacyFeatureToggles';
+import { trackSettingsAccess } from './utils/trackSettingsAccess';
 
 /**
  * @deprecated Use the type from `@grafana/data`
@@ -205,12 +207,14 @@ export class GrafanaBootConfig {
       prometheusMetricName: undefined,
     },
     recordingRulesEnabled: false,
+    notificationHistoryEnabled: undefined,
     defaultRecordingRulesTargetDatasourceUID: undefined,
 
     // Backward compatibility fields - populated by backend
     alertStateHistoryBackend: undefined,
     alertStateHistoryPrimary: undefined,
   };
+  navigation: NavigationConfig = {};
   applicationInsightsConnectionString?: string;
   applicationInsightsEndpointUrl?: string;
   applicationInsightsAutoRouteTracking?: boolean;
@@ -335,10 +339,6 @@ function overrideFeatureTogglesFromUrl(config: GrafanaBootConfig) {
 
   const isDevelopment = config.buildInfo.env === 'development';
 
-  // Although most flags can not be changed from the URL in production,
-  // some of them are safe (and useful!) to change dynamically from the browser URL
-  const safeRuntimeFeatureFlags = new Set(['queryServiceFromUI']);
-
   const params = new URLSearchParams(window.location.search);
   params.forEach((value, key) => {
     if (key.startsWith('__feature.')) {
@@ -348,7 +348,7 @@ function overrideFeatureTogglesFromUrl(config: GrafanaBootConfig) {
 
       const toggleState = value === 'true' || value === ''; // browser rewrites true as ''
       if (toggleState !== featureToggles[key]) {
-        if (isDevelopment || safeRuntimeFeatureFlags.has(featureName)) {
+        if (isDevelopment) {
           featureToggles[featureName] = toggleState;
           console.log(`Setting feature toggle ${featureName} = ${toggleState} via url`);
         } else {
@@ -382,10 +382,21 @@ if (!bootData) {
  *
  * @public
  */
-export const config = new GrafanaBootConfig({
+const bootConfig = new GrafanaBootConfig({
   ...bootData.settings,
   // need to separately include bootData here
   // this allows people to access the user object on config.bootData.user and maintains backwards compatibility
   // TODO expose a user object (similar to `GrafanaBootConfig`) and deprecate this recursive bootData
   bootData,
 });
+
+// Wrapped only after construction so the constructor's merge of every setting isn't counted as reads.
+// config.bootData is the same object, so this covers both window.grafanaBootData and config.bootData.
+const trackBootData = Boolean(window.__grafanaBootdataAnalytics);
+if (trackBootData) {
+  bootData.settings = trackSettingsAccess(bootData.settings, 'bootData');
+}
+
+export const config = trackBootData
+  ? trackSettingsAccess(bootConfig, 'config', new Set(Object.keys(bootData.settings)))
+  : bootConfig;

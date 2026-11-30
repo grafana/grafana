@@ -3,7 +3,8 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
-import { mockComboboxRect } from '../../test-utils/mockDom';
+import { mockComboboxRect } from '@grafana/test-utils';
+
 import { Drawer } from '../Drawer/Drawer';
 import { Field } from '../Forms/Field';
 import { Modal } from '../Modal/Modal';
@@ -78,6 +79,68 @@ describe('Combobox', () => {
     render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
     expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
+
+  it.each([false, true])('forwards data attributes to the combobox input with auto size %s', (autoSize) => {
+    render(
+      <Combobox
+        options={options}
+        onChange={onChangeHandler}
+        data-analytics-id="datasource_picked"
+        {...(autoSize ? { width: 'auto', minWidth: 10 } : { width: 30 })}
+      />
+    );
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'datasource_picked');
+  });
+
+  it('keeps data-testid alongside other data attributes', () => {
+    render(
+      <Combobox
+        options={options}
+        onChange={onChangeHandler}
+        data-testid="my-combobox"
+        data-analytics-id="datasource_picked"
+      />
+    );
+
+    const input = screen.getByTestId('my-combobox');
+    expect(input).toHaveAttribute('role', 'combobox');
+    expect(input).toHaveAttribute('data-analytics-id', 'datasource_picked');
+  });
+
+  it('does not forward props that are not data attributes to the input', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'datasource_picked' };
+    render(<Combobox options={options} onChange={onChangeHandler} {...spreadProps} />);
+
+    const input = screen.getByRole('combobox');
+    expect(input).toHaveAttribute('data-analytics-id', 'datasource_picked');
+    expect(input).not.toHaveAttribute('title');
+  });
+
+  it.each([false, true])(
+    'exposes the input ref and preserves dropdown positioning with auto size %s',
+    async (autoSize) => {
+      const inputRef = React.createRef<HTMLInputElement>();
+      render(
+        <Combobox
+          options={options}
+          onChange={onChangeHandler}
+          inputRef={inputRef}
+          {...(autoSize ? { width: 'auto', minWidth: 10 } : { width: 30 })}
+        />
+      );
+
+      expect(inputRef.current).toBe(screen.getByRole('combobox'));
+      act(() => inputRef.current?.focus());
+      expect(screen.getByRole('combobox')).toHaveFocus();
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(await screen.findByRole('option', { name: 'Option 2' }));
+
+      expect(onChangeHandler).toHaveBeenCalledWith({ label: 'Option 2', value: '2' });
+      expect(mockAutoUpdate).toHaveBeenCalledWith(inputRef.current, expect.any(HTMLDivElement), expect.any(Function));
+    }
+  );
 
   it('does not observe floating element changes while hidden in collapsed details', () => {
     const renderCombobox = () => (
@@ -185,6 +248,67 @@ describe('Combobox', () => {
     expect(onChangeHandler).toHaveBeenCalledWith(iconOptions[1]);
   });
 
+  it('renders custom options in a virtualized list', async () => {
+    const largeOptions: Array<ComboboxOption<string>> = Array.from({ length: 1000 }, (_, index) => ({
+      label: `Option ${index}`,
+      value: String(index),
+    }));
+
+    render(
+      <Combobox
+        options={largeOptions}
+        value={null}
+        onChange={onChangeHandler}
+        renderOption={(option) => <span>Custom content {option.label}</span>}
+      />
+    );
+    await user.click(screen.getByRole('combobox'));
+
+    expect(await screen.findByText('Custom content Option 0')).toBeVisible();
+    expect(screen.getAllByRole('option').length).toBeLessThan(50); // not everything is rendered!
+    expect(screen.queryByText('Custom content Option 999')).not.toBeInTheDocument();
+  });
+
+  it('selects the source option from a custom descendant and keeps its string label in the input', async () => {
+    render(
+      <Combobox
+        options={options}
+        value={null}
+        onChange={onChangeHandler}
+        renderOption={(option) => (
+          <span>
+            Custom content for <strong data-testid={`custom-option-${option.value}`}>{option.label}</strong>
+          </span>
+        )}
+      />
+    );
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByTestId('custom-option-2'));
+
+    expect(onChangeHandler).toHaveBeenCalledTimes(1);
+    expect(onChangeHandler).toHaveBeenCalledWith(options[1]);
+    expect(screen.getByRole('combobox')).toHaveValue('Option 2');
+  });
+
+  it('selects an option with custom content by keyboard', async () => {
+    render(
+      <Combobox
+        options={options}
+        value={null}
+        onChange={onChangeHandler}
+        renderOption={(option) => <span>{option.label} custom</span>}
+      />
+    );
+
+    const input = screen.getByRole('combobox');
+    await user.click(input);
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+
+    expect(onChangeHandler).toHaveBeenCalledWith(options[2]);
+    expect(input).toHaveValue('Option 3');
+  });
+
   it('selects value by clicking that needs scrolling', async () => {
     render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
 
@@ -205,6 +329,17 @@ describe('Combobox', () => {
 
     expect(onChangeHandler).toHaveBeenCalledWith(options[2]);
     expect(screen.getByDisplayValue('Option 3')).toBeInTheDocument();
+  });
+
+  it('closes the menu on Enter when no option matches the search', async () => {
+    render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
+
+    const input = screen.getByRole('combobox');
+    await userEvent.click(input);
+    await userEvent.keyboard('zzz{Enter}');
+
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(onChangeHandler).not.toHaveBeenCalled();
   });
 
   it('selects value by using keyboard only', async () => {
@@ -493,6 +628,32 @@ describe('Combobox', () => {
       expect(typeof onChangeHandler.mock.calls[1][0].value === 'string').toBeFalsy();
       expect(typeof onChangeHandler.mock.calls[1][0].value === 'number').toBeTruthy();
     });
+
+    it('uses default content for a numeric custom-value row', async () => {
+      const numericOptions: Array<ComboboxOption<number>> = [
+        { label: 'One', value: 1 },
+        { label: 'Two', value: 2 },
+      ];
+
+      render(
+        <Combobox<number>
+          options={numericOptions}
+          value={null}
+          onChange={onChangeHandler}
+          createCustomValue
+          renderOption={(option) => <span>Number {option.value.toFixed(2)}</span>}
+        />
+      );
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      expect(await screen.findByText('Number 1.00')).toBeVisible();
+
+      await user.type(input, 'custom');
+
+      expect(await screen.findByText('custom')).toBeVisible();
+      expect(screen.getByText('Use custom value')).toBeVisible();
+    });
   });
 
   describe('async', () => {
@@ -512,6 +673,68 @@ describe('Combobox', () => {
 
     // Assume that most apis only return with the value
     const simpleAsyncOptions = [{ value: 'Option 1' }, { value: 'Option 2' }, { value: 'Option 3' }];
+
+    it('loads async options when mounted with controlled isOpen', async () => {
+      const asyncOptions = jest.fn(() => Promise.resolve(simpleAsyncOptions));
+      render(
+        <React.StrictMode>
+          <Combobox options={asyncOptions} value={null} onChange={onChangeHandler} isOpen />
+        </React.StrictMode>
+      );
+
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+
+      expect(asyncOptions).toHaveBeenCalledTimes(1);
+      expect(asyncOptions).toHaveBeenCalledWith('');
+      expect(screen.getByRole('option', { name: 'Option 1' })).toBeInTheDocument();
+    });
+
+    it('loads async options once when opening a controlled Combobox', async () => {
+      const asyncOptions = jest.fn(() => Promise.resolve(simpleAsyncOptions));
+
+      function ControlledCombobox() {
+        const [isOpen, setIsOpen] = React.useState(false);
+        return (
+          <Combobox
+            options={asyncOptions}
+            value={null}
+            onChange={onChangeHandler}
+            isOpen={isOpen}
+            onIsOpenChange={setIsOpen}
+          />
+        );
+      }
+
+      render(<ControlledCombobox />);
+      await user.click(screen.getByRole('combobox'));
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+
+      expect(asyncOptions).toHaveBeenCalledTimes(1);
+      expect(asyncOptions).toHaveBeenCalledWith('');
+      expect(screen.getByRole('option', { name: 'Option 1' })).toBeInTheDocument();
+    });
+
+    it('preserves the search when opening a controlled Combobox is delayed', async () => {
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        Promise.resolve(searchTerm === 'O' ? [{ value: 'Only match' }] : [{ value: 'Unfiltered option' }])
+      );
+
+      const { rerender } = render(
+        <Combobox options={asyncOptions} value={null} onChange={onChangeHandler} isOpen={false} />
+      );
+      const input = screen.getByRole('combobox');
+      await user.type(input, 'O');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+
+      rerender(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} isOpen />);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+
+      expect(input).toHaveValue('O');
+      expect(asyncOptions).toHaveBeenCalledTimes(1);
+      expect(asyncOptions).toHaveBeenCalledWith('O');
+      expect(screen.getByRole('option', { name: 'Only match' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Unfiltered option' })).not.toBeInTheDocument();
+    });
 
     it('should allow async options', async () => {
       const asyncOptions = jest.fn(() => Promise.resolve(simpleAsyncOptions));
@@ -726,6 +949,183 @@ describe('Combobox', () => {
 
       expect(customItem).toHaveTextContent('fir');
       expect(customItem).toHaveTextContent('Use custom value');
+    });
+
+    it("doesn't select an earlier search's result while the search for the typed text loads", async () => {
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === 'Bob'
+          ? new Promise<ComboboxOption[]>((resolve) => setTimeout(() => resolve([{ value: 'Bob' }]), 1000))
+          : Promise.resolve([{ value: 'Alice' }])
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      expect(screen.getByRole('option', { name: 'Alice' })).toBeVisible();
+
+      await user.type(input, 'Bob{Enter}');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByRole('option', { name: 'Alice' }));
+      expect(onChangeHandler).not.toHaveBeenCalled();
+
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      await user.keyboard('{Enter}');
+      expect(onChangeHandler).toHaveBeenCalledWith({ value: 'Bob' });
+    });
+
+    it('lets the results for the typed search be picked while the same search reloads', async () => {
+      const asyncOptions = jest.fn(
+        (searchTerm: string) =>
+          new Promise<ComboboxOption[]>((resolve) =>
+            setTimeout(() => resolve([{ value: `${searchTerm} result` }]), 300)
+          )
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await user.type(input, 'ab');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS + 300));
+      // A quickly deleted typo searches for 'ab' again.
+      await user.type(input, 'c{Backspace}', { skipClick: true });
+      // Past the debounce, with the repeat request still in flight.
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      expect(asyncOptions).toHaveBeenLastCalledWith('ab');
+      await user.click(screen.getByRole('option', { name: 'ab result' }));
+      expect(onChangeHandler).toHaveBeenCalledWith({ value: 'ab result' });
+
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS + 300));
+    });
+
+    it('picks an earlier result that matches the typed custom value with Enter, wherever it is listed', async () => {
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === ''
+          ? Promise.resolve([{ value: 'Bob' }, { value: 'Alice' }])
+          : new Promise<ComboboxOption[]>(() => {})
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} createCustomValue />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.type(input, 'Alice', { skipClick: true });
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.keyboard('{Enter}');
+      expect(onChangeHandler).toHaveBeenLastCalledWith({ value: 'Alice' });
+    });
+
+    it('highlights the first fresh result, not the row at the stale highlight', async () => {
+      let resolveSearch: (options: ComboboxOption[]) => void = () => {};
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === ''
+          ? Promise.resolve([{ value: 'Bob' }, { value: 'Alice' }])
+          : new Promise<ComboboxOption[]>((resolve) => {
+              resolveSearch = resolve;
+            })
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} createCustomValue />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.type(input, 'Alice', { skipClick: true });
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      // The stale 'Alice' row, second in the list, holds the highlight while the search loads.
+      expect(screen.getByRole('option', { name: 'Alice' })).toHaveAttribute('aria-selected', 'true');
+      await act(async () => resolveSearch([{ value: 'Alice' }, { value: 'Alicia' }]));
+      await user.keyboard('{Enter}');
+      expect(onChangeHandler).toHaveBeenCalledWith({ value: 'Alice' });
+    });
+
+    it("doesn't select a result that arrives while a newer search is debouncing", async () => {
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === 'a'
+          ? new Promise<ComboboxOption[]>((resolve) => setTimeout(() => resolve([{ value: 'apple' }]), 300))
+          : new Promise<ComboboxOption[]>((resolve) => setTimeout(() => resolve([{ value: 'abacus' }]), 300))
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await user.type(input, 'a');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS + 250));
+      await user.type(input, 'b');
+      // 'a' resolves while 'ab' is still debouncing.
+      await act(async () => jest.advanceTimersByTimeAsync(100));
+      expect(asyncOptions).not.toHaveBeenCalledWith('ab');
+      await user.click(screen.getByRole('option', { name: 'apple' }));
+      expect(onChangeHandler).not.toHaveBeenCalled();
+    });
+
+    it('keeps the typed search when Enter is pressed before any results arrive', async () => {
+      const asyncOptions = jest.fn(
+        () => new Promise<ComboboxOption[]>((resolve) => setTimeout(() => resolve([{ value: 'Bob' }]), 1000))
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await user.type(input, 'Bo{Enter}');
+      expect(input).toHaveValue('Bo');
+      expect(input).toHaveAttribute('aria-expanded', 'true');
+      expect(onChangeHandler).not.toHaveBeenCalled();
+
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS + 1000));
+      expect(screen.getByRole('option', { name: 'Bob' })).toBeVisible();
+    });
+
+    it('lets an earlier result that matches the typed custom value be picked after a failed search', async () => {
+      jest.spyOn(console, 'error').mockImplementation();
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === '' ? Promise.resolve([{ value: 'Alice' }]) : Promise.reject(new Error('forbidden'))
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} createCustomValue />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.type(input, 'Alice');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      expect(screen.getAllByRole('option', { name: /Alice/ })).toHaveLength(1);
+      await user.keyboard('{Enter}');
+      expect(onChangeHandler).toHaveBeenCalledWith({ value: 'Alice' });
+      expect(screen.queryByText('Use custom value')).not.toBeInTheDocument();
+    });
+
+    it("doesn't select an earlier search's result after the search for the typed text fails", async () => {
+      jest.spyOn(console, 'error').mockImplementation();
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === 'x' ? Promise.reject(new Error('forbidden')) : Promise.resolve([{ value: 'Alice' }])
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.type(input, 'x');
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      expect(screen.getByText('An error occurred while loading options.')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('option', { name: 'Alice' }));
+      await user.keyboard('{Enter}');
+      expect(onChangeHandler).not.toHaveBeenCalled();
+    });
+
+    it('selects the custom value while the search for it loads', async () => {
+      const asyncOptions = jest.fn((searchTerm: string) =>
+        searchTerm === ''
+          ? Promise.resolve([{ value: 'first' }])
+          : new Promise<ComboboxOption[]>((resolve) => setTimeout(() => resolve([{ value: 'first' }]), 2000))
+      );
+      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} createCustomValue />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await act(async () => jest.advanceTimersByTimeAsync(DEBOUNCE_TIME_MS));
+      await user.type(input, 'fir{Enter}');
+      expect(onChangeHandler).toHaveBeenCalledWith(expect.objectContaining({ value: 'fir' }));
     });
 
     it('should display message when there is an error loading async options', async () => {

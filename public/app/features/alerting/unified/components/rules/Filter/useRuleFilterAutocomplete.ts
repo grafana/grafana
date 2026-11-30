@@ -1,14 +1,15 @@
 import { chain, truncate } from 'lodash';
 import { useCallback } from 'react';
 
-import { type DataSourceInstanceSettings, type IconName } from '@grafana/data';
+import { type RulesSourceDataSource } from '@grafana/alerting/internal';
+import { type IconName } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { getDataSourceSrv, logError, logWarning } from '@grafana/runtime';
+import { getDataSourceInstanceList, logError, logWarning } from '@grafana/runtime';
 import { type ComboboxOption } from '@grafana/ui';
 import { type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { prometheusApi } from '../../../api/prometheusApi';
-import { getRulesDataSources } from '../../../utils/datasource';
+import { getDataSourcesForRules } from '../../../hooks/useDataSourcesForRules';
 import { stringifyErrorLike } from '../../../utils/misc';
 
 type FetchGrafanaGroups = ReturnType<typeof prometheusApi.useLazyGetGrafanaGroupsQuery>[0];
@@ -16,8 +17,9 @@ type FetchExternalGroups = ReturnType<typeof prometheusApi.useLazyGetGroupsQuery
 
 // Module-scope utilities
 const collator = new Intl.Collator();
-function getExternalRuleDataSources() {
-  return getRulesDataSources().filter((ds: DataSourceInstanceSettings) => !!ds?.url);
+async function getExternalRuleDataSources() {
+  const dataSources = await getDataSourcesForRules();
+  return dataSources.filter((ds) => !!ds.url);
 }
 
 // Cap on how many groups we fetch per source to keep the request fast. Note this limits
@@ -89,6 +91,7 @@ async function fetchGrafanaFolderNames(
       limitAlerts: 0,
       groupLimit: GROUP_FETCH_LIMIT + 1,
       searchFolder: searchFolder || undefined,
+      metadataOnly: true,
     }).unwrap();
     return Array.from(new Set(response.data.groups.map((g: GrafanaPromRuleGroupDTO) => g.file || 'default')));
   } catch (error) {
@@ -104,7 +107,14 @@ async function fetchExternalNamespaceNames(
 ): Promise<{ externalNamespaces: Map<string, Set<string>>; isLimitReached: boolean }> {
   // Map each namespace to the data source(s) it appears in, so options can show their origin.
   const externalNamespaces = new Map<string, Set<string>>();
-  const dataSources = getExternalRuleDataSources();
+  let dataSources: RulesSourceDataSource[];
+  // A failed list must not also drop the Grafana folders, which the caller awaits together with this.
+  try {
+    dataSources = await getExternalRuleDataSources();
+  } catch (error) {
+    logWarning('Failed to load data sources for namespace autocomplete', { error: stringifyErrorLike(error) });
+    return { externalNamespaces, isLimitReached: false };
+  }
   const calls = dataSources.map((ds) =>
     fetchExternalGroups({
       ruleSource: { uid: ds.uid },
@@ -192,6 +202,7 @@ export function useNamespaceAndGroupOptions(): {
           limitAlerts: 0, // Lightweight - no alert data
           searchGroupName: trimmedInput, // Backend filtering via search.rule_group parameter
           groupLimit: GROUP_SEARCH_LIMIT, // Reasonable limit for dropdown results
+          metadataOnly: true,
         }).unwrap();
 
         // Deduplicate group names
@@ -256,7 +267,10 @@ export function useLabelOptions(): {
   const labelOptions = useCallback(
     async (inputValue: string): Promise<Array<ComboboxOption<string>>> => {
       // Fetch grafana groups and prefer cache when available
-      const response = await fetchGrafanaGroups({ limitAlerts: 0, groupLimit: 1000 }, true).unwrap();
+      const response = await fetchGrafanaGroups(
+        { limitAlerts: 0, groupLimit: 1000, metadataOnly: true },
+        true
+      ).unwrap();
       const labelsMap = groupsToLabels(response.data.groups);
 
       const selectable = toOptions(labelsMap);
@@ -275,9 +289,8 @@ export function useLabelOptions(): {
 
 export function useAlertingDataSourceOptions(): (inputValue: string) => Promise<Array<ComboboxOption<string>>> {
   return useCallback(async (inputValue: string) => {
-    const options = getDataSourceSrv()
-      .getList({ alerting: true })
-      .map((ds: DataSourceInstanceSettings) => ({ label: ds.name, value: ds.name }));
+    const dataSources = await getDataSourceInstanceList({ alerting: true });
+    const options = dataSources.map((ds) => ({ label: ds.name, value: ds.name }));
     return filterBySearch(options, inputValue);
   }, []);
 }

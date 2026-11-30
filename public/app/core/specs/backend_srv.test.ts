@@ -4,6 +4,8 @@ import { delay } from 'rxjs/operators';
 
 import { AppEvents, DataQueryErrorType, type EventBusExtended, PathValidationError } from '@grafana/data';
 import { type BackendSrvRequest, type FetchError, type FetchResponse } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { TokenRevokedModal } from '../../features/users/TokenRevokedModal';
 import { ShowModalReactEvent } from '../../types/events';
@@ -257,6 +259,25 @@ describe('backendSrv', () => {
       });
     });
 
+    it('rotates and retries when the server requires rotation despite a JWT auth label', async () => {
+      const { backendSrv, fromFetchMock } = getTestContext({ authenticatedBy: 'jwt' });
+      fromFetchMock.mockReturnValueOnce(
+        of({
+          ...createUnauthorizedResponse(),
+          text: async () => JSON.stringify({ messageId: 'session.token.rotate' }),
+        })
+      );
+
+      await expect(backendSrv.request({ url: '/api/ds/query', method: 'POST', retry: 0 })).resolves.toEqual({
+        test: 'hello world',
+      });
+      expect(fromFetchMock.mock.calls.map(([url]) => url)).toEqual([
+        '/api/ds/query',
+        '/api/user/auth-tokens/rotate',
+        '/api/ds/query',
+      ]);
+    });
+
     describe('when making an unsuccessful call because of soft token revocation', () => {
       it('then it should dispatch show Token Revoked modal event', async () => {
         const url = '/api/dashboard/';
@@ -387,6 +408,32 @@ describe('backendSrv', () => {
       });
     });
 
+    describe('when the login ping fails with a server error', () => {
+      it('does not show an alert', async () => {
+        jest.useFakeTimers();
+        const { backendSrv, appEventsMock, fromFetchMock, logoutMock } = getTestContext({ authenticatedBy: 'jwt' });
+        const serverErrorResponse = {
+          ...createUnauthorizedResponse(),
+          status: 500,
+          statusText: 'Internal Server Error',
+          text: jest.fn().mockResolvedValue(JSON.stringify({ message: 'Internal Server Error' })),
+        } as unknown as Response;
+
+        fromFetchMock.mockImplementation((input) =>
+          of(String(input).includes('/api/login/ping') ? serverErrorResponse : createUnauthorizedResponse())
+        );
+
+        await expect(backendSrv.request({ url: '/api/dashboards/1', method: 'GET', retry: 0 })).rejects.toMatchObject({
+          status: 500,
+        });
+        jest.advanceTimersByTime(50);
+
+        expect(appEventsMock.emit).not.toHaveBeenCalled();
+        expect(logoutMock).not.toHaveBeenCalled();
+        jest.useRealTimers();
+      });
+    });
+
     describe('when showing error alert', () => {
       describe('when showErrorAlert is undefined and url is a normal api call', () => {
         it('It should emit alert event for normal api errors', async () => {
@@ -429,6 +476,58 @@ describe('backendSrv', () => {
           );
           expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, ['Failed to fetch', '']);
         });
+      });
+    });
+
+    describe('when fallback is configured', () => {
+      const loadingMessage = 'Your instance is loading, and will be ready shortly.';
+      const showError = (backendSrv: BackendSrv, status: number, message = loadingMessage) =>
+        backendSrv.showErrorAlert(
+          { url: 'api/do/something' } as BackendSrvRequest,
+          {
+            status,
+            data: { message },
+          } as FetchError
+        );
+      const enableMtFallback = () => setTestFlags({ [FlagKeys.GrafanaMtFallback]: { allowList: ['/dashboards'] } });
+
+      afterEach(() => {
+        setTestFlags({});
+      });
+
+      it('does not emit an alert for a 503 with the instance loading message', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503);
+
+        expect(appEventsMock.emit).not.toHaveBeenCalled();
+      });
+
+      it('still emits an alert for a 503 with a different message', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503, 'Service unavailable');
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, ['Service unavailable', '', undefined]);
+      });
+
+      it('still emits an alert for a non-503 error with the instance loading message', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 500);
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
+      });
+
+      it('still emits an alert for the instance loading 503 when MT fallback is not configured', () => {
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503);
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
       });
     });
 

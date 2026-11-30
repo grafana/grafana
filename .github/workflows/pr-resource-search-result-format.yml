@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    name: Require FIELD_VALUES for new direct Go search clients
+    name: Guard resource search result formats
     runs-on: ubuntu-x64-small
     timeout-minutes: 5
     container:

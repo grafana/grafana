@@ -1,8 +1,8 @@
 import { defaults, each, sortBy } from 'lodash';
 
-import { type DataSourceRef, type VariableOption, VariableRefresh } from '@grafana/data';
+import { type DataSourceRef, VariableRefresh } from '@grafana/data';
+import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { getPanelPluginMeta } from '@grafana/runtime/internal';
-import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime/unstable';
 import { type Panel } from '@grafana/schema';
 import {
   type Spec as DashboardV2Spec,
@@ -38,7 +38,7 @@ export const ExportLabel = 'grafana.app/export-label';
 // The importer surfaces it in the datasource picker so users can tell which original datasource each input refers to.
 export const ExportDatasourceName = 'grafana.app/export-datasource-name';
 
-export interface InputUsage {
+interface InputUsage {
   libraryPanels?: LibraryPanelRef[];
 }
 
@@ -255,7 +255,7 @@ export async function makeExportableV1(dashboard: DashboardModel) {
       if (variable.type === 'query') {
         await templateizeDatasourceUsage(variable);
         variable.options = [];
-        variable.current = {} as unknown as VariableOption;
+        variable.current = {};
         variable.refresh =
           variable.refresh !== VariableRefresh.never ? variable.refresh : VariableRefresh.onDashboardLoad;
       } else if (variable.type === 'datasource') {

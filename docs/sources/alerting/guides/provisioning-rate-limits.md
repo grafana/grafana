@@ -17,22 +17,6 @@ labels:
 menuTitle: Avoid API rate limits
 title: Avoid API rate limits when provisioning alerting resources
 weight: 1060
-refs:
-  alerting_tf_provisioning:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/terraform-provisioning/
-  alerting_http_provisioning:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/alerting-and-irm/alerting/set-up/provision-alerting-resources/http-api-provisioning/
-  service-accounts:
-    - pattern: /docs/
-      destination: /docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/account-management/authentication-and-permissions/service-accounts/
 ---
 
 # Avoid API rate limits when provisioning alerting resources
@@ -83,7 +67,7 @@ provider "grafana" {
 Replace the following values:
 
 - `<GRAFANA_URL>`: The URL of your Grafana instance or Grafana Cloud stack.
-- `<SERVICE_ACCOUNT_TOKEN>`: A [service account token](ref:service-accounts) with permissions for the alerting provisioning API.
+- `<SERVICE_ACCOUNT_TOKEN>`: A [service account token](/docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/) with permissions for the alerting provisioning API.
 
 The retry arguments control the following behavior:
 
@@ -144,7 +128,7 @@ The legacy provisioning endpoints under `/api/v1/provisioning/` are deprecated a
 
 ## Next steps
 
-- Refer to [Use Terraform to provision alerting resources](ref:alerting_tf_provisioning) for the full Terraform workflow.
-- Refer to [Use the HTTP API to manage alerting resources](ref:alerting_http_provisioning) for the provisioning endpoints and their deprecation status.
+- Refer to [Use Terraform to provision alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/) for the full Terraform workflow.
+- Refer to [Use the HTTP API to manage alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/) for the legacy provisioning endpoints and their deprecation status.
 - Refer to the [Grafana Terraform provider documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs) for all provider arguments.
 - Refer to the [Crossplane pod runtime guide](https://docs.crossplane.io/latest/guides/pods/) for more on `DeploymentRuntimeConfig`.

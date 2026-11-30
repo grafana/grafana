@@ -4,16 +4,13 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
-
-type Broadcaster[T any] interface {
-	Subscribe(ctx context.Context, name, resource string) (<-chan T, error)
-	Unsubscribe(<-chan T)
-}
 
 type BroadcasterMetrics struct {
 	Subscribers          *prometheus.GaugeVec
@@ -26,54 +23,79 @@ type BroadcasterMetrics struct {
 func newBroadcasterMetrics(reg prometheus.Registerer) *BroadcasterMetrics {
 	return &BroadcasterMetrics{
 		Subscribers: promauto.With(reg).NewGaugeVec(prometheus.GaugeOpts{
-			Name: "storage_server_broadcaster_subscribers",
+			Name: "grafana_storage_server_broadcaster_subscribers",
 			Help: "Current number of active broadcaster subscribers.",
 		}, []string{"resource"}),
 		SubscriptionsTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-			Name: "storage_server_broadcaster_subscriptions_total",
+			Name: "grafana_storage_server_broadcaster_subscriptions_total",
 			Help: "Total number of broadcaster subscription attempts by result.",
 		}, []string{"resource", "result"}),
 		UnsubscriptionsTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-			Name: "storage_server_broadcaster_unsubscriptions_total",
+			Name: "grafana_storage_server_broadcaster_unsubscriptions_total",
 			Help: "Total number of broadcaster unsubscriptions by reason.",
 		}, []string{"resource", "reason"}),
 		EventsReceivedTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-			Name: "storage_server_broadcaster_events_received_total",
+			Name: "grafana_storage_server_broadcaster_events_received_total",
 			Help: "Total number of events received by the broadcaster.",
 		}, []string{"resource"}),
 		OverflowEventsTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-			Name: "storage_server_broadcaster_overflow_events_total",
+			Name: "grafana_storage_server_broadcaster_overflow_events_total",
 			Help: "Total number of events appended to subscriber overflow buffers.",
 		}, []string{"resource"}),
 	}
 }
 
-// NewBroadcaster creates a broadcaster that fans out items received on input to
-// all active subscribers. The caller owns the input channel and is responsible
-// for closing it when no more data will be sent. The broadcaster terminates
-// when either ctx is cancelled or input is closed.
+// newBroadcaster creates a broadcaster that fans out items received on input to
+// watchers of each item's collection. The caller owns the input channel and is
+// responsible for closing it when no more data will be sent. The broadcaster
+// terminates when either ctx is cancelled or input is closed.
 //
-// eventResourceFn extracts a resource label for an event entering the broadcaster.
-func NewBroadcaster[T any](ctx context.Context, input <-chan T, metrics *BroadcasterMetrics, eventResourceFn func(T) string) Broadcaster[T] {
-	return newBroadcasterWithSizes[T](ctx, input, watchChanSize, defaultOverflowCap, metrics, eventResourceFn)
+// identity routes items to watchers of their collection and labels metrics.
+func newBroadcaster[T any](ctx context.Context, input <-chan T, metrics *BroadcasterMetrics, identity eventIdentity[T]) *broadcaster[T] {
+	return newBroadcasterWithSizes(ctx, input, watchChanSize, defaultOverflowCap, metrics, identity, nil)
+}
+
+// Initialization runs asynchronously before the event loop. It must establish
+// capture without depending on the broadcaster consuming input.
+type cacheInitializer[T any] func(context.Context) (cacheSeed[T], error)
+
+type seededCacheConfig[T any] struct {
+	initialize cacheInitializer[T]
+	raised     *raisedFloors
 }
 
 // newBroadcasterWithSizes creates a broadcaster with configurable buffer sizes for testing.
-func newBroadcasterWithSizes[T any](ctx context.Context, input <-chan T, subBufSize, ovfCap int, metrics *BroadcasterMetrics, eventResourceFn func(T) string) *broadcaster[T] {
+func newBroadcasterWithSizes[T any](ctx context.Context, input <-chan T, subBufSize, ovfCap int, metrics *BroadcasterMetrics, identity eventIdentity[T], seeded *seededCacheConfig[T]) *broadcaster[T] {
 	if metrics == nil {
 		metrics = newBroadcasterMetrics(nil)
 	}
+	var initialize cacheInitializer[T]
+	var raised *raisedFloors
+	if seeded != nil {
+		initialize = seeded.initialize
+		raised = seeded.raised
+	}
 	b := &broadcaster[T]{
-		shouldTerminate: ctx.Done(),
-		cache:           newRingBuffer[T](defaultCacheSize),
-		subscribe:       make(chan *subscription[T], internalChanSize),
-		unsubscribe:     make(chan (<-chan T), internalChanSize),
-		subs:            make(map[<-chan T]*subscription[T]),
-		terminated:      make(chan struct{}),
-		metrics:         metrics,
-		eventResourceFn: eventResourceFn,
-		watchBufSize:    subBufSize,
-		overflowCap:     ovfCap,
+		ctx:            ctx,
+		initialize:     initialize,
+		initializeNext: make(chan *initializationAttempt, 1),
+		initAttempt:    &initializationAttempt{done: make(chan struct{})},
+		cache:          newWatchCache(defaultCacheSize, identity),
+		subscribe:      make(chan *subscribeRequest[T], internalChanSize),
+		unsubscribe:    make(chan (<-chan T), internalChanSize),
+		subs:           make(map[<-chan T]*subscription[T]),
+		scoped:         make(map[GroupResource]*collectionSubscribers[T]),
+		overflowing:    make(map[<-chan T]*subscription[T]),
+		refills:        make(map[*subscription[T]]struct{}),
+		refillReady:    make(chan struct{}, 1),
+		terminated:     make(chan struct{}),
+		metrics:        metrics,
+		watchBufSize:   subBufSize,
+		overflowCap:    ovfCap,
+	}
+	b.cache.raised = raised
+	if initialize == nil {
+		close(b.initAttempt.done)
 	}
 
 	go b.stream(input)
@@ -81,27 +103,83 @@ func newBroadcasterWithSizes[T any](ctx context.Context, input <-chan T, subBufS
 	return b
 }
 
+// collectionSubscribers indexes a collection's subscribers by namespace, so
+// an event only reaches watches of its namespace and of all namespaces.
+type collectionSubscribers[T any] struct {
+	all         map[<-chan T]*subscription[T]
+	byNamespace map[string]map[<-chan T]*subscription[T]
+	// received is the highest RV delivered in the collection, published after
+	// delivery like broadcaster.received.
+	received atomic.Int64
+}
+
+func (c *collectionSubscribers[T]) bucket(namespace string) map[<-chan T]*subscription[T] {
+	if namespace == "" {
+		return c.all
+	}
+	return c.byNamespace[namespace]
+}
+
 type subscription[T any] struct {
-	name     string
-	resource string // metric label for subscriber-attributed metrics
-	ch       chan T
-	overflow []T // pending items when channel is full, nil when not overflowing
+	name      string
+	gr        GroupResource // also the metric label for subscriber-attributed metrics
+	namespace string        // empty to receive every namespace
+	// collection is the index the subscriber is registered in.
+	collection   *collectionSubscribers[T]
+	ch           chan T
+	overflow     []T // pending items when channel is full, nil when not overflowing
+	hasOverflow  atomic.Bool
+	refillQueued atomic.Bool
+	// delivered counts events handed to the subscriber, through ch or overflow.
+	// Its watch reads it to tell whether it has consumed them all.
+	delivered atomic.Int64
+	removed   atomic.Bool
+	// startRV is the broadcaster's received watermark when the subscriber was
+	// registered. Events up to it were not all replayed to the subscriber, so
+	// they cannot establish its progress.
+	startRV int64
+	// collectionStartRV is the collection's received watermark at registration.
+	collectionStartRV int64
+}
+
+type subscribeRequest[T any] struct {
+	sub    *subscription[T]
+	ctx    context.Context
+	resume *watchResume
+	ack    chan error
+}
+
+type initializationAttempt struct {
+	done  chan struct{}
+	err   error
+	fatal bool
 }
 
 type broadcaster[T any] struct {
 	// lifecycle management
 
-	terminated      chan struct{}
-	shouldTerminate <-chan struct{}
+	ctx            context.Context
+	terminated     chan struct{}
+	initialize     cacheInitializer[T]
+	initializeNext chan *initializationAttempt
+	initMu         sync.Mutex
+	initAttempt    *initializationAttempt
 
 	// subscription management
 
-	cache           ringBuffer[T]
-	subscribe       chan *subscription[T]
-	unsubscribe     chan (<-chan T)
-	subs            map[<-chan T]*subscription[T]
-	metrics         *BroadcasterMetrics
-	eventResourceFn func(T) string
+	cache        watchCache[T]
+	subscribe    chan *subscribeRequest[T]
+	unsubscribe  chan (<-chan T)
+	received     atomic.Int64 // cache.maxRV, published once delivered
+	subs         map[<-chan T]*subscription[T]
+	scoped       map[GroupResource]*collectionSubscribers[T]
+	overflowing  map[<-chan T]*subscription[T] // subscriptions with pending overflow
+	metrics      *BroadcasterMetrics
+	submissionMu sync.RWMutex // serializes enqueueing with shutdown's pending-subscription cleanup
+
+	refillMu    sync.Mutex
+	refills     map[*subscription[T]]struct{} // pending consumer refill requests, guarded by refillMu
+	refillReady chan struct{}
 
 	// configuration
 
@@ -111,18 +189,12 @@ type broadcaster[T any] struct {
 	overflowCount   int64 // overflow events since last log
 }
 
-func (b *broadcaster[T]) eventResource(item T) string {
-	if b.eventResourceFn == nil {
-		return "unknown"
-	}
-	return b.eventResourceFn(item)
-}
-
 const (
 	subscriptionResultOK           = "ok"
 	subscriptionResultCtxCanceled  = "ctx_canceled"
 	subscriptionResultTerminated   = "terminated"
 	subscriptionResultReplayFailed = "replay_failed"
+	subscriptionResultExpired      = "expired"
 
 	unsubscriptionReasonClient      = "client"
 	unsubscriptionReasonOverflowCap = "overflow_cap"
@@ -133,39 +205,207 @@ const (
 	// internalChanSize is the buffer for internal subscribe/unsubscribe coordination channels.
 	internalChanSize = 100
 
-	// defaultCacheSize is the ring buffer size for replaying recent events to new subscribers.
+	// defaultCacheSize limits the replay history retained per collection.
 	defaultCacheSize = 500
 
+	// defaultCacheMaxBytes bounds retained event memory independently of event count.
+	defaultCacheMaxBytes = 100 * 1024 * 1024
+
+	// defaultCacheMaxEvents bounds the events cached across all collections,
+	// each of which keeps up to defaultCacheSize.
+	defaultCacheMaxEvents = 10 * defaultCacheSize
+
 	// watchChanSize is the per-subscriber event delivery channel buffer.
-	// Must be larger than defaultCacheSize so that readInto never fills the
-	// channel completely, leaving headroom for new events.
+	// Must be larger than defaultCacheSize so replay leaves room for live events.
 	watchChanSize = 1000
 
 	// defaultOverflowCap is the maximum number of items in a subscriber's overflow
 	// buffer before the subscriber is disconnected.
 	defaultOverflowCap = 50_000
 
-	// drainInterval controls how often the stream loop drains overflow buffers
-	// during idle periods (no incoming events).
+	// drainInterval lets subscriptions with no matching writes drain their overflow.
 	drainInterval = 100 * time.Millisecond
 
 	// overflowLogInterval rate-limits "overflow started" log messages.
 	overflowLogInterval = 10 * time.Second
 )
 
-func (b *broadcaster[T]) Subscribe(ctx context.Context, name, resource string) (<-chan T, error) {
-	sub := &subscription[T]{name: name, resource: resource, ch: make(chan T, b.watchBufSize)}
-
+func (b *broadcaster[T]) submit(req *subscribeRequest[T]) error {
+	sub := req.sub
+	b.submissionMu.RLock()
+	defer b.submissionMu.RUnlock()
+	// A select alone could enqueue after shutdown has drained the queue.
 	select {
-	case <-ctx.Done(): // client canceled
-		b.metrics.SubscriptionsTotal.WithLabelValues(resource, subscriptionResultCtxCanceled).Inc()
-		return nil, ctx.Err()
-	case <-b.terminated: // no more data
-		b.metrics.SubscriptionsTotal.WithLabelValues(resource, subscriptionResultTerminated).Inc()
-		return nil, io.EOF
-	case b.subscribe <- sub: // success submitting subscription
-		return sub.ch, nil
+	case <-b.terminated:
+		b.metrics.SubscriptionsTotal.WithLabelValues(sub.gr.Resource, subscriptionResultTerminated).Inc()
+		return io.EOF
+	default:
 	}
+	select {
+	case <-req.ctx.Done():
+		b.metrics.SubscriptionsTotal.WithLabelValues(sub.gr.Resource, subscriptionResultCtxCanceled).Inc()
+		return req.ctx.Err()
+	case <-b.terminated:
+		b.metrics.SubscriptionsTotal.WithLabelValues(sub.gr.Resource, subscriptionResultTerminated).Inc()
+		return io.EOF
+	case b.subscribe <- req:
+		return nil
+	}
+}
+
+// subscribeWatch acknowledges replay capture and live registration in the same
+// operation as floor validation. The subscriber only receives gr's events.
+// A nil resume registers for live delivery only.
+func (b *broadcaster[T]) subscribeWatch(ctx context.Context, name string, gr GroupResource, namespace string, resume *watchResume) (*watchSubscription[T], error) {
+	if err := b.ensureReady(ctx); err != nil {
+		return nil, err
+	}
+	sub := &subscription[T]{name: name, gr: gr, namespace: namespace, ch: make(chan T, b.watchBufSize)}
+	req := &subscribeRequest[T]{sub: sub, ctx: ctx, resume: resume, ack: make(chan error, 1)}
+	if err := b.submit(req); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+	case <-b.terminated:
+		return nil, io.EOF
+	case err := <-req.ack:
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Cancellation can race with acknowledgment. Unsubscribe drains queued
+	// admissions before removing the subscriber.
+	if err := ctx.Err(); err != nil {
+		b.Unsubscribe(sub.ch)
+		return nil, err
+	}
+	return &watchSubscription[T]{b: b, sub: sub}, nil
+}
+
+// ensureReady starts a new initialization attempt after a retryable failure.
+// Concurrent callers share the same attempt, and canceling one caller does not
+// cancel initialization for the others.
+func (b *broadcaster[T]) ensureReady(ctx context.Context) error {
+	b.initMu.Lock()
+	attempt := b.initAttempt
+	start := false
+	select {
+	case <-attempt.done:
+		if attempt.err == nil || attempt.fatal {
+			err := attempt.err
+			b.initMu.Unlock()
+			return err
+		}
+		start = true
+	default:
+	}
+	if err := b.ctx.Err(); err != nil {
+		b.initMu.Unlock()
+		return err
+	}
+	if start {
+		attempt = &initializationAttempt{done: make(chan struct{})}
+		b.initAttempt = attempt
+	}
+	b.initMu.Unlock()
+
+	if start {
+		select {
+		case b.initializeNext <- attempt:
+		case <-b.terminated:
+			return io.EOF
+		}
+	}
+	return b.waitForInitialization(ctx, attempt)
+}
+
+// starting reports whether the cache has not been initialized yet.
+func (b *broadcaster[T]) starting() bool {
+	b.initMu.Lock()
+	defer b.initMu.Unlock()
+	select {
+	case <-b.initAttempt.done:
+		return b.initAttempt.err != nil
+	default:
+		return true
+	}
+}
+
+func (b *broadcaster[T]) waitForInitialization(ctx context.Context, attempt *initializationAttempt) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-b.terminated:
+		if attempt.err != nil {
+			return attempt.err
+		}
+		return io.EOF
+	case <-attempt.done:
+		return attempt.err
+	}
+}
+
+func (b *broadcaster[T]) finishInitialization(attempt *initializationAttempt, err error, fatal bool) {
+	attempt.err = err
+	attempt.fatal = fatal
+	close(attempt.done)
+}
+
+type watchSubscription[T any] struct {
+	b   *broadcaster[T]
+	sub *subscription[T]
+}
+
+func (s *watchSubscription[T]) events() <-chan T {
+	return s.sub.ch
+}
+
+// requestRefill batches overflow delivery once the channel is at most half full.
+// The per-watch flag coalesces requests before they contend for the shared lock.
+func (s *watchSubscription[T]) requestRefill() {
+	sub := s.sub
+	if !sub.hasOverflow.Load() || len(sub.ch) > cap(sub.ch)/2 || !sub.refillQueued.CompareAndSwap(false, true) {
+		return
+	}
+	b := s.b
+	b.refillMu.Lock()
+	if sub.hasOverflow.Load() {
+		b.refills[sub] = struct{}{}
+		select {
+		case b.refillReady <- struct{}{}:
+		default:
+		}
+	} else {
+		sub.refillQueued.Store(false)
+	}
+	b.refillMu.Unlock()
+}
+
+// rv returns the highest RV the broadcaster has received once the watch has
+// consumed every event delivered to it, or 0 while some are pending, before
+// anything newer than the watch's start arrived, or after the subscription was
+// removed. This stands in for the progress other collections' events used to
+// carry; replayed and live events of its own collection still advance the
+// watch directly.
+func (s *watchSubscription[T]) rv(consumed int64) int64 {
+	return s.progress(s.b.received.Load(), s.sub.startRV, consumed)
+}
+
+// collectionRV is like rv, from the events of the watch's own collection,
+// including progress from other namespaces. A late write in another namespace
+// below the registration watermark cannot advance the bookmark on its own.
+func (s *watchSubscription[T]) collectionRV(consumed int64) int64 {
+	return s.progress(s.sub.collection.received.Load(), s.sub.collectionStartRV, consumed)
+}
+
+func (s *watchSubscription[T]) progress(received, start, consumed int64) int64 {
+	// received is published after delivery, so every event it covers is
+	// already counted in delivered.
+	if received <= start || s.sub.removed.Load() || s.sub.delivered.Load() != consumed {
+		return 0
+	}
+	return received
 }
 
 func (b *broadcaster[T]) Unsubscribe(sub <-chan T) {
@@ -180,7 +420,7 @@ func (b *broadcaster[T]) Unsubscribe(sub <-chan T) {
 }
 
 // drainOverflow moves items from sub.overflow into sub.ch without blocking.
-// Nils the overflow slice when fully drained to release memory.
+// When the queue empties, it releases the buffer and clears the overflow index.
 func (b *broadcaster[T]) drainOverflow(sub *subscription[T]) {
 	if len(sub.overflow) == 0 {
 		return
@@ -195,7 +435,13 @@ func (b *broadcaster[T]) drainOverflow(sub *subscription[T]) {
 			return
 		}
 	}
+	b.clearOverflow(sub)
+}
+
+func (b *broadcaster[T]) clearOverflow(sub *subscription[T]) {
+	sub.hasOverflow.Store(false)
 	sub.overflow = nil
+	delete(b.overflowing, sub.ch)
 }
 
 // stream acts a message broker between the watch implementation that receives a
@@ -206,46 +452,74 @@ func (b *broadcaster[T]) drainOverflow(sub *subscription[T]) {
 // (as with any other channel) will always be of the sending side. Hence, the
 // watch implementation should do it.
 func (b *broadcaster[T]) stream(input <-chan T) {
-	drainTicker := time.NewTicker(drainInterval)
-	defer drainTicker.Stop()
-
 	// make sure we unconditionally cleanup upon return
 	defer func() {
 		// prevent new subscriptions and make sure to discard unsubscriptions
 		close(b.terminated)
+		// Close requests queued at shutdown; their callers return on termination.
+		b.submissionMu.Lock()
+		for len(b.subscribe) > 0 {
+			req := <-b.subscribe
+			close(req.sub.ch)
+			b.metrics.SubscriptionsTotal.WithLabelValues(req.sub.gr.Resource, subscriptionResultTerminated).Inc()
+		}
+		b.submissionMu.Unlock()
 		// terminate all subscriptions
 		for recv := range b.subs {
 			b.removeSubscriber(recv, unsubscriptionReasonShutdown)
 		}
+		b.refillMu.Lock()
+		clear(b.refills)
+		b.refillMu.Unlock()
 	}()
 
-	addSubscriber := func(sub *subscription[T]) {
-		// send initial batch of cached items
-		if !b.cache.readInto(sub.ch) {
-			b.metrics.SubscriptionsTotal.WithLabelValues(sub.resource, subscriptionResultReplayFailed).Inc()
-			close(sub.ch)
-			return
+	if b.initialize != nil {
+		ctx, cancel := context.WithCancel(b.ctx)
+		defer cancel()
+		attempt := b.initAttempt
+		for {
+			seed, err := b.initialize(ctx)
+			fatal := false
+			if err == nil {
+				err = b.cache.seed(seed)
+				fatal = err != nil
+				b.received.Store(b.cache.maxRV)
+			}
+			b.finishInitialization(attempt, err, fatal)
+			if err == nil {
+				break
+			}
+			if fatal {
+				return
+			}
+
+			select {
+			case <-ctx.Done():
+				return
+			case attempt = <-b.initializeNext:
+			}
 		}
-		b.subs[sub.ch] = sub
-		b.metrics.SubscriptionsTotal.WithLabelValues(sub.resource, subscriptionResultOK).Inc()
-		b.metrics.Subscribers.WithLabelValues(sub.resource).Inc()
 	}
 
+	drainTicker := time.NewTicker(drainInterval)
+	defer drainTicker.Stop()
+
+	refills := make(map[*subscription[T]]struct{})
 	for {
 		select {
-		case <-b.shouldTerminate: // service context cancelled
+		case <-b.ctx.Done(): // service context cancelled
 			return
 
-		case sub := <-b.subscribe: // subscribe
-			addSubscriber(sub)
+		case req := <-b.subscribe: // subscribe
+			b.addSubscriber(req)
 
 		case recv := <-b.unsubscribe: // unsubscribe
 			// Drain pending subscribes so we don't miss one that was
 			// buffered before this unsubscribe.
 			for drained := false; !drained; {
 				select {
-				case sub := <-b.subscribe:
-					addSubscriber(sub)
+				case req := <-b.subscribe:
+					b.addSubscriber(req)
 				default:
 					drained = true
 				}
@@ -257,43 +531,22 @@ func (b *broadcaster[T]) stream(input <-chan T) {
 			if !ok {
 				return
 			}
-			b.metrics.EventsReceivedTotal.WithLabelValues(b.eventResource(item)).Inc()
-			b.cache.add(item)
+			gr := b.cache.add(item)
+			b.metrics.EventsReceivedTotal.WithLabelValues(gr.Resource).Inc()
 
 			var slow []<-chan T
-			for _, sub := range b.subs {
-				b.drainOverflow(sub)
-
-				if len(sub.overflow) > 0 {
-					// Still overflowing — append to overflow
-					sub.overflow = append(sub.overflow, item)
-					b.metrics.OverflowEventsTotal.WithLabelValues(sub.resource).Inc()
-					b.overflowCount++
-					if len(sub.overflow) > b.overflowCap {
-						slog.Warn("disconnecting subscriber: overflow cap exceeded",
-							"subscriber", sub.name,
-							"overflowSize", len(sub.overflow))
-						slow = append(slow, sub.ch)
-					}
-				} else {
-					// Try direct send
-					select {
-					case sub.ch <- item:
-					default:
-						sub.overflow = append(sub.overflow, item)
-						b.metrics.OverflowEventsTotal.WithLabelValues(sub.resource).Inc()
-						b.overflowCount++
-						now := time.Now()
-						if now.Sub(b.lastOverflowLog) > overflowLogInterval {
-							slog.Warn("subscriber overflow",
-								"subscriber", sub.name,
-								"overflowSize", len(sub.overflow),
-								"overflowsSinceLastLog", b.overflowCount)
-							b.lastOverflowLog = now
-							b.overflowCount = 0
+			if collection := b.scoped[gr]; collection != nil {
+				deliver := func(subs map[<-chan T]*subscription[T]) {
+					for _, sub := range subs {
+						if !b.deliver(sub, item) {
+							slow = append(slow, sub.ch)
 						}
 					}
 				}
+				_, namespace, rv := b.cache.identity(item)
+				deliver(collection.all)
+				deliver(collection.byNamespace[namespace])
+				collection.received.Store(max(collection.received.Load(), rv))
 			}
 			// Instead of sending subscribers to b.unsubscribe channel, we unsubscribe directly.
 			// Sending to b.unsubscribe could lead to deadlock, if there are too many elements in the
@@ -301,13 +554,123 @@ func (b *broadcaster[T]) stream(input <-chan T) {
 			for _, recv := range slow {
 				b.removeSubscriber(recv, unsubscriptionReasonOverflowCap)
 			}
+			b.received.Store(b.cache.maxRV)
 
-		case <-drainTicker.C: // periodically drain overflow for idle periods
-			for _, sub := range b.subs {
+		case <-b.refillReady:
+			b.refillMu.Lock()
+			refills, b.refills = b.refills, refills
+			b.refillMu.Unlock()
+			for sub := range refills {
+				// Let the reader request another refill while this drain makes progress.
+				sub.refillQueued.Store(false)
+				b.drainOverflow(sub)
+			}
+			clear(refills)
+
+		case <-drainTicker.C:
+			for _, sub := range b.overflowing {
 				b.drainOverflow(sub)
 			}
 		}
 	}
+}
+
+// deliver sends item to sub, spooling to its overflow buffer when the channel is
+// full. It returns false when the overflow cap is exceeded.
+func (b *broadcaster[T]) deliver(sub *subscription[T], item T) bool {
+	sub.delivered.Add(1)
+	b.drainOverflow(sub)
+
+	if len(sub.overflow) > 0 {
+		// Still overflowing — append to overflow
+		sub.overflow = append(sub.overflow, item)
+		b.metrics.OverflowEventsTotal.WithLabelValues(sub.gr.Resource).Inc()
+		b.overflowCount++
+		if len(sub.overflow) > b.overflowCap {
+			slog.Warn("disconnecting subscriber: overflow cap exceeded",
+				"subscriber", sub.name,
+				"overflowSize", len(sub.overflow))
+			return false
+		}
+		return true
+	}
+	// Try direct send
+	select {
+	case sub.ch <- item:
+	default:
+		sub.overflow = append(sub.overflow, item)
+		b.overflowing[sub.ch] = sub
+		sub.hasOverflow.Store(true)
+		// A consumer could have freed space between the failed send and
+		// observing hasOverflow.
+		b.drainOverflow(sub)
+		b.metrics.OverflowEventsTotal.WithLabelValues(sub.gr.Resource).Inc()
+		b.overflowCount++
+		now := time.Now()
+		if now.Sub(b.lastOverflowLog) > overflowLogInterval {
+			slog.Warn("subscriber overflow",
+				"subscriber", sub.name,
+				"overflowSize", len(sub.overflow),
+				"overflowsSinceLastLog", b.overflowCount)
+			b.lastOverflowLog = now
+			b.overflowCount = 0
+		}
+	}
+	return true
+}
+
+// addSubscriber runs only on the stream goroutine so floor validation, replay,
+// and registration remain atomic with respect to cache eviction.
+func (b *broadcaster[T]) addSubscriber(req *subscribeRequest[T]) {
+	sub := req.sub
+	reject := func(err error, result string) {
+		b.metrics.SubscriptionsTotal.WithLabelValues(sub.gr.Resource, result).Inc()
+		close(sub.ch)
+		req.ack <- err
+	}
+	if req.ctx.Err() != nil {
+		reject(req.ctx.Err(), subscriptionResultCtxCanceled)
+		return
+	}
+	if req.resume != nil {
+		// Negative cursors predate resume floors and replay all retained events.
+		if req.resume.requestedRV >= 0 {
+			if err := b.cache.validateResume(sub.gr, *req.resume); err != nil {
+				result := subscriptionResultReplayFailed
+				if IsResourceVersionExpired(err) {
+					result = subscriptionResultExpired
+				}
+				reject(err, result)
+				return
+			}
+		}
+		if err := b.cache.replay(sub.ch, sub.gr, req.resume.since); err != nil {
+			reject(err, subscriptionResultReplayFailed)
+			return
+		}
+		sub.delivered.Store(int64(len(sub.ch)))
+	}
+	sub.startRV = b.cache.maxRV
+	b.subs[sub.ch] = sub
+	collection := b.scoped[sub.gr]
+	if collection == nil {
+		collection = &collectionSubscribers[T]{
+			all:         make(map[<-chan T]*subscription[T]),
+			byNamespace: make(map[string]map[<-chan T]*subscription[T]),
+		}
+		b.scoped[sub.gr] = collection
+	}
+	bucket := collection.bucket(sub.namespace)
+	if bucket == nil {
+		bucket = make(map[<-chan T]*subscription[T])
+		collection.byNamespace[sub.namespace] = bucket
+	}
+	bucket[sub.ch] = sub
+	sub.collection = collection
+	sub.collectionStartRV = collection.received.Load()
+	b.metrics.SubscriptionsTotal.WithLabelValues(sub.gr.Resource, subscriptionResultOK).Inc()
+	b.metrics.Subscribers.WithLabelValues(sub.gr.Resource).Inc()
+	req.ack <- nil
 }
 
 func (b *broadcaster[T]) removeSubscriber(recv <-chan T, reason string) {
@@ -315,49 +678,18 @@ func (b *broadcaster[T]) removeSubscriber(recv <-chan T, reason string) {
 	if !ok {
 		return
 	}
-	sub.overflow = nil
+	b.clearOverflow(sub)
 	delete(b.subs, recv)
-	b.metrics.Subscribers.WithLabelValues(sub.resource).Dec()
-	b.metrics.UnsubscriptionsTotal.WithLabelValues(sub.resource, reason).Inc()
+	sub.removed.Store(true)
+	collection := sub.collection
+	delete(collection.bucket(sub.namespace), recv)
+	if sub.namespace != "" && len(collection.byNamespace[sub.namespace]) == 0 {
+		delete(collection.byNamespace, sub.namespace)
+	}
+	if len(collection.all) == 0 && len(collection.byNamespace) == 0 {
+		delete(b.scoped, sub.gr)
+	}
+	b.metrics.Subscribers.WithLabelValues(sub.gr.Resource).Dec()
+	b.metrics.UnsubscriptionsTotal.WithLabelValues(sub.gr.Resource, reason).Inc()
 	close(sub.ch)
-}
-
-// ringBuffer is a fixed-size circular buffer. It is not safe for concurrent
-// use — the broadcaster's single stream() goroutine is the only caller.
-type ringBuffer[T any] struct {
-	buf  []T
-	zero int // index of the oldest item
-	len  int // number of items currently stored
-}
-
-func newRingBuffer[T any](size int) ringBuffer[T] {
-	if size <= 0 {
-		size = defaultCacheSize
-	}
-	return ringBuffer[T]{
-		buf: make([]T, size),
-	}
-}
-
-func (r *ringBuffer[T]) add(item T) {
-	i := (r.zero + r.len) % len(r.buf)
-	r.buf[i] = item
-	if r.len < len(r.buf) {
-		r.len++
-	} else {
-		r.zero = (r.zero + 1) % len(r.buf)
-	}
-}
-
-// readInto sends all cached items to dst without blocking. Returns true if all
-// items were sent, false if dst's buffer was full (slow consumer).
-func (r *ringBuffer[T]) readInto(dst chan T) bool {
-	for i := 0; i < r.len; i++ {
-		select {
-		case dst <- r.buf[(r.zero+i)%len(r.buf)]:
-		default:
-			return false
-		}
-	}
-	return true
 }

@@ -101,7 +101,9 @@ func TestBuild_MountingRules(t *testing.T) {
 			}},
 		}}
 	}
-	widget := app.ManifestVersionKind{Kind: "Widget", Plural: "widgets", Scope: supportedKindScope}
+	widget := app.ManifestVersionKind{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: supportedKindScope}
+	widgetOptedOut := widget
+	widgetOptedOut.Storage = &app.ManifestVersionKindStorage{ListKeys: new(false)}
 
 	for name, tc := range map[string]struct {
 		manifests []*app.ManifestData
@@ -112,9 +114,13 @@ func TestBuild_MountingRules(t *testing.T) {
 			manifests: manifest(true, widget),
 			want:      []string{"widgets/list-keys"},
 		},
+		"kind opting out is skipped": {
+			manifests: manifest(true, widgetOptedOut),
+			want:      nil,
+		},
 		"cluster-scoped kind is skipped": {
 			manifests: manifest(true, widget,
-				app.ManifestVersionKind{Kind: "Cluster", Plural: "clusters", Scope: "Cluster"}),
+				app.ManifestVersionKind{Kind: "Cluster", Plural: "clusters", Resource: "clusters", Scope: "Cluster"}),
 			want: []string{"widgets/list-keys"},
 		},
 		"unserved version is skipped": {
@@ -133,6 +139,34 @@ func TestBuild_MountingRules(t *testing.T) {
 	}
 }
 
+func TestBuild_ListKeysOptOutWinsAcrossDuplicateDeclarations(t *testing.T) {
+	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
+	widget := app.ManifestVersionKind{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: supportedKindScope}
+	widgetOptedOut := widget
+	widgetOptedOut.Storage = &app.ManifestVersionKindStorage{ListKeys: new(false)}
+	manifest := func(kind app.ManifestVersionKind) *app.ManifestData {
+		return &app.ManifestData{
+			Group: gv.Group,
+			Versions: []app.ManifestVersion{{
+				Name: gv.Version, Served: true, Kinds: []app.ManifestVersionKind{kind},
+			}},
+		}
+	}
+
+	for name, manifests := range map[string][]*app.ManifestData{
+		"opt-out follows enabled declaration": {manifest(widget), manifest(widgetOptedOut)},
+		"enabled declaration follows opt-out": {manifest(widgetOptedOut), manifest(widget)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			routes := BuildForServedGroupVersions(
+				manifests, map[schema.GroupVersion]bool{gv: true}, true, nil, fakeStore{})
+
+			assert.Empty(t, paths(routes))
+			assert.Empty(t, namespacedPaths(routes))
+		})
+	}
+}
+
 // A kind reaching only one slot is served at one scope and absent at the other.
 func TestBuild_MountsBothScopes(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
@@ -143,7 +177,7 @@ func TestBuild_MountsBothScopes(t *testing.T) {
 			Name:   gv.Version,
 			Served: true,
 			Kinds: []app.ManifestVersionKind{
-				{Kind: "Widget", Plural: "widgets", Scope: supportedKindScope},
+				{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: supportedKindScope},
 			},
 		}},
 	}}
@@ -198,7 +232,7 @@ func TestBuild_MountsKindsDeclaredByManifestAndBuilderOnce(t *testing.T) {
 			Name:   gv.Version,
 			Served: true,
 			Kinds: []app.ManifestVersionKind{{
-				Kind: "Widget", Plural: "widgets", Scope: supportedKindScope,
+				Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: supportedKindScope,
 			}},
 		}},
 	}}
@@ -208,6 +242,33 @@ func TestBuild_MountsKindsDeclaredByManifestAndBuilderOnce(t *testing.T) {
 	want := map[string][]string{gv.String(): {"widgets/list-keys"}}
 	assert.Equal(t, want, paths(routes), "cluster-wide mount")
 	assert.Equal(t, want, namespacedPaths(routes), "namespaced mount")
+}
+
+func TestBuild_ListFilteredResourceManifestsDisableListKeys(t *testing.T) {
+	b := &fakeBuilder{gvs: []schema.GroupVersion{
+		{Group: "preferences.grafana.app", Version: "v1"},
+		{Group: "preferences.grafana.app", Version: "v1alpha1"},
+		{Group: "collections.grafana.app", Version: "v1alpha1"},
+		{Group: "iam.grafana.app", Version: "v0alpha1"},
+		{Group: "dashboard.grafana.app", Version: "v1"},
+		{Group: "dashboard.grafana.app", Version: "v2beta1"},
+	}}
+
+	routes := Build(true, nil, fakeStore{}, []builder.APIGroupBuilder{b}, nil)
+	root := paths(routes)
+	namespaced := namespacedPaths(routes)
+
+	for _, got := range []map[string][]string{root, namespaced} {
+		assert.NotContains(t, got, "preferences.grafana.app/v1")
+		assert.NotContains(t, got, "preferences.grafana.app/v1alpha1")
+		assert.NotContains(t, got, "collections.grafana.app/v1alpha1")
+		assert.NotContains(t, got["iam.grafana.app/v0alpha1"], "resourcepermissions/list-keys")
+		assert.Contains(t, got["iam.grafana.app/v0alpha1"], "users/list-keys")
+		assert.Contains(t, got["dashboard.grafana.app/v1"], "dashboards/list-keys")
+		// A kind in the same version mounts list-keys, so the absence below is the manifest's doing.
+		assert.Contains(t, got["dashboard.grafana.app/v2beta1"], "variables/list-keys")
+		assert.NotContains(t, got["dashboard.grafana.app/v2beta1"], "dashboardpreferences/list-keys")
+	}
 }
 
 // A cluster-scoped kind has nothing to list across, so it must reach neither slot.
@@ -220,7 +281,7 @@ func TestBuild_SkipsClusterScopedKindsAtBothScopes(t *testing.T) {
 			Name:   gv.Version,
 			Served: true,
 			Kinds: []app.ManifestVersionKind{
-				{Kind: "Cluster", Plural: "clusters", Scope: "Cluster"},
+				{Kind: "Cluster", Plural: "clusters", Resource: "clusters", Scope: "Cluster"},
 			},
 		}},
 	}}

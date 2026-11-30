@@ -1,8 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type uPlot from 'uplot';
 
 import { createTheme } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { DashboardCursorSync, ScaleDirection, ScaleOrientation } from '@grafana/schema';
 
 import { mockThemeContext } from '../../../themes/ThemeContext';
@@ -68,6 +70,7 @@ describe('TooltipPlugin2', () => {
     const setCursor = jest.fn();
     const setSelect = jest.fn();
     const setScale = jest.fn();
+    const syncRect = jest.fn();
 
     const mockUPlot = {
       root,
@@ -78,6 +81,7 @@ describe('TooltipPlugin2', () => {
       setCursor,
       setScale,
       setSelect,
+      syncRect,
       select: { left: 0, top: 0, width: 0, height: 0 },
       ...overrides,
     } as uPlot;
@@ -96,7 +100,7 @@ describe('TooltipPlugin2', () => {
     dataLinks
   ) => <span>{dataLinks.length > 0 ? dataLinks[0].title : 'Tooltip content'}</span>;
 
-  const getTooltipWrapper = () => screen.getByText('Tooltip content').parentElement;
+  const getTooltipWrapper = () => screen.getByText('Tooltip content').closest<HTMLElement>('[aria-live="polite"]');
 
   const expectedTooltipTransform = (u: uPlot) => {
     const left = u.cursor.left ?? -10;
@@ -181,6 +185,76 @@ describe('TooltipPlugin2', () => {
       expect(screen.getByText('Tooltip content')).toBeInTheDocument();
       expect(setCursor).toHaveBeenCalledWith({ left: 44, top: 77 }, true);
     });
+  });
+
+  it('applies the panel width limit to the shared tooltip surface', async () => {
+    const { setSeriesCallback, initCallback, mockUPlot } = setUp(undefined, { maxWidth: 320 });
+    await act(async () => {
+      initCallback(mockUPlot);
+      setSeriesCallback(mockUPlot, 1);
+    });
+    expect(screen.getByTestId(selectors.components.Panels.Visualization.Tooltip.Wrapper)).toHaveStyle({
+      maxWidth: 'min(320px, calc(100vw - 32px))',
+    });
+  });
+
+  it('does not constrain unpinned tooltip height', async () => {
+    const { setSeriesCallback, initCallback, mockUPlot } = setUp(undefined, {
+      render: () => <div style={{ minHeight: 1200 }}>Tooltip content</div>,
+    });
+    await act(async () => {
+      initCallback(mockUPlot);
+      setSeriesCallback(mockUPlot, 1);
+    });
+
+    const surface = screen.getByTestId(selectors.components.Panels.Visualization.Tooltip.Wrapper);
+    expect(surface).not.toHaveStyle({ maxHeight: 'calc(100vh - 32px)' });
+  });
+
+  it('keeps the pinned close button outside scrolling content and dismisses on click', async () => {
+    const { setSeriesCallback, initCallback, mockUPlot, setLegendCallback } = setUp(undefined, {
+      maxWidth: 320,
+      render: () => <div style={{ minHeight: 1200, minWidth: 1200 }}>Tooltip content</div>,
+    });
+    await act(async () => {
+      initCallback(mockUPlot);
+      setSeriesCallback(mockUPlot, 1);
+      setLegendCallback(mockUPlot);
+      mockUPlot.over.dispatchEvent(new MouseEvent('click'));
+    });
+    const close = await screen.findByRole('button', { name: 'Close' });
+    const surface = screen.getByTestId(selectors.components.Panels.Visualization.Tooltip.Wrapper);
+    expect(surface).toHaveStyle({ overflowY: 'auto' });
+    expect(surface).toContainElement(screen.getByText('Tooltip content'));
+    expect(surface).not.toContainElement(close);
+    expect(surface.parentElement).toContainElement(close);
+    fireEvent.scroll(surface, { target: { scrollTop: 200 } });
+    expect(close).toBeVisible();
+    await userEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument());
+  });
+
+  it('tabs to the pinned close button before tooltip content', async () => {
+    const user = userEvent.setup();
+    const { setSeriesCallback, initCallback, mockUPlot, setLegendCallback } = setUp(undefined, {
+      render: () => <button type="button">Tooltip action</button>,
+    });
+    await act(async () => {
+      initCallback(mockUPlot);
+      setSeriesCallback(mockUPlot, 1);
+      setLegendCallback(mockUPlot);
+      mockUPlot.over.dispatchEvent(new MouseEvent('click'));
+    });
+
+    const close = await screen.findByRole('button', { name: 'Close' });
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Tooltip action' })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument());
   });
 
   describe('clientZoom', () => {
@@ -456,6 +530,24 @@ describe('TooltipPlugin2', () => {
       expect(removeSpy).toHaveBeenCalledWith('keydown', expect.any(Function), true);
 
       removeSpy.mockRestore();
+    });
+
+    it('refreshes the cached plot rect before uPlot handles a mousedown', () => {
+      const { view, initCallback, mockUPlot } = setUp();
+      const uPlotMousedown = jest.fn(() => expect(mockUPlot.syncRect).toHaveBeenCalledWith(true));
+
+      mockUPlot.root.appendChild(mockUPlot.over);
+      // uPlot registers its own mousedown handler on u.over before init fires; the capture listener on the root
+      // must still refresh the rect before that handler reads it
+      mockUPlot.over.addEventListener('mousedown', uPlotMousedown);
+      initCallback(mockUPlot);
+
+      mockUPlot.over.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+      expect(uPlotMousedown).toHaveBeenCalled();
+      expect(mockUPlot.syncRect).toHaveBeenCalledTimes(1);
+
+      view.unmount();
     });
 
     it('registers u.over event listeners on init', () => {

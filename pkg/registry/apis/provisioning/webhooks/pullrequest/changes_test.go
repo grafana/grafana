@@ -1422,7 +1422,7 @@ func TestCalculateChanges(t *testing.T) {
 				URL: "http://github.com/pr/",
 			}
 
-			info, err := evaluator.Evaluate(context.Background(), reader, pullRequest, tt.changes, progress)
+			info, err := evaluator.Evaluate(t.Context(), reader, pullRequest, tt.changes, progress)
 			if tt.expectedError != "" {
 				require.EqualError(t, err, tt.expectedError)
 				return
@@ -1518,7 +1518,7 @@ func TestEvaluate_PopulatesSourceAndRepositoryURLs(t *testing.T) {
 		sourceURL:  "https://github.com/example/repo/blob/ref/path/to/file.json",
 	}
 
-	info, err := evaluator.Evaluate(context.Background(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
+	info, err := evaluator.Evaluate(t.Context(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
 		Action: repository.FileActionCreated,
 		Path:   "path/to/file.json",
 		Ref:    "ref",
@@ -1582,7 +1582,7 @@ func TestEvaluate_StripsCredentialsFromURLs(t *testing.T) {
 		sourceURL:  "https://user:token@github.com/example/repo/blob/ref/path/to/file.json", // trufflehog:ignore
 	}
 
-	info, err := evaluator.Evaluate(context.Background(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
+	info, err := evaluator.Evaluate(t.Context(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
 		Action: repository.FileActionCreated,
 		Path:   "path/to/file.json",
 		Ref:    "ref",
@@ -1659,7 +1659,7 @@ func TestEvaluate_FolderGetsGrafanaAndSourceURL(t *testing.T) {
 		sourceURL:  "https://github.com/example/repo/blob/ref/team/_folder.json",
 	}
 
-	info, err := evaluator.Evaluate(context.Background(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
+	info, err := evaluator.Evaluate(t.Context(), repo, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
 		Action: repository.FileActionUpdated,
 		Path:   "team/_folder.json",
 		Ref:    "ref",
@@ -1745,7 +1745,7 @@ func TestEvaluate_DeletedFilePopulatesSourceURL(t *testing.T) {
 		sourceURL:  "https://github.com/example/repo/blob/base-ref/team/_folder.json",
 	}
 
-	info, err := evaluator.Evaluate(context.Background(), repo, provisioning.PullRequestJobOptions{}, []repository.VersionedFileChange{{
+	info, err := evaluator.Evaluate(t.Context(), repo, provisioning.PullRequestJobOptions{}, []repository.VersionedFileChange{{
 		Action:      repository.FileActionDeleted,
 		Path:        "team/_folder.json",
 		Ref:         "ref",
@@ -1810,7 +1810,7 @@ func TestEvaluate_GitHubEnterpriseDoesNotPanic(t *testing.T) {
 		Public:   func(_ context.Context, _ string) string { return "http://host/" },
 	}, prometheus.NewPedanticRegistry())
 
-	info, err := evaluator.Evaluate(context.Background(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
+	info, err := evaluator.Evaluate(t.Context(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{{
 		Action: repository.FileActionCreated,
 		Path:   "playlist.json",
 		Ref:    "ref",
@@ -1845,7 +1845,7 @@ func TestEvaluate_StopsWhenContextIsCanceled(t *testing.T) {
 		Public:   func(_ context.Context, _ string) string { return "http://host/" },
 	}, prometheus.NewPedanticRegistry())
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	info, err := evaluator.Evaluate(ctx, reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{
@@ -1875,7 +1875,7 @@ func TestEvaluate_TracksUnprocessedFilesWhenCanceledMidway(t *testing.T) {
 		}
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 
 	reader := repository.NewMockReader(t)
 	reader.On("Config").Return(&provisioning.Repository{
@@ -1968,24 +1968,27 @@ func getDummyRenderedURL(url string) string {
 // FIXME: test these cases from the public interface once the component is refactored
 func TestRenderScreenshotFromGrafanaURL(t *testing.T) {
 	tests := []struct {
-		name       string
-		baseURL    string
-		grafanaURL string
-		setupMock  func(renderer *MockScreenshotRenderer)
-		wantSnap   string
-		wantErr    string
+		name           string
+		grafanaBaseURL string
+		baseURL        string
+		grafanaURL     string
+		setupMock      func(renderer *MockScreenshotRenderer)
+		wantSnap       string
+		wantErr        string
 	}{
 		{
-			name:       "invalid grafana url",
-			baseURL:    "http://host/",
-			grafanaURL: "ht tp://host/d/uid/dashboard",
-			setupMock:  func(renderer *MockScreenshotRenderer) {},
-			wantErr:    `parse "ht tp://host/d/uid/dashboard": first path segment in URL cannot contain colon`,
+			name:           "invalid grafana url",
+			grafanaBaseURL: "http://host/",
+			baseURL:        "http://host/",
+			grafanaURL:     "ht tp://host/d/uid/dashboard",
+			setupMock:      func(renderer *MockScreenshotRenderer) {},
+			wantErr:        `parse "ht tp://host/d/uid/dashboard": first path segment in URL cannot contain colon`,
 		},
 		{
-			name:       "invalid base url",
-			baseURL:    "ht tp://bad host/",
-			grafanaURL: "http://host/d/uid/dashboard",
+			name:           "invalid base url",
+			grafanaBaseURL: "http://host/",
+			baseURL:        "ht tp://bad host/",
+			grafanaURL:     "http://host/d/uid/dashboard",
 			setupMock: func(renderer *MockScreenshotRenderer) {
 				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
 					return repo.Namespace == "test" && repo.Name == "repo"
@@ -1994,9 +1997,10 @@ func TestRenderScreenshotFromGrafanaURL(t *testing.T) {
 			wantErr: `parse "ht tp://bad host/": first path segment in URL cannot contain colon`,
 		},
 		{
-			name:       "render error",
-			baseURL:    "http://host/",
-			grafanaURL: "http://host/d/uid/dashboard",
+			name:           "render error",
+			grafanaBaseURL: "http://host/",
+			baseURL:        "http://host/",
+			grafanaURL:     "http://host/d/uid/dashboard",
 			setupMock: func(renderer *MockScreenshotRenderer) {
 				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
 					return repo.Namespace == "test" && repo.Name == "repo"
@@ -2005,9 +2009,10 @@ func TestRenderScreenshotFromGrafanaURL(t *testing.T) {
 			wantErr: "error rendering screenshot: render failed",
 		},
 		{
-			name:       "cdn url returned",
-			baseURL:    "http://host/",
-			grafanaURL: "http://host/d/uid/dashboard",
+			name:           "cdn url returned",
+			grafanaBaseURL: "http://host/",
+			baseURL:        "http://host/",
+			grafanaURL:     "http://host/d/uid/dashboard",
 			setupMock: func(renderer *MockScreenshotRenderer) {
 				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
 					return repo.Namespace == "test" && repo.Name == "repo"
@@ -2016,15 +2021,54 @@ func TestRenderScreenshotFromGrafanaURL(t *testing.T) {
 			wantSnap: "https://cdn.example.com/screenshot.png",
 		},
 		{
-			name:       "successful render with relative path",
-			baseURL:    "http://host/",
-			grafanaURL: "http://host/d/uid/dashboard",
+			name:           "successful render with relative path",
+			grafanaBaseURL: "http://host/",
+			baseURL:        "http://host/",
+			grafanaURL:     "http://host/d/uid/dashboard",
 			setupMock: func(renderer *MockScreenshotRenderer) {
 				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
 					return repo.Namespace == "test" && repo.Name == "repo"
 				}), "d/uid/dashboard", mock.Anything).Return("screenshots/123.png", nil)
 			},
 			wantSnap: "http://host/screenshots/123.png",
+		},
+		{
+			// The renderer resolves the path against callback_url, which already
+			// carries the sub-path, so it must not be repeated here.
+			name:           "sub path is not repeated in the rendered path",
+			grafanaBaseURL: "http://host/grafana/",
+			baseURL:        "http://public/grafana/",
+			grafanaURL:     "http://host/grafana/d/uid/dashboard",
+			setupMock: func(renderer *MockScreenshotRenderer) {
+				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
+					return repo.Namespace == "test" && repo.Name == "repo"
+				}), "d/uid/dashboard", mock.Anything).Return("screenshots/123.png", nil)
+			},
+			wantSnap: "http://public/grafana/screenshots/123.png",
+		},
+		{
+			name:           "sub path without trailing slash",
+			grafanaBaseURL: "http://host/grafana",
+			baseURL:        "http://host/grafana",
+			grafanaURL:     "http://host/grafana/admin/provisioning/repo/dashboard/preview/x.json",
+			setupMock: func(renderer *MockScreenshotRenderer) {
+				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
+					return repo.Namespace == "test" && repo.Name == "repo"
+				}), "admin/provisioning/repo/dashboard/preview/x.json", mock.Anything).Return("screenshots/123.png", nil)
+			},
+			wantSnap: "http://host/grafana/screenshots/123.png",
+		},
+		{
+			name:           "resource named like the sub path is preserved",
+			grafanaBaseURL: "http://host/grafana/",
+			baseURL:        "http://host/grafana/",
+			grafanaURL:     "http://host/grafana/d/grafana/grafana",
+			setupMock: func(renderer *MockScreenshotRenderer) {
+				renderer.On("RenderScreenshot", mock.Anything, mock.MatchedBy(func(repo provisioning.ResourceRepositoryInfo) bool {
+					return repo.Namespace == "test" && repo.Name == "repo"
+				}), "d/grafana/grafana", mock.Anything).Return("screenshots/123.png", nil)
+			},
+			wantSnap: "http://host/grafana/screenshots/123.png",
 		},
 	}
 
@@ -2039,7 +2083,7 @@ func TestRenderScreenshotFromGrafanaURL(t *testing.T) {
 				Name:      "repo",
 			}
 
-			got, err := renderScreenshotFromGrafanaURL(context.Background(), tt.baseURL, renderer, repo, tt.grafanaURL, metrics)
+			got, err := renderScreenshotFromGrafanaURL(t.Context(), tt.grafanaBaseURL, tt.baseURL, renderer, repo, tt.grafanaURL, metrics)
 			if tt.wantErr != "" {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tt.wantErr)
@@ -2300,7 +2344,7 @@ func TestEvaluate_RecordsWhatThePullRequestWouldChange(t *testing.T) {
 		Public:   func(_ context.Context, _ string) string { return "http://host/" },
 	}, prometheus.NewPedanticRegistry())
 
-	_, err := evaluator.Evaluate(context.Background(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{
+	_, err := evaluator.Evaluate(t.Context(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{
 		{Action: repository.FileActionCreated, Path: "created.json", Ref: "ref"},
 		{Action: repository.FileActionUpdated, Path: "updated.json", Ref: "ref"},
 		{Action: repository.FileActionDeleted, Path: "deleted.json", PreviousRef: "base"},
@@ -2373,7 +2417,7 @@ func TestEvaluate_RecordsRealActionWhenDryRunFails(t *testing.T) {
 		Public:   func(_ context.Context, _ string) string { return "http://host/" },
 	}, prometheus.NewPedanticRegistry())
 
-	info, err := evaluator.Evaluate(context.Background(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{
+	info, err := evaluator.Evaluate(t.Context(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, []repository.VersionedFileChange{
 		{Action: repository.FileActionCreated, Path: "invalid.json", Ref: "ref"},
 	}, progress)
 	require.NoError(t, err)
@@ -2422,7 +2466,7 @@ func TestEvaluate_RecordsEveryFileForJobSummary(t *testing.T) {
 		Public:   func(_ context.Context, _ string) string { return "http://host/" },
 	}, prometheus.NewPedanticRegistry())
 
-	info, err := evaluator.Evaluate(context.Background(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, changes, progress)
+	info, err := evaluator.Evaluate(t.Context(), reader, provisioning.PullRequestJobOptions{Ref: "ref"}, changes, progress)
 	require.NoError(t, err)
 
 	require.Len(t, info.Changes, 12, "every file is evaluated")

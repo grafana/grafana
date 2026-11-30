@@ -2,7 +2,6 @@ import path, { dirname, join } from 'node:path';
 import { mergeRsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import type { StorybookConfig } from 'storybook-react-rsbuild';
-import remarkGfm from 'remark-gfm';
 import { copyAssetsSync } from './copyAssets.ts';
 import { createRequire } from 'node:module';
 
@@ -42,25 +41,17 @@ copyAssetsSync();
 const mainConfig: StorybookConfig = {
   stories,
 
+  // Playwright owns axe scans in this mode; the addon's automatic scans would race them.
   addons: [
-    {
-      name: getAbsolutePath('@storybook/addon-docs'),
-      options: {
-        mdxPluginOptions: {
-          mdxCompileOptions: {
-            remarkPlugins: [remarkGfm],
-          },
-        },
-      },
-    },
-    getAbsolutePath('@storybook/addon-a11y'),
+    getAbsolutePath('@storybook/addon-docs'),
+    ...(process.env.STORYBOOK_EXTERNAL_A11Y === 'true' ? [] : [getAbsolutePath('@storybook/addon-a11y')]),
   ],
 
   framework: {
     name: getAbsolutePath('storybook-react-rsbuild'),
     options: {
       builder: {
-        fsCache: true,
+        fsCache: !process.env.CI,
       },
     },
   },

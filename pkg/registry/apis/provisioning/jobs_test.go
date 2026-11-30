@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -19,15 +22,14 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/client-go/dynamic"
 
-	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/apps/provisioning/pkg/apis/auth"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 // newJobAuthClients returns a ClientFactory whose ResourceClients exposes the static
@@ -36,6 +38,7 @@ import (
 // tests that never reach the authorizer (e.g. non-reader repositories).
 func newJobAuthClients(t *testing.T) *resources.MockClientFactory {
 	rc := resources.NewMockResourceClients(t)
+	rc.EXPECT().Folder(mock.Anything).Return(&mockDynamic{}, resources.FolderKind, nil).Maybe()
 	rc.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources).Maybe()
 	rc.EXPECT().ForKind(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
@@ -75,6 +78,76 @@ func newTestRepo(name, namespace string) *provisioning.Repository {
 	}
 }
 
+func TestNewJobAuthorizer(t *testing.T) {
+	ctx := t.Context()
+	cfg := newTestRepo("my-repo", "default")
+
+	t.Run("reader-only repository returns bad request", func(t *testing.T) {
+		c := &jobsConnector{}
+		authorizer, err := c.newJobAuthorizer(ctx, repository.NewMockReader(t), cfg)
+		require.True(t, apierrors.IsBadRequest(err))
+		require.ErrorContains(t, err, "repository does not support reading and writing")
+		require.Nil(t, authorizer)
+	})
+
+	t.Run("client factory error is preserved", func(t *testing.T) {
+		clients := resources.NewMockClientFactory(t)
+		clients.EXPECT().Clients(ctx, cfg.Namespace).Return(nil, assert.AnError).Once()
+		c := &jobsConnector{clients: clients}
+		authorizer, err := c.newJobAuthorizer(ctx, repository.NewMockReaderWriter(t), cfg)
+		require.ErrorIs(t, err, assert.AnError)
+		require.Nil(t, authorizer)
+	})
+
+	t.Run("folder client error is preserved", func(t *testing.T) {
+		resourceClients := resources.NewMockResourceClients(t)
+		resourceClients.EXPECT().Folder(ctx).Return(nil, schema.GroupVersionKind{}, assert.AnError).Once()
+		clients := resources.NewMockClientFactory(t)
+		clients.EXPECT().Clients(ctx, cfg.Namespace).Return(resourceClients, nil).Once()
+		c := &jobsConnector{clients: clients}
+		authorizer, err := c.newJobAuthorizer(ctx, repository.NewMockReaderWriter(t), cfg)
+		require.ErrorIs(t, err, assert.AnError)
+		require.ErrorContains(t, err, "get folder client for authorization")
+		require.Nil(t, authorizer)
+	})
+
+	t.Run("folder manager resolves configured metadata for previews", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+		rw.EXPECT().Config().Return(cfg)
+		rw.EXPECT().Read(mock.Anything, "team/_folder.json", "").Return(&repository.FileInfo{
+			Data: []byte(`{"metadata":{"name":"configured-team"}}`),
+		}, nil).Once()
+		folder := makeUnstructured("configured-team", cfg.Name)
+		folderMeta, err := utils.MetaAccessor(folder)
+		require.NoError(t, err)
+		folderMeta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: cfg.Name})
+		folderMeta.SetSourceProperties(utils.SourceProperties{Path: "team/"})
+		folderClient := &mockDynamic{}
+		folderClient.On("Get", mock.Anything, "configured-team", metav1.GetOptions{}, []string(nil)).Return(folder, nil).Once()
+		t.Cleanup(func() { folderClient.AssertExpectations(t) })
+		resourceClients := resources.NewMockResourceClients(t)
+		resourceClients.EXPECT().Folder(ctx).Return(folderClient, resources.FolderKind, nil).Once()
+		clients := resources.NewMockClientFactory(t)
+		clients.EXPECT().Clients(ctx, cfg.Namespace).Return(resourceClients, nil).Once()
+		access := auth.NewMockAccessChecker(t)
+		access.EXPECT().Check(ctx, authlib.CheckRequest{
+			Group: resources.DashboardResource.Group, Resource: resources.DashboardResource.Resource,
+			Name: "test-dashboard", Verb: utils.VerbGet,
+		}, "configured-team").Return(nil).Once()
+		c := &jobsConnector{clients: clients, access: access}
+		authorizer, err := c.newJobAuthorizer(ctx, rw, cfg)
+		require.NoError(t, err)
+		obj := makeUnstructured("test-dashboard", "pr-folder")
+		meta, err := utils.MetaAccessor(obj)
+		require.NoError(t, err)
+		err = authorizer.AuthorizeResourcePreview(ctx, &resources.ParsedResource{
+			Info: &repository.FileInfo{Path: "team/dashboard.json", Ref: "feature"},
+			Obj:  obj, Meta: meta, GVR: resources.DashboardResource, FolderScoped: true,
+		})
+		require.NoError(t, err)
+	})
+}
+
 func TestPullRequestJobRejected(t *testing.T) {
 	cfg := newTestRepo("my-repo", "default")
 	c := &jobsConnector{}
@@ -88,7 +161,7 @@ func TestPullRequestJobRejected(t *testing.T) {
 			},
 		}
 
-		err := c.authorizeJob(context.Background(), nil, cfg, spec)
+		err := c.authorizeJob(t.Context(), nil, cfg, spec)
 		require.Error(t, err)
 		assert.True(t, apierrors.IsBadRequest(err))
 		assert.Contains(t, err.Error(), "pull request jobs cannot be created via the API")
@@ -100,39 +173,27 @@ func TestPullRequestJobRejected(t *testing.T) {
 			Pull:   &provisioning.SyncJobOptions{},
 		}
 
-		err := c.authorizeJob(context.Background(), nil, cfg, spec)
+		err := c.authorizeJob(t.Context(), nil, cfg, spec)
 		require.NoError(t, err)
 	})
 }
 
-func TestFixFolderMetadataFeatureGate(t *testing.T) {
+func TestFixFolderMetadataJobAllowed(t *testing.T) {
 	cfg := newTestRepo("my-repo", "default")
 
-	t.Run("rejected when flag is disabled", func(t *testing.T) {
-		c := &jobsConnector{folderMetadataEnabled: false}
+	t.Run("allowed without feature configuration", func(t *testing.T) {
+		c := &jobsConnector{}
 		spec := provisioning.JobSpec{
 			Action: provisioning.JobActionFixFolderMetadata,
 		}
 
-		err := c.authorizeJob(context.Background(), nil, cfg, spec)
-		require.Error(t, err)
-		assert.True(t, apierrors.IsBadRequest(err))
-		assert.Contains(t, err.Error(), "provisioningFolderMetadata feature flag")
-	})
-
-	t.Run("allowed when flag is enabled", func(t *testing.T) {
-		c := &jobsConnector{folderMetadataEnabled: true}
-		spec := provisioning.JobSpec{
-			Action: provisioning.JobActionFixFolderMetadata,
-		}
-
-		err := c.authorizeJob(context.Background(), nil, cfg, spec)
+		err := c.authorizeJob(t.Context(), nil, cfg, spec)
 		require.NoError(t, err)
 	})
 }
 
 func TestExportFeatureGate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 
 	t.Run("push rejected when disabled", func(t *testing.T) {
@@ -338,16 +399,16 @@ func TestValidateWriteAccess_Migrate(t *testing.T) {
 }
 
 func TestAuthorizeResourceJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 
 	t.Run("migrate - authorized", func(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		accessMock.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -366,9 +427,9 @@ func TestAuthorizeResourceJob(t *testing.T) {
 			return req.Resource == resources.DashboardResource.Resource && req.Verb == utils.VerbGet
 		}), "").Return(apierrors.NewForbidden(schema.GroupResource{}, "", nil))
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -390,9 +451,9 @@ func TestAuthorizeResourceJob(t *testing.T) {
 			return req.Verb == utils.VerbCreate
 		}), rootFolder).Return(apierrors.NewForbidden(schema.GroupResource{}, "", nil)).Once()
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -422,9 +483,9 @@ func TestAuthorizeResourceJob(t *testing.T) {
 			}), rootFolder).Return(nil).Once()
 		}
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -459,9 +520,9 @@ func TestAuthorizeResourceJob(t *testing.T) {
 			}), "").Return(nil).Once()
 		}
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -476,7 +537,7 @@ func TestAuthorizeResourceJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		mockRepo := repository.NewMockConfigRepository(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
 			Migrate: &provisioning.MigrateJobOptions{},
@@ -489,7 +550,7 @@ func TestAuthorizeResourceJob(t *testing.T) {
 }
 
 func TestAuthorizePushJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 
 	// A push job only exports (reads) resources, so it checks read on all
@@ -501,9 +562,9 @@ func TestAuthorizePushJob(t *testing.T) {
 			return req.Verb == utils.VerbGet
 		}), "").Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 
 		err := c.authorizePushJob(ctx, mockReader, cfg)
 		require.NoError(t, err)
@@ -515,9 +576,9 @@ func TestAuthorizePushJob(t *testing.T) {
 			return req.Verb == utils.VerbGet
 		}), "").Return(apierrors.NewForbidden(schema.GroupResource{}, "", nil))
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 
 		err := c.authorizePushJob(ctx, mockReader, cfg)
 		require.Error(t, err)
@@ -528,7 +589,7 @@ func TestAuthorizePushJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		mockRepo := repository.NewMockConfigRepository(t)
 
-		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t), folderMetadataEnabled: false}
+		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 
 		err := c.authorizePushJob(ctx, mockRepo, cfg)
 		require.Error(t, err)
@@ -537,7 +598,7 @@ func TestAuthorizePushJob(t *testing.T) {
 }
 
 func TestAuthorizeMigrateJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	dashGVR := resources.DashboardResource
 	forbidden := apierrors.NewForbidden(schema.GroupResource{}, "", nil)
 
@@ -564,7 +625,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		accessMock.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{}}
 
@@ -578,7 +639,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 			return req.Verb == utils.VerbGet || req.Verb == utils.VerbCreate
 		}), mock.Anything).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{SkipResourceDeletion: true}}
 
@@ -595,7 +656,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 			return req.Verb == utils.VerbDelete
 		}), mock.Anything).Return(forbidden)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{}}
 
@@ -613,7 +674,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 			return req.Verb == utils.VerbGet || req.Verb == utils.VerbCreate
 		}), mock.Anything).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{}}
 
@@ -632,7 +693,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 			return req.Verb == utils.VerbDelete
 		}), mock.Anything).Return(forbidden)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{Branch: "feature-x"}}
 
@@ -659,6 +720,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 			Return(makeUnstructured("my-dash", "folder-abc"), nil)
 
 		rc := resources.NewMockResourceClients(t)
+		rc.EXPECT().Folder(mock.Anything).Return(&mockDynamic{}, resources.FolderKind, nil).Maybe()
 		rc.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources).Maybe()
 		rc.EXPECT().ForKind(mock.Anything, mock.Anything).RunAndReturn(
 			func(_ context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
@@ -674,7 +736,7 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 		clientsMock := resources.NewMockClientFactory(t)
 		clientsMock.EXPECT().Clients(mock.Anything, mock.Anything).Return(rc, nil).Maybe()
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: clientsMock}
 		spec := provisioning.JobSpec{
 			Action: provisioning.JobActionMigrate,
@@ -692,14 +754,14 @@ func TestAuthorizeMigrateJob(t *testing.T) {
 }
 
 func TestAuthorizeDeleteJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 	dashGVR := resources.DashboardResource
 	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "test", Resource: "test"}, "test", fmt.Errorf("forbidden"))
 
 	t.Run("empty targets succeeds", func(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		err := c.authorizeDeleteJob(ctx, mockReader, cfg, nil, nil)
 		require.NoError(t, err)
@@ -711,7 +773,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 			return req.Group == dashGVR.Group && req.Resource == dashGVR.Resource && req.Verb == utils.VerbDelete
 		}), mock.AnythingOfType("string")).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, "team-a/dashboard.json", "").Return(testDashboardFileInfo(), nil)
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).Return(nil, repository.ErrFileNotFound).Maybe()
@@ -724,7 +786,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		accessMock.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(forbidden)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, "restricted/dashboard.json", "").Return(testDashboardFileInfo(), nil)
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).Return(nil, repository.ErrFileNotFound).Maybe()
@@ -742,7 +804,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 				req.Verb == utils.VerbDelete
 		}), mock.AnythingOfType("string")).Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).Return(nil, repository.ErrFileNotFound).Maybe()
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
@@ -756,7 +818,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 			return req.Group == dashGVR.Group && req.Resource == dashGVR.Resource && req.Verb == utils.VerbDelete
 		}), "folder-abc").Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		clientsMock := resources.NewMockClientFactory(t)
 
 		dynClient := &mockDynamic{}
@@ -764,6 +826,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 			Return(makeUnstructured("my-dash", "folder-abc"), nil)
 
 		clients := resources.NewMockResourceClients(t)
+		clients.EXPECT().Folder(mock.Anything).Return(&mockDynamic{}, resources.FolderKind, nil).Once()
 		clients.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources).Maybe()
 		clients.EXPECT().ForKind(mock.Anything, schema.GroupVersionKind{
 			Group: "dashboard.grafana.app", Kind: "Dashboard",
@@ -779,7 +842,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 
 	t.Run("ResourceRef not found is skipped", func(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		clientsMock := resources.NewMockClientFactory(t)
 
 		notFound := apierrors.NewNotFound(schema.GroupResource{}, "missing-dash")
@@ -787,6 +850,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 		dynClient.On("Get", mock.Anything, "missing-dash", metav1.GetOptions{}, []string(nil)).Return(nil, notFound)
 
 		clients := resources.NewMockResourceClients(t)
+		clients.EXPECT().Folder(mock.Anything).Return(&mockDynamic{}, resources.FolderKind, nil).Once()
 		clients.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources).Maybe()
 		clients.EXPECT().ForKind(mock.Anything, mock.Anything).Return(dynClient, dashGVR, nil)
 		clientsMock.EXPECT().Clients(mock.Anything, "default").Return(clients, nil)
@@ -802,7 +866,7 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		accessMock.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(forbidden).Once()
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, "team-a/dash1.json", "").Return(testDashboardFileInfo(), nil)
 		mockReader.On("Read", mock.Anything, "team-b/dash2.json", "").Return(testDashboardFileInfo(), nil).Maybe()
@@ -823,14 +887,14 @@ func TestAuthorizeDeleteJob(t *testing.T) {
 }
 
 func TestAuthorizeMoveJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 	dashGVR := resources.DashboardResource
 	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "test", Resource: "test"}, "test", fmt.Errorf("forbidden"))
 
 	t.Run("empty targets succeeds", func(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		c := &jobsConnector{access: accessMock, clients: newJobAuthClients(t)}
 		err := c.authorizeMoveJob(ctx, mockReader, cfg, &provisioning.MoveJobOptions{
 			TargetPath: "dest/",
@@ -847,7 +911,7 @@ func TestAuthorizeMoveJob(t *testing.T) {
 			return req.Verb == utils.VerbCreate
 		}), mock.AnythingOfType("string")).Return(nil).Once()
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, "src/dashboard.json", "").Return(testDashboardFileInfo(), nil)
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).Return(nil, repository.ErrFileNotFound).Maybe()
@@ -863,7 +927,7 @@ func TestAuthorizeMoveJob(t *testing.T) {
 		accessMock := auth.NewMockAccessChecker(t)
 		accessMock.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(forbidden).Once()
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		mockReader.On("Config").Return(cfg).Maybe()
 		mockReader.On("Read", mock.Anything, "restricted/dashboard.json", "").Return(testDashboardFileInfo(), nil)
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).Return(nil, repository.ErrFileNotFound).Maybe()
@@ -882,7 +946,7 @@ func TestAuthorizeMoveJob(t *testing.T) {
 			return req.Group == dashGVR.Group && req.Resource == dashGVR.Resource && req.Verb == utils.VerbUpdate
 		}), "folder-abc").Return(nil)
 
-		mockReader := repository.NewMockReader(t)
+		mockReader := repository.NewMockReaderWriter(t)
 		clientsMock := resources.NewMockClientFactory(t)
 
 		dynClient := &mockDynamic{}
@@ -890,6 +954,7 @@ func TestAuthorizeMoveJob(t *testing.T) {
 			Return(makeUnstructured("my-dash", "folder-abc"), nil)
 
 		clients := resources.NewMockResourceClients(t)
+		clients.EXPECT().Folder(mock.Anything).Return(&mockDynamic{}, resources.FolderKind, nil).Once()
 		clients.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources).Maybe()
 		clients.EXPECT().ForKind(mock.Anything, schema.GroupVersionKind{
 			Group: "dashboard.grafana.app", Kind: "Dashboard",
@@ -1026,7 +1091,7 @@ func TestHandleOrphanCleanupJob_RepoNotFound_AdminAllowed(t *testing.T) {
 		provisioning.JobActionDeleteResources,
 	} {
 		t.Run(string(action), func(t *testing.T) {
-			ctx := request.WithNamespace(context.Background(), "default")
+			ctx := request.WithNamespace(t.Context(), "default")
 
 			notFound := apierrors.NewNotFound(
 				schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"},
@@ -1037,7 +1102,7 @@ func TestHandleOrphanCleanupJob_RepoNotFound_AdminAllowed(t *testing.T) {
 			adminChecker := auth.NewMockAccessChecker(t)
 			adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(nil)
 			accessMock := auth.NewMockAccessChecker(t)
-			accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+			accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 			queueMock := &jobs.MockQueue{}
 			createdJob := &provisioning.Job{
@@ -1067,7 +1132,7 @@ func TestHandleOrphanCleanupJob_RepoNotFound_AdminAllowed(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_RepoTerminating_Allowed(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	now := metav1.Now()
 	repoCfg := &provisioning.Repository{
@@ -1084,7 +1149,7 @@ func TestHandleOrphanCleanupJob_RepoTerminating_Allowed(t *testing.T) {
 	adminChecker := auth.NewMockAccessChecker(t)
 	adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(nil)
 	accessMock := auth.NewMockAccessChecker(t)
-	accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+	accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 	queueMock := &jobs.MockQueue{}
 	createdJob := &provisioning.Job{
@@ -1111,7 +1176,7 @@ func TestHandleOrphanCleanupJob_RepoTerminating_Allowed(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_HealthyRepo_Rejected(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	repoCfg := &provisioning.Repository{
 		ObjectMeta: metav1.ObjectMeta{
@@ -1138,7 +1203,7 @@ func TestHandleOrphanCleanupJob_HealthyRepo_Rejected(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_NonAdminForbidden(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	notFound := apierrors.NewNotFound(
 		schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"},
@@ -1150,7 +1215,7 @@ func TestHandleOrphanCleanupJob_NonAdminForbidden(t *testing.T) {
 	adminChecker := auth.NewMockAccessChecker(t)
 	adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(forbidden)
 	accessMock := auth.NewMockAccessChecker(t)
-	accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+	accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 	c := &jobsConnector{
 		repoGetter: repoGetter,
@@ -1169,7 +1234,7 @@ func TestHandleOrphanCleanupJob_NonAdminForbidden(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_MissingNamespace(t *testing.T) {
-	ctx := context.Background() // no namespace
+	ctx := t.Context() // no namespace
 
 	c := &jobsConnector{}
 
@@ -1186,7 +1251,7 @@ func TestHandleOrphanCleanupJob_MissingNamespace(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_GetRepoUnexpectedError(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	repoGetter := &fakeRepoGetter{err: fmt.Errorf("database connection lost")}
 
@@ -1204,7 +1269,7 @@ func TestHandleOrphanCleanupJob_GetRepoUnexpectedError(t *testing.T) {
 }
 
 func TestHandleOrphanCleanupJob_InsertError(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	notFound := apierrors.NewNotFound(
 		schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"},
@@ -1215,7 +1280,7 @@ func TestHandleOrphanCleanupJob_InsertError(t *testing.T) {
 	adminChecker := auth.NewMockAccessChecker(t)
 	adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(nil)
 	accessMock := auth.NewMockAccessChecker(t)
-	accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+	accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 	queueMock := &jobs.MockQueue{}
 	queueMock.EXPECT().Insert(mock.Anything, "default", mock.Anything).
@@ -1238,8 +1303,58 @@ func TestHandleOrphanCleanupJob_InsertError(t *testing.T) {
 	assert.Contains(t, responder.err.Error(), "queue full")
 }
 
+func TestJobsConnector_BodySizeLimit(t *testing.T) {
+	// A body that decodes reaches the repository lookup, which fails with this error.
+	errLookup := fmt.Errorf("repository lookup reached")
+
+	const limit = 2048
+
+	post := func(t *testing.T, action string, size int) error {
+		t.Helper()
+		c := NewJobsConnector(&fakeRepoGetter{err: errLookup}, nil, nil, nil, nil, nil, nil)
+		c.SetMaxBodySize(limit)
+		responder := &fakeResponder{}
+		h, err := c.Connect(t.Context(), "my-repo", nil, responder)
+		require.NoError(t, err)
+
+		// Spaces inside the object keep the body valid JSON and count toward its size.
+		body := `{"action":"` + action + `"` + strings.Repeat(" ", size) + `}`
+		r := httptest.NewRequest(http.MethodPost, "/my-repo/jobs", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		return responder.err
+	}
+
+	for _, action := range []string{"migrate", "pull"} {
+		t.Run(action+" job under the limit is accepted", func(t *testing.T) {
+			err := post(t, action, limit/2)
+			assert.ErrorIs(t, err, errLookup)
+		})
+
+		t.Run(action+" job over the limit is a 413", func(t *testing.T) {
+			err := post(t, action, limit)
+			assert.True(t, apierrors.IsRequestEntityTooLargeError(err), "got %v", err)
+			assert.Contains(t, err.Error(), fmt.Sprintf("max size %d bytes", limit))
+		})
+	}
+
+	t.Run("the default limit is used without calling the setter", func(t *testing.T) {
+		c := NewJobsConnector(nil, nil, nil, nil, nil, nil, nil)
+		assert.Equal(t, setting.ProvisioningMaxJobBodySizeDefault, c.maxBodySize)
+	})
+
+	t.Run("a non-positive limit falls back to the default", func(t *testing.T) {
+		for _, configured := range []int64{0, -1} {
+			c := NewJobsConnector(nil, nil, nil, nil, nil, nil, nil)
+			c.SetMaxBodySize(limit)
+			c.SetMaxBodySize(configured)
+			assert.Equal(t, setting.ProvisioningMaxJobBodySizeDefault, c.maxBodySize)
+		}
+	})
+}
+
 func TestAuthorizeAdminJob(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := newTestRepo("my-repo", "default")
 
 	t.Run("admin is authorized", func(t *testing.T) {
@@ -1252,7 +1367,7 @@ func TestAuthorizeAdminJob(t *testing.T) {
 		}), "").Return(nil)
 
 		accessMock := auth.NewMockAccessChecker(t)
-		accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+		accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 		c := &jobsConnector{access: accessMock}
 		err := c.authorizeAdminJob(ctx, cfg)
@@ -1268,11 +1383,67 @@ func TestAuthorizeAdminJob(t *testing.T) {
 		}), "").Return(apierrors.NewForbidden(schema.GroupResource{}, "", fmt.Errorf("admin role is required")))
 
 		accessMock := auth.NewMockAccessChecker(t)
-		accessMock.EXPECT().WithFallbackRole(identity.RoleAdmin).Return(adminChecker)
+		accessMock.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 
 		c := &jobsConnector{access: accessMock}
 		err := c.authorizeAdminJob(ctx, cfg)
 		require.Error(t, err)
 		assert.True(t, apierrors.IsForbidden(err))
+	})
+}
+
+func TestJobsConnector_AuthorizeJobCreate(t *testing.T) {
+	ctx := t.Context()
+	cfg := newTestRepo("my-repo", "default")
+	job := &provisioning.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "job-1", Namespace: "default"},
+		Spec: provisioning.JobSpec{
+			Action:     provisioning.JobActionPull,
+			Repository: "my-repo",
+			Pull:       &provisioning.SyncJobOptions{},
+		},
+	}
+	forbidden := apierrors.NewForbidden(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo", nil)
+
+	newAccess := func(t *testing.T, err error) *auth.MockAccessChecker {
+		adminChecker := auth.NewMockAccessChecker(t)
+		adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(err)
+		access := auth.NewMockAccessChecker(t)
+		access.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
+		return access
+	}
+
+	t.Run("non-admin cannot create a pull job", func(t *testing.T) {
+		repo := repository.NewMockReaderWriter(t)
+		repo.EXPECT().Config().Return(cfg)
+		c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, forbidden)}
+
+		err := c.AuthorizeJobCreate(ctx, job)
+		require.True(t, apierrors.IsForbidden(err))
+	})
+
+	t.Run("admin can create a pull job", func(t *testing.T) {
+		repo := repository.NewMockReaderWriter(t)
+		repo.EXPECT().Config().Return(cfg)
+		c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, nil)}
+
+		require.NoError(t, c.AuthorizeJobCreate(ctx, job))
+	})
+
+	t.Run("missing repository requires admin", func(t *testing.T) {
+		notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
+		c := &jobsConnector{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, forbidden)}
+
+		err := c.AuthorizeJobCreate(ctx, job)
+		require.True(t, apierrors.IsForbidden(err))
+	})
+
+	t.Run("orphan cleanup requires admin", func(t *testing.T) {
+		orphan := job.DeepCopy()
+		orphan.Spec.Action = provisioning.JobActionReleaseResources
+		c := &jobsConnector{access: newAccess(t, forbidden)}
+
+		err := c.AuthorizeJobCreate(ctx, orphan)
+		require.True(t, apierrors.IsForbidden(err))
 	})
 }

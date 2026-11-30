@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/bwmarrin/snowflake"
@@ -66,7 +68,7 @@ func setupSqlKVWithDB(t *testing.T) (kv.KV, *sql.DB) {
 }
 
 func setupTestDataStore(t *testing.T) *dataStore {
-	return newDataStore(setupBadgerKV(t), nil)
+	return newDataStore(setupBadgerKV(t))
 }
 
 func TestNewDataStore(t *testing.T) {
@@ -75,7 +77,7 @@ func TestNewDataStore(t *testing.T) {
 }
 
 func setupTestDataStoreSqlKv(t *testing.T) *dataStore {
-	return newDataStore(setupSqlKV(t), nil)
+	return newDataStore(setupSqlKV(t))
 }
 
 func TestDataKey_String(t *testing.T) {
@@ -640,7 +642,7 @@ func TestDataKey_Validate(t *testing.T) {
 				Resource:        "test-resource",
 				Name:            "test-name",
 				ResourceVersion: rv,
-				Action:          kv.DataAction("unknown"),
+				Action:          DataAction("unknown"),
 			},
 			expectError: true,
 			errorMsg:    "action 'unknown' is invalid",
@@ -1076,6 +1078,95 @@ func testDataStoreIntegration(t *testing.T, ctx context.Context, ds *dataStore) 
 		require.False(t, remainingUUIDs[versions[1].rv]) // deleted
 		require.True(t, remainingUUIDs[versions[2].rv])
 	})
+}
+
+type scriptedKeyPages struct {
+	KV
+	keys func(context.Context, ListOptions) iter.Seq2[string, error]
+}
+
+func (s scriptedKeyPages) Keys(ctx context.Context, _ string, opts ListOptions) iter.Seq2[string, error] {
+	return s.keys(ctx, opts)
+}
+
+func TestPagedKeysTimeoutAppliesPerPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = 10 * time.Second
+		var pages int
+		store := scriptedKeyPages{keys: func(ctx context.Context, _ ListOptions) iter.Seq2[string, error] {
+			return func(yield func(string, error) bool) {
+				pages++
+				deadline, ok := ctx.Deadline()
+				require.True(t, ok)
+				require.Equal(t, timeout, time.Until(deadline))
+				if pages == 3 {
+					<-ctx.Done()
+					// A scan that stops yielding on cancellation must not look like EOF.
+					return
+				}
+				synctest.Sleep(6 * time.Second)
+				require.NoError(t, ctx.Err())
+				yield(fmt.Sprintf("key-%d", 3-pages), nil)
+			}
+		}}
+
+		var keys []string
+		var scanErr error
+		for key, err := range pagedKeysWithTimeout(t.Context(), store, kv.EventsSection, ListOptions{Sort: SortOrderDesc}, 1, timeout) {
+			if err != nil {
+				scanErr = err
+				break
+			}
+			keys = append(keys, key)
+		}
+		require.Equal(t, []string{"key-2", "key-1"}, keys)
+		require.ErrorIs(t, scanErr, context.DeadlineExceeded)
+	})
+}
+
+type noNULCursorKV struct{ kv.KV }
+
+func (s noNULCursorKV) Keys(ctx context.Context, section string, opt kv.ListOptions) iter.Seq2[string, error] {
+	if strings.ContainsRune(opt.StartKey, 0) || strings.ContainsRune(opt.EndKey, 0) {
+		return func(yield func(string, error) bool) {
+			yield("", fmt.Errorf("invalid byte sequence for encoding UTF8: 0x00"))
+		}
+	}
+	return s.KV.Keys(ctx, section, opt)
+}
+
+func TestPagedKeysNoNULCursor(t *testing.T) {
+	store := noNULCursorKV{setupBadgerKV(t)}
+	for _, key := range []string{"a", "a-long", "b"} {
+		w, err := store.Save(t.Context(), kv.EventsSection, key)
+		require.NoError(t, err)
+		_, err = w.Write([]byte("value"))
+		require.NoError(t, err)
+		require.NoError(t, w.Close())
+	}
+	var got []string
+	for key, err := range pagedKeys(t.Context(), store, kv.EventsSection, kv.ListOptions{}, 1) {
+		require.NoError(t, err)
+		got = append(got, key)
+	}
+	require.Equal(t, []string{"a", "a-long", "b"}, got)
+
+	got = nil
+	for key, err := range pagedKeys(t.Context(), store, kv.EventsSection, kv.ListOptions{StartKey: "a-long"}, 1) {
+		require.NoError(t, err)
+		got = append(got, key)
+	}
+	require.Equal(t, []string{"a-long", "b"}, got)
+
+	got = nil
+	for key, err := range pagedKeys(t.Context(), store, kv.EventsSection, kv.ListOptions{}, 1) {
+		require.NoError(t, err)
+		got = append(got, key)
+		if key == "a" {
+			require.NoError(t, store.Delete(t.Context(), kv.EventsSection, key))
+		}
+	}
+	require.Equal(t, []string{"a", "a-long", "b"}, got)
 }
 
 func TestIntegrationDataStore_Keys(t *testing.T) {
@@ -1654,9 +1745,13 @@ func testDataStoreLastResourceVersion(t *testing.T, ctx context.Context, ds *dat
 	})
 }
 
+func runLatestKeyLookupTest(t *testing.T, testFn func(*testing.T, context.Context, *dataStore)) {
+	runDataStoreTestWith(t, "badger", setupTestDataStore, testFn)
+	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testFn)
+}
+
 func TestIntegrationDataStore_GetLatestResourceKey(t *testing.T) {
-	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreGetLatestResourceKey)
-	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreGetLatestResourceKey)
+	runLatestKeyLookupTest(t, testDataStoreGetLatestResourceKey)
 }
 
 func testDataStoreGetLatestResourceKey(t *testing.T, ctx context.Context, ds *dataStore) {
@@ -1721,8 +1816,7 @@ func testDataStoreGetLatestResourceKey(t *testing.T, ctx context.Context, ds *da
 }
 
 func TestIntegrationDataStore_GetLatestResourceKey_Deleted(t *testing.T) {
-	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreGetLatestResourceKeyDeleted)
-	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreGetLatestResourceKeyDeleted)
+	runLatestKeyLookupTest(t, testDataStoreGetLatestResourceKeyDeleted)
 }
 
 func testDataStoreGetLatestResourceKeyDeleted(t *testing.T, ctx context.Context, ds *dataStore) {
@@ -1749,11 +1843,14 @@ func testDataStoreGetLatestResourceKeyDeleted(t *testing.T, ctx context.Context,
 
 	_, err = ds.GetLatestResourceKey(ctx, key)
 	require.Equal(t, ErrNotFound, err)
+
+	tombstone, err := ds.GetResourceKeyAtRevision(ctx, key, 0, true)
+	require.NoError(t, err)
+	require.Equal(t, dataKey, tombstone)
 }
 
 func TestIntegrationDataStore_GetLatestResourceKey_NotFound(t *testing.T) {
-	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreGetLatestResourceKeyNotFound)
-	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreGetLatestResourceKeyNotFound)
+	runLatestKeyLookupTest(t, testDataStoreGetLatestResourceKeyNotFound)
 }
 
 func testDataStoreGetLatestResourceKeyNotFound(t *testing.T, ctx context.Context, ds *dataStore) {
@@ -1770,8 +1867,7 @@ func testDataStoreGetLatestResourceKeyNotFound(t *testing.T, ctx context.Context
 }
 
 func TestIntegrationDataStore_GetResourceKeyAtRevision(t *testing.T) {
-	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreGetResourceKeyAtRevision)
-	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreGetResourceKeyAtRevision)
+	runLatestKeyLookupTest(t, testDataStoreGetResourceKeyAtRevision)
 }
 
 func testDataStoreGetResourceKeyAtRevision(t *testing.T, ctx context.Context, ds *dataStore) {
@@ -1826,25 +1922,65 @@ func testDataStoreGetResourceKeyAtRevision(t *testing.T, ctx context.Context, ds
 	require.NoError(t, err)
 
 	// Get key at rv2 should return rv2
-	dataKey, err := ds.GetResourceKeyAtRevision(ctx, key, rv2)
+	dataKey, err := ds.GetResourceKeyAtRevision(ctx, key, rv2, false)
 	require.NoError(t, err)
 
 	require.Equal(t, rv2, dataKey.ResourceVersion)
 	require.Equal(t, DataActionUpdated, dataKey.Action)
 
 	// Get key at rv1 should return rv1
-	dataKey, err = ds.GetResourceKeyAtRevision(ctx, key, rv1)
+	dataKey, err = ds.GetResourceKeyAtRevision(ctx, key, rv1, false)
 	require.NoError(t, err)
 
 	require.Equal(t, rv1, dataKey.ResourceVersion)
 	require.Equal(t, DataActionCreated, dataKey.Action)
 
 	// Get key at revision 0 should return latest (rv3)
-	dataKey, err = ds.GetResourceKeyAtRevision(ctx, key, 0)
+	dataKey, err = ds.GetResourceKeyAtRevision(ctx, key, 0, false)
 	require.NoError(t, err)
 
 	require.Equal(t, rv3, dataKey.ResourceVersion)
 	require.Equal(t, DataActionUpdated, dataKey.Action)
+}
+
+// keysRecordingKV records the options of every Keys call.
+type keysRecordingKV struct {
+	KV
+	calls []ListOptions
+}
+
+func (k *keysRecordingKV) Keys(ctx context.Context, section string, opt ListOptions) iter.Seq2[string, error] {
+	k.calls = append(k.calls, opt)
+	return k.KV.Keys(ctx, section, opt)
+}
+
+func TestDataStore_GetLatestResourceKey_ReadsOnlyNewestKey(t *testing.T) {
+	ctx := context.Background()
+	recorder := &keysRecordingKV{KV: setupBadgerKV(t)}
+	ds := newDataStore(recorder)
+
+	key := GetRequestKey{Group: "apps", Resource: "resources", Namespace: "default", Name: "test-resource"}
+	var latest DataKey
+	for i := range 3 {
+		action := DataActionUpdated
+		if i == 0 {
+			action = DataActionCreated
+		}
+		latest = DataKey{
+			Group: key.Group, Resource: key.Resource, Namespace: key.Namespace, Name: key.Name,
+			ResourceVersion: node.Generate().Int64(), Action: action, Folder: "f",
+		}
+		require.NoError(t, ds.Save(ctx, latest, bytes.NewReader([]byte("v"))))
+	}
+
+	recorder.calls = nil
+	got, err := ds.GetResourceKeyAtRevision(ctx, key, 0, false)
+	require.NoError(t, err)
+	require.Equal(t, latest, got)
+
+	require.Len(t, recorder.calls, 1)
+	require.Equal(t, SortOrderDesc, recorder.calls[0].Sort)
+	require.Equal(t, int64(1), recorder.calls[0].Limit)
 }
 
 func TestIntegrationDataStore_ListLatestResourceKeys(t *testing.T) {
@@ -2154,7 +2290,7 @@ func testDataStoreListResourceKeysAtRevision(t *testing.T, ctx context.Context, 
 
 		require.Len(t, resultKeys, 3) // resource1 (updated), resource2, resource4
 		names := make(map[string]int64)
-		actions := make(map[string]kv.DataAction)
+		actions := make(map[string]DataAction)
 		for _, result := range resultKeys {
 			names[result.Name] = result.ResourceVersion
 			actions[result.Name] = result.Action
@@ -2806,7 +2942,7 @@ func testDataStoreGetResourceStatsComprehensive(t *testing.T, ctx context.Contex
 					for version := 1; version <= 3; version++ {
 						rv := node.Generate().Int64()
 
-						var action kv.DataAction
+						var action DataAction
 						switch version {
 						case 1:
 							action = DataActionCreated
@@ -3108,6 +3244,52 @@ func testDataStoreGetGroupResources(t *testing.T, ctx context.Context, ds *dataS
 	}
 }
 
+func TestDataStore_TrashAwareResourceStats(t *testing.T) {
+	ctx := t.Context()
+	kv := &keysRecordingKV{KV: setupBadgerKV(t)}
+	ds := newDataStore(kv)
+	key := func(ns string) NamespacedResource {
+		return NamespacedResource{Namespace: ns, Group: "apps", Resource: "deployments"}
+	}
+	save := func(ns, name string, actions ...DataAction) int64 {
+		t.Helper()
+		var rv int64
+		for _, action := range actions {
+			rv = node.Generate().Int64()
+			require.NoError(t, ds.Save(ctx, DataKey{
+				Namespace: ns, Group: "apps", Resource: "deployments", Name: name,
+				Action: action, ResourceVersion: rv,
+			}, strings.NewReader("{}")))
+		}
+		return rv
+	}
+
+	save("ns-a", "a-gone", DataActionCreated, DataActionDeleted, DataActionCreated, DataActionDeleted)
+	save("ns-a", "b-back", DataActionCreated, DataActionDeleted, DataActionCreated)
+	latest := save("ns-a", "c-skipped", DataActionCreated, DataActionDeleted)
+	onlyDeleted := save("ns-b", "only", DataActionCreated, DataActionDeleted)
+
+	live, err := ds.GetResourceStats(ctx, NamespacedResource{}, 0)
+	require.NoError(t, err)
+	require.Equal(t, []ResourceStats{{NamespacedResource: key("ns-a"), Count: 1, ResourceVersion: latest}}, live)
+
+	kv.calls = nil
+	exact, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 0, 0, true)
+	require.NoError(t, err)
+	require.Len(t, kv.calls, 1, "collect both counts in the same history scan")
+	require.Equal(t, []ResourceStats{
+		{NamespacedResource: key("ns-a"), Count: 1, DeletedCount: 2, ResourceVersion: latest},
+		{NamespacedResource: key("ns-b"), DeletedCount: 1, ResourceVersion: onlyDeleted},
+	}, exact)
+
+	kv.calls = nil
+	capped, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 1, 2, true)
+	require.NoError(t, err)
+	require.Len(t, kv.calls, 2, "seek to the next namespace after reaching the cap")
+	require.Equal(t, PrefixRangeEnd("apps/deployments/ns-a/"), kv.calls[1].StartKey)
+	require.Equal(t, []ResourceStats{{NamespacedResource: key("ns-a"), Count: 1, DeletedCount: 1}}, capped)
+}
+
 func TestIntegrationDataStore_GetResourceStatsWithLimit(t *testing.T) {
 	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreGetResourceStatsWithLimit)
 	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreGetResourceStatsWithLimit)
@@ -3116,7 +3298,7 @@ func TestIntegrationDataStore_GetResourceStatsWithLimit(t *testing.T) {
 func testDataStoreGetResourceStatsWithLimit(t *testing.T, ctx context.Context, ds *dataStore) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	save := func(ns, name string, action kv.DataAction) {
+	save := func(ns, name string, action DataAction) {
 		rv := node.Generate().Int64()
 		err := ds.Save(ctx, DataKey{
 			Namespace:       ns,
@@ -3164,7 +3346,7 @@ func testDataStoreGetResourceStatsWithLimit(t *testing.T, ctx context.Context, d
 	// With a limit of 5: ns-big is capped (counted early-exit, not the full 8),
 	// ns-small stays exact because it is below the limit.
 	const countLimit = 5
-	capped, err := ds.GetResourceStatsWithLimit(ctx, NamespacedResource{}, 0, countLimit)
+	capped, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 0, countLimit, false)
 	require.NoError(t, err)
 	got := byNamespace(capped)
 	require.Contains(t, got, "ns-big")
@@ -3176,7 +3358,7 @@ func testDataStoreGetResourceStatsWithLimit(t *testing.T, ctx context.Context, d
 	// minCount still excludes small namespaces when a valid countLimit (> minCount)
 	// caps a large one: ns-big (8 live) is capped and passes, ns-small (4 live) is
 	// excluded.
-	filtered, err := ds.GetResourceStatsWithLimit(ctx, NamespacedResource{}, 4, 6)
+	filtered, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 4, 6, false)
 	require.NoError(t, err)
 	gotFiltered := byNamespace(filtered)
 	require.GreaterOrEqual(t, gotFiltered["ns-big"], int64(6))
@@ -3184,7 +3366,7 @@ func testDataStoreGetResourceStatsWithLimit(t *testing.T, ctx context.Context, d
 	require.NotContains(t, gotFiltered, "ns-small", "namespace at or below minCount must be excluded")
 
 	// countLimit <= 0 behaves like the exact path.
-	unlimited, err := ds.GetResourceStatsWithLimit(ctx, NamespacedResource{}, 0, 0)
+	unlimited, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 0, 0, false)
 	require.NoError(t, err)
 	require.Equal(t, map[string]int64{"ns-big": 8, "ns-small": 4}, byNamespace(unlimited))
 }
@@ -3232,7 +3414,7 @@ func testDataStoreGetResourceStatsWithLimitClusterScoped(t *testing.T, ctx conte
 	require.NotNil(t, cs, "cluster-scoped resource must appear in exact stats")
 	require.Equal(t, int64(8), cs.Count)
 
-	capped, err := ds.GetResourceStatsWithLimit(ctx, NamespacedResource{}, 0, 5)
+	capped, err := ds.resourceStatsWithLimit(ctx, NamespacedResource{}, 0, 5, false)
 	require.NoError(t, err)
 	cs = find(capped)
 	require.NotNil(t, cs, "cluster-scoped resource must appear in limited stats")

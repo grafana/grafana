@@ -14,25 +14,45 @@ import (
 	"golang.org/x/oauth2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestConnection_Test(t *testing.T) {
 	tests := []struct {
-		name           string
-		token          common.RawSecureValue
-		listErr        error
-		expectedCode   int
-		expectedErrors []provisioning.ErrorDetails
-		expectSuccess  bool
+		name            string
+		token           resource.RawSecureValue
+		providerResults *provisioning.TestResults
+		expectedCode    int
+		expectedErrors  []provisioning.ErrorDetails
+		expectSuccess   bool
 	}{
 		{
-			name:          "success - token accepted by provider",
-			token:         marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
-			expectedCode:  http.StatusOK,
-			expectSuccess: true,
+			name:            "success - token accepted by provider",
+			token:           marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
+			providerResults: connection.SuccessTestResults(),
+			expectedCode:    http.StatusOK,
+			expectSuccess:   true,
+		},
+		{
+			name:            "success - token not expired yet",
+			token:           marshalTestToken(t, &oauth2.Token{AccessToken: "access", Expiry: time.Now().Add(time.Hour)}),
+			providerResults: connection.SuccessTestResults(),
+			expectedCode:    http.StatusOK,
+			expectSuccess:   true,
+		},
+		{
+			name:         "failure - token expired",
+			token:        marshalTestToken(t, &oauth2.Token{AccessToken: "access", Expiry: time.Now().Add(-time.Hour)}),
+			expectedCode: http.StatusUnauthorized,
+			expectedErrors: []provisioning.ErrorDetails{
+				{
+					Type:   metav1.CauseTypeFieldValueInvalid,
+					Field:  "secure.token",
+					Detail: "The connection's access token has expired",
+				},
+			},
 		},
 		{
 			name:         "failure - no token stored",
@@ -70,8 +90,56 @@ func TestConnection_Test(t *testing.T) {
 			},
 		},
 		{
+			name:  "failure - provider results are returned as is",
+			token: marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
+			providerResults: connection.FailedTestResults(http.StatusUnauthorized, []provisioning.ErrorDetails{{
+				Type:   metav1.CauseTypeFieldValueInvalid,
+				Field:  "secure.token",
+				Detail: "The provider rejected the connection's access token",
+			}}),
+			expectedCode: http.StatusUnauthorized,
+			expectedErrors: []provisioning.ErrorDetails{
+				{
+					Type:   metav1.CauseTypeFieldValueInvalid,
+					Field:  "secure.token",
+					Detail: "The provider rejected the connection's access token",
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := newMockProvider(t, "")
+			if tt.providerResults != nil {
+				provider.EXPECT().Test(mock.Anything).Return(tt.providerResults)
+			}
+			conn := newConnection(provider, provisioning.GitLabRepositoryType, testOAuthConfig, "", tt.token)
+
+			results, err := conn.Test(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tt.expectSuccess, results.Success)
+			assert.Equal(t, tt.expectedCode, results.Code)
+			assert.Equal(t, tt.expectedErrors, results.Errors)
+		})
+	}
+}
+
+func TestTestByListingRepositories(t *testing.T) {
+	tests := []struct {
+		name           string
+		listErr        error
+		expectedCode   int
+		expectedErrors []provisioning.ErrorDetails
+		expectSuccess  bool
+	}{
+		{
+			name:          "success - provider lists repositories",
+			expectedCode:  http.StatusOK,
+			expectSuccess: true,
+		},
+		{
 			name:         "failure - provider rejects token",
-			token:        marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
 			listErr:      connection.ErrAuthentication,
 			expectedCode: http.StatusUnauthorized,
 			expectedErrors: []provisioning.ErrorDetails{
@@ -84,7 +152,6 @@ func TestConnection_Test(t *testing.T) {
 		},
 		{
 			name:         "failure - provider returns other error",
-			token:        marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
 			listErr:      errors.New("boom"),
 			expectedCode: http.StatusUnprocessableEntity,
 			expectedErrors: []provisioning.ErrorDetails{
@@ -98,12 +165,10 @@ func TestConnection_Test(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			provider := newMockProvider(t, "")
-			provider.EXPECT().ListRepositories(mock.Anything).Return(nil, tt.listErr).Maybe()
-			conn := newConnection(provider, provisioning.GitLabRepositoryType, testOAuthConfig, "", tt.token)
+			lister := connection.NewMockRepositoryLister(t)
+			lister.EXPECT().ListRepositories(mock.Anything).Return(nil, tt.listErr)
 
-			results, err := conn.Test(t.Context())
-			require.NoError(t, err)
+			results := TestByListingRepositories(t.Context(), lister)
 			assert.Equal(t, tt.expectSuccess, results.Success)
 			assert.Equal(t, tt.expectedCode, results.Code)
 			assert.Equal(t, tt.expectedErrors, results.Errors)
@@ -117,7 +182,7 @@ func TestConnection_GenerateRepositoryToken(t *testing.T) {
 	tests := []struct {
 		name        string
 		repo        *provisioning.Repository
-		token       common.RawSecureValue
+		token       resource.RawSecureValue
 		expectedErr string
 		validate    func(t *testing.T, value *connection.ExpirableSecureValue)
 	}{
@@ -126,7 +191,7 @@ func TestConnection_GenerateRepositoryToken(t *testing.T) {
 			repo:  &provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitLabRepositoryType}},
 			token: marshalTestToken(t, &oauth2.Token{AccessToken: "access", Expiry: expiry}),
 			validate: func(t *testing.T, value *connection.ExpirableSecureValue) {
-				assert.Equal(t, common.RawSecureValue("access"), value.Token)
+				assert.Equal(t, resource.RawSecureValue("access"), value.Token)
 				assert.True(t, value.ExpiresAt.Equal(expiry))
 			},
 		},
@@ -135,7 +200,7 @@ func TestConnection_GenerateRepositoryToken(t *testing.T) {
 			repo:  &provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitLabRepositoryType}},
 			token: marshalTestToken(t, &oauth2.Token{AccessToken: "access"}),
 			validate: func(t *testing.T, value *connection.ExpirableSecureValue) {
-				assert.Equal(t, common.RawSecureValue("access"), value.Token)
+				assert.Equal(t, resource.RawSecureValue("access"), value.Token)
 				assert.True(t, value.ExpiresAt.IsZero())
 			},
 		},
@@ -180,10 +245,13 @@ func TestConnection_ListRepositories(t *testing.T) {
 	repos := []provisioning.ExternalRepository{{Name: "repo", Owner: "owner", URL: "https://gitlab.com/owner/repo"}}
 
 	t.Run("success", func(t *testing.T) {
-		provider := newMockProvider(t, "")
-		provider.EXPECT().ListRepositories(mock.Anything).Return(repos, nil)
-		conn := newConnection(provider, provisioning.GitLabRepositoryType, testOAuthConfig, "",
-			marshalTestToken(t, &oauth2.Token{AccessToken: "access"}))
+		lister := connection.NewMockRepositoryLister(t)
+		lister.EXPECT().ListRepositories(mock.Anything).Return(repos, nil)
+		conn := &listingConnection{
+			oauthConnection: newConnection(newMockProvider(t, ""), provisioning.GitLabRepositoryType, testOAuthConfig, "",
+				marshalTestToken(t, &oauth2.Token{AccessToken: "access"})),
+			lister: lister,
+		}
 
 		result, err := conn.ListRepositories(t.Context())
 		require.NoError(t, err)
@@ -191,7 +259,10 @@ func TestConnection_ListRepositories(t *testing.T) {
 	})
 
 	t.Run("failure - no token stored", func(t *testing.T) {
-		conn := newConnection(newMockProvider(t, ""), provisioning.GitLabRepositoryType, testOAuthConfig, "", "")
+		conn := &listingConnection{
+			oauthConnection: newConnection(newMockProvider(t, ""), provisioning.GitLabRepositoryType, testOAuthConfig, "", ""),
+			lister:          connection.NewMockRepositoryLister(t),
+		}
 
 		_, err := conn.ListRepositories(t.Context())
 		require.ErrorIs(t, err, connection.ErrAuthentication)
@@ -201,7 +272,7 @@ func TestConnection_ListRepositories(t *testing.T) {
 func TestConnection_GenerateConnectionToken(t *testing.T) {
 	tests := []struct {
 		name         string
-		token        common.RawSecureValue
+		token        resource.RawSecureValue
 		response     map[string]any
 		responseCode int
 		expectedErr  string
@@ -382,7 +453,7 @@ func TestConnection_ValidateToken(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		token        common.RawSecureValue
+		token        resource.RawSecureValue
 		expectedErr  string
 		expectExpiry time.Time
 	}{
@@ -434,11 +505,11 @@ func newMockProvider(t *testing.T, tokenURL string) *MockProvider {
 	return provider
 }
 
-func marshalTestToken(t *testing.T, token *oauth2.Token) common.RawSecureValue {
+func marshalTestToken(t *testing.T, token *oauth2.Token) resource.RawSecureValue {
 	t.Helper()
 	b, err := json.Marshal(token) // #nosec G117 -- test fixture for the stored token payload
 	require.NoError(t, err)
-	return common.RawSecureValue(b)
+	return resource.RawSecureValue(b)
 }
 
 func newTokenServer(t *testing.T, code int, response map[string]any) *httptest.Server {

@@ -274,6 +274,41 @@ func TestRBACSync_FetchPermissions(t *testing.T) {
 	}
 }
 
+// Plugin app platform actions are named like K8s permissions but have no
+// mapping; a token delegating one must keep it when the identity holds it.
+func TestRBACSync_FetchPermissions_PluginAppPlatformRestriction(t *testing.T) {
+	const pagesCreate = "assistant.ext.grafana.app/pages:create"
+	acMock := &acmock.Mock{
+		GetUserPermissionsFunc: func(ctx context.Context, siu identity.Requester, o accesscontrol.Options) ([]accesscontrol.Permission, error) {
+			return []accesscontrol.Permission{
+				{Action: pagesCreate},
+				{Action: "assistant.ext.grafana.app/pages:delete"},
+				{Action: "dashboards:read", Scope: "dashboards:uid:*"},
+			}, nil
+		},
+	}
+	s := &RBACSync{
+		ac:           acMock,
+		log:          log.NewNopLogger(),
+		tracer:       tracing.InitializeTracerForTest(),
+		permRegistry: permreg.ProvidePermissionRegistry(t),
+		mapper:       rbac.NewMapperRegistry(),
+	}
+	ident := &authn.Identity{
+		ID: "2", Type: claims.TypeServiceAccount, OrgID: 1,
+		ClientParams: authn.ClientParams{
+			SyncPermissions: true,
+			FetchPermissionsParams: authn.FetchPermissionsParams{
+				// pages:delete is held but not delegated; workflows is delegated but not held.
+				K8sRestrictedActions: []string{pagesCreate, "workflows.ext.grafana.app/definitions:get"},
+			},
+		},
+	}
+
+	require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+	require.Equal(t, map[string][]string{pagesCreate: {""}}, ident.Permissions[ident.OrgID])
+}
+
 func TestRBACSync_FetchPermissions_AccessPolicyNoTokenPermissions(t *testing.T) {
 	acMock := &acmock.Mock{
 		GetUserPermissionsFunc: func(ctx context.Context, siu identity.Requester, o accesscontrol.Options) ([]accesscontrol.Permission, error) {
@@ -805,6 +840,30 @@ func TestRBACSync_translateK8sPermissions(t *testing.T) {
 			expectedError: nil,
 		},
 		{
+			name: "should translate APIs that check unscoped RBAC actions",
+			k8sPerms: []string{
+				"notifications.alerting.grafana.app/templategroups:list",
+				"notifications.alerting.grafana.app/timeintervals:get",
+				"alertenrichment.grafana.app/alert-enrichments:list",
+				"queries.grafana.app/queries:create",
+			},
+			expectedPerms: []accesscontrol.Permission{
+				{Action: "alert.notifications.templates:read"},
+				{Action: "alert.notifications.time-intervals:read"},
+				{Action: "alert.enrichments:read"},
+				{Action: "queries:write"},
+			},
+		},
+		{
+			name: "should translate inhibition rules to their uid scoped actions",
+			k8sPerms: []string{
+				"notifications.alerting.grafana.app/inhibitionrules:get",
+			},
+			expectedPerms: []accesscontrol.Permission{
+				{Action: "alert.notifications.inhibition-rules:read", Scope: "inhibition-rules:uid:*"},
+			},
+		},
+		{
 			name: "should skip invalid permissions group/resource/additional/part:verb",
 			k8sPerms: []string{
 				"folder.grafana.app/folder/fold1/subresource:get",
@@ -869,6 +928,10 @@ func setupTestEnv(t *testing.T) *RBACSync {
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:create", "folders:uid:"))
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:delete", "dashboards:uid:"))
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:delete", "folders:uid:"))
+	for _, action := range []string{"alert.notifications.templates:read", "alert.notifications.time-intervals:read", "alert.enrichments:read", "queries:write"} {
+		require.NoError(t, permRegistry.RegisterPermission(action, ""))
+	}
+	require.NoError(t, permRegistry.RegisterPermission("alert.notifications.inhibition-rules:read", "inhibition-rules:uid:"))
 
 	s := &RBACSync{
 		ac:           acMock,
@@ -878,4 +941,132 @@ func setupTestEnv(t *testing.T) *RBACSync {
 		mapper:       rbac.NewMapperRegistry(),
 	}
 	return s
+}
+
+func TestRBACSync_DatasourceTokenPermissions(t *testing.T) {
+	allActions := []string{
+		"datasources:create", "datasources:read", "datasources:write", "datasources:delete",
+		"datasources:query", "datasources.permissions:read", "datasources.permissions:write",
+		"datasources.caching:read", "datasources.caching:write",
+	}
+	for _, tc := range []struct {
+		grant   string
+		actions []string
+	}{
+		{"loki.datasource.grafana.app:get", []string{"datasources:read", "datasources.caching:read"}},
+		{"loki.datasource.grafana.app:*", allActions},
+		{"query.grafana.app:*", []string{"datasources:query"}},
+		{"query.grafana.app:create", []string{"datasources:query"}},
+		{"query.grafana.app:get", nil},
+		{"query.grafana.app:update", nil},
+		{"loki.datasource.grafana.app/datasources:get", []string{"datasources:read"}},
+		{"query.grafana.app/query:create", []string{"datasources:query"}},
+		{"datasource.grafana.app/query:*", []string{"datasources:query"}},
+		{"query.grafana.app/query:get", nil},
+		{"foo.bar.datasource.grafana.app:*", nil},
+	} {
+		for _, delegated := range []bool{false, true} {
+			name := tc.grant
+			if delegated {
+				name += "/delegated"
+			}
+			t.Run(name, func(t *testing.T) {
+				s := setupTestEnv(t)
+				for _, action := range allActions {
+					scope := "datasources:uid:"
+					if action == "datasources:create" {
+						scope = ""
+					}
+					require.NoError(t, s.permRegistry.RegisterPermission(action, scope))
+				}
+				params := authn.FetchPermissionsParams{K8s: []string{tc.grant}}
+				if delegated {
+					params = authn.FetchPermissionsParams{
+						AllowedActions:       allActions,
+						K8sRestrictedActions: []string{tc.grant},
+					}
+				}
+				ident := &authn.Identity{
+					ID: "datasource-token", Type: claims.TypeAccessPolicy, OrgID: 1,
+					ClientParams: authn.ClientParams{SyncPermissions: true, FetchPermissionsParams: params},
+				}
+				require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+				expected := map[string][]string{}
+				for _, action := range tc.actions {
+					scope := "datasources:uid:*"
+					if action == "datasources:create" {
+						scope = ""
+					}
+					expected[action] = []string{scope}
+				}
+				// Exact equality also ensures query aliases cannot grant configuration or caching access.
+				assert.Equal(t, expected, ident.Permissions[1])
+				if delegated {
+					assert.Equal(t, []string{tc.grant}, ident.ClientParams.FetchPermissionsParams.K8sRestrictedActions)
+				} else {
+					assert.Equal(t, []string{tc.grant}, ident.ClientParams.FetchPermissionsParams.K8s)
+				}
+			})
+		}
+	}
+}
+
+// Model a plugin-specific resource using a real mapping, without changing the
+// production registry to add a resource that does not exist yet.
+type pluginResourceMapper struct {
+	rbac.MapperRegistry
+	custom rbac.Mapping
+}
+
+func (m pluginResourceMapper) GetAll(group string) []rbac.Mapping {
+	mappings := m.MapperRegistry.GetAll(group)
+	if group == "loki.datasource.grafana.app" {
+		mappings = append(mappings, m.custom)
+	}
+	return mappings
+}
+
+func (m pluginResourceMapper) Get(group, resource, subresource string) (rbac.Mapping, bool) {
+	if group == "loki.datasource.grafana.app" && resource == "custom" && subresource == "" {
+		return m.custom, true
+	}
+	return m.MapperRegistry.Get(group, resource, subresource)
+}
+
+func TestRBACSync_DatasourceGroupWithCustomResource(t *testing.T) {
+	for _, tc := range []struct {
+		grant    string
+		expected map[string][]string
+	}{
+		{"loki.datasource.grafana.app:get", map[string][]string{
+			"datasources:read":         {"datasources:uid:*"},
+			"datasources.caching:read": {"datasources:uid:*"},
+			"folders:read":             {"folders:uid:*"},
+		}},
+		{"loki.datasource.grafana.app/custom:get", map[string][]string{
+			"folders:read": {"folders:uid:*"},
+		}},
+		{"loki.datasource.grafana.app/datasources:get", map[string][]string{
+			"datasources:read": {"datasources:uid:*"},
+		}},
+	} {
+		t.Run(tc.grant, func(t *testing.T) {
+			s := setupTestEnv(t)
+			for _, action := range []string{"datasources:read", "datasources.caching:read"} {
+				require.NoError(t, s.permRegistry.RegisterPermission(action, "datasources:uid:"))
+			}
+			custom, ok := s.mapper.Get("folder.grafana.app", "folders", "")
+			require.True(t, ok)
+			s.mapper = pluginResourceMapper{MapperRegistry: s.mapper, custom: custom}
+			ident := &authn.Identity{
+				ID: "datasource-token", Type: claims.TypeAccessPolicy, OrgID: 1,
+				ClientParams: authn.ClientParams{
+					SyncPermissions:        true,
+					FetchPermissionsParams: authn.FetchPermissionsParams{K8s: []string{tc.grant}},
+				},
+			}
+			require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+			assert.Equal(t, tc.expected, ident.Permissions[1])
+		})
+	}
 }

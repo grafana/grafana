@@ -1,40 +1,25 @@
 import deepEqual from 'fast-deep-equal';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 
 import { getLanguage } from '@grafana/i18n/internal';
 
-const deepMemoize: typeof memoize = (fn) => memoize(fn, { isEqual: deepEqual });
+const deepOptions = { isKeyItemEqual: deepEqual };
 
-const createDateTimeFormatter = deepMemoize((locale: string, options: Intl.DateTimeFormatOptions) => {
+const createDateTimeFormatter = memoize((locale: string, options: Intl.DateTimeFormatOptions) => {
   try {
     return new Intl.DateTimeFormat(locale, options);
   } catch {
     return new Intl.DateTimeFormat('en-US', options);
   }
-});
+}, deepOptions);
 
-const createDurationFormatter = deepMemoize((locale: string, options: Intl.DurationFormatOptions) => {
-  return new Intl.DurationFormat(locale, options);
-});
-
-export const formatDate = deepMemoize(
-  (value: number | Date | string, format: Intl.DateTimeFormatOptions = {}): string => {
-    if (typeof value === 'string') {
-      return formatDate(new Date(value), format);
-    }
-
-    const currentLocale = getLanguage();
-
-    const dateFormatter = createDateTimeFormatter(currentLocale, format);
-    return dateFormatter.format(value);
+export const formatDate = memoize((value: number | Date | string, format: Intl.DateTimeFormatOptions = {}): string => {
+  if (typeof value === 'string') {
+    return formatDate(new Date(value), format);
   }
-);
 
-export const formatDuration = deepMemoize(
-  (duration: Intl.DurationInput, options: Intl.DurationFormatOptions = {}): string => {
-    const currentLocale = getLanguage();
+  const currentLocale = getLanguage();
 
-    const dateFormatter = createDurationFormatter(currentLocale, options);
-    return dateFormatter.format(duration);
-  }
-);
+  const dateFormatter = createDateTimeFormatter(currentLocale, format);
+  return dateFormatter.format(value);
+}, deepOptions);

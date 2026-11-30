@@ -2,6 +2,8 @@ import { css } from '@emotion/css';
 import { useId, useMemo } from 'react';
 
 import { createFieldConfigRegistry, type SetFieldConfigOptionsArgs, type StandardEditorContext } from '@grafana/data';
+import { t } from '@grafana/i18n';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type GraphFieldConfig, type TableSparklineCellOptions } from '@grafana/schema';
 import { Field, useStyles2 } from '@grafana/ui';
 import { defaultSparklineCellConfig } from '@grafana/ui/internal';
@@ -13,6 +15,8 @@ type OptionKey = keyof TableSparklineCellOptions;
 
 const optionIds: Array<keyof TableSparklineCellOptions> = [
   'hideValue',
+  'showTooltip',
+  'selectTimeRange',
   'drawStyle',
   'lineInterpolation',
   'barAlignment',
@@ -34,6 +38,25 @@ function getChartCellConfig(cfg: GraphFieldConfig): SetFieldConfigOptionsArgs<Gr
       builder.addBooleanSwitch({
         path: 'hideValue',
         name: 'Hide value',
+      });
+      builder.addBooleanSwitch({
+        path: 'selectTimeRange',
+        name: t('table.name-sparkline-select-time-range', 'Enable time range selection'),
+        description: t(
+          'table.description-sparkline-select-time-range',
+          'Drag to select a time range. Disabled for fields with data links or actions.'
+        ),
+        defaultValue: false,
+        // Only TableNG forwards the callback, and it sits behind both toggles.
+        showIf: () =>
+          getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false) &&
+          getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
+      });
+      builder.addBooleanSwitch({
+        path: 'showTooltip',
+        name: t('table.name-sparkline-show-tooltip', 'Show hover tooltip'),
+        defaultValue: false,
+        showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
       });
     },
   };
