@@ -3,9 +3,19 @@ import { type SilenceFormFields } from 'app/features/alerting/unified/types/sile
 import { matcherToMatcherField } from 'app/features/alerting/unified/utils/alertmanager';
 import { MATCHER_ALERT_RULE_UID } from 'app/features/alerting/unified/utils/constants';
 import { parseQueryParamMatchers } from 'app/features/alerting/unified/utils/matchers';
-import { MatcherOperator, type Silence } from 'app/plugins/datasource/alertmanager/types';
+import { MatcherOperator, type Silence, SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
 import { contextSrv } from '../../../../../core/services/context_srv';
+import { isSupported } from '../../hooks/abilities/abilityUtils';
+import { type AsyncAbility } from '../../hooks/abilities/types';
+
+export function canUpdateSilence(silence: Silence, updateAbility: AsyncAbility, isGrafanaAlertmanager: boolean) {
+  return (
+    silence.status.state !== SilenceState.Expired &&
+    isSupported(updateAbility) &&
+    (isGrafanaAlertmanager ? silence.accessControl?.write === true : updateAbility.granted)
+  );
+}
 
 /**
  * Parse query params and return default silence form values
@@ -49,10 +59,7 @@ export const getFormFieldsForSilence = (silence: Silence): SilenceFormFields => 
     comment: silence.comment,
     createdBy: isExpired ? contextSrv.user.name : silence.createdBy,
     duration: intervalToAbbreviatedDurationString(interval),
-    isRegex: false,
     matchers: silence.matchers?.map(matcherToMatcherField) || [],
-    matcherName: '',
-    matcherValue: '',
     timeZone: DefaultTimeZone,
   };
 };
@@ -71,9 +78,6 @@ export const getDefaultSilenceFormValues = (partial?: Partial<SilenceFormFields>
     comment: `created ${dateTime().format('YYYY-MM-DD HH:mm')}`,
     createdBy: contextSrv.user.name,
     duration: '2h',
-    isRegex: false,
-    matcherName: '',
-    matcherValue: '',
     timeZone: DefaultTimeZone,
     matchers: [{ name: '', value: '', operator: MatcherOperator.equal }],
     ...partial,

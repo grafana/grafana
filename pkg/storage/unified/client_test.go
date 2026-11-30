@@ -192,7 +192,6 @@ func TestUnifiedStorageClient(t *testing.T) {
 				nil,
 				nil,
 				nil,
-				nil,
 			)
 			require.NoError(t, err)
 
@@ -222,7 +221,6 @@ func TestUnifiedStorageClient(t *testing.T) {
 				nil,
 				nil,
 				authlib.FixedAccessClient(true),
-				nil,
 				nil,
 				nil,
 				nil,
@@ -305,7 +303,7 @@ func TestNewSearchClient(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, client)
 
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		_, callErr := client.Search(ctx, &resourcepb.ResourceSearchRequest{})
 		require.NotContains(t, callErr.Error(), "Requester was not found in the context",
 			"authlib branch must not require a Requester in ctx")
@@ -335,7 +333,7 @@ func TestNewSearchClient(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, client)
 
-		_, err = client.Search(context.Background(), &resourcepb.ResourceSearchRequest{})
+		_, err = client.Search(t.Context(), &resourcepb.ResourceSearchRequest{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "Requester was not found in the context")
 		require.Empty(t, searchServer.getCalls(), "request should die in outbound interceptor, never reach server")

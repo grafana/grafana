@@ -72,7 +72,7 @@ func TestNewQuotaService(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			logger := log.NewNopLogger()
 			reg := prometheus.NewRegistry()
 			tcr := tracing.NewNoopTracerService()
@@ -99,7 +99,7 @@ func TestNewQuotaService(t *testing.T) {
 }
 
 func TestQuotaService_ConfigReload(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	logger := log.NewNopLogger()
 	reg := prometheus.NewRegistry()
 	tcr := tracing.NewNoopTracerService()
@@ -411,7 +411,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			logger := log.NewNopLogger()
 			reg := prometheus.NewRegistry()
 			tcr := tracing.NewNoopTracerService()
@@ -424,7 +424,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
 			err = service.init(ctx)
 			require.NoError(t, err, "failed to initialize quota service")
 			t.Cleanup(func() {
-				_ = service.stop(ctx)
+				_ = service.stop(context.WithoutCancel(ctx))
 			})
 
 			quota, err := service.GetQuota(ctx, tt.nsr)

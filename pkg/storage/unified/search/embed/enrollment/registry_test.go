@@ -28,7 +28,7 @@ func testManifest(group, plural string, revision int, versions map[string][]app.
 		m.Versions = append(m.Versions, app.ManifestVersion{
 			Name: version,
 			Kinds: []app.ManifestVersionKind{{
-				Kind: "Widget", Plural: plural, Embed: &app.ManifestVersionKindEmbed{Fields: fields},
+				Kind: "Widget", Plural: plural, Resource: plural, Embed: &app.ManifestVersionKindEmbed{Fields: fields},
 			}},
 		})
 	}
@@ -285,7 +285,7 @@ func extract(t *testing.T, builder embed.Builder, version string, spec map[strin
 	t.Helper()
 	value, err := json.Marshal(map[string]any{"apiVersion": builder.Group() + "/" + version, "spec": spec})
 	require.NoError(t, err)
-	return builder.Extract(context.Background(), &resourcepb.ResourceKey{Group: builder.Group(), Resource: builder.Resource(), Name: "one"}, value, "")
+	return builder.Extract(t.Context(), &resourcepb.ResourceKey{Group: builder.Group(), Resource: builder.Resource(), Name: "one"}, value, "")
 }
 
 type testCustomBuilder struct {

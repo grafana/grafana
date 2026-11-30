@@ -1,4 +1,4 @@
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { type LocalPlugin } from 'app/features/plugins/admin/types';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -37,5 +37,5 @@ export function pluginAvailability(): Promise<ReadonlyMap<string, PluginAvailabi
 }
 
 export function setupGuideEnabled(): Promise<boolean> {
-  return pluginAvailability().then((availability) => availability.get(SETUPGUIDE_PLUGIN_ID)?.state === 'setup');
+  return pluginAvailability().then((availability) => availability.get(SETUPGUIDE_APP_ID)?.state === 'setup');
 }

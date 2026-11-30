@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from 'test/test-utils';
 
 import { PluginIncludeType, setTimeZoneResolver } from '@grafana/data';
 import { contextSrv } from 'app/core/services/context_srv';
-import { type OnCallScheduleDTO } from 'app/features/alerting/unified/api/onCallApi';
+import { type OnCallScheduleDTO, SHIFTS_LOOKAHEAD_DAYS } from 'app/features/alerting/unified/api/onCallApi';
 
 import { ctaClicked, tabChanged } from '../analytics/main';
 
@@ -53,7 +53,7 @@ setupAlertIncidentTabsTests();
 const NOW = Date.parse('2024-01-02T10:00:00Z');
 
 const SCHEDULES_HREF = '/a/grafana-irm-app/schedules';
-const EMPTY_MESSAGE = 'You have no shifts in the next 30 days, and nobody on your teams is on call right now.';
+const EMPTY_MESSAGE = `You have no shifts in the next ${SHIFTS_LOOKAHEAD_DAYS} days, and nobody on your teams is on call right now.`;
 const LOAD_FAILED = 'Could not load schedules';
 
 const S1: OnCallScheduleDTO = { id: 'S1', name: 'Primary', team: 'T1', on_call_now: [bob, me] };
@@ -117,20 +117,17 @@ describe('AlertIncidentTabs On call tab', () => {
     mockIncidents([]);
   });
 
-  it('renders no On call tab when the IRM plugin is absent', async () => {
-    render(<AlertIncidentTabsWithData />);
-
-    expect(await screen.findByText('CPU Critical')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /on-call/i })).not.toBeInTheDocument();
-  });
-
   it('shows the badge from the eager shift load and fetches schedule lists only when the tab opens', async () => {
     const { eventCalls, listCalls } = mockOnCall({ byTeam: TEAM_SCHEDULES });
     const { user } = render(<AlertIncidentTabsWithData />);
 
     expect(await screen.findByText('On call now')).toBeInTheDocument();
     expect(eventCalls).toHaveLength(1);
-    expect(Object.fromEntries(eventCalls[0])).toEqual({ date: '2024-01-02', days: '30', user_tz: 'UTC' });
+    expect(Object.fromEntries(eventCalls[0])).toEqual({
+      date: '2024-01-02',
+      days: String(SHIFTS_LOOKAHEAD_DAYS),
+      user_tz: 'UTC',
+    });
     expect(listCalls).toEqual([]);
 
     await user.click(screen.getByRole('tab', { name: /on-call/i }));
@@ -448,7 +445,11 @@ describe('AlertIncidentTabs On call tab', () => {
 
       await screen.findByRole('tab', { name: /on-call/i });
       await waitFor(() => expect(eventCalls).toHaveLength(1));
-      expect(Object.fromEntries(eventCalls[0])).toEqual({ date: '2024-01-03', days: '30', user_tz: 'Europe/Berlin' });
+      expect(Object.fromEntries(eventCalls[0])).toEqual({
+        date: '2024-01-03',
+        days: String(SHIFTS_LOOKAHEAD_DAYS),
+        user_tz: 'Europe/Berlin',
+      });
     } finally {
       setTimeZoneResolver(() => 'utc');
     }

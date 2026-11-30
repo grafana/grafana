@@ -2,6 +2,7 @@ package statsimpl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
@@ -50,9 +52,6 @@ func TestIntegrationStatsDataAccess(t *testing.T) {
 	dashSvc.On("GetDashboardTags", mock.Anything, &dashboards.GetDashboardTagsQuery{OrgID: 1}).Return([]*dashboards.DashboardTagCloudItem{{Term: "test"}}, nil)
 	dashSvc.On("GetDashboardTags", mock.Anything, &dashboards.GetDashboardTagsQuery{OrgID: 2}).Return([]*dashboards.DashboardTagCloudItem{}, nil)
 	dashSvc.On("GetDashboardTags", mock.Anything, &dashboards.GetDashboardTagsQuery{OrgID: 3}).Return([]*dashboards.DashboardTagCloudItem{}, nil)
-	dashSvc.On("CountProvisionedDashboardsInOrg", mock.Anything, int64(1)).Return(int64(0), nil)
-	dashSvc.On("CountProvisionedDashboardsInOrg", mock.Anything, int64(2)).Return(int64(0), nil)
-	dashSvc.On("CountProvisionedDashboardsInOrg", mock.Anything, int64(3)).Return(int64(0), nil)
 
 	folderService := &foldertest.FakeService{}
 	folderService.ExpectedFolders = []*folder.Folder{{ID: 1}, {ID: 2}, {ID: 3}}
@@ -78,57 +77,87 @@ func TestIntegrationStatsDataAccess(t *testing.T) {
 		features:       featuremgmt.WithFeatures(),
 		namespacer:     request.GetNamespaceMapper(cfg),
 		unifiedStorage: unifiedStorage,
-		ruleStore:      &rules.RuleStore{SQLStore: db},
+		ruleService:    ngrulesvc.NewService(&rules.RuleStore{SQLStore: db}),
 	}
 
-	t.Run("Get system stats should not results in error", func(t *testing.T) {
-		query := stats.GetSystemStatsQuery{}
-		result, err := statsService.GetSystemStats(context.Background(), &query)
-		require.NoError(t, err)
-		assert.Equal(t, int64(3), result.Users)
-		assert.Equal(t, int64(0), result.Editors)
-		assert.Equal(t, int64(0), result.Viewers)
-		assert.Equal(t, int64(3), result.Admins)
-		assert.Equal(t, int64(0), result.LibraryPanels)
-		assert.Equal(t, int64(0), result.LibraryVariables)
-		assert.Equal(t, int64(0), result.APIKeys)
-		assert.Equal(t, int64(2), result.Correlations)
-		assert.Equal(t, int64(3), result.Orgs)
-		assert.Equal(t, int64(15), result.Dashboards)   // 5 per org from mock × 3 orgs
-		assert.Equal(t, int64(15), result.Folders)      // 5 per org from mock × 3 orgs
-		assert.Equal(t, int64(15), result.Playlists)    // 5 per org from mock × 3 orgs
-		assert.Equal(t, int64(15), result.Repositories) // 5 per org from mock × 3 orgs
-		assert.NotNil(t, result.DatabaseCreatedTime)
-		assert.Equal(t, db.GetDialect().DriverName(), result.DatabaseDriver)
-	})
+	for _, tc := range []struct {
+		name            string
+		query           *stats.GetSystemStatsQuery
+		wantProvisioned int64
+		countErr        error
+	}{
+		{name: "default query includes provisioned dashboards", query: &stats.GetSystemStatsQuery{}, wantProvisioned: 6},
+		{name: "nil query includes provisioned dashboards", wantProvisioned: 6},
+		{name: "total metrics skip provisioned dashboard searches", query: &stats.GetSystemStatsQuery{SkipProvisionedDashboardCount: true}},
+		{name: "provisioned dashboard count errors propagate", query: &stats.GetSystemStatsQuery{}, countErr: errors.New("provisioned dashboard count failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dashSvc := &dashboards.FakeDashboardService{}
+			if tc.countErr != nil {
+				dashSvc.On("CountProvisionedDashboardsInOrg", mock.Anything, int64(1)).Return(int64(0), tc.countErr).Once()
+			} else if tc.query == nil || !tc.query.SkipProvisionedDashboardCount {
+				for _, orgID := range []int64{1, 2, 3} {
+					dashSvc.On("CountProvisionedDashboardsInOrg", mock.Anything, orgID).Return(orgID, nil).Once()
+				}
+			}
+			t.Cleanup(func() { dashSvc.AssertExpectations(t) })
+			service := *statsService
+			service.dashSvc = dashSvc
+			result, err := service.GetSystemStats(t.Context(), tc.query)
+			if tc.countErr != nil {
+				require.ErrorIs(t, err, tc.countErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantProvisioned, result.ProvisionedDashboards)
+			if tc.query != nil && tc.query.SkipProvisionedDashboardCount {
+				dashSvc.AssertNotCalled(t, "CountProvisionedDashboardsInOrg", mock.Anything, mock.Anything)
+			}
+			assert.Equal(t, int64(3), result.Users)
+			assert.Equal(t, int64(0), result.Editors)
+			assert.Equal(t, int64(0), result.Viewers)
+			assert.Equal(t, int64(3), result.Admins)
+			assert.Equal(t, int64(0), result.LibraryPanels)
+			assert.Equal(t, int64(0), result.LibraryVariables)
+			assert.Equal(t, int64(0), result.APIKeys)
+			assert.Equal(t, int64(2), result.Correlations)
+			assert.Equal(t, int64(3), result.Orgs)
+			assert.Equal(t, int64(15), result.Dashboards)
+			assert.Equal(t, int64(15), result.Folders)
+			assert.Equal(t, int64(15), result.Playlists)
+			assert.Equal(t, int64(15), result.Repositories)
+			assert.NotNil(t, result.DatabaseCreatedTime)
+			assert.Equal(t, db.GetDialect().DriverName(), result.DatabaseDriver)
+		})
+	}
 
 	t.Run("Get system user count stats should not results in error", func(t *testing.T) {
 		query := stats.GetSystemUserCountStatsQuery{}
-		_, err := statsService.GetSystemUserCountStats(context.Background(), &query)
+		_, err := statsService.GetSystemUserCountStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get datasource stats should not results in error", func(t *testing.T) {
 		query := stats.GetDataSourceStatsQuery{}
-		_, err := statsService.GetDataSourceStats(context.Background(), &query)
+		_, err := statsService.GetDataSourceStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get datasource access stats should not results in error", func(t *testing.T) {
 		query := stats.GetDataSourceAccessStatsQuery{}
-		_, err := statsService.GetDataSourceAccessStats(context.Background(), &query)
+		_, err := statsService.GetDataSourceAccessStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get alert notifier stats should not results in error", func(t *testing.T) {
 		query := stats.GetAlertNotifierUsageStatsQuery{}
-		_, err := statsService.GetAlertNotifiersUsageStats(context.Background(), &query)
+		_, err := statsService.GetAlertNotifiersUsageStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get admin stats should not result in error", func(t *testing.T) {
 		query := stats.GetAdminStatsQuery{}
-		stats, err := statsService.GetAdminStats(context.Background(), &query)
+		stats, err := statsService.GetAdminStats(t.Context(), &query)
 		assert.NoError(t, err)
 		assert.Equal(t, int64(1), stats.Tags)
 		assert.Equal(t, int64(15), stats.Dashboards) // 5 per org from mock × 3 orgs
@@ -140,7 +169,7 @@ func TestIntegrationStatsDataAccess(t *testing.T) {
 		orgs := []*org.OrgDTO{
 			{ID: 1}, {ID: 2}, {ID: 3},
 		}
-		counts, err := statsService.getResourceCounts(context.Background(), orgs, []string{
+		counts, err := statsService.getResourceCounts(t.Context(), orgs, []string{
 			"playlist.grafana.app/playlists",
 			"provisioning.grafana.app/repositories",
 		})
@@ -160,7 +189,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 	)
 
 	bus := bus.ProvideBus(tracing.InitializeTracerForTest())
-	correlationsSvc := correlationstest.New(context.Background(), db, cfg, bus)
+	correlationsSvc := correlationstest.New(t.Context(), db, cfg, bus)
 
 	c := make([]correlations.Correlation, 2)
 	for i := range c {
@@ -174,7 +203,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 				Type:   correlations.CorrelationType("query"),
 			},
 		}
-		correlation, err := correlationsSvc.CreateCorrelation(context.Background(), cmd)
+		correlation, err := correlationsSvc.CreateCorrelation(t.Context(), cmd)
 		require.NoError(t, err)
 		c[i] = correlation
 	}
@@ -187,7 +216,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 			Login:   fmt.Sprintf("user_test_%v_login", i),
 			OrgName: fmt.Sprintf("Org #%v", i),
 		}
-		user, err := userSvc.Create(context.Background(), &cmd)
+		user, err := userSvc.Create(t.Context(), &cmd)
 		require.NoError(t, err)
 		users[i] = *user
 	}
@@ -198,7 +227,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[1].ID,
 		Role:   org.RoleEditor,
 	}
-	err := orgService.AddOrgUser(context.Background(), cmd)
+	err := orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	// add 3rd user as viewer
@@ -207,7 +236,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[2].ID,
 		Role:   org.RoleViewer,
 	}
-	err = orgService.AddOrgUser(context.Background(), cmd)
+	err = orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	// add 1st user as admin
@@ -216,7 +245,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[0].ID,
 		Role:   org.RoleAdmin,
 	}
-	err = orgService.AddOrgUser(context.Background(), cmd)
+	err = orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	return orgService

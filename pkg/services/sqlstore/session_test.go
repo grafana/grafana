@@ -13,6 +13,25 @@ import (
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
+func TestSessionFromContext(t *testing.T) {
+	sess := &DBSession{}
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want *DBSession
+	}{
+		{name: "no session", ctx: t.Context()},
+		{name: "typed nil session", ctx: context.WithValue(t.Context(), ContextSessionKey{}, (*DBSession)(nil))},
+		{name: "other value type", ctx: context.WithValue(t.Context(), ContextSessionKey{}, "session")},
+		{name: "session", ctx: context.WithValue(t.Context(), ContextSessionKey{}, sess), want: sess},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Same(t, tc.want, SessionFromContext(tc.ctx))
+			require.Equal(t, tc.want != nil, IsInTransaction(tc.ctx))
+		})
+	}
+}
+
 func TestIntegration_RetryingDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
@@ -32,7 +51,7 @@ func TestIntegration_RetryingDisabled(t *testing.T) {
 				i++
 				return errors.New("some error")
 			}
-			err := f(context.Background(), callback)
+			err := f(t.Context(), callback)
 			require.Error(t, err)
 			require.Equal(t, 1, i)
 		})
@@ -44,7 +63,7 @@ func TestIntegration_RetryingDisabled(t *testing.T) {
 					i++
 					return e
 				}
-				err := f(context.Background(), callback)
+				err := f(t.Context(), callback)
 				require.Error(t, err)
 				require.Equal(t, 1, i)
 			})
@@ -56,7 +75,7 @@ func TestIntegration_RetryingDisabled(t *testing.T) {
 				i++
 				return nil
 			}
-			err := f(context.Background(), callback)
+			err := f(t.Context(), callback)
 			require.NoError(t, err)
 			require.Equal(t, 1, i)
 		})
@@ -81,7 +100,7 @@ func TestIntegration_RetryingOnFailures(t *testing.T) {
 				i++
 				return errors.New("some error")
 			}
-			err := f(context.Background(), callback)
+			err := f(t.Context(), callback)
 			require.Error(t, err)
 			require.Equal(t, 1, i)
 		})
@@ -93,7 +112,7 @@ func TestIntegration_RetryingOnFailures(t *testing.T) {
 					i++
 					return e
 				}
-				err := f(context.Background(), callback)
+				err := f(t.Context(), callback)
 				require.Error(t, err)
 				require.Equal(t, store.dbCfg.QueryRetries, i)
 			})
@@ -112,7 +131,7 @@ func TestIntegration_RetryingOnFailures(t *testing.T) {
 				}
 				return err
 			}
-			err := f(context.Background(), callback)
+			err := f(t.Context(), callback)
 			require.NoError(t, err)
 			require.Equal(t, store.dbCfg.QueryRetries, i)
 		})
@@ -120,7 +139,7 @@ func TestIntegration_RetryingOnFailures(t *testing.T) {
 
 	// Check SQL query
 	sess := store.GetSqlxSession()
-	rows, err := sess.Query(context.Background(), `SELECT "hello",2.3,4`)
+	rows, err := sess.Query(t.Context(), `SELECT "hello",2.3,4`)
 	t.Cleanup(func() {
 		err := rows.Close()
 		require.NoError(t, err)

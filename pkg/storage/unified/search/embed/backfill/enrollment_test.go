@@ -1,7 +1,6 @@
 package backfill
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -34,7 +33,7 @@ func folderManifest(revision int, fields ...app.ManifestVersionKindEmbedField) *
 		Versions: []app.ManifestVersion{{
 			Name: "v1",
 			Kinds: []app.ManifestVersionKind{{
-				Kind: "Folder", Plural: "folders", Embed: &app.ManifestVersionKindEmbed{Fields: fields},
+				Kind: "Folder", Plural: "folders", Resource: "folders", Embed: &app.ManifestVersionKindEmbed{Fields: fields},
 			}},
 		}},
 	}
@@ -179,7 +178,7 @@ func TestRunBackfillCollectionUnavailable(t *testing.T) {
 			vec.resolveErr = tt.resolveErr
 			vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 			b := newBackfiller(t, storage, vec)
-			b.runBackfill(context.Background())
+			b.runBackfill(t.Context())
 			assert.Empty(t, storage.listCalls)
 			assert.Empty(t, vec.completedJobIDs)
 			assert.Empty(t, vec.reopenCalls)

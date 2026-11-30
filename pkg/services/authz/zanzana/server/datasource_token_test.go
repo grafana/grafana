@@ -58,7 +58,7 @@ func TestIntegrationDatasourceTokenBoundary(t *testing.T) {
 			}
 			srv.calls = 0
 			client := authz.NewClient(channel)
-			res, err := client.Check(context.Background(), id, types.CheckRequest{
+			res, err := client.Check(t.Context(), id, types.CheckRequest{
 				Namespace: namespace, Group: tc.group, Resource: "datasources", Subresource: "query", Verb: "create", Name: tc.uid,
 			}, "")
 			require.NoError(t, err)

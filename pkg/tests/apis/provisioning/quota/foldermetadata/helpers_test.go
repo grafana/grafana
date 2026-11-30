@@ -1,7 +1,6 @@
 package foldermetadata
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -13,9 +12,6 @@ import (
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
 )
 
-// Folder metadata is enabled by default — we intentionally omit
-// common.WithoutProvisioningFolderMetadata so that _folder.json files
-// are honoured during sync.
 var env = common.NewSharedGitEnv()
 
 func sharedGitHelper(t *testing.T) *common.GitTestHelper {
@@ -53,6 +49,6 @@ func folderMetadataJSON(uid, title string) []byte {
 
 func requireFolderNotExists(t *testing.T, helper *common.GitTestHelper, folderUID string) {
 	t.Helper()
-	_, err := helper.Folders.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+	_, err := helper.Folders.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 	require.True(t, apierrors.IsNotFound(err), "folder %s should not exist, got: %v", folderUID, err)
 }

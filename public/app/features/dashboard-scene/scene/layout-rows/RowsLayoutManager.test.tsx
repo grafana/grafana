@@ -647,6 +647,30 @@ describe('RowsLayoutManager', () => {
       expect(edit).not.toHaveBeenCalled();
       expect(lastEditUndo).toBeUndefined();
     });
+
+    it.each(['view', 'agent'] as const)(
+      'should toggle rows without an edit action in %s mode, where edit actions are refused',
+      (mode) => {
+        setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+        const rowsLayoutManager = new RowsLayoutManager({
+          rows: [new RowItem({ title: 'Row 1', collapse: false }), new RowItem({ title: 'Row 2', collapse: true })],
+        });
+        new DashboardScene({ body: rowsLayoutManager, isEditing: mode === 'agent', mode });
+        const [row1, row2] = rowsLayoutManager.state.rows;
+
+        rowsLayoutManager.collapseAllRows();
+
+        expect(edit).not.toHaveBeenCalled();
+        expect(row1.getCollapsedState()).toBe(true);
+        expect(row2.getCollapsedState()).toBe(true);
+
+        rowsLayoutManager.expandAllRows();
+
+        expect(edit).not.toHaveBeenCalled();
+        expect(row1.getCollapsedState()).toBe(false);
+        expect(row2.getCollapsedState()).toBe(false);
+      }
+    );
   });
 
   describe('duplicate', () => {
@@ -750,5 +774,44 @@ describe('RowsLayoutManager', () => {
         expect(panelKeys).toEqual(['panel-5', 'panel-6', 'panel-7', 'panel-8']);
       });
     });
+  });
+});
+
+describe('duplicateRow with questions', () => {
+  function gridOf(...panelIds: number[]) {
+    return new DefaultGridLayoutManager({
+      grid: new SceneGridLayout({
+        children: panelIds.map(
+          (id) => new DashboardGridItem({ body: new VizPanel({ key: `panel-${id}`, pluginId: 'table' }) })
+        ),
+      }),
+    });
+  }
+
+  it("points the copy's questions at the copied panels, and keeps the ones picked outside the row", () => {
+    const errors = new RowItem({
+      title: 'Errors',
+      questions: [
+        { text: 'Why did errors rise?', sources: [{ panelId: 1 }, { panelId: 3 }] },
+        { text: 'What stands out?' },
+      ],
+      layout: gridOf(1, 2),
+    });
+    const manager = buildRowsLayoutManager([errors, new RowItem({ title: 'Latency', layout: gridOf(3) })]);
+
+    manager.duplicateRow(errors);
+
+    const copy = manager.state.rows[2];
+    expect(
+      copy
+        .getLayout()
+        .getVizPanels()
+        .map((panel) => panel.state.key)
+    ).toEqual(['panel-4', 'panel-5']);
+    expect(copy.state.questions).toEqual([
+      { text: 'Why did errors rise?', sources: [{ panelId: 4 }, { panelId: 3 }] },
+      { text: 'What stands out?' },
+    ]);
+    expect(errors.state.questions?.[0].sources).toEqual([{ panelId: 1 }, { panelId: 3 }]);
   });
 });
