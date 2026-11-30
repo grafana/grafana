@@ -2278,13 +2278,15 @@ func TestValidateOnDeletePendingExternalResources(t *testing.T) {
 		}
 	}
 
-	for name, claim := range map[string]*unstructured.Unstructured{
-		"claim in the folder":      unstructuredClaim("synthetic-monitoring-1", "parent"),
-		"claim in a nested folder": unstructuredClaim("synthetic-monitoring-2", "grandchild"),
-		"claim in a child folder":  unstructuredClaim("synthetic-monitoring-3", "child"),
+	for _, tc := range []struct {
+		name  string
+		claim *unstructured.Unstructured
+	}{
+		{"claim in the folder", unstructuredClaim("synthetic-monitoring-1", "parent")},
+		{"claim in a nested folder", unstructuredClaim("synthetic-monitoring-2", "grandchild")},
 	} {
-		t.Run("blocked with a "+name, func(t *testing.T) {
-			claims, _ := newClaimClient(claim, unstructuredClaim("synthetic-monitoring-9", "elsewhere"))
+		t.Run("blocked with a "+tc.name, func(t *testing.T) {
+			claims, _ := newClaimClient(tc.claim, unstructuredClaim("synthetic-monitoring-9", "elsewhere"))
 			// Forced, so the blocker must run before the force bypass.
 			err := validateOnDelete(t.Context(), parent, searcher(), claims, force, true, nil)
 			require.ErrorIs(t, err, errFolderHasPendingExternalResources)

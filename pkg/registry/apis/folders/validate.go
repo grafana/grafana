@@ -62,8 +62,7 @@ const externalResourceFolderLabel = "externalresource.grafana.app/folder"
 // claimSelectorBatchSize bounds the folder UIDs in one claim label selector.
 const claimSelectorBatchSize = 100
 
-var errFolderHasPendingExternalResources = errutil.Conflict("folder.pending-external-resources", errutil.WithPublicMessage("folder has pending external resources")).
-	Errorf("folder has pending external resources")
+var errFolderHasPendingExternalResources = folder.ErrFolderHasPendingExternalResources.Errorf("folder has pending external resources")
 
 // resourceClientFunc resolves a dynamic client for one resource; a nil client means none is configured.
 type resourceClientFunc func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
@@ -665,7 +664,7 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 	}
 
 	// Walk the tree a level at a time. The folder itself goes first, so a missing group returns before
-	// any descendant is searched.
+	// any descendant is searched, unless the folder's UID can't be a label value and nothing was listed.
 	level := []string{f.Name}
 	for len(level) > 0 {
 		found, err := hasClaims(level)

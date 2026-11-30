@@ -22,6 +22,12 @@ var ErrInternal = errutil.Internal("folder.internal")
 var ErrCircularReference = errutil.BadRequest("folder.circular-reference", errutil.WithPublicMessage("Circular reference detected"))
 var ErrTargetRegistrySrvConflict = errutil.Internal("folder.target-registry-srv-conflict")
 var ErrFolderNotEmpty = errutil.BadRequest("folder.not-empty", errutil.WithPublicMessage("Folder cannot be deleted: folder is not empty"))
+
+// PendingExternalResourcesMessageID identifies ErrFolderHasPendingExternalResources after it crossed the
+// folder API as a status error, whose details carry only the message ID.
+const PendingExternalResourcesMessageID = "folder.pending-external-resources"
+
+var ErrFolderHasPendingExternalResources = errutil.Conflict(PendingExternalResourcesMessageID, errutil.WithPublicMessage("folder has pending external resources"))
 var ErrCountFailed = errutil.Internal("folder.count-failed").MustTemplate(
 	"count failed for {{.Private.resources}}: {{.Error}}",
 	errutil.WithPublic("count failed: could not count {{.Public.resources}}"),

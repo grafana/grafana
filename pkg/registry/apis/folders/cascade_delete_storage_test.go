@@ -45,6 +45,7 @@ import (
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
+	libraryelementsmodel "github.com/grafana/grafana/pkg/services/libraryelements/model"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
@@ -1345,15 +1346,46 @@ func TestCascadeDelete_DeletesExternalResourcesInFolder(t *testing.T) {
 	}
 }
 
+func TestCascadeDelete_RetriesAReplacedExternalResource(t *testing.T) {
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	searcher := &fakeCascadeSearcher{linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}}
+	s, dyn := newLinkCascade(store, searcher, unstructuredLink("synthetic-monitoring-1", "root"))
+	conflicts := 1
+	dyn.PrependReactor("delete", externalResourceGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		if conflicts == 0 {
+			return false, nil, nil
+		}
+		conflicts--
+		return true, nil, apierrors.NewConflict(externalResourceGVR.GroupResource(), "synthetic-monitoring-1", errors.New("uid precondition failed"))
+	})
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	gets := 0
+	for _, action := range dyn.Actions() {
+		if action.GetVerb() == "get" {
+			gets++
+		}
+	}
+	require.Equal(t, 2, gets, "the link is read again after the conflict")
+	_, err = dyn.Resource(externalResourceGVR).Namespace("default").Get(ctxWithNamespace(), "synthetic-monitoring-1", metav1.GetOptions{})
+	require.True(t, apierrors.IsNotFound(err), "the link is deleted after the conflict")
+}
+
 func TestCascadeDelete_MissingExternalResourceGroupIsNoOp(t *testing.T) {
-	for name, searcher := range map[string]*fakeCascadeSearcher{
-		"search finds no index": {errByResource: map[string]error{externalResourceGVR.Resource: grpcstatus.Error(grpccodes.NotFound, "not found")}},
-		"stale hit, group gone": {linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}},
+	for _, tc := range []struct {
+		name     string
+		searcher *fakeCascadeSearcher
+	}{
+		{"search finds no index", &fakeCascadeSearcher{errByResource: map[string]error{externalResourceGVR.Resource: grpcstatus.Error(grpccodes.NotFound, "not found")}}},
+		{"stale hit, group gone", &fakeCascadeSearcher{linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}}},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			setKubernetesFolderCascadeDeleteToggle(t, true)
 			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
-			s, dyn := newLinkCascade(store, searcher)
+			s, dyn := newLinkCascade(store, tc.searcher)
 			dyn.PrependReactor("*", externalResourceGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
 				return true, nil, apierrors.NewNotFound(externalResourceGVR.GroupResource(), "")
 			})
@@ -1371,13 +1403,14 @@ type recordingContentsDeleter struct {
 	folders   []string
 	deletedBy []identity.Requester
 	gotCtx    []context.Context
+	err       error
 }
 
 func (r *recordingContentsDeleter) DeleteInFolder(ctx context.Context, _, folderUID string, user identity.Requester) error {
 	r.folders = append(r.folders, folderUID)
 	r.deletedBy = append(r.deletedBy, user)
 	r.gotCtx = append(r.gotCtx, ctx)
-	return nil
+	return r.err
 }
 
 func TestCascadeDelete_DeletesContentsPerFolder(t *testing.T) {
@@ -1399,6 +1432,18 @@ func TestCascadeDelete_DeletesContentsPerFolder(t *testing.T) {
 	for _, got := range deleter.deletedBy {
 		require.Equal(t, requester, got, "contents must be attributed to the real requester, not the service identity used to enumerate the cascade")
 	}
+}
+
+func TestCascadeDelete_ConnectedLibraryPanelsAreForbidden(t *testing.T) {
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	deleter := &recordingContentsDeleter{err: fmt.Errorf("delete library panels: %w", libraryelementsmodel.ErrFolderHasConnectedLibraryElements)}
+	s := &cascadeDeleteStorage{Storage: store, searcher: &fakeCascadeSearcher{}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient, contentsDeleter: deleter}
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	require.Equal(t, "Folder could not be deleted because it contains library elements in use", err.Error())
+	require.Empty(t, store.deleted)
 }
 
 func TestCascadeDelete_MarksUncheckedDeleteAuthorizedOnlyWhenAccessClientChecked(t *testing.T) {
