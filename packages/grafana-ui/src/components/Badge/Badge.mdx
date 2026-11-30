@@ -17,7 +17,7 @@ Use `Badge` for a short, read-only label next to other content, such as a status
 
 - **A feature's release stage.** Use `FeatureBadge` with `featureState`. It renders a `Badge` with the standard text, icon and color for each stage, in accordance with [Grafana's Release Life Cycle](https://grafana.com/docs/release-life-cycle).
 - **A user-defined label, such as a dashboard tag.** Use [Tag](?path=/docs/information-tag--docs).
-- **A label that users click or remove.** Use `Tag`. Its `onClick` renders the label as a button, and `onRemove` adds a remove button. `Badge` renders a `div` with no button role or keyboard activation, so don't attach `onClick` to it.
+- **A label that users click or remove.** Use `Tag`. Its `onClick` renders the label as a button, and `onRemove` adds a remove button. Stable Grafana releases through 13.3.2 lack `Tag.onRemove`; see [Tag](?path=/docs/information-tag--docs). `Badge` renders a `div` with no button role or keyboard activation, so don't attach `onClick` to it.
 
 ## Do's and don'ts
 
