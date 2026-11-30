@@ -6,6 +6,7 @@ import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Avatar, Icon, IconButton, Link, Spinner, Text, useStyles2 } from '@grafana/ui';
 import { getSvgSize } from '@grafana/ui/internal';
+import { isPluginManagedFolder } from 'app/features/provisioning/utils/managedResource';
 import { DescriptionTooltip } from 'app/features/search/components/DescriptionTooltip';
 import { getIconForItem } from 'app/features/search/service/utils';
 
@@ -56,7 +57,8 @@ export function NameCell({ row: { original: data }, onFolderClick, treeID, permi
   }
 
   // Nested rows sit beneath their managed root, so only root rows need the repository badge in this tree.
-  const showRepoBadge = !item.parentUID;
+  // A plugin can manage a folder anywhere, so every plugin-managed folder row gets its own badge.
+  const showManagedBadge = !item.parentUID || isPluginManagedFolder(item);
 
   return (
     <>
@@ -114,7 +116,7 @@ export function NameCell({ row: { original: data }, onFolderClick, treeID, permi
           )}
         </Text>
 
-        {showRepoBadge && <FolderRepo folder={item} canEdit={canEditItem} />}
+        {showManagedBadge && <FolderRepo folder={item} canEdit={canEditItem} />}
 
         <DescriptionTooltip description={item.description} />
 

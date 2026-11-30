@@ -105,4 +105,14 @@ describe('NestedFolderList', () => {
 
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
+
+  it('shows the plugin badge for a nested plugin-managed browse row', () => {
+    const pluginFolder: DashboardsTreeItem<DashboardViewItem> = {
+      ...NESTED_PROVISIONED_FOLDER,
+      item: { ...NESTED_PROVISIONED_FOLDER.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' },
+    };
+    renderList({ items: [pluginFolder], foldersAreOpenable: true });
+
+    expect(screen.getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+  });
 });

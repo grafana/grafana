@@ -13,6 +13,7 @@ import { Indent } from 'app/core/components/Indent/Indent';
 import { ReadOnlyBadge } from 'app/core/components/ReadOnlyBadge/ReadOnlyBadge';
 import { childrenByParentUIDSelector, rootItemsSelector } from 'app/features/browse-dashboards/state/hooks';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
+import { isPluginManagedFolder } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { useSelector } from 'app/types/store';
 
@@ -214,7 +215,8 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
 
   const isSearchItem = !foldersAreOpenable;
   // Search results are flat, so nested matches need their own badge; browse rows inherit it from their visible root.
-  const showRepoBadge = isSearchItem || !item.parentUID;
+  // A plugin can manage a folder anywhere, so every plugin-managed folder row gets its own badge.
+  const showManagedBadge = isSearchItem || !item.parentUID || isPluginManagedFolder(item);
   const teamOwner = teamFolderOwnersByUid?.[item.uid];
 
   return (
@@ -273,7 +275,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
               tooltip={t('folder-picker.read-only-folder-tooltip', "You can't create dashboards in this folder")}
             />
           )}
-          {showRepoBadge && <FolderRepo folder={item} canEdit={canEdit && !readOnly} />}
+          {showManagedBadge && <FolderRepo folder={item} canEdit={canEdit && !readOnly} />}
         </label>
         {teamOwner && (
           <div className={styles.teamOwner}>

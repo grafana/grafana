@@ -238,6 +238,48 @@ describe('browse-dashboards DashboardsTree', () => {
     expect(within(childRow).queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
 
+  it('shows the plugin badge on nested plugin-managed folder rows, but not on plugin-managed dashboards', () => {
+    const unmanagedParent = { ...folder, item: { ...folder.item, uid: 'first', title: 'First', parentUID: undefined } };
+    const nested = { level: unmanagedParent.level + 1, parentUID: 'first' };
+    const pluginFolder = {
+      ...folder,
+      ...nested,
+      item: {
+        ...folder.item,
+        uid: 'app-folder',
+        title: 'App folder',
+        managedBy: ManagerKind.Plugin,
+        parentUID: 'first',
+      },
+    };
+    const pluginDashboard = {
+      ...dashboard,
+      ...nested,
+      item: { ...dashboard.item, title: 'App dashboard', managedBy: ManagerKind.Plugin, parentUID: 'first' },
+    };
+
+    render(
+      <DashboardsTree
+        permissions={mockPermissions}
+        items={[unmanagedParent, pluginFolder, pluginDashboard]}
+        isSelected={isSelected}
+        width={WIDTH}
+        height={HEIGHT}
+        onFolderClick={noop}
+        onTagClick={noop}
+        onItemSelectionChange={noop}
+        onAllSelectionChange={noop}
+        isItemLoaded={allItemsAreLoaded}
+        requestLoadMore={requestLoadMore}
+      />
+    );
+
+    const row = (title: string) => screen.getByTestId(selectors.pages.BrowseDashboards.table.row(title));
+    expect(within(row('App folder')).getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+    expect(within(row('First')).queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    expect(within(row('App dashboard')).queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+  });
+
   it('renders a folder link', () => {
     render(
       <DashboardsTree
