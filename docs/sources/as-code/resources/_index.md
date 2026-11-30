@@ -43,21 +43,6 @@ Observability platforms commonly model the things you monitor as _entities_: a s
 
 A Grafana resource applies the same model to the objects that let you work with your data. Because every resource shares the same data structure, an as code tool can store it as a file, compare it with what's running in Grafana, and apply changes the same way for any resource type.
 
-### Provisioned and managed resources
-
-You can create a resource in the Grafana UI, or use an as code tool to create it for you from a _source_, such as a file in a Git repository, a Terraform configuration, or a Kubernetes manifest.
-Depending on what the tool does after it creates the resource, the resource is provisioned or managed:
-
-- **Provisioned:** The tool creates the resource in Grafana based on the source, and the resource is _provisioned by_ that tool. Provisioning tells you where the resource comes from, but not whether the tool keeps it in sync afterward.
-- **Managed:** The tool keeps the resource in Grafana in sync with the source, and the resource is _managed by_ that tool. When the source changes, the tool updates the resource in Grafana, and when you save a change to the resource in Grafana, the tool changes the source to match.
-
-For example, you can run a CLI such as `gcx` once to create a dashboard, or run it in a CI pipeline that applies the files in your Git repository every time they change.
-Grafana can't tell which one you do, so in both cases the dashboard is provisioned by `gcx`.
-Git Sync, on the other hand, manages resources: when the repository changes, Git Sync updates the resources in Grafana, and when you save a dashboard in Grafana, Git Sync commits the change to the repository.
-
-Grafana records the tool behind each resource, and uses this information to decide whether you can change the resource in the UI.
-For what each tool records and allows, refer to [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
-
 ### Resource definitions
 
 A resource's _definition_ is the full description of the resource in JSON or YAML. For example, for a dashboard the definition is the dashboard JSON, including its title, panels, queries, and variables.
@@ -77,7 +62,7 @@ spec:
   panels: []
 ```
 
-Every definition has the same four fields:
+Every definition has the same fields:
 
 - **`apiVersion`:** The API group and version of the resource type, such as `dashboard.grafana.app/v1`.
 - **`kind`:** The resource type, such as `Dashboard` or `Folder`.
@@ -91,7 +76,23 @@ The same definition can exist in two places:
 - **In Grafana:** The copy that Grafana stores and shows in the UI.
 - **Outside Grafana:** A file that you write or export, such as a dashboard JSON file in a Git repository or a Terraform configuration.
 
+The definition outside Grafana can be the source that an as code tool uses to provision or manage the resource, as described in [Provisioned and managed resources](#provisioned-and-managed-resources).
 Some as code tools keep Grafana in sync with the file, and Grafana records which file the resource comes from. To learn which tools do this, refer to [Use the resource definition file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#use-the-resource-definition-file).
+
+### Provisioned and managed resources
+
+You can create a resource in the Grafana UI, or use an as code tool to create it for you from a _source_, such as a resource definition file in a Git repository, a Terraform configuration, or a Kubernetes manifest.
+Depending on what the tool does after it creates the resource, the resource is provisioned or managed:
+
+- **Provisioned:** The tool creates the resource in Grafana based on the source, and the resource is _provisioned by_ that tool. Provisioning tells you where the resource comes from, but not whether the tool keeps it in sync afterward.
+- **Managed:** The tool keeps the resource in Grafana in sync with the source, and the resource is _managed by_ that tool. When the source changes, the tool updates the resource in Grafana, and when you save a change to the resource in Grafana, the tool changes the source to match.
+
+For example, you can run a CLI such as `gcx` once to create a dashboard, or run it in a CI pipeline that applies the files in your Git repository every time they change.
+Grafana can't tell which one you do, so in both cases the dashboard is provisioned by `gcx`.
+Git Sync, on the other hand, manages resources: when the repository changes, Git Sync updates the resources in Grafana, and when you save a dashboard in Grafana, Git Sync commits the change to the repository.
+
+Grafana records the tool behind each resource, and uses this information to decide whether you can change the resource in the UI.
+For what each tool records and allows, refer to [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/).
 
 ## Next steps
 
