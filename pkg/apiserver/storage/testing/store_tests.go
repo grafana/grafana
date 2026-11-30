@@ -1572,7 +1572,7 @@ func RunTestGetListNonRecursive(ctx context.Context, t *testing.T, compaction Co
 func RunTestGetListRecursivePrefix(ctx context.Context, t *testing.T, store storage.Interface) {
 	fooKey, fooObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	fooBarKey, fooBarObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foobar", Namespace: "stacks-1039"}})
-	_, otherNamespaceObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "baz", Namespace: "stacks-1040"}})
+	_, otherNamespaceObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "baz", Namespace: "stacks-10390"}})
 	lastRev := otherNamespaceObj.ResourceVersion
 
 	tests := []struct {

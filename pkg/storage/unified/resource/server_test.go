@@ -113,6 +113,16 @@ func TestSimpleServer(t *testing.T) {
 		rsp, err := create("", "database")
 		require.NoError(t, err)
 		require.Positive(t, rsp.ResourceVersion)
+
+		// Rows from before Grafana 11.3 use stack-<id> namespaces and stay stored, so a
+		// cluster-scoped object must not take that name either.
+		legacy := DataKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: "stack-1", Name: "kept", ResourceVersion: 100, Action: DataActionCreated}
+		require.NoError(t, store.(*kvStorageBackend).dataStore.Save(ctx, legacy, strings.NewReader("{}")))
+		rsp, err = create("", "stack-1")
+		result := rpcErrorResult(t, err)
+		require.Nil(t, rsp)
+		require.NotNil(t, result)
+		require.Equal(t, "cluster-scoped name may not be a namespace", result.Message)
 	})
 
 	t.Run("playlist happy CRUD paths", func(t *testing.T) {
