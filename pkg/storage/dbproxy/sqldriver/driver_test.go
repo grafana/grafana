@@ -616,3 +616,27 @@ func TestCallerCancellationStopsQueryBeforeSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateQuery(t *testing.T) {
+	for _, tc := range []struct {
+		namespace, name, err string
+	}{
+		{"stacks-1", "plugin_settings.update", ""},
+		{"stacks-0", "plugin_settings.update", "invalid stack namespace"},
+		{"default", "plugin_settings.update", "invalid stack namespace"},
+		{"stacks-1", "", "invalid query name"},
+		{"stacks-1", "PluginSettings.update", "invalid query name"},
+		{"stacks-1", "a" + strings.Repeat("b", 128), "invalid query name"},
+	} {
+		err := sqldriver.ValidateQuery(tc.namespace, tc.name)
+		if tc.err == "" {
+			if err != nil {
+				t.Errorf("ValidateQuery(%q, %q) = %v, want nil", tc.namespace, tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("ValidateQuery(%q, %q) = %v, want %q", tc.namespace, tc.name, err, tc.err)
+		}
+	}
+}
