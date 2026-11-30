@@ -41,11 +41,11 @@ var Operator = runner.Operator{
 }
 
 func build(rt *runner.Runtime) (*runner.Parts, error) {
-	restClient, err := buildRESTClient(rt.Cfg, "folders_server_url", folderGVR.Group)
+	restClient, err := buildRESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
 	}
-	dashboardClient, err := buildRESTClient(rt.Cfg, "dashboards_server_url", dashboardGVR.Group)
+	dashboardClient, err := buildRESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -90,13 +90,8 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 			factory.Start(ctx.Done())
 		}
 
-		if !cache.WaitForCacheSync(ctx.Done(), reg.HasSynced) {
-			rt.Logger.Error("failed to sync folder informer cache")
-			return context.Cause(ctx)
-		}
-
-		ready()
-		controller.Run(ctx, cascadedelete.DefaultWorkers)
-		return nil
+		return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
+			controller.Run(ctx, cascadedelete.DefaultWorkers)
+		}, reg.HasSynced)
 	}}, nil
 }
