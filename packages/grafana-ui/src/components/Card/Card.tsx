@@ -130,24 +130,22 @@ const Heading = ({
   const context = useContext(CardContext);
   const styles = useStyles2(getHeadingStyles);
 
-  const { href, onClick, isSelected } = context ?? {
-    href: undefined,
-    onClick: undefined,
-    isSelected: undefined,
-  };
+  const { href, onClick, isSelected, disabled } = context ?? {};
   const optionLabel = t('grafana-ui.card.option', 'option');
   const headingId = useId();
   const radioId = useId();
+  const headingHref = disabled ? undefined : href;
+  const disabledLinkLabel = href && disabled && ariaLabel !== children ? ariaLabel?.trim() : undefined;
   const hasHeadingContent = React.Children.count(children) > 0;
 
   return (
     <div data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
       {href ? (
         <a
-          id={headingId}
-          href={href}
-          className={styles.linkHack}
-          aria-label={ariaLabel}
+          id={disabledLinkLabel ? undefined : headingId}
+          href={headingHref}
+          className={disabled ? styles.disabledLink : styles.linkHack}
+          aria-label={disabled ? undefined : ariaLabel}
           data-testid={testId}
           onClick={onClick}
         >
@@ -169,9 +167,16 @@ const Heading = ({
           {children}
         </span>
       )}
+      {disabledLinkLabel && (
+        <span className="sr-only" id={headingId}>
+          {disabledLinkLabel}
+        </span>
+      )}
       {isSelected !== undefined && (
         <RadioButtonDot
-          {...(hasHeadingContent ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
+          {...(hasHeadingContent || disabledLinkLabel
+            ? { 'aria-labelledby': headingId }
+            : { 'aria-label': optionLabel })}
           id={radioId}
           name={radioId}
           checked={isSelected}
@@ -200,6 +205,7 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
       pointerEvents: 'none',
     },
   }),
+  disabledLink: css({ all: 'unset' }),
   linkHack: css({
     all: 'unset',
     '&::after': {

@@ -35,6 +35,45 @@ describe('Card', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the heading link while the card is disabled', async () => {
+    const user = userEvent.setup();
+    const onClick = jest.fn();
+    const card = (disabled: boolean) => (
+      <>
+        <Card href="#details" onClick={onClick} disabled={disabled}>
+          <Card.Heading>Details</Card.Heading>
+        </Card>
+        <button>Next</button>
+      </>
+    );
+    const { rerender } = render(card(true));
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+    expect(screen.getByText('Details')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Details' })).not.toBeInTheDocument();
+
+    rerender(card(false));
+    await user.tab({ shift: true });
+    const link = screen.getByRole('link', { name: 'Details' });
+    expect(link).toHaveFocus();
+    expect(link).toHaveAttribute('href', '#details');
+    await user.keyboard('{Enter}');
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the radio name when a disabled link has an icon-only heading', () => {
+    render(
+      <Card href="#cluster" disabled isSelected>
+        <Card.Heading aria-label="Production cluster">
+          <span aria-hidden="true">★</span>
+        </Card.Heading>
+      </Card>
+    );
+
+    expect(screen.getByRole('radio')).toHaveAccessibleName('Production cluster');
+  });
+
   describe('Card Actions', () => {
     it('Children should be disabled or enabled according to Card disabled prop', () => {
       const { rerender } = render(
