@@ -13,9 +13,11 @@ import { OriginBadge } from '../rule-row/RuleOriginBadge';
 interface LegacyGroupRuleRowProps {
   rule: GrafanaPromRuleDTO;
   interval: string;
+  /** Why the rule stays in the group. */
+  note?: string;
 }
 
-export function LegacyGroupRuleRow({ rule, interval }: LegacyGroupRuleRowProps) {
+export function LegacyGroupRuleRow({ rule, interval, note }: LegacyGroupRuleRowProps) {
   const titleId = useId();
 
   return (
@@ -29,6 +31,13 @@ export function LegacyGroupRuleRow({ rule, interval }: LegacyGroupRuleRowProps) 
           </TextLink>
           <OriginBadge labels={rule.labels} provenance={rule.provenance} />
         </Stack>
+      }
+      description={
+        note && (
+          <Text variant="bodySmall" color="warning">
+            {note}
+          </Text>
+        )
       }
       right={<RuleInterval interval={interval} />}
       meta={[
