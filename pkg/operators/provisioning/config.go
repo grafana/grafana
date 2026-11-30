@@ -49,22 +49,10 @@ func RegisterRunnerOptions(opts ...RunnerOption) {
 
 type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 
-// Server holds services of a Grafana server that hosts the provisioning
-// operators in-process. Each one set replaces what the operator would build
-// from its configuration.
-type Server struct {
-	// Decrypt reads secure values inside the server instead of over gRPC.
-	Decrypt decrypt.DecryptService
-	// Manifests is the server's manifest discovery, which keeps the supported
-	// resources current instead of polling aggregated_server_url.
-	Manifests resource.ManifestDiscovery
-}
-
 // ProvisioningRunner extends the shared operator runtime with what only the
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
 	*runner.Runtime
-	server               Server
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
 	clients              resources.ClientFactory
@@ -118,12 +106,12 @@ type ProvisioningRunner struct {
 // token =
 // subscriber_credentials_file =
 // tls_enabled =
-func newProvisioningRunner(rt *runner.Runtime, server Server) (*ProvisioningRunner, error) {
+func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
 	if rt.Cfg == nil {
 		return nil, fmt.Errorf("no configuration available")
 	}
 
-	r := &ProvisioningRunner{Runtime: rt, server: server}
+	r := &ProvisioningRunner{Runtime: rt}
 
 	for _, opt := range registeredRunnerOptions {
 		if err := opt(context.Background(), r); err != nil {
@@ -312,11 +300,7 @@ func (c *ProvisioningRunner) loopbackResourceClients() (resources.ClientFactory,
 	if err != nil {
 		return nil, err
 	}
-	if c.server.Manifests != nil {
-		c.manifestWatcher = resource.NewLocalManifestWatcher(c.server.Manifests, c.Registerer, supportedResourceProvider.Update, c.Cfg.Logger)
-	} else {
-		c.manifestWatcher = services.NewIdleService(nil, nil)
-	}
+	c.manifestWatcher = services.NewIdleService(nil, nil)
 	c.clients = resources.NewClientFactory(NewDirectConfigProvider(config), supportedResourceProvider)
 	return c.clients, nil
 }
@@ -390,10 +374,6 @@ func (c *ProvisioningRunner) ProvisioningRESTClient() (rest.Interface, error) {
 
 func (c *ProvisioningRunner) DecryptService() (decrypt.DecryptService, error) {
 	if c.decryptService != nil {
-		return c.decryptService, nil
-	}
-	if c.server.Decrypt != nil {
-		c.decryptService = c.server.Decrypt
 		return c.decryptService, nil
 	}
 

@@ -12,7 +12,6 @@ import (
 	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 var folderGVR = schema.GroupVersionResource{
@@ -35,36 +34,13 @@ var dashboardGVR = schema.GroupVersionResource{
 // re-list-only if the live subscription can't open, rather than blocking
 // readiness on it — otherwise a plain apiserver watch, matching the pattern
 // in pkg/registry/apis/provisioning/informer's delta sources.
-var Operator = NewOperator(Server{})
-
-// Server holds services of a Grafana server that hosts the folder operator
-// in-process.
-type Server struct {
-	// Search finds a folder's children through the server's unified storage
-	// client, instead of one dialed from the [grafana-apiserver] addresses.
-	Search resource.ResourceClient
+var Operator = runner.Operator{
+	Name:        "folder-controller",
+	Description: "Delete the contents of folders being cascade-deleted",
+	Build:       build,
 }
 
-// NewOperator returns the folder operator, using server's services where they
-// are set.
-func NewOperator(server Server) runner.Operator {
-	return runner.Operator{
-		Name:        "folder-controller",
-		Description: "Delete the contents of folders being cascade-deleted",
-		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-			return build(rt, server)
-		},
-	}
-}
-
-func (s Server) searchClient(rt *runner.Runtime) (resource.ResourceClient, func(), error) {
-	if s.Search != nil {
-		return s.Search, func() {}, nil
-	}
-	return buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
-}
-
-func build(rt *runner.Runtime, server Server) (*runner.Parts, error) {
+func build(rt *runner.Runtime) (*runner.Parts, error) {
 	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
@@ -84,7 +60,7 @@ func build(rt *runner.Runtime, server Server) (*runner.Parts, error) {
 	}
 
 	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-		searchClient, closeSearchClient, err := server.searchClient(rt)
+		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
 		if err != nil {
 			return err
 		}

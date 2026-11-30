@@ -9,26 +9,20 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var ConnectionOperator = NewConnectionOperator(Server{})
-
-// NewConnectionOperator returns the connection operator, using server's
-// services where they are set.
-func NewConnectionOperator(server Server) runner.Operator {
-	return runner.Operator{
-		Name:        "provisioning-connection",
-		Description: "Watch provisioning connections",
-		Logger:      "provisioning-connection-controller",
-		Defaults:    operatorDefaults,
-		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-			r, err := newProvisioningRunner(rt, server)
-			if err != nil {
-				return nil, err
-			}
-			return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-				return runConnectionController(ctx, r, ready)
-			}}, nil
-		},
-	}
+var ConnectionOperator = runner.Operator{
+	Name:        "provisioning-connection",
+	Description: "Watch provisioning connections",
+	Logger:      "provisioning-connection-controller",
+	Defaults:    operatorDefaults,
+	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+		r, err := newProvisioningRunner(rt)
+		if err != nil {
+			return nil, err
+		}
+		return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
+			return runConnectionController(ctx, r, ready)
+		}}, nil
+	},
 }
 
 func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
