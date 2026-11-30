@@ -1,4 +1,4 @@
-import { HttpResponse, http } from 'msw';
+import { HttpResponse } from 'msw';
 import * as React from 'react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { renderRuleEditor, ui } from 'test/helpers/alertingRuleEditor';
