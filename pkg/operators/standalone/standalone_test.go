@@ -69,7 +69,7 @@ func TestOperatorRun(t *testing.T) {
 
 	t.Run("gives up on a stuck Run after the shutdown timeout", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			stuck := make(chan struct{})
 			defer close(stuck)
 			op := runner.Operator{Name: "test", Build: func(*runner.Runtime) (*runner.Parts, error) {
@@ -123,7 +123,7 @@ func TestOperatorRun(t *testing.T) {
 
 	t.Run("reports a failed service stop on shutdown instead of the cancellation", func(t *testing.T) {
 		stopErr := errors.New("flush failed")
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		failingStop := services.NewIdleService(nil, func(error) error { return stopErr })
 		err := Run(ctx, runner.Operator{Name: "test", Build: func(*runner.Runtime) (*runner.Parts, error) {
 			return &runner.Parts{
@@ -180,7 +180,7 @@ func TestOperatorRun(t *testing.T) {
 
 	t.Run("ignores a ready callback that arrives after shutdown began", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			deps := testDeps()
 			lateReady := make(chan struct{})
 			op := runner.Operator{Name: "test", Build: func(*runner.Runtime) (*runner.Parts, error) {
