@@ -35,9 +35,20 @@ type Props = {
 
 export function AdaptiveLogsIncludeDroppedLogs(props: Props) {
   const timeMachineEnabled = useFlagAdaptivelogsEnableTimeMachine();
+
+  if (!timeMachineEnabled || !props.queries?.length) {
+    return null;
+  }
+
+  return <IncludeDroppedLogsPluginComponent {...props} />;
+}
+
+// usePluginComponent() triggers plugin discovery/loading as a side effect, so it's kept out of
+// the flag check above to avoid that cost for users without the feature flag enabled.
+function IncludeDroppedLogsPluginComponent(props: Props) {
   const { component: IncludeDroppedLogs, isLoading } = usePluginComponent<Props>(INCLUDE_DROPPED_LOGS_COMPONENT_ID);
 
-  if (!timeMachineEnabled || isLoading || !IncludeDroppedLogs || !props.queries?.length) {
+  if (isLoading || !IncludeDroppedLogs) {
     return null;
   }
 

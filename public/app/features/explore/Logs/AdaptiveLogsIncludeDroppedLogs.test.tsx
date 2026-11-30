@@ -1,22 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from 'test/test-utils';
 
 import { LoadingState } from '@grafana/data';
 import { usePluginComponent } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { LogsSortOrder } from '@grafana/schema';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { createLogRow } from 'app/features/logs/components/mocks/logRow';
 
 import { AdaptiveLogsIncludeDroppedLogs } from './AdaptiveLogsIncludeDroppedLogs';
-
-const useFlagMock = jest.fn((_: string, defaultValue: boolean) => ({ value: defaultValue }));
-
-const setTimeMachineEnabled = (enabled: boolean) => {
-  useFlagMock.mockImplementation(() => ({ value: enabled }));
-};
-
-jest.mock('@openfeature/react-sdk', () => ({
-  ...jest.requireActual('@openfeature/react-sdk'),
-  useFlag: (flag: string, defaultValue: boolean) => useFlagMock(flag, defaultValue),
-}));
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -52,11 +43,17 @@ const props = {
 describe('AdaptiveLogsIncludeDroppedLogs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    setTimeMachineEnabled(true);
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+  });
+
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
   });
 
   it('renders nothing when the adaptivelogs.enableTimeMachine flag is disabled', () => {
-    setTimeMachineEnabled(false);
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
     mockPluginComponent({ component: PluginComponent, isLoading: false });
 
     const { container } = render(<AdaptiveLogsIncludeDroppedLogs {...props} />);
