@@ -110,6 +110,13 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   (`TestReadOnlySettingsOpenAPI`). Health and resources call
   the deployment's v2 client; proxy uses the shared ST handler and feature gate. The local
   standalone plugin loader still serves no settings.
+  Plugins that `SettingsDependencies.Writable` selects are writable, and read and write through
+  `SettingsDependencies.WritableStore` instead of `LegacyStore`, even when `ReadOnly` is set. The
+  enterprise cloud loader selects them with `[cloud_router] app_settings_writable_plugins` and
+  supplies `appsettings.NewNamespacedSettingsStore`, which resolves each namespace's settings
+  service from the request. `SettingsDependencies.WriteChecker` replaces the legacy write check:
+  the cloud loader passes `NewSettingsWriteCheckerWithClient`, an AuthZ `Check` that keeps the
+  caller's delegated permissions. The namespaced store rejects `spec.enabled` changes.
 - **One bad backend or plugin fails only its own group;** it must never stop the reconcile loop.
   A backend that fails to load is retried only when its own backoff passes (`loadGroup`, up to
   `groupLoadRetryMax`), not on every reconcile retry, since a plugin's load builds an API server.

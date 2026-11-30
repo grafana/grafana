@@ -70,6 +70,10 @@ type Options struct {
 
 	// Direct access to legacy access control, for settings writes and the proxy
 	AccessControl ac.AccessControl
+
+	// WriteChecker authorizes settings writes instead of the legacy write
+	// permission check through AccessControl.
+	WriteChecker pluginaccesscontrol.AppAccessChecker
 }
 
 // Builder serves app settings and their v2 health, resource and proxy endpoints.

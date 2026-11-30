@@ -104,3 +104,75 @@ func TestNewAppAccessCheckerWithClient(t *testing.T) {
 		})
 	}
 }
+
+func TestNewSettingsWriteCheckerWithClient(t *testing.T) {
+	require.Nil(t, NewSettingsWriteCheckerWithClient(nil))
+
+	errCheck := errors.New("authz unavailable")
+	delegated := []string{"plugins.grafana.app/app:create", "plugins.grafana.app/app:update", "plugins.grafana.app/app:patch"}
+	for _, tc := range []struct {
+		name        string
+		identity    types.IdentityType
+		verb        string
+		namespace   string
+		delegated   []string
+		permissions []string
+		allowed     bool
+		checkErr    error
+		want        authorizer.Decision
+		wantErr     bool
+		wantCheck   bool
+	}{
+		{name: "user update allowed", identity: types.TypeUser, verb: "update", namespace: "stacks-1", delegated: delegated, allowed: true, want: authorizer.DecisionAllow, wantCheck: true},
+		{name: "user create allowed", identity: types.TypeUser, verb: "create", namespace: "stacks-1", delegated: delegated, allowed: true, want: authorizer.DecisionAllow, wantCheck: true},
+		{name: "user patch allowed", identity: types.TypeUser, verb: "patch", namespace: "stacks-1", delegated: delegated, allowed: true, want: authorizer.DecisionAllow, wantCheck: true},
+		{name: "user write denied", identity: types.TypeUser, verb: "update", namespace: "stacks-1", delegated: delegated, want: authorizer.DecisionDeny, wantCheck: true},
+		{name: "authz unavailable", identity: types.TypeUser, verb: "update", namespace: "stacks-1", delegated: delegated, checkErr: errCheck, want: authorizer.DecisionDeny, wantErr: true, wantCheck: true},
+		// Unlike app access, the calling service must be allowed to write for the user.
+		{name: "service not delegated the write", identity: types.TypeUser, verb: "update", namespace: "stacks-1", delegated: []string{"plugins.grafana.app/app:get"}, allowed: true, want: authorizer.DecisionDeny},
+		{name: "delete is not a settings write", identity: types.TypeUser, verb: "delete", namespace: "stacks-1", delegated: delegated, allowed: true, want: authorizer.DecisionDeny},
+		{name: "no namespace", identity: types.TypeUser, verb: "update", delegated: delegated, allowed: true, want: authorizer.DecisionDeny},
+		{name: "wildcard namespace", identity: types.TypeUser, verb: "update", namespace: "*", delegated: delegated, allowed: true, want: authorizer.DecisionDeny},
+		{name: "access policy allowed by token", identity: types.TypeAccessPolicy, verb: "update", namespace: "stacks-1", permissions: []string{"example-app/app:update"}, want: authorizer.DecisionAllow},
+		{name: "access policy lacks verb", identity: types.TypeAccessPolicy, verb: "update", namespace: "stacks-1", permissions: []string{"example-app/app:get"}, allowed: true, want: authorizer.DecisionDeny},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := &appAccessAuthzServer{allowed: tc.allowed, err: tc.checkErr}
+			channel := &inprocgrpc.Channel{}
+			authzv1.RegisterAuthzServiceServer(channel, server)
+			check := NewSettingsWriteCheckerWithClient(authzlib.NewClient(channel))
+			user := &identity.StaticRequester{Type: tc.identity, UserUID: "writer", Namespace: "stacks-1", OrgID: 1,
+				Groups: []string{"team-1"},
+				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					Permissions:          tc.permissions,
+					DelegatedPermissions: tc.delegated,
+				}},
+			}
+			if tc.namespace == "*" {
+				user.Namespace = "*"
+			}
+			ctx := request.WithRequestInfo(t.Context(), &request.RequestInfo{Namespace: tc.namespace, Verb: tc.verb})
+
+			decision, _, err := check(ctx, user, "example-app")
+
+			require.Equal(t, tc.want, decision)
+			if tc.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			if !tc.wantCheck {
+				require.Empty(t, server.requests)
+				return
+			}
+			require.Len(t, server.requests, 1)
+			got := server.requests[0]
+			require.Equal(t, user.GetUID(), got.Subject)
+			require.Equal(t, tc.namespace, got.Namespace)
+			require.Equal(t, "plugins.grafana.app", got.Group)
+			require.Equal(t, "app", got.Resource)
+			require.Equal(t, "example-app", got.Name)
+			require.Equal(t, tc.verb, got.Verb)
+		})
+	}
+}
