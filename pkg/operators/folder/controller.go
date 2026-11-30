@@ -41,11 +41,11 @@ var Operator = runner.Operator{
 }
 
 func build(rt *runner.Runtime) (*runner.Parts, error) {
-	restClient, err := buildRESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
+	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
 	}
-	dashboardClient, err := buildRESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
+	dashboardClient, err := rt.Clients.RESTClient("dashboards_server_url", dashboardGVR.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 	}
 
 	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Tracer, rt.Registerer)
+		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
 		if err != nil {
 			return err
 		}
