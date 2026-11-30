@@ -50,18 +50,18 @@ func TestOperatorRun(t *testing.T) {
 			}, nil
 		}}
 
-		require.NoError(t, Run(context.Background(), op, deps))
+		require.NoError(t, Run(t.Context(), op, deps))
 		assert.Equal(t, []string{"start a", "start b", "run", "stop b", "stop a"}, events)
 		assert.False(t, deps.HealthNotifier.IsReady())
 	})
 
 	t.Run("returns Build and Run errors", func(t *testing.T) {
 		buildErr := errors.New("build")
-		err := Run(context.Background(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) { return nil, buildErr }}, testDeps())
+		err := Run(t.Context(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) { return nil, buildErr }}, testDeps())
 		require.ErrorIs(t, err, buildErr)
 
 		runErr := errors.New("run")
-		err = Run(context.Background(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
+		err = Run(t.Context(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
 			return &operator.Parts{Run: func(context.Context, func()) error { return runErr }}, nil
 		}}, testDeps())
 		require.ErrorIs(t, err, runErr)
@@ -89,7 +89,7 @@ func TestOperatorRun(t *testing.T) {
 	})
 
 	t.Run("leaves the subscriber nil when the operator opts out of NATS", func(t *testing.T) {
-		err := Run(context.Background(), operator.Operator{Name: "test", NoNATS: true, Build: func(rt *operator.Runtime) (*operator.Parts, error) {
+		err := Run(t.Context(), operator.Operator{Name: "test", NoNATS: true, Build: func(rt *operator.Runtime) (*operator.Parts, error) {
 			assert.Nil(t, rt.Subscriber)
 			return &operator.Parts{Run: func(context.Context, func()) error { return nil }}, nil
 		}}, testDeps())
@@ -107,7 +107,7 @@ func TestOperatorRun(t *testing.T) {
 				return nil
 			}
 		}, nil)
-		err := Run(context.Background(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
+		err := Run(t.Context(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
 			return &operator.Parts{
 				Services: []services.Service{failing},
 				Run: func(ctx context.Context, _ func()) error {
@@ -142,7 +142,7 @@ func TestOperatorRun(t *testing.T) {
 	t.Run("keeps a Run error alongside a failed service stop", func(t *testing.T) {
 		runErr, stopErr := errors.New("run"), errors.New("flush failed")
 		failingStop := services.NewIdleService(nil, func(error) error { return stopErr })
-		err := Run(context.Background(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
+		err := Run(t.Context(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
 			return &operator.Parts{
 				Services: []services.Service{failingStop},
 				Run:      func(context.Context, func()) error { return runErr },
@@ -163,7 +163,7 @@ func TestOperatorRun(t *testing.T) {
 				return nil
 			}
 		}, nil)
-		err := Run(context.Background(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
+		err := Run(t.Context(), operator.Operator{Name: "test", Build: func(*operator.Runtime) (*operator.Parts, error) {
 			return &operator.Parts{
 				Services: []services.Service{failing},
 				Run: func(ctx context.Context, _ func()) error {
