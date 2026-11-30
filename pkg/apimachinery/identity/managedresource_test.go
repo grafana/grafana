@@ -214,7 +214,10 @@ func TestCheckOnCreateAndDelete(t *testing.T) {
 	require.NoError(t, identity.CheckManagerOnDelete(who.user, classicFP))
 }
 
-var errMayNotAssign = errors.New("may not assign")
+var (
+	errMayNotAssign      = errors.New("may not assign")
+	errRefusedTransition = errors.New("refused transition")
+)
 
 type transition struct{ from, to utils.ManagerKind }
 
@@ -222,6 +225,7 @@ type testManagerKind struct {
 	kind        utils.ManagerKind
 	mayAssign   func(authtypes.AuthInfo) bool
 	transitions []transition
+	refusals    []transition
 }
 
 func (k testManagerKind) Kind() utils.ManagerKind {
@@ -235,8 +239,16 @@ func (k testManagerKind) CheckAssignment(auth authtypes.AuthInfo, _ utils.Grafan
 	return errMayNotAssign
 }
 
-func (k testManagerKind) MayTransition(from, to utils.ManagerKind) bool {
-	return slices.Contains(k.transitions, transition{from, to})
+func (k testManagerKind) CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (bool, error) {
+	oldManager, _ := oldObj.GetManagerProperties()
+	newManager, _ := newObj.GetManagerProperties()
+	move := transition{oldManager.Kind, newManager.Kind}
+
+	if slices.Contains(k.refusals, move) {
+		return false, errRefusedTransition
+	}
+
+	return slices.Contains(k.transitions, move), nil
 }
 
 const (
@@ -245,6 +257,7 @@ const (
 	kindWithoutTakeover       utils.ManagerKind = "test-without-takeover"
 	kindTakingOverItself      utils.ManagerKind = "test-taking-over-itself"
 	kindTakingOverRegistered  utils.ManagerKind = "test-taking-over-registered"
+	kindRefusingTakeover      utils.ManagerKind = "test-refusing-takeover"
 )
 
 // A registration lasts for the whole test binary and a second one panics, so the
@@ -277,6 +290,11 @@ func init() {
 		mayAssign:   identity.IsProvisioningServiceIdentity,
 		transitions: []transition{{kindAssignedByProvisioner, kindTakingOverRegistered}},
 	})
+	identity.RegisterManagerKind(testManagerKind{
+		kind:      kindRefusingTakeover,
+		mayAssign: identity.IsProvisioningServiceIdentity,
+		refusals:  []transition{{utils.ManagerKindClassicFP, kindRefusingTakeover}}, //nolint:staticcheck
+	})
 }
 
 func TestRegisteredKindTakeover(t *testing.T) {
@@ -292,7 +310,7 @@ func TestRegisteredKindTakeover(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(err), "%s: %v", msg, err)
 	}
 
-	t.Run("the registered kind may take over the old kind when MayTransition allows it", func(t *testing.T) {
+	t.Run("the registered kind may take over the old kind when CheckTransition allows it", func(t *testing.T) {
 		require.NoError(t, identity.CheckManagerOnUpdate(who.provisioner, takenOver(), classicFP()))
 	})
 
@@ -306,19 +324,24 @@ func TestRegisteredKindTakeover(t *testing.T) {
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, obj, classicFP()), "unregistered kind")
 	})
 
-	t.Run("a registered kind whose MayTransition allows nothing may not take over the old kind", func(t *testing.T) {
+	t.Run("a registered kind whose CheckTransition allows nothing may not take over the old kind", func(t *testing.T) {
 		obj := managedBy(t, utils.ManagerProperties{Kind: kindWithoutTakeover, Identity: "the-manager"})
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, obj, classicFP()), "kind without takeover")
 	})
 
-	t.Run("the registered kind may not take over an old kind that MayTransition does not allow", func(t *testing.T) {
+	t.Run("a registered kind whose CheckTransition returns an error refuses the takeover with that error", func(t *testing.T) {
+		obj := managedBy(t, utils.ManagerProperties{Kind: kindRefusingTakeover, Identity: "the-manager"})
+		require.ErrorIs(t, identity.CheckManagerOnUpdate(who.provisioner, obj, classicFP()), errRefusedTransition)
+	})
+
+	t.Run("the registered kind may not take over an old kind that CheckTransition does not allow", func(t *testing.T) {
 		repo := managedBy(t, utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, takenOver(), repo), "from repo")
 		classicAPI := managedBy(t, utils.ManagerProperties{Kind: utils.ManagerKindClassicAPI}) //nolint:staticcheck
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, takenOver(), classicAPI), "from classic-api-provisioning")
 	})
 
-	t.Run("the old kind may take back over from the registered kind when MayTransition allows it", func(t *testing.T) {
+	t.Run("the old kind may take back over from the registered kind when CheckTransition allows it", func(t *testing.T) {
 		require.NoError(t, identity.CheckManagerOnUpdate(who.service, classicFP(), takenOver()), "service")
 		require.NoError(t, identity.CheckManagerOnUpdate(who.provisioner, classicFP(), takenOver()), "provisioner")
 	})
@@ -328,17 +351,17 @@ func TestRegisteredKindTakeover(t *testing.T) {
 		forbidden(t, identity.CheckManagerOnUpdate(who.serverAdmin, classicFP(), takenOver()), "server admin")
 	})
 
-	t.Run("the old kind may not take back over from a registered kind whose MayTransition does not allow it", func(t *testing.T) {
+	t.Run("the old kind may not take back over from a registered kind whose CheckTransition does not allow it", func(t *testing.T) {
 		obj := managedBy(t, utils.ManagerProperties{Kind: kindWithoutTakeover, Identity: "the-manager"})
 		forbidden(t, identity.CheckManagerOnUpdate(who.service, classicFP(), obj), "kind without takeover")
 	})
 
-	t.Run("a registered kind may not take over another registered kind, even when both MayTransition allow it", func(t *testing.T) {
+	t.Run("a registered kind may not take over another registered kind, even when both CheckTransition allow it", func(t *testing.T) {
 		obj := managedBy(t, utils.ManagerProperties{Kind: kindTakingOverRegistered, Identity: "the-manager"})
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, obj, takenOver()), "registered to registered")
 	})
 
-	t.Run("a registered kind whose MayTransition allows its own kind still may not change the manager identity", func(t *testing.T) {
+	t.Run("a registered kind whose CheckTransition allows its own kind still may not change the manager identity", func(t *testing.T) {
 		old := managedBy(t, utils.ManagerProperties{Kind: kindTakingOverItself, Identity: "the-manager"})
 		obj := managedBy(t, utils.ManagerProperties{Kind: kindTakingOverItself, Identity: "another-manager"})
 		forbidden(t, identity.CheckManagerOnUpdate(who.provisioner, obj, old), "identity change")

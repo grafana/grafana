@@ -89,8 +89,10 @@ func (testManagerKind) CheckAssignment(auth authlib.AuthInfo, _ utils.GrafanaMet
 	return errors.New("not the manager")
 }
 
-func (testManagerKind) MayTransition(from, to utils.ManagerKind) bool {
-	return from == utils.ManagerKindClassicFP && to == registeredManagerKind //nolint:staticcheck
+func (testManagerKind) CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (bool, error) {
+	oldManager, _ := oldObj.GetManagerProperties()
+	newManager, _ := newObj.GetManagerProperties()
+	return oldManager.Kind == utils.ManagerKindClassicFP && newManager.Kind == registeredManagerKind, nil //nolint:staticcheck
 }
 
 func init() {
