@@ -67,6 +67,8 @@ export interface PromRuleWithOrigin {
 interface GetIteratorResult {
   iterable: AsyncIterableX<RuleWithOrigin>;
   abortController: AbortController;
+  /** Set when the search needs the data source-managed rules sources, but their list failed. */
+  rulesSourcesError?: Error;
 }
 
 export interface FilteredRulesIteratorProvider {
@@ -120,6 +122,8 @@ export function useFilteredRulesIteratorProvider(): FilteredRulesIteratorProvide
       return { iterable: grafanaRulesGenerator, abortController };
     }
 
+    const rulesSourcesError = routeProxyActive ? undefined : error;
+
     const { groupMatches, ruleMatches } = getDatasourceFilter(filterState);
 
     const dataSourceGenerators: Array<AsyncIterableX<RuleWithOrigin>> = externalRulesSourcesToFetchFrom.map(
@@ -155,7 +159,7 @@ export function useFilteredRulesIteratorProvider(): FilteredRulesIteratorProvide
 
     const iterable = mergeIterables(iterablesToMerge);
 
-    return { iterable, abortController };
+    return { iterable, abortController, rulesSourcesError };
   };
 
   return { getFilteredRulesIterator: getFilteredRulesIterable, isLoading, error };

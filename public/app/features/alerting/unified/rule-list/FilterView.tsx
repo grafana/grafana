@@ -74,6 +74,9 @@ function FilterViewResults({ filterState }: FilterViewProps) {
 
   const [rules, setRules] = useState<KeyedRuleWithOrigin[]>([]);
   const [doneSearching, setDoneSearching] = useState(false);
+  // The search keeps the rules sources that it starts with. So its warning stays when a later retry of the list
+  // succeeds, until the search runs again.
+  const [searchRulesSourcesError, setSearchRulesSourcesError] = useState<Error>();
 
   // Lazy initialization of useRef
   // https://18.react.dev/reference/react/useRef#how-to-avoid-null-checks-when-initializing-use-ref-later
@@ -88,7 +91,11 @@ function FilterViewResults({ filterState }: FilterViewProps) {
        * ⚠️ Make sure we are returning / using a "iterator" and not an "iterable" since the iterable is only a blueprint
        * and the iterator will allow us to exhaust the iterable in a stateful way
        */
-      const { iterable, abortController } = getFilteredRulesIterator(filterState, getFilteredRulesLimits(filterState));
+      const { iterable, abortController, rulesSourcesError } = getFilteredRulesIterator(
+        filterState,
+        getFilteredRulesLimits(filterState)
+      );
+      setSearchRulesSourcesError(rulesSourcesError);
       const rulesBatchIterator = iterable
         .pipe(
           bufferCountOrTime(FRONTEND_LIST_PAGE_SIZE, 1000),
@@ -157,7 +164,10 @@ function FilterViewResults({ filterState }: FilterViewProps) {
     );
   }
 
-  const rulesSourcesErrorNotice = !routeProxyActive && <RulesSourcesErrorNotice error={rulesSourcesError} />;
+  const nextSearchRulesSourcesError = usesExternalRulesSources ? rulesSourcesError : undefined;
+  const shownRulesSourcesError =
+    state.status === 'not-executed' ? nextSearchRulesSourcesError : searchRulesSourcesError;
+  const rulesSourcesErrorNotice = <RulesSourcesErrorNotice error={shownRulesSourcesError} />;
 
   /* If we don't have any rules and have exhausted all sources, show a EmptyState */
   if (noRulesFound && doneSearching) {

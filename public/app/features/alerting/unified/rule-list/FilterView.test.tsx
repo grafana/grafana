@@ -131,6 +131,34 @@ describe('RuleList - FilterView', () => {
     listSpy.mockRestore();
   });
 
+  it('should keep the data source list warning for a search that started without the list', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    const { rerender } = render(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+    await loadMoreResults();
+
+    // A later retry of the list succeeds, but the running search still has no data source-managed rules sources.
+    listSpy.mockReturnValue({ items: [], isLoading: false });
+    rerender(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+
+    expect(screen.getByText('Could not load the data source list')).toBeInTheDocument();
+    listSpy.mockRestore();
+  });
+
+  it('should not show the data source list warning for a search that only uses Grafana-managed rules', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    render(<FilterView filterState={getFilter({ ruleSource: RuleSource.Grafana })} />);
+    await loadMoreResults();
+
+    expect(screen.queryByText('Could not load the data source list')).not.toBeInTheDocument();
+    listSpy.mockRestore();
+  });
+
   it('should filter results by group and rule name ', async () => {
     render(
       <FilterView
