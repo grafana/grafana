@@ -40,7 +40,7 @@ func TestRemoteLimitsProviderTimeout(t *testing.T) {
 	p.timeout = 50 * time.Millisecond
 
 	start := time.Now()
-	_, err = p.GetLimits(context.Background())
+	_, err = p.GetLimits(t.Context())
 	require.Error(t, err)
 	require.Less(t, time.Since(start), 10*time.Second)
 }

@@ -92,6 +92,9 @@ func (nps *NotificationPolicyService) UpdatePolicyTree(ctx context.Context, orgI
 	}
 
 	revision.Config.AlertmanagerConfig.Route = tree
+	if err := nps.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return definitions.Route{}, "", err
+	}
 
 	err = nps.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if err := nps.configStore.Save(ctx, revision, orgID); err != nil {

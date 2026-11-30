@@ -172,6 +172,9 @@ func (svc *MuteTimingService) CreateMuteTiming(ctx context.Context, mt v1.TimeIn
 		return v1.TimeInterval{}, MakeErrTimeIntervalUidExists(string(mt.UID))
 	}
 	created := revision.SetTimeInterval(mt)
+	if err := svc.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.TimeInterval{}, err
+	}
 
 	err = svc.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if err := svc.configStore.Save(ctx, revision, orgID); err != nil {
@@ -238,6 +241,9 @@ func (svc *MuteTimingService) UpdateMuteTiming(ctx context.Context, mt v1.TimeIn
 	// SetTimeInterval's new-interval fallback and derive a fresh UID from the new title.
 	mt.UID = existing.UID
 	updated := revision.SetTimeInterval(mt)
+	if err := svc.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.TimeInterval{}, err
+	}
 
 	// TODO add diff and noop detection
 	err = svc.xact.InTransaction(ctx, func(ctx context.Context) error {

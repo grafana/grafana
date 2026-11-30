@@ -99,7 +99,7 @@ func TestAlertmanager_SaveAndApplyExtraConfiguration_WithExternalSecrets(t *test
 		}),
 	}
 
-	err = moa.saveAndApplyConfig(t.Context(), 1, am, cfg, nil)
+	err = moa.saveAndApplyConfig(t.Context(), 1, am, cfg)
 	require.NoError(t, err)
 
 	_, err = moa.SaveAndApplyExtraConfiguration(t.Context(), 1, &user.SignedInUser{}, noopExtraConfigAuthz{}, v1.ExtraConfiguration{
@@ -247,7 +247,7 @@ receivers:
 			require.NoError(t, err)
 			ctx := t.Context()
 
-			err = moa.saveAndApplyConfig(ctx, 1, am, tc.config, nil)
+			err = moa.saveAndApplyConfig(ctx, 1, am, tc.config)
 
 			if tc.expectedError != "" {
 				require.Error(t, err)

@@ -260,6 +260,9 @@ func (ecp *ContactPointService) CreateContactPoint(
 		revision.Config.Receivers[newReceiver.UID] = newReceiver
 		receiverUID = string(newReceiver.UID)
 	}
+	if err := ecp.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return apimodels.EmbeddedContactPoint{}, err
+	}
 
 	err = ecp.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if err := ecp.configStore.Save(ctx, revision, orgID); err != nil {
@@ -365,6 +368,9 @@ func (ecp *ContactPointService) UpdateContactPoint(ctx context.Context, orgID in
 	}
 
 	if err := ecp.authorizeUpdate(ctx, user, oldReceiver, newReceiver, fullRemoval, newReceiverCreated); err != nil {
+		return err
+	}
+	if err := ecp.configStore.ValidateSize(ctx, revision, orgID); err != nil {
 		return err
 	}
 

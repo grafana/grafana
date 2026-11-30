@@ -85,8 +85,7 @@ func (p *RemoteLimitsProvider) GetLimits(ctx context.Context) (*client.TenantLim
 	return limits, err
 }
 
-// NewLimitsProvider returns a RemoteLimitsProvider when the remote Alertmanager is enabled
-// and its client can be built, and a NoopLimitsProvider otherwise.
+// NewLimitsProvider returns a RemoteLimitsProvider when the remote Alertmanager is enabled or a NoopLimitsProvider otherwise.
 func NewLimitsProvider(cfg setting.RemoteAlertmanagerSettings, remoteEnabled bool, m *metrics.RemoteAlertmanager, tracer tracing.Tracer, logger log.Logger) LimitsProvider {
 	if !remoteEnabled {
 		// The local Alertmanager enforces limits at runtime in the alerting library.

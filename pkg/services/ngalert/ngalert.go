@@ -272,7 +272,6 @@ func (ng *AlertNG) init() error {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	remoteAMEnabled := ng.FeatureToggles.IsEnabled(initCtx, featuremgmt.FlagAlertmanagerRemotePrimary)
 
-	// Provides size limits for Alertmanager payloads.
 	limitsProvider := provisioning.NewLimitsProvider(ng.Cfg.UnifiedAlerting.RemoteAlertmanager, remoteAMEnabled, ng.Metrics.GetRemoteAlertmanagerMetrics(), ng.tracer, ng.Log)
 	opts = append(opts, notifier.WithLimitsProvider(limitsProvider))
 	var payloadSizer legacy_storage.PayloadSizer = legacy_storage.StoredSizeSizer{}

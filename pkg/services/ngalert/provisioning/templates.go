@@ -244,6 +244,9 @@ func (t *TemplateService) createTemplate(ctx context.Context, revision *legacy_s
 	}
 
 	created := revision.SetTemplate(tmpl)
+	if err := t.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.TemplateGroup{}, err
+	}
 	err := t.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if err := t.configStore.Save(ctx, revision, orgID); err != nil {
 			return err
@@ -310,6 +313,9 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 	}
 
 	updated := revision.SetTemplate(tmpl)
+	if err := t.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.TemplateGroup{}, err
+	}
 
 	err = t.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if existing.Title != updated.Title { // The template keeps its UID, so only the provenance, which is keyed by the title, is removed.
