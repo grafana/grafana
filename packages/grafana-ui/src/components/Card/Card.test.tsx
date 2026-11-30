@@ -74,6 +74,19 @@ describe('Card', () => {
     expect(screen.getByRole('radio')).toHaveAccessibleName('Production cluster');
   });
 
+  it('keeps visible heading text once and names the radio from aria-label when a disabled link is selectable', () => {
+    render(
+      <Card href="#prod" disabled isSelected>
+        <Card.Heading aria-label="Open prod">Prod</Card.Heading>
+      </Card>
+    );
+
+    expect(screen.getAllByText(/prod/i)).toHaveLength(1);
+    expect(screen.getByText('Prod')).toBeVisible();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio')).toHaveAccessibleName('Open prod');
+  });
+
   describe('Card Actions', () => {
     it('Children should be disabled or enabled according to Card disabled prop', () => {
       const { rerender } = render(

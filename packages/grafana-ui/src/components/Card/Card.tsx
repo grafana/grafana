@@ -135,14 +135,14 @@ const Heading = ({
   const headingId = useId();
   const radioId = useId();
   const headingHref = disabled ? undefined : href;
-  const disabledLinkLabel = href && disabled && ariaLabel !== children ? ariaLabel?.trim() : undefined;
+  const radioLabel = href && disabled ? ariaLabel?.trim() : undefined;
   const hasHeadingContent = React.Children.count(children) > 0;
 
   return (
     <div data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
       {href ? (
         <a
-          id={disabledLinkLabel ? undefined : headingId}
+          id={headingId}
           href={headingHref}
           className={disabled ? styles.disabledLink : styles.linkHack}
           aria-label={disabled ? undefined : ariaLabel}
@@ -167,16 +167,13 @@ const Heading = ({
           {children}
         </span>
       )}
-      {disabledLinkLabel && (
-        <span className="sr-only" id={headingId}>
-          {disabledLinkLabel}
-        </span>
-      )}
       {isSelected !== undefined && (
         <RadioButtonDot
-          {...(hasHeadingContent || disabledLinkLabel
-            ? { 'aria-labelledby': headingId }
-            : { 'aria-label': optionLabel })}
+          {...(radioLabel
+            ? { 'aria-label': radioLabel }
+            : hasHeadingContent
+              ? { 'aria-labelledby': headingId }
+              : { 'aria-label': optionLabel })}
           id={radioId}
           name={radioId}
           checked={isSelected}
