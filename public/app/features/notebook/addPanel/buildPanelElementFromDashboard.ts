@@ -85,8 +85,7 @@ export function buildPanelAnnotationsFromDashboard(vizPanel: VizPanel): PanelAnn
   const framesBySource = new Map<AnnotationQuery, DataFrame[]>();
 
   for (const frame of getPanelAnnotationFrames(vizPanel)) {
-    // A layer stamps its query on every event it emits, which is what tells the layers apart again.
-    const sources = frame.fields.find((field) => field.name === 'source')?.values ?? [];
+    const sources = sourceValues(frame);
     const rowsBySource = new Map<AnnotationQuery, number[]>();
     sources.forEach((source: unknown, row: number) => {
       if (isAnnotationQuery(source)) {
@@ -104,7 +103,15 @@ export function buildPanelAnnotationsFromDashboard(vizPanel: VizPanel): PanelAnn
 
 /** Whether the panel is showing any annotations, so the modal knows whether to offer them. */
 export function hasPanelAnnotations(vizPanel: VizPanel): boolean {
-  return getPanelAnnotationFrames(vizPanel).some((frame) => frame.length > 0);
+  return getPanelAnnotationFrames(vizPanel).some((frame) => sourceValues(frame).some(isAnnotationQuery));
+}
+
+/**
+ * A layer stamps its query on every event it emits, which is what tells the layers apart again. It also
+ * tells them apart from the other frames a panel's annotations carry, such as exemplars, which have none.
+ */
+function sourceValues(frame: DataFrame): unknown[] {
+  return frame.fields.find((field) => field.name === 'source')?.values ?? [];
 }
 
 function getPanelAnnotationFrames(vizPanel: VizPanel): DataFrame[] {

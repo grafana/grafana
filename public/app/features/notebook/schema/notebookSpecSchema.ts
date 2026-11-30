@@ -70,7 +70,7 @@ const cellKindSchema = z.object({
 const notebookPanelKindSchema = z.object({
   kind: z.literal('Panel'),
   spec: z.extend(panelKindSchema.shape.spec, {
-    annotations: z.optional(z.array(annotationQueryKindSchema)),
+    annotations: z.optional(nullableArray(annotationQueryKindSchema)),
   }),
 });
 

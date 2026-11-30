@@ -220,6 +220,28 @@ describe('validateNotebookSpec', () => {
     expect(parsed.spec.annotations).toEqual(annotations);
   });
 
+  it("reads a panel element's null annotations, as a Go nil slice can be sent, as none", () => {
+    const result = validateNotebookSpec({
+      ...spec(),
+      elements: { panel: { ...PANEL, spec: { ...PANEL.spec, annotations: null } } },
+      layout: {
+        kind: 'NotebookLayout',
+        spec: {
+          cells: [
+            {
+              kind: 'NotebookLayoutItem',
+              spec: { element: { kind: 'ElementReference', name: 'panel' }, source: 'user' },
+            },
+          ],
+        },
+      },
+    });
+
+    const parsed = result.data?.elements.panel;
+    expect(result.success).toBe(true);
+    expect(parsed?.kind === 'Panel' && parsed.spec.annotations).toEqual([]);
+  });
+
   it('rejects the retired v2beta1 transformation shape', () => {
     // `{ kind: <id>, spec: { id: <id> } }` is what a notebook carried before its panel chain was
     // reparented onto the dashboard v2 shape. Written as a plain object because it is deliberately not a

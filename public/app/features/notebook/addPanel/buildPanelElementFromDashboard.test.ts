@@ -401,4 +401,24 @@ describe('buildPanelAnnotationsFromDashboard', () => {
     expect(hasPanelAnnotations(panelShowing([{ time: 1700000000000, text: 'deploy', source: deploys }]))).toBe(true);
     expect(hasPanelAnnotations(panelShowing([]))).toBe(false);
   });
+
+  // Exemplars reach a panel as annotation frames too, but no layer emitted them, so there is nothing to copy.
+  it('offers none for a panel showing only exemplars', () => {
+    const exemplars = toDataFrame({
+      name: 'exemplar',
+      fields: [
+        { name: 'Time', values: [1700000000000] },
+        { name: 'Value', values: [0.42] },
+        { name: 'traceID', values: ['abc123'] },
+      ],
+    });
+    const panel = new VizPanel({
+      $data: new SceneDataNode({
+        data: { state: LoadingState.Done, series: [], timeRange: getDefaultTimeRange(), annotations: [exemplars] },
+      }),
+    });
+
+    expect(hasPanelAnnotations(panel)).toBe(false);
+    expect(buildPanelAnnotationsFromDashboard(panel)).toEqual([]);
+  });
 });
