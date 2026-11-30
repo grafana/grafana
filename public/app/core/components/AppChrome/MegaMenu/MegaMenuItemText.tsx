@@ -109,16 +109,17 @@ const getStyles = (theme: GrafanaTheme2, isActive: Props['isActive'], visualRefr
   }),
   wrapperActive: visualRefreshEnabled
     ? css({
-        backgroundColor: theme.colors.accent.subtleBackground,
+        backgroundColor: theme.components.navmenu.activeItemBackground,
+        color: theme.components.navmenu.activeItemText,
         position: 'relative',
         borderRadius: theme.shape.radius.default,
       })
     : css({
-        backgroundColor: theme.colors.action.selected,
+        backgroundColor: theme.components.navmenu.activeItemBackground,
         borderTopRightRadius: theme.shape.radius.default,
         borderBottomRightRadius: theme.shape.radius.default,
         position: 'relative',
-        color: theme.colors.text.primary,
+        color: theme.components.navmenu.activeItemText,
         '&::before': {
           backgroundImage: theme.colors.gradients.brandVertical,
           borderRadius: theme.shape.radius.default,

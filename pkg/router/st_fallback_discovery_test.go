@@ -51,7 +51,7 @@ func TestSingleTenantDiscoveryRefreshesWithoutOtherSources(t *testing.T) {
 					cloud, err := newCloudLoader(nil, nil, st)
 					require.NoError(t, err)
 					require.NoError(t, services.StartAndAwaitRunning(ctx, cloud))
-					defer func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), cloud)) }()
+					defer func() { require.NoError(t, services.StopAndAwaitTerminated(t.Context(), cloud)) }()
 					loader = cloud
 				}
 				router := NewGrafanaRouter(loader, nil)

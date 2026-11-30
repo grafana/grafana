@@ -6,7 +6,10 @@ import { useListPreferencesQuery, useUpdatePreferencesMutation } from '@grafana/
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
-import { useFlagGrafanaNavigationInfoArchRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaNavigationAdminSubNav,
+  useFlagGrafanaNavigationInfoArchRefresh,
+} from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { useNavTree } from 'app/core/navtree/useNavTree';
@@ -19,6 +22,7 @@ import { contextSrv } from '../../../services/context_srv';
 
 import {
   enrichWithInteractionTracking,
+  foldAdministration,
   getActiveItem,
   getPinnedEntries,
   HIDDEN_NAV_ITEMS,
@@ -47,9 +51,10 @@ const usePinning = () => {
   const pending = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pinnedUrls, setPinnedUrls] = useState(pinnedItems);
-  const lastSyncedPinnedUrls = useRef(pinnedItems.join('\n'));
-  if (lastSyncedPinnedUrls.current !== pinnedItems.join('\n')) {
-    lastSyncedPinnedUrls.current = pinnedItems.join('\n');
+  const pinnedItemsKey = pinnedItems.join('\n');
+  const [lastSyncedPinnedUrls, setLastSyncedPinnedUrls] = useState(pinnedItemsKey);
+  if (lastSyncedPinnedUrls !== pinnedItemsKey) {
+    setLastSyncedPinnedUrls(pinnedItemsKey);
     setPinnedUrls(pinnedItems);
   }
 
@@ -90,6 +95,7 @@ export const useMegaMenuNavigation = () => {
   const { chrome } = useGrafana();
   const state = chrome.useState();
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
+  const navigationAdminSubNav = useFlagGrafanaNavigationAdminSubNav();
   const { pinnedUrls, isLoading, isSaving, isPinned, onPinItem } = usePinning();
   // Re-search on each open to pick up renames and deletes from other tabs.
   const { loading: starredItemsLoading, error: starredItemsError } = useStarredSearch({
@@ -101,10 +107,11 @@ export const useMegaMenuNavigation = () => {
       key.startsWith('/') ? `${config.appSubUrl}${key}` : key
     )
   );
-  const baseItems = removeHiddenItems(navTree, hiddenNavItems).filter(
+  const unfoldedItems = removeHiddenItems(navTree, hiddenNavItems);
+  const baseItems = (navigationAdminSubNav ? foldAdministration(unfoldedItems) : unfoldedItems).filter(
     (item) => !(navigationInfoArchRefresh && item.id === 'bookmarks')
   );
-  const pinnedEntries = (navigationInfoArchRefresh ? getPinnedEntries(baseItems, pinnedUrls) : []).map((entry) =>
+  const pinnedEntries = (navigationInfoArchRefresh ? getPinnedEntries(unfoldedItems, pinnedUrls) : []).map((entry) =>
     entry.section
       ? { ...entry, section: enrichWithInteractionTracking(entry.section, state.megaMenuDocked) }
       : {
