@@ -26,3 +26,7 @@ Only the folder being deleted is checked. Folder permissions are inherited and o
 The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards.
 
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*` and `dashboard.grafana.app/dashboards:*`.
+
+## Running inside Grafana
+
+With `cascade_delete_in_process = true` in the `[folder]` section, Grafana runs the controller itself. It then talks to its own API over loopback and searches with the server's unified storage client, so the `[operator]` settings and the access token above are not used. Leave it off where the standalone controller runs, so the two don't both process the same folders.
