@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 
-import { useStyles2 } from '@grafana/ui';
+import { ScrollContainer, useStyles2 } from '@grafana/ui';
 
 const ROW_ESTIMATE_HEIGHT = 48;
 const OVERSCAN = 10;
@@ -50,7 +50,7 @@ export function FitToWindowVirtualList<T>({
   }, [endInView, onEndReached]);
 
   return (
-    <div ref={attachScrollArea} className={styles.scroll}>
+    <ScrollContainer ref={attachScrollArea}>
       <ul className={styles.list} style={{ height: virtualizer.getTotalSize() }} aria-label={ariaLabel}>
         {virtualItems.map((virtualItem) => {
           const item = items[virtualItem.index];
@@ -68,7 +68,7 @@ export function FitToWindowVirtualList<T>({
         })}
       </ul>
       {footer}
-    </div>
+    </ScrollContainer>
   );
 }
 
@@ -102,10 +102,9 @@ function useFitToWindow(elementRef: { current: HTMLDivElement | null }) {
 }
 
 const getStyles = () => ({
-  scroll: css({
-    overflowY: 'auto',
-  }),
   list: css({
+    // ScrollContainer lays out a flex column; without this the list shrinks to the scroll area and never scrolls.
+    flexShrink: 0,
     listStyle: 'none',
     position: 'relative',
     margin: 0,
