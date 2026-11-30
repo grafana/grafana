@@ -143,6 +143,11 @@ export function isPluginManagedFolder(item?: ManagedResourceItem): boolean {
   return isItemManagedByPlugin(item) && (item?.kind ?? 'folder') === 'folder';
 }
 
+/** True when a plugin-managed folder is the topmost of its plugin's folders, so its badge stands for the ones below. */
+export function isTopPluginManagedFolder(item?: ManagedResourceItem, parent?: ManagedResourceItem): boolean {
+  return isPluginManagedFolder(item) && !(isItemManagedByPlugin(parent) && parent?.managerId === item?.managerId);
+}
+
 export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem): boolean {
   // Search hits omit managerAllowsEdits, so plugin folders in search are read-only.
   return isPluginManagedFolder(item) && !item?.managerAllowsEdits;

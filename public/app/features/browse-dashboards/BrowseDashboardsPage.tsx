@@ -234,6 +234,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
                   width={width}
                   height={height}
                   folderUID={folderUID}
+                  folder={folderDTO}
                   isReadOnlyRepo={isReadOnlyRepo}
                   isProvisionedFolder={isProvisionedFolder}
                 />

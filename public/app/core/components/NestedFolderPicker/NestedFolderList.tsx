@@ -13,7 +13,7 @@ import { Indent } from 'app/core/components/Indent/Indent';
 import { ReadOnlyBadge } from 'app/core/components/ReadOnlyBadge/ReadOnlyBadge';
 import { childrenByParentUIDSelector, rootItemsSelector } from 'app/features/browse-dashboards/state/hooks';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
-import { isPluginManagedFolder } from 'app/features/provisioning/utils/managedResource';
+import { isTopPluginManagedFolder } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { useSelector } from 'app/types/store';
 
@@ -155,7 +155,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     teamFolderOwnersByUid,
     canEdit,
   } = data;
-  const { item, isOpen, level, parentUID, disabled, readOnly } = items[index];
+  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = items[index];
   const rowRef = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const rootCollection = useSelector(rootItemsSelector);
@@ -215,8 +215,8 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
 
   const isSearchItem = !foldersAreOpenable;
   // Search results are flat, so nested matches need their own badge; browse rows inherit it from their visible root.
-  // A plugin can manage a folder anywhere, so every plugin-managed folder row gets its own badge.
-  const showManagedBadge = isSearchItem || !item.parentUID || isPluginManagedFolder(item);
+  // A plugin can manage a folder at any depth, so its topmost folder gets the badge wherever it is.
+  const showManagedBadge = isSearchItem || !item.parentUID || isTopPluginManagedFolder(item, parentManager);
   const teamOwner = teamFolderOwnersByUid?.[item.uid];
 
   return (

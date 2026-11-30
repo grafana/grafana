@@ -7,6 +7,7 @@ import { t } from '@grafana/i18n';
 import { dashboardAPIv0alpha1 } from 'app/api/clients/dashboard/v0alpha1';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { type DashboardViewItemWithUIItems, type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { isRootFolderUID } from 'app/features/search/constants';
 import { useDispatch, useSelector } from 'app/types/store';
 
@@ -154,7 +155,8 @@ export function useFoldersQuery({
     function createFlatList(
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
-      level: number
+      level: number,
+      parentManager?: ManagedResourceItem
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -174,6 +176,7 @@ export function useFoldersQuery({
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
+          parentManager,
           disabled: item.name === sharedWithMeFolderToken || readOnly,
           readOnly,
           item: {
@@ -196,7 +199,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, flatItem.item);
           return [flatItem, ...childFlatItems];
         }
 
@@ -214,7 +217,7 @@ export function useFoldersQuery({
     }
 
     const startingToken = rootFolderUID ?? rootFolderToken;
-    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1);
+    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1, rootFolderItem?.item);
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
     return rootFlatTree;
