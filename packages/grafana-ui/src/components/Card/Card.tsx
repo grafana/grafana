@@ -136,6 +136,7 @@ const Heading = ({
   const radioId = useId();
   const headingHref = disabled ? undefined : href;
   const radioLabel = href && disabled ? ariaLabel?.trim() : undefined;
+  const standaloneLinkLabel = href && disabled && isSelected === undefined ? ariaLabel?.trim() : undefined;
   const hasHeadingContent = React.Children.count(children) > 0;
 
   return (
@@ -145,7 +146,10 @@ const Heading = ({
           id={headingId}
           href={headingHref}
           className={disabled ? styles.disabledLink : styles.linkHack}
-          aria-label={disabled ? undefined : ariaLabel}
+          aria-label={disabled ? standaloneLinkLabel : ariaLabel}
+          // Without an href the anchor loses its link role, so restore it to keep the name available.
+          role={standaloneLinkLabel ? 'link' : undefined}
+          aria-disabled={standaloneLinkLabel ? true : undefined}
           data-testid={testId}
           onClick={onClick}
         >

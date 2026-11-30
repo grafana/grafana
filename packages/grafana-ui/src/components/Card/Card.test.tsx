@@ -62,6 +62,30 @@ describe('Card', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('exposes a disabled, named link for a standalone icon-only heading without a tab stop', async () => {
+    const user = userEvent.setup();
+    const onClick = jest.fn();
+    render(
+      <>
+        <Card href="#cluster" onClick={onClick} disabled>
+          <Card.Heading aria-label="Production cluster">
+            <span aria-hidden="true">★</span>
+          </Card.Heading>
+        </Card>
+        <button>Next</button>
+      </>
+    );
+
+    const link = screen.getByRole('link', { name: 'Production cluster' });
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    expect(link).not.toHaveAttribute('href');
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('preserves the radio name when a disabled link has an icon-only heading', () => {
     render(
       <Card href="#cluster" disabled isSelected>
