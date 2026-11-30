@@ -276,8 +276,8 @@ jobs:
 
   react-result:
     name: React to the command comment with the result
-    # Swaps the 👀 added while deploying for 🚀 on success or 👎 on failure.
-    # Cancelled runs only drop the 👀, since a newer run will react instead.
+    # Swaps the 👀 added while deploying for 🚀 on success, 👎 on failure or
+    # 😕 when the run was cancelled, so the comment is never left without a result.
     needs: [check, label, build, deploy]
     if: |
       always() && github.event_name == 'issue_comment' &&
@@ -294,6 +294,7 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           ANY_FAILED: ${{ contains(needs.*.result, 'failure') }}
+          ANY_CANCELLED: ${{ contains(needs.*.result, 'cancelled') }}
         run: |
           reactions="repos/${REPO}/issues/comments/${COMMENT_ID}/reactions"
 
@@ -304,6 +305,8 @@ jobs:
 
           if [ "${ANY_FAILED}" = "true" ]; then
             gh api "${reactions}" -f content=-1
+          elif [ "${ANY_CANCELLED}" = "true" ]; then
+            gh api "${reactions}" -f content=confused
           elif [ "${DEPLOY_RESULT}" = "success" ]; then
             gh api "${reactions}" -f content=rocket
           fi
