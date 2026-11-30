@@ -29,10 +29,10 @@ import { findKindByResource } from 'app/core/kinds/coreKinds';
 
 import { type FlatTreeItem, type TreeItem } from '../types';
 import { getRepoFileUrl, getRepoHrefForProvider } from '../utils/git';
+import { getResourceFilterKey } from '../utils/resourceKinds';
 import {
   buildTree,
   filterByStatusAndResources,
-  getResourceFilterKey,
   filterTree,
   flattenTree,
   getIconName,
@@ -83,14 +83,12 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
   );
 
   const resourceFilterOptions: Array<ComboboxOption<string>> = useMemo(() => {
-    const resources = new Map(
-      resourcesQuery.data?.items?.map((item) => [getResourceFilterKey(item.group, item.resource), item])
-    );
-    return Array.from(resources, ([value, { group, resource }]) => ({
-      label: findKindByResource(group, resource)?.getPluralLabel() ?? resource,
-      description: value,
-      value,
-    }));
+    const options = resourcesQuery.data?.items?.map(({ group, resource }) => {
+      const kind = findKindByResource(group, resource);
+      const value = getResourceFilterKey(kind, group, resource);
+      return { label: kind?.getPluralLabel() ?? resource, description: value, value };
+    });
+    return Array.from(new Map(options?.map((option) => [option.value, option])).values());
   }, [resourcesQuery.data?.items]);
 
   const tree = useMemo(() => {

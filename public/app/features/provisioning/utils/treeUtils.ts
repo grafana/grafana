@@ -7,7 +7,7 @@ import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 import { type FileDetails, type FlatTreeItem, type SyncStatus, type TreeItem } from '../types';
 
 import { getFolderMetadataPath, getParentFolderResourceHash, isFolderMetadataPath } from './folderMetadata';
-import { findKindByStat } from './resourceKinds';
+import { getResourceFilterKey } from './resourceKinds';
 
 const collator = new Intl.Collator();
 
@@ -290,10 +290,6 @@ export function getStatusCategory(node: TreeItem): StatusCategory | undefined {
   return node.status;
 }
 
-export function getResourceFilterKey(group: string, resource: string): string {
-  return `${findKindByStat({ group, resource })?.group ?? group}/${resource}`;
-}
-
 /**
  * Filter tree to items whose status is in `categories` and whose resource filter key (e.g.
  * `dashboard.grafana.app/dashboards`) is in `resources`, keeping ancestor folders so the hierarchy
@@ -317,7 +313,7 @@ export function filterByStatusAndResources(
       selectedResources.size === 0 ||
       (node.group !== undefined &&
         node.resource !== undefined &&
-        selectedResources.has(getResourceFilterKey(node.group, node.resource)));
+        selectedResources.has(getResourceFilterKey(node.kind, node.group, node.resource)));
     return matchesStatus && matchesResource;
   };
 

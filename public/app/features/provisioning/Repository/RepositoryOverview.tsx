@@ -82,11 +82,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         cell: ({ row: { original } }: StatCell) => {
           return (
             <Stack justifyContent="flex-end">
-              <LinkButton
-                href={getRepositoryResourcesUrl(repoName, original.group, original.resource)}
-                size="sm"
-                variant="secondary"
-              >
+              <LinkButton href={getRepositoryResourcesUrl(repoName, original)} size="sm" variant="secondary">
                 <Trans i18nKey="provisioning.repository-overview.view-resource">View</Trans>
               </LinkButton>
             </Stack>

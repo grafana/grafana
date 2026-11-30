@@ -1,4 +1,4 @@
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { type ResourceCount, type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { ancestorsOf } from 'app/features/browse-dashboards/state/utils';
 import { type BrowseDashboardsState } from 'app/features/browse-dashboards/types';
@@ -7,10 +7,11 @@ import { type DashboardViewItem } from 'app/features/search/types';
 import { type RepoWorkflows } from '../types';
 
 import { isItemManagedByRepository } from './managedResource';
-import { getResourceFilterKey } from './treeUtils';
+import { findKindByStat, getResourceFilterKey } from './resourceKinds';
 
-export function getRepositoryResourcesUrl(name: string, group: string, resource: string): string {
-  return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${getResourceFilterKey(group, resource)}`;
+export function getRepositoryResourcesUrl(name: string, stat: ResourceCount): string {
+  const key = getResourceFilterKey(findKindByStat(stat), stat.group, stat.resource);
+  return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${key}`;
 }
 
 export function getRepositoryOverviewUrl(name: string): string {

@@ -9,7 +9,6 @@ import {
   filterTree,
   flattenTree,
   getIconName,
-  getResourceFilterKey,
   getTreeItemKind,
   getTypeLabel,
   getStatus,
@@ -1463,15 +1462,12 @@ describe('filterByStatusAndResources by resource', () => {
     expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
   });
 
-  it('should key the legacy folders group by the folder group', () => {
-    expect(getResourceFilterKey('folders', 'folders')).toBe('folder.grafana.app/folders');
-  });
-
   it('should match every member group of a collection kind by its collection group', () => {
     const dataSources: TreeItem[] = [
       {
         path: 'prom.json',
         title: 'prom',
+        kind: CORE_KINDS.datasource,
         group: 'prometheus.datasource.grafana.app',
         resource: 'datasources',
         level: 0,
@@ -1480,19 +1476,16 @@ describe('filterByStatusAndResources by resource', () => {
       {
         path: 'loki.json',
         title: 'loki',
+        kind: CORE_KINDS.datasource,
         group: 'loki.datasource.grafana.app',
         resource: 'datasources',
         level: 0,
         children: [],
       },
     ];
-    const key = getResourceFilterKey('prometheus.datasource.grafana.app', 'datasources');
-
-    expect(key).toBe('datasource.grafana.app/datasources');
-    expect(filterByStatusAndResources(dataSources, [], [key]).map((item) => item.path)).toEqual([
-      'prom.json',
-      'loki.json',
-    ]);
+    expect(
+      filterByStatusAndResources(dataSources, [], ['datasource.grafana.app/datasources']).map((item) => item.path)
+    ).toEqual(['prom.json', 'loki.json']);
   });
 });
 
