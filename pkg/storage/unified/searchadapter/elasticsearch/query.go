@@ -375,8 +375,10 @@ func (b *elasticsearchQueryBuilder) textQuery(text string, requested []*resource
 				continue
 			}
 			pattern := text
-			if name == resource.SEARCH_FIELD_TITLE || b.partialFields[name] == name {
+			if name == resource.SEARCH_FIELD_TITLE {
 				pattern = strings.ToLower(pattern)
+			} else if partial := b.partialFields[name]; partial != "" {
+				name, pattern = partial, strings.ToLower(pattern)
 			}
 			queries = append(queries, elasticsearchWildcard(name, pattern))
 		}

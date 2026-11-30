@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/enginepb"
@@ -83,6 +84,7 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 
 	const rv int64 = 1800000000000000001
 	initial := build("Initial dashboard", "2026-01-01", rv)
+	initial.Doc.Source = &utils.SourceProperties{Path: "dashboards/test.json", Checksum: "commit-a"}
 	require.Equal(t, codes.FailedPrecondition, status.Code(write(initial)))
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
 	require.NoError(t, err)
@@ -98,6 +100,38 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	require.Empty(t, find("Initial"))
 
 	require.NoError(t, write(initial))
+
+	candidates, err := client.SearchCandidates(ctx, &enginepb.SearchCandidatesRequest{
+		IndexScope: scope, Query: query("Initial").Query, WindowSize: 1,
+	})
+	require.NoError(t, err)
+	require.Len(t, candidates.Hits, 1)
+	require.NotNil(t, candidates.Hits[0].ResourceVersion)
+	require.Equal(t, rv, candidates.Hits[0].GetResourceVersion())
+	require.Empty(t, candidates.Fields)
+	require.Empty(t, candidates.Hits[0].Values)
+
+	trash := query("")
+	trash.Query.DocumentScope.State = enginepb.DocumentState_DOCUMENT_STATE_TRASH
+	_, err = trash.Search(ctx, enginequery.Request{Size: 1})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
+	_, err = trash.Lookup(ctx, enginequery.LookupRequest{IDs: []string{id}})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
+
+	bySource := query("")
+	bySource.Query.Requirements = []*enginepb.Requirement{
+		{Key: resource.SEARCH_FIELD_SOURCE_PATH, Operator: enginepb.SelectorOperator_SELECTOR_OPERATOR_EXACT_EQUALS, Values: []string{"dashboards/test.json"}},
+		{Key: resource.SEARCH_FIELD_SOURCE_CHECKSUM, Operator: enginepb.SelectorOperator_SELECTOR_OPERATOR_EXACT_EQUALS, Values: []string{"commit-a"}},
+	}
+	matchingSource, err := bySource.Search(ctx, enginequery.Request{Size: 1})
+	require.NoError(t, err)
+	require.Len(t, matchingSource.Hits, 1)
+	require.Equal(t, id, matchingSource.Hits[0].ID)
+	bySource.Query.Requirements[1].Values = []string{"commit-b"}
+	matchingSource, err = bySource.Search(ctx, enginequery.Request{Size: 1})
+	require.NoError(t, err)
+	require.Empty(t, matchingSource.Hits)
+
 	hits := find("Initial")
 	require.Len(t, hits, 1)
 	require.Equal(t, id, hits[0].ID)
@@ -180,13 +214,23 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 			item.Doc.Fields["summary"] = name
 			require.NoError(t, write(item))
 		}
+		wildcard := query("*BASEO*")
+		wildcard.Query.QueryFields = []*enginepb.QueryField{{Name: "summary", Boost: 1}}
+		res, err := wildcard.Search(t.Context(), enginequery.Request{Size: 10, Fields: []string{"title"}})
+		require.NoError(t, err)
+		require.Len(t, res.Hits, 1)
+		require.Equal(t, "DataBaseOps", res.Hits[0].Fields["title"])
+
 		cases := map[string]*grpcbackend.QueryBackend{
-			"title text":     query("DATABASE"),
-			"title filter":   query(""),
-			"app field text": query("DATABASE"),
+			"title text":       query("DATABASE"),
+			"title filter":     query(""),
+			"app field text":   query("DATABASE"),
+			"app short prefix": query("DA"),
 		}
 		cases["title filter"].Query.Requirements = []*enginepb.Requirement{{Key: "title", Operator: enginepb.SelectorOperator_SELECTOR_OPERATOR_EQUALS, Values: []string{"database"}}}
-		cases["app field text"].Query.QueryFields = []*enginepb.QueryField{{Name: "summary", Boost: 1}}
+		for _, name := range []string{"app field text", "app short prefix"} {
+			cases[name].Query.QueryFields = []*enginepb.QueryField{{Name: "summary", Boost: 1}}
+		}
 		for name, backend := range cases {
 			t.Run(name, func(t *testing.T) {
 				res, err := backend.Search(t.Context(), enginequery.Request{Size: 10, Fields: []string{"title"}})

@@ -24,7 +24,7 @@ import (
 func (s *elasticsearchAdapter) indexMetadata() map[string]string {
 	ref := s.scope.Indexes[0]
 	return map[string]string{
-		"owner": "grafana-search-adapter-v2", "namespace": s.scope.Namespace,
+		"owner": "grafana-search-adapter-v3", "namespace": s.scope.Namespace,
 		"group": ref.Group, "resource": ref.Resource, "generation": ref.Generation, "schema_revision": ref.SchemaRevision,
 	}
 }

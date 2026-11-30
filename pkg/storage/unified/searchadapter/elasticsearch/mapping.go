@@ -52,6 +52,10 @@ func indexMapping(provider resource.SearchFieldsProvider, key resource.Namespace
 	for _, field := range []string{resource.SEARCH_FIELD_IS_DELETED, resource.SEARCH_FIELD_IS_PROVISIONED} {
 		put(field, elasticsearchObject{"type": "boolean"})
 	}
+	// Source metadata is not in AdapterFields, but path and checksum support filters.
+	for _, field := range []string{resource.SEARCH_FIELD_SOURCE_PATH, resource.SEARCH_FIELD_SOURCE_CHECKSUM} {
+		put(field, elasticsearchObject{"type": "keyword"})
+	}
 	// Label keys such as team and team.name can coexist on the same document.
 	properties["labels"] = elasticsearchObject{"type": "object", "dynamic": true, "subobjects": false}
 	for _, field := range []string{"reference", "selectableFields"} {

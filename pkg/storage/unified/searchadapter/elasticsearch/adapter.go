@@ -155,7 +155,9 @@ func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *engine
 	if err := s.requireIndex(ctx); err != nil {
 		return nil, err
 	}
-	result, err := backend.Search(ctx, enginequery.Request{Size: int(req.WindowSize), Fields: fields.names, SearchAfter: prepared.cursor, Reverse: prepared.reverse})
+	result, err := backend.Search(ctx, enginequery.Request{
+		Size: int(req.WindowSize), Fields: append(fields.names, resource.SEARCH_FIELD_RV_STRING), SearchAfter: prepared.cursor, Reverse: prepared.reverse,
+	})
 	if err != nil {
 		return nil, elasticsearchRPCError(err)
 	}
@@ -185,16 +187,18 @@ func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireIndex(ctx); err != nil {
-		return nil, err
-	}
 	backend := *s.backend
-	var result enginequery.Result
 	if req.Query != nil {
 		backend, _, err = s.prepare(req.Query, nil)
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := s.requireIndex(ctx); err != nil {
+		return nil, err
+	}
+	var result enginequery.Result
+	if req.Query != nil {
 		result, err = backend.Lookup(ctx, enginequery.LookupRequest{IDs: ids, Fields: append(fields.names, resource.SEARCH_FIELD_RV_STRING)})
 	} else {
 		result, err = backend.SearchNative(ctx, elasticsearchObject{"ids": elasticsearchObject{"values": ids}}, len(ids), fields.names, nil, false)
@@ -224,12 +228,14 @@ func (s *elasticsearchAdapter) cursorBinding(query *enginepb.QuerySpec) (string,
 
 func (s *elasticsearchAdapter) prepare(query *enginepb.QuerySpec, window *enginepb.SearchCandidatesRequest) (NativeBackend, elasticsearchQuery, error) {
 	state := query.GetDocumentScope().GetState()
-	if state != enginepb.DocumentState_DOCUMENT_STATE_LIVE && state != enginepb.DocumentState_DOCUMENT_STATE_TRASH {
+	if state == enginepb.DocumentState_DOCUMENT_STATE_TRASH {
+		return NativeBackend{}, elasticsearchQuery{}, status.Error(codes.Unimplemented, "trash search is not supported yet")
+	}
+	if state != enginepb.DocumentState_DOCUMENT_STATE_LIVE {
 		return NativeBackend{}, elasticsearchQuery{}, status.Error(codes.InvalidArgument, "invalid document state")
 	}
 	req := &resourcepb.ResourceSearchRequest{
 		Query:        query.Text,
-		IsDeleted:    state == enginepb.DocumentState_DOCUMENT_STATE_TRASH,
 		Options:      &resourcepb.ListOptions{},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}
@@ -263,13 +269,10 @@ func (s *elasticsearchAdapter) prepare(query *enginepb.QuerySpec, window *engine
 	} else {
 		req.SearchAfter = window.GetSearchAfter().GetParts()
 	}
-	if bound, ok := window.GetStartPosition().(*enginepb.SearchCandidatesRequest_DeletedResourceVersionLowerBound); ok {
-		if !req.IsDeleted || window.Reverse || bound.DeletedResourceVersionLowerBound < 0 || len(req.SortBy) != 1 || req.SortBy[0].Field != resource.SEARCH_FIELD_DELETED_RV || req.SortBy[0].Desc {
-			return NativeBackend{}, elasticsearchQuery{}, status.Error(codes.InvalidArgument, "invalid deleted resource-version starting position")
-		}
-		req.SearchAfter = []string{strconv.FormatInt(bound.DeletedResourceVersionLowerBound, 10), ""}
+	if _, ok := window.GetStartPosition().(*enginepb.SearchCandidatesRequest_DeletedResourceVersionLowerBound); ok {
+		return NativeBackend{}, elasticsearchQuery{}, status.Error(codes.InvalidArgument, "deleted resource-version bounds require a trash query")
 	}
-	prepared, errRes := s.builder.prepare(req, query.GetDocumentScope().GetDeletionTimeCutoffUnixMs())
+	prepared, errRes := s.builder.prepare(req, 0)
 	if errRes != nil {
 		return NativeBackend{}, elasticsearchQuery{}, resource.GRPCStatusError(errRes)
 	}
