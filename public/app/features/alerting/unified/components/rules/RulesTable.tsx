@@ -173,6 +173,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   skeletonWrapper: css({
     flex: 1,
+    minWidth: theme.spacing(25),
   }),
   pagination: css({
     display: 'flex',
