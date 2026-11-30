@@ -129,9 +129,8 @@ func testSetup(t testing.TB, opts ...setupOption) (context.Context, storage.Inte
 		require.NoError(t, err)
 
 		server, err = resource.NewResourceServer(resource.ResourceServerOptions{
-			Backend:                backend,
-			AllowAnyNewObjectScope: true,
-			SeededWatchesEnabled:   true,
+			Backend:              backend,
+			SeededWatchesEnabled: true,
 		})
 		require.NoError(t, err)
 	case StorageTypeKV:
@@ -149,9 +148,8 @@ func testSetup(t testing.TB, opts ...setupOption) (context.Context, storage.Inte
 		require.NoError(t, err)
 
 		server, err = resource.NewResourceServer(resource.ResourceServerOptions{
-			Backend:                backend,
-			AllowAnyNewObjectScope: true,
-			SeededWatchesEnabled:   true,
+			Backend:              backend,
+			SeededWatchesEnabled: true,
 		})
 		require.NoError(t, err)
 	case StorageTypeSQL:
@@ -180,9 +178,8 @@ func testSetup(t testing.TB, opts ...setupOption) (context.Context, storage.Inte
 		})
 
 		server, err = resource.NewResourceServer(resource.ResourceServerOptions{
-			Backend:                ret,
-			AllowAnyNewObjectScope: true,
-			Diagnostics:            ret,
+			Backend:     ret,
+			Diagnostics: ret,
 		})
 		require.NoError(t, err)
 	default:

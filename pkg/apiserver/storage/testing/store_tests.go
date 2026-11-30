@@ -38,10 +38,10 @@ func RunTestCreate(ctx context.Context, t *testing.T, store storage.Interface, v
 		expectedError error
 	}{{
 		name:     "successful create",
-		inputObj: &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}},
+		inputObj: &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}},
 	}, {
 		name:          "create with ResourceVersion set",
-		inputObj:      &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "bar", Namespace: "test-ns", ResourceVersion: "1"}},
+		inputObj:      &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "bar", Namespace: "stacks-1039", ResourceVersion: "1"}},
 		expectedError: storage.ErrResourceVersionSetOnCreate,
 	}}
 
@@ -74,7 +74,7 @@ func RunTestCreate(ctx context.Context, t *testing.T, store storage.Interface, v
 }
 
 func RunTestCreateWithTTL(ctx context.Context, t *testing.T, store storage.Interface) {
-	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	out := &example.Pod{}
 
 	key := computePodKey(input)
@@ -90,7 +90,7 @@ func RunTestCreateWithTTL(ctx context.Context, t *testing.T, store storage.Inter
 }
 
 func RunTestCreateWithKeyExist(ctx context.Context, t *testing.T, store storage.Interface) {
-	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	key, _ := testPropagateStore(ctx, t, store, obj)
 	out := &example.Pod{}
 
@@ -102,7 +102,7 @@ func RunTestCreateWithKeyExist(ctx context.Context, t *testing.T, store storage.
 
 func RunTestGet(ctx context.Context, t *testing.T, store storage.Interface) {
 	// create an object to test
-	key, createdObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, createdObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	// update the object once to allow get by exact resource version to be tested
 	updateObj := createdObj.DeepCopy()
 	updateObj.Annotations = map[string]string{"test-annotation": "1"}
@@ -116,7 +116,7 @@ func RunTestGet(ctx context.Context, t *testing.T, store storage.Interface) {
 		t.Fatalf("Update failed: %v", err)
 	}
 	// create an additional object to increment the resource version for pods above the resource version of the foo object
-	secondObj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "bar", Namespace: "test-ns"}}
+	secondObj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "bar", Namespace: "stacks-1039"}}
 	lastUpdatedObj := &example.Pod{}
 	if err := store.Create(ctx, computePodKey(secondObj), secondObj, lastUpdatedObj, 0); err != nil {
 		t.Fatalf("Set failed: %v", err)
@@ -228,7 +228,7 @@ func RunTestGet(ctx context.Context, t *testing.T, store storage.Interface) {
 }
 
 func RunTestUnconditionalDelete(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, storedObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	tests := []struct {
 		name              string
@@ -272,7 +272,7 @@ func RunTestUnconditionalDelete(ctx context.Context, t *testing.T, store storage
 }
 
 func RunTestConditionalDelete(ctx context.Context, t *testing.T, store storage.Interface) {
-	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns", UID: "A"}}
+	obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039", UID: "A"}}
 	key, storedObj := testPropagateStore(ctx, t, store, obj)
 
 	tests := []struct {
@@ -309,7 +309,7 @@ func RunTestConditionalDelete(ctx context.Context, t *testing.T, store storage.I
 			}
 			out.ResourceVersion = storedObj.ResourceVersion
 			expectNoDiff(t, "incorrect pod:", storedObj, out)
-			obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns", UID: "A"}}
+			obj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039", UID: "A"}}
 			key, storedObj = testPropagateStore(ctx, t, store, obj)
 		})
 	}
@@ -341,7 +341,7 @@ func RunTestConditionalDelete(ctx context.Context, t *testing.T, store storage.I
 //   [DONE] Added TestPreconditionalDeleteWithSuggestion
 
 func RunTestDeleteWithSuggestion(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	out := &example.Pod{}
 	if err := store.Delete(ctx, key, out, nil, storage.ValidateAllObjectFunc, originalPod, storage.DeleteOptions{}); err != nil {
@@ -354,7 +354,7 @@ func RunTestDeleteWithSuggestion(ctx context.Context, t *testing.T, store storag
 }
 
 func RunTestDeleteWithSuggestionAndConflict(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	// First update, so originalPod is outdated.
 	updatedPod := &example.Pod{}
@@ -381,7 +381,7 @@ func RunTestDeleteWithSuggestionAndConflict(ctx context.Context, t *testing.T, s
 
 // RunTestDeleteWithConflict tests the case when another conflicting update happened before the delete completed.
 func RunTestDeleteWithConflict(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, _ := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, _ := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	// First update, so originalPod is outdated.
 	updatedPod := &example.Pod{}
@@ -425,7 +425,7 @@ func RunTestDeleteWithConflict(ctx context.Context, t *testing.T, store storage.
 }
 
 func RunTestDeleteWithSuggestionOfDeletedObject(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	// First delete, so originalPod is outdated.
 	deletedPod := &example.Pod{}
@@ -441,7 +441,7 @@ func RunTestDeleteWithSuggestionOfDeletedObject(ctx context.Context, t *testing.
 }
 
 func RunTestValidateDeletionWithSuggestion(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	// Check that validaing fresh object fails is called once and fails.
 	validationCalls := 0
@@ -497,7 +497,7 @@ func RunTestValidateDeletionWithSuggestion(ctx context.Context, t *testing.T, st
 // RunTestValidateDeletionWithOnlySuggestionValid tests the case of delete with validateDeletion function,
 // when the suggested cachedExistingObject passes the validate function while the current version does not pass the validate function.
 func RunTestValidateDeletionWithOnlySuggestionValid(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns", Labels: map[string]string{"foo": "bar"}}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039", Labels: map[string]string{"foo": "bar"}}})
 
 	// Check that validaing fresh object fails is called once and fails.
 	validationCalls := 0
@@ -553,7 +553,7 @@ func RunTestValidateDeletionWithOnlySuggestionValid(ctx context.Context, t *test
 }
 
 func RunTestPreconditionalDeleteWithSuggestion(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039"}})
 
 	// First update, so originalPod is outdated.
 	updatedPod := &example.Pod{}
@@ -581,7 +581,7 @@ func RunTestPreconditionalDeleteWithSuggestion(ctx context.Context, t *testing.T
 // RunTestPreconditionalDeleteWithOnlySuggestionPass tests the case of delete with preconditions,
 // when the suggested cachedExistingObject passes the preconditions while the current version does not pass the preconditions.
 func RunTestPreconditionalDeleteWithOnlySuggestionPass(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "test-ns", UID: "myUID"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "name", Namespace: "stacks-1039", UID: "myUID"}})
 
 	// First update, so originalPod is outdated.
 	updatedPod := &example.Pod{}
@@ -684,20 +684,20 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on existing key",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{*preset[0]},
 		},
 		{
 			name:                 "test List on existing key with resource version set to 0",
-			prefix:               KeyFunc("first", ""),
+			prefix:               KeyFunc("stacks-1005", ""),
 			pred:                 storage.Everything,
 			expectedAlternatives: [][]example.Pod{{}, {*preset[0]}},
 			rv:                   "0",
 		},
 		{
 			name:        "test List on existing key with resource version set before first write, match=Exact",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{},
 			rv:          initialRV,
@@ -706,7 +706,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:                 "test List on existing key with resource version set to 0, match=NotOlderThan",
-			prefix:               KeyFunc("first", ""),
+			prefix:               KeyFunc("stacks-1005", ""),
 			pred:                 storage.Everything,
 			expectedAlternatives: [][]example.Pod{{}, {*preset[0]}},
 			rv:                   "0",
@@ -714,7 +714,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on existing key with resource version set to 0, match=Invalid",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			rv:          "0",
 			rvMatch:     "Invalid",
@@ -722,7 +722,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:                 "test List on existing key with resource version set before first write, match=NotOlderThan",
-			prefix:               KeyFunc("first", ""),
+			prefix:               KeyFunc("stacks-1005", ""),
 			pred:                 storage.Everything,
 			expectedAlternatives: [][]example.Pod{{}, {*preset[0]}},
 			rv:                   initialRV,
@@ -730,7 +730,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on existing key with resource version set before first write, match=Invalid",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			rv:          initialRV,
 			rvMatch:     "Invalid",
@@ -738,14 +738,14 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on existing key with resource version set to current resource version",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{*preset[0]},
 			rv:          list.ResourceVersion,
 		},
 		{
 			name:        "test List on existing key with resource version set to current resource version, match=Exact",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{*preset[0]},
 			rv:          list.ResourceVersion,
@@ -754,7 +754,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on existing key with resource version set to current resource version, match=NotOlderThan",
-			prefix:      KeyFunc("first", ""),
+			prefix:      KeyFunc("stacks-1005", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{*preset[0]},
 			rv:          list.ResourceVersion,
@@ -762,13 +762,13 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List on non-existing key",
-			prefix:      KeyFunc("non-existing", ""),
+			prefix:      KeyFunc("stacks-1006", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{},
 		},
 		{
 			name:   "test List with pod name matching",
-			prefix: KeyFunc("first", ""),
+			prefix: KeyFunc("stacks-1005", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.ParseSelectorOrDie("metadata.name!=bar"),
@@ -777,7 +777,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with pod name matching with resource version set to current resource version, match=NotOlderThan",
-			prefix: KeyFunc("first", ""),
+			prefix: KeyFunc("stacks-1005", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.ParseSelectorOrDie("metadata.name!=bar"),
@@ -788,7 +788,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -800,7 +800,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at current resource version",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -814,7 +814,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at current resource version and match=Exact",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -829,7 +829,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at current resource version and match=NotOlderThan",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -844,7 +844,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at resource version 0",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -863,7 +863,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at resource version 0 match=NotOlderThan",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -883,7 +883,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with limit at resource version before first write and match=Exact",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label: labels.Everything(),
 				Field: fields.Everything(),
@@ -897,7 +897,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "test List with pregenerated continue token",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label:    labels.Everything(),
 				Field:    fields.Everything(),
@@ -908,7 +908,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:   "ignores resource version 0 for List with pregenerated continue token",
-			prefix: KeyFunc("second", ""),
+			prefix: KeyFunc("stacks-1009", ""),
 			pred: storage.SelectionPredicate{
 				Label:    labels.Everything(),
 				Field:    fields.Everything(),
@@ -920,13 +920,13 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test List with multiple levels of directories and expect flattened result",
-			prefix:      KeyFunc("second", ""),
+			prefix:      KeyFunc("stacks-1009", ""),
 			pred:        storage.Everything,
 			expectedOut: []example.Pod{*preset[1], *preset[2]},
 		},
 		{
 			name:        "test List with multiple levels of directories and expect flattened result with current resource version and match=NotOlderThan",
-			prefix:      KeyFunc("second", ""),
+			prefix:      KeyFunc("stacks-1009", ""),
 			pred:        storage.Everything,
 			rv:          list.ResourceVersion,
 			rvMatch:     metav1.ResourceVersionMatchNotOlderThan,
@@ -1155,7 +1155,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:        "test consistent List",
-			prefix:      KeyFunc("empty", ""),
+			prefix:      KeyFunc("stacks-1004", ""),
 			pred:        storage.Everything,
 			rv:          "",
 			expectRV:    currentRV,
@@ -1163,7 +1163,7 @@ func RunTestList(ctx context.Context, t *testing.T, store storage.Interface, com
 		},
 		{
 			name:         "test non-consistent List",
-			prefix:       KeyFunc("empty", ""),
+			prefix:       KeyFunc("stacks-1004", ""),
 			pred:         storage.Everything,
 			rv:           "0",
 			expectRVFunc: resourceVersionNotOlderThan(list.ResourceVersion),
@@ -1294,7 +1294,7 @@ func RunTestConsistentList(ctx context.Context, t *testing.T, store storage.Inte
 				ResourceVersion: tc.requestRV,
 				Predicate:       storage.Everything,
 			}
-			err = store.GetList(ctx, KeyFunc("empty", ""), opts, out)
+			err = store.GetList(ctx, KeyFunc("stacks-1004", ""), opts, out)
 			if err != nil {
 				t.Fatalf("GetList failed: %v", err)
 			}
@@ -1321,12 +1321,12 @@ func seedMultiLevelData(ctx context.Context, store storage.Interface) (string, [
 	//   - third/
 	//  |         - barfoo
 	//  |         - foo
-	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "first", Name: "bar"}}
-	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "bar"}}
-	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "foo"}}
-	bazSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "baz"}}
-	barfooThird := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "third", Name: "barfoo"}}
-	fooThird := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "third", Name: "foo"}}
+	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1005", Name: "bar"}}
+	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "bar"}}
+	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "foo"}}
+	bazSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "baz"}}
+	barfooThird := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1041", Name: "barfoo"}}
+	fooThird := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1041", Name: "foo"}}
 
 	preset := []struct {
 		key       string
@@ -1406,7 +1406,7 @@ func seedMultiLevelData(ctx context.Context, store storage.Interface) (string, [
 }
 
 func RunTestGetListNonRecursive(ctx context.Context, t *testing.T, compaction Compaction, store storage.Interface) {
-	key, prevStoredObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, prevStoredObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 	prevRV, _ := strconv.Atoi(prevStoredObj.ResourceVersion)
 
 	storedObj := &example.Pod{}
@@ -1570,9 +1570,9 @@ func RunTestGetListNonRecursive(ctx context.Context, t *testing.T, compaction Co
 
 // RunTestGetListRecursivePrefix tests how recursive parameter works for object keys that are prefixes of each other.
 func RunTestGetListRecursivePrefix(ctx context.Context, t *testing.T, store storage.Interface) {
-	fooKey, fooObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
-	fooBarKey, fooBarObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foobar", Namespace: "test-ns"}})
-	_, otherNamespaceObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "baz", Namespace: "test-ns2"}})
+	fooKey, fooObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
+	fooBarKey, fooBarObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foobar", Namespace: "stacks-1039"}})
+	_, otherNamespaceObj := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "baz", Namespace: "stacks-1040"}})
 	lastRev := otherNamespaceObj.ResourceVersion
 
 	tests := []struct {
@@ -1595,13 +1595,13 @@ func RunTestGetListRecursivePrefix(ctx context.Context, t *testing.T, store stor
 		},
 		{
 			name:        "NonRecursive on namespace prefix doesn't return any objects",
-			key:         KeyFunc("test-ns", ""),
+			key:         KeyFunc("stacks-1039", ""),
 			recursive:   false,
 			expectedOut: []example.Pod{},
 		},
 		{
 			name:        "Recursive on resource prefix returns objects in the namespace",
-			key:         KeyFunc("test-ns", ""),
+			key:         KeyFunc("stacks-1039", ""),
 			recursive:   true,
 			expectedOut: []example.Pod{*fooObj, *fooBarObj},
 		},
@@ -1687,9 +1687,9 @@ func RunTestListContinuation(ctx context.Context, t *testing.T, store storage.In
 	//   - second/
 	//  |         - bar
 	//  |         - foo
-	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "first", Name: "bar"}}
-	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "bar"}}
-	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "foo"}}
+	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1005", Name: "bar"}}
+	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "bar"}}
+	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "foo"}}
 	preset := []struct {
 		key       string
 		obj       *example.Pod
@@ -1868,10 +1868,10 @@ func RunTestListPaginationRareObject(ctx context.Context, t *testing.T, store st
 }
 
 func RunTestListContinuationWithFilter(ctx context.Context, t *testing.T, store storage.Interface, validation CallsValidation) {
-	foo1 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "1", Name: "foo"}}
-	bar2 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "2", Name: "bar"}} // this should not match
-	foo3 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "3", Name: "foo"}}
-	foo4 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "4", Name: "foo"}}
+	foo1 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1000", Name: "foo"}}
+	bar2 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1001", Name: "bar"}} // this should not match
+	foo3 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1002", Name: "foo"}}
+	foo4 := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1003", Name: "foo"}}
 	preset := []struct {
 		key       string
 		obj       *example.Pod
@@ -1988,9 +1988,9 @@ func RunTestListInconsistentContinuation(ctx context.Context, t *testing.T, stor
 	//   - second/
 	//  |         - bar
 	//  |         - foo
-	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "first", Name: "bar"}}
-	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "bar"}}
-	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "foo"}}
+	barFirst := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1005", Name: "bar"}}
+	barSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "bar"}}
+	fooSecond := &example.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "foo"}}
 	preset := []struct {
 		key       string
 		obj       *example.Pod
@@ -2214,7 +2214,7 @@ func RunTestListResourceVersionMatch(ctx context.Context, t *testing.T, store In
 }
 
 func RunTestGuaranteedUpdate(ctx context.Context, t *testing.T, store InterfaceWithPrefixTransformer, validation KeyValidation) {
-	inputObj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns", UID: "A"}}
+	inputObj := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039", UID: "A"}}
 	key := computePodKey(inputObj)
 
 	tests := []struct {
@@ -2372,7 +2372,7 @@ func RunTestGuaranteedUpdate(ctx context.Context, t *testing.T, store InterfaceW
 }
 
 func RunTestGuaranteedUpdateWithTTL(ctx context.Context, t *testing.T, store storage.Interface) {
-	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	key := computePodKey(input)
 
 	out := &example.Pod{}
@@ -2393,7 +2393,7 @@ func RunTestGuaranteedUpdateWithTTL(ctx context.Context, t *testing.T, store sto
 }
 
 func RunTestGuaranteedUpdateChecksStoredData(ctx context.Context, t *testing.T, store InterfaceWithPrefixTransformer) {
-	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	input := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	key := computePodKey(input)
 
 	// serialize input into etcd with data that would be normalized by a write -
@@ -2458,7 +2458,7 @@ func RunTestGuaranteedUpdateChecksStoredData(ctx context.Context, t *testing.T, 
 }
 
 func RunTestValidUpdate(ctx context.Context, t *testing.T, store storage.Interface) {
-	pod := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}
+	pod := &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}
 	key, pod := testPropagateStore(ctx, t, store, pod)
 
 	err := store.GuaranteedUpdate(ctx, key, &example.Pod{}, false, nil,
@@ -2473,7 +2473,7 @@ func RunTestValidUpdate(ctx context.Context, t *testing.T, store storage.Interfa
 }
 
 func RunTestGuaranteedUpdateWithConflict(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, _ := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, _ := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	errChan := make(chan error, 1)
 	var firstToFinish sync.WaitGroup
@@ -2518,7 +2518,7 @@ func RunTestGuaranteedUpdateWithConflict(ctx context.Context, t *testing.T, stor
 }
 
 func RunTestGuaranteedUpdateWithSuggestionAndConflict(ctx context.Context, t *testing.T, store storage.Interface) {
-	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}})
+	key, originalPod := testPropagateStore(ctx, t, store, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}})
 
 	// First, update without a suggestion so originalPod is outdated
 	updatedPod := &example.Pod{}
@@ -2590,11 +2590,11 @@ func RunTestGuaranteedUpdateWithSuggestionAndConflict(ctx context.Context, t *te
 
 func RunTestTransformationFailure(ctx context.Context, t *testing.T, store InterfaceWithPrefixTransformer) {
 	barFirst := &example.Pod{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "first", Name: "bar"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1005", Name: "bar"},
 		Spec:       DeepEqualSafePodSpec(),
 	}
 	bazSecond := &example.Pod{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "second", Name: "baz"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1009", Name: "baz"},
 		Spec:       DeepEqualSafePodSpec(),
 	}
 

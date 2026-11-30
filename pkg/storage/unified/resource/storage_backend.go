@@ -3125,6 +3125,14 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.ProcessBulk")
 	defer span.End()
 
+	// Checked before the collections are cleared, so a rejected import keeps
+	// the data already stored there.
+	for _, key := range setting.Collection {
+		if errs := validation.IsValidNewObjectScope(key.Namespace, key.Name); errs != nil {
+			return nil, apierrors.NewBadRequest(errs[0])
+		}
+	}
+
 	usingExternalTx := false
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
 		if externalTx := TransactionFromContext(clientCtx); externalTx != nil {

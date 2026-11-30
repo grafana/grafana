@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -172,16 +173,20 @@ func TestKVStorageBackendProcessBulkImportBatching(t *testing.T) {
 }
 
 // Bulk imports require a namespace, so only the namespace half of the scope rule
-// applies to them.
+// applies to them. The collection is rejected before it is cleared, so data
+// stored in a legacy namespace survives.
 func TestKVStorageBackendProcessBulkRejectsNonGrafanaNamespace(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
-		Collection: []*resourcepb.ResourceKey{{Namespace: "database", Group: testBulkImportGroup, Resource: testBulkImportResource}},
-	}, newSliceBulkIterator(newBulkImportRequest("database", "widget", resourcepb.BulkRequest_ADDED)))
-	require.NoError(t, err)
-	require.Len(t, resp.Rejected, 1)
-	require.Equal(t, "failed to save resource: namespace must be default, org-<id> or stacks-<id>", resp.Rejected[0].Error)
-	require.Empty(t, collectBulkImportNames(t, backend, "database"))
+	existing := DataKey{Namespace: "stack-1", Group: testBulkImportGroup, Resource: testBulkImportResource, Name: "kept", ResourceVersion: 100, Action: DataActionCreated}
+	require.NoError(t, backend.dataStore.Save(t.Context(), existing, strings.NewReader("{}")))
+
+	_, err := backend.ProcessBulk(t.Context(), BulkSettings{
+		Collection: []*resourcepb.ResourceKey{{Namespace: "stack-1", Group: testBulkImportGroup, Resource: testBulkImportResource}},
+	}, newSliceBulkIterator(newBulkImportRequest("stack-1", "widget", resourcepb.BulkRequest_ADDED)))
+	require.Error(t, err)
+	require.Equal(t, int32(http.StatusBadRequest), AsErrorResult(err).Code)
+	require.Contains(t, err.Error(), "namespace must be default, org-<id> or stacks-<id>")
+	require.Equal(t, []string{"kept"}, collectBulkImportNames(t, backend, "stack-1"))
 }
 
 func TestKVStorageBackendProcessBulkUsesSaveFallbackWhenBatchWriterUnavailable(t *testing.T) {
