@@ -39,7 +39,7 @@ func TestTokenExchangeRoundTripper_SetsAccessTokenHeader(t *testing.T) {
 	})
 
 	rt := newTokenExchangeRoundTripperWithStrategies(exchanger, transport, NewStaticNamespaceProvider("test-namespace"), NewStaticAudienceProvider("test-audience"))
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 
 	resp, err := rt.RoundTrip(req)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestTokenExchangeRoundTripper_PropagatesExchangeError(t *testing.T) {
 	})
 
 	rt := newTokenExchangeRoundTripperWithStrategies(exchanger, transport, NewStaticNamespaceProvider("test-namespace"), NewStaticAudienceProvider("test-audience"))
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 
 	resp, err := rt.RoundTrip(req)
 	require.Error(t, err)
@@ -115,7 +115,7 @@ func TestTokenExchangeRoundTripper_SendsCorrectAudienceAndNamespace(t *testing.T
 			})
 
 			rt := newTokenExchangeRoundTripperWithStrategies(exchanger, transport, NewStaticNamespaceProvider(tt.namespace), NewStaticAudienceProvider(tt.audience))
-			req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 
 			resp, err := rt.RoundTrip(req)
 			require.NoError(t, err)
@@ -139,7 +139,7 @@ func TestTokenExchangeRoundTripper_DoesNotMutateOriginalRequest(t *testing.T) {
 	})
 
 	rt := newTokenExchangeRoundTripperWithStrategies(exchanger, transport, NewStaticNamespaceProvider("namespace"), NewStaticAudienceProvider("audience"))
-	originalReq, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	originalReq, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 
 	// Ensure original request has no X-Access-Token header
 	originalReq.Header.Set("X-Custom-Header", "original-value")
@@ -162,7 +162,7 @@ func TestTokenExchangeRoundTripper_PropagatesTransportError(t *testing.T) {
 	})
 
 	rt := newTokenExchangeRoundTripperWithStrategies(exchanger, transport, NewStaticNamespaceProvider("namespace"), NewStaticAudienceProvider("audience"))
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 
 	resp, err := rt.RoundTrip(req)
 	require.Error(t, err)
@@ -186,7 +186,7 @@ func TestNewTokenExchangeTransportWrapper(t *testing.T) {
 	wrapper := NewStaticTokenExchangeTransportWrapper(exchanger, "test-audience", "test-namespace")
 	wrappedTransport := wrapper(baseTransport)
 
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 	resp, err := wrappedTransport.RoundTrip(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
@@ -210,7 +210,7 @@ func TestNewStaticTokenExchangeAuthorizationTransportWrapper(t *testing.T) {
 	})
 
 	wrapper := NewStaticTokenExchangeAuthorizationTransportWrapper(exchanger, "test-audience", "test-namespace")
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 	resp, err := wrapper(baseTransport).RoundTrip(req)
 	require.NoError(t, err)
 	_ = resp.Body.Close()
@@ -270,7 +270,7 @@ func TestTokenExchangeRoundTripperWithStrategies(t *testing.T) {
 				tt.audienceProvider,
 			)
 
-			req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://example.org", nil)
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org", nil)
 			resp, err := rt.RoundTrip(req)
 			require.NoError(t, err)
 			if resp != nil {

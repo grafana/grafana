@@ -36,7 +36,7 @@ func TestGetAuthorizer(t *testing.T) {
 	tests := []authorizerTestCase{
 		{
 			name:             "unauthenticated user cannot create",
-			ctx:              context.TODO(),
+			ctx:              t.Context(),
 			attr:             &mockAttributes{verb: "create"},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "authentication required",
@@ -45,7 +45,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "admin with datasources:read  + datasources:query + dashboards:create + \"create\" → Allow",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleAdmin,
 					UserID:  1,
@@ -67,7 +67,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "editor with datasources:read  + datasources:query + dashboards:create + \"create\" → Allow",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleEditor,
 					UserID:  1,
@@ -88,7 +88,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "viewer with datasources:read + dashboards:create + \"create\" → Deny",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleViewer,
 					UserID:  1,
@@ -109,7 +109,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "custom role (RoleNone) with datasources:read + datasources:query + dashboards:create + \"create\" → Allow",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleNone,
 					UserID:  1,
@@ -130,7 +130,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "custom role (RoleNone) only with dashboards:create + \"create\" → Deny",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleNone,
 					UserID:  1,
@@ -150,7 +150,7 @@ func TestGetAuthorizer(t *testing.T) {
 		{
 			name: "editor with all datasources:read + datasources:query + dashboards:create + \"delete\" → Deny",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleEditor,
 					UserID:  1,
@@ -214,7 +214,7 @@ func TestGetAuthorizer_FlagDisabled(t *testing.T) {
 		{
 			name: "authenticated admin is denied when the flag is off",
 			ctx: identity.WithRequester(
-				context.TODO(),
+				t.Context(),
 				&identity.StaticRequester{
 					OrgRole: authlib.RoleAdmin,
 					UserID:  1,
