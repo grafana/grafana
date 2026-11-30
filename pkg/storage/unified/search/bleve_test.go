@@ -1465,12 +1465,75 @@ func TestBuildIndexReusesAnIndexWithAnOutdatedFieldsHash(t *testing.T) {
 	assert.Equal(t, "old", bi.SearchFieldsHash, "so the rebuild scan still sees it as outdated")
 }
 
-// Indexes built at startup, before the manifest watcher loads plugin manifests,
+// Indexes opened at startup, before the manifest watcher loads plugin manifests,
 // lack the plugins' search fields. A reload that declares them rebuilds those
 // indexes, so the fields can be queried without waiting for the periodic scan.
 func TestManifestReloadRebuildsIndexesWithNewSearchFields(t *testing.T) {
+	t.Run("index built before the manifest loads", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		server := env.start(t, t.TempDir(), env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		_, err := server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("index reused from disk at a warm restart", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		root := t.TempDir()
+		previous := env.start(t, root, env.storage)
+		env.loadPluginManifest(t)
+		require.NoError(t, previous.Init(env.ctx))
+		env.requireFacet(t, previous)
+		env.stop()
+
+		server := env.start(t, root, env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		bi, err := env.backend.GetIndex(env.nsKey).BuildInfo()
+		require.NoError(t, err)
+		require.NotEqual(t, resource.StandardSearchFieldsHash(), bi.SearchFieldsHash, "the index from the previous run is reused, with the plugin fields mapped")
+		_, err = server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("manifest loads while startup builds indexes", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		release := make(chan struct{})
+		paused := &pausedInitialListing{StorageBackend: env.storage, started: make(chan struct{}), release: release}
+		server := env.start(t, t.TempDir(), paused)
+		initDone := make(chan error, 1)
+		go func() { initDone <- server.Init(env.ctx) }()
+		<-paused.started
+
+		env.loadPluginManifest(t)
+		close(release)
+		require.NoError(t, <-initDone)
+		env.requireFacet(t, server)
+	})
+}
+
+// searchFieldReloadEnv stores one ExternalResource link and runs a search
+// server over it, which loads the plugin manifest declaring the link's
+// externalType field only when asked.
+type searchFieldReloadEnv struct {
+	ctx          context.Context
+	storage      resource.StorageBackend
+	nsKey        resource.NamespacedResource
+	facetRequest *resourcepb.ResourceSearchRequest
+	opts         resource.SearchOptions
+	backend      *bleveBackend
+	stop         func()
+}
+
+func newSearchFieldReloadEnv(t *testing.T) *searchFieldReloadEnv {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	ctx = authlib.WithAuthInfo(ctx, &identity.StaticRequester{
 		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", Namespace: "default", IsGrafanaAdmin: true,
 	})
@@ -1487,46 +1550,66 @@ func TestManifestReloadRebuildsIndexesWithNewSearchFields(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	fields := resource.NewSearchFieldsRegistry(nil, nil, nil)
-	backend, _ := setupBleveBackend(t, withSearchFields(fields))
-	opts := resource.SearchOptions{
-		Backend:      backend,
-		SearchFields: fields,
-		Resources:    standardBuilderSupplier{},
+	return &searchFieldReloadEnv{
+		ctx:     ctx,
+		storage: storage,
+		nsKey:   resource.NamespacedResource{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource},
+		facetRequest: &resourcepb.ResourceSearchRequest{
+			Options:      &resourcepb.ListOptions{Key: key},
+			Limit:        10,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Facet:        map[string]*resourcepb.ResourceSearchRequest_Facet{"externalType": {Field: "externalType", Limit: 10}},
+		},
 	}
+}
+
+// start returns an uninitialized search server with only the built-in
+// manifests loaded. Its indexes are kept on disk under root.
+func (e *searchFieldReloadEnv) start(t *testing.T, root string, storage resource.StorageBackend) resource.SearchServer {
+	t.Helper()
+	fields := resource.NewSearchFieldsRegistry(nil, nil, nil)
+	e.opts = resource.SearchOptions{SearchFields: fields, Resources: standardBuilderSupplier{}}
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests()))
+	e.backend, _ = setupBleveBackend(t, withRootDir(root), withFileThreshold(1), withSearchFields(fields))
+	e.opts.Backend = e.backend
 	server, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
 		Backend:      storage,
-		Search:       opts,
+		Search:       e.opts,
 		AccessClient: authlib.FixedAccessClient(true),
 	})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, server.Stop(t.Context())) })
-	require.NoError(t, server.Init(ctx))
-
-	req := &resourcepb.ResourceSearchRequest{
-		Options:      &resourcepb.ListOptions{Key: key},
-		Limit:        10,
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-		Facet:        map[string]*resourcepb.ResourceSearchRequest_Facet{"externalType": {Field: "externalType", Limit: 10}},
+	backend := e.backend
+	var once sync.Once
+	e.stop = func() {
+		once.Do(func() {
+			require.NoError(t, server.Stop(t.Context()))
+			backend.Stop()
+		})
 	}
-	_, err = server.Search(ctx, req)
-	require.ErrorContains(t, err, "does not support faceting", "the index is built before the field is declared")
+	t.Cleanup(e.stop)
+	return server
+}
 
-	require.NoError(t, opts.ReloadManifests(resource.AppManifests(), []*app.ManifestData{{
+func (e *searchFieldReloadEnv) loadPluginManifest(t *testing.T) {
+	t.Helper()
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests(), []*app.ManifestData{{
 		AppName: "externalresource",
-		Group:   key.Group,
+		Group:   e.nsKey.Group,
 		Versions: []app.ManifestVersion{{Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
 			Kind:     "ExternalResource",
 			Plural:   "ExternalResources",
-			Resource: key.Resource,
+			Resource: e.nsKey.Resource,
 			SearchFields: []app.ManifestVersionKindSearchField{
 				{Name: "externalType", Path: "spec.type", Type: "string", Capabilities: []string{"filter", "facet"}},
 			},
 		}}}},
 	}}))
+}
 
+func (e *searchFieldReloadEnv) requireFacet(t *testing.T, server resource.SearchServer) {
+	t.Helper()
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rsp, err := server.Search(ctx, req)
+		rsp, err := server.Search(e.ctx, e.facetRequest)
 		if !assert.NoError(c, err) {
 			return
 		}

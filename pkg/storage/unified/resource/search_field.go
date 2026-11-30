@@ -525,7 +525,8 @@ type SearchFieldsRegistry struct {
 	searchFieldsHashes   map[LowerGroupResource]string
 	searchFieldsProvider map[LowerGroupResource]SearchFieldsProvider
 	// hashesChanged is closed, and dropped, when a Replace changes any kind's
-	// hash. It is made on first use, by the goroutine that waits on it.
+	// hash or selectable fields. It is made on first use, by the goroutine that
+	// waits on it.
 	hashesChanged chan struct{}
 }
 
@@ -544,8 +545,9 @@ func NewSearchFieldsRegistry(
 }
 
 // HashesChanged returns a channel closed at the next Replace that changes a
-// kind's search-field hash, so indexes built with the old fields can be rebuilt
-// without waiting for the periodic scan. A nil registry never changes.
+// kind's search-field hash or selectable fields, so indexes built with the old
+// fields can be rebuilt without waiting for the periodic scan. A nil registry
+// never changes.
 func (r *SearchFieldsRegistry) HashesChanged() <-chan struct{} {
 	if r == nil {
 		return nil
@@ -593,7 +595,9 @@ func (r *SearchFieldsRegistry) Replace(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.warnRemovedKinds(searchFieldsProvider)
-	if !maps.Equal(r.searchFieldsHashes, searchFieldsHashes) && r.hashesChanged != nil {
+	changed := !maps.Equal(r.searchFieldsHashes, searchFieldsHashes) ||
+		!maps.EqualFunc(r.selectableFields, selectableFields, slices.Equal[[]string])
+	if changed && r.hashesChanged != nil {
 		close(r.hashesChanged)
 		r.hashesChanged = nil
 	}

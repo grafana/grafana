@@ -2155,6 +2155,16 @@ func TestShouldRebuildIndex(t *testing.T) {
 			expectedSearchFieldsHash: "def",
 			expectedRebuild:          true,
 		},
+		"expected hash matches stored hash but not served hash": {
+			buildInfo:                IndexBuildInfo{SearchFieldsHash: "abc", ServedSearchFieldsHash: "def"},
+			expectedSearchFieldsHash: "abc",
+			expectedRebuild:          true,
+		},
+		"expected hash matches stored and served hash": {
+			buildInfo:                IndexBuildInfo{SearchFieldsHash: "abc", ServedSearchFieldsHash: "abc"},
+			expectedSearchFieldsHash: "abc",
+			expectedRebuild:          false,
+		},
 		"no features on the index, none required": {
 			buildInfo:       IndexBuildInfo{},
 			expectedRebuild: false,
@@ -2500,6 +2510,32 @@ func TestFindIndexesForRebuild(t *testing.T) {
 	if diff := cmp.Diff(expected, vals, cmpopts.IgnoreFields(rebuildRequest{}, "completeChannels"), cmp.AllowUnexported(rebuildRequest{})); diff != "" {
 		t.Errorf("rebuildQueue mismatch (-want +got):\n%s", diff)
 	}
+}
+
+// A change to one kind's search fields rebuilds that kind's indexes only, even
+// when another open index would be due for a rebuild by age.
+func TestRebuildIndexesWithChangedSearchFields(t *testing.T) {
+	changed := NamespacedResource{Namespace: "ns", Group: "ext.grafana.app", Resource: "things"}
+	unchanged := NamespacedResource{Namespace: "ns", Group: "dashboard.grafana.app", Resource: "dashboards"}
+	search := &mockSearchBackend{
+		openIndexes: []NamespacedResource{changed, unchanged},
+		cache: map[NamespacedResource]ResourceIndex{
+			changed:   &MockResourceIndex{buildInfo: IndexBuildInfo{BuildTime: time.Now(), SearchFieldsHash: "new", ServedSearchFieldsHash: StandardSearchFieldsHash()}},
+			unchanged: &MockResourceIndex{buildInfo: IndexBuildInfo{BuildTime: time.Now().Add(-10 * time.Hour)}},
+		},
+	}
+	fields := NewSearchFieldsRegistry(nil, map[LowerGroupResource]string{NewLowerGroupResource(changed.Group, changed.Resource): "new"}, nil)
+	server, err := newSearchServer(SearchOptions{
+		Backend: search, SearchFields: fields, MaxIndexAge: time.Hour,
+		Resources: &TestDocumentBuilderSupplier{GroupsResources: map[string]string{changed.Group: changed.Resource}},
+	}, &mockStorageBackend{}, nil, nil, nil, nil, nil, nil, nil, nil)
+	require.NoError(t, err)
+
+	server.rebuildIndexesWithChangedSearchFields(t.Context())
+
+	queued := server.rebuildQueue.Elements()
+	require.Len(t, queued, 1)
+	require.Equal(t, changed, queued[0].NamespacedResource)
 }
 
 func TestRebuildIndexesIgnoresUnrelatedInvalidImportTime(t *testing.T) {
