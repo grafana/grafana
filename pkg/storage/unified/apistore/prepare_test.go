@@ -172,7 +172,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		require.Nil(t, ts)
 
 		// Change the user... and only update metadata
-		ctx = authlib.WithAuthInfo(t.Context(),
+		ctx = authlib.WithAuthInfo(context.WithoutCancel(t.Context()),
 			&identity.StaticRequester{UserID: 1, UserUID: "user2", Type: authlib.TypeUser},
 		)
 
