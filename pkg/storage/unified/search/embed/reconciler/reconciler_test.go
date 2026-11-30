@@ -203,7 +203,7 @@ func TestReconciler_UnseededSweep_NoOp(t *testing.T) {
 	vec := newFakeVector()
 	s, text := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Empty(t, vec.deletes)
@@ -230,7 +230,7 @@ func TestReconciler_ObservesProcessDuration(t *testing.T) {
 	require.NoError(t, err)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	// One successful observation under the (group, resource, status) labels
 	// the production code uses.
@@ -254,20 +254,20 @@ func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	s.recordEmbeddingCounts(context.Background())
+	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 7.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
 	assert.Equal(t, 3.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("folders", testModel)))
 
 	// A label pair that disappears must stop being exported, not linger at
 	// its last value.
 	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9}}
-	s.recordEmbeddingCounts(context.Background())
+	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 1, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
 	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
 
 	// A backend error leaves the last good sample in place.
 	vec.counts, vec.countsErr = nil, errors.New("boom")
-	s.recordEmbeddingCounts(context.Background())
+	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
 }
 
@@ -280,7 +280,7 @@ func TestReconciler_HappyPath_PerDashboardEmbed(t *testing.T) {
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns-a", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns-b", "dash-2", 200, minimalDashboard("dash-2", "Dash 2")))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Equal(t, 2, text.calls, "one EmbedText call per dashboard")
 	require.Len(t, vec.upserts, 2, "one Upsert per dashboard")
@@ -293,7 +293,7 @@ func TestReconciler_HappyPath_StampsBuilderVersion(t *testing.T) {
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 1)
 	require.NotEmpty(t, vec.upserts[0])
@@ -309,7 +309,7 @@ func TestReconciler_MultiPanelDashboard_SingleEmbedCall(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "big", 100, multiPanelDashboard("big", "Big Dash", 12)))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Equal(t, 1, text.calls)
 	require.Len(t, vec.upserts, 1)
@@ -321,7 +321,7 @@ func TestReconciler_DeleteEvent_CallsVectorDelete(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_DELETED, "ns", "dash-x", 50, nil))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.deletes, 1)
 	assert.Equal(t, deleteCall{Namespace: "ns", Model: testModel, Resource: dashRes, UID: "dash-x"}, vec.deletes[0])
@@ -422,7 +422,7 @@ func TestReconciler_StaleSubresources_AreDeletedBeforeUpsert(t *testing.T) {
 
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.delsubs, 1)
 	assert.ElementsMatch(t, []string{"panel/2"}, vec.delsubs[0].Subresources)
@@ -448,14 +448,14 @@ func TestReconciler_PartialReembed_OnlyChangedPanel(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, threePanelDashboard("Mem")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1)
 	require.Len(t, vec.upserts[0], 3, "first write embeds all three panels")
 	require.Equal(t, 1, text.calls)
 
 	// Only panel/2's title changes.
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, threePanelDashboard("Memory")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 2, "second write happened")
 	require.Len(t, vec.upserts[1], 1, "only the changed panel is re-embedded")
@@ -471,13 +471,13 @@ func TestReconciler_PartialReembed_NoChangeSkipsWrite(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1)
 	require.Equal(t, 1, text.calls)
 
 	// Re-process byte-identical content at a higher RV.
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 1, "no re-embed when content is unchanged")
 	assert.Equal(t, 1, text.calls, "embedder not called again")
@@ -505,14 +505,14 @@ func TestReconciler_PartialReembed_FolderMoveReembeds(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, dashboardInFolder("dash-1", "Dash", "folder-a")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1)
 	require.Equal(t, "folder-a", vec.upserts[0][0].Folder)
 	require.Equal(t, 1, text.calls)
 
 	// Move to folder-b; panel content is identical.
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, dashboardInFolder("dash-1", "Dash", "folder-b")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 2, "folder move re-embeds despite unchanged content")
 	assert.Equal(t, "folder-b", vec.upserts[1][0].Folder, "stored folder refreshed to the new folder")
@@ -529,7 +529,7 @@ func TestReconciler_FolderTitle_PrefixesBreadcrumb(t *testing.T) {
 	s, _ := newReconciler(t, storage, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, dashboardInFolder("dash-1", "Dash", "folder-a")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 1)
 	require.NotEmpty(t, vec.upserts[0])
@@ -546,7 +546,7 @@ func TestReconciler_FolderTitleResolveError_BlocksAdvance(t *testing.T) {
 	s, text := newReconciler(t, storage, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, dashboardInFolder("dash-1", "Dash", "folder-a")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Equal(t, 0, text.calls, "resolver error must short-circuit before embedding")
@@ -562,7 +562,7 @@ func TestReconciler_PartialReembed_DeleteOnly(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, threePanelDashboard("Mem")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts[0], 3)
 	require.Equal(t, 1, text.calls)
 
@@ -575,7 +575,7 @@ func TestReconciler_PartialReembed_DeleteOnly(t *testing.T) {
 		},
 	})
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, twoPanel))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Equal(t, 1, text.calls, "no embed; surviving panels unchanged")
 	require.Len(t, vec.delsubs, 1, "the removed panel is deleted")
@@ -599,14 +599,14 @@ func TestReconciler_PartialReembed_SubresourceCollision_DeletesStale(t *testing.
 	})
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, collide))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Equal(t, 1, text.calls)
 
 	// A stale subresource that no longer exists in the dashboard.
 	vec.storedSubs[subsKey("ns", testModel, dashRes, "dash-1")]["panel/9"] = "stale"
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, collide))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.delsubs, 1, "stale row deleted despite the subresource collision")
 	assert.ElementsMatch(t, []string{"panel/9"}, vec.delsubs[0].Subresources)
@@ -618,13 +618,13 @@ func TestReconciler_SameResourceHigherRV_ReembedsNextCycle(t *testing.T) {
 	s, text := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1)
 	require.Equal(t, 1, text.calls)
 
 	// Same dashboard at a higher RV: dedup keeps the new one.
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, minimalDashboard("dash-1", "Dash 1 v2")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 2)
 	require.Equal(t, 2, text.calls)
 }
@@ -640,7 +640,7 @@ func TestReconciler_UnknownAction_BlocksAdvance(t *testing.T) {
 		name:      "weird",
 		rv:        snowflakeRV(50),
 	})
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Empty(t, vec.upserts)
 	assert.Empty(t, vec.deletes)
@@ -658,8 +658,8 @@ func TestReconciler_Sweep_SkipsWhenCursorIsZero(t *testing.T) {
 	vec := newFakeVector() // latestRV stays 0
 	s, text := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
-	s.sweep(context.Background())
+	s.sweep(t.Context())
+	s.sweep(t.Context())
 
 	assert.Empty(t, vec.upserts, "the sweep is a no-op when cursor is 0")
 	assert.Equal(t, 0, text.calls)
@@ -678,8 +678,8 @@ func TestReconciler_Sweep_PullsCrossNamespaceEvents(t *testing.T) {
 	vec.latestRV = snowflakeRV(50) // anything below the change RVs
 	s, text := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
-	s.sweep(context.Background())
+	s.sweep(t.Context())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 2)
 	assert.Equal(t, 2, text.calls)
@@ -696,8 +696,8 @@ func TestReconciler_Sweep_FiltersBelowCursor(t *testing.T) {
 	vec.latestRV = snowflakeRV(150)
 	s, _ := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
-	s.sweep(context.Background())
+	s.sweep(t.Context())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 1)
 	assert.Equal(t, "new", vec.upserts[0][0].UID)
@@ -739,7 +739,7 @@ func TestReconciler_RetryCap_DropsEventAfterMaxAttempts(t *testing.T) {
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "boom", 100, minimalDashboard("boom", "Boom")))
 
 	for range maxEventAttempts {
-		s.sweep(context.Background())
+		s.sweep(t.Context())
 	}
 
 	require.Equal(t, 0, retryCount(s), "event dropped after max attempts")
@@ -748,7 +748,7 @@ func TestReconciler_RetryCap_DropsEventAfterMaxAttempts(t *testing.T) {
 	// A subsequent healthy event proves the reconciler is unblocked.
 	vec.upsertErr = nil
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns-other", "ok", 200, minimalDashboard("ok", "OK")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1)
 }
 
@@ -800,7 +800,7 @@ func TestReconciler_AcquireLockBlocking_RespectsContextCancel(t *testing.T) {
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 	s.lockRetryInterval = 100 * time.Millisecond
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		cancel()
@@ -826,7 +826,7 @@ func TestReconciler_Sweep_CheckpointsAfterFullListing(t *testing.T) {
 	vec.latestRV = snowflakeRV(50)
 	s, _ := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 7, "every listed resource must be processed")
 	assert.Equal(t, snowflakeRV(160), vec.latestRV, "cursor advances to highest RV")
@@ -849,7 +849,7 @@ func TestReconciler_Sweep_DescOrderDoesNotDropEvents(t *testing.T) {
 	vec.latestRV = snowflakeRV(50)
 	s, _ := newReconciler(t, st, vec)
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	assert.Len(t, vec.upserts, 6, "every event embedded in descending RV order")
 	assert.Equal(t, snowflakeRV(150), vec.latestRV)
@@ -924,7 +924,7 @@ func TestReconciler_Run_ExitsOnContextCancel(t *testing.T) {
 		vec := newFakeVector()
 		s, _ := newRunnable(t, &fakeStorage{}, vec)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx) }()
 
@@ -957,7 +957,7 @@ func TestReconciler_Run_BlocksUntilLockAvailable(t *testing.T) {
 		vec.lockUnavailable = true
 		s, _ := newRunnable(t, &fakeStorage{}, vec)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx) }()
@@ -1004,7 +1004,7 @@ func TestReconciler_Run_ContextCancelDuringLockWait(t *testing.T) {
 		vec.lockUnavailable = true
 		s, _ := newRunnable(t, &fakeStorage{}, vec)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx) }()
 
@@ -1037,7 +1037,7 @@ func TestReconciler_Run_RunsStartupAndCycles(t *testing.T) {
 		vec.latestRV = snowflakeRV(50) // > 0 so the sweep actually runs
 		s, _ := newRunnable(t, st, vec)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx) }()
@@ -1086,7 +1086,7 @@ func TestReconciler_PendingDeleteLabel_SkipsUpsert(t *testing.T) {
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 100, labeledDashboard("dash-1", "Dash 1")))
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-2", 200, minimalDashboard("dash-2", "Dash 2")))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.upserts, 1, "only the unlabeled resource should be embedded")
 	assert.Equal(t, 1, text.calls, "skipped event must not call the embedder")
@@ -1099,7 +1099,7 @@ func TestReconciler_PendingDeleteLabel_DeleteEventStillProcessed(t *testing.T) {
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_DELETED, "ns", "dash-x", 50, nil))
 
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 
 	require.Len(t, vec.deletes, 1, "deletes must still drop vectors regardless of labels")
 }
@@ -1109,11 +1109,11 @@ func TestReconciler_PendingDeleteLabel_RestoreReembeds(t *testing.T) {
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 100, labeledDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Empty(t, vec.upserts, "labeled resource is skipped")
 
 	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, minimalDashboard("dash-1", "Dash 1")))
-	s.sweep(context.Background())
+	s.sweep(t.Context())
 	require.Len(t, vec.upserts, 1, "unlabeled (restored) resource embeds again")
 }
 
@@ -1237,7 +1237,7 @@ func TestReconciler_Run_NoSeedWatchWithCheckpoint(t *testing.T) {
 // Run and checks that it exits with the context's error.
 func runReconciler(t *testing.T, s *Reconciler) func() {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx) }()
@@ -1270,7 +1270,7 @@ func TestReconciler_Run_LaunchesBackfiller(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- s.Run(ctx) }()
 
@@ -1295,7 +1295,7 @@ func TestReconciler_EnsureResourceInitialized_UsesEventRV(t *testing.T) {
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 	b := dashboard.New()
 
-	partition, err := s.ensureResourceInitialized(context.Background(), b, snowflakeRV(777))
+	partition, err := s.ensureResourceInitialized(t.Context(), b, snowflakeRV(777))
 	require.NoError(t, err)
 	assert.Equal(t, dashRes, partition)
 
@@ -1307,7 +1307,7 @@ func TestReconciler_EnsureResourceInitialized_UsesEventRV(t *testing.T) {
 	assert.Equal(t, b.Version(), vec.backfillJobs[0].ContentVersion, "job is stamped with the builder's content version")
 
 	// Second event for the same resource: no-op (no new partition or job).
-	partition, err = s.ensureResourceInitialized(context.Background(), b, snowflakeRV(999))
+	partition, err = s.ensureResourceInitialized(t.Context(), b, snowflakeRV(999))
 	require.NoError(t, err)
 	assert.Equal(t, dashRes, partition)
 	assert.Len(t, vec.ensuredPartitions, 1)
@@ -1322,7 +1322,7 @@ func TestReconciler_EnsureResourceInitialized_CreateError(t *testing.T) {
 	vec.createBackfillErr = errors.New("db unavailable")
 	s, _ := newReconciler(t, &fakeStorage{}, vec)
 
-	_, err := s.ensureResourceInitialized(context.Background(), dashboard.New(), snowflakeRV(1))
+	_, err := s.ensureResourceInitialized(t.Context(), dashboard.New(), snowflakeRV(1))
 	require.Error(t, err)
 	assert.Empty(t, vec.backfillJobs)
 }

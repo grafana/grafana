@@ -209,14 +209,14 @@ func validUpsertReq() *resourcepb.VectorUpsertRequest {
 
 func TestVectorStore_NoIdentityIsUnauthenticated(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	_, err := s.Upsert(context.Background(), validUpsertReq())
+	_, err := s.Upsert(t.Context(), validUpsertReq())
 	require.Error(t, err)
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
 func TestVectorStore_NamespaceMismatchIsPermissionDenied(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other", Type: authlib.TypeUser})
 	_, err := s.Upsert(ctx, validUpsertReq())
 	require.Error(t, err)
@@ -824,7 +824,7 @@ func TestVectorStore_UpsertEmbedQuotaErrorKeepsRetryableCode(t *testing.T) {
 func TestWriteStatusError_NilErrorIsInternal(t *testing.T) {
 	// The embed count-mismatch path passes a nil error; must not panic and
 	// must map to Internal.
-	err := writeStatusError(context.Background(), nil, "boom")
+	err := writeStatusError(t.Context(), nil, "boom")
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
 }
@@ -989,7 +989,7 @@ func TestSharedVectorStoreFailsClosedOnPolicyDisagreement(t *testing.T) {
 func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	store := &fakeWriteStore{}
 	s := sharedWriteServer(store)
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
 	req := validUpsertReq()
 	req.Namespace = vector.SharedNamespace
 	_, err := s.Upsert(ctx, req)

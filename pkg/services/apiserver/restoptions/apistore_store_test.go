@@ -399,7 +399,7 @@ func TestGRPCtoHTTPStatusMapping(t *testing.T) {
 			apistore.StorageOptions{})
 		require.NoError(t, err)
 
-		err = s.GetList(context.Background(), "/group/resource.grafana.app/resource/resources/namespace/default", storage.ListOptions{}, nil)
+		err = s.GetList(t.Context(), "/group/resource.grafana.app/resource/resources/namespace/default", storage.ListOptions{}, nil)
 		require.Error(t, err)
 
 		var statusError *apierrors.StatusError
