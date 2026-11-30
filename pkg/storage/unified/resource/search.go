@@ -1080,9 +1080,26 @@ func permissionError(span trace.Span, err error) error {
 	return rpcErrorFrom(err)
 }
 
+// remoteSearchSelector is used only for the primary index in a search. Startup,
+// maintenance and managed-object operations always use the default backend.
+type remoteSearchSelector interface {
+	RemoteBackendForSearch(NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+}
+
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
-	idx, err := s.getOrCreateIndex(ctx, stats, nsr, "search")
+	backend, buildKey := s.search, nsr.String()
+	if selector, ok := s.search.(remoteSearchSelector); ok {
+		remote, err := selector.RemoteBackendForSearch(nsr, req)
+		if err != nil {
+			return nil, rpcErrorFrom(err)
+		}
+		if remote != nil {
+			// Remote and Bleve builds for the same kind must not share a result.
+			backend, buildKey = remote, "remote:"+buildKey
+		}
+	}
+	idx, err := s.getOrCreateIndexFrom(ctx, stats, nsr, "search", backend, buildKey)
 	if err != nil {
 		return nil, rpcErrorFrom(err)
 	}
@@ -2424,6 +2441,10 @@ func newRebuildRequest(key NamespacedResource, minBuildTime, lastImportTime time
 }
 
 func (s *searchServer) getOrCreateIndex(ctx context.Context, stats *SearchStats, key NamespacedResource, reason string) (ResourceIndex, error) {
+	return s.getOrCreateIndexFrom(ctx, stats, key, reason, s.search, key.String())
+}
+
+func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchStats, key NamespacedResource, reason string, backend SearchBackend, buildKey string) (ResourceIndex, error) {
 	if s == nil || s.search == nil {
 		return nil, fmt.Errorf("search is not configured properly (missing enable_search config?)")
 	}
@@ -2442,7 +2463,7 @@ func (s *searchServer) getOrCreateIndex(ctx context.Context, stats *SearchStats,
 		attribute.String("namespace", key.Namespace),
 	)
 
-	idx := s.search.GetIndex(key)
+	idx := backend.GetIndex(key)
 	if idx == nil {
 		s.backgroundGlobalBuildsMu.RLock()
 		pending := s.backgroundGlobalBuilds[key]
@@ -2452,7 +2473,7 @@ func (s *searchServer) getOrCreateIndex(ctx context.Context, stats *SearchStats,
 		}
 		span.AddEvent("Building index")
 		buildStartTime := time.Now()
-		ch := s.buildIndex.DoChan(key.String(), func() (interface{}, error) {
+		ch := s.buildIndex.DoChan(buildKey, func() (interface{}, error) {
 			// We want to finish building of the index even if original context is canceled,
 			// but not after the server stops.
 			ctx, done, err := s.detachBuild(ctx)
@@ -2463,7 +2484,7 @@ func (s *searchServer) getOrCreateIndex(ctx context.Context, stats *SearchStats,
 
 			// Recheck if some other goroutine managed to build an index in the meantime.
 			// (That is, it finished running this function and stored the index into the cache)
-			idx := s.search.GetIndex(key)
+			idx := backend.GetIndex(key)
 			if idx != nil {
 				return idx, nil
 			}
@@ -2476,7 +2497,7 @@ func (s *searchServer) getOrCreateIndex(ctx context.Context, stats *SearchStats,
 				// Continue without import time check
 			}
 
-			idx, err = s.build(ctx, key, unknownBuildSize, reason, false, lastImportTime)
+			idx, err = s.buildWithBackend(ctx, backend, key, unknownBuildSize, reason, false, lastImportTime, BuildIndexOptions{})
 			if err != nil {
 				return nil, fmt.Errorf("error building search index, %w", err)
 			}
@@ -2603,6 +2624,10 @@ func (s *searchServer) build(ctx context.Context, nsr NamespacedResource, size i
 }
 
 func (s *searchServer) buildWithOptions(ctx context.Context, nsr NamespacedResource, size int64, indexBuildReason string, rebuild bool, lastImportTime time.Time, options BuildIndexOptions) (ResourceIndex, error) {
+	return s.buildWithBackend(ctx, s.search, nsr, size, indexBuildReason, rebuild, lastImportTime, options)
+}
+
+func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBackend, nsr NamespacedResource, size int64, indexBuildReason string, rebuild bool, lastImportTime time.Time, options BuildIndexOptions) (ResourceIndex, error) {
 	ctx, span := tracer.Start(ctx, "resource.searchServer.build")
 	defer span.End()
 
@@ -2661,7 +2686,7 @@ func (s *searchServer) buildWithOptions(ctx context.Context, nsr NamespacedResou
 		var globalBuilder DocumentBuilder
 		deferInterruptedDocs := false
 		if nsr.IsGlobal() {
-			replacing := rebuild || s.search.PeekIndex(nsr) != nil
+			replacing := rebuild || backend.PeekIndex(nsr) != nil
 			globalBuilder = &globalDocumentBuilder{blob: s.builders.blob, allowBlobFallback: replacing}
 			deferInterruptedDocs = !replacing
 		}
@@ -2793,7 +2818,7 @@ func (s *searchServer) buildWithOptions(ctx context.Context, nsr NamespacedResou
 		updater = nil
 	}
 
-	index, err := s.search.BuildIndex(ctx, nsr, size, indexBuildReason, builderFn, updater, rebuild, lastImportTime, maxFreshSnapshotAge, options)
+	index, err := backend.BuildIndex(ctx, nsr, size, indexBuildReason, builderFn, updater, rebuild, lastImportTime, maxFreshSnapshotAge, options)
 
 	if err != nil {
 		return nil, err

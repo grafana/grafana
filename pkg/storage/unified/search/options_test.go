@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func TestNewSearchOptionsDashboardPilot(t *testing.T) {
@@ -61,33 +62,40 @@ func TestNewSearchOptionsDashboardPilot(t *testing.T) {
 	backend, ok := options.Backend.(*routedSearchBackend)
 	require.True(t, ok)
 	key := resource.NamespacedResource{Namespace: namespace, Group: dashboardGroup, Resource: dashboardResource}
-	require.False(t, backend.useRemote(key))
+	selectBackend := func(key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) resource.SearchBackend {
+		t.Helper()
+		remote, err := backend.RemoteBackendForSearch(key, req)
+		require.NoError(t, err)
+		return remote
+	}
+	live := &resourcepb.ResourceSearchRequest{}
+	require.Nil(t, selectBackend(key, live))
 	enabled.Store(true)
-	require.True(t, backend.useRemote(key))
-	require.Nil(t, backend.GetIndex(key), "reads must not create an index")
-	require.Empty(t, backend.remoteIndexes())
+	require.Nil(t, backend.GetIndex(key), "default backend lookup must not create a remote index")
 	other := key
 	other.Namespace = "stacks-456"
-	require.False(t, backend.useRemote(other))
+	require.Nil(t, selectBackend(other, live))
 	folder := resource.NamespacedResource{Namespace: namespace, Group: "folder.grafana.app", Resource: "folders"}
-	require.False(t, backend.useRemote(folder))
-	require.EqualValues(t, 4, requests.Load(), "do not evaluate the pilot flag for other kinds")
-	remote, err := backend.getOrCreateRemote(key)
-	require.NoError(t, err)
-	scope := remote.index.writer.Scope
+	require.Nil(t, selectBackend(folder, live))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Federated: []*resourcepb.ResourceKey{{Group: folder.Group, Resource: folder.Resource}}}))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{IsDeleted: true}))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Options: &resourcepb.ListOptions{Fields: []*resourcepb.Requirement{{Key: resource.SEARCH_FIELD_FOLDER_TREE}}}}))
+	require.EqualValues(t, 2, requests.Load(), "do not evaluate the pilot flag for unsupported searches")
+	require.Empty(t, backend.remotes)
+	remote := selectBackend(key, live)
+	require.IsType(t, &grpcSearchBackend{}, remote)
+	scope := remote.(*grpcSearchBackend).index.writer.Scope
 	require.Equal(t, namespace, scope.GetNamespace())
 	require.NotEmpty(t, scope.Indexes[0].Generation)
-	again, err := backend.getOrCreateRemote(key)
-	require.NoError(t, err)
-	require.Same(t, remote, again)
+	require.Same(t, remote, selectBackend(key, live))
 	fresh, err := backend.newRemote(key)
 	require.NoError(t, err)
 	require.NotEqual(t, scope.Indexes[0].Generation, fresh.index.writer.Scope.Indexes[0].Generation)
 	enabled.Store(false)
-	require.False(t, backend.useRemote(key))
+	require.Nil(t, selectBackend(key, live))
 	enabled.Store(true)
 	unavailable.Store(true)
-	require.False(t, backend.useRemote(key))
+	require.Nil(t, selectBackend(key, live))
 }
 
 func TestNewSearchOptionsExactCountThreshold(t *testing.T) {

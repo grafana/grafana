@@ -106,11 +106,11 @@ func (s *elasticsearchAdapter) WriteDocuments(ctx context.Context, req *enginepb
 	if err != nil {
 		return nil, err
 	}
-	if len(deleted) == 0 {
-		return &emptypb.Empty{}, nil
-	}
 	if err := s.requireIndex(ctx, generation); err != nil {
 		return nil, err
+	}
+	if len(deleted) == 0 {
+		return &emptypb.Empty{}, nil
 	}
 	var result struct {
 		Items []map[string]struct {

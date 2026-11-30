@@ -175,6 +175,10 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	deletion := &enginepb.DocumentWrite{Key: key, Action: &enginepb.DocumentWrite_Delete{Delete: &emptypb.Empty{}}}
 	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: wrongGeneration.Scope, Writes: []*enginepb.DocumentWrite{deletion}})
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: wrongGeneration.Scope})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err), "empty writes must still verify the generation")
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope})
+	require.NoError(t, err)
 	wrongTenant := proto.CloneOf(scope)
 	wrongTenant.Namespace = "another-tenant"
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: wrongTenant, RequireNew: true})

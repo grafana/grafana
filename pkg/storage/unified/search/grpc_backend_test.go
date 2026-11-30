@@ -83,19 +83,23 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	require.Same(t, local, backend.GetIndex(key))
 
 	enabled.Store(true)
+	selected, err := backend.RemoteBackendForSearch(key, query)
+	require.NoError(t, err)
+	require.Same(t, grpcBackend, selected)
 	var next *resource.BulkIndexItem
 	var fromRV int64
-	remote, err := backend.BuildIndex(ctx, key, 2, "test", build, func(_ context.Context, idx resource.ResourceIndex, from int64) (int64, int, error) {
+	remote, err := selected.BuildIndex(ctx, key, 2, "test", build, func(_ context.Context, idx resource.ResourceIndex, from int64) (int64, int, error) {
 		fromRV = from
 		if next == nil {
-			require.Nil(t, backend.GetIndex(key), "catch-up must finish before publication")
+			require.Nil(t, selected.GetIndex(key), "catch-up must finish before publication")
 			return from, 0, nil
 		}
 		return next.Doc.RV, 1, idx.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{next}})
 	}, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	require.EqualValues(t, 10, fromRV)
-	require.Same(t, remote, backend.GetIndex(key))
+	require.Same(t, remote, selected.GetIndex(key))
+	require.Same(t, local, backend.GetIndex(key), "maintenance must keep using the local backend")
 	require.NotSame(t, local, remote)
 	other := key
 	other.Namespace = "other-namespace"
@@ -169,6 +173,9 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	service.mu.Unlock()
 	require.EqualValues(t, 13, applied, "the timed-out batch applied, but later writes did not")
 	enabled.Store(false)
+	selected, err = backend.RemoteBackendForSearch(key, query)
+	require.NoError(t, err)
+	require.Nil(t, selected)
 	require.Same(t, local, backend.GetIndex(key))
 }
 
