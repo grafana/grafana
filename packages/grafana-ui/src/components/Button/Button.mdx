@@ -124,9 +124,7 @@ The API also supports `accent`, `success` and `fill="outline"`. For example, `Cl
 
 ### Primary
 
-Use one primary action per view. A page, drawer, or modal can each have its own primary action. If a view has multiple actions, use a primary `Button` for the most important action and give supporting actions lower emphasis.
-
-If there is no primary action, all `Button` components should be secondary.
+Use at most one primary action per view. A page, drawer, or modal can each have its own primary action. Give supporting actions lower emphasis.
 
 <ExampleFrame>
   <Button variant="primary" size="sm" style={{ margin: '5px' }}>
@@ -145,7 +143,7 @@ If there is no primary action, all `Button` components should be secondary.
 Use the solid secondary `Button` for standard actions.
 
 1. When next to the primary `Button`, the Secondary style can for example be used for "Cancel" or "Abort" actions.
-2. When there is no main important action on a given page, all `Button` components should use the secondary style.
+2. Use Secondary for standard actions in a view without a primary action.
 
 <ExampleFrame>
   <Button variant="secondary" size="sm" style={{ margin: '5px' }}>
