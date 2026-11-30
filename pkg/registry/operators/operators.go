@@ -12,23 +12,19 @@ type Operators []registry.BackgroundService
 
 // ProvideOperators returns every operator Grafana hosts in-process. A new
 // in-process operator is added here rather than to the background service
-// registry.
+// registry; a background service that is not an operator is not.
 func ProvideOperators(
 	connectionController *provisioningapis.ConnectionControllerService,
 	historyJobCleanup *provisioningapis.HistoryJobCleanupService,
-	bootstrap *provisioningapis.BootstrapService,
 	repositoryController *provisioningapis.RepositoryControllerService,
 	jobQueue *provisioningapis.JobQueueService,
 	jobCleanup *provisioningapis.JobCleanupService,
-	usageStats *provisioningapis.UsageStatsService,
 ) Operators {
 	return Operators{
 		connectionController,
 		historyJobCleanup,
-		bootstrap,
 		repositoryController,
 		jobQueue,
 		jobCleanup,
-		usageStats,
 	}
 }

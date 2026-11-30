@@ -9,8 +9,6 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
-	"github.com/grafana/grafana/pkg/operators/inprocess"
-	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
 	"github.com/grafana/grafana/pkg/setting"
@@ -25,7 +23,7 @@ var _ registry.CanBeDisabled = (*BootstrapService)(nil)
 // [provisioning] bootstrap_path once the provisioning API is served, then
 // closes [BootstrapService.Done].
 type BootstrapService struct {
-	*inprocessService
+	*loopbackService
 
 	config    bootstrap.Config
 	done      chan struct{}
@@ -54,7 +52,8 @@ func ProvideBootstrapService(cfg *setting.Cfg, builder *APIBuilder) (*BootstrapS
 	}
 	// Done is closed on every path, including shutdown before the API is
 	// served, so nothing waits on it forever.
-	s.inprocessService = newInprocessService(BootstrapServiceName, builder, inprocess.Deps{OnStop: s.closeDone}, true, s.runController)
+	s.loopbackService = newLoopbackService(BootstrapServiceName, builder, s.runController)
+	s.onStop = s.closeDone
 	return s, nil
 }
 
@@ -71,7 +70,7 @@ func (s *BootstrapService) Done() <-chan struct{} {
 	return s.done
 }
 
-func (s *BootstrapService) runController(ctx context.Context, _ *runner.Runtime, restConfig *clientrest.Config) error {
+func (s *BootstrapService) runController(ctx context.Context, restConfig *clientrest.Config) error {
 	s.reconcile(ctx, restConfig)
 	s.closeDone()
 
