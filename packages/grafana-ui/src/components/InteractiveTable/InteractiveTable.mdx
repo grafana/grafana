@@ -1,6 +1,7 @@
 import { Meta, ArgTypes, Story } from '@storybook/addon-docs/blocks';
 
 import { InteractiveTable } from './InteractiveTable';
+import * as InteractiveTableStories from './InteractiveTable.story';
 import { Badge } from '../Badge/Badge';
 
 <Meta title="MDX|InteractiveTable" component={InteractiveTable} />
@@ -156,7 +157,7 @@ The expanded row area should be used to unclutter the primary presentation of da
 
 In general, data-types that are consistent across all dataset are in the primary table, variances are pushed to the expanded section for each individual row.
 
-<Story id="layout-interactivetable--with-row-expansion" />
+<Story of={InteractiveTableStories.WithRowExpansion} />
 
 Pass `renderExpandedRow` to enable row expansion. The function receives the row's data and returns a `ReactNode`.
 
@@ -244,7 +245,7 @@ const columns: Array<Column<TableData>> = [
 
 Define a `cell` function on the column to render custom content.
 
-<Story id="layout-interactivetable--with-custom-cell" />
+<Story of={InteractiveTableStories.WithCustomCell} />
 
 ```tsx
 import { type CellProps, type Column, InteractiveTable, LinkButton } from '@grafana/ui';
@@ -295,7 +296,7 @@ export const MyComponent = () => {
 
 Set `pageSize` to paginate rows in the browser. Pass all rows to `data`.
 
-<Story id="layout-interactivetable--with-pagination" />
+<Story of={InteractiveTableStories.WithPagination} />
 
 ```tsx
 import { type Column, InteractiveTable } from '@grafana/ui';
@@ -324,7 +325,7 @@ export const MyComponent = ({ pageableData }: { pageableData: WithPaginationData
 
 Use `headerTooltips` to add context to column headers. Each key matches a column `id`.
 
-<Story id="layout-interactivetable--with-header-tooltips" />
+<Story of={InteractiveTableStories.WithHeaderTooltips} />
 
 ```tsx
 import { type Column, InteractiveTable } from '@grafana/ui';
