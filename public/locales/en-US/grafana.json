@@ -8862,8 +8862,19 @@
       "title-alert": "Configure your {{dsName}} data source below"
     },
     "dashboards-table": {
+      "add-data-source": "Add a data source",
       "aria-label-delete-dashboard": "Delete dashboard",
-      "import": "Import"
+      "aria-label-select": "{{typeName}} data source",
+      "count_one": "{{count}} dashboard",
+      "count_other": "{{count}} dashboards",
+      "cross-source-description": "Uses data from another data source. Choose one in the row, then import.",
+      "cross-source-title": "For this data source, using other data sources",
+      "data-from": "Data from",
+      "import": "Import",
+      "native-title": "Built for this data source",
+      "none-configured": "No {{typeName}} data source is configured.",
+      "none-configured-ask-admin": "No {{typeName}} data source is configured. Ask an admin to add one.",
+      "requires": "Requires {{typeName}}"
     },
     "data-source-categories": {
       "find-more-data-source-plugins": "Find more data source plugins"
