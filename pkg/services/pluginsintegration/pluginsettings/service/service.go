@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -43,8 +44,9 @@ type Service struct {
 }
 
 type cachedDecryptedJSON struct {
-	updated time.Time
-	json    map[string]string
+	updated   time.Time
+	encrypted map[string][]byte
+	json      map[string]string
 }
 
 type secureJSONDecryptionCache struct {
@@ -65,7 +67,6 @@ func (s *Service) GetPluginSettings(ctx context.Context, args *pluginsettings.Ge
 			PluginID:      p.PluginID,
 			PluginVersion: p.PluginVersion,
 			Enabled:       p.Enabled,
-			Pinned:        p.Pinned,
 		})
 	}
 
@@ -91,7 +92,6 @@ func (s *Service) GetPluginSettingByPluginID(ctx context.Context, args *pluginse
 		JSONData:       query.Result.JsonData,
 		SecureJSONData: query.Result.SecureJsonData,
 		Enabled:        query.Result.Enabled,
-		Pinned:         query.Result.Pinned,
 		Updated:        query.Result.Updated,
 	}, nil
 }
@@ -101,20 +101,32 @@ func (s *Service) UpdatePluginSetting(ctx context.Context, args *pluginsettings.
 		return err
 	}
 
-	encryptedSecureJsonData, err := s.secretsService.EncryptJsonData(ctx, args.SecureJSONData, secrets.WithoutScope())
+	// An empty value removes the key. Storing it encrypted would leave ciphertext that
+	// can't be told apart from a set secret without decrypting it.
+	toEncrypt := make(map[string]string, len(args.SecureJSONData))
+	var removed []string
+	for k, v := range args.SecureJSONData {
+		if v == "" {
+			removed = append(removed, k)
+			continue
+		}
+		toEncrypt[k] = v
+	}
+
+	encryptedSecureJsonData, err := s.secretsService.EncryptJsonData(ctx, toEncrypt, secrets.WithoutScope())
 	if err != nil {
 		return err
 	}
 
 	return s.updatePluginSetting(ctx, &pluginsettings.UpdatePluginSettingCmd{
 		Enabled:                 args.Enabled,
-		Pinned:                  args.Pinned,
 		JsonData:                args.JSONData,
 		SecureJsonData:          args.SecureJSONData,
 		PluginVersion:           args.PluginVersion,
 		PluginId:                args.PluginID,
 		OrgId:                   args.OrgID,
 		EncryptedSecureJsonData: encryptedSecureJsonData,
+		RemovedSecureJsonKeys:   removed,
 	})
 }
 
@@ -130,7 +142,11 @@ func (s *Service) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
 	s.decryptionCache.Lock()
 	defer s.decryptionCache.Unlock()
 
-	if item, present := s.decryptionCache.cache[ps.ID]; present && ps.Updated.Equal(item.updated) {
+	// Updated has second precision in the database, so two writes in the same second
+	// have the same Updated. Encryption is not deterministic, so compare the
+	// ciphertext too.
+	if item, present := s.decryptionCache.cache[ps.ID]; present && ps.Updated.Equal(item.updated) &&
+		maps.EqualFunc(item.encrypted, ps.SecureJSONData, bytes.Equal) {
 		return item.json
 	}
 
@@ -141,15 +157,16 @@ func (s *Service) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
 	}
 
 	s.decryptionCache.cache[ps.ID] = cachedDecryptedJSON{
-		updated: ps.Updated,
-		json:    json,
+		updated:   ps.Updated,
+		encrypted: maps.Clone(ps.SecureJSONData),
+		json:      json,
 	}
 
 	return json
 }
 
 func (s *Service) getPluginSettingsInfo(ctx context.Context, orgID int64) ([]*pluginsettings.PluginSettingInfo, error) {
-	sql := `SELECT org_id, plugin_id, enabled, pinned, plugin_version FROM plugin_setting `
+	sql := `SELECT org_id, plugin_id, enabled, plugin_version FROM plugin_setting `
 	params := make([]any, 0)
 
 	if orgID != 0 {
@@ -191,13 +208,11 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 			return err
 		}
 		sess.UseBool("enabled")
-		sess.UseBool("pinned")
 		if !exists {
 			pluginSetting = pluginsettings.PluginSetting{
 				PluginId:       cmd.PluginId,
 				OrgId:          cmd.OrgId,
 				Enabled:        cmd.Enabled,
-				Pinned:         cmd.Pinned,
 				JsonData:       cmd.JsonData,
 				PluginVersion:  cmd.PluginVersion,
 				SecureJsonData: cmd.EncryptedSecureJsonData,
@@ -220,7 +235,13 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 			return err
 		}
 
+		if pluginSetting.SecureJsonData == nil {
+			pluginSetting.SecureJsonData = map[string][]byte{}
+		}
 		maps.Copy(pluginSetting.SecureJsonData, cmd.EncryptedSecureJsonData)
+		for _, k := range cmd.RemovedSecureJsonKeys {
+			delete(pluginSetting.SecureJsonData, k)
+		}
 		if err := validateStoredSize("secureJsonData", pluginSetting.SecureJsonData); err != nil {
 			return err
 		}
@@ -237,10 +258,18 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 		pluginSetting.Updated = time.Now()
 		pluginSetting.Enabled = cmd.Enabled
 		pluginSetting.JsonData = cmd.JsonData
-		pluginSetting.Pinned = cmd.Pinned
 		pluginSetting.PluginVersion = cmd.PluginVersion
 
-		_, err = sess.ID(pluginSetting.Id).Update(&pluginSetting)
+		update := sess.ID(pluginSetting.Id)
+		if len(cmd.EncryptedSecureJsonData) > 0 || len(cmd.RemovedSecureJsonKeys) > 0 {
+			// xorm skips empty maps, so removing the last secure value would keep the old column.
+			update = update.MustCols("secure_json_data")
+		} else {
+			// Without secure changes, writing the map read above could overwrite a secure value
+			// that another request committed in the meantime.
+			update = update.Omit("secure_json_data")
+		}
+		_, err = update.Update(&pluginSetting)
 		return err
 	})
 }
