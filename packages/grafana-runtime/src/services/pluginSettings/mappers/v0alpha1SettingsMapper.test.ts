@@ -558,6 +558,16 @@ describe('inlineSecureValuesMapper', () => {
     expect(inlineSecureValuesMapper(stored, data)).toStrictEqual(expected);
   });
 
+  it('removes a stored key named like an Object.prototype member when secureJsonFields is false', () => {
+    expect(
+      inlineSecureValuesMapper({ toString: { name: 'sv-toString' } }, { secureJsonFields: { toString: false } })
+    ).toStrictEqual({ toString: { remove: true } });
+  });
+
+  it('skips removing a key named like an Object.prototype member that is not stored', () => {
+    expect(inlineSecureValuesMapper(stored, { secureJsonData: { toString: '' } })).toStrictEqual(stored);
+  });
+
   it('returns only new values when nothing is stored', () => {
     expect(
       inlineSecureValuesMapper(undefined, { secureJsonData: { apiKey: 'new', password: '' }, secureJsonFields: {} })

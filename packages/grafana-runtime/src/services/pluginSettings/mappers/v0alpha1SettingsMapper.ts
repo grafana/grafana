@@ -66,7 +66,8 @@ export function inlineSecureValuesMapper(
 
   const remove = (key: string) => {
     // Removing a key the server doesn't have is a no-op, so leave it out of the update.
-    if (stored?.[key]) {
+    // Own properties only: a secret can be named like an Object.prototype member.
+    if (stored && Object.hasOwn(stored, key)) {
       result[key] = { remove: true };
     } else {
       delete result[key];
@@ -92,7 +93,7 @@ export function inlineSecureValuesMapper(
 
   for (const key of Object.keys(secureJsonFields)) {
     // A form that resets a secret and then gets a new value still has `false` here.
-    if (secureJsonFields[key] === false && !secureJsonData[key]) {
+    if (secureJsonFields[key] === false && !(Object.hasOwn(secureJsonData, key) && secureJsonData[key])) {
       remove(key);
     }
   }
