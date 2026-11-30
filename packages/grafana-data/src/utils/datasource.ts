@@ -12,11 +12,11 @@ import {
 import { type SelectableValue } from '../types/select';
 
 /**
- * Convert instance settings to a reference
+ * Convert instance settings, or a data source list item, to a reference
  *
  * @public
  */
-export function getDataSourceRef(ds: DataSourceInstanceSettings): DataSourceRef {
+export function getDataSourceRef(ds: Pick<DataSourceInstanceSettings, 'uid' | 'type' | 'apiVersion'>): DataSourceRef {
   const ref: DataSourceRef = { uid: ds.uid, type: ds.type };
   if (ds.apiVersion) {
     ref.apiVersion = ds.apiVersion;

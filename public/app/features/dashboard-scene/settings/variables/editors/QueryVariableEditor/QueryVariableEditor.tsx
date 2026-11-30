@@ -2,7 +2,7 @@ import { type FormEvent, useMemo } from 'react';
 import { useAsync } from 'react-use';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   getDataSourceRef,
   type SelectableValue,
   type VariableRegexApplyTo,
@@ -74,7 +74,7 @@ export function QueryVariableEditor({ variable, onRunQuery }: QueryVariableEdito
   const onAllowCustomValueChange = (event: FormEvent<HTMLInputElement>) => {
     variable.setState({ allowCustomValue: event.currentTarget.checked });
   };
-  const onDataSourceChange = (dsInstanceSettings: DataSourceInstanceSettings, preserveQuery = false) => {
+  const onDataSourceChange = (dsInstanceSettings: DataSourceInstanceListItem, preserveQuery = false) => {
     const datasource = getDataSourceRef(dsInstanceSettings);
 
     if (!preserveQuery && (variable.state.datasource?.type || '') !== datasource.type) {
@@ -161,7 +161,7 @@ export function Editor({ variable }: EditorProps) {
 
   const { datasource: selectedDatasource, VariableQueryEditor } = dsConfig ?? {};
 
-  const onDataSourceChange = (dsInstanceSettings: DataSourceInstanceSettings) => {
+  const onDataSourceChange = (dsInstanceSettings: DataSourceInstanceListItem) => {
     const datasource = getDataSourceRef(dsInstanceSettings);
 
     if ((variable.state.datasource?.type || '') !== datasource.type) {
