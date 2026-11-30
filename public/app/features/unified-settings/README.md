@@ -26,6 +26,27 @@ a schema only when its form opens or someone searches.
 
 The legacy endpoints (`GET`/`POST /api/plugins/:id/settings`) keep working as a facade over the settings API.
 
+## Reference plugin playground
+
+With `grafana-pocsettings-app` installed, open **Administration → Settings reference → Edit schema** to
+experiment with its settings definition. Save or discard pending settings changes before entering the playground.
+
+The editor changes `settings.spec` in page memory and renders the form with sample values. It provides bracket
+highlighting, formatting, an inline diff against the installed definition, copy, reset, and undo reset. Invalid
+JSON or unsupported declarations leave the last valid preview visible. Drafts survive switching back to settings
+within the page, but are discarded on navigation or reload. Formatting preserves sample inputs; changing the
+rendered form resets them. Copy works for unfinished drafts, and Format works for any syntactically valid JSON.
+
+The playground cannot save plugin settings or run backend actions. Live choices and custom plugin components
+appear as read-only text; managed-setting locks are not exercised. Secret declarations remain those of the
+installed plugin. The preview checks the renderer's supported subset, not the complete backend contract.
+To adopt a definition, copy it into `settings.spec` in the plugin's `schema/v0alpha1.json`, run the schema linter,
+and rebuild and reload the plugin.
+
+The editors use Monaco's native bracket matching and syntax highlighting. Nested bracket colors are enabled,
+but the pinned Monaco 0.34.1 has a JSON tokenization bug that prevents those colors from appearing. This known
+limitation is left to a future Monaco upgrade; the playground does not patch the dependency or add a custom scanner.
+
 ## How a plugin adopts
 
 1. Add a `settings` block to `plugin.json` (type `app`). It says where the plugin shows up in the hub; it is served in
