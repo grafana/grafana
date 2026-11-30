@@ -2,7 +2,6 @@ package repo
 
 import (
 	"archive/zip"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,7 +29,7 @@ func Test_Download(t *testing.T) {
 		defer fakeServer.Close()
 		cli := fakeServer.Client()
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test")}
-		_, err := repo.Download(context.Background(), fakeServer.URL, "", CompatOpts{})
+		_, err := repo.Download(t.Context(), fakeServer.URL, "", CompatOpts{})
 		require.NoError(t, err)
 	})
 
@@ -44,7 +43,7 @@ func Test_Download(t *testing.T) {
 		defer fakeServer.Close()
 		cli := fakeServer.Client()
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test")}
-		ctx := WithRequestOrigin(context.Background(), "test")
+		ctx := WithRequestOrigin(t.Context(), "test")
 		_, err := repo.Download(ctx, fakeServer.URL, "", CompatOpts{})
 		require.NoError(t, err)
 		require.Equal(t, "test", origin, "origin header should be set")
@@ -66,7 +65,7 @@ func Test_Download(t *testing.T) {
 		defer fakeServer.Close()
 		cli := fakeServer.Client()
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test"), retryCount: 1}
-		_, err := repo.Download(context.Background(), fakeServer.URL, "", CompatOpts{})
+		_, err := repo.Download(t.Context(), fakeServer.URL, "", CompatOpts{})
 		require.NoError(t, err)
 		require.Equal(t, 2, count, "should retry on error")
 	})
@@ -83,7 +82,7 @@ func Test_Download(t *testing.T) {
 		defer fakeServer.Close()
 		cli := fakeServer.Client()
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test")}
-		_, err := repo.Download(context.Background(), fakeServer.URL, "", CompatOpts{})
+		_, err := repo.Download(t.Context(), fakeServer.URL, "", CompatOpts{})
 		require.ErrorIs(t, err, errDownloadStalled)
 	})
 
@@ -102,7 +101,7 @@ func Test_Download(t *testing.T) {
 		pluginURL := fakeServer.URL + "/api/plugins/test-datasource"
 		gcomAPIURL := fakeServer.URL + "/api/plugins"
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test"), grafanaComAPIToken: expectedToken, grafanaComAPIURL: gcomAPIURL}
-		_, err := repo.Download(context.Background(), pluginURL, "", CompatOpts{})
+		_, err := repo.Download(t.Context(), pluginURL, "", CompatOpts{})
 		require.NoError(t, err)
 		require.True(t, gcomCalled)
 	})
@@ -120,7 +119,7 @@ func Test_Download(t *testing.T) {
 		defer fakeServer.Close()
 		cli := fakeServer.Client()
 		repo := Client{httpClient: *cli, httpClientNoTimeout: *cli, log: log.NewPrettyLogger("test"), grafanaComAPIToken: expectedToken, grafanaComAPIURL: "https://grafana.com/api/plugins"}
-		_, err := repo.Download(context.Background(), fakeServer.URL, "", CompatOpts{})
+		_, err := repo.Download(t.Context(), fakeServer.URL, "", CompatOpts{})
 		require.NoError(t, err)
 		require.True(t, serverCalled)
 	})
