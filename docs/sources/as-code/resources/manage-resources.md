@@ -22,9 +22,13 @@ canonical: https://grafana.com/docs/grafana/latest/as-code/resources/manage-reso
 
 # Work with managed resources
 
-A _managed resource_ is a resource that an as code tool, such as Git Sync or Terraform, creates and owns. The Grafana UI and other parts of the documentation call these resources _provisioned_, for example in the _Cannot save provisioned dashboard_ message. Both terms refer to the same resources.
+When an as code tool, such as Git Sync or `gcx`, creates a resource in Grafana based on a source, it _provisions_ the resource. If the tool also keeps the resource in sync with the source afterward, it _manages_ the resource.
+Grafana can't always tell the two apart: a CLI such as `gcx` might run once, or run in a CI pipeline that keeps Grafana in sync with a Git repository.
+For more information on both concepts, refer to [Provisioned and managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#provisioned-and-managed-resources).
 
-Use this page to find out how Grafana tracks managed resources, which as code tool owns a resource, whether you can edit it in the Grafana UI, and how to release it from its tool or move it to another one. If you haven't chosen a tool yet, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
+Grafana records the tool behind provisioned and managed resources with the same annotations, so this page covers both. The Grafana UI calls both kinds of resources _provisioned_, for example in the _Cannot save provisioned dashboard_ message.
+
+Use this page to find out how Grafana tracks these resources, which as code tool owns a resource, whether you can edit it in the Grafana UI, and how to release it from its tool or move it to another one. If you haven't chosen a tool yet, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
 
 ## How Grafana tracks managed resources
 
