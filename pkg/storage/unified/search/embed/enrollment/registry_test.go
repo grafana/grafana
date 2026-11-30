@@ -328,3 +328,47 @@ func TestInternalEnrollmentUsesManifestScope(t *testing.T) {
 	require.True(t, ok)
 	require.False(t, embed.IsClusterScoped(builder))
 }
+
+func TestInternalEnrollmentRejectsUnsupportedClusterConfigurations(t *testing.T) {
+	const group, plural = "catalog.example.test", "systemschemas"
+	for _, tc := range []struct {
+		name        string
+		revision    int
+		secondScope string
+		custom      bool
+		wantError   string
+	}{
+		{name: "mixed version scopes", revision: 1, secondScope: "Namespaced", wantError: "incompatible manifest scope"},
+		{name: "zero revision", wantError: "incompatible manifest scope or re-embedding revision"},
+		{name: "negative revision", revision: -1, wantError: "incompatible manifest scope or re-embedding revision"},
+		{name: "custom builder", revision: 1, custom: true, wantError: "requires manifest extraction"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := []app.ManifestVersionKindEmbedField{{Name: "description", Path: "spec.description"}}
+			versions := map[string][]app.ManifestVersionKindEmbedField{"v1alpha1": fields}
+			if tc.secondScope != "" {
+				versions["v1beta1"] = fields
+			}
+			manifest := testManifest(group, plural, tc.revision, versions)
+			for i := range manifest.Versions {
+				version := &manifest.Versions[i]
+				version.Kinds[0].Scope = "Cluster"
+				if version.Name == "v1beta1" {
+					version.Kinds[0].Scope = tc.secondScope
+				}
+			}
+
+			var custom []embed.Builder
+			if tc.custom {
+				custom = []embed.Builder{&testCustomBuilder{group: group, resource: plural}}
+			}
+			configs := resource.NewEmbeddingConfigRegistry([]*app.ManifestData{manifest})
+			registry, err := New(configs, []string{group + "/" + plural}, custom, nil)
+			require.NoError(t, err)
+
+			require.ErrorContains(t, registry.Validate(), tc.wantError)
+			require.False(t, registry.Has(group, plural))
+			require.Empty(t, registry.Snapshot().Builders())
+		})
+	}
+}

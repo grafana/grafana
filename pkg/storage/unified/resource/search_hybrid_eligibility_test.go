@@ -406,7 +406,9 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		}}}},
 	}}
 	s.hybridSearchConfig = NewHybridSearchConfigRegistry(manifest)
-	lexical := &fakeLexicalSearcher{}
+	lexical := &fakeLexicalSearcher{hits: []vector.LexicalHit{{
+		UID: "network-policy", Title: "Network policy", Subresource: "description", Content: "database connectivity rules",
+	}}}
 	s.externalLexical = lexical
 
 	for _, tc := range []struct {
@@ -438,10 +440,16 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			})
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
 			if tc.want == codes.OK {
-				require.Len(t, hybrid.GetResults(), 1)
+				require.Len(t, hybrid.GetResults(), 2)
 				require.Equal(t, "database", hybrid.GetResults()[0].GetKey().GetName())
 				require.Empty(t, hybrid.GetResults()[0].GetKey().GetNamespace())
 				require.Equal(t, "connection pooling", hybrid.GetResults()[0].GetChunks()[0].GetContent())
+				lexicalHit := hybrid.GetResults()[1]
+				require.Equal(t, "network-policy", lexicalHit.GetKey().GetName())
+				require.Empty(t, lexicalHit.GetKey().GetNamespace())
+				require.Len(t, lexicalHit.GetChunks(), 1)
+				require.Equal(t, "description", lexicalHit.GetChunks()[0].GetSubresource())
+				require.Equal(t, "database connectivity rules", lexicalHit.GetChunks()[0].GetContent())
 				require.Equal(t, "SystemSchema", hybrid.GetKinds()[group+"/"+plural])
 				require.Len(t, result.GetResults(), 1)
 				require.Equal(t, "database", result.GetResults()[0].GetName())
