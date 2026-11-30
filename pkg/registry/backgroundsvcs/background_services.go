@@ -105,7 +105,7 @@ func ProvideBackgroundServiceRegistry(
 	_ cloudmigration.Service, _ authnimpl.Registration, _ *ofrep.APIBuilder,
 	_ *tokenexchange.Service,
 ) *BackgroundServiceRegistry {
-	services := []registry.BackgroundService{
+	r := NewBackgroundServiceRegistry(
 		httpServer,
 		ng,
 		cleanup,
@@ -156,8 +156,9 @@ func ProvideBackgroundServiceRegistry(
 		folderReconciler,
 		folderUIDRepair,
 		ssoSettingsBackfill,
-	}
-	return NewBackgroundServiceRegistry(append(services, inprocessOperators...)...)
+	)
+	r.Services = append(r.Services, inprocessOperators...)
+	return r
 }
 
 // BackgroundServiceRegistry provides background services.
