@@ -428,7 +428,7 @@ func (s *Reconciler) clusterBackfillWatermarks(ctx context.Context, builders []e
 		if s.ensuredCollections[gr].Scope == vector.ScopeCluster {
 			continue
 		}
-		rv, err := resource.ListResourceWatermark(ctx, s.storage, gr.Group, gr.Resource)
+		rv, err := resource.FetchLatestRV(ctx, s.storage, gr.Group, gr.Resource)
 		if err != nil || rv <= 0 {
 			s.log.Error("reconciler: read cluster backfill watermark", "group", gr.Group, "resource", gr.Resource, "rv", rv, "err", err)
 			continue

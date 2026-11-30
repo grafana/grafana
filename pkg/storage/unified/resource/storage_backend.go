@@ -1210,7 +1210,7 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 	return 0, err
 }
 
-func (k *kvStorageBackend) ResourceListWatermark(ctx context.Context, _, _ string) (int64, error) {
+func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
 	return k.latestResourceVersion(ctx)
 }
 

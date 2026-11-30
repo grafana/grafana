@@ -1683,7 +1683,7 @@ func (b *backend) listLatestRVs(ctx context.Context) (groupResourceRV, error) {
 	return since, nil
 }
 
-func (b *backend) ResourceListWatermark(ctx context.Context, group, resource string) (int64, error) {
+func (b *backend) FetchLatestRV(ctx context.Context, group, resource string) (int64, error) {
 	return b.fetchLatestRV(ctx, b.db, b.dialect, group, resource)
 }
 

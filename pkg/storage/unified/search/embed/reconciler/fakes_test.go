@@ -89,7 +89,7 @@ func (f *fakeStorage) ReadResource(_ context.Context, req *resourcepb.ReadReques
 	value, _ := json.Marshal(map[string]any{"spec": map[string]any{"title": title}})
 	return &resource.BackendReadResponse{Value: value}
 }
-func (f *fakeStorage) ResourceListWatermark(context.Context, string, string) (int64, error) {
+func (f *fakeStorage) FetchLatestRV(context.Context, string, string) (int64, error) {
 	return f.latestRvOverride, f.listErr
 }
 func (f *fakeStorage) ListIterator(context.Context, *resourcepb.ListRequest, func(resource.ListIterator) error) (int64, error) {

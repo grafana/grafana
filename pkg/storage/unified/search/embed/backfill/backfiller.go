@@ -257,7 +257,7 @@ func (b *VectorBackfiller) reopenClusterJob(ctx context.Context, model string, b
 	var reopened bool
 	// This is the same collection lock the reconciler holds while it writes.
 	err = b.vectorBackend.WithEntityLock(ctx, resource.ClusterNamespace, builder.partitionKey, "", func(ctx context.Context) error {
-		rv, err := resource.ListResourceWatermark(ctx, b.storage, builder.Group(), builder.Resource())
+		rv, err := resource.FetchLatestRV(ctx, b.storage, builder.Group(), builder.Resource())
 		if err != nil {
 			return err
 		}
