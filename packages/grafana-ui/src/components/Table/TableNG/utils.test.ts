@@ -3400,7 +3400,7 @@ describe('TableNG utils', () => {
     ])('auto-detects JSON for inspection: $name', ({ value, enabled, mode }) => {
       const field: Field = { name: 'value', type: FieldType.string, values: [null, value], config: {} };
       // The value travels untouched; only the mode tells the inspector which tab to open.
-      expect(buildInspectValue(value, field, undefined, enabled)).toEqual([value, mode]);
+      expect(buildInspectValue(value, field, undefined, enabled)).toEqual([value, mode, false]);
     });
 
     const numberFieldWithNulls: Field = {

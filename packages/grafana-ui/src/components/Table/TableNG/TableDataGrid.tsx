@@ -293,6 +293,7 @@ export function TableDataGrid({
         <TableCellInspectorDrawer
           mode={inspectCell.mode ?? TableCellInspectorMode.text}
           value={inspectCell.value}
+          preformatted={inspectCell.preformatted}
           onDismiss={onInspectCellDismiss}
           codeMirrorEnabled={tableRefreshEnabled}
         />

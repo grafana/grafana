@@ -4,6 +4,7 @@ exports[`TableNG utils buildInspectValue should handle NaN 1`] = `
 [
   NaN,
   "text",
+  false,
 ]
 `;
 
@@ -15,6 +16,7 @@ exports[`TableNG utils buildInspectValue should handle array 1`] = `
     "baz",
   ],
   "code",
+  false,
 ]
 `;
 
@@ -22,6 +24,7 @@ exports[`TableNG utils buildInspectValue should handle boolean 1`] = `
 [
   true,
   "text",
+  false,
 ]
 `;
 
@@ -29,6 +32,7 @@ exports[`TableNG utils buildInspectValue should handle geo 1`] = `
 [
   "POINT(0 -0.0006656516255105771)",
   "code",
+  true,
 ]
 `;
 
@@ -36,6 +40,7 @@ exports[`TableNG utils buildInspectValue should handle geo w/ invalid format 1`]
 [
   "6y4h9b",
   "text",
+  false,
 ]
 `;
 
@@ -66,6 +71,7 @@ exports[`TableNG utils buildInspectValue should handle geo w/out formatGeometry 
   ]
 }",
   "code",
+  true,
 ]
 `;
 
@@ -73,6 +79,7 @@ exports[`TableNG utils buildInspectValue should handle null 1`] = `
 [
   null,
   "text",
+  false,
 ]
 `;
 
@@ -80,6 +87,7 @@ exports[`TableNG utils buildInspectValue should handle null w/ JSON 1`] = `
 [
   null,
   "code",
+  false,
 ]
 `;
 
@@ -87,6 +95,7 @@ exports[`TableNG utils buildInspectValue should handle numbers 1`] = `
 [
   0,
   "text",
+  false,
 ]
 `;
 
@@ -97,6 +106,7 @@ exports[`TableNG utils buildInspectValue should handle object 1`] = `
     "foo": true,
   },
   "code",
+  false,
 ]
 `;
 
@@ -110,6 +120,7 @@ exports[`TableNG utils buildInspectValue should handle sparkline (no x) 1`] = `
   10
 ]",
   "code",
+  true,
 ]
 `;
 
@@ -121,6 +132,7 @@ exports[`TableNG utils buildInspectValue should handle sparkline 1`] = `
   [2000, 30]
 ]",
   "code",
+  true,
 ]
 `;
 
@@ -128,6 +140,7 @@ exports[`TableNG utils buildInspectValue should handle string 1`] = `
 [
   "foo",
   "text",
+  false,
 ]
 `;
 
@@ -135,6 +148,7 @@ exports[`TableNG utils buildInspectValue should handle string w/ JSON (invalid J
 [
   "{"invalid": "json",
   "code",
+  false,
 ]
 `;
 
@@ -142,6 +156,7 @@ exports[`TableNG utils buildInspectValue should handle string w/ JSON 1`] = `
 [
   "{"valid": "json"}",
   "code",
+  false,
 ]
 `;
 
@@ -149,5 +164,6 @@ exports[`TableNG utils buildInspectValue should handle undefined 1`] = `
 [
   undefined,
   "text",
+  false,
 ]
 `;

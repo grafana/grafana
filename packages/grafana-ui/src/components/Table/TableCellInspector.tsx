@@ -20,6 +20,8 @@ export enum TableCellInspectorMode {
 
 interface TableCellInspectorProps {
   value: unknown;
+  /** The value is already laid out for display (geo, sparklines) and must not be reformatted. */
+  preformatted?: boolean;
   onDismiss: () => void;
   mode: TableCellInspectorMode;
 }
@@ -49,6 +51,9 @@ const toPlainText = (value: unknown): string => {
 
 /** Only the code view gets the formatted version; the plain text tab keeps the raw value. */
 const formatForCodeEditor = (value: unknown): string => {
+  if (value === null) {
+    return 'null';
+  }
   if (typeof value === 'string') {
     try {
       const parsed = JSON.parse(value);
@@ -81,14 +86,16 @@ export function TableCellInspector(props: TableCellInspectorProps) {
  */
 export function TableCellInspectorDrawer({
   value,
+  preformatted = false,
   onDismiss,
   mode,
   codeMirrorEnabled = false,
 }: TableCellInspectorDrawerProps) {
   const [currentMode, setMode] = useState(mode);
   // The value arrives as the data source returned it: the plain text tab shows it untouched,
-  // and the code view formats it only when it is JSON.
-  const text = formatForCodeEditor(value);
+  // and the code view formats it only when it is JSON. Values built for display keep their
+  // own layout.
+  const text = preformatted ? toString(value) : formatForCodeEditor(value);
   const textOnly = toPlainText(value);
   const styles = useStyles2(getStyles);
 

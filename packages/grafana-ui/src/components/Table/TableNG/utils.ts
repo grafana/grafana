@@ -1911,17 +1911,20 @@ export function buildInspectValue(
   field: Field,
   formatGeometry?: OpenLayersContextValue['formatGeometry'],
   autoDetectJson = false
-): [unknown, TableCellInspectorMode] {
+): [unknown, TableCellInspectorMode, boolean] {
   const cellOptions = getCellOptions(field);
 
   // The raw cell value travels untouched; the inspector formats it for the code view when it
   // is JSON, so the plain text tab always shows what the data source returned.
   let inspectValue: unknown = value;
   let mode = TableCellInspectorMode.text;
+  // Values built here for display (geo, sparklines) must not be reformatted by the inspector.
+  let preformatted = false;
 
   if (field.type === FieldType.geo && isGeometry(value)) {
     inspectValue = formatGeometry ? formatGeometry(value) : JSON.stringify(value, null, '  ');
     mode = TableCellInspectorMode.code;
+    preformatted = true;
   } else if (
     cellOptions.type === TableCellDisplayMode.Sparkline ||
     getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
@@ -1942,6 +1945,7 @@ export function buildInspectValue(
     sparklineText += ']';
     inspectValue = sparklineText;
     mode = TableCellInspectorMode.code;
+    preformatted = true;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;
   } else if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
@@ -1956,7 +1960,7 @@ export function buildInspectValue(
     }
   }
 
-  return [inspectValue, mode];
+  return [inspectValue, mode, preformatted];
 }
 
 export function getSummaryCellTextAlign(textAlign: TextAlign, cellType: TableCellDisplayMode): TextAlign {
