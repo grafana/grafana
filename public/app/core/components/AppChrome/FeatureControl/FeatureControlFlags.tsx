@@ -81,6 +81,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     flexDirection: 'column',
     gap: theme.spacing(1),
     width: theme.spacing(64),
+    maxHeight: `calc(100vh - ${theme.spacing(6)})`,
     boxShadow: theme.shadows.z2,
     border: `1px solid ${theme.colors.border.medium}`,
   }),
@@ -114,5 +115,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     margin: theme.spacing(0, 0, 1),
     width: '100%',
+    flex: '1 1 auto',
+    minHeight: 0,
+    overflowY: 'auto',
   }),
 });
