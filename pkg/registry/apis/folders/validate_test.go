@@ -2287,13 +2287,23 @@ func TestValidateOnDeletePendingExternalResources(t *testing.T) {
 			claims, _ := newClaimClient(claim, unstructuredClaim("synthetic-monitoring-9", "elsewhere"))
 			// Forced, so the blocker must run before the force bypass.
 			err := validateOnDelete(t.Context(), parent, searcher(), claims, force, true, nil)
-			require.ErrorIs(t, err, ErrFolderHasPendingExternalResources)
+			require.ErrorIs(t, err, errFolderHasPendingExternalResources)
 			var apiStatus apierrors.APIStatus
 			require.ErrorAs(t, err, &apiStatus)
 			require.Equal(t, int32(http.StatusConflict), apiStatus.Status().Code)
 			require.Contains(t, apiStatus.Status().Message, "folder has pending external resources")
 		})
 	}
+
+	t.Run("folder UIDs that aren't label values don't fail the check", func(t *testing.T) {
+		root := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "_ops", Namespace: "default"}}
+		s := &mockSearchClient{folders: []folders.Folder{
+			{ObjectMeta: metav1.ObjectMeta{Name: "team-", Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: "_ops"}}},
+			{ObjectMeta: metav1.ObjectMeta{Name: "deep", Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: "team-"}}},
+		}}
+		claims, _ := newClaimClient(unstructuredClaim("synthetic-monitoring-4", "deep"))
+		require.ErrorIs(t, validateOnDelete(t.Context(), root, s, claims, force, true, nil), errFolderHasPendingExternalResources)
+	})
 
 	t.Run("allowed with no claims in the subtree", func(t *testing.T) {
 		claims, _ := newClaimClient(unstructuredClaim("synthetic-monitoring-9", "elsewhere"))

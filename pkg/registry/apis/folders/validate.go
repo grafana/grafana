@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/client-go/dynamic"
 
@@ -61,7 +62,7 @@ const externalResourceFolderLabel = "externalresource.grafana.app/folder"
 // claimSelectorBatchSize bounds the folder UIDs in one claim label selector.
 const claimSelectorBatchSize = 100
 
-var ErrFolderHasPendingExternalResources = errutil.Conflict("folder.pending-external-resources", errutil.WithPublicMessage("folder has pending external resources")).
+var errFolderHasPendingExternalResources = errutil.Conflict("folder.pending-external-resources", errutil.WithPublicMessage("folder has pending external resources")).
 	Errorf("folder has pending external resources")
 
 // resourceClientFunc resolves a dynamic client for one resource; a nil client means none is configured.
@@ -642,6 +643,11 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 	client := (*svc).Namespace(f.Namespace)
 
 	hasClaims := func(uids []string) (bool, error) {
+		// Folder UIDs may start or end with '-' or '_', which label values can't, so no claim can
+		// target those folders.
+		uids = slices.DeleteFunc(slices.Clone(uids), func(uid string) bool {
+			return len(validation.IsValidLabelValue(uid)) > 0
+		})
 		for batch := range slices.Chunk(uids, claimSelectorBatchSize) {
 			req, err := labels.NewRequirement(externalResourceFolderLabel, selection.In, batch)
 			if err != nil {
@@ -670,7 +676,7 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
 		}
 		if found {
-			return ErrFolderHasPendingExternalResources
+			return errFolderHasPendingExternalResources
 		}
 
 		var next []string
@@ -704,8 +710,14 @@ func validateOnDelete(ctx context.Context,
 	// Checked before the force bypass: a forced delete would cascade the folder away while a claim's
 	// link is still waiting to be created in it.
 	if err := checkPendingExternalResources(ctx, f, searcher, claimClient); err != nil {
-		if errors.Is(err, ErrFolderHasPendingExternalResources) {
+		switch {
+		case errors.Is(err, errFolderHasPendingExternalResources):
 			metrics.record(deleteCheckRefusedNotEmpty, externalResourceClaimGVR.Resource)
+		case isCanceled(err):
+			metrics.record(deleteCheckRefusedCountCanceled, blockingKindNone)
+		default:
+			_ = tracing.Error(trace.SpanFromContext(ctx), err)
+			metrics.record(deleteCheckRefusedCountFailed, blockingKindNone)
 		}
 		return err
 	}
