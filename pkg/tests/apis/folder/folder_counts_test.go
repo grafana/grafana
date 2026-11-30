@@ -38,13 +38,17 @@ func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 	createTestFolder(t, helper, client, "counts-child", "Counts child", "counts-parent")
 	createTestFolder(t, helper, client, "counts-grandchild", "Counts grandchild", "counts-child")
 
-	dashboardsPerFolder := map[string]int{
-		"counts-parent":     1,
-		"counts-child":      2,
-		"counts-grandchild": 4,
+	// A slice keeps the creation order fixed, so a failure always reproduces the same way.
+	tree := []struct {
+		uid        string
+		dashboards int
+	}{
+		{"counts-parent", 1},
+		{"counts-child", 2},
+		{"counts-grandchild", 4},
 	}
-	for folderUID, n := range dashboardsPerFolder {
-		for i := range n {
+	for _, folder := range tree {
+		for i := range folder.dashboards {
 			rsp := apis.DoRequest(helper, apis.RequestParams{
 				User:   user,
 				Method: http.MethodPost,
@@ -53,7 +57,7 @@ func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 					"dashboard": {"title": "%s dashboard %d"},
 					"folderUid": "%s",
 					"overwrite": false
-				}`, folderUID, i, folderUID),
+				}`, folder.uid, i, folder.uid),
 			}, &map[string]any{})
 			require.NotNil(t, rsp.Response)
 			require.Equal(t, http.StatusOK, rsp.Response.StatusCode)
@@ -78,18 +82,27 @@ func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 		return 0
 	}
 
-	// The search index can lag behind the writes, so wait for the deepest folder to settle.
-	require.Eventually(t, func() bool {
-		return dashboardCount("counts-grandchild") == int64(dashboardsPerFolder["counts-grandchild"])
-	}, 15*time.Second, 250*time.Millisecond, "grandchild count never settled")
-
-	parent := dashboardCount("counts-parent")
-	child := dashboardCount("counts-child")
-	grandchild := dashboardCount("counts-grandchild")
-	t.Logf("dashboard counts: parent=%d child=%d grandchild=%d", parent, child, grandchild)
+	// The search index can lag behind the writes. Poll on the test goroutine, because the helpers
+	// above call require, which must not run on another goroutine. A folder is settled once it
+	// counts at least its own dashboards. A count that is too high, which would mean subfolders
+	// are included, is a result to assert on below, not something to wait out.
+	got := map[string]int64{}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		settled := true
+		for _, folder := range tree {
+			got[folder.uid] = dashboardCount(folder.uid)
+			settled = settled && got[folder.uid] >= int64(folder.dashboards)
+		}
+		if settled {
+			break
+		}
+		require.True(t, time.Now().Before(deadline), "dashboard counts never settled: %v", got)
+		time.Sleep(250 * time.Millisecond)
+	}
 
 	// Direct only: 1 / 2 / 4. Recursive would be 7 / 6 / 4.
-	require.Equal(t, int64(1), parent, "parent count includes subfolders")
-	require.Equal(t, int64(2), child, "child count includes subfolders")
-	require.Equal(t, int64(4), grandchild)
+	for _, folder := range tree {
+		require.Equal(t, int64(folder.dashboards), got[folder.uid], "count for %s includes subfolders", folder.uid)
+	}
 }
