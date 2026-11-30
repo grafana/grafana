@@ -459,6 +459,43 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			}
 		})
 	}
+	t.Run("only uid filters reach cluster backends", func(t *testing.T) {
+		ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+			Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
+			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+				Permissions: []string{group + "/" + plural + ":get"},
+			}},
+		})
+		uid := []*resourcepb.Requirement{{Key: "uid", Operator: "in", Values: []string{"database"}}}
+		hybrid := &resourcepb.HybridSearchRequest{
+			Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
+			Query:     "database", SkipRerank: true, Filters: uid,
+		}
+		semantic := &resourcepb.VectorSearchRequest{
+			Key: &resourcepb.ResourceKey{Group: group, Resource: plural}, Query: "database", Filters: uid,
+		}
+		want := []vector.SearchFilter{{Field: "uid", Values: []string{"database"}}}
+
+		_, err := s.HybridSearch(ctx, hybrid)
+		require.NoError(t, err)
+		require.Equal(t, want, backend.gotFilters)
+		require.Equal(t, want, lexical.gotQ.Filters)
+		backend.gotFilters = nil
+		_, err = s.VectorSearch(ctx, semantic)
+		require.NoError(t, err)
+		require.Equal(t, want, backend.gotFilters)
+
+		folder := []*resourcepb.Requirement{{Key: "folder", Operator: "in", Values: []string{"folder-one"}}}
+		hybrid.Filters, semantic.Filters = folder, folder
+		resolveCalls := backend.resolveCalls
+		_, err = s.HybridSearch(ctx, hybrid)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.ErrorContains(t, err, "cluster search supports only the uid filter")
+		_, err = s.VectorSearch(ctx, semantic)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.ErrorContains(t, err, "cluster search supports only the uid filter")
+		require.Equal(t, resolveCalls, backend.resolveCalls)
+	})
 	t.Run("quota is shared across RPCs and isolated by service", func(t *testing.T) {
 		limiter := &perBucketRateLimiter{counts: map[string]int64{}}
 		s.rateLimiter = limiter

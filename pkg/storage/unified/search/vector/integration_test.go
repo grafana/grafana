@@ -825,9 +825,22 @@ func TestIntegrationVectorReopenStaleBackfillJobs_CoversCatchAllJob(t *testing.T
 
 func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
-	collection, err := backend.EnsureCollectionWithScope(ctx, "catalog.example.test", "systemschemas", false, ScopeCluster)
+	const group, resource = "catalog.example.test", "systemschemas"
+	partition, err := InternalPartitionKey(resource)
 	require.NoError(t, err)
-	partition := collection.PartitionKey
+	t.Cleanup(func() {
+		ctx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(ctx, `DELETE FROM vector_backfill_jobs WHERE model = $1 AND resource IN ('', $2)`, testModel, partition)
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DROP TABLE IF EXISTS `+subtreeName(partition))
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE group_name = $1 AND resource = $2 AND partition_key = $3 AND scope = $4`,
+			group, resource, partition, ScopeCluster)
+		assert.NoError(t, err)
+	})
+	collection, err := backend.EnsureCollectionWithScope(ctx, group, resource, false, ScopeCluster)
+	require.NoError(t, err)
+	require.Equal(t, partition, collection.PartitionKey)
 
 	version, err := backend.BackfillContentVersion(ctx, testModel, partition)
 	require.NoError(t, err)
