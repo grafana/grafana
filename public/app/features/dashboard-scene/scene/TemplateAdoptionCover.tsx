@@ -25,7 +25,9 @@ function getStyles(theme: GrafanaTheme2) {
     cover: css({
       position: 'absolute',
       inset: 0,
-      zIndex: theme.zIndex.navbarFixed,
+      // Above the sticky dashboard controls, which sit at `sidemenu` in the same stacking context, as
+      // the Composer overlay in this slot does: lower, and the template's variables and Save show through.
+      zIndex: theme.zIndex.sidemenu + 1,
       display: 'flex',
       flexDirection: 'column',
       overflow: 'auto',
