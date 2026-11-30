@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -60,7 +59,7 @@ func (tc *preferencesTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper) b
 
 	env := helper.GetEnv()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	service := prefimpl.ProvideService(env.SQLStore, setting.NewCfg())
 
 	// Track unique orgs so we can save a namespace preference for each.
@@ -90,7 +89,7 @@ func (tc *preferencesTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper) b
 		}
 	}
 
-	return true // will exist in mode0
+	return false // always mode5: legacy rows are not served over k8s until migrated
 }
 
 func (tc *preferencesTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper, shouldExist bool) {

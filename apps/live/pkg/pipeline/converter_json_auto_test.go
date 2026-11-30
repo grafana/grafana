@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"context"
 	"flag"
 	"os"
 	"path/filepath"
@@ -33,7 +32,7 @@ func checkAutoConversion(t *testing.T, file string) *backend.DataResponse {
 	converter.nowTimeFunc = func() time.Time {
 		return time.Date(2021, 01, 01, 12, 12, 12, 0, time.UTC)
 	}
-	channelFrames, err := converter.Convert(context.Background(), Vars{}, content)
+	channelFrames, err := converter.Convert(t.Context(), Vars{}, content)
 	require.NoError(t, err)
 
 	dr := &backend.DataResponse{}

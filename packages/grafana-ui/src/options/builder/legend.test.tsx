@@ -3,10 +3,9 @@ import userEvent from '@testing-library/user-event';
 
 import { PanelOptionsEditorBuilder, standardEditorsRegistry } from '@grafana/data';
 import { LegendDisplayMode, type OptionsWithLegend } from '@grafana/schema';
+import { mockComboboxRect } from '@grafana/test-utils';
 
-import { mockComboboxRect } from '../../test-utils/mockDom';
-
-import { addLegendOptions } from './legend';
+import { addLegendOptions, legendQuickEdit } from './legend';
 
 // The builder resolves the editor component for built-in editors (boolean/radio/number)
 // from the standard editors registry, which the grafana-ui package can't populate from
@@ -189,5 +188,33 @@ describe('addLegendOptions', () => {
       const { input } = renderSortByEditor('Max', ['mean']);
       expect(input).toHaveValue('Max');
     });
+  });
+});
+
+describe('legendQuickEdit', () => {
+  it('names only options that addLegendOptions registers', () => {
+    const ids = buildItems().map((item) => item.id);
+    expect(legendQuickEdit().optionIds.filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  it.each([
+    { desc: 'a hidden legend', config: legend({ showLegend: false }), text: 'Hidden' },
+    {
+      desc: 'a legend hidden by the deprecated display mode',
+      config: legend({ displayMode: LegendDisplayMode.Hidden }),
+      text: 'Hidden',
+    },
+    { desc: 'mode and placement', config: legend(), text: 'List, Bottom' },
+    {
+      desc: 'the number of values',
+      config: legend({ displayMode: LegendDisplayMode.Table, placement: 'right', calcs: ['mean', 'max'] }),
+      text: 'Table, Right, 2 values',
+    },
+  ])('summarizes $desc', ({ config, text }) => {
+    const summary = legendQuickEdit().summary?.({
+      options: { legend: config },
+      fieldConfig: { defaults: {}, overrides: [] },
+    });
+    expect(summary).toEqual({ text });
   });
 });

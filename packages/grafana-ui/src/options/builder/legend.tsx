@@ -3,6 +3,7 @@ import { type ChangeEvent } from 'react';
 import {
   fieldReducers,
   type PanelOptionsEditorBuilder,
+  type PanelQuickEdit,
   standardEditorsRegistry,
   type StatsPickerConfigSettings,
 } from '@grafana/data';
@@ -12,7 +13,7 @@ import { LegendDisplayMode, type OptionsWithLegend } from '@grafana/schema';
 import { Combobox } from '../../components/Combobox/Combobox';
 import { type ComboboxOption } from '../../components/Combobox/types';
 import { Input } from '../../components/Input/Input';
-import { LEGEND_SORT_BY_NAME } from '../../components/VizLegend/utils';
+import { shouldShowLegend, LEGEND_SORT_BY_NAME } from '../../components/VizLegend/utils';
 
 /** @public */
 export function addLegendOptions<T extends OptionsWithLegend>(
@@ -186,4 +187,43 @@ export function addLegendOptions<T extends OptionsWithLegend>(
           c.legend.showLegend && c.legend.displayMode === LegendDisplayMode.List && Boolean(c.legend.sortBy),
       });
   }
+}
+
+/**
+ * The legend options most often changed, as a quick edit for panels that use {@link addLegendOptions}.
+ *
+ * @alpha
+ */
+export function legendQuickEdit(): PanelQuickEdit<OptionsWithLegend> {
+  return {
+    id: 'legend',
+    title: t('grafana-ui.builder.legend.category', 'Legend'),
+    icon: 'list-ul',
+    optionIds: ['legend.showLegend', 'legend.displayMode', 'legend.placement', 'legend.calcs'],
+    summary: ({ options }) => {
+      const { legend } = options;
+      if (!legend || !shouldShowLegend(legend)) {
+        return { text: t('grafana-ui.builder.legend.quick-edit.hidden', 'Hidden') };
+      }
+      const mode =
+        legend.displayMode === LegendDisplayMode.Table
+          ? t('grafana-ui.builder.legend.mode-options.label-table', 'Table')
+          : t('grafana-ui.builder.legend.mode-options.label-list', 'List');
+      const placement =
+        legend.placement === 'right'
+          ? t('grafana-ui.builder.legend.placement-options.label-right', 'Right')
+          : t('grafana-ui.builder.legend.placement-options.label-bottom', 'Bottom');
+      const parts = [mode, placement];
+      if (legend.calcs?.length) {
+        parts.push(
+          t('grafana-ui.builder.legend.quick-edit.values', '', {
+            count: legend.calcs.length,
+            defaultValue_one: '{{count}} value',
+            defaultValue_other: '{{count}} values',
+          })
+        );
+      }
+      return { text: parts.join(', ') };
+    },
+  };
 }

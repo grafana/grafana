@@ -92,10 +92,10 @@ func TestPerResourceFolderTreeSearchAndStorage(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, server.Stop(context.WithoutCancel(t.Context()))) })
 	ctx := types.WithAuthInfo(t.Context(), &identity.StaticRequester{
-		Type: types.TypeUser, Namespace: "recursive-search", OrgRole: identity.RoleAdmin,
+		Type: types.TypeUser, Namespace: "stacks-1003", OrgRole: types.RoleAdmin,
 	})
-	folderKey := resource.NamespacedResource{Namespace: "recursive-search", Group: "folder.grafana.app", Resource: "folders"}
-	dashKey := resource.NamespacedResource{Namespace: "recursive-search", Group: "dashboard.grafana.app", Resource: "dashboards"}
+	folderKey := resource.NamespacedResource{Namespace: "stacks-1003", Group: "folder.grafana.app", Resource: "folders"}
+	dashKey := resource.NamespacedResource{Namespace: "stacks-1003", Group: "dashboard.grafana.app", Resource: "dashboards"}
 	write := func(key resource.NamespacedResource, name, parent string, rv int64) int64 {
 		t.Helper()
 		obj := &unstructured.Unstructured{Object: map[string]any{
@@ -258,13 +258,13 @@ func TestIntegrationSQLKVConcurrentCreateClientConflicts(t *testing.T) {
 	t.Run("Local", func(t *testing.T) {
 		backend, _ := NewTestSqlKvBackend(t, t.Context())
 		client := newLocalClient(t, backend)
-		runConcurrentCreateClientConflicts(t, client, "sqlkv-conflicts-local")
+		runConcurrentCreateClientConflicts(t, client, "stacks-1001")
 	})
 
 	t.Run("Remote", func(t *testing.T) {
 		backend, _ := NewTestSqlKvBackend(t, t.Context())
 		client := newRemoteClient(t, backend)
-		runConcurrentCreateClientConflicts(t, client, "sqlkv-conflicts-remote")
+		runConcurrentCreateClientConflicts(t, client, "stacks-1002")
 	})
 }
 
@@ -280,7 +280,7 @@ func TestIntegrationSQLKVCreateGRPCConflictAndAlreadyExists(t *testing.T) {
 
 	// A lease can be held before anything has been persisted. This must
 	// produce a conflict, not a claim that the object already exists.
-	leaseName := key.Group + "/" + key.Resource + "/" + key.Namespace + "/" + key.Name
+	leaseName := "write/" + key.Group + "/" + key.Resource + "/" + key.Namespace + "/" + key.Name
 	manager := backend.LeaseManager()
 	held, err := manager.Acquire(ctx, leaseName)
 	require.NoError(t, err)
@@ -354,8 +354,8 @@ func newRemoteClient(t *testing.T, backend resource.KVBackend) resource.Resource
 
 	t.Cleanup(func() {
 		_ = conn.Close()
-		_ = services.StopAndAwaitTerminated(context.Background(), grpcService)
-		_ = services.StopAndAwaitTerminated(context.Background(), svc)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), grpcService)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)
 	})
 
 	return resource.NewLegacyResourceClient(conn, conn)
@@ -381,7 +381,7 @@ func runConcurrentCreateClientConflicts(t *testing.T, client resource.ResourceCl
 		Name:      name,
 	}
 
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:           types.TypeUser,
 		UserID:         1,
 		UserUID:        "user-uid-1",

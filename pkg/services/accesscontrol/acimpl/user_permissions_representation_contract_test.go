@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -54,7 +53,7 @@ func TestIntegrationGetUserPermissions_ContractRepresentation(t *testing.T) {
 			}
 			check := func(options accesscontrol.Options, expected []accesscontrol.Permission) {
 				t.Helper()
-				got, err := s.GetUserPermissions(context.Background(), requester, options)
+				got, err := s.GetUserPermissions(t.Context(), requester, options)
 				require.NoError(t, err)
 				require.ElementsMatch(t, expected, got)
 			}
