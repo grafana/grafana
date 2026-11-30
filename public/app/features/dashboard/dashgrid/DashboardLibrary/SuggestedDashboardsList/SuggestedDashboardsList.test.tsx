@@ -1,7 +1,11 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
+import { useAssistant } from '@grafana/assistant';
 import { locationService } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { startTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 
 import { TrackingProvider } from '../TrackingContext';
 import { fetchCommunityDashboards } from '../api/dashboardLibraryApi';
@@ -15,6 +19,14 @@ import { SuggestedDashboardsList } from './SuggestedDashboardsList';
 jest.mock('../api/dashboardLibraryApi', () => ({
   fetchCommunityDashboards: jest.fn(),
 }));
+
+jest.mock('@grafana/assistant', () => ({
+  ...jest.requireActual('@grafana/assistant'),
+  useAssistant: jest.fn(() => ({ isAvailable: true, openAssistant: jest.fn() })),
+  createAssistantContextItem: jest.fn((type: string, data: object) => ({ type, ...data })),
+}));
+
+jest.mock('app/features/dashboard-scene/lifecycle/templateAdoption', () => ({ startTemplateAdoption: jest.fn() }));
 
 jest.mock('../api/compatibilityApi', () => ({
   checkDashboardCompatibility: jest.fn(),
@@ -236,6 +248,54 @@ describe('SuggestedDashboardsList', () => {
     await setup();
 
     expect(screen.getByText('Browse and select from data-source provided or community dashboards')).toBeInTheDocument();
+  });
+
+  describe('Customize with Assistant', () => {
+    const openAssistant = jest.fn();
+
+    beforeEach(() => {
+      jest
+        .mocked(useAssistant)
+        .mockReturnValue({ isAvailable: true, openAssistant } as unknown as ReturnType<typeof useAssistant>);
+      setTestFlags({ [FlagKeys.SuggestedDashboardsAssistantButton]: true });
+    });
+
+    afterEach(() => {
+      act(() => setTestFlags({}));
+    });
+
+    it('opens the Assistant only once a community dashboard’s page opens, after it loads and its data sources map', async () => {
+      mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
+      const { user } = await setup({ communityDashboards: [communityDashboard1] });
+
+      await user.click(await screen.findByRole('button', { name: 'Customize with Assistant: Community Dashboard 1' }));
+
+      await waitFor(() => {
+        expect(onUseCommunityDashboard).toHaveBeenCalledWith(
+          expect.objectContaining({
+            dashboard: expect.objectContaining({ id: 1 }),
+            assistantSource: 'assistant_button',
+            openAssistant: expect.any(Function),
+          })
+        );
+      });
+      expect(openAssistant).not.toHaveBeenCalled();
+
+      jest.mocked(onUseCommunityDashboard).mock.calls[0][0].openAssistant?.();
+      expect(openAssistant).toHaveBeenCalledWith(expect.objectContaining({ autoSend: true }));
+    });
+
+    it('covers a provisioned dashboard with the building screen before its page opens', async () => {
+      const dashboard = createMockPluginDashboard({ title: 'Click Me', uid: 'click-uid', pluginId: 'test-plugin' });
+      const { user } = await setup({ provisionedDashboards: [dashboard] });
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Click Me' }));
+
+      expect(locationService.push).toHaveBeenCalledWith(expect.stringMatching(/assistantSource=assistant_button/));
+      expect(jest.mocked(startTemplateAdoption).mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(locationService.push).mock.invocationCallOrder[0]
+      );
+    });
   });
 
   describe('merged pagination and slicing', () => {

@@ -349,7 +349,7 @@ export const SuggestedDashboardsList = ({
 
   // Community dashboard click handler
   const [{ error: isPreviewDashboardError }, onClickCommunityDashboard] = useAsyncFn(
-    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => {
+    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean, openAssistant?: () => void) => {
       SuggestedDashboardInteractions.itemClicked({
         contentKind: CONTENT_KINDS.COMMUNITY_DASHBOARD,
         datasourceTypes: [datasourceType],
@@ -368,6 +368,7 @@ export const SuggestedDashboardsList = ({
         eventLocation,
         onShowMapping,
         assistantSource: customizeWithAssistant ? 'assistant_button' : undefined,
+        openAssistant,
       });
     },
     [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation]

@@ -1,5 +1,6 @@
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { startTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import {
   InputType,
   type DataSourceInput,
@@ -39,6 +40,8 @@ jest.mock('../interactions', () => ({
     communityDashboardFiltered: jest.fn(),
   },
 }));
+
+jest.mock('app/features/dashboard-scene/lifecycle/templateAdoption', () => ({ startTemplateAdoption: jest.fn() }));
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -177,6 +180,33 @@ describe('communityDashboardHelpers', () => {
       expect(searchParams.get('contentKind')).toBe(CONTENT_KINDS.COMMUNITY_DASHBOARD);
       expect(searchParams.get('eventLocation')).toBe(EVENT_LOCATIONS.MODAL_VIEW);
       expect(searchParams.get('mappings')).toBe('[]');
+      expect(startTemplateAdoption).not.toHaveBeenCalled();
+    });
+
+    it('covers the template with the building screen, then opens the Assistant on it, for Customize with Assistant', () => {
+      const mockLocationServicePush = jest.fn();
+      locationService.push = mockLocationServicePush;
+      const openAssistant = jest.fn();
+
+      navigateToTemplate(
+        'Test Dashboard',
+        123,
+        'test-datasource',
+        [],
+        SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+        EVENT_LOCATIONS.MODAL_VIEW,
+        CONTENT_KINDS.COMMUNITY_DASHBOARD,
+        undefined,
+        'assistant_button',
+        openAssistant
+      );
+
+      const order = (fn: jest.Mock) => fn.mock.invocationCallOrder[0];
+      expect(order(jest.mocked(startTemplateAdoption))).toBeLessThan(order(mockLocationServicePush));
+      expect(order(mockLocationServicePush)).toBeLessThan(order(openAssistant));
+      expect(new URLSearchParams(mockLocationServicePush.mock.calls[0][0].search).get('assistantSource')).toBe(
+        'assistant_button'
+      );
     });
   });
 
@@ -195,6 +225,7 @@ describe('communityDashboardHelpers', () => {
       };
       constantInputs?: DashboardInput[];
       onShowMapping?: jest.Mock;
+      openAssistant?: jest.Mock;
     }) {
       const dashboard = createMockGnetDashboard(options?.dashboard);
       const dashboardJson = createMockDashboardJson(options?.dashboardJson);
@@ -217,6 +248,7 @@ describe('communityDashboardHelpers', () => {
         sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
         eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
         onShowMapping: options?.onShowMapping,
+        openAssistant: options?.openAssistant,
       });
     }
 
@@ -312,6 +344,61 @@ describe('communityDashboardHelpers', () => {
           constantInputs: expect.arrayContaining([expect.objectContaining({ name: 'var_instance' })]),
         })
       );
+    });
+
+    it('opens the Assistant only once the user maps the data sources and the template opens', async () => {
+      const mockOnShowMapping = jest.fn();
+      const openAssistant = jest.fn();
+
+      await setup({
+        autoMapResult: {
+          allMapped: false,
+          mappings: [],
+          unmappedDsInputs: [
+            {
+              name: 'DS_PROM',
+              pluginId: 'prometheus',
+              type: InputType.DataSource,
+              info: 'prometheus',
+              value: '',
+              label: 'Prometheus',
+            },
+          ],
+        },
+        onShowMapping: mockOnShowMapping,
+        openAssistant,
+      });
+
+      expect(openAssistant).not.toHaveBeenCalled();
+      expect(startTemplateAdoption).not.toHaveBeenCalled();
+
+      mockOnShowMapping.mock.calls[0][0].onInterpolateAndNavigate([
+        { name: 'DS_PROM', type: 'datasource', value: 'prom-uid', pluginId: 'prometheus' },
+      ]);
+
+      expect(startTemplateAdoption).toHaveBeenCalledTimes(1);
+      expect(locationServicePushSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ search: expect.stringContaining('gnetId=123') })
+      );
+      expect(openAssistant).toHaveBeenCalledTimes(1);
+    });
+
+    it('never opens the Assistant when the dashboard fails to load', async () => {
+      const openAssistant = jest.fn();
+      mockFetchCommunityDashboard.mockRejectedValue(new Error('API Error'));
+
+      await expect(
+        onUseCommunityDashboard({
+          dashboard: createMockGnetDashboard(),
+          datasourceUid: 'test-ds-uid',
+          sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+          eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
+          openAssistant,
+        })
+      ).rejects.toThrow('API Error');
+
+      expect(openAssistant).not.toHaveBeenCalled();
+      expect(startTemplateAdoption).not.toHaveBeenCalled();
     });
 
     it('should handle API errors gracefully', async () => {

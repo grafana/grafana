@@ -18,7 +18,11 @@ interface DashboardResultsGridProps {
   compatibilityMap: Map<number, CompatibilityState>;
   showAssistantButton?: boolean;
   onClickProvisionedDashboard: (dashboard: PluginDashboard, customizeWithAssistant?: boolean) => void;
-  onClickCommunityDashboard: (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => void;
+  onClickCommunityDashboard: (
+    dashboard: GnetDashboard,
+    customizeWithAssistant?: boolean,
+    openAssistant?: () => void
+  ) => void;
   onCheckCompatibility: (dashboard: GnetDashboard, triggerMethod: 'manual' | 'auto_initial_load') => void;
 }
 
@@ -72,6 +76,7 @@ export const DashboardResultsGrid = ({
           imageUrl={imageUrl}
           dashboard={dashboard}
           onClick={(customizeWithAssistant) => onClickCommunityDashboard(dashboard, customizeWithAssistant)}
+          onCustomizeWithAssistant={(openAssistant) => onClickCommunityDashboard(dashboard, true, openAssistant)}
           isLogo={isLogo}
           details={details}
           kind="suggested_dashboard"

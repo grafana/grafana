@@ -68,6 +68,12 @@ interface BaseProps {
   onCompatibilityCheck?: () => void;
   /** Whether to show the "Customize with assistant" button (caller must check relevant feature flags) */
   showAssistantButton?: boolean;
+  /**
+   * Called by "Customize with assistant" in place of `onClick(true)` when the dashboard's page opens only after
+   * more steps (fetching it, mapping its data sources). The caller runs `openAssistant` once the page opens, so
+   * the Assistant's message goes out on the dashboard it builds from. Without it, the Assistant opens first.
+   */
+  onCustomizeWithAssistant?: (openAssistant: () => void) => void;
   onEdit?: () => void;
   /**
    * Handler called when the user confirms deleting the template.
@@ -111,6 +117,7 @@ function DashboardCardComponent({
   compatibilityState,
   onCompatibilityCheck,
   showAssistantButton,
+  onCustomizeWithAssistant,
   onEdit,
   onDelete,
   tags,
@@ -163,13 +170,20 @@ function DashboardCardComponent({
       title: buildTemplateContextTitle(assistantDashboard, assistantKind),
       data: buildTemplateContextData(assistantDashboard, assistantKind),
     });
-    openAssistant?.({
-      origin: 'dashboard-library/use-dashboard',
-      mode: 'dashboarding',
-      prompt: buildAssistantPrompt(assistantKind),
-      context: [templateContext],
-      autoSend: true,
-    });
+    const openTemplateAssistant = () =>
+      openAssistant?.({
+        origin: 'dashboard-library/use-dashboard',
+        mode: 'dashboarding',
+        prompt: buildAssistantPrompt(assistantKind),
+        context: [templateContext],
+        autoSend: true,
+      });
+    if (onCustomizeWithAssistant) {
+      onClose?.();
+      onCustomizeWithAssistant(openTemplateAssistant);
+      return;
+    }
+    openTemplateAssistant();
     // these both close the modal and redirect the user to the template dashboard url
     onClose?.();
     onClick?.(true);

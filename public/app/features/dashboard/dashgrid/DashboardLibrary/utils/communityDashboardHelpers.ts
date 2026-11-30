@@ -3,6 +3,7 @@ import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { createErrorNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
+import { startTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import { interpolateV1Dashboard } from 'app/features/manage-dashboards/import/utils/inputs';
 import { type DataSourceInput, type DashboardJson } from 'app/features/manage-dashboards/types';
 import { dispatch } from 'app/types/store';
@@ -88,7 +89,8 @@ export function buildDashboardDetails(dashboard: GnetDashboard): DashboardDetail
 }
 
 /**
- * Navigate to dashboard template route with mappings
+ * Navigate to dashboard template route with mappings. With `openAssistant` (Customize with Assistant), the
+ * Assistant opens once the page does, so its message goes out on the template it builds from.
  */
 export function navigateToTemplate(
   dashboardTitle: string,
@@ -99,7 +101,8 @@ export function navigateToTemplate(
   eventLocation: EventLocation,
   contentKind: ContentKind,
   datasourceTypes?: string[],
-  assistantSource?: AssistantSource
+  assistantSource?: AssistantSource,
+  openAssistant?: () => void
 ): void {
   const searchParams = new URLSearchParams({
     datasource: datasourceUid,
@@ -122,10 +125,15 @@ export function navigateToTemplate(
     searchParams.set('assistantSource', assistantSource);
   }
 
+  if (openAssistant) {
+    // Until the Assistant turns the dashboard into its draft, the building screen stands in for it.
+    startTemplateAdoption();
+  }
   locationService.push({
     pathname: DASHBOARD_LIBRARY_ROUTES.Template,
     search: searchParams.toString(),
   });
+  openAssistant?.();
 }
 
 interface UseCommunityDashboardParams {
@@ -135,6 +143,8 @@ interface UseCommunityDashboardParams {
   eventLocation: EventLocation;
   onShowMapping?: (context: MappingContext) => void;
   assistantSource?: AssistantSource;
+  /** Customize with Assistant: opens the Assistant once the dashboard's page opens, after any mapping. */
+  openAssistant?: () => void;
 }
 
 /**
@@ -249,6 +259,7 @@ export async function onUseCommunityDashboard({
   eventLocation,
   onShowMapping,
   assistantSource,
+  openAssistant,
 }: UseCommunityDashboardParams): Promise<void> {
   // Note: item_clicked tracking is done by the caller (CommunityDashboardSection or SuggestedDashboards)
   // with the correct discoveryMethod before calling this function
@@ -292,7 +303,8 @@ export async function onUseCommunityDashboard({
         eventLocation,
         CONTENT_KINDS.COMMUNITY_DASHBOARD,
         datasourceTypes,
-        assistantSource
+        assistantSource,
+        openAssistant
       );
     } else {
       // Show mapping form for unmapped datasources and/or constants
@@ -314,7 +326,8 @@ export async function onUseCommunityDashboard({
               eventLocation,
               CONTENT_KINDS.COMMUNITY_DASHBOARD,
               datasourceTypes,
-              assistantSource
+              assistantSource,
+              openAssistant
             ),
         });
       }

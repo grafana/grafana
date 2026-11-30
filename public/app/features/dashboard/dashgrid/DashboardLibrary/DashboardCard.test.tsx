@@ -764,6 +764,33 @@ describe('DashboardCard', () => {
 
       expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
+
+    it('hands the Assistant to onCustomizeWithAssistant to open once the page does, instead of opening it first', async () => {
+      const onCustomizeWithAssistant = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="Test Dashboard"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onClose={mockOnClose}
+          onCustomizeWithAssistant={onCustomizeWithAssistant}
+          kind="suggested_dashboard"
+          showAssistantButton
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: /Customize with Assistant/i }));
+
+      expect(mockOnClose).toHaveBeenCalledTimes(1);
+      expect(mockOnClick).not.toHaveBeenCalled();
+      expect(mockOpenAssistant).not.toHaveBeenCalled();
+
+      const [openAssistant] = onCustomizeWithAssistant.mock.calls[0];
+      openAssistant();
+      expect(mockOpenAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
+      );
+    });
   });
 
   describe('Custom template kind', () => {
