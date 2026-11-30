@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/app"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -1462,6 +1463,85 @@ func TestBuildIndexReusesAnIndexWithAnOutdatedFieldsHash(t *testing.T) {
 	bi, err := idx.BuildInfo()
 	require.NoError(t, err)
 	assert.Equal(t, "old", bi.SearchFieldsHash, "so the rebuild scan still sees it as outdated")
+}
+
+// Indexes built at startup, before the manifest watcher loads plugin manifests,
+// lack the plugins' search fields. A reload that declares them rebuilds those
+// indexes, so the fields can be queried without waiting for the periodic scan.
+func TestManifestReloadRebuildsIndexesWithNewSearchFields(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ctx = authlib.WithAuthInfo(ctx, &identity.StaticRequester{
+		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", Namespace: "default", IsGrafanaAdmin: true,
+	})
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "externalresource.ext.grafana.app", Resource: "externalresources"}
+
+	storage, err := resource.NewKVStorageBackend(resource.KVBackendOptions{KvStore: newTestBadgerKV(t), DisableStorageServices: true})
+	require.NoError(t, err)
+	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storage})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, writer.Stop(t.Context())) })
+	_, err = writer.Create(ctx, &resourcepb.CreateRequest{
+		Key:   &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "check-1"},
+		Value: []byte(`{"apiVersion":"externalresource.ext.grafana.app/v1alpha1","kind":"ExternalResource","metadata":{"name":"check-1","namespace":"default"},"spec":{"title":"check 1","type":"synthetic-monitoring"}}`),
+	})
+	require.NoError(t, err)
+
+	fields := resource.NewSearchFieldsRegistry(nil, nil, nil)
+	backend, _ := setupBleveBackend(t, withSearchFields(fields))
+	opts := resource.SearchOptions{
+		Backend:      backend,
+		SearchFields: fields,
+		Resources:    standardBuilderSupplier{},
+	}
+	server, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
+		Backend:      storage,
+		Search:       opts,
+		AccessClient: authlib.FixedAccessClient(true),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, server.Stop(t.Context())) })
+	require.NoError(t, server.Init(ctx))
+
+	req := &resourcepb.ResourceSearchRequest{
+		Options:      &resourcepb.ListOptions{Key: key},
+		Limit:        10,
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Facet:        map[string]*resourcepb.ResourceSearchRequest_Facet{"externalType": {Field: "externalType", Limit: 10}},
+	}
+	_, err = server.Search(ctx, req)
+	require.ErrorContains(t, err, "does not support faceting", "the index is built before the field is declared")
+
+	require.NoError(t, opts.ReloadManifests(resource.AppManifests(), []*app.ManifestData{{
+		AppName: "externalresource",
+		Group:   key.Group,
+		Versions: []app.ManifestVersion{{Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
+			Kind:     "ExternalResource",
+			Plural:   "ExternalResources",
+			Resource: key.Resource,
+			SearchFields: []app.ManifestVersionKindSearchField{
+				{Name: "externalType", Path: "spec.type", Type: "string", Capabilities: []string{"filter", "facet"}},
+			},
+		}}}},
+	}}))
+
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		rsp, err := server.Search(ctx, req)
+		if !assert.NoError(c, err) {
+			return
+		}
+		if assert.Contains(c, rsp.Facet, "externalType") {
+			assert.Equal(c, []*resourcepb.ResourceSearchResponse_TermFacet{{Term: "synthetic-monitoring", Count: 1}}, rsp.Facet["externalType"].Terms)
+		}
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// standardBuilderSupplier builds every kind's documents from the search fields
+// registry, as the default builder does in production.
+type standardBuilderSupplier struct{}
+
+func (standardBuilderSupplier) GetDocumentBuilders(registry *resource.SearchFieldsRegistry) ([]resource.DocumentBuilderInfo, error) {
+	return []resource.DocumentBuilderInfo{{Builder: resource.StandardDocumentBuilder(registry)}}, nil
 }
 
 // TestValidateDownloadedIndexChecksRequiredFeatures covers the other way an

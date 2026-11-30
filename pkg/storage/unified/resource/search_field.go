@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -523,6 +524,9 @@ type SearchFieldsRegistry struct {
 	selectableFields     map[LowerGroupResource][]string
 	searchFieldsHashes   map[LowerGroupResource]string
 	searchFieldsProvider map[LowerGroupResource]SearchFieldsProvider
+	// hashesChanged is closed, and dropped, when a Replace changes any kind's
+	// hash. It is made on first use, by the goroutine that waits on it.
+	hashesChanged chan struct{}
 }
 
 // NewSearchFieldsRegistry returns a registry seeded with the given per-kind
@@ -537,6 +541,21 @@ func NewSearchFieldsRegistry(
 		searchFieldsHashes:   searchFieldsHashes,
 		searchFieldsProvider: searchFieldsProvider,
 	}
+}
+
+// HashesChanged returns a channel closed at the next Replace that changes a
+// kind's search-field hash, so indexes built with the old fields can be rebuilt
+// without waiting for the periodic scan. A nil registry never changes.
+func (r *SearchFieldsRegistry) HashesChanged() <-chan struct{} {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.hashesChanged == nil {
+		r.hashesChanged = make(chan struct{})
+	}
+	return r.hashesChanged
 }
 
 // For returns the mapping inputs for a kind: its selectable fields, the hash of
@@ -574,6 +593,10 @@ func (r *SearchFieldsRegistry) Replace(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.warnRemovedKinds(searchFieldsProvider)
+	if !maps.Equal(r.searchFieldsHashes, searchFieldsHashes) && r.hashesChanged != nil {
+		close(r.hashesChanged)
+		r.hashesChanged = nil
+	}
 	r.selectableFields = selectableFields
 	r.searchFieldsHashes = searchFieldsHashes
 	r.searchFieldsProvider = searchFieldsProvider

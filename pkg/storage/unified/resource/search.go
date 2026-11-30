@@ -555,7 +555,10 @@ type searchServer struct {
 	searchFields         *SearchFieldsRegistry
 	hybridSearchConfig   *HybridSearchConfigRegistry
 	globalCoverage       *GlobalSearchCoverageRegistry
-	requiredFeatures     []IndexFeature
+	// searchFieldsChanged is taken before startup builds indexes, so a manifest
+	// reload while they build still triggers a rebuild scan.
+	searchFieldsChanged <-chan struct{}
+	requiredFeatures    []IndexFeature
 
 	bgTaskWg     sync.WaitGroup
 	bgTaskCancel func()
@@ -1887,6 +1890,7 @@ func (s *searchServer) init(ctx context.Context) error {
 	s.bgTaskMu.Lock()
 	s.bgTaskCtx = subctx
 	s.bgTaskMu.Unlock()
+	s.searchFieldsChanged = s.searchFields.HashesChanged()
 	totalBatchesIndexed, err := s.buildIndexes(subctx)
 	if err != nil {
 		cancel()
@@ -1959,6 +1963,13 @@ func (s *searchServer) runPeriodicScanForIndexesToRebuild(ctx context.Context) {
 	// dropped, so that is checked now rather than at the first tick.
 	s.scanForIndexesToRebuild(ctx, false)
 
+	// Indexes built before plugin manifests load lack their search fields, so a
+	// changed hash rebuilds them now rather than at the next tick.
+	fieldsChanged := s.searchFieldsChanged
+	if fieldsChanged == nil {
+		fieldsChanged = s.searchFields.HashesChanged()
+	}
+
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 
@@ -1973,6 +1984,9 @@ func (s *searchServer) runPeriodicScanForIndexesToRebuild(ctx context.Context) {
 		case <-changed:
 			changed = s.globalCoverage.Changed()
 			s.scanForIndexesToRebuild(ctx, false)
+		case <-fieldsChanged:
+			fieldsChanged = s.searchFields.HashesChanged()
+			s.scanForIndexesToRebuild(ctx, true)
 		}
 	}
 }
