@@ -45,22 +45,26 @@ function makeMimirDatasource(uid: string, name: string) {
   });
 }
 
-// Every data source in these tests supports the ruler, so a ready result must list the same uids as the
-// data source list that the hook reads in the same render.
-function renderRecordingReadyStates() {
-  const readyRenders: Array<{ listed: string[]; withRuler: string[] }> = [];
+interface RecordedRender {
+  listed: string[];
+  withRuler: string[];
+  isLoading: boolean;
+}
+
+// Records every render next to the data source list that the hook reads in the same render. Every data
+// source in these tests supports the ruler, so a ready render must list the same uids as that list.
+function renderRecordingStates() {
+  const renders: RecordedRender[] = [];
   const { result } = renderHook(
     () => {
       const listed = useDataSourcesForRules().items.map((ds) => ds.uid);
       const value = useRulesSourcesWithRuler();
-      if (!value.isLoading) {
-        readyRenders.push({ listed, withRuler: value.rulesSourcesWithRuler.map((ds) => ds.uid) });
-      }
+      renders.push({ listed, withRuler: value.rulesSourcesWithRuler.map((ds) => ds.uid), isLoading: value.isLoading });
       return value;
     },
     { wrapper: getProviderWrapper() }
   );
-  return { result, readyRenders };
+  return { result, renders, readyRenders: () => renders.filter(({ isLoading }) => !isLoading) };
 }
 
 beforeEach(() => {
@@ -121,11 +125,11 @@ describe('useRulesSourcesWithRuler — baseline (current behaviour)', () => {
       )
     );
 
-    const { result, readyRenders } = renderRecordingReadyStates();
+    const { result, readyRenders } = renderRecordingStates();
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(readyRenders.length).toBeGreaterThan(0);
-    readyRenders.forEach(({ listed, withRuler }) => expect(withRuler).toEqual(listed));
+    expect(readyRenders().length).toBeGreaterThan(0);
+    readyRenders().forEach(({ listed, withRuler }) => expect(withRuler).toEqual(listed));
   });
 
   it('drops the earlier results when the data source cache changes', async () => {
@@ -136,7 +140,7 @@ describe('useRulesSourcesWithRuler — baseline (current behaviour)', () => {
       )
     );
 
-    const { result, readyRenders } = renderRecordingReadyStates();
+    const { result, renders, readyRenders } = renderRecordingStates();
     await waitFor(() => expect(result.current.rulesSourcesWithRuler.map((ds) => ds.uid)).toEqual(['mimir-1']));
 
     act(() => {
@@ -145,8 +149,14 @@ describe('useRulesSourcesWithRuler — baseline (current behaviour)', () => {
 
     await waitFor(() => expect(result.current.rulesSourcesWithRuler.map((ds) => ds.uid)).toEqual(['mimir-2']));
     expect(result.current.isLoading).toBe(false);
-    expect(readyRenders.some(({ listed }) => listed.includes('mimir-2'))).toBe(true);
-    readyRenders.forEach(({ listed, withRuler }) => expect(withRuler).toEqual(listed));
+
+    // The loading renders for the replacement list must not show the results of the earlier list either.
+    const replacementRenders = renders.filter(({ listed }) => listed.includes('mimir-2'));
+    expect(replacementRenders.some(({ isLoading }) => isLoading)).toBe(true);
+    replacementRenders.forEach(({ withRuler }) => expect(withRuler).not.toContain('mimir-1'));
+
+    expect(readyRenders().some(({ listed }) => listed.includes('mimir-2'))).toBe(true);
+    readyRenders().forEach(({ listed, withRuler }) => expect(withRuler).toEqual(listed));
   });
 
   it('returns datasources whose buildinfo indicates ruler support (Mimir)', async () => {
