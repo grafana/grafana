@@ -31,7 +31,7 @@ import {
 /** Returns `false` to decline the request: it then ends at once, and goes to no other listener. */
 type EnterRequestListener = (target: ComposerTarget, request: ComposerEnterRequest) => boolean | void;
 
-const COMPOSER_RESOURCES: readonly ComposerResource[] = ['dashboard', 'notebook'];
+const COMPOSER_RESOURCES: readonly ComposerResource[] = ['dashboard', 'notebook', 'plan'];
 /** What a listener registered without options supports: the plugin then only knows dashboards. */
 const DEFAULT_RESOURCES: readonly ComposerResource[] = ['dashboard'];
 /** What Grafana assumes before Assistant first registers, when Assistant can have the `composer` API. */

@@ -19,6 +19,7 @@ import { moveGridItem } from '../../actions/layout/moveGridItem';
 import { moveRowToTab } from '../../actions/layout/moveRowToTab';
 import { reorderRows } from '../../actions/layout/reorderRows';
 import { edit } from '../../actions/utils/edit';
+import { ComposerSession } from '../../composer/ComposerSession';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { PlanPlaceholderBadge } from '../../scene/PlanPlaceholderBadge';
 import { type DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
@@ -989,6 +990,110 @@ describe('RENDER_PLAN', () => {
       } finally {
         deactivateSidebar();
       }
+    });
+
+    describe('UPDATE_PLAN', () => {
+      it('revises the open plan as arranged, re-renders it, and reports the next revision', async () => {
+        const { scene, client } = setup();
+        await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+        const { events, unsubscribe } = collectPlanningEvents();
+
+        try {
+          const read = await client.execute({ type: 'GET_PLAN', payload: { planId: 'plan-1' } });
+          const { plan } = read.data as { plan: typeof arrangedPlan };
+          const revised = {
+            ...plan,
+            sections: plan.sections.map((section) =>
+              section.id === 'throughput'
+                ? {
+                    ...section,
+                    panels: section.panels.map((panel) =>
+                      panel.id === 4
+                        ? { ...panel, title: 'Produce rate', intent: 'Messages produced per second' }
+                        : panel
+                    ),
+                  }
+                : section
+            ),
+          };
+
+          const result = await client.execute({
+            type: 'UPDATE_PLAN',
+            payload: { planId: 'plan-1', baseRevision: 0, plan: revised },
+          });
+
+          expect(result.success).toBe(true);
+          expect(getEditablePlan(scene)?.revision).toBe(1);
+          const [requests, bytesIn] = getGridItems(getRows(scene)[0].getLayout());
+          expect(requests.state.body.state).toMatchObject({
+            key: 'panel-4',
+            title: 'Produce rate',
+            description: 'Messages produced per second',
+          });
+          // The arrangement the plan carries survives the re-render.
+          expect([requests.state.width, bytesIn.state.x]).toEqual([16, 16]);
+          expect(events).toEqual([{ planId: 'plan-1', revision: 1 }]);
+        } finally {
+          unsubscribe();
+        }
+      });
+
+      it('refuses a revision prepared against an older plan', async () => {
+        const { client } = setup();
+        await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+        const { planId, ...plan } = arrangedPlan;
+        await client.execute({ type: 'UPDATE_PLAN', payload: { planId, baseRevision: 0, plan } });
+
+        const stale = await client.execute({ type: 'UPDATE_PLAN', payload: { planId, baseRevision: 0, plan } });
+
+        expect(stale.success).toBe(false);
+        expect(stale.error).toContain('The plan changed since it was read (revision 0, now 1)');
+      });
+    });
+
+    describe('Composer on the plan', () => {
+      it('opens over the preview, reads the plan, and revises it through a write', async () => {
+        const { scene, client } = setup();
+        await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+        const session = ComposerSession.enterPlan(scene);
+
+        try {
+          expect(session.target).toEqual({ resource: 'plan', uid: 'plan-1' });
+          expect(scene.state.mode).toBe('composer');
+          expect(scene.state.isEditing).toBeFalsy();
+          // Still arrangeable by hand while Composer is open.
+          expect((getRows(scene)[0].getLayout() as DefaultGridLayoutManager).state.grid.state.isDraggable).toBe(true);
+
+          const { spec, revision } = await session.readSpec();
+          const outcome = await session.applySpec(
+            { ...spec, title: 'Kafka at a glance' },
+            { signal: new AbortController().signal, baseRevision: revision }
+          );
+
+          expect(outcome).toMatchObject({
+            status: 'applied',
+            revision: 1,
+            appliedSpec: { title: 'Kafka at a glance' },
+          });
+          expect(scene.state.title).toBe('Kafka at a glance');
+          expect(scene.state.mode).toBe('composer');
+        } finally {
+          session.exit();
+        }
+        expect(scene.state.mode).toBe('view');
+        expect(scene.isPlanning()).toBe(true);
+      });
+
+      it('ends when the preview does', async () => {
+        const { scene, client } = setup();
+        await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+        const session = ComposerSession.enterPlan(scene);
+
+        await client.execute({ type: 'RENDER_PLAN', payload: { ...arrangedPlan, phase: 'building' } });
+
+        expect(session.signal.aborted).toBe(true);
+        expect(scene.state.mode).not.toBe('composer');
+      });
     });
   });
 

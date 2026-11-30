@@ -25,7 +25,7 @@ import { LAZY_DASHBOARD_COMMANDS } from './commands/lazyRegistry';
 import { type LazyMutationCommand } from './commands/types';
 import type { MutationRequest, MutationResult } from './types';
 
-const PLANNING_ALLOWED_COMMANDS = new Set(['RENDER_PLAN', 'END_PLANNING']);
+const PLANNING_ALLOWED_COMMANDS = new Set(['RENDER_PLAN', 'END_PLANNING', 'UPDATE_PLAN']);
 
 export class DashboardMutationClient extends SceneMutationClient<DashboardScene> {
   constructor(scene: DashboardScene) {

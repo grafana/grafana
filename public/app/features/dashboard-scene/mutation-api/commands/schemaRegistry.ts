@@ -40,5 +40,6 @@ export const DASHBOARD_COMMAND_SCHEMAS = [
   { name: 'RENDER_PLAN', payloadSchema: payloads.renderPlan },
   { name: 'END_PLANNING', payloadSchema: payloads.endPlanning },
   { name: 'GET_PLAN', payloadSchema: payloads.getPlan },
+  { name: 'UPDATE_PLAN', payloadSchema: payloads.updatePlan },
   { name: 'RELOAD_FROM_SERVER', payloadSchema: payloads.reloadFromServer },
 ] as const;

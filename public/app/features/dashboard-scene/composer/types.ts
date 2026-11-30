@@ -8,6 +8,8 @@
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { type Spec as NotebookSpec } from 'app/features/notebook/types';
 
+import { type DashboardPlan } from '../scene/dashboardPlan';
+
 /** What GET_SPEC / APPLY_SPEC use. */
 export type ComposerDashboardSpec = DashboardV2Spec;
 
@@ -23,8 +25,11 @@ export interface ComposerTarget {
   uid: string;
 }
 
-/** The document types Composer edits. */
-export type ComposerResource = 'dashboard' | 'notebook';
+/**
+ * The document types Composer edits. A `plan` is the plan an editable dashboard plan preview owns; its
+ * target's `uid` is the plan's id.
+ */
+export type ComposerResource = 'dashboard' | 'notebook' | 'plan';
 
 /** What asked for a Composer entry. */
 export interface ComposerEnterRequest {
@@ -68,7 +73,7 @@ export interface ComposerAPI {
   enter(
     target?: ComposerTarget,
     options?: ComposerEnterOptions
-  ): Promise<ComposerSessionAPI | ComposerSessionAPI<ComposerNotebookSpec>>;
+  ): Promise<ComposerSessionAPI | ComposerSessionAPI<ComposerNotebookSpec> | ComposerSessionAPI<DashboardPlan>>;
   /**
    * Called with the target when the user asks for Composer from Grafana's own UI (the dashboard mode
    * picker, the notebook mode switch). Grafana offers Composer only on the document types in

@@ -6,10 +6,12 @@ import { t } from '@grafana/i18n';
 import { getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import type { DashboardScene } from '../scene/DashboardScene';
+import { type DashboardPlan } from '../scene/dashboardPlan';
 
 import { type ComposerDocument } from './ComposerDocument';
 import { DashboardComposerDocument } from './DashboardComposerDocument';
-import { canEnterComposer } from './composerAccess';
+import { PlanComposerDocument } from './PlanComposerDocument';
+import { canEnterComposer, canEnterPlanComposer } from './composerAccess';
 import { type Box, clamp01 } from './composerGeometry';
 import { CAPTURE_TIMEOUT_MS, failed, renderRegionImage } from './regionCapture';
 import {
@@ -156,6 +158,15 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
     }
     return ComposerSession.open(new DashboardComposerDocument(scene));
+  }
+
+  /** Enters Composer on the plan `scene`'s editable preview owns. Throws when the preview refuses. */
+  public static enterPlan(scene: DashboardScene | null): ComposerSession<DashboardPlan> {
+    const check = canEnterPlanComposer(scene);
+    if (!check.ok || !scene) {
+      throw new Error(`Composer is not available: ${check.ok ? 'no_document' : check.reason}`);
+    }
+    return ComposerSession.open(new PlanComposerDocument(scene));
   }
 
   /** Enters Composer on `document`, whose own checks have passed. Throws when its scene refuses. */

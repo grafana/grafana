@@ -5990,6 +5990,7 @@
         "hint-not-removable": "Built-in layers can't be removed",
         "hint-panel": "Click to ask about a panel, or drag to draw a region",
         "hint-panel-select": "Click to ask about a panel, or drag to select panels",
+        "hint-plan-panel": "Click to comment on a planned panel, or drag to draw a region",
         "hint-region": "Drag to draw a region",
         "hint-remove": "Click to mark for removal",
         "hint-screenshot": "Drag to capture a region",
@@ -6608,6 +6609,9 @@
     },
     "planning-banner": {
       "build": "Build",
+      "composer": "Composer",
+      "composer-description": "Point at a planned panel and ask the Assistant to change it.",
+      "composer-opening": "Opening Composer…",
       "dismiss": "Dismiss",
       "preview-label": "Preview"
     },

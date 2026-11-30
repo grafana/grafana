@@ -52,7 +52,11 @@ export const NavToolbarActions = memo<Props>(({ dashboard }) => {
   // While the plan is building there is nothing left to decide, so the toolbar stays empty.
   if (planning) {
     return (
-      <AppChromeUpdate actions={planning.phase === 'preview' ? <PlanningBanner planning={planning} /> : undefined} />
+      <AppChromeUpdate
+        actions={
+          planning.phase === 'preview' ? <PlanningBanner dashboard={dashboard} planning={planning} /> : undefined
+        }
+      />
     );
   }
 

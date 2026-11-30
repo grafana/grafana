@@ -39,6 +39,7 @@ import { updateDashboardSettingsCommand } from './updateDashboardSettings';
 import { updateLayoutCommand } from './updateLayout';
 import { updateMetadataAnnotationsCommand } from './updateMetadataAnnotations';
 import { updatePanelCommand } from './updatePanel';
+import { updatePlanCommand } from './updatePlan';
 import { updateRowCommand } from './updateRow';
 import { updateTabCommand } from './updateTab';
 import { updateVariableCommand } from './updateVariable';
@@ -84,5 +85,6 @@ export const DASHBOARD_COMMANDS: Array<MutationCommand<any>> = [
   renderPlanCommand,
   endPlanningCommand,
   getPlanCommand,
+  updatePlanCommand,
   reloadFromServerCommand,
 ];
