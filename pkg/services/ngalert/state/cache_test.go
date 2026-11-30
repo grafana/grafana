@@ -184,6 +184,26 @@ func Test_expandAnnotationsAndLabels_sizeCap(t *testing.T) {
 		require.LessOrEqual(t, len(lbs["emoji"]), 5)
 		require.True(t, utf8.ValidString(lbs["emoji"]))
 	})
+
+	t.Run("annotations see the clamped rule label values", func(t *testing.T) {
+		rule := models.RuleGen.With(
+			models.RuleMuts.WithLabels(data.Labels{"big": strings.Repeat("a", 20)}),
+			models.RuleMuts.WithAnnotations(data.Labels{
+				"viaLabel": "{{ $labels.big }}",
+				"doubled":  "{{ $labels.big }}{{ $labels.big }}",
+			}),
+		).GenerateRef()
+
+		lbs, anns := expandAnnotationsAndLabels(ctx, logger, rule, result, nil, nil, 10, nil)
+
+		// The rule label is clamped before the annotation data is built, so an
+		// annotation referencing it sees the truncated value.
+		require.Len(t, lbs["big"], 10)
+		require.Equal(t, strings.Repeat("a", 10), anns["viaLabel"])
+		// The annotation clamp still runs after expansion: the doubled template
+		// expands to 20 characters and is then truncated to the cap.
+		require.Len(t, anns["doubled"], 10)
+	})
 }
 
 func Test_mergeLabels(t *testing.T) {

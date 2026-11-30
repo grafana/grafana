@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/prometheus/client_golang/prometheus"
+	prometheusModel "github.com/prometheus/common/model"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
@@ -234,12 +235,32 @@ func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *
 	// rule labels, so annotations can reference them via $labels. The rule labels
 	// are expanded first (using only the query and built-in labels), and only the
 	// resulting concrete values are added to the annotation data, so there is no
-	// circular dependency even when a rule label is itself a template.
-	annotationData := template.NewData(lbs, result)
+	// circular dependency even when a rule label is itself a template. The
+	// reserved and built-in labels are excluded from the annotation data, as
+	// $labels is documented to contain only query and rule labels.
+	annotationData := template.NewData(annotationTemplateLabels(lbs), result)
 	annotations, _ := expand(ctx, log, alertRule.Title, alertRule.Annotations, annotationData, externalURL, result.EvaluatedAt)
 	annotations = clampExpandedValues(log, annotations, "annotation", maxLabelValueSize, alertRule.Title, alertRule.UID, stateMetrics)
 
 	return lbs, annotations
+}
+
+// annotationTemplateLabels returns the labels available as $labels when
+// expanding annotations: the state's labels excluding the reserved and
+// built-in labels (alertname, grafana_folder, the rule and namespace UIDs,
+// and the ref_id and datasource_uid error labels), which $labels is
+// documented to exclude. The state's own label set is unaffected.
+func annotationTemplateLabels(lbs data.Labels) data.Labels {
+	labels := make(data.Labels, len(lbs))
+	maps.Copy(labels, lbs)
+	for key := range ngModels.InternalLabelNameSet {
+		delete(labels, key)
+	}
+	delete(labels, prometheusModel.AlertNameLabel)
+	delete(labels, ngModels.FolderTitleLabel)
+	delete(labels, "ref_id")
+	delete(labels, "datasource_uid")
+	return labels
 }
 
 // clampExpandedValues truncates any value in vals exceeding maxSize bytes.
