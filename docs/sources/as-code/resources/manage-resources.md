@@ -1,9 +1,10 @@
 ---
-description: Understand how Grafana records which tool manages a resource, and what that means for editing it.
+description: Find out which tool manages a resource, whether you can edit it in the Grafana UI, and how to move it to another tool.
 keywords:
   - as code
   - as-code
   - provisioning
+  - provisioned resources
   - git sync
   - terraform
   - kubectl
@@ -13,26 +14,33 @@ labels:
     - enterprise
     - oss
     - cloud
-title: Manage resources in Grafana
-menuTitle: Manage resources in Grafana
+title: Work with managed resources
+menuTitle: Work with managed resources
 weight: 100
 canonical: https://grafana.com/docs/grafana/latest/as-code/resources/manage-resources/
 ---
 
-# Manage resources in Grafana
+# Work with managed resources
 
-A resource created using as code tools has additional information fields in the form of annotations:
+A _managed resource_ is a resource that an as code tool, such as Git Sync or Terraform, creates and owns. The Grafana UI and other parts of the documentation call these resources _provisioned_, for example in the _Cannot save provisioned dashboard_ message. Both terms refer to the same resources.
 
-- `grafana.app/managedBy`: The manager of the resource, which depends on the as code tool that created it. Refer to [Resource annotations](#resource-annotations) for the available values.
-- `grafana.app/managerId`: The instance where the tool is. For Git Sync, this is the name of the repository resource. For Terraform, this is the provider identifier, for example `grafana-terraform-provider`.
+Use this page to find out how Grafana tracks managed resources, which as code tool owns a resource, whether you can edit it in the Grafana UI, and how to release it from its tool or move it to another one. If you haven't chosen a tool yet, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
 
-A resource that carries both annotations is a _managed resource_, and Grafana uses the record to decide whether you can change the resource in the UI and whether to reconcile it with an external source.
+## How Grafana tracks managed resources
 
-This page covers what each tool records and what it allows. For the annotations themselves, refer to [Manager and source annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#manager-and-source-annotations). To choose a tool, refer to [Overview of as code and provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/).
+Grafana tracks managed resources with the following groups of annotations:
 
-## Resource annotations
+- **Manager:** `grafana.app/managedBy` and `grafana.app/managerId` record the tool that manages the resource and its instance.
+- **Manager behavior:** `grafana.app/managerAllowsEdits` and `grafana.app/managerSuspended` control whether others can edit the resource and whether the manager pauses its updates.
+- **Source:** `grafana.app/sourcePath`, `grafana.app/sourceChecksum`, and `grafana.app/sourceTimestamp` record the file the resource definition comes from.
 
-The following table summarizes the available as code tools, who sets the annotations for resource management, the resource manager (`grafana.app/managedBy`) they use, the resource manager's instance (`grafana.app/managerId`), and whether Grafana records the resource's definition file.
+For the values and details of each annotation, refer to [Annotations reference](#annotations-reference).
+
+## Identify a managed resource
+
+Grafana treats a resource that carries both `grafana.app/managedBy` and `grafana.app/managerId` as _managed_, and uses the record to decide whether you can change the resource in the UI and whether to reconcile it with an external source. Grafana derives most of these annotations, so before you set them by hand, understand how each tool uses them.
+
+The following table summarizes the available as code tools, who sets the annotations for managed resources, the resource manager (`grafana.app/managedBy`) they use, the resource manager's instance (`grafana.app/managerId`), and whether Grafana records the resource's definition source file.
 
 | Tool                                                                                                                   | Annotations set by | Resource manager            | Instance                | Resource definition |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------- | ----------------------- | ------------------- |
@@ -45,25 +53,15 @@ The following table summarizes the available as code tools, who sets the annotat
 | [`bootstrap_path`](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/#bootstrap_path) | Grafana            | `file-provisioning`         | `bootstrap`             | No                  |
 | [Classic file provisioning](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/provisioning)            | Grafana            | `classic-file-provisioning` | The provisioner name    | Yes                 |
 
-### Resource manager
+## Who is the resource manager
+
+**Grafana automatically sets the resource manager for most as code tools such as Git Sync.**
 
 On-prem file provisioning uses the same `Repository` resource as Git Sync with the type set to `local`, which is why both use `repo` as the resource manager.
 
 Classic file provisioning is the older configuration-file mechanism and is unrelated to it, despite the similar name. `classic-file-provisioning`, `classic-api-provisioning`, and `classic-converted-prometheus` are deprecated and exist for migration only. The last two mark resources from the legacy Alerting provisioning HTTP API and the Alerting Convert Prometheus API, and record no manager identity because neither records the tool that made the call.
 
 `bootstrap_path` marks only the `Repository` resource that the setting configures, so you can't edit that configuration in the UI. The dashboards and folders it provisions are managed by that repository and stay editable.
-
-### Resource definition
-
-The **Resource definition** column shows whether Grafana records the file that a resource's definition comes from.
-For more information on resource definitions, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
-
-- If the value is **Yes**, the tool reconciles Grafana with a file, such as a dashboard JSON file in a repository or on disk, and that file is the source of truth. Grafana stores the path to the file in `grafana.app/sourcePath`, a checksum of its contents in `grafana.app/sourceChecksum`, and the time it last changed in `grafana.app/sourceTimestamp`, so that it can tell which file the resource comes from and whether the file has changed. For more details, refer to [Resource definition annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#resource-definition) in the HTTP API documentation.
-- If **No**, Grafana doesn't record a source. Terraform and `kubectl` keep their definitions in files, but they send Grafana only the resulting API request. Plugins and Grafana itself create the resource directly, and `bootstrap_path` doesn't track the file it reads at startup.
-
-## Set the resource manager
-
-Grafana automatically sets the resource manager for most as code tools such as Git Sync.
 
 ### Set the resource manager yourself
 
@@ -92,14 +90,23 @@ If you remove the manager annotations, the resource returns to normal UI managem
 
 - **Remove it from the tool, not from Grafana, whenever you can.** A tool that still lists the resource recreates or overwrites it on the next run.
 - **Releasing a repository-managed resource requires an administrator role.** Nothing releases orphaned resources for you, so only administrators can detach one by hand.
-- **You can't hand a resource from one tool to another in place.** Grafana rejects a write that changes either annotation on an existing resource. Remove the manager first, then let the new tool claim it.
+- **You can't hand a resource from one tool to another in place.** Grafana rejects a write that changes either annotation on an existing resource. Remove the manager annotations first, then write them again with the new values. The only exception is a Terraform provider migrating from a deprecated User-Agent identity to a stable one.
 
 For alerting, you can only release rules that came from Terraform, `kubectl`, or the legacy provisioning API. Rules from a repository or classic file provisioning are owned by an external source of truth, so an in-Grafana write can't reset them.
+
+## Use the resource definition file
+
+The **Resource definition** column shows whether Grafana records the file that a resource's definition comes from.
+For more information on resource definitions, refer to [Resource definitions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#resource-definitions).
+
+- If the value is **Yes**, the tool reconciles Grafana with a file, such as a dashboard JSON file in a repository or on disk, and that file is the source of truth. Grafana stores the path to the file in `grafana.app/sourcePath`, a checksum of its contents in `grafana.app/sourceChecksum`, and the time it last changed in `grafana.app/sourceTimestamp`, so that it can tell which file the resource comes from and whether the file has changed. For more details, refer to [Source annotations](#source-annotations).
+- If the value is **No**, Grafana doesn't record a source file. Terraform and `kubectl` keep their definitions in files, but they send Grafana only the resulting API request. Plugins and Grafana itself create the resource directly, and `bootstrap_path` doesn't track the file it reads at startup.
 
 ## Edit a managed resource
 
 Grafana reads the `grafana.app/managerAllowsEdits` annotation to decide whether a requester other than the manager can change a resource.
-Grafana only writes the annotation when it's `true`, so an absent annotation and `false` both mean no.
+Grafana only writes the annotation when it's `true`, so an absent annotation and `false` both mean no: only the resource manager can edit the resource.
+In API responses that expose manager properties, such as search results, the same value appears as the `allowEdits` field.
 
 | Manager                   | Edits in the UI                                                                                                                                                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -124,3 +131,79 @@ Alerting resources also keep the older `grafana.com/provenance` annotation popul
 | Terraform, `kubectl`, legacy provisioning API   | `api`                    |
 | Git Sync, on-prem and classic file provisioning | `file`                   |
 | Convert Prometheus API                          | `converted_prometheus`   |
+
+## Annotations reference
+
+Managed resources carry annotations that record which manager owns the resource, where the resource manager is, where the resource definition comes from, and whether you can edit it outside that tool.
+For the other annotations that Grafana resources carry, refer to [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#annotations) in the HTTP API documentation.
+
+The reference covers the following annotations:
+
+- [Manager annotations](#manager-annotations): `grafana.app/managedBy` and `grafana.app/managerId`
+- [Manager behavior annotations](#manager-behavior-annotations): `grafana.app/managerAllowsEdits` and `grafana.app/managerSuspended`
+- [Source annotations](#source-annotations): `grafana.app/sourcePath`, `grafana.app/sourceChecksum`, and `grafana.app/sourceTimestamp`
+- [Deprecated repository annotations](#deprecated-repository-annotations): `grafana.app/repoName`, `grafana.app/repoPath`, `grafana.app/repoHash`, and `grafana.app/repoTimestamp`
+
+### Manager annotations
+
+Use the following annotations to identify the manager of a resource:
+
+| Annotation              | Description                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grafana.app/managedBy` | The kind of tool that manages the resource. Refer to [Resource manager values](#resource-manager-values) for the available values.                                              |
+| `grafana.app/managerId` | The instance of that tool. For Git Sync, this is the name of the repository resource. For Terraform, this is the provider identifier, for example `grafana-terraform-provider`. |
+
+{{< admonition type="important" >}}
+
+A `grafana.app/managedBy` annotation on its own doesn't mark a resource as managed. **Grafana treats a resource as managed only when `grafana.app/managerId` holds a non-empty value.**
+
+{{< /admonition >}}
+
+#### Resource manager values
+
+The `grafana.app/managedBy` annotation accepts the following values:
+
+| Value               | Description                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`              | A repository manages the resource, either Git Sync or on-prem file provisioning, and `grafana.app/managerId` holds the repository name. |
+| `terraform`         | A Terraform provider manages the resource.                                                                                              |
+| `kubectl`           | A Kubernetes manifest applied with `kubectl` manages the resource.                                                                      |
+| `plugin`            | A plugin manages the resource.                                                                                                          |
+| `grafana`           | Grafana manages the resource itself.                                                                                                    |
+| `file-provisioning` | A file the instance was started with configures the resource, such as the repository that `bootstrap_path` registers.                   |
+
+You can only manually set `terraform` and `kubectl`. Grafana derives the rest, and rejects a write that sets `classic-file-provisioning` from any caller but the file provisioner.
+
+Grafana also sets the deprecated `classic-file-provisioning`, `classic-api-provisioning`, and `classic-converted-prometheus` values on resources from legacy provisioning: classic file provisioning, the legacy Alerting provisioning HTTP API, and the Alerting Convert Prometheus API. They exist for migration only, and new resources use one of the values in the preceding table.
+
+### Manager behavior annotations
+
+Use the following annotations to control what others can do with a managed resource, and what the manager does with it:
+
+| Annotation                       | Description                                                                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `grafana.app/managerAllowsEdits` | When `true`, requesters other than the manager can edit the resource. When the annotation is absent or set to `false`, Grafana treats the resource as read-only outside its manager. |
+| `grafana.app/managerSuspended`   | When `true`, the manager skips updates to the resource. Use it to pause reconciliation without removing the manager.                                                                 |
+
+For how each tool sets `grafana.app/managerAllowsEdits`, refer to [Edit a managed resource](#edit-a-managed-resource).
+
+### Source annotations
+
+Some as code tools, such as Git Sync, keep Grafana in sync with the resource definition file, which is the source of truth. Grafana records which file the provisioned resource comes from, along with other information, in the following annotations:
+
+| Annotation                    | Description                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `grafana.app/sourcePath`      | The path to the resource definition in the source, for example `dashboards/my-dashboard.json`.    |
+| `grafana.app/sourceChecksum`  | The checksum of the resource definition in the source, such as a Git commit hash.                 |
+| `grafana.app/sourceTimestamp` | The time the resource definition last changed in the source, as a Unix timestamp in milliseconds. |
+
+### Deprecated repository annotations
+
+Earlier versions of Grafana recorded Git Sync ownership with the following annotations. Grafana still reads them, but it writes the manager and source annotations instead:
+
+| Deprecated annotation       | Replacement                                                         |
+| --------------------------- | ------------------------------------------------------------------- |
+| `grafana.app/repoName`      | `grafana.app/managerId`, with `grafana.app/managedBy` set to `repo` |
+| `grafana.app/repoPath`      | `grafana.app/sourcePath`                                            |
+| `grafana.app/repoHash`      | `grafana.app/sourceChecksum`                                        |
+| `grafana.app/repoTimestamp` | `grafana.app/sourceTimestamp`                                       |
