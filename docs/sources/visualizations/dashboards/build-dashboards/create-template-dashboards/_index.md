@@ -58,7 +58,7 @@ To start a dashboard from a template on an empty dashboard, follow these steps:
 1. In the prompt, click **Start from a template** to open the template list, if it isn't already open.
 1. To find a template, do one or both of the following:
    - Enter a template name in the search bar.
-   - Click the **Sort** drop-down list and select **Alphabetically (A–Z)** or **Alphabetically (Z–A)**.
+   - Click the **Sort** drop-down list and select **Alphabetically (A–Z)** or **Alphabetically (Z–A)**. Custom templates are listed before Grafana-provisioned ones.
 
 1. (Optional) To check a template before you use it, hover the cursor over the template and click the **Preview** icon in the top-right corner of the thumbnail.
 
