@@ -13,7 +13,7 @@ Clickable elements that are used to trigger actions. Buttons communicate what ac
 
 ## When to use
 
-Use `Button` to trigger an action, such as saving a form, running a query or opening a dialog. Each press performs one discrete action or switches the button's own on/off state. For a control that switches something on and off, see [Toggle, selected and expanded states](#toggle-selected-and-expanded-states).
+Use `Button` to trigger an action, such as saving a form, running a query or opening a dialog. Each press performs one discrete action, such as running a query or showing a section. To show that something is on, selected or open, see [Toggle, selected and expanded states](#toggle-selected-and-expanded-states).
 
 ## Never use for
 
@@ -418,7 +418,7 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
 </table>
 
 - For a labeled section that expands, use [CollapsableSection](?path=/docs/layout-collapsablesection--docs) or [ControlledCollapse](?path=/docs/layout-collapse--docs). A hand-built `Button` with `aria-expanded` is for triggers that aren't section headers.
-- `aria-pressed` describes the state of the button itself and is only for a toggle that keeps the same label in both states, such as turning a legend on and off. If the label changes between states, don't add it. `aria-expanded` describes the state of the content the button controls, such as a section it shows or hides. Don't add either to a button that only performs an action. See the [ARIA APG button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/).
+- `aria-pressed` describes the state of the button itself and is only for a toggle that keeps the same label in both states, such as turning a legend on and off. If the label changes between states, don't add it. `aria-expanded` describes the state of the content the button controls, such as a section it shows or hides or a menu it opens. Don't add either to a button that only performs an action. See the [ARIA APG button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/).
 - To choose between `RadioButtonGroup` and other controls, see [Never use for](?path=/docs/inputs-radiobuttongroup--docs#never-use-for) in the `RadioButtonGroup` docs.
 
 A toolbar toggle:
