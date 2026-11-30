@@ -44,7 +44,7 @@ It waits for the caches to sync, calls `ready`, then runs the controller. If `ct
 
 - Get every apiserver client from `rt.Clients`: `RESTConfig(serverURLKey, audience)` or `RESTClient(serverURLKey, audience)`. Use one `[operator]` key per API group (`<group>_server_url`) and the API group as the audience.
 - Never build TLS settings or a token exchange client yourself, and never read `[operator]` server URLs or `[grpc_client_authentication]` directly for apiserver access. In-process, `rt.Clients` serves the loopback config and ignores those keys; reading them directly breaks the in-process host.
-- `rt.Clients.TokenExchangeClient()` returns `runner.ErrNoTokenExchange` in-process. If the operator needs it (for example a direct unified storage connection), handle that error and document that the operator is standalone-only. `rt.Clients.Loopback()` reports which host you are on.
+- `rt.Clients.TokenExchangeClient()` returns `runner.ErrNoTokenExchange` in-process. Don't call it on the in-process path; take the dependency from the server instead (see Server services under Register the operator). `rt.Clients.Loopback()` reports which host you are on.
 - Read `rt.Options` (`Workers`, `Resync`, `DrainTimeout`) for the shared `[operator]` keys instead of parsing them. Operator-specific keys go under `[operator]` with `rt.Cfg.SectionWithEnvOverrides("operator")`; document them in the operator's README.
 - `rt.Subscriber` may be nil. Check `nats.Enabled(rt.Subscriber)` and fall back to an apiserver watch or informer.
 - `rt.Logger`, `rt.Registerer` and `rt.Tracer` are never nil inside `Build`. Register metrics on `rt.Registerer`, not the global registry, because in-process operators share a process with the server.
@@ -52,7 +52,8 @@ It waits for the caches to sync, calls `ready`, then runs the controller. If `ct
 ## Register the operator
 
 - **Standalone**: add `standalone.Register(<name>.Operator)` to `pkg/operators/register.go`. `pkg/cmd/grafana` imports that package for its `init`.
-- **In-process**: build the service with `inprocess.New(<name>.Operator, inprocess.Deps{...})` from a Wire provider and add it to `pkg/registry/backgroundsvcs`. Pass `AwaitLoopback` a function that waits for the loopback config, such as `RestConfigProvider.GetRestConfig`; it runs when the service starts, never inside a provider. Set `Disabled` from configuration or a feature toggle. Run `make gen-go` afterwards.
+- **In-process**: follow `pkg/operators/folder/inprocess.go`. A Wire provider wraps the operator with `inprocess.New(op, inprocess.Deps{...})` in a named type, the provider goes in `pkg/registry/apis/wireset.go` and the type in `pkg/registry/backgroundsvcs/background_services.go`. Pass `AwaitLoopback: restConfig.GetRestConfig` (an `apiserver.RestConfigProvider`); it runs when the service starts, never inside a provider. Set `Disabled` from configuration so the in-process and standalone copies don't both run. Run `make gen-go` afterwards.
+- **Server services**: when the operator needs something the loopback config can't give, such as unified storage search, take it as an optional field (see `folder.Server` and `folder.NewOperator`) that the in-process provider sets and the standalone `Operator` value leaves nil.
 
 ## Tests
 

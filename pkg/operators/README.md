@@ -92,7 +92,12 @@ Each operator's own README lists the keys it reads, for example [`folder/README.
 - `Subscriber`, the server's own NATS subscriber, whose lifecycle the server owns.
 - `Disabled`, to keep the service from starting, and an optional `OnStop` callback.
 
-On the loopback config, every `Clients.RESTConfig` call returns a copy of the loopback config, whatever `serverURLKey` it is given. The `[operator]` server URLs, TLS keys and `[grpc_client_authentication]` are not read, and `Clients.TokenExchangeClient` returns `runner.ErrNoTokenExchange`. An operator that needs something other than the local apiserver, such as a direct unified storage connection, cannot run in-process as is.
+On the loopback config, every `Clients.RESTConfig` call returns a copy of the loopback config, whatever `serverURLKey` it is given. The `[operator]` server URLs, TLS keys and `[grpc_client_authentication]` are not read, and `Clients.TokenExchangeClient` returns `runner.ErrNoTokenExchange`. An operator that needs something other than the local apiserver takes it from the server instead: the folder operator's `NewOperator(folder.Server{Search: ...})` uses the server's unified storage client rather than dialing one.
+
+Existing in-process hosts:
+
+- `folder/inprocess.go`: `ProvideInProcessService` runs the folder operator when `[folder] cascade_delete_in_process = true`. Leave that off where the standalone folder controller runs, so the two don't process the same folders.
+- `pkg/registry/apis/provisioning/inprocess_service.go`: hosts Grafana's provisioning controllers and services through `inprocess`, on the provisioning API's loopback config.
 
 An in-process operator has no health endpoint of its own; the server reports its own readiness.
 
@@ -115,5 +120,5 @@ Write the operator so it works in both: read clients only through `rt.Clients`, 
 
 1. Create a package under `pkg/operators/<name>/` that declares a `runner.Operator` with a `Build` function. See [`AGENTS.md`](AGENTS.md) for the shape and conventions.
 2. To run it standalone, add `standalone.Register(<name>.Operator)` to [`register.go`](register.go).
-3. To run it in-process, construct it with `inprocess.New` from a Wire provider and add the service to the background service registry in `pkg/registry/backgroundsvcs`, then run `make gen-go`.
+3. To run it in-process, add a Wire provider that wraps it with `inprocess.New` (see `folder/inprocess.go`), add the provider to `pkg/registry/apis/wireset.go` and the service to `pkg/registry/backgroundsvcs/background_services.go`, then run `make gen-go`. Keep it off by default when a standalone deployment of the same operator may exist.
 4. Add a README next to the operator that lists the configuration keys it reads and the permissions it needs.
