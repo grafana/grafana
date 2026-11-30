@@ -10,6 +10,7 @@ import (
 
 	"github.com/grafana/dskit/backoff"
 	"github.com/grafana/dskit/services"
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -27,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	alertingauthz "github.com/grafana/grafana/pkg/services/ngalert/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
@@ -34,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/routes"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning/validation"
+	"github.com/grafana/grafana/pkg/services/ngalert/remote"
 	alertingrules "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	alertstore "github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
@@ -427,7 +430,32 @@ func (ps *ProvisioningServiceImpl) ProvisionAlerting(ctx context.Context) error 
 		alertingauthz.NewRuleService(ps.ac),
 		ps.ruleMutationValidator,
 	)
-	configStore := legacy_storage.NewAlertmanagerConfigStore(ps.alertingStore, notifier.NewExtraConfigsCrypto(ps.secretService), ps.features)
+	//nolint:staticcheck // not yet migrated to OpenFeature
+	remoteAMEnabled := ps.features != nil && ps.features.IsEnabled(ctx, featuremgmt.FlagAlertmanagerRemotePrimary)
+	limitsProvider := provisioning.NewLimitsProvider(
+		ps.Cfg.UnifiedAlerting.RemoteAlertmanager,
+		remoteAMEnabled,
+		// A private registry avoids duplicate registration with the metrics ngalert already registered.
+		metrics.NewRemoteAlertmanagerMetrics(prometheus.NewRegistry()),
+		ps.tracer,
+		ps.log,
+	)
+	var payloadSizer legacy_storage.PayloadSizer = legacy_storage.StoredSizeSizer{}
+	if remoteAMEnabled {
+		payloadSizer = remote.NewPayloadSizer(remote.AlertmanagerConfig{
+			ExternalURL: ps.Cfg.AppURL,
+			// The live SMTP settings need a config provider this service does not have. Static settings only
+			// differ after a runtime SMTP change, and SMTP is a small part of the payload.
+			SmtpConfig:    remote.StaticSmtpConfig(ps.Cfg),
+			RuntimeConfig: remote.NewRuntimeConfig(ps.features),
+		}, notifier.PrepareConfigDeps{
+			Logger:   ps.log,
+			Crypto:   notifier.NewExtraConfigsCrypto(ps.secretService),
+			Routings: ps.ruleService,
+			Features: ps.features,
+		})
+	}
+	configStore := legacy_storage.NewAlertmanagerConfigStore(ps.alertingStore, notifier.NewExtraConfigsCrypto(ps.secretService), ps.features).WithLimitsProvider(limitsProvider).WithPayloadSizer(payloadSizer)
 	routeService := routes.NewService(
 		configStore,
 		ps.provenanceStore,
@@ -463,7 +491,7 @@ func (ps *ProvisioningServiceImpl) ProvisionAlerting(ctx context.Context) error 
 	notificationPolicyService := provisioning.NewNotificationPolicyService(configStore,
 		ps.provenanceStore, ps.SQLStore, routeService, ps.Cfg.UnifiedAlerting, ps.log, validation.ValidateProvenanceRelaxed)
 	mutetimingsService := provisioning.NewMuteTimingService(configStore, ps.provenanceStore, ps.alertingStore, ps.log, ps.ruleService, routeService, validation.ValidateProvenanceRelaxed)
-	templateService := provisioning.NewTemplateService(configStore, ps.provenanceStore, ps.alertingStore, ps.log, validation.ValidateProvenanceRelaxed)
+	templateService := provisioning.NewTemplateService(configStore, ps.provenanceStore, ps.alertingStore, ps.log, validation.ValidateProvenanceRelaxed).WithLimitsProvider(limitsProvider)
 	cfg := prov_alerting.ProvisionerConfig{
 		Path:                       alertingPath,
 		RuleService:                *ruleService,

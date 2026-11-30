@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/merge"
 
 	alertingNotify "github.com/grafana/alerting/notify"
@@ -97,6 +98,12 @@ type MultiOrgAlertmanager struct {
 	logger         log.Logger
 	limits         alertingNotify.DynamicLimits
 
+	// limitsProvider supplies the remote Alertmanager limits used to validate configuration size on the
+	// blob-level save paths (extra config import and historical restore).
+	limitsProvider legacy_storage.LimitsProvider
+	// payloadSizer estimates the size of the configuration sent to the remote Alertmanager.
+	payloadSizer legacy_storage.PayloadSizer
+
 	// clusterPeer represents the clustering peers of Alertmanagers between Grafana instances.
 	peer                   alertingNotify.ClusterPeer
 	alertsBroadcastChannel alertingCluster.ClusterChannel
@@ -124,6 +131,20 @@ type MultiOrgAlertmanager struct {
 type OrgAlertmanagerFactory func(ctx context.Context, orgID int64) (Alertmanager, error)
 
 type Option func(*MultiOrgAlertmanager)
+
+// WithLimitsProvider enables config size validation on the blob-level save paths.
+func WithLimitsProvider(p legacy_storage.LimitsProvider) Option {
+	return func(moa *MultiOrgAlertmanager) {
+		moa.limitsProvider = p
+	}
+}
+
+// WithPayloadSizer measures configuration size by the payload sent to the remote Alertmanager.
+func WithPayloadSizer(s legacy_storage.PayloadSizer) Option {
+	return func(moa *MultiOrgAlertmanager) {
+		moa.payloadSizer = s
+	}
+}
 
 func WithAlertmanagerOverride(f func(OrgAlertmanagerFactory) OrgAlertmanagerFactory) Option {
 	return func(moa *MultiOrgAlertmanager) {
@@ -153,6 +174,9 @@ func NewMultiOrgAlertmanager(
 	moa := &MultiOrgAlertmanager{
 		Crypto:    NewCrypto(s, configStore, l),
 		ProvStore: provStore,
+
+		limitsProvider: legacy_storage.NoopLimitsProvider{},
+		payloadSizer:   legacy_storage.StoredSizeSizer{},
 
 		logger:                      l,
 		settings:                    cfg,

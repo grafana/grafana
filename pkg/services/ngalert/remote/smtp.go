@@ -22,16 +22,27 @@ func LiveSmtpConfig(cfgProvider configprovider.ConfigProvider, cfg *setting.Cfg)
 		if err != nil {
 			return remoteClient.SmtpConfig{}, err
 		}
-		return remoteClient.SmtpConfig{
-			FromAddress:    s.FromAddress,
-			FromName:       s.FromName,
-			Host:           s.Host,
-			User:           s.User,
-			Password:       s.Password,
-			EhloIdentity:   s.EhloIdentity,
-			StartTLSPolicy: s.StartTLSPolicy,
-			SkipVerify:     s.SkipVerify,
-			StaticHeaders:  s.StaticHeaders,
-		}, nil
+		return toSmtpConfig(s), nil
+	}
+}
+
+// StaticSmtpConfig returns the SMTP settings loaded at startup, for callers without a config provider.
+func StaticSmtpConfig(cfg *setting.Cfg) SmtpConfigFunc {
+	return func(context.Context) (remoteClient.SmtpConfig, error) {
+		return toSmtpConfig(cfg.Smtp), nil
+	}
+}
+
+func toSmtpConfig(s setting.SmtpSettings) remoteClient.SmtpConfig {
+	return remoteClient.SmtpConfig{
+		FromAddress:    s.FromAddress,
+		FromName:       s.FromName,
+		Host:           s.Host,
+		User:           s.User,
+		Password:       s.Password,
+		EhloIdentity:   s.EhloIdentity,
+		StartTLSPolicy: s.StartTLSPolicy,
+		SkipVerify:     s.SkipVerify,
+		StaticHeaders:  s.StaticHeaders,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/merge"
+	"github.com/grafana/grafana/pkg/services/ngalert/remote/client"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -994,5 +996,227 @@ receivers:
 		require.NoError(t, mam.DeleteExtraConfiguration(ctx, orgID, signedIn, noopExtraConfigAuthz{}, syncUID))
 		require.NoError(t, save(mam, staged(syncUID, v1.ExtraConfigManagedByAutoSync), false))
 		require.Equal(t, v1.ExtraConfigManagedByAutoSync, storedOwner(t, mam))
+	})
+}
+
+// fakePayloadSizer returns size for configurations containing match, so a configuration being imported can be
+// told apart from the stored one, and 0 for any other configuration.
+type fakePayloadSizer struct {
+	size  int
+	match string
+
+	orgID  int64
+	inputs [][]byte
+}
+
+func (f *fakePayloadSizer) PayloadSize(_ context.Context, orgID int64, serialized []byte) (int, error) {
+	f.orgID = orgID
+	f.inputs = append(f.inputs, serialized)
+	if strings.Contains(string(serialized), f.match) {
+		return f.size, nil
+	}
+	return 0, nil
+}
+
+func TestMultiOrgAlertmanager_SaveAndApplyConfig_SizeLimit(t *testing.T) {
+	orgID := int64(1)
+	limitOf := func(maxBytes int) *mockLimitsProvider {
+		return &mockLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: maxBytes}}}
+	}
+
+	t.Run("extra configuration import is rejected when it exceeds the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := context.Background()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(100)
+
+		before, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+
+		extraConfig := v1.ExtraConfiguration{
+			Identifier: "too-large",
+			AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+		}
+		_, err = mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, false, false)
+		require.Truef(t, legacy_storage.ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "expected size exceeded error, got %v", err)
+
+		after, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		require.Equal(t, before[orgID].ID, after[orgID].ID, "a rejected import must not store a new configuration")
+	})
+
+	t.Run("extra configuration import succeeds when the limit is not exceeded", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := context.Background()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(1 << 20)
+
+		extraConfig := v1.ExtraConfiguration{
+			Identifier: "fits",
+			AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+		}
+		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, false, false)
+		require.NoError(t, err)
+	})
+
+	t.Run("extra configuration import is rejected when the remote payload exceeds the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(1 << 20)
+		sizer := &fakePayloadSizer{size: 1<<20 + 1, match: "payload-too-large"}
+		mam.payloadSizer = sizer
+
+		before, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+
+		extraConfig := v1.ExtraConfiguration{
+			Identifier: "payload-too-large",
+			AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+		}
+		_, err = mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, false, false)
+		require.Truef(t, legacy_storage.ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "expected size exceeded error, got %v", err)
+		require.Len(t, sizer.inputs, 2, "the stored configuration is measured once the new one is over the limit")
+		require.Equal(t, orgID, sizer.orgID)
+		require.Contains(t, string(sizer.inputs[0]), "payload-too-large", "the sizer must first receive the configuration being saved")
+		require.NotContains(t, string(sizer.inputs[1]), "payload-too-large", "the sizer must then receive the stored configuration")
+
+		after, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		require.Equal(t, before[orgID].ID, after[orgID].ID, "a rejected import must not store a new configuration")
+	})
+
+	t.Run("dry-run import reports the size error that the real import would return", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(1 << 20)
+		sizer := &fakePayloadSizer{size: 1<<20 + 1, match: "dry-run-too-large"}
+		mam.payloadSizer = sizer
+
+		extraConfig := v1.ExtraConfiguration{
+			Identifier: "dry-run-too-large",
+			AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+		}
+		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, true, false)
+		require.Truef(t, legacy_storage.ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "expected size exceeded error, got %v", err)
+		require.Len(t, sizer.inputs, 2)
+		require.Contains(t, string(sizer.inputs[0]), "dry-run-too-large")
+		require.NotContains(t, string(sizer.inputs[0]), "test-receiver", "the dry run must measure the extra configuration encrypted, as it is stored")
+	})
+
+	t.Run("dry-run import succeeds when the payload fits", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(1 << 20)
+		mam.payloadSizer = &fakePayloadSizer{size: 1 << 20, match: "dry-run-fits"}
+
+		before, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+
+		extraConfig := v1.ExtraConfiguration{
+			Identifier: "dry-run-fits",
+			AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+		}
+		_, err = mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, true, false)
+		require.NoError(t, err)
+
+		after, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		require.Equal(t, before[orgID].ID, after[orgID].ID, "a dry run must not store a configuration")
+	})
+
+	t.Run("historical restore is rejected when it grows the configuration past the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := context.Background()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+
+		cfgs, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		defaultID := cfgs[orgID].ID
+
+		// Replace the default configuration with a smaller one so that restoring the default grows it.
+		small, err := Load([]byte(`{"alertmanager_config":{"route":{"receiver":"r"},"receivers":[{"name":"r"}]}}`))
+		require.NoError(t, err)
+		require.NoError(t, mam.saveAndApplyConfig(ctx, orgID, mam.alertmanagers[orgID], small, nil))
+
+		mam.limitsProvider = limitOf(100)
+		err = mam.ActivateHistoricalConfiguration(ctx, orgID, defaultID)
+		require.Truef(t, legacy_storage.ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "expected size exceeded error, got %v", err)
+	})
+
+	t.Run("historical restore that does not grow the configuration is allowed", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := context.Background()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+
+		cfgs, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		defaultID := cfgs[orgID].ID
+
+		mam.limitsProvider = limitOf(100)
+		require.NoError(t, mam.ActivateHistoricalConfiguration(ctx, orgID, defaultID))
+	})
+
+	// An organization already over the limit must be able to shrink its configuration step by step.
+	overLimitExtraConfig := v1.ExtraConfiguration{
+		Identifier: "imported",
+		AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+	}
+
+	t.Run("historical restore to a smaller version is allowed while over the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+
+		cfgs, err := mam.getLatestConfigs(ctx)
+		require.NoError(t, err)
+		defaultID := cfgs[orgID].ID
+		_, err = mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, overLimitExtraConfig, false, false, false)
+		require.NoError(t, err)
+
+		// Both the current and the restored configuration are over the limit.
+		mam.limitsProvider = limitOf(100)
+		require.NoError(t, mam.ActivateHistoricalConfiguration(ctx, orgID, defaultID))
+	})
+
+	t.Run("extra configuration delete is allowed while over the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, overLimitExtraConfig, false, false, false)
+		require.NoError(t, err)
+
+		mam.limitsProvider = limitOf(100)
+		require.NoError(t, mam.DeleteExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, overLimitExtraConfig.Identifier))
+	})
+
+	t.Run("extra configuration import that grows the configuration is rejected while over the limit", func(t *testing.T) {
+		mam := setupMam(t, nil)
+		ctx := t.Context()
+		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+		mam.limitsProvider = limitOf(100)
+
+		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, overLimitExtraConfig, false, false, false)
+		require.Truef(t, legacy_storage.ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "expected size exceeded error, got %v", err)
 	})
 }
