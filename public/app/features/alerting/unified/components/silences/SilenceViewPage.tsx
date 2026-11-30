@@ -2,7 +2,12 @@ import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { Alert, LoadingPlaceholder, Stack, Text } from '@grafana/ui';
 import { EntityNotFound } from 'app/core/components/PageNotFound/EntityNotFound';
+import { SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
+import { alertSilencesApi } from '../../api/alertSilencesApi';
+import { isSupported } from '../../hooks/abilities/abilityUtils';
+import { useSilenceAbility } from '../../hooks/abilities/alertmanager/useSilenceAbility';
+import { SilenceAction } from '../../hooks/abilities/types';
 import { useSilenceViewData } from '../../hooks/useSilenceViewData';
 import { stringifyErrorLike } from '../../utils/misc';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
@@ -24,7 +29,9 @@ function Title({ title }: { title: string }) {
 }
 
 function SilenceView() {
-  const { silence, silencedAlerts, isLoading, error } = useSilenceViewData();
+  const { datasourceUid, isGrafanaAlertmanager, silence, silencedAlerts, isLoading, error } = useSilenceViewData();
+  const updateAbility = useSilenceAbility({ action: SilenceAction.Update });
+  const [expireSilence, { isLoading: isExpiring }] = alertSilencesApi.endpoints.expireSilence.useMutation();
   const isNotFound = isFetchError(error) && error.status === 404;
 
   if (isLoading) {
@@ -47,7 +54,19 @@ function SilenceView() {
     return <EntityNotFound entity="Silence" />;
   }
 
-  return <SilenceViewContent silence={silence} silencedAlerts={silencedAlerts} />;
+  const canExpire =
+    isSupported(updateAbility) &&
+    silence.status.state !== SilenceState.Expired &&
+    (isGrafanaAlertmanager ? silence.accessControl?.write : updateAbility.granted);
+
+  return (
+    <SilenceViewContent
+      silence={silence}
+      silencedAlerts={silencedAlerts}
+      onUnsilence={canExpire ? () => expireSilence({ datasourceUid, silenceId: silence.id }) : undefined}
+      isExpiring={isExpiring}
+    />
+  );
 }
 
 function SilenceViewPage() {

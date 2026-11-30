@@ -1,15 +1,9 @@
 import { Trans } from '@grafana/i18n';
 import { Button, Stack, Text, TextLink } from '@grafana/ui';
-import { type AlertmanagerAlert, type Silence, SilenceState } from 'app/plugins/datasource/alertmanager/types';
+import { type AlertmanagerAlert, type Silence } from 'app/plugins/datasource/alertmanager/types';
 
-import { alertSilencesApi } from '../../api/alertSilencesApi';
-import { isSupported } from '../../hooks/abilities/abilityUtils';
-import { useSilenceAbility } from '../../hooks/abilities/alertmanager/useSilenceAbility';
-import { SilenceAction } from '../../hooks/abilities/types';
 import { createReturnTo } from '../../hooks/useReturnTo';
-import { useAlertmanager } from '../../state/AlertmanagerContext';
 import { MATCHER_ALERT_RULE_UID } from '../../utils/constants';
-import { GRAFANA_RULES_SOURCE_NAME, getDatasourceAPIUid } from '../../utils/datasource';
 
 import { Matchers } from './Matchers';
 import { MissingAlertRuleWarning } from './MissingAlertRuleWarning';
@@ -19,24 +13,15 @@ import SilencedAlertsTable from './SilencedAlertsTable';
 interface SilenceViewContentProps {
   silence: Silence;
   silencedAlerts: AlertmanagerAlert[];
+  onUnsilence?: () => void;
+  isExpiring: boolean;
 }
 
-export function SilenceViewContent({ silence, silencedAlerts }: SilenceViewContentProps) {
+export function SilenceViewContent({ silence, silencedAlerts, onUnsilence, isExpiring }: SilenceViewContentProps) {
   const { matchers = [], comment, createdBy, startsAt, endsAt, metadata } = silence;
   const filteredMatchers = matchers.filter((m) => m.name !== MATCHER_ALERT_RULE_UID);
   const returnTo = createReturnTo();
   const ruleUid = metadata?.rule_uid;
-
-  const { selectedAlertmanager: alertManagerSourceName = '' } = useAlertmanager();
-  const updateAbility = useSilenceAbility({ action: SilenceAction.Update });
-  const [expireSilence, { isLoading: isExpiring }] = alertSilencesApi.endpoints.expireSilence.useMutation();
-
-  const isGrafanaFlavoredAlertmanager = alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME;
-  const isExpired = silence.status.state === SilenceState.Expired;
-  const canExpire =
-    isSupported(updateAbility) &&
-    !isExpired &&
-    (isGrafanaFlavoredAlertmanager ? silence.accessControl?.write : updateAbility.granted);
 
   const alertRuleHref = ruleUid
     ? `/alerting/grafana/${encodeURIComponent(ruleUid)}/view?${new URLSearchParams({ returnTo }).toString()}`
@@ -44,16 +29,9 @@ export function SilenceViewContent({ silence, silencedAlerts }: SilenceViewConte
 
   return (
     <Stack direction="column" gap={2}>
-      {canExpire && (
+      {onUnsilence && (
         <Stack direction="row" justifyContent="flex-end">
-          <Button
-            variant="secondary"
-            icon="bell"
-            disabled={isExpiring}
-            onClick={() =>
-              expireSilence({ datasourceUid: getDatasourceAPIUid(alertManagerSourceName), silenceId: silence.id })
-            }
-          >
+          <Button variant="secondary" icon="bell" disabled={isExpiring} onClick={onUnsilence}>
             <Trans i18nKey="silences.table.unsilence-button">Unsilence</Trans>
           </Button>
         </Stack>
