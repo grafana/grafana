@@ -341,6 +341,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/registry/apps/shorturl/migrator"
 	_ "github.com/grafana/grafana/pkg/registry/backgroundsvcs"
 	_ "github.com/grafana/grafana/pkg/registry/fieldselectors"
+	_ "github.com/grafana/grafana/pkg/registry/operators"
 	_ "github.com/grafana/grafana/pkg/registry/usagestatssvcs"
 	_ "github.com/grafana/grafana/pkg/router"
 	_ "github.com/grafana/grafana/pkg/services/accesscontrol"

@@ -1,8 +1,9 @@
 // Package runner defines a Grafana operator — its controllers, the services
 // they need and the runtime they are built from — and runs it.
-// pkg/operators/standalone hosts an operator as its own process. This package
+// pkg/operators/standalone hosts an operator as its own process, and
+// pkg/operators/inprocess hosts it inside the Grafana server. This package
 // does not import pkg/server, so code the Grafana server depends on can
-// declare operators.
+// declare and host operators.
 package runner
 
 import (
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -18,6 +20,8 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -67,21 +71,42 @@ type Parts struct {
 	ShutdownTimeout time.Duration
 }
 
-// Runtime carries what every operator gets from its host.
+// Runtime carries what every operator gets from its host. [Run] fills a nil
+// Logger, Registerer or Tracer with [Runtime.SetDefaults], so operators never
+// read nil whatever hosts them.
 type Runtime struct {
 	Cfg        *setting.Cfg
 	Logger     logging.Logger
 	Registerer prometheus.Registerer
 	Tracer     tracing.Tracer
-	// Clients builds apiserver clients that share one TLS config and token
-	// exchange client.
-	Clients *Clients
+	// Clients builds the operator's apiserver clients for its host.
+	Clients Clients
 	// Subscriber delivers NATS deltas. It is nil when NATS is disabled or
 	// unusable, so controllers fall back to their apiserver watch.
 	Subscriber nats.Subscriber
 	// Options are the shared [operator] keys resolved against Defaults.
 	Options Options
 }
+
+// SetDefaults fills a nil Logger, Registerer or Tracer, for a host that uses
+// them before [Run] does.
+func (rt *Runtime) SetDefaults(loggerName string) {
+	if rt.Logger == nil {
+		rt.Logger = logging.DefaultLogger.With("logger", loggerName)
+	}
+	if rt.Registerer == nil {
+		rt.Registerer = prometheus.NewPedanticRegistry()
+	}
+	if rt.Tracer == nil {
+		rt.Tracer = noopTracer{Tracer: noop.NewTracerProvider().Tracer(loggerName)}
+	}
+}
+
+// noopTracer drops spans without replacing the global OpenTelemetry
+// provider, which an in-process host shares with the Grafana server.
+type noopTracer struct{ trace.Tracer }
+
+func (noopTracer) Inject(context.Context, http.Header, trace.Span) {}
 
 // Health receives an operator's readiness.
 type Health interface {
@@ -93,6 +118,7 @@ type Health interface {
 // fails. hostServices, such as a NATS subscriber the host owns, start before
 // the operator's own services. health may be nil.
 func Run(ctx context.Context, op Operator, rt *Runtime, health Health, hostServices ...services.Service) (runErr error) {
+	rt.SetDefaults(op.LoggerName())
 	parts, err := op.Build(rt)
 	if err != nil {
 		return fmt.Errorf("setup %s: %w", op.Name, err)
