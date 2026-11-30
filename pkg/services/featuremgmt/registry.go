@@ -281,6 +281,15 @@ var (
 			Generate:        Generate{LegacyGo: true, React: true},
 		},
 		{
+			Name:            "appPlatform.sdkNatsInformers",
+			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Stage:           FeatureStageExperimental,
+			RequiresRestart: true,
+			Expression:      "false",
+			Owner:           grafanaAppPlatformSquad,
+			Generate:        Generate{Go: true},
+		},
+		{
 			Name:         "grafana.frontendLegacyFeatureToggleHandling",
 			Description:  `Controls how the frontend handles reads of the legacy config.featureToggles map. One of "off", "log" (warn in the console once per toggle), "alert" (also raise a warning alert) or "block" (console only, and resolve every toggle to undefined).`,
 			Stage:        FeatureStageExperimental,
@@ -2820,6 +2829,15 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{Go: true, React: true},
+		},
+		{
+			Name:         "alerting.legacyGroupsMigration",
+			Description:  "Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:        "alerting.notificationsAPIV1Beta1",

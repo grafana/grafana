@@ -147,6 +147,24 @@
     },
     {
       "metadata": {
+        "name": "alerting.legacyGroupsMigration",
+        "resourceVersion": "1796036779938",
+        "creationTimestamp": "2026-11-23T10:06:11Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-11-30 11:06:19.938465241 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.manualAssistantInvestigation",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-28T15:01:18Z"
@@ -1009,6 +1027,20 @@
         "stage": "GA",
         "codeowner": "@grafana/identity-access-team",
         "expression": "true"
+      }
+    },
+    {
+      "metadata": {
+        "name": "appPlatform.sdkNatsInformers",
+        "resourceVersion": "1796038572999",
+        "creationTimestamp": "2026-11-30T11:36:12Z"
+      },
+      "spec": {
+        "description": "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-app-platform-squad",
+        "requiresRestart": true,
+        "expression": "false"
       }
     },
     {
