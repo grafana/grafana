@@ -1,6 +1,6 @@
 # Folder Controller
 
-Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders and dashboards and then releases the finalizer.
+Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders and dashboards, and its alert rules where a legacy database is configured, and then releases the finalizer.
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
 
@@ -26,3 +26,9 @@ Only the folder being deleted is checked. Folder permissions are inherited and o
 The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards.
 
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*` and `dashboard.grafana.app/dashboards:*`.
+
+### The stack's legacy database
+
+Alert rules do not live in unified storage, so the controller deletes them by writing to each stack's own database instead of through an apiserver. This needs `[legacy_databases] servers` in the operator's config, including the hgapi `default` connection that maps a namespace to its server and schema, and an enterprise build that registers a provider for it. Without either the cascade covers unified storage alone and leaves alert rules behind; the kinds it does cover are named in a log line at startup. A provider that cannot be opened aborts startup rather than quietly skipping rules.
+
+A deleted rule stays restorable for `[unified_alerting] deleted_rule_retention`, and the value that applies is **this operator's**, not the stack's, for every stack it serves. A stack configured for longer keeps cascade-deleted rules only for the operator's window, and `0` deletes them permanently with no restorable copy. Set it on the operator to match the retention the fleet promises.
