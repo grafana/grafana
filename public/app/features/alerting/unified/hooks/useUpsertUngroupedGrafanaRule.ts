@@ -72,7 +72,9 @@ export function useUpsertUngroupedGrafanaRule() {
       };
 
       const uid = await saveRule();
-      // The GMA list reads rules through v0alpha1, and a v1beta1 mutation only invalidates the v1beta1 cache.
+      // The GMA list caches rules from v0alpha1, since v1beta1 has no rule search endpoints yet. RTK Query tags only
+      // invalidate within their own API slice, so a v1beta1 save would leave the list showing the old rule.
+      // Remove once the list reads rules through v1beta1.
       if (isV1beta1) {
         dispatch(rulesAPIv0alpha1.util.invalidateTags([isRecordingRule ? 'RecordingRule' : 'AlertRule']));
       }

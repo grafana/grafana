@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FormProvider, type SubmitErrorHandler, type UseFormWatch, useForm } from 'react-hook-form';
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { generatedAPI as rulesAPIv0alpha1 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { type GrafanaTheme2, store } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -243,9 +242,6 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
           targetRuleGroupIdentifier,
           evaluateEvery
         );
-        if (shouldUseGmaOnlyListView()) {
-          dispatch(rulesAPIv0alpha1.util.invalidateTags(['AlertRule', 'RecordingRule']));
-        }
       }
 
       redirectToDetailsPage(ruleDefinition, targetRuleGroupIdentifier, saveResult);
