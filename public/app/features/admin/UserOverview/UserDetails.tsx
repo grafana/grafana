@@ -40,7 +40,7 @@ export function UserDetails({ uid }: { uid: string }) {
   const can = (action: AccessControlAction) => !!profile && contextSrv.hasPermissionInMetadata(action, profile);
   const managedExternally = t('admin.user-overview.managed-externally', 'Managed externally');
   const profileLock = user.isExternal || user.isProvisioned ? managedExternally : undefined;
-  const adminLock = profile?.isGrafanaAdminExternallySynced || user.isProvisioned ? managedExternally : undefined;
+  const adminLock = profile?.isGrafanaAdminExternallySynced ? managedExternally : undefined;
   const yes = t('admin.user-overview.yes', 'Yes');
   const no = t('admin.user-overview.no', 'No');
 

@@ -349,8 +349,8 @@ describe('user details', () => {
     }
   );
 
-  it('changes the Grafana admin flag', async () => {
-    let saved = withAccess(AccessControlAction.UsersPermissionsUpdate);
+  it.each([false, true])('changes the Grafana admin flag (provisioned: %s)', async (isProvisioned) => {
+    let saved = { ...withAccess(AccessControlAction.UsersPermissionsUpdate), isProvisioned };
     const updates = jest.fn();
     server.use(
       http.get('/api/users/alice', () => HttpResponse.json(saved)),
@@ -960,7 +960,7 @@ describe('organizations', () => {
     expect(screen.queryByRole('button', { name: 'Remove from organization' })).not.toBeInTheDocument();
   });
 
-  it.each([false, true])(
+  it.each([false, true, 'roles' as const])(
     'waits for organization membership before assigning roles (add fails: %s)',
     async (addFails) => {
       const writes = jest.fn();
@@ -982,31 +982,32 @@ describe('organizations', () => {
         http.post('/api/orgs/:orgId/users', async ({ params }) => {
           writes('add to org', params.orgId);
           await membership;
-          if (addFails) {
+          if (addFails === true) {
             return HttpResponse.json({ message: 'Cannot add membership' }, { status: 403 });
           }
           return HttpResponse.json({ message: 'User added to organization' });
         }),
         http.put('/api/access-control/users/12/roles', async ({ request }) => {
           writes('set roles in org', new URL(request.url).searchParams.get('targetOrgId'), await request.json());
+          if (addFails === 'roles' && writes.mock.calls.length === 2) {
+            return HttpResponse.json({ message: 'Cannot assign roles' }, { status: 500 });
+          }
           return HttpResponse.json({ message: 'Roles updated' });
         })
       );
       const { user } = setup('organizations');
       await user.click(await screen.findByRole('button', { name: 'Add user to organization' }));
       const dialog = screen.getByRole('dialog');
-      // The roles are picked while one organization is selected, and the user is added to another.
-      await selectOptionInTest(within(dialog).getByRole('combobox'), 'Org A');
+      await selectOptionInTest(within(dialog).getByRole('combobox'), 'Org B');
       await user.click(within(within(dialog).getByTestId('role-picker')).getByText('Viewer'));
       await user.click(within(screen.getByLabelText('Role picker menu')).getAllByRole('checkbox')[0]);
       await user.click(screen.getByRole('button', { name: 'Apply' }));
-      await selectOptionInTest(within(dialog).getByRole('combobox'), 'Org B');
       await user.click(within(dialog).getByRole('button', { name: 'Add to organization' }));
       await waitFor(() => expect(writes).toHaveBeenCalledWith('add to org', '3'));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(writes).toHaveBeenCalledTimes(1);
       resolveMembership();
-      if (addFails) {
+      if (addFails === true) {
         expect(await screen.findByRole('alert')).toHaveTextContent('Cannot add membership');
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(writes).toHaveBeenCalledTimes(1);
@@ -1017,11 +1018,55 @@ describe('organizations', () => {
         ['add to org', '3'],
         ['set roles in org', '3', { orgId: 3, roleUids: ['reader'] }],
       ]);
+      if (addFails === 'roles') {
+        await waitFor(() =>
+          expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to organization' })).toBeEnabled()
+        );
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to organization' }));
+        await waitFor(() => expect(writes).toHaveBeenCalledTimes(3));
+        expect(writes.mock.calls[2]).toEqual(['set roles in org', '3', { orgId: 3, roleUids: ['reader'] }]);
+      }
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       await user.click(screen.getByRole('button', { name: 'Add user to organization' }));
       expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to organization' })).toBeDisabled();
     }
   );
+
+  it('clears pending roles when switching organizations', async () => {
+    const roleWrites = jest.fn();
+    const adds = jest.fn();
+    server.use(
+      http.get('/api/orgs', () =>
+        HttpResponse.json([
+          { id: 2, name: 'Org A' },
+          { id: 3, name: 'Org B' },
+        ])
+      ),
+      http.get('/api/access-control/roles', () =>
+        HttpResponse.json([{ ...role, group: 'Dashboards', delegatable: true }])
+      ),
+      http.post('/api/orgs/3/users', () => {
+        adds();
+        return HttpResponse.json({ message: 'User added' });
+      }),
+      http.put('/api/access-control/users/12/roles', () => {
+        roleWrites();
+        return HttpResponse.json({ message: 'Roles updated' });
+      })
+    );
+    const { user } = setup('organizations');
+    await user.click(await screen.findByRole('button', { name: 'Add user to organization' }));
+    const dialog = screen.getByRole('dialog');
+    await selectOptionInTest(within(dialog).getByRole('combobox'), 'Org A');
+    await user.click(within(within(dialog).getByTestId('role-picker')).getByText('Viewer'));
+    await user.click(within(screen.getByLabelText('Role picker menu')).getAllByRole('checkbox')[0]);
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    await selectOptionInTest(within(dialog).getByRole('combobox'), 'Org B');
+    await user.click(within(dialog).getByRole('button', { name: 'Add to organization' }));
+    await waitFor(() => expect(adds).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(roleWrites).not.toHaveBeenCalled();
+  });
 });
 
 describe('sessions', () => {
