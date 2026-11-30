@@ -1,4 +1,4 @@
-package sql
+package test
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dgraph-io/badger/v4"
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
@@ -28,6 +27,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/backfill"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/enrollment"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/reconciler"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
 	"github.com/grafana/grafana/pkg/storage/unified/sql/db/dbimpl"
@@ -55,11 +55,7 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 	cfg := setting.NewCfg()
 	require.NoError(t, vector.MigrateVectorStore(ctx, engine, cfg))
 	vectors := vector.NewPgvectorBackend(ctx, dbimpl.NewDB(engine.DB().DB, engine.Dialect().DriverName()), 1000, 0, false, engine)
-	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	store, err := resource.NewKVStorageBackend(resource.KVBackendOptions{KvStore: resource.NewBadgerKV(db)})
-	require.NoError(t, err)
+	store := setupBadgerKV(t)
 	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: store, AccessClient: types.FixedAccessClient(true)})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = writer.Stop(context.WithoutCancel(t.Context())) })
@@ -94,8 +90,16 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 	indexMetrics := resource.ProvideIndexMetrics(prometheus.NewRegistry())
 	searchOpts, err := search.NewSearchOptions(cfg, &search.StandardDocumentBuilders{}, indexMetrics, nil, nil)
 	require.NoError(t, err)
-	options := resource.ResourceServerOptions{VectorMetrics: resource.ProvideVectorMetrics(nil)}
-	require.NoError(t, withSearch(&ServerOptions{Cfg: cfg, VectorBackend: vectors, SearchOptions: searchOpts}, &options))
+	searchOpts.AllowedInternalCollections = cfg.VectorAllowedInternalCollections
+	options := resource.ResourceServerOptions{
+		Backend:       store,
+		Search:        searchOpts,
+		VectorBackend: vectors,
+		IndexMetrics:  indexMetrics,
+		VectorMetrics: resource.ProvideVectorMetrics(nil),
+	}
+	options.Search.EmbeddingBuilders, err = enrollment.New(searchOpts.EmbeddingConfig, cfg.VectorAllowedInternalCollections, nil, options.VectorMetrics.EmbedSkippedVersionsTotal)
+	require.NoError(t, err)
 	manifest := func(revision int, field string) *app.ManifestData {
 		return &app.ManifestData{
 			Group: group, Embed: map[string]app.ManifestResourceEmbed{plural: {ReembedVersion: revision}},
@@ -107,7 +111,6 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 		}
 	}
 	require.NoError(t, options.Search.ReloadManifests([]*app.ManifestData{manifest(1, "description")}))
-	options.Backend, options.VectorBackend, options.IndexMetrics = store, vectors, indexMetrics
 	blocked, unblock := make(chan struct{}), make(chan struct{})
 	signalBlocked := sync.OnceFunc(func() { close(blocked) })
 	release := sync.OnceFunc(func() { close(unblock) })

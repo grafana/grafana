@@ -684,8 +684,7 @@ approval_rules:
           - ^pkg\/storage\/unified\/search\/vector\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/storage\/unified\/search\/embed\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/storage\/unified\/search\/options\.go$
-          - ^pkg\/storage\/unified\/sql\/cluster_embeddings_test\.go$
-          - ^pkg\/storage\/unified\/sql\/server\.go$
+          - ^pkg\/storage\/unified\/testing\/cluster_embeddings_test\.go$
           - ^devenv\/docker\/blocks\/pgvector\/(?:(?:[^/]*(?:/|$))*)$
           - ^devenv\/\.env$
           - ^\.github\/actions\/setup-go\/(?:(?:[^/]*(?:/|$))*)$
