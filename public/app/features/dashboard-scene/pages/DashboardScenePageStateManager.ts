@@ -43,7 +43,7 @@ import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { initializeScenePerformanceLogger } from 'app/features/dashboard/services/ScenePerformanceLogger';
 import { isRenderTarget } from 'app/features/dashboard/services/isRenderTarget';
-import { sendRenderComplete } from 'app/features/dashboard/services/sendRenderComplete';
+import { renderFailureFromError, sendRenderComplete } from 'app/features/dashboard/services/sendRenderComplete';
 import { emitDashboardViewEvent } from 'app/features/dashboard/state/analyticsProcessor';
 import { CustomDashboardTemplateInteractions } from 'app/features/dashboard-scene/analytics/dashboard-templates/main';
 import { transformTemplateToSaveModelSchemaV2 } from 'app/features/dashboard-scene/utils/dashboardTemplateEnvelope';
@@ -337,7 +337,7 @@ abstract class DashboardScenePageStateManagerBase<T>
         throw err;
       }
 
-      sendRenderComplete(false, { status, message });
+      sendRenderComplete(false, renderFailureFromError(err));
     }
   }
 
@@ -565,7 +565,7 @@ abstract class DashboardScenePageStateManagerBase<T>
       }
 
       // The version switch above reloads the dashboard, so only a final failure ends the capture.
-      sendRenderComplete(false, { status, message });
+      sendRenderComplete(false, renderFailureFromError(err));
     }
   }
 
