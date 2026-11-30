@@ -4,7 +4,6 @@ import (
 	"github.com/google/wire"
 
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
-	folderoperator "github.com/grafana/grafana/pkg/operators/folder"
 	"github.com/grafana/grafana/pkg/registry/apis/collections"
 	dashboardinternal "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/registry/apis/datasource"
@@ -23,6 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/secret"
 	"github.com/grafana/grafana/pkg/registry/apis/service"
 	"github.com/grafana/grafana/pkg/registry/apis/userstorage"
+	"github.com/grafana/grafana/pkg/registry/operators"
 	"github.com/grafana/grafana/pkg/services/folder/cleaner"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
@@ -93,7 +93,7 @@ var WireSet = wire.NewSet(
 	provisioning.ProvideJobCleanupService,
 	provisioning.ProvideUsageStatsService,
 	provisioning.ProvideInformerMetrics,
-	folderoperator.ProvideInProcessService,
+	operators.ProvideOperators,
 	service.RegisterAPIService,
 	query.RegisterAPIService,
 	preferences.RegisterAPIService,

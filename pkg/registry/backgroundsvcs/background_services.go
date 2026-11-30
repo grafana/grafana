@@ -8,13 +8,12 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	uss "github.com/grafana/grafana/pkg/infra/usagestats/service"
 	"github.com/grafana/grafana/pkg/infra/usagestats/statscollector"
-	folderoperator "github.com/grafana/grafana/pkg/operators/folder"
 	"github.com/grafana/grafana/pkg/registry"
 	apiregistry "github.com/grafana/grafana/pkg/registry/apis"
 	iamsso "github.com/grafana/grafana/pkg/registry/apis/iam/sso"
-	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	secretsgarbagecollectionworker "github.com/grafana/grafana/pkg/registry/apis/secret/garbagecollectionworker"
 	appregistry "github.com/grafana/grafana/pkg/registry/apps"
+	"github.com/grafana/grafana/pkg/registry/operators"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/dualwrite"
@@ -97,14 +96,7 @@ func ProvideBackgroundServiceRegistry(
 	folderReconciler *folderreconcile.Reconciler,
 	folderUIDRepair *libraryelements.FolderUIDRepairService,
 	ssoSettingsBackfill *iamsso.SSOSettingsBackfill,
-	provisioningConnectionController *provisioningapis.ConnectionControllerService,
-	provisioningHistoryJobCleanup *provisioningapis.HistoryJobCleanupService,
-	provisioningBootstrap *provisioningapis.BootstrapService,
-	provisioningRepositoryController *provisioningapis.RepositoryControllerService,
-	provisioningJobQueue *provisioningapis.JobQueueService,
-	provisioningJobCleanup *provisioningapis.JobCleanupService,
-	provisioningUsageStats *provisioningapis.UsageStatsService,
-	folderCascadeDelete *folderoperator.InProcessService,
+	inprocessOperators operators.Operators,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
@@ -113,7 +105,7 @@ func ProvideBackgroundServiceRegistry(
 	_ cloudmigration.Service, _ authnimpl.Registration, _ *ofrep.APIBuilder,
 	_ *tokenexchange.Service,
 ) *BackgroundServiceRegistry {
-	return NewBackgroundServiceRegistry(
+	services := []registry.BackgroundService{
 		httpServer,
 		ng,
 		cleanup,
@@ -164,15 +156,8 @@ func ProvideBackgroundServiceRegistry(
 		folderReconciler,
 		folderUIDRepair,
 		ssoSettingsBackfill,
-		provisioningConnectionController,
-		provisioningHistoryJobCleanup,
-		provisioningBootstrap,
-		provisioningRepositoryController,
-		provisioningJobQueue,
-		provisioningJobCleanup,
-		provisioningUsageStats,
-		folderCascadeDelete,
-	)
+	}
+	return NewBackgroundServiceRegistry(append(services, inprocessOperators...)...)
 }
 
 // BackgroundServiceRegistry provides background services.

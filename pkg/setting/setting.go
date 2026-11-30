@@ -638,9 +638,6 @@ type Cfg struct {
 	// The SQL query builders use this value to generate JOIN chains.
 	MaxNestedFolderDepth           int
 	PendingDeletionResourceEnabled bool
-	// FolderCascadeDeleteInProcess runs the folder cascade-delete controller in
-	// the Grafana server instead of leaving it to the standalone folder operator.
-	FolderCascadeDeleteInProcess bool
 
 	SecureSocksDSProxy SecureSocksDSProxySettings
 
@@ -1855,7 +1852,6 @@ func (cfg *Cfg) parseINIFile(iniFile *ini.File) error {
 	cfg.Search = readSearchSettings(iniFile)
 	cfg.MaxNestedFolderDepth = maxDeptFolderSettings(iniFile)
 	cfg.PendingDeletionResourceEnabled = iniFile.Section("folder").Key("pending_deletion_resource_enabled").MustBool(false)
-	cfg.FolderCascadeDeleteInProcess = iniFile.Section("folder").Key("cascade_delete_in_process").MustBool(false)
 
 	var err error
 	cfg.SecureSocksDSProxy, err = readSecureSocksDSProxySettings(iniFile)
