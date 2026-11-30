@@ -56,8 +56,10 @@ function migrateNeutralToFieldConfig(panel: PanelModel, newOptions: Partial<Opti
   }
 
   const legacyNeutral: number = panel.options.neutral;
-  // neutral is no longer part of Options, so it has to be removed through an untyped view
-  delete (newOptions as Record<string, unknown>).neutral;
+  // neutral is no longer part of Options, so the type does not know about it
+  if ('neutral' in newOptions) {
+    delete newOptions.neutral;
+  }
 
   const fieldConfig = panel.fieldConfig ?? { defaults: {}, overrides: [] };
   const custom: FieldConfig = fieldConfig.defaults.custom ?? {};
