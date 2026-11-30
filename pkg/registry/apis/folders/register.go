@@ -88,6 +88,9 @@ type FolderAPIBuilder struct {
 	dashboardSvcMu        sync.Mutex
 	variableSvc           *dynamic.NamespaceableResourceInterface
 	variableSvcMu         sync.Mutex
+	// pluginDyn serves the external resource kinds, whose group may not be registered.
+	pluginDyn   dynamic.Interface
+	pluginDynMu sync.Mutex
 	// contentsDeleter removes alert rules and library elements contained in a folder during cascade
 	// delete. Always set by RegisterAPIService (embedded); set by NewAPIService (standalone) only
 	// when the deployment opts into that cleanup.
@@ -144,6 +147,33 @@ func (b *FolderAPIBuilder) variableClient(ctx context.Context) (*dynamic.Namespa
 	client := dyn.Resource(dashV2beta1.VariableResourceInfo.GroupVersionResource())
 	b.variableSvc = &client
 	return b.variableSvc, nil
+}
+
+// externalResourceClient returns a resourceClientFunc for gvr, served by the external resource app
+// plugin. It resolves to nil when no config provider is set.
+func (b *FolderAPIBuilder) externalResourceClient(gvr schema.GroupVersionResource) resourceClientFunc {
+	return func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+		if b.cascadeConfigProvider == nil {
+			return nil, nil
+		}
+
+		b.pluginDynMu.Lock()
+		defer b.pluginDynMu.Unlock()
+
+		if b.pluginDyn == nil {
+			cfg, err := b.cascadeConfigProvider.GetRestConfig(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("get rest config: %w", err)
+			}
+			dyn, err := dynamic.NewForConfig(cfg)
+			if err != nil {
+				return nil, fmt.Errorf("create dynamic client: %w", err)
+			}
+			b.pluginDyn = dyn
+		}
+		client := b.pluginDyn.Resource(gvr)
+		return &client, nil
+	}
 }
 
 func RegisterAPIService(cfg *setting.Cfg,
@@ -603,7 +633,7 @@ func (b *FolderAPIBuilder) Validate(ctx context.Context, a admission.Attributes,
 		return validateOnCreate(ctx, f, newCreateParentsGetter(b.storage), b.maxNestedFolderDepth, a.IsDryRun())
 	case admission.Delete:
 		deleteOptions, _ := a.GetOperationOptions().(*metav1.DeleteOptions)
-		return validateOnDelete(ctx, f, b.countMetrics.wrap(b.searcher, countCallerDeleteCheck), deleteOptions, kubernetesFolderCascadeDeleteEnabled(ctx), b.deleteChecks.withDryRun(a.IsDryRun()))
+		return validateOnDelete(ctx, f, b.countMetrics.wrap(b.searcher, countCallerDeleteCheck), b.externalResourceClient(externalResourceClaimGVR), deleteOptions, kubernetesFolderCascadeDeleteEnabled(ctx), b.deleteChecks.withDryRun(a.IsDryRun()))
 	case admission.Update:
 		old, ok := a.GetOldObject().(*foldersv1.Folder)
 		if !ok {

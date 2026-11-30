@@ -2131,7 +2131,7 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 			{Group: "dashboard.grafana.app", Resource: "dashboards", Count: 1},
 		}}}
 		validate := func(ctx context.Context, obj runtime.Object) error {
-			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, forceDelete(), false, nil)
+			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, nil, forceDelete(), false, nil)
 		}
 		access := &recordingAccessClient{allow: func(authlib.CheckRequest, string) bool { return false }}
 		s := &cascadeDeleteStorage{Storage: store, accessClient: access}
@@ -2545,7 +2545,7 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 			{Group: "dashboard.grafana.app", Resource: "dashboards", Count: 1},
 		}}}
 		validate := func(ctx context.Context, obj runtime.Object) error {
-			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, &metav1.DeleteOptions{}, false, nil)
+			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, nil, &metav1.DeleteOptions{}, false, nil)
 		}
 		store, _, err := run(t, true, folderWith(""), validate, &metav1.DeleteOptions{}, nil)
 		require.ErrorContains(t, err, "folder.not-empty")
@@ -2561,7 +2561,7 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 		}}}
 		// The cascade flag is off, so only the finalizer lets a forced delete of a non-empty folder pass.
 		validate := func(ctx context.Context, obj runtime.Object) error {
-			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, dryForce, false, nil)
+			return validateOnDelete(ctx, obj.(*foldersv1.Folder), searcher, nil, dryForce, false, nil)
 		}
 
 		t.Run("flag on: the stamp the real delete would persist is seen", func(t *testing.T) {

@@ -16,8 +16,14 @@ import (
 	grpcstatus "google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 	"k8s.io/apiserver/pkg/endpoints/request"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	authlib "github.com/grafana/authlib/types"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -1568,7 +1574,7 @@ func TestValidateDelete(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateOnDelete(t.Context(), tt.folder, tt.searcher, tt.deleteOptions, tt.cascadeDeleteEnabled, nil)
+			err := validateOnDelete(t.Context(), tt.folder, tt.searcher, nil, tt.deleteOptions, tt.cascadeDeleteEnabled, nil)
 
 			if tt.expectedErr == "" {
 				require.NoError(t, err)
@@ -1585,7 +1591,7 @@ func TestValidateDeleteCountFailureIsSanitized500(t *testing.T) {
 	original := errors.New("pq: permission denied for table alert_rule")
 	err := validateOnDelete(ctx, &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}, &mockSearchClient{
 		statsErr: &federated.CountError{Resources: []string{"alertrules"}, Err: original},
-	}, nil, false, nil)
+	}, nil, nil, false, nil)
 
 	var apiStatus apierrors.APIStatus
 	require.ErrorAs(t, err, &apiStatus)
@@ -2221,7 +2227,71 @@ func TestValidateOnDeleteUsesTheFinalizerDecision(t *testing.T) {
 
 	// Delete admission sees the stored folder, while the delete persists the decision: a forced delete
 	// bypasses the empty check only for a folder that ends up with the finalizer.
-	require.NoError(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), true), folder(), notEmpty, force, false, nil))
-	require.ErrorContains(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), false), folder(cascade), notEmpty, force, false, nil), "folder.not-empty")
-	require.NoError(t, validateOnDelete(t.Context(), folder(cascade), notEmpty, force, false, nil), "without a decision the stored folder decides")
+	require.NoError(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), true), folder(), notEmpty, nil, force, false, nil))
+	require.ErrorContains(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), false), folder(cascade), notEmpty, nil, force, false, nil), "folder.not-empty")
+	require.NoError(t, validateOnDelete(t.Context(), folder(cascade), notEmpty, nil, force, false, nil), "without a decision the stored folder decides")
+}
+
+func newClaimClient(claims ...runtime.Object) (resourceClientFunc, *dynamicfake.FakeDynamicClient) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{externalResourceClaimGVR: "ExternalResourceClaimList"}, claims...)
+	return func(context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+		c := dyn.Resource(externalResourceClaimGVR)
+		return &c, nil
+	}, dyn
+}
+
+func unstructuredClaim(name, folderUID string) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(externalResourceClaimGVR.GroupVersion().WithKind("ExternalResourceClaim"))
+	u.SetNamespace("default")
+	u.SetName(name)
+	u.SetLabels(map[string]string{externalResourceFolderLabel: folderUID})
+	return u
+}
+
+func TestValidateOnDeletePendingExternalResources(t *testing.T) {
+	zero := int64(0)
+	force := &metav1.DeleteOptions{GracePeriodSeconds: &zero}
+	parent := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "parent", Namespace: "default"}}
+	child := folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "child", Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: "parent"}}}
+	grandchild := folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "grandchild", Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: "child"}}}
+	searcher := func() *mockSearchClient {
+		return &mockSearchClient{
+			stats:   &resourcepb.ResourceStatsResponse{Stats: []*resourcepb.ResourceStatsResponse_Stats{}},
+			folders: []folders.Folder{child, grandchild},
+		}
+	}
+
+	for name, claim := range map[string]*unstructured.Unstructured{
+		"claim in the folder":      unstructuredClaim("synthetic-monitoring-1", "parent"),
+		"claim in a nested folder": unstructuredClaim("synthetic-monitoring-2", "grandchild"),
+		"claim in a child folder":  unstructuredClaim("synthetic-monitoring-3", "child"),
+	} {
+		t.Run("blocked with a "+name, func(t *testing.T) {
+			claims, _ := newClaimClient(claim, unstructuredClaim("synthetic-monitoring-9", "elsewhere"))
+			// Forced, so the blocker must run before the force bypass.
+			err := validateOnDelete(t.Context(), parent, searcher(), claims, force, true, nil)
+			require.ErrorIs(t, err, ErrFolderHasPendingExternalResources)
+			var apiStatus apierrors.APIStatus
+			require.ErrorAs(t, err, &apiStatus)
+			require.Equal(t, int32(http.StatusConflict), apiStatus.Status().Code)
+			require.Contains(t, apiStatus.Status().Message, "folder has pending external resources")
+		})
+	}
+
+	t.Run("allowed with no claims in the subtree", func(t *testing.T) {
+		claims, _ := newClaimClient(unstructuredClaim("synthetic-monitoring-9", "elsewhere"))
+		require.NoError(t, validateOnDelete(t.Context(), parent, searcher(), claims, nil, false, nil))
+	})
+
+	t.Run("allowed when the external resource group is missing", func(t *testing.T) {
+		s := searcher()
+		claims, dyn := newClaimClient()
+		dyn.PrependReactor("list", externalResourceClaimGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewNotFound(externalResourceClaimGVR.GroupResource(), "")
+		})
+		require.NoError(t, validateOnDelete(t.Context(), parent, s, claims, force, true, nil))
+		require.Zero(t, s.searchCalls, "descendants are not walked when the group is missing")
+	})
 }

@@ -11,10 +11,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/client-go/dynamic"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -43,6 +46,29 @@ var (
 	ErrAPIUIDTooLong = errutil.BadRequest("folder.uid-too-long", errutil.WithPublicMessage("uid too long, max 40 characters")).
 				Errorf("%w", dashboards.ErrDashboardUidTooLong)
 )
+
+// External resources are served by an app plugin that may not be installed, so a missing group or
+// resource means there is nothing to block or delete.
+var (
+	externalResourceClaimGVR = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresourceclaims"}
+)
+
+// externalResourceFolderLabel is set on claims, which aren't indexed in search, so they can be found
+// by folder with a label selector.
+const externalResourceFolderLabel = "externalresource.grafana.app/folder"
+
+// claimSelectorBatchSize bounds the folder UIDs in one claim label selector.
+const claimSelectorBatchSize = 100
+
+var ErrFolderHasPendingExternalResources = errutil.Conflict("folder.pending-external-resources", errutil.WithPublicMessage("folder has pending external resources")).
+	Errorf("folder has pending external resources")
+
+// resourceClientFunc resolves a dynamic client for one resource; a nil client means none is configured.
+type resourceClientFunc func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+
+func isResourceMissing(err error) bool {
+	return apierrors.IsNotFound(err) || meta.IsNoMatchError(err)
+}
 
 var errOwnerRefsOnManagedFolder = fmt.Errorf("cannot set owner references on folders managed by a repository")
 
@@ -593,13 +619,96 @@ func getChildrenBatch(ctx context.Context, searcher resourcepb.ResourceIndexClie
 	return children, hasMore, nil
 }
 
+// checkPendingExternalResources refuses the delete while a claim targets the folder or any of its
+// descendants: the claim's link would otherwise be activated into a deleted folder. It runs as the
+// service identity, because users can't list claims and may not see every descendant folder.
+func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, claimClient resourceClientFunc) error {
+	if claimClient == nil {
+		return nil
+	}
+	svc, err := claimClient(ctx)
+	if err != nil {
+		return sanitizedBackendError(ctx, "externalResourceClaimClient", err)
+	}
+	if svc == nil {
+		return nil
+	}
+	ns, err := authlib.ParseNamespace(f.Namespace)
+	if err != nil {
+		return err
+	}
+	ctx = identity.WithServiceIdentityContext(ctx, ns.OrgID)
+	client := (*svc).Namespace(f.Namespace)
+
+	hasClaims := func(uids []string) (bool, error) {
+		for batch := range slices.Chunk(uids, claimSelectorBatchSize) {
+			req, err := labels.NewRequirement(externalResourceFolderLabel, selection.In, batch)
+			if err != nil {
+				return false, err
+			}
+			list, err := client.List(ctx, metav1.ListOptions{LabelSelector: labels.NewSelector().Add(*req).String(), Limit: 1})
+			if err != nil {
+				return false, err
+			}
+			if len(list.Items) > 0 {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+
+	// Walk the tree a level at a time. The folder itself goes first, so a missing group returns before
+	// any descendant is searched.
+	level := []string{f.Name}
+	for len(level) > 0 {
+		found, err := hasClaims(level)
+		if isResourceMissing(err) {
+			return nil
+		}
+		if err != nil {
+			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
+		}
+		if found {
+			return ErrFolderHasPendingExternalResources
+		}
+
+		var next []string
+		for batch := range slices.Chunk(level, claimSelectorBatchSize) {
+			var offset int64
+			for {
+				children, more, err := getChildrenBatch(ctx, searcher, f.Namespace, batch, childFolderPageSize, offset)
+				if err != nil {
+					return err
+				}
+				next = append(next, children...)
+				if !more {
+					break
+				}
+				offset += int64(len(children))
+			}
+		}
+		level = next
+	}
+	return nil
+}
+
 func validateOnDelete(ctx context.Context,
 	f *folders.Folder,
 	searcher resourcepb.ResourceIndexClient,
+	claimClient resourceClientFunc,
 	deleteOptions *metav1.DeleteOptions,
 	cascadeDeleteEnabled bool,
 	metrics *deleteCheckMetrics,
 ) error {
+	// Checked before the force bypass: a forced delete would cascade the folder away while a claim's
+	// link is still waiting to be created in it.
+	if err := checkPendingExternalResources(ctx, f, searcher, claimClient); err != nil {
+		if errors.Is(err, ErrFolderHasPendingExternalResources) {
+			metrics.record(deleteCheckRefusedNotEmpty, externalResourceClaimGVR.Resource)
+		}
+		return err
+	}
+
 	// Non-empty folder delete is opt-in via gracePeriodSeconds=0 when kubernetesFolderCascadeDelete
 	// is enabled (same pattern as dashboard delete validation). This only bypasses the empty-folder
 	// check; the cascade in Delete then removes the subtree. A folder carrying the cascade finalizer

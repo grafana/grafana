@@ -50,7 +50,7 @@ func TestValidateOnDeleteRecordsOutcome(t *testing.T) {
 			reg := prometheus.NewRegistry()
 			m := newDeleteCheckMetrics(reg, tt.legacyJoin)
 
-			_ = validateOnDelete(t.Context(), folder, tt.searcher, tt.options, tt.cascade, m)
+			_ = validateOnDelete(t.Context(), folder, tt.searcher, nil, tt.options, tt.cascade, m)
 
 			require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues(tt.wantOutcome, tt.wantJoin, tt.wantBlocking, "false")))
 			require.Equal(t, 1, recordedSeries(t, m.checks), "only one series should have been recorded")
@@ -72,7 +72,7 @@ func TestValidateOnDeleteBlockingKindIgnoresStatsOrder(t *testing.T) {
 			m := newDeleteCheckMetrics(prometheus.NewRegistry(), true)
 			searcher := &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{Stats: order}}
 
-			err := validateOnDelete(t.Context(), folder, searcher, nil, false, m)
+			err := validateOnDelete(t.Context(), folder, searcher, nil, nil, false, m)
 
 			require.ErrorContains(t, err, "contains 3 alertrules")
 			require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues("refused_not_empty", "enabled", "alertrules", "false")))
@@ -111,7 +111,7 @@ func TestDryRunCountFailureIsStillRecorded(t *testing.T) {
 	m := newDeleteCheckMetrics(prometheus.NewRegistry(), true).withDryRun(true)
 	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}
 
-	_ = validateOnDelete(t.Context(), folder, &mockSearchClient{statsErr: errors.New("boom")}, nil, false, m)
+	_ = validateOnDelete(t.Context(), folder, &mockSearchClient{statsErr: errors.New("boom")}, nil, nil, false, m)
 
 	require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues("refused_count_failed", "enabled", "none", "true")))
 }
