@@ -130,11 +130,6 @@ func NewLoopbackClients(cfg *setting.Cfg, loopback *rest.Config) *Clients {
 	return &Clients{cfg: cfg, loopback: loopback}
 }
 
-// Loopback reports whether c serves every apiserver from the loopback config.
-func (c *Clients) Loopback() bool {
-	return c.loopback != nil
-}
-
 func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
 	if c.loopback != nil {
 		return c.loopback.TLSClientConfig, nil

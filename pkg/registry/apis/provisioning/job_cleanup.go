@@ -29,7 +29,7 @@ type JobCleanupService struct {
 // the API server.
 func ProvideJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, registry prometheus.Registerer) *JobCleanupService {
 	s := &JobCleanupService{}
-	deps := inprocess.Deps{Registerer: registry, Disabled: cfg.DisableControllers}
+	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Disabled: cfg.DisableControllers}
 	s.inprocessService = newControllerService(JobCleanupServiceName, builder, deps, true, s.runController)
 	return s
 }

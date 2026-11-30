@@ -249,7 +249,6 @@ func TestLoopbackClients(t *testing.T) {
 	loopback := &rest.Config{Host: "https://loopback", BearerToken: "loopback-token", TLSClientConfig: rest.TLSClientConfig{Insecure: true}}
 	// No [operator] or [grpc_client_authentication] keys: loopback Clients must not need them.
 	c := NewLoopbackClients(setting.NewCfg(), loopback)
-	require.True(t, c.Loopback())
 
 	restConfig, err := c.RESTConfig("folders_server_url", "folder.grafana.app")
 	require.NoError(t, err)

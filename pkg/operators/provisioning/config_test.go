@@ -420,18 +420,3 @@ func TestOperatorDefaultsKeepPreviousValues(t *testing.T) {
 func testRuntime(cfg *setting.Cfg) *runner.Runtime {
 	return &runner.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: runner.NewClients(cfg)}
 }
-
-func TestLoopbackResourceClientsNeedNoOperatorURLs(t *testing.T) {
-	cfg := setting.NewCfg()
-	rt := testRuntime(cfg)
-	rt.Clients = runner.NewLoopbackClients(cfg, &rest.Config{Host: "https://loopback", BearerToken: "loopback-token"})
-	r, err := newProvisioningRunner(rt)
-	require.NoError(t, err)
-
-	// No [operator] server URLs or token exchange: every group is served on loopback.
-	_, err = r.ResourceClients()
-	require.NoError(t, err)
-	watcher, err := r.ManifestWatcher()
-	require.NoError(t, err)
-	require.NotNil(t, watcher)
-}

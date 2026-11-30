@@ -76,7 +76,7 @@ func ProvideJobQueueService(
 			AllowImageRendering:  cfg.ProvisioningAllowImageRendering,
 		},
 	}
-	deps := inprocess.Deps{Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
 	s.inprocessService = newControllerService(JobQueueServiceName, builder, deps, false, s.runController)
 	return s
 }

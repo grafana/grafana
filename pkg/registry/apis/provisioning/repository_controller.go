@@ -56,6 +56,7 @@ func ProvideRepositoryControllerService(
 		webhookSecretRotationInterval: webhookSecretRotationInterval,
 	}
 	deps := inprocess.Deps{
+		Cfg:        cfg,
 		Registerer: registry,
 		Tracer:     tracer,
 		Subscriber: subscriber,

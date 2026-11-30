@@ -19,8 +19,8 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// Deps is what the Grafana server gives an in-process operator. A nil
-// Registerer or Tracer is filled by [runner.Run].
+// Deps is what the Grafana server gives an in-process operator. Cfg is
+// required; a nil Registerer or Tracer is filled by [runner.Run].
 type Deps struct {
 	Cfg        *setting.Cfg
 	Registerer prometheus.Registerer
@@ -32,8 +32,6 @@ type Deps struct {
 	// AwaitLoopback blocks until the operator may run and returns the loopback
 	// config its apiserver clients use.
 	AwaitLoopback func(ctx context.Context) (*rest.Config, error)
-	// OnStop, when set, is called once the service stops, however it stopped.
-	OnStop func()
 }
 
 // Service runs an operator as a registry.BackgroundService.
@@ -46,7 +44,7 @@ type Service struct {
 
 func New(op runner.Operator, deps Deps) *Service {
 	s := &Service{op: op, deps: deps}
-	s.NamedService = services.NewBasicService(nil, s.running, s.stopping).WithName(op.Name)
+	s.NamedService = services.NewBasicService(nil, s.running, nil).WithName(op.Name)
 	return s
 }
 
@@ -72,6 +70,9 @@ func (s *Service) running(ctx context.Context) error {
 }
 
 func (s *Service) run(ctx context.Context) error {
+	if s.deps.Cfg == nil {
+		return errors.New("in-process operator " + s.op.Name + " has no configuration")
+	}
 	loopback, err := s.deps.AwaitLoopback(ctx)
 	if err != nil {
 		return err
@@ -82,23 +83,15 @@ func (s *Service) run(ctx context.Context) error {
 		Registerer: s.deps.Registerer,
 		Tracer:     s.deps.Tracer,
 		Clients:    runner.NewLoopbackClients(s.deps.Cfg, loopback),
-		Options:    s.op.Defaults,
+		// The [operator] options configure the standalone binary; the server
+		// does not read them for the operators it hosts.
+		Options: s.op.Defaults,
 	}
 	if !s.op.NoNATS && nats.Enabled(s.deps.Subscriber) {
 		rt.Subscriber = s.deps.Subscriber
-	}
-	if s.deps.Cfg != nil {
-		rt.Options = runner.ParseOptions(s.deps.Cfg, s.op.Defaults, rt.Subscriber != nil)
 	}
 	rt.Logger.Info("starting in-process operator", "operator", s.op.Name)
 	// The server reports its own readiness; an in-process operator has no
 	// health endpoint.
 	return runner.Run(ctx, s.op, rt, nil)
-}
-
-func (s *Service) stopping(error) error {
-	if s.deps.OnStop != nil {
-		s.deps.OnStop()
-	}
-	return nil
 }

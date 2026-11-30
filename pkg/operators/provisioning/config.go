@@ -149,8 +149,7 @@ func (c *ProvisioningRunner) NewSupportedResourceProvider() (resources.Supported
 }
 
 // ManifestWatcher returns the unstarted service that keeps the supported
-// resources of [ProvisioningRunner.ResourceClients] in sync with the API
-// servers.
+// resources of [ProvisioningRunner.Clients] in sync with the API servers.
 func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
 	if _, err := c.ResourceClients(); err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
@@ -162,9 +161,6 @@ func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
 func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
 	if c.clients != nil {
 		return c.clients, nil
-	}
-	if c.Clients.Loopback() {
-		return c.loopbackResourceClients()
 	}
 
 	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
@@ -287,22 +283,6 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	}
 	c.clients = clients
 	return clients, nil
-}
-
-// loopbackResourceClients reaches every resource group through the server's
-// loopback config, which serves them all.
-func (c *ProvisioningRunner) loopbackResourceClients() (resources.ClientFactory, error) {
-	config, err := c.Clients.RESTConfig("", provisioning.GROUP)
-	if err != nil {
-		return nil, err
-	}
-	supportedResourceProvider, err := c.NewSupportedResourceProvider()
-	if err != nil {
-		return nil, err
-	}
-	c.manifestWatcher = services.NewIdleService(nil, nil)
-	c.clients = resources.NewClientFactory(NewDirectConfigProvider(config), supportedResourceProvider)
-	return c.clients, nil
 }
 
 // ControllerDeps returns what every provisioning controller of the operator is

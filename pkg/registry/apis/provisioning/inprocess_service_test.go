@@ -12,6 +12,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestInprocessService_Run(t *testing.T) {
@@ -20,7 +21,7 @@ func TestInprocessService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
 			errController := errors.New("controller failed")
-			svc := newInprocessService("test", builder, inprocess.Deps{}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, inprocess.Deps{Cfg: setting.NewCfg()}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				return errController
 			})
 
@@ -29,11 +30,10 @@ func TestInprocessService_Run(t *testing.T) {
 		})
 	})
 
-	t.Run("calls OnStop when stopped before the API is served", func(t *testing.T) {
+	t.Run("stops cleanly before the API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
-			stopped := make(chan struct{})
-			svc := newInprocessService("test", builder, inprocess.Deps{OnStop: func() { close(stopped) }}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, inprocess.Deps{Cfg: setting.NewCfg()}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				t.Error("run must not be called before the API is served")
 				return nil
 			})
@@ -44,7 +44,7 @@ func TestInprocessService_Run(t *testing.T) {
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
-			require.True(t, isClosed(stopped))
+			require.Equal(t, services.Terminated, svc.State())
 		})
 	})
 
@@ -52,7 +52,7 @@ func TestInprocessService_Run(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
-			svc := newInprocessService("test", builder, inprocess.Deps{}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, inprocess.Deps{Cfg: setting.NewCfg()}, true, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				return context.Canceled
 			})
 

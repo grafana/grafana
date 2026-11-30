@@ -41,7 +41,7 @@ func TestService(t *testing.T) {
 		require.NotSame(t, loopback, got, "operators must not mutate the server's loopback config")
 	})
 
-	t.Run("resolves the shared options against the operator defaults", func(t *testing.T) {
+	t.Run("runs with the operator defaults, not the standalone [operator] options", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.SectionWithEnvOverrides("operator").Key("worker_count").SetValue("4")
 		var got runner.Options
@@ -52,7 +52,7 @@ func TestService(t *testing.T) {
 		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute}
 
 		require.NoError(t, New(op, Deps{Cfg: cfg, AwaitLoopback: loopbackReady(&rest.Config{})}).Run(t.Context()))
-		require.Equal(t, runner.Options{Workers: 4, Resync: time.Minute}, got)
+		require.Equal(t, op.Defaults, got)
 	})
 
 	t.Run("drops a nil subscriber the server passed as an interface", func(t *testing.T) {
@@ -69,31 +69,40 @@ func TestService(t *testing.T) {
 
 	t.Run("an operator failure fails the service", func(t *testing.T) {
 		errOperator := errors.New("operator failed")
-		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return errOperator }), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return errOperator }), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(&rest.Config{})})
 
 		require.ErrorIs(t, svc.Run(t.Context()), errOperator)
 		require.Equal(t, services.Failed, svc.State())
 	})
 
 	t.Run("a cancellation that is not a shutdown fails the service", func(t *testing.T) {
-		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return context.Canceled }), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return context.Canceled }), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(&rest.Config{})})
 
 		require.ErrorIs(t, svc.Run(t.Context()), context.Canceled)
 		require.Equal(t, services.Failed, svc.State())
 	})
 
-	t.Run("calls OnStop when stopped before the loopback config is ready", func(t *testing.T) {
+	t.Run("a missing configuration fails the service", func(t *testing.T) {
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error {
+			t.Error("the operator must not run without a configuration")
+			return nil
+		}), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
+
+		require.Error(t, svc.Run(t.Context()))
+		require.Equal(t, services.Failed, svc.State())
+	})
+
+	t.Run("stops cleanly before the loopback config is ready", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			stopped := make(chan struct{})
 			svc := New(runOperator(func(context.Context, *runner.Runtime) error {
 				t.Error("the operator must not run before AwaitLoopback returns")
 				return nil
 			}), Deps{
+				Cfg: setting.NewCfg(),
 				AwaitLoopback: func(ctx context.Context) (*rest.Config, error) {
 					<-ctx.Done()
 					return nil, context.Cause(ctx)
 				},
-				OnStop: func() { close(stopped) },
 			})
 
 			runErr := make(chan error, 1)
@@ -102,7 +111,7 @@ func TestService(t *testing.T) {
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
-			<-stopped
+			require.Equal(t, services.Terminated, svc.State())
 		})
 	})
 }
