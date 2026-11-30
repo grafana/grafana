@@ -79,9 +79,8 @@ type Runtime struct {
 	Logger     logging.Logger
 	Registerer prometheus.Registerer
 	Tracer     tracing.Tracer
-	// Clients builds apiserver clients that share one TLS config and token
-	// exchange client, or, in-process, the server's loopback config.
-	Clients *Clients
+	// Clients builds the operator's apiserver clients for its host.
+	Clients Clients
 	// Subscriber delivers NATS deltas. It is nil when NATS is disabled or
 	// unusable, so controllers fall back to their apiserver watch.
 	Subscriber nats.Subscriber

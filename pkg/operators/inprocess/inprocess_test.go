@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/rest"
 
@@ -34,7 +35,7 @@ func TestService(t *testing.T) {
 			var err error
 			got, err = rt.Clients.RESTConfig("provisioning_server_url", "provisioning.grafana.app")
 			return err
-		}), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(loopback)})
+		}), setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(loopback), Options{})
 
 		require.NoError(t, svc.Run(t.Context()))
 		require.Equal(t, loopback, got)
@@ -51,7 +52,7 @@ func TestService(t *testing.T) {
 		})
 		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute}
 
-		require.NoError(t, New(op, Deps{Cfg: cfg, AwaitLoopback: loopbackReady(&rest.Config{})}).Run(t.Context()))
+		require.NoError(t, New(op, cfg, prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{}).Run(t.Context()))
 		require.Equal(t, op.Defaults, got)
 	})
 
@@ -61,7 +62,7 @@ func TestService(t *testing.T) {
 		svc := New(runOperator(func(_ context.Context, rt *runner.Runtime) error {
 			got = rt.Subscriber
 			return nil
-		}), Deps{Cfg: setting.NewCfg(), Subscriber: subscriber, AwaitLoopback: loopbackReady(&rest.Config{})})
+		}), setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{Subscriber: subscriber})
 
 		require.NoError(t, svc.Run(t.Context()))
 		require.Nil(t, got)
@@ -69,41 +70,28 @@ func TestService(t *testing.T) {
 
 	t.Run("an operator failure fails the service", func(t *testing.T) {
 		errOperator := errors.New("operator failed")
-		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return errOperator }), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(&rest.Config{})})
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return errOperator }), setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{})
 
 		require.ErrorIs(t, svc.Run(t.Context()), errOperator)
 		require.Equal(t, services.Failed, svc.State())
 	})
 
 	t.Run("a cancellation that is not a shutdown fails the service", func(t *testing.T) {
-		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return context.Canceled }), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(&rest.Config{})})
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return context.Canceled }), setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{})
 
 		require.ErrorIs(t, svc.Run(t.Context()), context.Canceled)
 		require.Equal(t, services.Failed, svc.State())
 	})
 
-	t.Run("a missing configuration fails the service", func(t *testing.T) {
-		svc := New(runOperator(func(context.Context, *runner.Runtime) error {
-			t.Error("the operator must not run without a configuration")
-			return nil
-		}), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
-
-		require.Error(t, svc.Run(t.Context()))
-		require.Equal(t, services.Failed, svc.State())
-	})
-
-	t.Run("stops cleanly before the loopback config is ready", func(t *testing.T) {
+	t.Run("stops cleanly before it may start", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := New(runOperator(func(context.Context, *runner.Runtime) error {
-				t.Error("the operator must not run before AwaitLoopback returns")
+				t.Error("the operator must not run before awaitStart returns")
 				return nil
-			}), Deps{
-				Cfg: setting.NewCfg(),
-				AwaitLoopback: func(ctx context.Context) (*rest.Config, error) {
-					<-ctx.Done()
-					return nil, context.Cause(ctx)
-				},
-			})
+			}), setting.NewCfg(), prometheus.NewRegistry(), func(ctx context.Context) (*rest.Config, error) {
+				<-ctx.Done()
+				return nil, context.Cause(ctx)
+			}, Options{})
 
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()

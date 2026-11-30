@@ -41,8 +41,8 @@ func ProvideConnectionControllerService(
 	s := &ConnectionControllerService{
 		informer: newControllerInformer(cfg, unified, informerMetrics),
 	}
-	deps := inprocess.Deps{Cfg: cfg, Registerer: registry, Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.inprocessService = newControllerService(ConnectionControllerServiceName, builder, deps, false, s.runController)
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(ConnectionControllerServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
 	return s
 }
 

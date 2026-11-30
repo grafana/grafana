@@ -55,28 +55,22 @@ func ProvideRepositoryControllerService(
 		informer:                      newControllerInformer(cfg, unified, informerMetrics),
 		webhookSecretRotationInterval: webhookSecretRotationInterval,
 	}
-	deps := inprocess.Deps{
-		Cfg:        cfg,
-		Registerer: registry,
-		Tracer:     tracer,
-		Subscriber: subscriber,
-		Disabled:   cfg.DisableControllers,
-		// A changed or cleared bootstrap_path must be applied before the
-		// controller syncs the repository it replaces.
-		AwaitLoopback: func(ctx context.Context) (*clientrest.Config, error) {
-			restConfig, err := s.builder.awaitLoopbackConfig(ctx)
-			if err != nil {
-				return nil, err
-			}
-			select {
-			case <-bootstrap.Done():
-				return restConfig, nil
-			case <-ctx.Done():
-				return nil, context.Cause(ctx)
-			}
-		},
+	// A changed or cleared bootstrap_path must be applied before the
+	// controller syncs the repository it replaces.
+	awaitStart := func(ctx context.Context) (*clientrest.Config, error) {
+		restConfig, err := builder.awaitLoopbackConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case <-bootstrap.Done():
+			return restConfig, nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
 	}
-	s.inprocessService = newControllerService(RepositoryControllerServiceName, builder, deps, false, s.runController)
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(RepositoryControllerServiceName, builder, cfg, registry, awaitStart, opts, s.runController)
 	return s
 }
 

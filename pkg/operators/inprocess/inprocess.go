@@ -19,38 +19,40 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// Deps is what the Grafana server gives an in-process operator. Cfg is
-// required; a nil Registerer or Tracer is filled by [runner.Run].
-type Deps struct {
-	Cfg        *setting.Cfg
-	Registerer prometheus.Registerer
-	Tracer     tracing.Tracer
-	// Subscriber delivers NATS deltas; the server owns its lifecycle.
+// Options are the parts of the Grafana server an in-process operator can run
+// without. A nil Tracer is filled by [runner.Run].
+type Options struct {
+	Tracer tracing.Tracer
+	// Subscriber delivers NATS deltas; the server owns its lifecycle. Leave it
+	// unset for an operator that must not use NATS.
 	Subscriber nats.Subscriber
 	// Disabled keeps the service from being started.
 	Disabled bool
-	// AwaitLoopback blocks until the operator may run and returns the loopback
-	// config its apiserver clients use.
-	AwaitLoopback func(ctx context.Context) (*rest.Config, error)
 }
 
 // Service runs an operator as a registry.BackgroundService.
 type Service struct {
 	services.NamedService
 
-	op   runner.Operator
-	deps Deps
+	op         runner.Operator
+	cfg        *setting.Cfg
+	registerer prometheus.Registerer
+	awaitStart func(ctx context.Context) (*rest.Config, error)
+	opts       Options
 }
 
-func New(op runner.Operator, deps Deps) *Service {
-	s := &Service{op: op, deps: deps}
+// New hosts op in the Grafana server. awaitStart blocks until op may start and
+// returns the loopback config its apiserver clients use. registerer is the
+// server's, so the operator's metrics reach its /metrics endpoint.
+func New(op runner.Operator, cfg *setting.Cfg, registerer prometheus.Registerer, awaitStart func(ctx context.Context) (*rest.Config, error), opts Options) *Service {
+	s := &Service{op: op, cfg: cfg, registerer: registerer, awaitStart: awaitStart, opts: opts}
 	s.NamedService = services.NewBasicService(nil, s.running, nil).WithName(op.Name)
 	return s
 }
 
 // IsDisabled implements registry.CanBeDisabled.
 func (s *Service) IsDisabled() bool {
-	return s.deps.Disabled
+	return s.opts.Disabled
 }
 
 // Run implements registry.BackgroundService.
@@ -70,25 +72,22 @@ func (s *Service) running(ctx context.Context) error {
 }
 
 func (s *Service) run(ctx context.Context) error {
-	if s.deps.Cfg == nil {
-		return errors.New("in-process operator " + s.op.Name + " has no configuration")
-	}
-	loopback, err := s.deps.AwaitLoopback(ctx)
+	loopback, err := s.awaitStart(ctx)
 	if err != nil {
 		return err
 	}
 	rt := &runner.Runtime{
-		Cfg:        s.deps.Cfg,
+		Cfg:        s.cfg,
 		Logger:     logging.FromContext(ctx).With("logger", s.op.LoggerName()),
-		Registerer: s.deps.Registerer,
-		Tracer:     s.deps.Tracer,
-		Clients:    runner.NewLoopbackClients(s.deps.Cfg, loopback),
+		Registerer: s.registerer,
+		Tracer:     s.opts.Tracer,
+		Clients:    runner.NewLoopbackClients(loopback),
 		// The [operator] options configure the standalone binary; the server
 		// does not read them for the operators it hosts.
 		Options: s.op.Defaults,
 	}
-	if !s.op.NoNATS && nats.Enabled(s.deps.Subscriber) {
-		rt.Subscriber = s.deps.Subscriber
+	if !s.op.NoNATS && nats.Enabled(s.opts.Subscriber) {
+		rt.Subscriber = s.opts.Subscriber
 	}
 	rt.Logger.Info("starting in-process operator", "operator", s.op.Name)
 	// The server reports its own readiness; an in-process operator has no

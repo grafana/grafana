@@ -163,13 +163,17 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 		return c.clients, nil
 	}
 
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
 	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
-	tlsConfig, err := c.Clients.TLSConfig()
+	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
 	}
 
-	tokenExchangeClient, err := c.Clients.TokenExchangeClient()
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
@@ -357,7 +361,11 @@ func (c *ProvisioningRunner) DecryptService() (decrypt.DecryptService, error) {
 		return c.decryptService, nil
 	}
 
-	tokenExchangeClient, err := c.Clients.TokenExchangeClient()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}

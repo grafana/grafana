@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/prometheus/client_golang/prometheus"
 	clientrest "k8s.io/client-go/rest"
 
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -11,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 // inprocessService hosts a provisioning service in the Grafana process as an
@@ -27,21 +29,17 @@ type inprocessService struct {
 	run     func(ctx context.Context, rt *runner.Runtime, restConfig *clientrest.Config) error
 }
 
-// newInprocessService hosts run under name. deps.AwaitLoopback defaults to
-// waiting for the builder's loopback config. noNATS leaves the runtime without
-// the server's subscriber.
-func newInprocessService(name string, builder *APIBuilder, deps inprocess.Deps, noNATS bool, run func(ctx context.Context, rt *runner.Runtime, restConfig *clientrest.Config) error) *inprocessService {
+// newInprocessService hosts run under name once awaitStart returns.
+//
+// Its operator wraps this package's services and runs only in-process; the
+// standalone definitions of the same controllers are in
+// pkg/operators/provisioning, until the two are unified.
+func newInprocessService(name string, builder *APIBuilder, cfg *setting.Cfg, registerer prometheus.Registerer, awaitStart func(ctx context.Context) (*clientrest.Config, error), opts inprocess.Options, run func(ctx context.Context, rt *runner.Runtime, restConfig *clientrest.Config) error) *inprocessService {
 	s := &inprocessService{builder: builder, run: run}
-	if deps.AwaitLoopback == nil {
-		deps.AwaitLoopback = func(ctx context.Context) (*clientrest.Config, error) {
-			return s.builder.awaitLoopbackConfig(ctx)
-		}
-	}
 	op := runner.Operator{
-		Name:   name,
-		NoNATS: noNATS,
+		Name: name,
 		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-			restConfig, err := rt.Clients.RESTConfig("", provisioningapis.GROUP)
+			restConfig, err := rt.Clients.RESTConfig("provisioning_server_url", provisioningapis.GROUP)
 			if err != nil {
 				return nil, err
 			}
@@ -50,7 +48,7 @@ func newInprocessService(name string, builder *APIBuilder, deps inprocess.Deps, 
 			}}, nil
 		},
 	}
-	s.Service = inprocess.New(op, deps)
+	s.Service = inprocess.New(op, cfg, registerer, awaitStart, opts)
 	return s
 }
 
@@ -61,8 +59,8 @@ func (s *inprocessService) IsDisabled() bool {
 
 // newControllerService is an inprocessService for a provisioning controller:
 // it runs with controller.Deps completed by a client for the provisioning API.
-func newControllerService(name string, builder *APIBuilder, deps inprocess.Deps, noNATS bool, run func(ctx context.Context, common controller.Deps) error) *inprocessService {
-	return newInprocessService(name, builder, deps, noNATS, func(ctx context.Context, rt *runner.Runtime, restConfig *clientrest.Config) error {
+func newControllerService(name string, builder *APIBuilder, cfg *setting.Cfg, registerer prometheus.Registerer, awaitStart func(ctx context.Context) (*clientrest.Config, error), opts inprocess.Options, run func(ctx context.Context, common controller.Deps) error) *inprocessService {
+	return newInprocessService(name, builder, cfg, registerer, awaitStart, opts, func(ctx context.Context, rt *runner.Runtime, restConfig *clientrest.Config) error {
 		client, err := clientset.NewForConfig(restConfig)
 		if err != nil {
 			return fmt.Errorf("create provisioning clientset: %w", err)
