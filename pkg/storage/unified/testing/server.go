@@ -32,8 +32,8 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		Namespace:      nsPrefix + "-ns1",
-		OrgRole:        identity.RoleAdmin,
+		Namespace:      testNamespace(nsPrefix, "ns1"),
+		OrgRole:        types.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
 
@@ -150,7 +150,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 			key := &resourcepb.ResourceKey{
 				Group:     "test.grafana.app",
 				Resource:  "testresources",
-				Namespace: nsPrefix + "-ns1",
+				Namespace: testNamespace(nsPrefix, "ns1"),
 				Name:      resourceName,
 			}
 
@@ -170,7 +170,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.initialFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.initialFolder, i)
 
 				checksPerformed = []CheckRequestEX{}
 				created, err := server.Create(ctx, &resourcepb.CreateRequest{
@@ -206,7 +206,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.initialFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.initialFolder, i)
 
 				// Override permissions for initial creation to always succeed
 				mockAccess.allowed = true
@@ -231,7 +231,7 @@ func runTestResourcePermissionScenarios(t *testing.T, backend resource.StorageBa
 					"spec": {
 						"title": "Test Resource %d Updated"
 					}
-				}`, resourceName, resourceUID, nsPrefix+"-ns1", tc.targetFolder, i)
+				}`, resourceName, resourceUID, testNamespace(nsPrefix, "ns1"), tc.targetFolder, i)
 
 				mockAccess.allowed = false // Reset to use the map
 				checksPerformed = []CheckRequestEX{}
@@ -274,7 +274,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 	// The namespace the resources below live in. Both users carry it: an identity
 	// with no namespace matches nothing, not even another empty one, so it would be
 	// refused everywhere in production.
-	namespace := nsPrefix + "-trash-test"
+	namespace := testNamespace(nsPrefix, "trash-test")
 
 	// Create two different users
 	testUserA := &identity.StaticRequester{
@@ -283,7 +283,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		UserID:         123,
 		UserUID:        "u123",
 		Namespace:      namespace,
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        types.RoleAdmin,
 		IsGrafanaAdmin: true, // admin user
 	}
 
@@ -293,7 +293,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		UserID:         456,
 		UserUID:        "u456",
 		Namespace:      namespace,
-		OrgRole:        identity.RoleEditor,
+		OrgRole:        types.RoleEditor,
 		IsGrafanaAdmin: false, // non-admin user
 	}
 
@@ -322,7 +322,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		"metadata": {
 			"name": "trash-test-playlist",
 			"uid": "trash-xyz",
-			"namespace": "` + nsPrefix + `-trash-test",
+			"namespace": "` + testNamespace(nsPrefix, "trash-test") + `",
 			"annotations": {
 				"grafana.app/repoName": "elsewhere",
 				"grafana.app/repoPath": "path/to/item",
@@ -406,7 +406,7 @@ func runTestListTrashAccessControl(t *testing.T, backend resource.StorageBackend
 		"metadata": {
 			"name": "trash-test-playlist-b",
 			"uid": "trash-xyz-b",
-			"namespace": "` + nsPrefix + `-trash-test",
+			"namespace": "` + testNamespace(nsPrefix, "trash-test") + `",
 			"annotations": {
 				"grafana.app/repoName": "elsewhere",
 				"grafana.app/repoPath": "path/to/item",
