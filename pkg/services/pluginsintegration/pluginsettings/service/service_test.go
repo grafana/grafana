@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -48,12 +49,34 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		}
 
 		// Populate cache
-		first := psService.DecryptedValues(&ps)
+		first := psService.DecryptedValues(t.Context(), &ps)
 		require.Equal(t, map[string]string{"password": "password"}, first)
 
 		// The same map is returned, so the values were not decrypted again.
-		second := psService.DecryptedValues(&ps)
+		second := psService.DecryptedValues(t.Context(), &ps)
 		require.Equal(t, reflect.ValueOf(first).Pointer(), reflect.ValueOf(second).Pointer())
+	})
+
+	t.Run("Decryption uses the request context and caches per namespace", func(t *testing.T) {
+		secretsService := &namespaceRecordingSecrets{Service: secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())}
+		psService := ProvideService(nil, secretsService)
+
+		encryptedJsonData, err := secretsService.EncryptJsonData(t.Context(), map[string]string{"password": "password"}, secrets.WithoutScope())
+		require.NoError(t, err)
+		// Row IDs repeat across tenants' databases, so the same ID and ciphertext
+		// in another namespace must not share a cache entry.
+		ps := pluginsettings.DTO{ID: 1, JSONData: map[string]any{}, SecureJSONData: encryptedJsonData}
+
+		stack1 := request.WithNamespace(t.Context(), "stacks-1")
+		stack2 := request.WithNamespace(t.Context(), "stacks-2")
+		first := psService.DecryptedValues(stack1, &ps)
+		other := psService.DecryptedValues(stack2, &ps)
+		again := psService.DecryptedValues(stack1, &ps)
+
+		require.Equal(t, map[string]string{"password": "password"}, other)
+		require.NotEqual(t, reflect.ValueOf(first).Pointer(), reflect.ValueOf(other).Pointer())
+		require.Equal(t, reflect.ValueOf(first).Pointer(), reflect.ValueOf(again).Pointer())
+		require.Equal(t, []string{"stacks-1", "stacks-2"}, secretsService.namespaces)
 	})
 
 	t.Run("When secure JSON changes within the same updated time, encrypted JSON should not be fetched from cache", func(t *testing.T) {
@@ -78,7 +101,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		}
 
 		// Populate cache
-		require.Equal(t, map[string]string{"password": "password"}, psService.DecryptedValues(&ps))
+		require.Equal(t, map[string]string{"password": "password"}, psService.DecryptedValues(t.Context(), &ps))
 
 		// The database stores updated with second precision, so a second write in the
 		// same second keeps the same updated time.
@@ -91,7 +114,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		require.NoError(t, err)
 		ps.SecureJSONData = encryptedJsonData
 
-		require.Equal(t, map[string]string{"password": "", "apiKey": "new"}, psService.DecryptedValues(&ps))
+		require.Equal(t, map[string]string{"password": "", "apiKey": "new"}, psService.DecryptedValues(t.Context(), &ps))
 	})
 
 	t.Run("When plugin settings is updated, encrypted JSON should not be fetched from cache", func(t *testing.T) {
@@ -114,7 +137,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		}
 
 		// Populate cache
-		password, ok := psService.DecryptedValues(&ps)["password"]
+		password, ok := psService.DecryptedValues(t.Context(), &ps)["password"]
 		require.Equal(t, "password", password)
 		require.True(t, ok)
 
@@ -128,7 +151,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		ps.SecureJSONData = encryptedJsonData
 		ps.Updated = time.Now()
 
-		password, ok = psService.DecryptedValues(&ps)["password"]
+		password, ok = psService.DecryptedValues(t.Context(), &ps)["password"]
 		require.Empty(t, password)
 		require.True(t, ok)
 	})
@@ -305,7 +328,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 				require.NotNil(t, ps.JSONData)
 				require.Equal(t, cmd.JSONData, ps.JSONData)
 				require.NotNil(t, ps.SecureJSONData)
-				require.Equal(t, cmd.SecureJSONData, psService.DecryptedValues(ps))
+				require.Equal(t, cmd.SecureJSONData, psService.DecryptedValues(t.Context(), ps))
 				require.Equal(t, "1.0.2", ps.PluginVersion)
 			})
 		})
@@ -516,7 +539,7 @@ func TestIntegrationUpdatePluginSetting_Conflicts(t *testing.T) {
 
 		ps := get(t, "toggled-app")
 		require.False(t, ps.Enabled)
-		require.Equal(t, map[string]string{"kept": "secret"}, psService.DecryptedValues(ps))
+		require.Equal(t, map[string]string{"kept": "secret"}, psService.DecryptedValues(t.Context(), ps))
 	})
 
 	t.Run("an update without json data or a plugin version keeps the stored ones", func(t *testing.T) {
@@ -556,4 +579,15 @@ func TestIntegrationPluginSettings_ProviderTable(t *testing.T) {
 	_, err = psService.GetPluginSettings(t.Context(), &pluginsettings.GetArgs{OrgID: 1})
 	require.Error(t, err)
 	require.Error(t, psService.UpdatePluginSettingPluginVersion(t.Context(), &pluginsettings.UpdatePluginVersionArgs{PluginID: "table-app", OrgID: 1, PluginVersion: "2.0.0"}))
+}
+
+// namespaceRecordingSecrets records the namespace of each decryption.
+type namespaceRecordingSecrets struct {
+	secrets.Service //nolint:staticcheck // SA1019: the service under test uses legacy envelope encryption
+	namespaces      []string
+}
+
+func (s *namespaceRecordingSecrets) DecryptJsonData(ctx context.Context, data map[string][]byte) (map[string]string, error) {
+	s.namespaces = append(s.namespaces, request.NamespaceValue(ctx))
+	return s.Service.DecryptJsonData(ctx, data)
 }

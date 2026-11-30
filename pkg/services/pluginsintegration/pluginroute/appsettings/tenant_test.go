@@ -39,7 +39,9 @@ func (s *tenantService) UpdatePluginSetting(_ context.Context, args *pluginsetti
 	return nil
 }
 
-func (s *tenantService) DecryptedValues(*pluginsettings.DTO) map[string]string { return s.decrypted }
+func (s *tenantService) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
+	return s.decrypted
+}
 
 func tenantRequest(t *testing.T, namespace, requesterNamespace string) context.Context {
 	ctx := request.WithNamespace(t.Context(), namespace)
@@ -92,6 +94,10 @@ func TestTenantSettingsStore_ChecksTheNamespaceBeforeResolving(t *testing.T) {
 	noUser := pluginsettings.WithSecureContextShim(request.WithNamespace(t.Context(), "stacks-1"))
 	_, err = storage.Get(noUser, apppluginV0.INSTANCE_NAME, nil)
 	require.True(t, apierrors.IsUnauthorized(err), err)
+
+	// Decryption checks the namespace too, and returns no values.
+	values := tenantSettings{pluginID: "test-app", tenant: tenants}.DecryptedValues(tenantRequest(t, "stacks-1", "stacks-2"), &pluginsettings.DTO{SecureJSONData: map[string][]byte{"key": []byte("c1")}})
+	require.Empty(t, values)
 
 	require.Empty(t, *resolved, "no tenant is resolved for a requester outside the namespace")
 
