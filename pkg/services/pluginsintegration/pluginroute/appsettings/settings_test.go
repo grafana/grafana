@@ -292,6 +292,19 @@ func TestSettingsCreate_JSONDataTooLarge(t *testing.T) {
 	require.True(t, apierrors.IsBadRequest(err))
 }
 
+func TestSettingsCreate_ConcurrentWriteIsConflict(t *testing.T) {
+	storage := newTestStorage(map[string]*pluginsettings.DTO{})
+	storage.pluginSettings = &pluginsettings.FakePluginSettings{
+		UpdateErr: pluginsettings.ErrPluginSettingConflict.Errorf("changed after it was read"),
+	}
+
+	ctx := request.WithNamespace(t.Context(), "default")
+	input := &apppluginV0.Settings{ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "default"}}
+
+	_, err := storage.Create(ctx, input, nil, nil)
+	require.True(t, apierrors.IsConflict(err), err)
+}
+
 func TestSettingsCreate_DryRunDoesNotPersist(t *testing.T) {
 	plugins := map[string]*pluginsettings.DTO{}
 	storage := newTestStorage(plugins)
