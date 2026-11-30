@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
 )
 
 func TestJoinStopError(t *testing.T) {
@@ -97,4 +98,19 @@ func TestReadinessWithoutHealth(t *testing.T) {
 	assert.True(t, r.ready())
 	r.stop()
 	assert.False(t, r.ready())
+}
+
+func TestRunFillsMissingRuntime(t *testing.T) {
+	global := otel.GetTracerProvider()
+	rt := &Runtime{}
+	op := Operator{Name: "test", Build: func(rt *Runtime) (*Parts, error) {
+		require.NotNil(t, rt.Logger)
+		require.NotNil(t, rt.Registerer)
+		require.NotNil(t, rt.Tracer)
+		return &Parts{Run: func(context.Context, func()) error { return nil }}, nil
+	}}
+
+	require.NoError(t, Run(t.Context(), op, rt, nil))
+	// An in-process host shares the global provider with the Grafana server.
+	assert.Same(t, global, otel.GetTracerProvider())
 }

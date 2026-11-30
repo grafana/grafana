@@ -2,6 +2,7 @@ package runner
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -101,10 +102,18 @@ func RESTConfig(cfg *setting.Cfg, serverURLKey, audience string) (*rest.Config, 
 	return NewClients(cfg).RESTConfig(serverURLKey, audience)
 }
 
+// ErrNoTokenExchange is returned by loopback [Clients]: the Grafana server's
+// loopback config carries its own credentials, and there is no token exchange
+// to reach anything else with.
+var ErrNoTokenExchange = errors.New("an operator hosted in the Grafana server has no token exchange client")
+
 // Clients builds the TLS settings and token exchange client once, so every
 // apiserver client of an operator shares them and one token cache.
 type Clients struct {
-	cfg      *setting.Cfg
+	cfg *setting.Cfg
+	// loopback, when set, serves every apiserver from the Grafana server the
+	// operator runs in.
+	loopback *rest.Config
 	mu       sync.Mutex
 	tls      *rest.TLSClientConfig
 	exchange *authn.TokenExchangeClient
@@ -114,7 +123,22 @@ func NewClients(cfg *setting.Cfg) *Clients {
 	return &Clients{cfg: cfg}
 }
 
+// NewLoopbackClients serves every apiserver from the Grafana server's loopback
+// config, for operators hosted in the server. The [operator] server URLs, TLS
+// keys and [grpc_client_authentication] are not read.
+func NewLoopbackClients(cfg *setting.Cfg, loopback *rest.Config) *Clients {
+	return &Clients{cfg: cfg, loopback: loopback}
+}
+
+// Loopback reports whether c serves every apiserver from the loopback config.
+func (c *Clients) Loopback() bool {
+	return c.loopback != nil
+}
+
 func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
+	if c.loopback != nil {
+		return c.loopback.TLSClientConfig, nil
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.tls == nil {
@@ -128,6 +152,9 @@ func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
 }
 
 func (c *Clients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
+	if c.loopback != nil {
+		return nil, ErrNoTokenExchange
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.exchange == nil {
@@ -142,8 +169,16 @@ func (c *Clients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
 
 // RESTConfig builds a client config for the apiserver at [operator]
 // serverURLKey, exchanging tokens for audience. Each API group can live on its
-// own apiserver, so each gets its own config.
+// own apiserver, so each gets its own config. Loopback Clients return a copy
+// of the loopback config instead.
 func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error) {
+	if c.loopback != nil {
+		config := rest.CopyConfig(c.loopback)
+		if config.APIPath == "" {
+			config.APIPath = "/apis"
+		}
+		return config, nil
+	}
 	cfg := c.cfg
 	serverURL := cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
 	if serverURL == "" {
