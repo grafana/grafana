@@ -101,7 +101,7 @@ describe('ConnectionListItem', () => {
 
     await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
 
-    expect(await screen.findByText('Read only, managed by: Plugin grafana-slo-app')).toBeInTheDocument();
+    expect(await screen.findByText('Read only, Managed by: Plugin grafana-slo-app')).toBeInTheDocument();
   });
 
   it('badges a connection provisioned by a repository read-only', () => {

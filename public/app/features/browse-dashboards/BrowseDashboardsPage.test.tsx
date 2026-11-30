@@ -11,7 +11,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { config, setBackendSrv } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
+import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -70,15 +70,17 @@ jest.mock('@grafana/assistant', () => ({
   isAssistantAvailable: jest.fn(() => of(true)),
 }));
 
-function mockFolderAnnotations(annotations: Record<string, string>) {
+function mockPluginFolder(managerAllowsEdits?: string) {
+  const folder = folderHandlers.buildFolderResource({
+    uid: folderA.item.uid,
+    title: folderA.item.title,
+    managedBy: 'plugin',
+    managerId: 'my-app',
+    managerAllowsEdits,
+  });
   server.use(
-    http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, ({ params }) =>
-      HttpResponse.json({
-        apiVersion: `folder.grafana.app/${params.version}`,
-        kind: 'Folder',
-        metadata: { name: folderA.item.uid, annotations },
-        spec: { title: folderA.item.title },
-      })
+    http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, () =>
+      HttpResponse.json(folder)
     )
   );
 }
@@ -318,11 +320,7 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     });
 
     it('shows the plugin badge beside the editable folder title', async () => {
-      mockFolderAnnotations({
-        'grafana.app/managedBy': 'plugin',
-        'grafana.app/managerId': 'my-app',
-        'grafana.app/managerAllowsEdits': 'true',
-      });
+      mockPluginFolder('true');
 
       const { user } = render(<BrowseDashboardsPage queryParams={{}} />);
       await user.hover(await screen.findByTestId('icon-exchange-alt'));

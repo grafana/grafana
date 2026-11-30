@@ -204,7 +204,7 @@ describe('RepositoryListItem', () => {
 
       await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
 
-      expect(await screen.findByText('Read only, managed by: Plugin grafana-slo-app')).toBeInTheDocument();
+      expect(await screen.findByText('Read only, Managed by: Plugin grafana-slo-app')).toBeInTheDocument();
     });
 
     it('explains why Settings is unavailable on hover', async () => {

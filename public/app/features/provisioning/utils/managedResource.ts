@@ -125,32 +125,23 @@ export function isReleasedByFileProvisioning(resource: ManagedResource, isRunnin
 export interface ManagedResourceItem {
   managedBy?: ManagerKind;
   managerId?: string;
+  /** `grafana.app/managerAllowsEdits`; undefined when unknown, as on search hits. */
   managerAllowsEdits?: boolean;
-  /** Search hits carry the resource kind, while folder DTOs omit it. */
-  kind?: string;
 }
 
-export function isItemManaged(item?: ManagedResourceItem): boolean {
-  return Boolean(item?.managedBy);
-}
-
-export function isItemManagedByPlugin(item?: ManagedResourceItem): boolean {
-  return item?.managedBy === ManagerKind.Plugin;
-}
-
-export function isPluginManagedFolder(item?: ManagedResourceItem): boolean {
-  // Folder DTOs omit kind.
-  return isItemManagedByPlugin(item) && (item?.kind ?? 'folder') === 'folder';
+/** True when a list item of the given kind is a folder managed by a plugin. */
+export function isPluginManagedFolder(item?: ManagedResourceItem & { kind: string }): boolean {
+  return item?.kind === 'folder' && item.managedBy === ManagerKind.Plugin;
 }
 
 /** True when a plugin-managed folder is the topmost of its plugin's folders, so its badge stands for the ones below. */
-export function isTopPluginManagedFolder(item?: ManagedResourceItem, parent?: ManagedResourceItem): boolean {
-  return isPluginManagedFolder(item) && !(isItemManagedByPlugin(parent) && parent?.managerId === item?.managerId);
-}
-
-export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem): boolean {
-  // Search hits omit managerAllowsEdits, so plugin folders in search are read-only.
-  return isPluginManagedFolder(item) && !item?.managerAllowsEdits;
+export function isTopPluginManagedFolder(
+  item?: ManagedResourceItem & { kind: string },
+  parent?: ManagedResourceItem
+): boolean {
+  return (
+    isPluginManagedFolder(item) && !(parent?.managedBy === ManagerKind.Plugin && parent.managerId === item?.managerId)
+  );
 }
 
 /** True when a list item (folder DTO / search hit) is managed through the repository (git) flow. */

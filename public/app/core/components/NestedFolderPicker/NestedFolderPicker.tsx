@@ -326,7 +326,7 @@ export function NestedFolderPicker({
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo folder={selectedFolder} canEdit={permission !== 'view'} />
+      <FolderRepo folder={selectedFolder && { ...selectedFolder, kind: 'folder' }} canEdit={permission !== 'view'} />
     </Stack>
   ) : (
     ''

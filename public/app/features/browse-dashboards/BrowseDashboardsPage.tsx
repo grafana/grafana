@@ -8,9 +8,8 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { Drawer, FilterInput, IconButton, useStyles2, Text, Stack } from '@grafana/ui';
-import { useGetCombinedFolderQuery, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
-import { EditableTitle } from 'app/core/components/Page/EditableTitle';
+import { Drawer, FilterInput, IconButton, useStyles2, Text } from '@grafana/ui';
+import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { Page } from 'app/core/components/Page/Page';
 import { NavID } from 'app/core/navtree/constants';
 import { useDashboardsPageNav } from 'app/features/browse-dashboards/hooks/useDashboardsPageNav';
@@ -18,14 +17,13 @@ import { useNavModel } from 'app/features/browse-dashboards/hooks/useNavModel';
 import { useRefreshOnRepositorySync } from 'app/features/browse-dashboards/hooks/useRefreshOnRepositorySync';
 import { useDispatch } from 'app/types/store';
 
-import { FolderRepo } from '../../core/components/NestedFolderPicker/FolderRepo';
 import { TemplateDashboardModal } from '../dashboard/dashgrid/DashboardLibrary/TemplateDashboardModal';
 import { useTemplateDashboardsAvailability } from '../dashboard/dashgrid/DashboardLibrary/hooks/useTemplateDashboardsAvailability';
 import { ProvisionedFolderPreviewBanner } from '../provisioning/components/Folders/ProvisionedFolderPreviewBanner';
 import { RenameProvisionedFolderForm } from '../provisioning/components/Folders/RenameProvisionedFolderForm';
 import { OrphanedResourceBanner } from '../provisioning/components/Shared/OrphanedResourceBanner';
 import { RepoViewStatus, useGetResourceRepositoryView } from '../provisioning/hooks/useGetResourceRepositoryView';
-import { getSourcePath, isItemManagedByRepository, isPluginManagedFolder } from '../provisioning/utils/managedResource';
+import { getSourcePath, isItemManagedByRepository } from '../provisioning/utils/managedResource';
 import { useSearchStateManager } from '../search/state/SearchStateManager';
 import { getSearchPlaceholder } from '../search/tempI18nPhrases';
 
@@ -33,10 +31,11 @@ import { BrowseActions } from './components/BrowseActions/BrowseActions';
 import { BrowseFilters } from './components/BrowseFilters';
 import { BrowseView } from './components/BrowseView';
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
+import { FolderPageTitle } from './components/FolderPageTitle';
 import { QuotaLimitBanner } from './components/QuotaLimitBanner';
 import { RecentlyViewedDashboards } from './components/RecentlyViewedDashboards';
 import { SearchView } from './components/SearchView';
-import { canEditItemType, getFolderPermissions } from './permissions';
+import { getFolderPermissions } from './permissions';
 import { useHasSelection } from './state/hooks';
 import { setAllSelection } from './state/slice';
 
@@ -121,7 +120,6 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
   const tabsNav = folderUID ? undefined : rootNav;
   const navModel = tabsNav ?? folderNav;
 
-  const [saveFolder] = useUpdateFolder();
   const hasSelection = useHasSelection();
 
   // Fetch the root (aka general) folder if we're not in a specific folder
@@ -130,7 +128,6 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
 
   const { canEditFolders, canDeleteFolders, canDeleteDashboards, canEditDashboards } = getFolderPermissions(folder);
   const isProvisionedFolder = isItemManagedByRepository(folder);
-  const isPluginFolder = isPluginManagedFolder(folder);
   const isRepoRootFolder = isProvisionedFolder && folderUID === repository?.name;
   const [showRenameDrawer, setShowRenameDrawer] = useState(false);
   const showEditTitle = canEditFolders && !!folderUID;
@@ -141,56 +138,28 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     canDeleteDashboards,
     isReadOnlyRepo,
   };
-  const onEditTitle = async (newValue: string) => {
-    if (folderDTO) {
-      const result = await saveFolder({
-        ...folderDTO,
-        title: newValue,
-      });
-      if ('error' in result) {
-        reportInteraction('grafana_browse_dashboards_page_edit_folder_name', {
-          status: 'failed_with_error',
-        });
-        throw result.error;
-      } else {
-        reportInteraction('grafana_browse_dashboards_page_edit_folder_name', { status: 'success' });
-      }
-    } else {
-      reportInteraction('grafana_browse_dashboards_page_edit_folder_name', { status: 'failed_no_folderDTO' });
-    }
-  };
-
-  const renderTitle = (title: string) => {
-    return (
-      <Stack alignItems={'center'} gap={2}>
-        {isPluginFolder && showEditTitle ? (
-          <EditableTitle value={title} onEdit={onEditTitle} />
-        ) : (
-          <Text element={'h1'}>{title}</Text>
-        )}
-        {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
-          <IconButton
-            name="pen"
-            size="lg"
-            tooltip={t('browse-dashboards.action.rename-provisioned-folder', 'Rename provisioned folder')}
-            onClick={() => setShowRenameDrawer(true)}
-          />
-        )}
-        <FolderRepo
-          folder={folder}
-          enableRepositoryLink
-          sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
-          canEdit={canEditItemType('folder', permissions)}
+  const renderTitle = (title: string) => (
+    <FolderPageTitle
+      title={title}
+      folder={folderDTO}
+      editable={showEditTitle && !isProvisionedFolder}
+      sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
+    >
+      {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
+        <IconButton
+          name="pen"
+          size="lg"
+          tooltip={t('browse-dashboards.action.rename-provisioned-folder', 'Rename provisioned folder')}
+          onClick={() => setShowRenameDrawer(true)}
         />
-      </Stack>
-    );
-  };
+      )}
+    </FolderPageTitle>
+  );
 
   return (
     <Page
       navId={currentPageId}
       pageNav={navModel}
-      onEditTitle={showEditTitle && !isProvisionedFolder && !isPluginFolder ? onEditTitle : undefined}
       renderTitle={renderTitle}
       actions={<FolderDetailsActions folderDTO={folderDTO} showRecentlyDeleted={!tabsNav?.children} />}
     >

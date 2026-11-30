@@ -180,13 +180,10 @@ function getBadgeDisplay({
     return { color: 'purple', icon: 'exchange-alt', tooltip: managedBy };
   }
 
-  const tooltip =
-    managerKind === ManagerKind.Plugin
-      ? t('provisioning.managed-badge.read-only-plugin', 'Read only, managed by: Plugin {{id}}', { id: name })
-      : t('provisioning.managed-badge.read-only', 'Read only, {{managedBy}}', {
-          managedBy,
-          interpolation: { escapeValue: false },
-        });
+  const tooltip = t('provisioning.managed-badge.read-only', 'Read only, {{managedBy}}', {
+    managedBy,
+    interpolation: { escapeValue: false },
+  });
   return { color: 'purple', icon: 'exchange-alt-lock', tooltip, role: 'img', 'aria-label': tooltip };
 }
 

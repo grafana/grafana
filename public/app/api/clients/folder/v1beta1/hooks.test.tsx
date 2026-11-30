@@ -16,13 +16,7 @@ import { configureStore } from 'app/store/configureStore';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type StoreState } from 'app/types/store';
 
-import {
-  AnnoKeyFolder,
-  AnnoKeyGrantPermissions,
-  AnnoKeyManagerAllowsEdits,
-  AnnoKeyManagerIdentity,
-  AnnoKeyManagerKind,
-} from '../../../../features/apiserver/types';
+import { AnnoKeyFolder, AnnoKeyGrantPermissions } from '../../../../features/apiserver/types';
 
 import { useGetCombinedFolderQuery, useMoveFolders, getCombinedFolder, getFolderUrl } from './hooks';
 import { getWrapperWithNotifications, setupCreateFolder, setupUpdateFolder } from './test-utils';
@@ -133,8 +127,6 @@ const originalPermissions = contextSrv.user.permissions;
 testWithStarsUser();
 
 beforeEach(() => {
-  // The shared folder handlers serve v1beta1 unless a test overrides them.
-  folderAPIVersionResolver.set('v1beta1');
   config.provisioningEnabled = false;
   // Browse-tree refetches skip the folder list without folders:read, which would leave the refresh assertions below
   // passing on dashboards alone.
@@ -193,48 +185,23 @@ describe('useGetCombinedFolderQuery', () => {
     });
   });
 
-  describe.each(['v1beta1', 'v1'] as const)('with folder.grafana.app/%s', (version) => {
-    beforeEach(() => {
-      folderAPIVersionResolver.set(version);
-      if (version === 'v1') {
-        // The fixtures serve v1beta1; answer the folder's other v1 requests from them.
-        server.use(
-          http.get('/apis/folder.grafana.app/v1/namespaces/:namespace/folders/:folderUid/:subresource', ({ request }) =>
-            fetch(request.url.replace('/folder.grafana.app/v1/', '/folder.grafana.app/v1beta1/'), {
-              headers: request.headers,
-            })
-          )
-        );
-      }
+  it.each([
+    { allowsEdits: undefined, want: false },
+    { allowsEdits: 'false', want: false },
+    { allowsEdits: 'true', want: true },
+  ])('reads managerAllowsEdits $allowsEdits as $want', async ({ allowsEdits, want }) => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: expectedUid,
+      title: expectedTitle,
+      managedBy: 'plugin',
+      managerId: 'my-app',
+      managerAllowsEdits: allowsEdits,
     });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
 
-    it.each([
-      { allowsEdits: undefined, want: false },
-      { allowsEdits: 'false', want: false },
-      { allowsEdits: 'true', want: true },
-    ])('reads managerAllowsEdits $allowsEdits as $want', async ({ allowsEdits, want }) => {
-      server.use(
-        http.get(`/apis/folder.grafana.app/${version}/namespaces/:namespace/folders/:folderUid`, () =>
-          HttpResponse.json({
-            apiVersion: `folder.grafana.app/${version}`,
-            kind: 'Folder',
-            metadata: {
-              name: expectedUid,
-              annotations: {
-                [AnnoKeyManagerKind]: 'plugin',
-                [AnnoKeyManagerIdentity]: 'my-app',
-                ...(allowsEdits ? { [AnnoKeyManagerAllowsEdits]: allowsEdits } : {}),
-              },
-            },
-            spec: { title: expectedTitle },
-          })
-        )
-      );
+    const result = await renderFolderHook();
 
-      const result = await renderFolderHook();
-
-      expect(result.current.data).toMatchObject({ managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: want });
-    });
+    expect(result.current.data).toMatchObject({ managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: want });
   });
 
   it('returns the folder with anonymous users when the user names cannot be looked up', async () => {

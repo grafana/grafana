@@ -15499,7 +15499,6 @@
       "plugin": "Managed by: Plugin {{id}}",
       "provisioned": "Provisioned",
       "read-only": "Read only, {{managedBy}}",
-      "read-only-plugin": "Read only, managed by: Plugin {{id}}",
       "terraform": "Managed by: Terraform",
       "view-source": "View source",
       "view-source-file": "View source file"

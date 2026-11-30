@@ -62,13 +62,74 @@ describe('FolderRepo', () => {
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
 
-  it('renders the plugin badge through the shared managed badge', async () => {
-    const folder: DashboardViewItem = { ...ROOT_FOLDER, managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+  describe('plugin-managed folder', () => {
+    const PLUGIN_FOLDER: DashboardViewItem = {
+      kind: 'folder',
+      uid: 'app-root',
+      title: 'App root',
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+    };
 
-    const { user } = render(<FolderRepo folder={folder} canEdit />);
-    await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
+    it('renders the read-only badge, without a repository lookup, when the plugin does not allow edits', async () => {
+      let settingsRequests = 0;
+      server.use(
+        http.get(`${BASE}/settings`, () => {
+          settingsRequests += 1;
+          return HttpResponse.json({ items: [] });
+        })
+      );
 
-    expect(await screen.findByText('Read only, managed by: Plugin my-app')).toBeInTheDocument();
+      const { user } = render(<FolderRepo folder={{ ...PLUGIN_FOLDER, managerAllowsEdits: false }} canEdit />);
+      await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
+
+      expect(await screen.findByText('Read only, Managed by: Plugin my-app')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Managed resource actions' })).not.toBeInTheDocument();
+      expect(settingsRequests).toBe(0);
+    });
+
+    it.each([
+      { name: 'the plugin allows edits', folder: { ...PLUGIN_FOLDER, managerAllowsEdits: true }, canEdit: true },
+      { name: 'the value is unknown, as on search hits', folder: PLUGIN_FOLDER, canEdit: true },
+      {
+        name: 'the user cannot edit the folder',
+        folder: { ...PLUGIN_FOLDER, managerAllowsEdits: false },
+        canEdit: false,
+      },
+    ])('renders the plain badge when $name', async ({ folder, canEdit }) => {
+      const { user } = render(<FolderRepo folder={folder} canEdit={canEdit} />);
+      await user.hover(screen.getByTestId('icon-exchange-alt'));
+
+      expect(await screen.findByText('Managed by: Plugin my-app')).toBeInTheDocument();
+      expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { name: 'an unmanaged parent', parent: {} },
+      { name: 'a parent of another plugin', parent: { managedBy: ManagerKind.Plugin, managerId: 'other-app' } },
+    ])('renders the badge below $name', ({ parent }) => {
+      render(<FolderRepo folder={PLUGIN_FOLDER} parent={parent} canEdit />);
+
+      expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    });
+
+    it.each([
+      { name: 'below a folder of the same plugin', folder: PLUGIN_FOLDER, parent: PLUGIN_FOLDER },
+      {
+        name: 'for a plugin-managed dashboard',
+        folder: { ...PLUGIN_FOLDER, kind: 'dashboard' as const },
+        parent: undefined,
+      },
+      ...[ManagerKind.Terraform, ManagerKind.Kubectl, ManagerKind.FileProvisioning].map((managedBy) => ({
+        name: `for a folder managed by ${managedBy}`,
+        folder: { ...PLUGIN_FOLDER, managedBy },
+        parent: undefined,
+      })),
+    ])('renders nothing $name', ({ folder, parent }) => {
+      render(<FolderRepo folder={folder} parent={parent} canEdit />);
+
+      expect(screen.queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    });
   });
 
   it('renders the resolved repository badge for a managed folder', async () => {
