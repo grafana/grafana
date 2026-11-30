@@ -62,7 +62,7 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: store, AccessClient: types.FixedAccessClient(true)})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = writer.Stop(context.Background()) })
+	t.Cleanup(func() { _ = writer.Stop(context.WithoutCancel(t.Context())) })
 
 	value := func(name, namespace, description, summary string) []byte {
 		body, err := json.Marshal(map[string]any{
@@ -135,7 +135,7 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	server, err := resource.NewResourceServer(options)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = server.Stop(context.Background()) })
+	t.Cleanup(func() { _ = server.Stop(context.WithoutCancel(t.Context())) })
 	t.Cleanup(release)
 
 	query := func() (*resourcepb.HybridSearchResponse, error) {
@@ -219,7 +219,7 @@ func isolatedClusterEmbeddingDB(t *testing.T, dsn string) *xorm.Engine {
 	_, err = admin.DB().ExecContext(t.Context(), "CREATE DATABASE "+name)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, err := admin.DB().ExecContext(context.Background(), "DROP DATABASE "+name)
+		_, err := admin.DB().ExecContext(context.WithoutCancel(t.Context()), "DROP DATABASE "+name)
 		if err != nil {
 			t.Error(err)
 		}
