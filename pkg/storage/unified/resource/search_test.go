@@ -2525,10 +2525,12 @@ func TestRebuildIndexesWithChangedSearchFields(t *testing.T) {
 		},
 	}
 	fields := NewSearchFieldsRegistry(nil, map[LowerGroupResource]string{NewLowerGroupResource(changed.Group, changed.Resource): "new"}, nil)
+	importTime := time.Now().Add(-time.Minute).Truncate(time.Second)
+	storage := &mockStorageBackend{lastImportTimes: []ResourceLastImportTime{{NamespacedResource: changed, LastImportTime: importTime}}}
 	server, err := newSearchServer(SearchOptions{
 		Backend: search, SearchFields: fields, MaxIndexAge: time.Hour,
 		Resources: &TestDocumentBuilderSupplier{GroupsResources: map[string]string{changed.Group: changed.Resource}},
-	}, &mockStorageBackend{}, nil, nil, nil, nil, nil, nil, nil, nil)
+	}, storage, nil, nil, nil, nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 
 	server.rebuildIndexesWithChangedSearchFields(t.Context())
@@ -2536,6 +2538,7 @@ func TestRebuildIndexesWithChangedSearchFields(t *testing.T) {
 	queued := server.rebuildQueue.Elements()
 	require.Len(t, queued, 1)
 	require.Equal(t, changed, queued[0].NamespacedResource)
+	require.Equal(t, importTime, queued[0].lastImportTime, "so the rebuild cannot take a snapshot older than the last import")
 }
 
 func TestRebuildIndexesIgnoresUnrelatedInvalidImportTime(t *testing.T) {

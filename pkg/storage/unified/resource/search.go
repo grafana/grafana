@@ -2019,7 +2019,12 @@ func (s *searchServer) rebuildIndexesWithChangedSearchFields(ctx context.Context
 		return
 	}
 	s.log.Info("search fields changed, rebuilding indexes", "indexes", keys)
-	s.findIndexesToRebuild(ctx, nil, keys, time.Now(), false)
+	// With import times, a rebuild cannot take a snapshot older than the last import.
+	importTimes, err := s.getLastImportTimes(ctx, keys)
+	if err != nil {
+		s.log.Warn("failed to get import times for indexes to rebuild", "error", err)
+	}
+	s.findIndexesToRebuild(ctx, importTimes, keys, time.Now(), false)
 }
 
 func (s *searchServer) scanForIndexesToRebuild(ctx context.Context, checkFullRebuilds bool) {
