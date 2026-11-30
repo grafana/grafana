@@ -81,15 +81,9 @@ func IsReservedName(name string) []string {
 	return nil
 }
 
-// IsValidNewObjectScope checks the namespace and name of an object being created.
-// The namespace must be one Grafana maps to an org or stack, and a
-// cluster-scoped name must not be one. Storage keys put a cluster-scoped name
-// where namespaced keys put the namespace, so a cluster-scoped object named like
-// a namespace would share its key prefix with that namespace's objects.
-//
-// Kept out of IsValidNamespace and IsValidGrafanaName because those also
-// validate stored keys as they are read, and objects saved before this rule
-// have to stay readable, updatable and deletable.
+// IsValidNewObjectScope checks a new object's namespace is a Grafana one and a
+// cluster-scoped name is not, so their storage keys can't share a prefix.
+// Only for creates: objects stored before this rule must stay usable.
 func IsValidNewObjectScope(namespace, name string) []string {
 	if namespace == "" {
 		if isGrafanaNamespace(name) {
