@@ -808,6 +808,7 @@ type fakeCascadeSearcher struct {
 	childrenByParent   map[string][]string
 	dashboardsByFolder map[string][]string
 	variablesByFolder  map[string][]string
+	linksByFolder      map[string][]string
 	// errByResource fails searches for a resource with a nil response, as a unified storage server does.
 	errByResource map[string]error
 	searchCtx     context.Context
@@ -829,6 +830,8 @@ func (s *fakeCascadeSearcher) Search(ctx context.Context, req *resourcepb.Resour
 			names = append(names, s.dashboardsByFolder[uid]...)
 		case dashv2beta1.VariableResourceInfo.GroupVersionResource().Resource:
 			names = append(names, s.variablesByFolder[uid]...)
+		case externalResourceGVR.Resource:
+			names = append(names, s.linksByFolder[uid]...)
 		}
 	}
 	rows := make([]*resourcepb.ResourceSearchRow, 0, len(names))
@@ -877,6 +880,16 @@ func unstructuredVariable(namespace, name string) *unstructured.Unstructured {
 	u.SetGroupVersionKind(dashv2beta1.VariableResourceInfo.GroupVersionKind())
 	u.SetNamespace(namespace)
 	u.SetName(name)
+	return u
+}
+
+func unstructuredLink(name, folderUID string) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(externalResourceGVR.GroupVersion().WithKind("ExternalResource"))
+	u.SetNamespace("default")
+	u.SetName(name)
+	u.SetUID(apitypes.UID("uid-" + name))
+	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
 	return u
 }
 
@@ -1291,6 +1304,67 @@ func TestCascadeDelete_DeletesAllVariablesInFolder(t *testing.T) {
 	}
 }
 
+func newLinkCascade(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, objs ...runtime.Object) (*cascadeDeleteStorage, *dynamicfake.FakeDynamicClient) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{externalResourceGVR: "ExternalResourceList"}, objs...)
+	s := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: nilDashboardClient, variableClient: nilVariableClient,
+		externalResourceClient: func(context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+			c := dyn.Resource(externalResourceGVR)
+			return &c, nil
+		}}
+	return s, dyn
+}
+
+func TestCascadeDelete_DeletesExternalResourcesInFolder(t *testing.T) {
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root"), "child": newFolder("child")}}
+	searcher := &fakeCascadeSearcher{
+		childrenByParent: map[string][]string{"root": {"child"}},
+		// "moved" is a stale hit: the link has since moved to another folder.
+		linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1", "moved"}, "child": {"synthetic-monitoring-2"}},
+	}
+	s, dyn := newLinkCascade(store, searcher,
+		unstructuredLink("synthetic-monitoring-1", "root"), unstructuredLink("synthetic-monitoring-2", "child"), unstructuredLink("moved", "elsewhere"))
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	links := dyn.Resource(externalResourceGVR).Namespace("default")
+	for _, name := range []string{"synthetic-monitoring-1", "synthetic-monitoring-2"} {
+		_, err := links.Get(ctxWithNamespace(), name, metav1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "link %s should be deleted", name)
+	}
+	_, err = links.Get(ctxWithNamespace(), "moved", metav1.GetOptions{})
+	require.NoError(t, err, "a link moved out of the folder is kept")
+
+	for _, action := range dyn.Actions() {
+		if del, ok := action.(k8stesting.DeleteAction); ok {
+			require.NotNil(t, del.GetDeleteOptions().Preconditions)
+			require.Equal(t, apitypes.UID("uid-"+del.GetName()), *del.GetDeleteOptions().Preconditions.UID)
+		}
+	}
+}
+
+func TestCascadeDelete_MissingExternalResourceGroupIsNoOp(t *testing.T) {
+	for name, searcher := range map[string]*fakeCascadeSearcher{
+		"search finds no index": {errByResource: map[string]error{externalResourceGVR.Resource: grpcstatus.Error(grpccodes.NotFound, "not found")}},
+		"stale hit, group gone": {linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setKubernetesFolderCascadeDeleteToggle(t, true)
+			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+			s, dyn := newLinkCascade(store, searcher)
+			dyn.PrependReactor("*", externalResourceGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewNotFound(externalResourceGVR.GroupResource(), "")
+			})
+
+			_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+			require.NoError(t, err)
+			require.Equal(t, []string{"root"}, store.deleted)
+		})
+	}
+}
+
 // recordingContentsDeleter records the folders whose contents were requested for deletion, the
 // requester each deletion was attributed to, and the ctx each call received.
 type recordingContentsDeleter struct {
@@ -1644,7 +1718,7 @@ func TestCascadeDelete_ForwardsOptionalInterfaces(t *testing.T) {
 	setKubernetesFolderCascadeDeleteToggle(t, false)
 
 	inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil)
+	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil)
 
 	watcher, ok := s.(rest.Watcher)
 	require.True(t, ok, "watch must be exposed when the wrapped store supports it")
@@ -1666,7 +1740,7 @@ func TestCascadeDelete_RejectsForcedCollectionDelete(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: enabled, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, forceDelete(), nil)
 			require.True(t, apierrors.IsBadRequest(err))
@@ -1685,7 +1759,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"a": newFolder("a")}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, opts, nil)
 			require.True(t, apierrors.IsMethodNotSupported(err), "got %v", err)
@@ -1696,7 +1770,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 	t.Run("flag off still forwards", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 		inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil).(rest.CollectionDeleter)
+		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil).(rest.CollectionDeleter)
 		_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
 		require.NoError(t, err)
 		require.True(t, inner.deletedCollection)
@@ -1724,7 +1798,7 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 	}
 	deleter := func(t *testing.T, store *watchableFolderStorage) rest.CollectionDeleter {
 		setAsyncCascadeDeleteOff(t)
-		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil).(rest.CollectionDeleter)
+		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil).(rest.CollectionDeleter)
 	}
 
 	t.Run("a selection with a finalizer folder is rejected before anything is deleted", func(t *testing.T) {
@@ -1873,7 +1947,7 @@ func (failingLister) List(context.Context, *metainternalversion.ListOptions) (ru
 
 func TestCascadeDelete_OptionalInterfacesNotExposedWhenUnsupported(t *testing.T) {
 	// Wrapped store lacks Watcher/CollectionDeleter: the wrapper must not advertise those verbs.
-	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil)
+	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil)
 
 	_, isWatcher := s.(rest.Watcher)
 	require.False(t, isWatcher)

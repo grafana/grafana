@@ -1242,6 +1242,21 @@ func TestValidateDelete(t *testing.T) {
 		},
 		expectedErr: "folder is not empty, contains 2 librarypanels",
 	}, {
+		name: "external resource links block the delete",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{Group: "externalresource.ext.grafana.app", Resource: "externalresources", Count: 2},
+				},
+			},
+		},
+		expectedErr: "folder is not empty, contains 2 externalresources",
+	}, {
 		name: "stats error - nil response without error",
 		folder: &folders.Folder{
 			ObjectMeta: metav1.ObjectMeta{

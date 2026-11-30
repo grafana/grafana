@@ -51,6 +51,7 @@ var (
 // resource means there is nothing to block or delete.
 var (
 	externalResourceClaimGVR = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresourceclaims"}
+	externalResourceGVR      = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresources"}
 )
 
 // externalResourceFolderLabel is set on claims, which aren't indexed in search, so they can be found
@@ -745,7 +746,7 @@ func validateOnDelete(ctx context.Context,
 		return publicErr
 	}
 
-	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables"}
+	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables", externalResourceGVR.Resource}
 
 	// Sorted so the refusal and its blocking_kind label don't depend on the response order.
 	stats := slices.Clone(resp.GetStats())

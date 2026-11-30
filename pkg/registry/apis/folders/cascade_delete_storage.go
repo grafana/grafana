@@ -10,6 +10,7 @@ import (
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/client-go/dynamic"
@@ -51,6 +52,9 @@ type cascadeDeleteStorage struct {
 	// variableClient resolves the variable apiserver client; nil when none is configured, in which
 	// case variable cleanup is skipped.
 	variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+	// externalResourceClient resolves the client for links served by the external resource app plugin;
+	// nil, or a nil client, skips their cleanup.
+	externalResourceClient resourceClientFunc
 	// contentsDeleter removes alert rules and library elements in each folder; nil when not wired
 	// (e.g. MT), in which case that cleanup is skipped.
 	contentsDeleter FolderContentsDeleter
@@ -62,8 +66,8 @@ type cascadeDeleteStorage struct {
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), externalResourceClient resourceClientFunc, contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, externalResourceClient: externalResourceClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -373,6 +377,12 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		return nil, false, err
 	}
 
+	// Remove the external resource links in this folder; their app's controller then deletes the
+	// originals.
+	if err := s.deleteExternalResourcesInFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
+	}
+
 	// Then the alert rules and library elements in this folder. Runs in the request path so a
 	// failure aborts the cascade, same as the dashboard sweep above. Skipped on dry-run: the
 	// RegistryService cleanups mutate the DB directly and have no dry-run mode.
@@ -617,6 +627,119 @@ func (s *cascadeDeleteStorage) variablesInFolder(ctx context.Context, namespace,
 		}
 
 		// The bleve Search path drives pagination off TotalHits + offset rather than a page token.
+		// Advance by the rows actually returned so a short page doesn't skip the remainder.
+		offset += int64(len(rows))
+		if offset >= resp.TotalHits {
+			return names, nil
+		}
+	}
+}
+
+// externalResourceDeleteAttempts bounds the read-then-delete retries for one link that keeps being
+// replaced under its name.
+const externalResourceDeleteAttempts = 3
+
+// deleteExternalResourcesInFolder deletes every external resource link in folderUID. Each link is read
+// first and deleted with its UID as a precondition, so a stale search hit can't delete a link that has
+// since moved to another folder, or a new link that took its name. A missing group means the plugin is
+// not installed, so there is nothing to delete.
+func (s *cascadeDeleteStorage) deleteExternalResourcesInFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
+	if s.externalResourceClient == nil {
+		return nil
+	}
+	svc, err := s.externalResourceClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get external resource client: %w", err)
+	}
+	if svc == nil {
+		return nil
+	}
+	client := (*svc).Namespace(namespace)
+
+	// Enumerate fully before deleting: offset paging is only valid against a stable collection.
+	names, err := s.namesInFolder(ctx, externalResourceGVR, namespace, folderUID)
+	if isResourceMissing(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		if err := deleteExternalResource(ctx, client, name, folderUID, cascadeDeleteOptions(options)); err != nil {
+			return fmt.Errorf("delete external resource %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func deleteExternalResource(ctx context.Context, client dynamic.ResourceInterface, name, folderUID string, options *metav1.DeleteOptions) error {
+	for range externalResourceDeleteAttempts {
+		obj, err := client.Get(ctx, name, metav1.GetOptions{})
+		if isResourceMissing(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if obj.GetAnnotations()[utils.AnnoKeyFolder] != folderUID {
+			return nil
+		}
+		uid := obj.GetUID()
+		opts := options.DeepCopy()
+		opts.Preconditions = &metav1.Preconditions{UID: &uid}
+		err = client.Delete(ctx, name, *opts)
+		if !apierrors.IsConflict(err) {
+			if isResourceMissing(err) {
+				return nil
+			}
+			return err
+		}
+		// Replaced since the read: check the new link's folder again.
+	}
+	return fmt.Errorf("link was replaced %d times during the delete", externalResourceDeleteAttempts)
+}
+
+// namesInFolder lists the names of all gvr resources whose grafana.app/folder annotation points at
+// folderUID, paging through the search results.
+func (s *cascadeDeleteStorage) namesInFolder(ctx context.Context, gvr schema.GroupVersionResource, namespace, folderUID string) ([]string, error) {
+	var (
+		names  []string
+		offset int64
+	)
+	for {
+		resp, err := s.searcher.Search(ctx, &resourcepb.ResourceSearchRequest{
+			Options: &resourcepb.ListOptions{
+				Key: &resourcepb.ResourceKey{
+					Namespace: namespace,
+					Group:     gvr.Group,
+					Resource:  gvr.Resource,
+				},
+				Fields: []*resourcepb.Requirement{{
+					Key:      resource.SEARCH_FIELD_FOLDER,
+					Operator: string(selection.Equals),
+					Values:   []string{folderUID},
+				}},
+			},
+			Fields:       []string{resource.SEARCH_FIELD_NAME},
+			Limit:        childFolderPageSize,
+			Offset:       offset,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		})
+		if err := resource.StatusErrorFromGRPC(err); err != nil {
+			logging.FromContext(ctx).Error("Failed to search resources in folder", "namespace", namespace, "folder", folderUID, "group", gvr.Group, "resource", gvr.Resource, "error", err)
+			return nil, err
+		}
+		rows, err := decodeSearchRows(resp)
+		if err != nil {
+			return nil, fmt.Errorf("decode %s in folder %q: %w", gvr.Resource, folderUID, err)
+		}
+		if len(rows) == 0 {
+			return names, nil
+		}
+		for _, row := range rows {
+			names = append(names, row.key.Name)
+		}
 		// Advance by the rows actually returned so a short page doesn't skip the remainder.
 		offset += int64(len(rows))
 		if offset >= resp.TotalHits {
