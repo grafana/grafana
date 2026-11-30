@@ -95,7 +95,7 @@ func (d decryptingSettings) GetPluginSettingByPluginID(context.Context, *plugins
 	return d.ps, nil
 }
 
-func (d decryptingSettings) DecryptedValues(*pluginsettings.DTO) map[string]string {
+func (d decryptingSettings) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
 	if d.calls != nil {
 		*d.calls++
 	}
@@ -449,8 +449,8 @@ func (r readOnlySettings) GetPluginSettingByPluginID(_ context.Context, args *pl
 	return nil, pluginsettings.ErrPluginSettingNotFound
 }
 
-func (readOnlySettings) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
-	return (&pluginsettings.FakePluginSettings{}).DecryptedValues(ps)
+func (readOnlySettings) DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string {
+	return (&pluginsettings.FakePluginSettings{}).DecryptedValues(ctx, ps)
 }
 
 func TestReadOnlyLegacySettingsStore(t *testing.T) {
@@ -485,7 +485,9 @@ func (f failingSettings) GetPluginSettingByPluginID(context.Context, *pluginsett
 	return nil, f.err
 }
 
-func (failingSettings) DecryptedValues(*pluginsettings.DTO) map[string]string { return nil }
+func (failingSettings) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
+	return nil
+}
 
 func TestLegacySettingsStoreKeepsReaderStatus(t *testing.T) {
 	ctx := request.WithNamespace(context.Background(), "default")

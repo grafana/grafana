@@ -78,17 +78,11 @@ func toSecureJSONData(secure resource.InlineSecureValues) map[string]string {
 // that is not tenant-scoped by org ID can take the namespace from the context.
 type LegacySettingsReader interface {
 	GetPluginSettingByPluginID(ctx context.Context, args *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error)
-	DecryptedValues(ps *pluginsettings.DTO) map[string]string
+	DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string
 }
 
 type legacySettingsWriter interface {
 	UpdatePluginSetting(ctx context.Context, args *pluginsettings.UpdateArgs) error
-}
-
-// contextDecrypter decrypts with the request's context, for a reader whose
-// keys depend on the tenant. It takes precedence over DecryptedValues.
-type contextDecrypter interface {
-	decryptedValues(ctx context.Context, ps *pluginsettings.DTO) (map[string]string, error)
 }
 
 type settingsStorage struct {
@@ -213,17 +207,8 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 	if ps != nil {
 		// Only the settings subresources need the values, so decrypt when they ask.
 		pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
-			var decrypted map[string]string
-			if d, ok := s.pluginSettings.(contextDecrypter); ok {
-				var err error
-				if decrypted, err = d.decryptedValues(ctx, ps); err != nil {
-					return nil, err
-				}
-			} else {
-				decrypted = s.pluginSettings.DecryptedValues(ps)
-			}
 			values := map[string]string{}
-			for k, v := range decrypted {
+			for k, v := range s.pluginSettings.DecryptedValues(ctx, ps) {
 				// Secrets removed before removals deleted the key are stored as an
 				// encrypted empty string.
 				if v != "" {

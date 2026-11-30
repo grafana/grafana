@@ -72,7 +72,7 @@ func (ps *FakePluginSettings) UpdatePluginSettingPluginVersion(ctx context.Conte
 
 // DecryptedValues returns the secureJSONData of the provided plugin setting. The fake
 // does not encrypt, so the stored bytes are the plaintext.
-func (ps *FakePluginSettings) DecryptedValues(dto *DTO) map[string]string {
+func (ps *FakePluginSettings) DecryptedValues(_ context.Context, dto *DTO) map[string]string {
 	values := make(map[string]string, len(dto.SecureJSONData))
 	for k, v := range dto.SecureJSONData {
 		values[k] = string(v)

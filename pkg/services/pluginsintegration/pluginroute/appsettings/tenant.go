@@ -16,8 +16,7 @@ import (
 )
 
 // TenantSettings returns the plugin settings service of the tenant that the
-// request context's namespace names. Each tenant needs its own service, since
-// a service caches decrypted values by row ID.
+// request context's namespace names.
 type TenantSettings func(ctx context.Context) (pluginsettings.Service, error)
 
 // NewTenantSettingsStore serves one plugin's settings from many tenants'
@@ -41,7 +40,6 @@ type tenantSettings struct {
 var (
 	_ LegacySettingsReader = tenantSettings{}
 	_ legacySettingsWriter = tenantSettings{}
-	_ contextDecrypter     = tenantSettings{}
 )
 
 // service resolves the tenant's service after checking that the requester may
@@ -85,16 +83,13 @@ func (t tenantSettings) UpdatePluginSetting(ctx context.Context, args *pluginset
 	return svc.UpdatePluginSetting(ctx, args)
 }
 
-func (t tenantSettings) decryptedValues(ctx context.Context, ps *pluginsettings.DTO) (map[string]string, error) {
+// DecryptedValues returns no values when the tenant cannot be resolved, as
+// pluginsettings.Service does when decryption fails.
+func (t tenantSettings) DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string {
 	svc, err := t.service(ctx)
 	if err != nil {
-		return nil, err
+		logger.FromContext(ctx).Error("Failed to resolve the tenant to decrypt plugin settings", "plugin", t.pluginID, "error", err)
+		return map[string]string{}
 	}
-	return svc.DecryptedValues(ps), nil
-}
-
-// DecryptedValues cannot choose a tenant without a context. The settings store
-// calls decryptedValues instead.
-func (tenantSettings) DecryptedValues(*pluginsettings.DTO) map[string]string {
-	return map[string]string{}
+	return svc.DecryptedValues(ctx, ps)
 }
