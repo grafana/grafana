@@ -1,6 +1,6 @@
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents } from '@grafana/runtime';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
 /**
@@ -21,6 +21,6 @@ export function TopBarExtensionPoint() {
     props: {},
     components: components,
     limit: 1,
-    pluginId: SETUPGUIDE_PLUGIN_ID,
+    pluginId: SETUPGUIDE_APP_ID,
   });
 }
