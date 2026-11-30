@@ -13,7 +13,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/open-feature/go-sdk-contrib/providers/ofrep"
 	"github.com/open-feature/go-sdk/openfeature"
-	"golang.org/x/sync/singleflight"
 )
 
 const flagStreamingRenderDecoder = "graphite.streaming-render-decoder"
@@ -63,13 +62,14 @@ func flagEvaluationContext(pluginCtx backend.PluginContext, hostAttrs map[string
 	return openfeature.NewEvaluationContext(namespace, attrs)
 }
 
-// ofrepFlags evaluates flags against the host's OFREP endpoint and caches each
-// answer for the host's TTL. A failed request caches false.
+// ofrepFlags caches answers from the host's OFREP endpoint for the host's TTL and refreshes them in
+// the background, so queries never wait. The answer is false before the first request and after a failed one.
 type ofrepFlags struct {
-	group     singleflight.Group
-	mu        sync.Mutex
-	providers map[string]*ofrep.Provider
-	answers   map[string]ofrepAnswer
+	mu         sync.Mutex
+	providers  map[string]*ofrep.Provider
+	answers    map[string]ofrepAnswer
+	refreshing map[string]bool
+	refreshes  sync.WaitGroup
 }
 
 type ofrepAnswer struct {
@@ -78,42 +78,37 @@ type ofrepAnswer struct {
 }
 
 func newOFREPFlags() *ofrepFlags {
-	return &ofrepFlags{providers: map[string]*ofrep.Provider{}, answers: map[string]ofrepAnswer{}}
+	return &ofrepFlags{providers: map[string]*ofrep.Provider{}, answers: map[string]ofrepAnswer{}, refreshing: map[string]bool{}}
 }
 
 func (f *ofrepFlags) isEnabled(ctx context.Context, logger log.Logger, of config.OpenFeatureConfig, flag string, evalCtx openfeature.EvaluationContext) bool {
 	key := flag + "|" + of.URL + "|" + evalCtx.TargetingKey()
-	if a, fresh := f.answer(key); fresh {
-		return a.enabled
-	}
-	v, _, _ := f.group.Do(key, func() (any, error) {
-		if a, fresh := f.answer(key); fresh {
-			return a, nil
-		}
-		flat := openfeature.FlattenedContext{openfeature.TargetingKey: evalCtx.TargetingKey()}
-		maps.Copy(flat, evalCtx.Attributes())
-		// Every caller in the TTL window shares the answer, so one caller's cancellation must not fail it.
-		detail := f.provider(of.URL).BooleanEvaluation(context.WithoutCancel(ctx), flag, false, flat)
-		failed := detail.Reason == openfeature.ErrorReason
-		if failed {
-			logger.Warn("Feature flag evaluation failed", "flag", flag, "error", detail.ResolutionError.Error())
-		}
-		a := ofrepAnswer{enabled: !failed && detail.Value, expires: time.Now().Add(cmp.Or(of.CacheTTL, ofrepDefaultCacheTTL))}
-
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		f.answers[key] = a
-		return a, nil
-	})
-	a, _ := v.(ofrepAnswer)
-	return a.enabled
-}
-
-func (f *ofrepFlags) answer(key string) (ofrepAnswer, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	a, ok := f.answers[key]
-	return a, ok && time.Now().Before(a.expires)
+	if (!ok || !time.Now().Before(a.expires)) && !f.refreshing[key] {
+		f.refreshing[key] = true
+		// The refresh outlives the query that starts it.
+		refreshCtx := context.WithoutCancel(ctx)
+		f.refreshes.Go(func() { f.refresh(refreshCtx, logger, of, flag, evalCtx, key) })
+	}
+	return a.enabled
+}
+
+func (f *ofrepFlags) refresh(ctx context.Context, logger log.Logger, of config.OpenFeatureConfig, flag string, evalCtx openfeature.EvaluationContext, key string) {
+	flat := openfeature.FlattenedContext{openfeature.TargetingKey: evalCtx.TargetingKey()}
+	maps.Copy(flat, evalCtx.Attributes())
+	detail := f.provider(of.URL).BooleanEvaluation(ctx, flag, false, flat)
+	failed := detail.Reason == openfeature.ErrorReason
+	if failed {
+		logger.Warn("Feature flag evaluation failed", "flag", flag, "error", detail.ResolutionError.Error())
+	}
+	a := ofrepAnswer{enabled: !failed && detail.Value, expires: time.Now().Add(cmp.Or(of.CacheTTL, ofrepDefaultCacheTTL))}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers[key] = a
+	delete(f.refreshing, key)
 }
 
 func (f *ofrepFlags) provider(url string) *ofrep.Provider {

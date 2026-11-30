@@ -51,6 +51,7 @@ type fakeOFREP struct {
 	mu       sync.Mutex
 	status   int
 	value    bool
+	hold     chan struct{}
 	contexts []map[string]any
 }
 
@@ -72,10 +73,25 @@ func (f *fakeOFREP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.contexts = append(f.contexts, body.Context)
-	w.WriteHeader(f.status)
-	_, _ = fmt.Fprintf(w, `{"key":%q,"value":%t,"reason":"TARGETING_MATCH","variant":"v"}`, flagStreamingRenderDecoder, f.value)
+	status, value, hold := f.status, f.value, f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `{"key":%q,"value":%t,"reason":"TARGETING_MATCH","variant":"v"}`, flagStreamingRenderDecoder, value)
+}
+
+func (f *fakeOFREP) holdResponses(t *testing.T) (release func()) {
+	t.Helper()
+	hold := make(chan struct{})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hold = hold
+	release = sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+	return release
 }
 
 func ofrepHost(t *testing.T) (*fakeOFREP, context.Context) {
@@ -177,43 +193,75 @@ func TestStreamingRenderDecoderEnabledOverOFREP(t *testing.T) {
 	service := func() *Service {
 		return &Service{logger: log.NewNullLogger(), flags: &fakeFlags{}, ofrep: newOFREPFlags()}
 	}
+	enabledAfterRefresh := func(ctx context.Context, s *Service, pluginCtx backend.PluginContext) bool {
+		s.streamingRenderDecoderEnabled(ctx, pluginCtx)
+		s.ofrep.refreshes.Wait()
+		return s.streamingRenderDecoderEnabled(ctx, pluginCtx)
+	}
 
-	t.Run("evaluates against the host endpoint once per TTL", func(t *testing.T) {
+	t.Run("off before the first answer, then evaluates against the host endpoint once per TTL", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		s := service()
+		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		s.ofrep.refreshes.Wait()
 		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
 		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
 		assert.Equal(t, []map[string]any{{"targetingKey": "stacks-1", "namespace": "stacks-1", "slug": "mystack"}}, host.requests())
 		assert.Zero(t, s.flags.(*fakeFlags).calls)
 	})
 
+	t.Run("off while the first request waits", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		release := host.holdResponses(t)
+		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		release()
+		s.ofrep.refreshes.Wait()
+		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.Len(t, host.requests(), 1)
+	})
+
 	t.Run("caches per targeting key", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		s := service()
-		s.streamingRenderDecoderEnabled(ctx, pluginCtx)
-		s.streamingRenderDecoderEnabled(ctx, backend.PluginContext{Namespace: "stacks-2"})
+		enabledAfterRefresh(ctx, s, pluginCtx)
+		enabledAfterRefresh(ctx, s, backend.PluginContext{Namespace: "stacks-2"})
 		assert.Len(t, host.requests(), 2)
 	})
 
 	t.Run("off when the host serves false", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		host.set(http.StatusOK, false)
-		assert.False(t, service().streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.False(t, enabledAfterRefresh(ctx, service(), pluginCtx))
 	})
 
 	t.Run("off when the first request fails", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		host.set(http.StatusInternalServerError, true)
-		assert.False(t, service().streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.False(t, enabledAfterRefresh(ctx, service(), pluginCtx))
 	})
 
 	t.Run("off when a refresh fails", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		s := service()
-		require.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
 		expireAnswers(s.ofrep)
 		host.set(http.StatusInternalServerError, true)
-		assert.False(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.False(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		assert.Len(t, host.requests(), 2)
+	})
+
+	t.Run("serves the expired answer while one refresh waits", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		expireAnswers(s.ofrep)
+		release := host.holdResponses(t)
+		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
+		release()
+		s.ofrep.refreshes.Wait()
 		assert.Len(t, host.requests(), 2)
 	})
 
@@ -222,7 +270,8 @@ func TestStreamingRenderDecoderEnabledOverOFREP(t *testing.T) {
 		s := service()
 		cancelled, cancel := context.WithCancelCause(ctx)
 		cancel(errors.New("query cancelled"))
-		assert.True(t, s.streamingRenderDecoderEnabled(cancelled, pluginCtx))
+		assert.False(t, s.streamingRenderDecoderEnabled(cancelled, pluginCtx))
+		s.ofrep.refreshes.Wait()
 		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
 		assert.Len(t, host.requests(), 1)
 	})
