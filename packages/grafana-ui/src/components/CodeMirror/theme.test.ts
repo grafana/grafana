@@ -8,6 +8,14 @@ import { loadLanguageExtension } from './languageLoader';
 import { createCodeEditorTheme } from './theme';
 import { type CodeMirrorThemeOverrides } from './types';
 
+const editors: EditorView[] = [];
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.destroy();
+  }
+});
+
 function normalizeColor(color: string): string {
   const element = document.createElement('div');
   element.style.color = color;
@@ -23,7 +31,7 @@ function createEditor(
   language: Extension = sql(),
   overrides?: CodeMirrorThemeOverrides
 ): EditorView {
-  return new EditorView({
+  const editor = new EditorView({
     parent: document.body,
     state: EditorState.create({
       doc,
@@ -36,6 +44,8 @@ function createEditor(
       ],
     }),
   });
+  editors.push(editor);
+  return editor;
 }
 
 describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) => {
@@ -52,9 +62,6 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
     expect(getComputedStyle(editor.contentDOM.querySelector('.cm-activeLine')!).backgroundColor).toBe(
       normalizeColor(theme.colors.background.secondary)
     );
-
-    editor.destroy();
-    editor.dom.remove();
   });
 
   it('merges selector overrides while retaining Grafana styles and syntax colors', () => {
@@ -65,35 +72,28 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
       '.cm-scroller': { fontFamily: 'custom-monospace' },
       '.cm-line': { paddingLeft: '12px' },
     });
-    try {
-      expect(getComputedStyle(editor.dom).backgroundColor).toBe('transparent');
-      expect(getComputedStyle(editor.dom).fontSize).toBe('18px');
-      expect(getComputedStyle(editor.dom).color).toBe(normalizeColor(theme.components.input.text));
-      expect(getComputedStyle(editor.dom.querySelector('.cm-gutters')!).backgroundColor).toBe('transparent');
-      expect(getComputedStyle(editor.dom.querySelector('.cm-gutters')!).borderRightColor).toBe(
-        normalizeColor(theme.components.input.borderColor)
-      );
-      expect(getComputedStyle(editor.scrollDOM).fontFamily).toBe('custom-monospace');
-      expect(getComputedStyle(editor.contentDOM.querySelector('.cm-line')!).paddingLeft).toBe('12px');
-      expect(editor.contentDOM.querySelector('span')).toHaveStyle({ color: theme.components.codeEditor.keyword });
-    } finally {
-      editor.destroy();
-      editor.dom.remove();
-    }
+
+    expect(getComputedStyle(editor.dom).backgroundColor).toBe('transparent');
+    expect(getComputedStyle(editor.dom).fontSize).toBe('18px');
+    expect(getComputedStyle(editor.dom).color).toBe(normalizeColor(theme.components.input.text));
+    expect(getComputedStyle(editor.dom.querySelector('.cm-gutters')!).backgroundColor).toBe('transparent');
+    expect(getComputedStyle(editor.dom.querySelector('.cm-gutters')!).borderRightColor).toBe(
+      normalizeColor(theme.components.input.borderColor)
+    );
+    expect(getComputedStyle(editor.scrollDOM).fontFamily).toBe('custom-monospace');
+    expect(getComputedStyle(editor.contentDOM.querySelector('.cm-line')!).paddingLeft).toBe('12px');
+    expect(editor.contentDOM.querySelector('span')).toHaveStyle({ color: theme.components.codeEditor.keyword });
   });
 
   it('uses the Grafana focus treatment', () => {
     const theme = createTheme({ colors: { mode } });
-    const editor = createEditor(theme);
+    createEditor(theme);
     const focusRule = Array.from(document.styleSheets)
       .flatMap((styleSheet) => Array.from(styleSheet.cssRules))
       .find((rule) => rule.cssText.includes('cm-focused') && rule.cssText.includes('box-shadow'));
 
     expect(focusRule?.cssText).toContain('outline: 2px dotted transparent');
     expect(focusRule?.cssText).toContain('box-shadow');
-
-    editor.destroy();
-    editor.dom.remove();
   });
 
   it('removes the active-line treatment while text is selected', () => {
@@ -110,9 +110,6 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
 
     expect(editor.dom).not.toHaveClass('cm-hasSelection');
     expect(getComputedStyle(activeLine).backgroundColor).toBe(normalizeColor(theme.colors.background.secondary));
-
-    editor.destroy();
-    editor.dom.remove();
   });
 
   it('uses the CodeEditor semantic colors for SQL syntax', () => {
@@ -134,9 +131,6 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
     expect(variable).toBeDefined();
     expect(getComputedStyle(keyword!).color).toBe(normalizeColor(theme.components.codeEditor.keyword));
     expect(getComputedStyle(variable!).color).toBe(normalizeColor(theme.components.codeEditor.variable));
-
-    editor.destroy();
-    editor.dom.remove();
   });
 
   it.each([
@@ -152,17 +146,12 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
     const language = await loadLanguageExtension('yaml');
     const editor = createEditor(theme, doc, [language!, EditorState.readOnly.of(true)]);
 
-    try {
-      const valueElement = Array.from(editor.contentDOM.querySelectorAll('span')).find(
-        (span) => span.textContent?.trim() === value
-      );
+    const valueElement = Array.from(editor.contentDOM.querySelectorAll('span')).find(
+      (span) => span.textContent?.trim() === value
+    );
 
-      expect(valueElement).toHaveStyle({ color: theme.components.codeEditor.string });
-      expect(editor.contentDOM.querySelector('span')).toHaveStyle({ color: theme.components.codeEditor.variable });
-    } finally {
-      editor.destroy();
-      editor.dom.remove();
-    }
+    expect(valueElement).toHaveStyle({ color: theme.components.codeEditor.string });
+    expect(editor.contentDOM.querySelector('span')).toHaveStyle({ color: theme.components.codeEditor.variable });
   });
 
   it.each(['&a key', '!!str key', '&a !!str key', '!!str &a key'])(
@@ -172,17 +161,12 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
       const language = await loadLanguageExtension('yaml');
       const editor = createEditor(theme, `${key}: value`, [language!, EditorState.readOnly.of(true)]);
 
-      try {
-        const spans = Array.from(editor.contentDOM.querySelectorAll('span'));
-        const keyElement = spans.find((span) => span.textContent === 'key');
-        const valueElement = spans.find((span) => span.textContent === 'value');
+      const spans = Array.from(editor.contentDOM.querySelectorAll('span'));
+      const keyElement = spans.find((span) => span.textContent === 'key');
+      const valueElement = spans.find((span) => span.textContent === 'value');
 
-        expect(keyElement).toHaveStyle({ color: theme.components.codeEditor.variable });
-        expect(valueElement).toHaveStyle({ color: theme.components.codeEditor.string });
-      } finally {
-        editor.destroy();
-        editor.dom.remove();
-      }
+      expect(keyElement).toHaveStyle({ color: theme.components.codeEditor.variable });
+      expect(valueElement).toHaveStyle({ color: theme.components.codeEditor.string });
     }
   );
 
@@ -192,16 +176,11 @@ describe.each(['light', 'dark'] as const)('Grafana CodeEditor %s theme', (mode) 
     const language = await loadLanguageExtension(languageId);
     const editor = createEditor(theme, doc, language!);
 
-    try {
-      const text = Array.from(editor.contentDOM.querySelector('.cm-line')!.childNodes).find(
-        (node) => node.textContent === 'plain prose'
-      )!;
-      expect(text.nodeType).toBe(Node.TEXT_NODE);
-      expect(editor.dom).toHaveStyle({ color: theme.components.input.text });
-    } finally {
-      editor.destroy();
-      editor.dom.remove();
-    }
+    const text = Array.from(editor.contentDOM.querySelector('.cm-line')!.childNodes).find(
+      (node) => node.textContent === 'plain prose'
+    )!;
+    expect(text.nodeType).toBe(Node.TEXT_NODE);
+    expect(editor.dom).toHaveStyle({ color: theme.components.input.text });
   });
 
   it('keeps syntax colors above the WCAG AA text contrast threshold', () => {

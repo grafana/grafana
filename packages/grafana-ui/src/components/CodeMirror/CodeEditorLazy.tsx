@@ -20,8 +20,8 @@ type PublicBaseProps = Omit<CodeMirrorEditorProps, 'loadingFallback'>;
 type EveryProp<T> = { [K in keyof Required<T>]: T[K] };
 
 /**
- * Copies only the public props, so a plugin's raw extensions never reach CodeMirror,
- * even through a type cast or plain JavaScript.
+ * TypeScript permits extra properties in JSX spreads. Filter at runtime so
+ * extensions from a plugin's own CodeMirror instance cannot reach the shared editor.
  */
 function getPublicProps(props: CodeMirrorEditorProps): EveryProp<PublicBaseProps> {
   return {

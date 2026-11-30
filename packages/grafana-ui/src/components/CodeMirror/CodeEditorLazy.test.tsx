@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { VariableOrigin } from '@grafana/data';
 
 import { CodeMirrorEditor, InternalCodeMirrorEditor } from './CodeEditorLazy';
-import { type CodeMirrorCompletionContext, type CodeMirrorEditorProps, type SignatureHelpProvider } from './types';
+import { type CodeMirrorCompletionContext, type SignatureHelpProvider } from './types';
 
 const signature =
   (name: string): SignatureHelpProvider =>
@@ -25,7 +25,7 @@ describe('CodeMirrorEditor', () => {
       onChange: jest.fn(),
       placeholder: 'Write a query',
       extensions: [{}],
-    } as unknown as CodeMirrorEditorProps;
+    };
 
     render(<CodeMirrorEditor {...props} />);
 
