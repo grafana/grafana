@@ -1,6 +1,5 @@
 import { type ChatContextItem, openAssistant } from '@grafana/assistant';
 import { locationService } from '@grafana/runtime';
-
 import { startTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 
 import { buildPlanningInstructions, openTemplateInAssistant, startPlanningInAssistant } from './handoff';
