@@ -24,7 +24,7 @@ func TestInProcessStreamInterceptorPropagatesClientSpan(t *testing.T) {
 	grpc_health_v1.RegisterHealthServer(channel, health.NewServer())
 
 	provider := sdktrace.NewTracerProvider()
-	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	ctx, parent := provider.Tracer("test").Start(ctx, "client")
