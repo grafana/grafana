@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -61,19 +61,31 @@ export function PlanningBanner({
   );
 }
 
+/** Plans Composer opened on by itself, so closing it is not undone by opening it again. */
+const openedPlans = new Set<string>();
+
 /**
  * Composer on the plan: the preview is arranged there, and comments on the placeholders revise the plan.
  * Offered once the preview owns the plan (plan editing on) and Assistant listens for plan entry requests.
+ * It opens by itself once per plan, with no tool on, since the preview can be arranged only there; the
+ * preview is Assistant's own work, so the entry is for Assistant's edit.
  */
 function PlanComposerButton({ dashboard, planId }: { dashboard: DashboardScene; planId: string }) {
   const entry = useAssistantComposerEntry('plan');
   const pending = useSyncExternalStore(subscribeToComposerEnterRequests, getPendingComposerEnterTarget);
   const state = dashboard.useState();
   const inComposer = isComposerMode(state);
-  if (!entry || (!inComposer && !canEnterPlanComposer(dashboard, planId).ok)) {
+  const canEnter = !inComposer && canEnterPlanComposer(dashboard, planId).ok;
+  const opening = pending?.resource === 'plan' && pending.uid === planId;
+  useEffect(() => {
+    if (entry && canEnter && !opening && !openedPlans.has(planId)) {
+      openedPlans.add(planId);
+      entry.request({ resource: 'plan', uid: planId }, { assistantEdit: true });
+    }
+  }, [entry, canEnter, opening, planId]);
+  if (!entry || (!inComposer && !canEnter)) {
     return null;
   }
-  const opening = pending?.resource === 'plan' && pending.uid === planId;
   return (
     <Tooltip
       placement="bottom"
@@ -133,4 +145,8 @@ function getStyles(theme: GrafanaTheme2) {
       whiteSpace: 'nowrap',
     }),
   };
+}
+
+export function resetOpenedPlansForTests() {
+  openedPlans.clear();
 }
