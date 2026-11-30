@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"maps"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets"
 	"github.com/grafana/grafana/pkg/services/secrets/fakes"
 	secretsManager "github.com/grafana/grafana/pkg/services/secrets/manager"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -24,8 +28,8 @@ func TestMain(m *testing.M) {
 }
 
 func TestService_DecryptedValuesCache(t *testing.T) {
-	t.Run("When plugin settings hasn't been updated, encrypted JSON should be fetched from cache", func(t *testing.T) {
-		ctx := context.Background()
+	t.Run("When plugin settings hasn't been updated, decrypted JSON should be fetched from cache", func(t *testing.T) {
+		ctx := t.Context()
 
 		secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		psService := ProvideService(nil, secretsService)
@@ -44,22 +48,50 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 		}
 
 		// Populate cache
-		password, ok := psService.DecryptedValues(&ps)["password"]
-		require.Equal(t, "password", password)
-		require.True(t, ok)
+		first := psService.DecryptedValues(&ps)
+		require.Equal(t, map[string]string{"password": "password"}, first)
 
+		// The same map is returned, so the values were not decrypted again.
+		second := psService.DecryptedValues(&ps)
+		require.Equal(t, reflect.ValueOf(first).Pointer(), reflect.ValueOf(second).Pointer())
+	})
+
+	t.Run("When secure JSON changes within the same updated time, encrypted JSON should not be fetched from cache", func(t *testing.T) {
+		ctx := t.Context()
+
+		secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
+		psService := ProvideService(nil, secretsService)
+
+		encryptedJsonData, err := secretsService.EncryptJsonData(
+			ctx,
+			map[string]string{
+				"password": "password",
+			}, secrets.WithoutScope())
+		require.NoError(t, err)
+
+		updated := time.Unix(100, 0)
+		ps := pluginsettings.DTO{
+			ID:             1,
+			JSONData:       map[string]any{},
+			SecureJSONData: encryptedJsonData,
+			Updated:        updated,
+		}
+
+		// Populate cache
+		require.Equal(t, map[string]string{"password": "password"}, psService.DecryptedValues(&ps))
+
+		// The database stores updated with second precision, so a second write in the
+		// same second keeps the same updated time.
 		encryptedJsonData, err = secretsService.EncryptJsonData(
 			ctx,
 			map[string]string{
 				"password": "",
+				"apiKey":   "new",
 			}, secrets.WithoutScope())
 		require.NoError(t, err)
-
 		ps.SecureJSONData = encryptedJsonData
 
-		password, ok = psService.DecryptedValues(&ps)["password"]
-		require.Equal(t, "password", password)
-		require.True(t, ok)
+		require.Equal(t, map[string]string{"password": "", "apiKey": "new"}, psService.DecryptedValues(&ps))
 	})
 
 	t.Run("When plugin settings is updated, encrypted JSON should not be fetched from cache", func(t *testing.T) {
@@ -279,6 +311,69 @@ func TestIntegrationPluginSettings(t *testing.T) {
 		})
 	})
 
+	t.Run("UpdatePluginSetting removes secure keys set to an empty value", func(t *testing.T) {
+		ctx := t.Context()
+		storedKeys := func(t *testing.T, pluginID string) []string {
+			t.Helper()
+			ps, err := psService.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{OrgID: 1, PluginID: pluginID})
+			require.NoError(t, err)
+			keys := slices.Collect(maps.Keys(ps.SecureJSONData))
+			slices.Sort(keys)
+			return keys
+		}
+
+		// A new row leaves out keys with an empty value.
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "removal-app", Enabled: true,
+			SecureJSONData: map[string]string{"a": "x", "b": "y", "c": ""},
+		}))
+		require.Equal(t, []string{"a", "b"}, storedKeys(t, "removal-app"))
+
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "removal-app", Enabled: true,
+			SecureJSONData: map[string]string{"a": ""},
+		}))
+		require.Equal(t, []string{"b"}, storedKeys(t, "removal-app"))
+
+		// Removing the last key must still write the column.
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "removal-app", Enabled: true,
+			SecureJSONData: map[string]string{"b": ""},
+		}))
+		require.Empty(t, storedKeys(t, "removal-app"))
+	})
+
+	t.Run("UpdatePluginSetting without secure changes does not write secure_json_data", func(t *testing.T) {
+		if store.GetDialect().DriverName() != migrator.SQLite {
+			t.Skip("uses a SQLite trigger")
+		}
+		ctx := t.Context()
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: true,
+			SecureJSONData: map[string]string{"a": "x"},
+		}))
+
+		// A save that writes the secure map it read could overwrite a secure value that
+		// another request committed in the meantime. The trigger fails any such write.
+		exec := func(ctx context.Context, sql string) {
+			require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
+				_, err := sess.Exec(sql)
+				return err
+			}))
+		}
+		exec(ctx, `CREATE TRIGGER block_secure_write BEFORE UPDATE OF secure_json_data ON plugin_setting BEGIN SELECT RAISE(ABORT, 'secure_json_data written'); END`)
+		// t.Context() is canceled before cleanups run.
+		t.Cleanup(func() { exec(context.WithoutCancel(ctx), `DROP TRIGGER block_secure_write`) })
+
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: false, JSONData: map[string]any{"key": "value"},
+		}))
+		require.ErrorContains(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: false,
+			SecureJSONData: map[string]string{"a": "y"},
+		}), "secure_json_data written")
+	})
+
 	t.Run("Non-existing plugin settings", func(t *testing.T) {
 		t.Run("UpdatePluginSetting should insert plugin settings and publish PluginStateChangedEvent", func(t *testing.T) {
 			var pluginStateChangedEvent *pluginsettings.PluginStateChangedEvent
@@ -382,7 +477,7 @@ func TestIntegrationUpdatePluginSetting_Conflicts(t *testing.T) {
 				OrgId:    1,
 				PluginId: "raced-app",
 				JsonData: map[string]any{"key": "lost"},
-			}, stored.Updated)
+			}, stored.Updated, false)
 		})
 		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingConflict)
 		require.Equal(t, map[string]any{"key": "second"}, get(t, "raced-app").JSONData, "the later write is kept")
