@@ -1,7 +1,6 @@
 package schemaversion
 
 import (
-	"context"
 	"testing"
 )
 
@@ -59,7 +58,7 @@ func TestV31LabelsToFieldsMigration(t *testing.T) {
 				"panels":        []interface{}{tt.input},
 			}
 
-			err := V31(context.Background(), dashboard)
+			err := V31(t.Context(), dashboard)
 			if err != nil {
 				t.Fatalf("V31 migration failed: %v", err)
 			}

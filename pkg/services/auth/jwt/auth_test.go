@@ -768,7 +768,7 @@ func scenarioRunner(fn scenarioFunc, cbs ...configureFunc) func(t *testing.T) {
 		require.NoError(t, err)
 
 		fn(t, scenarioContext{
-			ctx:        context.Background(),
+			ctx:        t.Context(),
 			cfg:        authJWTSvc.Cfg,
 			authJWTSvc: authJWTSvc,
 		})

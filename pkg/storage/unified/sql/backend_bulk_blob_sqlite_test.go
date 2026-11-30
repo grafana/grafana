@@ -49,7 +49,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 
 	svc := storageBackend.(services.Service)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	blobBackend := storageBackend.(resource.BlobSupport)
 	server, err := resource.NewResourceServer(resource.ResourceServerOptions{
@@ -57,7 +57,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 		Blob:    resource.BlobConfig{Backend: blobBackend},
 	})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.WithoutCancel(t.Context()))) })
 
 	listener := bufconn.Listen(1 << 20)
 	grpcServer := grpc.NewServer(grpc.StreamInterceptor(func(_ any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, next grpc.StreamHandler) error {
@@ -134,7 +134,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 }
 
 func testBulkBlobRequester() *identity.StaticRequester {
-	return &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", OrgRole: identity.RoleAdmin, Namespace: "default"}
+	return &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", OrgRole: authlib.RoleAdmin, Namespace: "default"}
 }
 
 type bulkBlobContextStream struct {
