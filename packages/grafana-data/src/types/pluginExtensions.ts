@@ -6,6 +6,7 @@ import { type ScopedVars } from './ScopedVars';
 import { type DataSourcePluginMeta, type DataSourceSettings } from './datasource';
 import { type IconName } from './icon';
 import { type PanelData } from './panel';
+import { type ExposedComponentDiscovery } from './plugin';
 import { type AbsoluteTimeRange, type RawTimeRange, type TimeZone } from './time';
 
 // Plugin Extensions types
@@ -456,3 +457,10 @@ type Dashboard = {
   title: string;
   tags: string[];
 };
+
+export interface ExposedComponentDescriptor extends ExposedComponentDiscovery {
+  id: string;
+  pluginId: string;
+  title: string;
+  description?: string;
+}
