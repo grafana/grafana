@@ -1,7 +1,6 @@
 package pluginproxy
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -249,7 +248,7 @@ func TestAccessToken_datasourceIsolation(t *testing.T) {
 				}
 				secret := "secret-" + strconv.Itoa(i)
 				req := httptest.NewRequest(http.MethodGet, "http://datasource/query", nil)
-				ApplyRoute(context.Background(), req, "query", route,
+				ApplyRoute(t.Context(), req, "query", route,
 					dsInfo(ds, tc.types[i], map[string]string{"client_secret": secret}), &DataSourceProxySettings{})
 				require.Equal(t, "Bearer "+secret+"-token", req.Header.Get("Authorization"))
 			}

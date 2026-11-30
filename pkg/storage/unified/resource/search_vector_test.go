@@ -527,7 +527,7 @@ func TestVectorSearch_NoUserInContextReturnsUnauthenticated(t *testing.T) {
 	// context.Background() has no auth info — requireUserNamespace rejects
 	// with a 401 ErrorResult before any work happens (same shape as the
 	// other delegated-only RPCs).
-	resp, err := s.VectorSearch(context.Background(), &resourcepb.VectorSearchRequest{
+	resp, err := s.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q",
 	})
 	respErr := rpcErrorResult(t, err)
@@ -756,7 +756,7 @@ func TestVectorSearch_NamespaceMismatchIsForbidden(t *testing.T) {
 	}
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other-tenant", Type: authlib.TypeUser},
 	)
 	_, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
@@ -823,7 +823,7 @@ func TestVectorSearchSharedCollectionRejectsUnauthenticatedAndMismatchedNamespac
 		namespace string
 		code      int32
 	}{
-		{name: "missing identity", ctx: context.Background(), namespace: "tenant-a", code: http.StatusUnauthorized},
+		{name: "missing identity", ctx: t.Context(), namespace: "tenant-a", code: http.StatusUnauthorized},
 		{name: "other tenant", ctx: authedCtx(), namespace: "tenant-a", code: http.StatusForbidden},
 		{name: "shared storage marker", ctx: authedCtx(), namespace: vector.SharedNamespace, code: http.StatusForbidden},
 	} {
