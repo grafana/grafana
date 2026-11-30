@@ -9,7 +9,10 @@ import {
 import { getDataSourceInstance } from '@grafana/runtime';
 import {
   CustomVariable,
+  sceneGraph,
   SceneDataNode,
+  SceneFlexItem,
+  SceneFlexLayout,
   type SceneObject,
   SceneQueryRunner,
   SceneTimeRange,
@@ -400,6 +403,17 @@ describe('buildPanelAnnotationsFromDashboard', () => {
   it('offers annotations only for a panel that is showing some', () => {
     expect(hasPanelAnnotations(panelShowing([{ time: 1700000000000, text: 'deploy', source: deploys }]))).toBe(true);
     expect(hasPanelAnnotations(panelShowing([]))).toBe(false);
+  });
+
+  it("offers none for a panel without data of its own, rather than its dashboard's", () => {
+    const { $data } = panelShowing([{ time: 1700000000000, text: 'deploy', source: deploys }]).state;
+    const text = new VizPanel({ pluginId: 'text' });
+    new SceneFlexLayout({ $data: $data?.clone(), children: [new SceneFlexItem({ body: text })] });
+
+    // The dashboard's annotations are within reach of the panel, just not its own.
+    expect(sceneGraph.getData(text).state.data?.annotations?.[0].length).toBe(1);
+    expect(hasPanelAnnotations(text)).toBe(false);
+    expect(buildPanelAnnotationsFromDashboard(text)).toEqual([]);
   });
 
   // Exemplars reach a panel as annotation frames too, but no layer emitted them, so there is nothing to copy.

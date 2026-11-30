@@ -114,8 +114,13 @@ function sourceValues(frame: DataFrame): unknown[] {
   return frame.fields.find((field) => field.name === 'source')?.values ?? [];
 }
 
+/**
+ * The panel's own data only. sceneGraph.getData would climb to the nearest ancestor with data, and for a
+ * panel that runs no queries, such as a text panel, that is the dashboard's layers: every annotation it
+ * has, none of them shown on this panel.
+ */
 function getPanelAnnotationFrames(vizPanel: VizPanel): DataFrame[] {
-  return sceneGraph.getData(vizPanel).state.data?.annotations ?? [];
+  return vizPanel.state.$data?.state.data?.annotations ?? [];
 }
 
 function isAnnotationQuery(value: unknown): value is AnnotationQuery {
