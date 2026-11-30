@@ -40,6 +40,13 @@ func TestSearchTarget(t *testing.T) {
 			},
 			address: "old:1", search: "old:2",
 		},
+		"keeps search on an old grpc_address without grpc_index_address": {
+			sections: map[string]map[string]string{
+				"grafana-apiserver": {"address": "new:1", "search_server_address": "new:2"},
+				"unified_storage":   {"grpc_address": "old:1"},
+			},
+			address: "old:1", search: "",
+		},
 		"falls back key by key": {
 			sections: map[string]map[string]string{
 				"grafana-apiserver": {"address": "new:1"},

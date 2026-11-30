@@ -47,8 +47,8 @@ func buildSearchClient(cfg *setting.Cfg, logger logging.Logger, tracer trace.Tra
 }
 
 // searchTarget reads the storage and search addresses from [grafana-apiserver] like the rest of
-// Grafana. The operator's older [unified_storage] keys still win, key by key, so upgrading never
-// moves an operator that set them to another server.
+// Grafana. The operator's older [unified_storage] keys still win whenever they're set, so upgrading
+// never moves an operator that set them to another server.
 //
 // [grafana-apiserver]
 // address =
@@ -60,19 +60,20 @@ func buildSearchClient(cfg *setting.Cfg, logger logging.Logger, tracer trace.Tra
 func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourceTarget {
 	target := unified.RemoteResourceTargetFromConfig(cfg)
 	sec := cfg.SectionWithEnvOverrides("unified_storage")
-	for _, legacy := range []struct {
-		key, replacement string
-		address          *string
-	}{
-		{"grpc_address", "address", &target.Address},
-		{"grpc_index_address", "search_server_address", &target.SearchAddress},
-	} {
-		value := sec.Key(legacy.key).String()
-		if value == "" {
-			continue
+	legacy := func(key, replacement string) string {
+		value := sec.Key(key).String()
+		if value != "" {
+			logger.Warn("[unified_storage] "+key+" is deprecated; use [grafana-apiserver] "+replacement, "value", value)
 		}
-		logger.Warn("[unified_storage] "+legacy.key+" is deprecated; use [grafana-apiserver] "+legacy.replacement, "value", value)
-		*legacy.address = value
+		return value
+	}
+	if address := legacy("grpc_address", "address"); address != "" {
+		// Without grpc_index_address, search used to share the grpc_address connection; an
+		// inherited search_server_address must not redirect it.
+		target.Address, target.SearchAddress = address, ""
+	}
+	if address := legacy("grpc_index_address", "search_server_address"); address != "" {
+		target.SearchAddress = address
 	}
 	return target
 }
