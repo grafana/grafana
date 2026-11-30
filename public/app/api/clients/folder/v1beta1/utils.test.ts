@@ -3,7 +3,7 @@ import { type ResourceStats } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { getParsedCounts } from './utils';
 
 describe('getParsedCounts', () => {
-  it('prefers non-zero non-fallback counts, otherwise uses a non-zero sql-fallback (and normalizes legacy resource names)', () => {
+  it('normalizes counts by resource and preserves the existing preference for alert rules', () => {
     let counts: ResourceStats[] = [
       { group: 'folder.grafana.app', resource: 'folders', count: 0 },
       { group: 'dashboard.grafana.app', resource: 'dashboards', count: 0 },
@@ -27,14 +27,13 @@ describe('getParsedCounts', () => {
       { group: 'dashboard.grafana.app', resource: 'librarypanels', count: 2 },
       { group: 'rules.alerting.grafana.app', resource: 'alertrules', count: 2 },
       { group: 'sql-fallback', resource: 'alertrules', count: 1 },
-      // we ignore this altogether in this case
       { group: 'sql-fallback', resource: 'library_elements', count: 4 },
     ];
 
     expect(getParsedCounts(counts)).toEqual({
       folders: 2,
       dashboards: 0,
-      librarypanels: 2,
+      librarypanels: 4,
       alertrules: 2,
     });
 
@@ -45,6 +44,20 @@ describe('getParsedCounts', () => {
       ])
     ).toEqual({
       librarypanels: 3,
+    });
+  });
+
+  it.each([0, 3])('uses the legacy panel count of %i regardless of row order', (count) => {
+    const legacy = { group: 'sql-fallback', resource: 'library_elements', count };
+    const unified = { group: 'dashboard.grafana.app', resource: 'librarypanels', count: 2 };
+
+    expect(getParsedCounts([legacy, unified])).toEqual({ librarypanels: count });
+    expect(getParsedCounts([unified, legacy])).toEqual({ librarypanels: count });
+  });
+
+  it('uses the unified panel count when the legacy row is absent', () => {
+    expect(getParsedCounts([{ group: 'dashboard.grafana.app', resource: 'librarypanels', count: 2 }])).toEqual({
+      librarypanels: 2,
     });
   });
 

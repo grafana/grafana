@@ -51,14 +51,21 @@ const normalizeResourceName = (resource: string): string => RESOURCE_NAME_ALIASE
  *
  * The API may return two entries for the same resource — one from the resource's own group
  * (e.g. `dashboard.grafana.app`) and one from the `sql-fallback` group, sometimes under a
- * different legacy resource name (see `RESOURCE_NAME_ALIASES`). The non-fallback entry is
- * preferred, but a count of 0 is treated as "no data" and never beats a non-zero count,
- * even one coming from the fallback group.
+ * different legacy resource name (see `RESOURCE_NAME_ALIASES`). For library panels, the
+ * presence of a legacy row means SQL is authoritative, even when its count is zero.
+ * For other resources, prefer a non-zero count from the resource's own group.
  */
 export const getParsedCounts = (counts: ResourceStats[]): Record<string, number> => {
   const result: Record<string, number> = {};
 
+  const hasLegacyPanels = counts.some(
+    ({ group, resource }) => group === 'sql-fallback' && resource === 'library_elements'
+  );
+
   for (const { resource, count, group } of counts) {
+    if (hasLegacyPanels && resource === 'librarypanels') {
+      continue; // Ignore the dual-written copy, just as the folder delete check does.
+    }
     const name = normalizeResourceName(resource);
 
     if (result[name] === undefined) {
