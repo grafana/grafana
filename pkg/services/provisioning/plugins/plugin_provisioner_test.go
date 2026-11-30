@@ -20,7 +20,7 @@ func TestPluginProvisioner(t *testing.T) {
 		expectedErr := errors.New("test")
 		reader := &testConfigReader{err: expectedErr}
 		ap := PluginProvisioner{log: log.New("test"), cfgProvider: reader}
-		err := ap.applyChanges(context.Background(), "")
+		err := ap.applyChanges(t.Context(), "")
 		require.Equal(t, expectedErr, err)
 	})
 
@@ -50,7 +50,7 @@ func TestPluginProvisioner(t *testing.T) {
 			),
 		}
 
-		err := ap.applyChanges(context.Background(), "")
+		err := ap.applyChanges(t.Context(), "")
 		require.NoError(t, err)
 		require.Len(t, store.updateRequests, 4)
 
@@ -100,7 +100,7 @@ func TestPluginProvisioner(t *testing.T) {
 			),
 		}
 
-		err := ap.applyChanges(context.Background(), "")
+		err := ap.applyChanges(t.Context(), "")
 		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingDataTooLarge)
 		require.Empty(t, store.updateRequests)
 	})
@@ -124,7 +124,7 @@ func TestPluginProvisioner(t *testing.T) {
 			),
 		}
 
-		err := ap.applyChanges(context.Background(), "")
+		err := ap.applyChanges(t.Context(), "")
 		require.ErrorIs(t, err, ErrPluginProvisioningAutoEnabled)
 	})
 
@@ -145,7 +145,7 @@ func TestPluginProvisioner(t *testing.T) {
 			pluginStore:    pluginstore.NewFakePluginStore(),
 		}
 
-		err := ap.applyChanges(context.Background(), "")
+		err := ap.applyChanges(t.Context(), "")
 		require.ErrorIs(t, err, ErrPluginProvisioningNotFound)
 	})
 }
