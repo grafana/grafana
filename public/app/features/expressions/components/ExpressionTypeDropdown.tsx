@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { memo, type ReactElement, useCallback, useMemo } from 'react';
+import { memo, type ReactElement, useCallback, useId, useMemo } from 'react';
 
 import { FeatureState, type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { Dropdown, FeatureBadge, Icon, Menu, Tooltip, useStyles2 } from '@grafana/ui';
@@ -29,6 +29,7 @@ interface ExpressionMenuItemProps {
 const ExpressionMenuItem = memo<ExpressionMenuItemProps>(({ item, onSelect, disabled }) => {
   const { value, label, description } = item;
   const styles = useStyles2(getStyles);
+  const descriptionId = useId();
 
   const handleClick = useCallback(() => {
     onSelect(value!);
@@ -51,10 +52,14 @@ const ExpressionMenuItem = memo<ExpressionMenuItemProps>(({ item, onSelect, disa
           <Tooltip placement="right" content={tooltipContent!}>
             <Icon className={styles.infoIcon} name="info-circle" />
           </Tooltip>
+          <span className={styles.visuallyHidden} id={descriptionId}>
+            {tooltipContent}
+          </span>
         </div>
       )}
       key={value}
       label=""
+      ariaDescribedBy={descriptionId}
       onClick={handleClick}
       disabled={!!disabled}
     />
@@ -119,6 +124,18 @@ const getStyles = (theme: GrafanaTheme2) => {
       opacity: 0.7,
       color: theme.colors.text.secondary,
       flexShrink: 0,
+    }),
+
+    visuallyHidden: css({
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      padding: 0,
+      margin: '-1px',
+      overflow: 'hidden',
+      clip: 'rect(0, 0, 0, 0)',
+      whiteSpace: 'nowrap',
+      border: 0,
     }),
   };
 };

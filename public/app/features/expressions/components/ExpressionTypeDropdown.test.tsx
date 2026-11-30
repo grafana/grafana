@@ -18,8 +18,13 @@ describe('ExpressionTypeDropdown', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add expression' }));
     const menu = await screen.findByRole('menu');
-    const math = within(menu).getByRole('menuitem', { name: 'Math' });
+    const math = within(menu).getByRole('menuitem', { name: /^Math\b/ });
     expect(math).toHaveProperty('tagName', 'BUTTON');
+    const descriptionId = math.getAttribute('aria-describedby');
+    expect(descriptionId).toBeTruthy();
+    expect(document.getElementById(descriptionId!)).toHaveTextContent(
+      'Free-form math formulas on time series or number data.'
+    );
 
     math.focus();
     await user.keyboard('{Enter}');
@@ -42,12 +47,12 @@ describe('ExpressionTypeDropdown', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add expression' }));
     const menu = await screen.findByRole('menu');
-    const math = within(menu).getByRole('menuitem', { name: 'Math' });
+    const math = within(menu).getByRole('menuitem', { name: /^Math\b/ });
     expect(math).toBeDisabled();
     await user.click(math);
     expect(onSelect).not.toHaveBeenCalled();
 
-    await user.click(within(menu).getByRole('menuitem', { name: 'Reduce' }));
+    await user.click(within(menu).getByRole('menuitem', { name: /^Reduce\b/ }));
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(ExpressionQueryType.reduce);
   });
