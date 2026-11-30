@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -47,9 +46,9 @@ func TestProvideJobCleanup_ReapsExpiredJobs(t *testing.T) {
 		cleanup, err := ProvideJobCleanup(Common{Client: client, Registry: prometheus.NewPedanticRegistry()}, nil, jobs.ClaimExpiry)
 		require.NoError(t, err)
 
-		require.NoError(t, cleanup.Cleanup(context.Background()))
+		require.NoError(t, cleanup.Cleanup(t.Context()))
 
-		_, err = client.ProvisioningV0alpha1().Jobs("ns").Get(context.Background(), "expired", metav1.GetOptions{})
+		_, err = client.ProvisioningV0alpha1().Jobs("ns").Get(t.Context(), "expired", metav1.GetOptions{})
 		assert.True(t, apierrors.IsNotFound(err), "expected expired job to be removed, got %v", err)
 		assert.Equal(t, 1, historicJobCreates(client))
 	})
@@ -64,7 +63,7 @@ func TestProvideJobCleanup_ReapsExpiredJobs(t *testing.T) {
 		cleanup, err := ProvideJobCleanup(Common{Client: client, Registry: prometheus.NewPedanticRegistry()}, writer, jobs.ClaimExpiry)
 		require.NoError(t, err)
 
-		require.NoError(t, cleanup.Cleanup(context.Background()))
+		require.NoError(t, cleanup.Cleanup(t.Context()))
 
 		assert.Zero(t, historicJobCreates(client))
 	})
