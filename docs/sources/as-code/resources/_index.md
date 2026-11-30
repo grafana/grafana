@@ -38,9 +38,9 @@ For the API itself, refer to [API structure in Grafana](https://grafana.com/docs
 
 ## What is a resource in Grafana
 
-Observability platforms commonly model the things you monitor as _entities_, a service, a host, a container, a database, or a cloud account that gives you data. Each entity has a unique identity, a type, metadata that describes it, and relationships to other entities, so you can find it, group it, and follow its dependencies. In Grafana Cloud, [Knowledge Graph](https://grafana.com/docs/grafana-cloud/platform/knowledge-graph/) uses this model for the services and infrastructure that send you telemetry.
+Observability platforms commonly model the things you monitor as _entities_: a service, a host, a container, a database, or a cloud account that gives you data. Each entity has a unique identity, a type, metadata that describes it, and relationships to other entities, so you can find it, group it, and follow its dependencies. In Grafana Cloud, [Knowledge Graph](https://grafana.com/docs/grafana-cloud/platform/knowledge-graph/) uses this model for the services and infrastructure that send you telemetry.
 
-A Grafana resource applies the same model to the objects that let you work with your data. Because every resource shares the same data structure, an as code tool can store it as a file, compare it with what's running in Grafana, and apply changes the same way for any resource type.
+A Grafana resource applies the same model to the objects that let you work with your data. Because every resource shares the same data structure, an as-code tool can store it as a file, compare it with what's running in Grafana, and apply changes the same way for any resource type.
 
 ### Who manages a resource?
 
@@ -71,7 +71,7 @@ Every definition has the same four fields:
 
 - **`apiVersion`:** The API group and version of the resource type, such as `dashboard.grafana.app/v1`.
 - **`kind`:** The resource type, such as `Dashboard` or `Folder`.
-- **`metadata`:** The information that identifies the resource, such as its `name` and `namespace`, and the annotations that Grafana and as code tools add to it.
+- **`metadata`:** The information that identifies the resource, such as its `name` and `namespace`, and the annotations that Grafana and as-code tools add to it.
 - **`spec`:** The content of the resource. Its fields depend on the resource type.
 
 For a full description of each field, refer to [Understand the components](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/#understand-the-components) in the HTTP API documentation.
@@ -81,4 +81,14 @@ The same definition can exist in two places:
 - **In Grafana:** The copy that Grafana stores and shows in the UI.
 - **Outside Grafana:** A file that you write or export, such as a dashboard JSON file in a Git repository or a Terraform configuration.
 
-Some as code tools keep Grafana in sync with the file, and Grafana records which file the resource comes from. To learn which tools do this, refer to [Use the resource definition file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#use-the-resource-definition-file).
+Some as-code tools keep Grafana in sync with the file, and Grafana records which file the resource comes from. To learn which tools do this, refer to [Use the resource definition file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#use-the-resource-definition-file).
+
+## Next steps
+
+Now that you know what a resource is, learn how to manage resources with as-code tools:
+
+- [Work with managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/)
+- [Introduction to Git Sync](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/)
+- [Provision Grafana resources with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/)
+- [Provision resources on-prem](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/provision-resources/)
+- [API structure in Grafana](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/)
