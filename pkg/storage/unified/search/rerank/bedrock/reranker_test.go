@@ -41,7 +41,7 @@ func TestReranker_UsesConfiguredHedgeDelay(t *testing.T) {
 			{slow, slowClient, 750 * time.Millisecond},
 		} {
 			start := time.Now()
-			scores, err := tc.r.Score(context.Background(), "q", []string{"a"})
+			scores, err := tc.r.Score(t.Context(), "q", []string{"a"})
 			require.NoError(t, err)
 			require.Equal(t, []float64{0.7}, scores)
 			require.Equal(t, tc.delay, time.Since(start))
@@ -54,7 +54,7 @@ func TestReranker_DefaultConstructorHedgesAfter500ms(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client := &delayedClient{}
 		start := time.Now()
-		_, err := NewReranker(client, "m").Score(context.Background(), "q", []string{"a"})
+		_, err := NewReranker(client, "m").Score(t.Context(), "q", []string{"a"})
 		require.NoError(t, err)
 		require.Equal(t, rerank.DefaultHedgeDelay, time.Since(start))
 		require.EqualValues(t, 2, client.calls.Load())
@@ -95,7 +95,7 @@ func TestReranker_MapsScoresByIndex(t *testing.T) {
 	c := &fakeClient{out: []RerankResult{{Index: 1, Score: 0.9}, {Index: 0, Score: 0.2}, {Index: 2, Score: 0.3}}}
 	r := NewReranker(c, "cohere.rerank-v3-5:0")
 
-	scores, err := r.Score(context.Background(), "q", []string{"a", "b", "c"})
+	scores, err := r.Score(t.Context(), "q", []string{"a", "b", "c"})
 	require.NoError(t, err)
 	assert.Equal(t, []float64{0.2, 0.9, 0.3}, scores)
 	_, model, query, docs := c.recorded()
@@ -107,7 +107,7 @@ func TestReranker_MapsScoresByIndex(t *testing.T) {
 func TestReranker_IgnoresOutOfRangeIndices(t *testing.T) {
 	c := &fakeClient{out: []RerankResult{{Index: 5, Score: 0.9}, {Index: -1, Score: 0.5}, {Index: 0, Score: 0.1}, {Index: 1, Score: 0.2}}}
 	r := NewReranker(c, "m")
-	scores, err := r.Score(context.Background(), "q", []string{"a", "b"})
+	scores, err := r.Score(t.Context(), "q", []string{"a", "b"})
 	require.NoError(t, err)
 	assert.Equal(t, []float64{0.1, 0.2}, scores)
 }
@@ -123,7 +123,7 @@ func TestReranker_RejectsIncompleteResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := NewReranker(&fakeClient{out: tc.out}, "m")
-			_, err := r.Score(context.Background(), "q", []string{"a", "b"})
+			_, err := r.Score(t.Context(), "q", []string{"a", "b"})
 			require.ErrorContains(t, err, "missing score for input")
 		})
 	}
@@ -131,7 +131,7 @@ func TestReranker_RejectsIncompleteResponse(t *testing.T) {
 
 func TestReranker_ZeroScoreStillCoversInput(t *testing.T) {
 	r := NewReranker(&fakeClient{out: []RerankResult{{Index: 1, Score: 0}, {Index: 0, Score: 0.4}}}, "m")
-	scores, err := r.Score(context.Background(), "q", []string{"a", "b"})
+	scores, err := r.Score(t.Context(), "q", []string{"a", "b"})
 	require.NoError(t, err)
 	require.Equal(t, []float64{0.4, 0}, scores)
 }
@@ -146,7 +146,7 @@ func TestReranker_IncompleteAttemptWaitsForCompletePeer(t *testing.T) {
 			<-time.After(200 * time.Millisecond)
 			return []RerankResult{{Index: 1, Score: 0.8}, {Index: 0, Score: 0.4}}, nil
 		}}
-		scores, err := NewReranker(client, "m").Score(context.Background(), "q", []string{"a", "b"})
+		scores, err := NewReranker(client, "m").Score(t.Context(), "q", []string{"a", "b"})
 		require.NoError(t, err)
 		require.Equal(t, []float64{0.4, 0.8}, scores)
 		calls, _, _, _ := client.recorded()
@@ -156,7 +156,7 @@ func TestReranker_IncompleteAttemptWaitsForCompletePeer(t *testing.T) {
 
 func TestReranker_EmptyInput(t *testing.T) {
 	r := NewReranker(&fakeClient{}, "m")
-	scores, err := r.Score(context.Background(), "q", nil)
+	scores, err := r.Score(t.Context(), "q", nil)
 	require.NoError(t, err)
 	assert.Empty(t, scores)
 }
@@ -164,7 +164,7 @@ func TestReranker_EmptyInput(t *testing.T) {
 func TestReranker_TooManyDocs(t *testing.T) {
 	r := NewReranker(&fakeClient{}, "m")
 	docs := make([]string, maxDocsPerCall+1)
-	_, err := r.Score(context.Background(), "q", docs)
+	_, err := r.Score(t.Context(), "q", docs)
 	assert.Error(t, err)
 }
 
@@ -176,7 +176,7 @@ func TestReranker_TimeoutMapsToErrCallTimeout(t *testing.T) {
 		}}
 		r := NewReranker(c, "m")
 		r.callTimeout = time.Millisecond
-		_, err := r.Score(context.Background(), "q", []string{"a"})
+		_, err := r.Score(t.Context(), "q", []string{"a"})
 		require.ErrorIs(t, err, rerank.ErrCallTimeout)
 	})
 }
@@ -184,7 +184,7 @@ func TestReranker_TimeoutMapsToErrCallTimeout(t *testing.T) {
 func TestReranker_ClientErrorPassesThrough(t *testing.T) {
 	boom := errors.New("boom")
 	r := NewReranker(&fakeClient{err: boom}, "m")
-	_, err := r.Score(context.Background(), "q", []string{"a"})
+	_, err := r.Score(t.Context(), "q", []string{"a"})
 	require.ErrorIs(t, err, boom)
 }
 
@@ -201,7 +201,7 @@ func TestReranker_TimeoutRetainsEarlierProviderFailure(t *testing.T) {
 		}}
 		r := NewReranker(client, "m")
 		r.callTimeout = time.Second
-		_, err := r.Score(context.Background(), "q", []string{"a"})
+		_, err := r.Score(t.Context(), "q", []string{"a"})
 		require.ErrorIs(t, err, failure)
 		require.ErrorIs(t, err, rerank.ErrCallTimeout)
 	})

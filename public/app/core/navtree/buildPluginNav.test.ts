@@ -19,6 +19,8 @@ import {
 } from './test-utils';
 import { findNavById as findById, pruneEmptyNavSections } from './utils';
 
+jest.mock('./appNavConfig', () => makeSpyable('./appNavConfig'));
+
 setupMockServer();
 
 const setup = ({ permissions = [], openFeatureFlags = {}, ...rest }: NavTestState = {}) =>
@@ -331,6 +333,55 @@ describe('applyPluginNav', () => {
       expect(childTexts(merged, 'grafana-assistant-app')).not.toContain('Pages');
     });
 
+    it('adds the assistant create action only with the pages create permission', () => {
+      const namespace = config.namespace;
+      config.namespace = 'stacks-123';
+      const assistant = () =>
+        app('grafana-assistant-app', 'Assistant', [
+          page('Home', '/a/grafana-assistant-app'),
+          page('Pages', '/a/grafana-assistant-app/pages'),
+        ]);
+      const pagesId = 'standalone-plugin-page-/a/grafana-assistant-app/pages';
+
+      setup({ permissions: ['plugins.app:access', 'assistant.ext.grafana.app/pages:create'] });
+      const withCreate = findById(merge(assistant()), pagesId);
+      expect(ids(withCreate?.children ?? [])).toEqual(['assistant/pages/new']);
+      // no pluginId, so routes.tsx does not give the pages section every assistant url
+      expect(withCreate?.children?.[0]).toEqual({
+        text: 'New Grafana Page',
+        id: 'assistant/pages/new',
+        icon: 'plus',
+        url: '/a/grafana-assistant-app/pages/new',
+        hideFromTabs: true,
+        isCreateAction: true,
+      });
+
+      setup({ permissions: ['plugins.app:access'] });
+      expect(findById(merge(assistant()), pagesId)?.children ?? []).toEqual([]);
+
+      config.namespace = namespace;
+    });
+
+    it('leaves the assistant create action off a pages include that stays out of the nav', () => {
+      const namespace = config.namespace;
+      config.namespace = 'stacks-123';
+      setup({ permissions: ['plugins.app:access', 'assistant.ext.grafana.app/pages:create'] });
+
+      const merged = merge(
+        app('grafana-assistant-app', 'Assistant', [
+          page('Home', '/a/grafana-assistant-app'),
+          page('Pages', '/a/grafana-assistant-app/pages', { addToNav: false }),
+        ])
+      );
+
+      // the page is still lifted into place, it just has no create action under it
+      const pagesEntry = findById(merged, 'standalone-plugin-page-/a/grafana-assistant-app/pages');
+      expect(pagesEntry).toBeDefined();
+      expect(pagesEntry?.children ?? []).toEqual([]);
+
+      config.namespace = namespace;
+    });
+
     it('drops that app when its page fails the include access check', () => {
       setup({ orgRole: 'Viewer' });
       const merged = merge(
@@ -538,7 +589,7 @@ describe('applyPluginNav', () => {
     });
 
     it('adds an Assistant stub when only the onboarding app is installed', () => {
-      const merged = merge(app('grafana-assistant-onboarding-app', 'Assistant onboarding', []));
+      const merged = merge(app('grafana-assistantonboarding-app', 'Assistant onboarding', []));
 
       const stub = findById(merged, 'plugin-page-grafana-assistant-app');
       expect(stub?.text).toBe('Assistant');
@@ -547,7 +598,7 @@ describe('applyPluginNav', () => {
 
     it('does not add the Assistant stub when the real app is installed', () => {
       const merged = merge(
-        app('grafana-assistant-onboarding-app', 'Assistant onboarding', []),
+        app('grafana-assistantonboarding-app', 'Assistant onboarding', []),
         app('grafana-assistant-app', 'Assistant', [page('Workspace', '/a/grafana-assistant-app/workspace')])
       );
 

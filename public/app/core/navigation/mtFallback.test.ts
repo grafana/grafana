@@ -6,7 +6,7 @@ import { getWrapper } from 'test/test-utils';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
-import { useIsMtFallbackConfigured, useIsUrlAllowed } from './mtFallback';
+import { isMtFallbackConfigured, useIsMtFallbackConfigured, useIsUrlAllowed } from './mtFallback';
 
 function locationFor(pathname: string): Location {
   return { pathname, search: '', hash: '', state: undefined };
@@ -29,12 +29,6 @@ async function setMTFallbackFlag(value: JsonValue) {
 }
 
 describe('useIsUrlAllowed', () => {
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
   it('allows nothing when the flag has no allow list', async () => {
     await setMTFallbackFlag({});
 
@@ -69,18 +63,17 @@ describe('useIsUrlAllowed', () => {
 });
 
 describe('useIsMtFallbackConfigured', () => {
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
   it('reports true when the flag has a non-empty allow list', async () => {
     await setMTFallbackFlag({ allowList: ['/dashboards/*'] });
 
     const { result } = renderUseIsMtFallbackConfigured();
 
     expect(result.current).toBe(true);
+  });
+
+  it('uses an explicit flag value instead of reading the client', () => {
+    expect(isMtFallbackConfigured({ allowList: ['/dashboards/*'] })).toBe(true);
+    expect(isMtFallbackConfigured({})).toBe(false);
   });
 
   it.each([
@@ -96,5 +89,26 @@ describe('useIsMtFallbackConfigured', () => {
     const { result } = renderUseIsMtFallbackConfigured();
 
     expect(result.current).toBe(false);
+  });
+});
+
+describe('isMtFallbackConfigured', () => {
+  it('reports true when the flag has a non-empty allow list', () => {
+    setTestFlags({ [FlagKeys.GrafanaMtFallback]: { allowList: ['/dashboards/*'] } });
+
+    expect(isMtFallbackConfigured()).toBe(true);
+  });
+
+  it.each([
+    ['the flag is unset', undefined],
+    ['the flag value is an empty object', {}],
+    ['the allow list is empty', { allowList: [] }],
+    ['the allow list is not an array', { allowList: 'nope' }],
+  ])('reports false when %s', (_, value) => {
+    if (value !== undefined) {
+      setTestFlags({ [FlagKeys.GrafanaMtFallback]: value as JsonValue });
+    }
+
+    expect(isMtFallbackConfigured()).toBe(false);
   });
 });

@@ -40,16 +40,20 @@ describe.each([
     await user.click(combobox);
     await user.type(combobox, 'Test');
 
-    await user.click(await screen.findByRole('option', { name: 'Test Team' }));
-
-    expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({
-        apiVersion: 'iam.grafana.app/v0alpha1',
-        kind: 'Team',
-        name: expect.any(String),
-        uid: expect.any(String),
-      })
-    );
+    // Opening the dropdown searches with an empty query and typing starts another one. Combobox
+    // replaces its option elements whenever a result renders, so the click can land on a detached
+    // node; query the option and click it again until the handler observes the selection.
+    await waitFor(async () => {
+      await user.click(screen.getByRole('option', { name: 'Test Team' }));
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiVersion: 'iam.grafana.app/v0alpha1',
+          kind: 'Team',
+          name: expect.any(String),
+          uid: expect.any(String),
+        })
+      );
+    });
   });
 
   it('allows clearing an already selected owner team and saving null owner reference', async () => {

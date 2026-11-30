@@ -69,8 +69,9 @@ type NATSSettings struct {
 
 	// DiscoveryInterval is how often an embedded node refreshes its registry
 	// heartbeat and reconciles cluster routes. DiscoveryTTL is how long a peer is
-	// trusted after its last heartbeat before its route is dropped and row pruned;
-	// keep it a comfortable multiple of DiscoveryInterval.
+	// trusted after a node last saw its heartbeat before its route is dropped; its
+	// row is pruned after four TTLs. Keep it a comfortable multiple of
+	// DiscoveryInterval; it is raised to at least 1s plus two intervals.
 	DiscoveryInterval time.Duration
 	DiscoveryTTL      time.Duration
 
@@ -165,6 +166,23 @@ type NATSAuthSettings struct {
 	TokenExchangeNamespace string
 }
 
+// natsEnabledDefault is the [nats] enabled default for the single binary.
+// conf/defaults.ini leaves enabled empty so this and the targets decide. A var
+// so tests can check module targets with the default on.
+var natsEnabledDefault = false
+
+// natsEnabledByDefault reports whether an empty [nats] enabled turns the bus on
+// for these targets. Module targets can't run the embedded server, so they stay
+// off unless enabled is set, rather than failing to start once the default is on.
+func natsEnabledByDefault(targets []string) bool {
+	for _, target := range targets {
+		if target != "all" && target != "core" {
+			return false
+		}
+	}
+	return natsEnabledDefault
+}
+
 // defaultNotifierWatchMaxAge bounds how long a watch can miss a lost NATS
 // notification, matching what Grafana Cloud runs.
 const defaultNotifierWatchMaxAge = time.Hour
@@ -188,7 +206,7 @@ func readNATSSettings(cfg *Cfg) error {
 	// The notifier and its max age default on with the bus only, so turning NATS
 	// on is a single setting and nothing changes while it is off. Shadow mode
 	// compares the bus with polling, so it keeps watches on polling.
-	enabled := section.Key("enabled").MustBool(false)
+	enabled := section.Key("enabled").MustBool(natsEnabledByDefault(cfg.Target))
 	shadow := section.Key("notifier_shadow").MustBool(false)
 	notifier := section.Key("notifier").MustBool(enabled && !shadow)
 	var watchMaxAge time.Duration

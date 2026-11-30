@@ -66,7 +66,7 @@ func TestNATSManagedLifecycle(t *testing.T) {
 			t.Cleanup(cancel)
 			t.Cleanup(func() {
 				cancel()
-				stoppedCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+				stoppedCtx, stopCancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 				defer stopCancel()
 				_ = services.StopAndAwaitTerminated(stoppedCtx, owner)
 			})
@@ -104,6 +104,14 @@ func TestNATSManagedLifecycle(t *testing.T) {
 	}
 }
 
+func TestNATSModuleRejectsEmbedded(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.NATS = setting.NATSSettings{Enabled: true, Mode: setting.NATSModeEmbedded}
+	ms := &ModuleServer{cfg: cfg, registerer: prometheus.NewRegistry()}
+	_, err := ms.initNATSModule()
+	require.ErrorContains(t, err, "embedded NATS is not supported in module mode")
+}
+
 func TestManagedServiceFailure(t *testing.T) {
 	for _, mode := range []string{"module", "composite module"} {
 		t.Run(mode, func(t *testing.T) {
@@ -130,7 +138,7 @@ func TestManagedServiceFailure(t *testing.T) {
 			owner.RegisterModule(modules.NATS, func() (services.Service, error) { return module, nil })
 			owner.RegisterModule("peer", func() (services.Service, error) { return peer, nil })
 			t.Cleanup(func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 				defer cancel()
 				_ = services.StopAndAwaitTerminated(ctx, owner)
 			})
@@ -224,7 +232,7 @@ func TestNATSStorageShutdownOrder(t *testing.T) {
 		manager.RegisterModule(name, func() (services.Service, error) {
 			return services.NewIdleService(nil, func(_ error) error {
 				// Writes must still publish while storage and its backend drain.
-				if err := ms.natsPublisher.Publish(context.Background(), "shutdown", nil); err != nil {
+				if err := ms.natsPublisher.Publish(t.Context(), "shutdown", nil); err != nil {
 					t.Errorf("NATS stopped before %s drained: %v", name, err)
 				}
 				return nil
@@ -234,7 +242,7 @@ func TestNATSStorageShutdownOrder(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(func() {
 		cancel()
-		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer stopCancel()
 		require.NoError(t, services.StopAndAwaitTerminated(stopCtx, manager))
 	})
@@ -247,7 +255,7 @@ func TestNATSStorageShutdownOrder(t *testing.T) {
 	defer readyCancel()
 	require.NoError(t, subscription.WaitReady(readyCtx))
 	cancel()
-	stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	stopCtx, stopCancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stopCancel()
 	require.NoError(t, manager.AwaitTerminated(stopCtx))
 	require.Zero(t, reconnects.Load(), "pod shutdown must not trigger reconciliation")
