@@ -993,21 +993,33 @@ describe('getHistogramFields', () => {
     expect(result!.counts[0].values.every((v) => !isNaN(v))).toBe(true);
   });
 
-  it('returns undefined for heatmap-cells frames without yMax or a count field', () => {
+  it.each(['yMin', 'yMax', 'count'])('returns undefined for heatmap-cells frames without a %s field', (missing) => {
+    const fields = [
+      { name: 'xMin', type: FieldType.time, values: [1000, 1000, 2000, 2000] },
+      { name: 'yMin', type: FieldType.number, values: [1, 2, 1, 2] },
+      { name: 'yMax', type: FieldType.number, values: [2, 4, 2, 4] },
+      { name: 'count', type: FieldType.number, values: [1, 2, 3, 4] },
+    ].filter((field) => field.name !== missing);
+
+    const result = getHistogramFields(toDataFrame({ meta: { type: DataFrameType.HeatmapCells }, fields }));
+
+    expect(result).toBeUndefined();
+  });
+
+  it('reads heatmap-cells frames that have yMin, yMax and count fields', () => {
     const result = getHistogramFields(
       toDataFrame({
-        meta: {
-          type: DataFrameType.HeatmapCells,
-        },
+        meta: { type: DataFrameType.HeatmapCells },
         fields: [
           { name: 'xMin', type: FieldType.time, values: [1000, 1000, 2000, 2000] },
-          { name: 'yMin', type: FieldType.number, values: [0, 10, 0, 10] },
-          { name: 'data', type: FieldType.number, values: [1, 2, 3, 4] },
+          { name: 'yMin', type: FieldType.number, values: [1, 2, 1, 2] },
+          { name: 'yMax', type: FieldType.number, values: [2, 4, 2, 4] },
+          { name: 'count', type: FieldType.number, values: [1, 2, 3, 4] },
         ],
       })
     );
 
-    expect(result).toBeUndefined();
+    expect(result).toBeDefined();
   });
 });
 
