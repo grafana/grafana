@@ -3,7 +3,7 @@ import type * as React from 'react';
 import { useLocalStorage } from 'react-use';
 import { type Observable } from 'rxjs';
 
-import { type DataSourceInstanceSettings, type DataSourceRef, type ScopedVars } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef, type ScopedVars } from '@grafana/data';
 import { type GetDataSourceListFilters, getDataSourceSrv } from '@grafana/runtime';
 
 const LOCAL_STORAGE_KEY = 'grafana.features.datasources.components.picker.DataSourceDropDown.history';
@@ -11,11 +11,11 @@ const LOCAL_STORAGE_KEY = 'grafana.features.datasources.components.picker.DataSo
 /**
  * Stores the uid of the last 5 data sources selected by the user. The last UID is the one most recently used.
  */
-export function useRecentlyUsedDataSources(): [string[], (ds: DataSourceInstanceSettings) => void] {
+export function useRecentlyUsedDataSources(): [string[], (ds: DataSourceInstanceListItem) => void] {
   const [value = [], setStorage] = useLocalStorage<string[]>(LOCAL_STORAGE_KEY, []);
 
   const pushRecentlyUsedDataSource = useCallback(
-    (ds: DataSourceInstanceSettings) => {
+    (ds: DataSourceInstanceListItem) => {
       if (ds.meta.builtIn) {
         // Prevent storing the built in datasources (-- Grafana --, -- Mixed --,  -- Dashboard --)
         return;
@@ -50,7 +50,7 @@ export function useDatasources(filters: GetDataSourceListFilters) {
 }
 
 export function useDatasource(
-  dataSource: string | DataSourceRef | DataSourceInstanceSettings | null | undefined,
+  dataSource: string | DataSourceRef | DataSourceInstanceListItem | null | undefined,
   scopedVars?: ScopedVars
 ) {
   const dataSourceSrv = getDataSourceSrv();
