@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { Draggable } from '@hello-pangea/dnd';
 import pluralize from 'pluralize';
 import { type ReactNode } from 'react';
-import { type FieldArrayWithId, type FieldErrors, type UseFormRegister } from 'react-hook-form';
+import { type Control, type FieldArrayWithId, type FieldErrors, type UseFormRegister, useWatch } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -22,12 +22,23 @@ interface Props {
   register: UseFormRegister<PlaylistSpec>;
   errors: FieldErrors<PlaylistSpec>;
   onDelete: (idx: number) => void;
-  /** Placeholder for blank per-item intervals (the global interval). */
-  intervalPlaceholder?: string;
+  control: Control<PlaylistSpec>;
+  /** Placeholder for blank per-item intervals until the global interval is edited. */
+  defaultInterval: string;
 }
 
-export const PlaylistTableRows = ({ fields, dashboards, register, errors, onDelete, intervalPlaceholder }: Props) => {
+export const PlaylistTableRows = ({
+  fields,
+  dashboards,
+  register,
+  errors,
+  onDelete,
+  control,
+  defaultInterval,
+}: Props) => {
   const styles = useStyles2(getStyles);
+  // Blank rows inherit the global interval; subscribing here re-renders only the rows, not the whole form.
+  const globalInterval = useWatch({ control, name: 'interval' }) || defaultInterval;
 
   if (!fields.length) {
     return (
@@ -155,13 +166,9 @@ export const PlaylistTableRows = ({ fields, dashboards, register, errors, onDele
                           validate: (value) => !value || isValidInterval(value) || invalidMessage,
                         })}
                         defaultValue={item.interval ?? ''}
-                        placeholder={
-                          intervalPlaceholder
-                            ? t('playlist.playlist-table-rows.interval-placeholder', 'Default ({{interval}})', {
-                                interval: intervalPlaceholder,
-                              })
-                            : undefined
-                        }
+                        placeholder={t('playlist.playlist-table-rows.interval-placeholder', 'Default ({{interval}})', {
+                          interval: globalInterval,
+                        })}
                         invalid={isInvalid}
                         suffix={
                           isInvalid ? <Icon name="exclamation-circle" className={styles.invalidIcon} /> : undefined

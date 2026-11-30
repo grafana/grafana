@@ -21,6 +21,9 @@ import { isValidInterval } from './utils';
 
 const DEFAULT_INTERVAL = '5m';
 
+// Stable reference: a fresh array each render would make TagFilter refetch its options.
+const NO_TAGS: string[] = [];
+
 interface Props {
   onSubmit: (playlist: Playlist) => void | Promise<void>;
   playlist: Playlist;
@@ -42,11 +45,12 @@ interface ItemsSectionProps {
   control: Control<PlaylistSpec>;
   register: UseFormRegister<PlaylistSpec>;
   errors: FieldErrors<PlaylistSpec>;
-  intervalPlaceholder: string;
+  /** Interval shown on rows without an override, until the global interval is edited. */
+  defaultInterval: string;
 }
 
 // Owns the field array so rows keep their interval (and validation) when reordered or removed.
-const PlaylistItemsSection = ({ control, register, errors, intervalPlaceholder }: ItemsSectionProps) => {
+const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: ItemsSectionProps) => {
   const { fields, append, remove, move } = useFieldArray({ control, name: 'items' });
   const dashboards = usePlaylistItems(fields);
   const tagOptions = useMemo(() => {
@@ -81,7 +85,8 @@ const PlaylistItemsSection = ({ control, register, errors, intervalPlaceholder }
         errors={errors}
         deleteItem={remove}
         moveItem={moveItem}
-        intervalPlaceholder={intervalPlaceholder}
+        control={control}
+        defaultInterval={defaultInterval}
       />
 
       <FieldSet label={t('playlist-edit.form.heading', 'Add dashboards')}>
@@ -93,7 +98,7 @@ const PlaylistItemsSection = ({ control, register, errors, intervalPlaceholder }
           <Field label={t('playlist-edit.form.add-tag-label', 'Add by tag')} noMargin>
             <TagFilter
               isClearable
-              tags={[]}
+              tags={NO_TAGS}
               hideValues
               tagOptions={tagOptions}
               onChange={addByTag}
@@ -153,8 +158,6 @@ export const PlaylistForm = ({
     <Form<PlaylistSpec> onSubmit={doSubmit} validateOn="onChange" defaultValues={{ items: propItems ?? [] }}>
       {({ register, errors, watch, control }) => {
         const isDisabled = !watch('items')?.length || Object.keys(errors).length > 0;
-        // Blank rows inherit the global interval, so track its live value for their placeholders.
-        const currentInterval = watch('interval') || interval || DEFAULT_INTERVAL;
         return (
           <>
             <Box display="flex" direction="column" gap={2} marginBottom={2}>
@@ -213,7 +216,7 @@ export const PlaylistForm = ({
               control={control}
               register={register}
               errors={errors}
-              intervalPlaceholder={currentInterval}
+              defaultInterval={interval || DEFAULT_INTERVAL}
             />
 
             <Stack>

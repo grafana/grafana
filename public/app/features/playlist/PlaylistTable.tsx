@@ -1,5 +1,5 @@
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { type FieldArrayWithId, type FieldErrors, type UseFormRegister } from 'react-hook-form';
+import { type Control, type FieldArrayWithId, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 import { t } from '@grafana/i18n';
 import { FieldSet } from '@grafana/ui';
@@ -16,8 +16,9 @@ interface Props {
   errors: FieldErrors<PlaylistSpec>;
   deleteItem: (idx: number) => void;
   moveItem: (src: number, dst: number) => void;
-  /** Placeholder for blank per-item intervals (the global interval). */
-  intervalPlaceholder?: string;
+  control: Control<PlaylistSpec>;
+  /** Placeholder for blank per-item intervals until the global interval is edited. */
+  defaultInterval: string;
 }
 
 export const PlaylistTable = ({
@@ -27,7 +28,8 @@ export const PlaylistTable = ({
   errors,
   deleteItem,
   moveItem,
-  intervalPlaceholder,
+  control,
+  defaultInterval,
 }: Props) => {
   const onDragEnd = (d: DropResult) => {
     if (d.destination) {
@@ -48,7 +50,8 @@ export const PlaylistTable = ({
                   register={register}
                   errors={errors}
                   onDelete={deleteItem}
-                  intervalPlaceholder={intervalPlaceholder}
+                  control={control}
+                  defaultInterval={defaultInterval}
                 />
                 {provided.placeholder}
               </div>
