@@ -488,7 +488,7 @@ func TestSecureValues_DecryptTimeout(t *testing.T) {
 		}}
 		decrypter := connection.ProvideDecrypter(mockSvc, nil)
 
-		// context.Background() carries no deadline; get must impose one.
+		// t.Context() carries no deadline; get must impose one.
 		_, err := decrypter(conn).Token(t.Context())
 		require.NoError(t, err)
 
