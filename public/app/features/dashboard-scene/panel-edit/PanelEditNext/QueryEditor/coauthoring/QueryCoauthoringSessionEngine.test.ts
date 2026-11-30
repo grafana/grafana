@@ -371,6 +371,76 @@ it.each(['original', 'exit'] as const)(
   }
 );
 
+it('finishes the preview queue across relative-range refreshes and refreshes the cache once idle', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.setSystemTime(new Date('2026-11-01T12:00:00Z'));
+    const { session, timeRange, requests, finish } = setup();
+    timeRange.onTimeRangeChange(new SceneTimeRange({ from: 'now-1h', to: 'now' }).state.value);
+    await session.stageProposal(
+      ['sum(up)', 'max(up)', 'count(up)'].map((text) => ({ changes: [{ refId: 'A', text }] })),
+      { baseRevision: 0 }
+    );
+    await waitFor(() => expect(requests).toHaveLength(1));
+    finish(0, 5);
+    await waitFor(() => expect(requests[1].request.targets[0]).toMatchObject({ expr: 'max(up)' }));
+
+    jest.setSystemTime(new Date('2026-11-01T12:00:05Z'));
+    timeRange.onRefresh();
+    expect(requests[1].cancelled).toBe(false);
+    expect(session.getState().proposal?.map((option) => option.previewOutcome)).toEqual(['ok', 'loading', 'loading']);
+
+    finish(1, 6);
+    await waitFor(() => expect(requests[2].request.targets[0]).toMatchObject({ expr: 'count(up)' }));
+    jest.setSystemTime(new Date('2026-11-01T12:00:10Z'));
+    timeRange.onRefresh();
+    expect(requests[2].cancelled).toBe(false);
+
+    finish(2, 7);
+    expect(session.getState().proposal?.map((option) => option.previewOutcome)).toEqual(['ok', 'ok', 'ok']);
+
+    jest.setSystemTime(new Date('2026-11-01T12:00:15Z'));
+    timeRange.onRefresh();
+    await waitFor(() => expect(requests[3].request.targets[0]).toMatchObject({ expr: 'sum(up)' }));
+    expect(session.getState().proposal?.map((option) => option.previewOutcome)).toEqual([
+      'loading',
+      'loading',
+      'loading',
+    ]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it.each([
+  { empty: false, outcome: 'ok' },
+  { empty: true, outcome: 'no-data' },
+])('settles the first streaming snapshot as $outcome and starts the next option', async ({ empty, outcome }) => {
+  const { session, canonical, requests, data, finish } = setup();
+  const [first] = await session.stageProposal(
+    ['sum(up)', 'max(up)'].map((text) => ({ changes: [{ refId: 'A', text }] })),
+    { baseRevision: 0 }
+  );
+  session.preview(stagedId(first));
+  await waitFor(() => expect(requests).toHaveLength(1));
+
+  const stream = requests[0];
+  const snapshot = data(5, { request: stream.request, state: LoadingState.Streaming });
+  stream.subscriber.next(empty ? { ...snapshot, series: [] } : snapshot);
+
+  expect(stream.cancelled).toBe(true);
+  expect(session.getState().proposal?.[0].previewOutcome).toBe(outcome);
+  expect(canonical.state.data?.state).toBe(LoadingState.Done);
+  await waitFor(() => expect(requests[1].request.targets[0]).toMatchObject({ expr: 'max(up)' }));
+  finish(1, 6);
+  expect(session.getState().proposal?.map((option) => option.previewOutcome)).toEqual([outcome, 'ok']);
+
+  session.preview('original');
+  session.preview(stagedId(first));
+  expect(canonical.state.data?.series[0]?.fields[0].values).toEqual(empty ? undefined : [5]);
+  expect(requests).toHaveLength(2);
+});
+
 it.each(['replace-range', 'maxDataPoints', 'minInterval'] as const)(
   'invalidates cached Options after %s changes without advancing revision',
   async (change) => {

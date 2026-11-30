@@ -55,6 +55,10 @@ export class QueryCoauthoringRuns {
     }
   }
 
+  public hasActiveRun(): boolean {
+    return this.runs.size > 0;
+  }
+
   public start(): void {
     this.pump();
   }
@@ -112,14 +116,16 @@ export class QueryCoauthoringRuns {
       if (this.disposed || this.runs.get(option.id) !== run || !data || data === previous.data) {
         return;
       }
-      const finished = data.state === LoadingState.Done || data.state === LoadingState.Error;
+      // Review uses a finite snapshot of a live result so the stream cannot hold the queue open.
+      const result = data.state === LoadingState.Streaming ? { ...data, state: LoadingState.Done } : data;
+      const finished = result.state === LoadingState.Done || result.state === LoadingState.Error;
       if (finished) {
-        this.cache.set(option.id, copyPanelData(data));
+        this.cache.set(option.id, copyPanelData(result));
       }
       if (this.selected === option.id) {
-        this.project(data);
+        this.project(result);
       }
-      this.onData(option.id, data);
+      this.onData(option.id, result);
       if (finished && this.runs.get(option.id) === run) {
         this.detach(option.id, run);
         this.pump();

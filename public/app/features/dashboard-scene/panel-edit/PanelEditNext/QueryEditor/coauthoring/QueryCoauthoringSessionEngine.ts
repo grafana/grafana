@@ -143,7 +143,7 @@ class Session implements QueryCoauthoringSession {
   private staging = 0;
   private stageController?: AbortController;
   private nextOption = 0;
-  private rangeKey: string;
+  private previewRange: ReturnType<Session['readPreviewRange']>;
   private stopTime: () => void;
 
   public constructor(
@@ -170,33 +170,38 @@ class Session implements QueryCoauthoringSession {
       canUndo: false,
       stale: false,
     };
-    this.rangeKey = this.readRangeKey();
-    const invalidate = () => {
-      const key = this.readRangeKey();
-      if (key !== this.rangeKey) {
-        this.rangeKey = key;
-        this.stopRuns();
-        this.cache.clear();
-        for (const option of this.state.proposal ?? []) {
-          option.previewOutcome = 'loading';
-          option.warnings = [];
-          delete option.error;
-        }
-        if (
-          !this.state.stale &&
-          this.state.proposal &&
-          (this.state.step === 'review' || this.state.previewedOption !== 'original')
-        ) {
-          this.restartRuns();
-        } else {
-          this.publish();
-        }
+    this.previewRange = this.readPreviewRange();
+    const invalidate = (deferClockUpdate = false) => {
+      const range = this.readPreviewRange();
+      const sameSettings = range.settings === this.previewRange.settings;
+      const sameBounds = range.from === this.previewRange.from && range.to === this.previewRange.to;
+      // A relative-range tick can advance the clock without changing the requested range.
+      // Let the active pass finish before a later tick invalidates its results.
+      if (sameSettings && (sameBounds || (deferClockUpdate && this.runs?.hasActiveRun()))) {
+        return;
+      }
+      this.previewRange = range;
+      this.stopRuns();
+      this.cache.clear();
+      for (const option of this.state.proposal ?? []) {
+        option.previewOutcome = 'loading';
+        option.warnings = [];
+        delete option.error;
+      }
+      if (
+        !this.state.stale &&
+        this.state.proposal &&
+        (this.state.step === 'review' || this.state.previewedOption !== 'original')
+      ) {
+        this.restartRuns();
+      } else {
+        this.publish();
       }
     };
     let stopRange = () => {};
     const subscribeRange = () => {
       stopRange();
-      const subscription = sceneGraph.getTimeRange(panel).subscribeToState(invalidate);
+      const subscription = sceneGraph.getTimeRange(panel).subscribeToState(() => invalidate(true));
       stopRange = () => subscription.unsubscribe();
     };
     subscribeRange();
@@ -218,14 +223,23 @@ class Session implements QueryCoauthoringSession {
     };
   }
 
-  private readRangeKey(): string {
-    const range = sceneGraph.getTimeRange(this.panel).state.value;
-    return JSON.stringify([
-      range.from.valueOf(),
-      range.to.valueOf(),
-      this.runner.state.maxDataPoints,
-      this.runner.state.minInterval,
-    ]);
+  private readPreviewRange() {
+    const range = sceneGraph.getTimeRange(this.panel);
+    const { from, to, value, fiscalYearStartMonth, UNSAFE_nowDelay, weekStart } = range.state;
+    return {
+      from: value.from.valueOf(),
+      to: value.to.valueOf(),
+      settings: JSON.stringify([
+        from,
+        to,
+        range.getTimeZone(),
+        fiscalYearStartMonth,
+        UNSAFE_nowDelay,
+        weekStart,
+        this.runner.state.maxDataPoints,
+        this.runner.state.minInterval,
+      ]),
+    };
   }
 
   public getState = (): QueryCoauthoringState => cloneDeep(this.state);
@@ -515,7 +529,6 @@ class Session implements QueryCoauthoringSession {
     this.stageController?.abort();
     this.stopTime();
     this.stopRuns();
-    this.state.canUndo = false;
     this.state.previewedOption = 'original';
     this.listeners.clear();
     this.cache.clear();
