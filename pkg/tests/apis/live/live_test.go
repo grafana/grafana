@@ -1,7 +1,6 @@
 package live
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -167,7 +166,7 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 	})
 
 	t.Run("events", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		dashboards := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv1.DashboardResourceInfo.GroupVersionResource(),
