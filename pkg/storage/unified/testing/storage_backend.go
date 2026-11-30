@@ -115,11 +115,11 @@ func RunStorageBackendTest(t *testing.T, newBackend NewBackendFunc, opts *TestOp
 				t.Skip()
 			}
 
-			backend := newBackend(context.Background())
+			backend := newBackend(t.Context())
 			// Stop background goroutines when the case ends so they don't keep
 			// writing to the (SQLite) DB and contend with later cases.
 			if s, ok := backend.(resource.ResourceServerStopper); ok {
-				t.Cleanup(func() { _ = s.Stop(context.Background()) })
+				t.Cleanup(func() { _ = s.Stop(context.WithoutCancel(t.Context())) })
 			}
 
 			tc.fn(t, backend, opts.NSPrefix)
@@ -128,7 +128,7 @@ func RunStorageBackendTest(t *testing.T, newBackend NewBackendFunc, opts *TestOp
 }
 
 func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+	ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{
 			Subject: "testuser",
 		},
@@ -137,7 +137,7 @@ func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBa
 
 	server := newServer(t, backend)
 	ns := testNamespace(nsPrefix, "ns1")
-	stream, err := backend.WatchWriteEvents(context.Background()) // Using a different context to avoid canceling the stream after the DefaultContextTimeout
+	stream, err := backend.WatchWriteEvents(t.Context()) // Using a different context to avoid canceling the stream after the DefaultContextTimeout
 	require.NoError(t, err)
 	var rv1, rv2, rv3, rv4, rv5 int64
 
@@ -2092,7 +2092,7 @@ func runTestIntegrationBackendClusterScopedResources(t *testing.T, backend resou
 // live pre-delete state while reads at and after deleteRV must return not found
 // until the resource is recreated.
 func runTestIntegrationBackendReadAtRVEdgeCases(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+	ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: "testuser"},
 		Rest:   authn.AccessTokenClaims{},
 	}))

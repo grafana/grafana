@@ -156,7 +156,7 @@ func TestKVStorageBackendProcessBulkImportBatching(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
-			resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+			resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 				Collection: []*resourcepb.ResourceKey{{
 					Namespace: tc.namespace,
 					Group:     testBulkImportGroup,
@@ -193,7 +193,7 @@ func TestKVStorageBackendProcessBulkUsesSaveFallbackWhenBatchWriterUnavailable(t
 	backend := setupTestStorageBackend(t)
 
 	const namespace = "stacks-1102"
-	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
 			Group:     testBulkImportGroup,
@@ -215,7 +215,7 @@ func TestKVStorageBackendProcessBulkPreservesImportedHistory(t *testing.T) {
 	backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
 
 	const namespace = "stacks-1103"
-	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
 			Group:     testBulkImportGroup,
@@ -238,7 +238,7 @@ func TestKVStorageBackendProcessBulkRejectsEmptyBatch(t *testing.T) {
 	backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
 
 	const namespace = "stacks-1104"
-	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
 			Group:     testBulkImportGroup,
@@ -258,7 +258,7 @@ func TestKVStorageBackendProcessBulkRejectsInvalidDataKeysBeforeBatchInsert(t *t
 	req := newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED)
 	req.Folder = "bad/folder"
 
-	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
 			Group:     testBulkImportGroup,
@@ -287,7 +287,7 @@ func TestKVStorageBackendProcessBulkRollsBackOnImportBatchError(t *testing.T) {
 	}))
 
 	const namespace = "stacks-1106"
-	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
 			Group:     testBulkImportGroup,
@@ -329,7 +329,7 @@ func TestKVStorageBackendProcessBulkReturnsSummary(t *testing.T) {
 			}
 
 			// First import: 3 items, 1 rejected (unknown action).
-			resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
+			resp, err := backend.ProcessBulk(t.Context(), BulkSettings{
 				Collection: []*resourcepb.ResourceKey{collKey},
 			}, newBatchOnlyBulkIterator([]*resourcepb.BulkRequest{
 				newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED),
@@ -348,7 +348,7 @@ func TestKVStorageBackendProcessBulkReturnsSummary(t *testing.T) {
 			require.Equal(t, int64(0), summary.PreviousCount, "nothing existed before the first import")
 
 			// Second import: replaces the collection with 1 item.
-			resp2, err := backend.ProcessBulk(context.Background(), BulkSettings{
+			resp2, err := backend.ProcessBulk(t.Context(), BulkSettings{
 				Collection: []*resourcepb.ResourceKey{collKey},
 			}, newBatchOnlyBulkIterator([]*resourcepb.BulkRequest{
 				newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED),
@@ -662,7 +662,7 @@ func collectBulkImportNames(t *testing.T, backend *kvStorageBackend, namespace s
 	t.Helper()
 
 	names := make([]string, 0, 2)
-	for key, err := range backend.dataStore.Keys(context.Background(), ListRequestKey{
+	for key, err := range backend.dataStore.Keys(t.Context(), ListRequestKey{
 		Namespace: namespace,
 		Group:     testBulkImportGroup,
 		Resource:  testBulkImportResource,
@@ -679,7 +679,7 @@ func collectLatestBulkImportNames(t *testing.T, backend *kvStorageBackend, names
 	t.Helper()
 
 	names := make([]string, 0, 2)
-	for key, err := range backend.dataStore.ListLatestResourceKeys(context.Background(), ListRequestKey{
+	for key, err := range backend.dataStore.ListLatestResourceKeys(t.Context(), ListRequestKey{
 		Namespace: namespace,
 		Group:     testBulkImportGroup,
 		Resource:  testBulkImportResource,
@@ -709,7 +709,7 @@ CREATE TRIGGER kv_timeout_probe BEFORE INSERT OR DELETE ON resource_history FOR 
 CREATE TRIGGER kv_timeout_probe BEFORE INSERT ON resource_last_import_time FOR EACH STATEMENT EXECUTE FUNCTION kv_timeout_probe();`)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = sqlDB.ExecContext(context.Background(), `DROP TRIGGER IF EXISTS kv_timeout_probe ON resource_history;
+		_, _ = sqlDB.ExecContext(context.WithoutCancel(t.Context()), `DROP TRIGGER IF EXISTS kv_timeout_probe ON resource_history;
 DROP TRIGGER IF EXISTS kv_timeout_probe ON resource_last_import_time;
 DROP FUNCTION IF EXISTS kv_timeout_probe();
 DROP TABLE IF EXISTS kv_timeout_probe;`)

@@ -163,7 +163,7 @@ func runTrashSearch(
 ) *resourcepb.ResourceSearchResponse {
 	t.Helper()
 	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: uid, Namespace: "default"}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(t, err)
 	return res
@@ -358,7 +358,7 @@ func TestTrashAuthz_RefusesWhenThereIsNoUser(t *testing.T) {
 	index := newTestDashboardsIndex(t, threshold, 20, func(resource.ResourceIndex) (int64, error) { return 1, nil })
 	indexDocs(t, index, []*resource.BulkIndexItem{trashDoc("alices-dash", "folder-1", trashAlice)})
 
-	_, err := index.Search(context.Background(), &trashAccessClient{readAll: true}, trashQueryFor(nil), nil, nil)
+	_, err := index.Search(t.Context(), &trashAccessClient{readAll: true}, trashQueryFor(nil), nil, nil)
 	resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 	require.NotNil(t, resErr)
 	assert.Equal(t, int32(401), resErr.Code)
