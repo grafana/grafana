@@ -62,7 +62,7 @@ To start a dashboard from a template on an empty dashboard, follow these steps:
 
 1. (Optional) To check a template before you use it, hover the cursor over the template and click the **Preview** icon in the top-right corner of the thumbnail.
 
-   The preview opens in a new browser tab. Note that not all templates have a preview available.
+   The preview opens in a new browser tab.
 
 1. Click the template you want to use.
 
