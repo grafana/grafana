@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 import { locationService } from '@grafana/runtime';
 import { DASHBOARD_LIBRARY_ROUTES } from 'app/features/dashboard/dashgrid/types';
@@ -109,7 +110,9 @@ export function startTemplateAdoption(): TemplateAdoption | undefined {
     unlisten();
   };
   current = adoption;
-  notify();
+  // Rendered before the caller navigates, so what gives way to the screen (the modal the template was
+  // picked in) is gone from the page being left, which can stay up, hidden, while the next one loads.
+  flushSync(notify);
   void askAdopters(end).then((adopts) => {
     if (!adopts) {
       end();

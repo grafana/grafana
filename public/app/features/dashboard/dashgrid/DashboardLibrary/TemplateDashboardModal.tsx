@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom-v5-compat';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { Box, Modal, Tab, TabsBar, Text, useStyles2 } from '@grafana/ui';
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 
 import { GrafanaTemplatesTab } from './GrafanaTemplatesTab';
 import { getDashboardTemplatesTab } from './enterprise-components/DashboardTemplatesTabExtension';
@@ -19,6 +20,7 @@ export const TemplateDashboardModal = () => {
   const DashboardTemplatesTab = getDashboardTemplatesTab();
   const { testDataSource, showGrafanaTemplates, showCustomTemplates } = useTemplateDashboardsAvailability();
   const [activeTab, setActiveTab] = useState<TemplateTab>(showCustomTemplates ? 'custom' : 'grafana');
+  const templateAdoption = useTemplateAdoption();
 
   // Guard the per-tab `loaded` events to fire once per open. Owned here (not in the tab
   // components) so they survive a tab unmounting/remounting when the user toggles tabs.
@@ -69,7 +71,10 @@ export const TemplateDashboardModal = () => {
 
   return (
     <Modal
-      isOpen={isOpen}
+      // Gives way to the building screen as soon as the Assistant starts on a dashboard picked here: on the
+      // first visit to that dashboard's page, this page stays up, hidden, while the page's code loads, and
+      // the modal, rendered outside it, would show over the screen meanwhile.
+      isOpen={isOpen && !templateAdoption}
       onDismiss={onClose}
       className={styles.modal}
       title={t('dashboard-library.template-dashboard-modal.title', 'Start a dashboard from a template')}

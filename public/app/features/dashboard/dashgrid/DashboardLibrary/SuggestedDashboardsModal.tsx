@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Modal, useStyles2 } from '@grafana/ui';
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import { type DashboardInput, type DataSourceInput, type DashboardJson } from 'app/features/manage-dashboards/types';
 import { type PluginDashboard } from 'app/types/plugins';
 
@@ -59,6 +60,7 @@ export const SuggestedDashboardsModal = ({
   isDashboardsLoading,
 }: SuggestedDashboardsModalProps) => {
   const [activeView, setActiveView] = useState<ModalView>('list');
+  const templateAdoption = useTemplateAdoption();
   const [mappingContext, setMappingContext] = useState<MappingContext | null>(initialMappingContext || null);
   const styles = useStyles2(getStyles);
 
@@ -104,7 +106,10 @@ export const SuggestedDashboardsModal = ({
               )
             : t('dashboard-library.modal.title', 'Suggested dashboards')
       }
-      isOpen={isOpen}
+      // Gives way to the building screen as soon as the Assistant starts on a dashboard picked here: on the
+      // first visit to that dashboard's page, this page stays up, hidden, while the page's code loads, and
+      // the modal, rendered outside it, would show over the screen meanwhile.
+      isOpen={isOpen && !templateAdoption}
       onDismiss={onDismiss}
       className={styles.modal}
       contentClassName={styles.modalContent}

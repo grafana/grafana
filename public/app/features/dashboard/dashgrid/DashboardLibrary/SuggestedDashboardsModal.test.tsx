@@ -1,6 +1,7 @@
 import { screen, act } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import { type DashboardJson, InputType } from 'app/features/manage-dashboards/types';
 
 import { type MappingContext, SuggestedDashboardsModal } from './SuggestedDashboardsModal';
@@ -15,6 +16,12 @@ jest.mock('./SuggestedDashboardsList/SuggestedDashboardsList', () => ({
     return <div data-testid="suggested-dashboards-list">Suggested Dashboards List</div>;
   },
 }));
+
+jest.mock('app/features/dashboard-scene/lifecycle/templateAdoption', () => ({
+  ...jest.requireActual('app/features/dashboard-scene/lifecycle/templateAdoption'),
+  useTemplateAdoption: jest.fn(),
+}));
+const mockUseTemplateAdoption = jest.mocked(useTemplateAdoption);
 
 jest.mock('./CommunityDashboardMappingForm', () => ({
   CommunityDashboardMappingForm: () => (
@@ -35,6 +42,7 @@ describe('SuggestedDashboardsModal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     capturedOnShowMapping = null;
+    mockUseTemplateAdoption.mockReturnValue(undefined);
   });
 
   it('should render when isOpen is true', () => {
@@ -45,6 +53,13 @@ describe('SuggestedDashboardsModal', () => {
 
   it('should not render when isOpen is false', () => {
     render(<SuggestedDashboardsModal {...defaultProps} isOpen={false} />);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('gives way to the building screen while the Assistant adopts a dashboard picked in it', () => {
+    mockUseTemplateAdoption.mockReturnValue({ startedAt: Date.now() });
+    render(<SuggestedDashboardsModal {...defaultProps} />);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

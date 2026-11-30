@@ -8,6 +8,7 @@ import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { DASHBOARD_LIBRARY_ROUTES } from '../types';
@@ -66,6 +67,12 @@ jest.mock('@grafana/assistant', () => ({
   isAssistantAvailable: jest.fn(() => of(true)),
 }));
 
+jest.mock('app/features/dashboard-scene/lifecycle/templateAdoption', () => ({
+  ...jest.requireActual('app/features/dashboard-scene/lifecycle/templateAdoption'),
+  useTemplateAdoption: jest.fn(),
+}));
+const mockUseTemplateAdoption = jest.mocked(useTemplateAdoption);
+
 describe('TemplateDashboardModal', () => {
   let originalPermissions: typeof contextSrv.user.permissions;
 
@@ -80,6 +87,7 @@ describe('TemplateDashboardModal', () => {
     // Default: no custom templates tab registered (matches the real default before the
     // enterprise extension registers itself). Individual describes override this.
     mockGetDashboardTemplatesTab.mockReturnValue(null);
+    mockUseTemplateAdoption.mockReturnValue(undefined);
     server.use(
       http.get('/api/gnet/dashboards', () => {
         return HttpResponse.json({
@@ -118,6 +126,18 @@ describe('TemplateDashboardModal', () => {
         historyOptions: { initialEntries: [`/dashboards?templateDashboards=true`] },
       });
       expect(await screen.findByRole('dialog', { name: 'Start a dashboard from a template' })).toBeInTheDocument();
+    });
+
+    it('gives way to the building screen while the Assistant adopts a template picked in it', async () => {
+      const { rerender } = render(<TemplateDashboardModal />, {
+        historyOptions: { initialEntries: [`/dashboards?templateDashboards=true`] },
+      });
+      expect(await screen.findByRole('dialog', { name: 'Start a dashboard from a template' })).toBeInTheDocument();
+
+      mockUseTemplateAdoption.mockReturnValue({ startedAt: Date.now() });
+      rerender(<TemplateDashboardModal />);
+
+      expect(screen.queryByRole('dialog', { name: 'Start a dashboard from a template' })).not.toBeInTheDocument();
     });
 
     it('should not show TemplateDashboard modal when query param is present but test data source is not available', async () => {
