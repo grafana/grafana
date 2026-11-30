@@ -263,7 +263,7 @@ func TestIntegrationDistributor(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, testServer := range testServers {
 		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			if err := testServer.server.Shutdown(ctx, "tests are done"); err != nil {
 				require.NoError(t, err)
@@ -272,7 +272,7 @@ func TestIntegrationDistributor(t *testing.T) {
 	}
 	wg.Wait()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	if err := distributorServer.server.Shutdown(ctx, "tests are done"); err != nil {
 		require.NoError(t, err)
@@ -280,14 +280,14 @@ func TestIntegrationDistributor(t *testing.T) {
 }
 
 func getBaselineResponse[Req any, Resp any](t *testing.T, req *Req, fn func(ctx context.Context, req *Req) (*Resp, error)) *Resp {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	baselineRes, err := fn(ctx, req)
 	require.NoError(t, err)
 	return baselineRes
 }
 
 func getDistributorResponse[Req any, Resp any](t *testing.T, req *Req, fn func(ctx context.Context, req *Req, opts ...grpc.CallOption) (*Resp, error), instanceResponseCount map[string]int) *Resp {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	var header metadata.MD
 	res, err := fn(ctx, req, grpc.Header(&header))
 	require.NoError(t, err)
@@ -316,7 +316,7 @@ func startAndWaitHealthy(t *testing.T, testServer testModuleServer) {
 
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		res, err := testServer.healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		res, err := testServer.healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		if err == nil && res.Status == grpc_health_v1.HealthCheckResponse_SERVING {
 			break
 		}
@@ -476,7 +476,7 @@ func createBaselineServer(t *testing.T, dbType, dbConnStr string, testNamespaces
 	require.NoError(t, err)
 	backendService := backend.(services.Service)
 	require.NotNil(t, backendService)
-	require.NoError(t, services.StartAndAwaitRunning(context.Background(), backendService))
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), backendService))
 	server, err := sql.NewResourceServer(sql.ServerOptions{
 		Backend:       backend,
 		Cfg:           cfg,
@@ -498,7 +498,7 @@ func createBaselineServer(t *testing.T, dbType, dbConnStr string, testNamespaces
 		OrgRole:        claims.RoleAdmin,
 		IsGrafanaAdmin: true, // can do anything
 	}
-	ctx := claims.WithAuthInfo(context.Background(), testUserA)
+	ctx := claims.WithAuthInfo(t.Context(), testUserA)
 
 	for _, ns := range testNamespaces {
 		for range rand.Intn(maxPlaylistPerNamespace) + 1 {

@@ -1,7 +1,6 @@
 package identity_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -36,7 +35,7 @@ type callers struct {
 
 func identities(t *testing.T) callers {
 	t.Helper()
-	_, provisioner, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	_, provisioner, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	return callers{
 		user:        &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"},
@@ -293,6 +292,13 @@ func TestRegisteredManagerKind(t *testing.T) {
 			managedBy(t, utils.ManagerProperties{Kind: kindAssignedByNobody, Identity: "the-manager"})), errMayNotAssign)
 		require.NoError(t, identity.CheckManagerOnCreate(who.provisioner, repo))
 		require.NoError(t, identity.CheckManagerOnCreate(who.user, unmanaged(t)))
+	})
+
+	t.Run("only a registered kind counts as registered", func(t *testing.T) {
+		require.True(t, identity.IsRegisteredManagerKind(kindAssignedByProvisioner))
+		require.False(t, identity.IsRegisteredManagerKind(utils.ManagerKindRepo))
+		require.False(t, identity.IsRegisteredManagerKind(utils.ManagerKindClassicFP)) //nolint:staticcheck
+		require.False(t, identity.IsRegisteredManagerKind("test-never-registered"))
 	})
 
 	t.Run("a kind nobody registered is not managed", func(t *testing.T) {

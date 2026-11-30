@@ -217,7 +217,7 @@ func TestDistributorVectorSearchForwardsIncomingMetadata(t *testing.T) {
 			return &resourcepb.VectorSearchResponse{}, nil
 		})
 	ds := newDistributorForwardingTestServer(t, mockClient)
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-access-token", "the-token"))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
 	_, err := ds.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 		Key:   &resourcepb.ResourceKey{Namespace: "stacks-11794"},
 		Query: "helloWorld",

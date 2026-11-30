@@ -10,6 +10,7 @@ import "@openfeature/core";
 
 declare module "@openfeature/core" {
   export type BooleanFlagKey =
+    | "dataviz.statRefresh"
     | "grafana.responsiveTimePickerTabs"
     | "panelTitleSearch"
     | "publicDashboardsEmailSharing"
@@ -113,6 +114,7 @@ declare module "@openfeature/core" {
     | "alertingImportAlertmanagerAPI"
     | "preferLibraryPanelTitle"
     | "otelLogsFormatting"
+    | "adaptivelogs.enableTimeMachine"
     | "dashboardLevelTimeMacros"
     | "favoriteDatasources"
     | "grafana.newTextPanel"
@@ -137,6 +139,7 @@ declare module "@openfeature/core" {
     | "queryEditorNext"
     | "queryeditor.coauthoringUi"
     | "kubernetesTeamsApi"
+    | "iam.useKubernetesUsersReadApi"
     | "managedPluginsV2"
     | "analyticsFramework"
     | "grafana.scenesFlickeringFix"
@@ -150,6 +153,7 @@ declare module "@openfeature/core" {
     | "datasources.config.ui.useNewDatasourceCRUDAPIs"
     | "reporting.anyPageReporting"
     | "alerting.gmaOnlyListView"
+    | "alerting.legacyGroupsMigration"
     | "assistant.frontend.tools.dashboardTemplates"
     | "alerting.syncExternalAlertmanager"
     | "grafana.enableScopesFirstMode"
@@ -217,7 +221,8 @@ declare module "@openfeature/core" {
     | "datasources.gatewayRateLimits"
     | "plugins.disableMTPluginsFallback"
     | "grafana.logsInfiniteScrollTop"
-    | "grafana.dashboardQuestions";
+    | "grafana.dashboardQuestions"
+    | "grafana.bootdataAnalytics";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =
