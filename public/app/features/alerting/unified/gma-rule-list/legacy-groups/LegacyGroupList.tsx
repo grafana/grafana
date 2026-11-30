@@ -23,7 +23,7 @@ import {
   useLegacyGroupsListingInfiniteQuery,
 } from './legacyGroupsApi';
 
-// LoadingBar's width only sets its animation speed.
+// LoadingBar always fills its parent; width only sets its speed, here a sweep of about 2.4 seconds.
 const LOADING_BAR_WIDTH = 1000;
 
 interface LegacyGroupListProps {
