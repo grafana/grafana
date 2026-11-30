@@ -42,6 +42,12 @@ installed plugin. The preview checks the renderer's supported subset, not the co
 To adopt a definition, copy it into `settings.spec` in the plugin's `schema/v0alpha1.json`, run the schema linter,
 and rebuild and reload the plugin.
 
+Bracket highlighting uses Monaco's native colorization and matching in both editors. The pinned Monaco 0.34.1
+needs `patches/monaco-editor@0.34.1.patch` to preserve balanced-bracket metadata for classic tokenizers such as JSON.
+This backports the [upstream token adapter fix](https://github.com/microsoft/vscode/blob/main/src/vs/editor/standalone/browser/standaloneLanguages.ts).
+Remove the patch when upgrading to a Monaco version containing the fix; `jsonEditorOptions.test.ts` exercises the
+real tokenizer to catch regressions.
+
 ## How a plugin adopts
 
 1. Add a `settings` block to `plugin.json` (type `app`). It says where the plugin shows up in the hub; it is served in

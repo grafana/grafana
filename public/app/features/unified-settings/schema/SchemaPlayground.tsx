@@ -10,9 +10,9 @@ import { MonacoDiffEditor } from 'app/core/components/MonacoDiffEditor/MonacoDif
 import { useSettingsEditor } from './form/SettingsEditor';
 import { SettingsForm } from './form/SettingsForm';
 import { type LoadedSettings } from './formState';
+import { jsonEditorOptions } from './jsonEditorOptions';
 import { parseSettingsSchema, type SettingsModel } from './model';
 import { isolatePreview, parsePreview } from './previewModel';
-import { useBracketHighlighting } from './useBracketHighlighting';
 
 const EMPTY_SETTINGS: LoadedSettings = { jsonData: {}, secureJsonFields: {}, annotations: {} };
 const localSource = {
@@ -35,7 +35,6 @@ export function SchemaPlayground({
   onDraftChange: (value: string) => void;
 }) {
   const styles = useStyles2(getStyles);
-  const highlightEditor = useBracketHighlighting(styles.bracketColors, styles.activeBracket);
   const original = useMemo(() => JSON.stringify(item.spec.settings.spec, null, 2), [item]);
   const [preview, setPreview] = useState(() => ({ model: isolatePreview(parseSettingsSchema(item)), revision: 0 }));
   const [error, setError] = useState<string>();
@@ -162,8 +161,8 @@ export function SchemaPlayground({
               showMiniMap={false}
               wordWrap
               onChange={changeText}
-              onEditorDidMount={highlightEditor}
               monacoOptions={{
+                ...jsonEditorOptions,
                 ariaLabel: t('unified-settings.preview.schema', 'Settings definition'),
                 automaticLayout: true,
               }}
@@ -171,16 +170,13 @@ export function SchemaPlayground({
           </div>
           {showDiff && (
             <MonacoDiffEditor
-              onMount={(editor) => {
-                highlightEditor(editor.getOriginalEditor());
-                highlightEditor(editor.getModifiedEditor());
-              }}
               original={original}
               modified={draft}
               language="json"
               height={600}
               inline
               options={{
+                ...jsonEditorOptions,
                 ariaLabel: t('unified-settings.preview.diff-label', 'Schema changes from installed to draft'),
               }}
             />
@@ -257,14 +253,6 @@ function PreviewForm({ model }: { model: SettingsModel }) {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  bracketColors: ['yellow', 'purple', 'blue', 'orange', 'green'].map((color) =>
-    css({ color: `${theme.visualization.getColorByName(color)} !important` })
-  ),
-  activeBracket: css({
-    outline: `1px solid ${theme.colors.text.secondary}`,
-    backgroundColor: theme.colors.action.hover,
-    borderRadius: theme.shape.radius.default,
-  }),
   intro: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(1) }),
   toolbar: css({ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: theme.spacing(1) }),
   preview: css({
