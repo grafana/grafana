@@ -8,6 +8,7 @@ import {
 } from '@grafana/api-clients/rtkq/advisor/v0alpha1';
 import { PluginExtensionPoints } from '@grafana/data';
 import { usePluginFunctions } from '@grafana/runtime';
+import { ADVISOR_APP_ID } from 'app/core/appPluginIds';
 
 export type FailureSeverity = 'high' | 'low';
 
@@ -17,7 +18,6 @@ export type DatasourceFailureDetails = {
 };
 
 const EMPTY_MAP = new Map<string, DatasourceFailureDetails>();
-const ADVISOR_PLUGIN_ID = 'grafana-advisor-app';
 
 type CompletedChecksFn = (context?: { names?: string[]; checkType?: string }) => {
   isCompleted: boolean;
@@ -69,9 +69,9 @@ export function AdvisorCheckProvider({ children }: { children: ReactNode }) {
     extensionPointId: PluginExtensionPoints.AdvisorCreateChecks,
   });
 
-  const completedChecksFn = completedChecksFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
-  const retryCheckFn = retryCheckFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
-  const createChecksFn = createChecksFns.find((f) => f.pluginId === ADVISOR_PLUGIN_ID)?.fn;
+  const completedChecksFn = completedChecksFns.find((f) => f.pluginId === ADVISOR_APP_ID)?.fn;
+  const retryCheckFn = retryCheckFns.find((f) => f.pluginId === ADVISOR_APP_ID)?.fn;
+  const createChecksFn = createChecksFns.find((f) => f.pluginId === ADVISOR_APP_ID)?.fn;
   const isLoadingPlugins = isLoadingCompletedChecks || isLoadingRetryChecks || isLoadingCreateChecks;
   const isPluginReady = !isLoadingPlugins && !!completedChecksFn && !!retryCheckFn;
 

@@ -5,7 +5,12 @@ import { type PluginExtensionLink, PluginExtensionPoints } from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 // import { Button } from '@grafana/ui';
-import { HOSTED_TRACES_APP_ID, LOGS_DRILLDOWN_APP_ID, METRICS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
+import {
+  HOSTED_TRACES_APP_ID,
+  LOGS_DRILLDOWN_APP_ID,
+  METRICS_DRILLDOWN_APP_ID,
+  PYROSCOPE_APP_ID,
+} from 'app/core/appPluginIds';
 
 import { ConfirmNavigationModal } from './ConfirmationNavigationModal';
 import { QuerylessAppsExtensions } from './QuerylessAppExtensions';
@@ -15,7 +20,7 @@ type Props = {
   query: DataQuery;
 };
 
-const QUERYLESS_APPS = ['grafana-pyroscope-app', LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
+const QUERYLESS_APPS = [PYROSCOPE_APP_ID, LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
 
 // Map data source types to compatible queryless apps
 const DATASOURCE_TO_QUERYLESS_APP: Record<string, string[]> = {

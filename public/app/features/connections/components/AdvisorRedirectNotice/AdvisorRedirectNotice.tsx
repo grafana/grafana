@@ -6,6 +6,7 @@ import { Trans, t } from '@grafana/i18n';
 import { useAppPluginInstalled } from '@grafana/runtime';
 import { UserStorage } from '@grafana/runtime/internal';
 import { Alert, LinkButton, useStyles2 } from '@grafana/ui';
+import { ADVISOR_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -32,7 +33,7 @@ export function AdvisorRedirectNotice() {
   const styles = useStyles2(getStyles);
   const hasAdminRights = contextSrv.hasRole('Admin') || contextSrv.isGrafanaAdmin;
   const [showNotice, setShowNotice] = useState(false);
-  const { value: isAdvisorInstalled } = useAppPluginInstalled('grafana-advisor-app');
+  const { value: isAdvisorInstalled } = useAppPluginInstalled(ADVISOR_APP_ID);
 
   const canUseAdvisor = hasAdminRights && Boolean(isAdvisorInstalled);
 

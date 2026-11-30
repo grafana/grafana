@@ -2,7 +2,7 @@ import React from 'react';
 
 import { t } from '@grafana/i18n';
 import { type IconName, ToolbarButton } from '@grafana/ui';
-import { DOCS_PLUGIN_APP_ID, PATHFINDER_APP_ID } from 'app/core/appPluginIds';
+import { DOCS_PLUGIN_APP_ID, GROTFOOD_APP_ID, PATHFINDER_APP_ID } from 'app/core/appPluginIds';
 
 interface ToolbarItemButtonProps {
   isOpen: boolean;
@@ -18,7 +18,7 @@ function getPluginIcon(pluginId?: string): IconName {
     case DOCS_PLUGIN_APP_ID:
     case PATHFINDER_APP_ID:
       return 'book';
-    case 'grafana-grotfood-app':
+    case GROTFOOD_APP_ID:
       return 'gf-grotfood';
     default:
       return 'ai-sparkle';

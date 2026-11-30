@@ -22,6 +22,7 @@ import {
 } from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
 import { Button, DataLinkButton, Dropdown, Menu, useStyles2 } from '@grafana/ui';
+import { PYROSCOPE_APP_ID } from 'app/core/appPluginIds';
 export const RelatedProfilesTitle = 'Related profiles';
 
 import { pyroscopeProfileIdTagKey } from '../../../createSpanLink';
@@ -141,7 +142,7 @@ export const SpanDetailLinkButtons = ({
     // TODO: create SpanLinkDef in createSpanLink (https://github.com/grafana/grafana/issues/101925)
     if (linkToProfiles && app === CoreApp.Explore) {
       // ensure we have a profile link
-      const profilesDrilldownPluginId = 'grafana-pyroscope-app';
+      const profilesDrilldownPluginId = PYROSCOPE_APP_ID;
       const link =
         pluginLinks && pluginLinks.length > 0
           ? pluginLinks.find((link) => link.pluginId === profilesDrilldownPluginId)

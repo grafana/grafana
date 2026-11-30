@@ -11,7 +11,12 @@ import { Trans } from '@grafana/i18n';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, type TimeZone } from '@grafana/schema';
 import { Button } from '@grafana/ui';
-import { HOSTED_TRACES_APP_ID, LOGS_DRILLDOWN_APP_ID, METRICS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
+import {
+  HOSTED_TRACES_APP_ID,
+  LOGS_DRILLDOWN_APP_ID,
+  METRICS_DRILLDOWN_APP_ID,
+  PYROSCOPE_APP_ID,
+} from 'app/core/appPluginIds';
 
 type Props = {
   queries: DataQuery[];
@@ -19,7 +24,7 @@ type Props = {
   compact?: boolean;
 };
 
-const QUERYLESS_APPS = ['grafana-pyroscope-app', LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
+const QUERYLESS_APPS = [PYROSCOPE_APP_ID, LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
 
 /**
  * Exposes the queryless-app drilldown availability + click behavior so it can be rendered in different
