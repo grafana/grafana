@@ -142,6 +142,12 @@ func TestCheckClassicFPAssignment(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(withClaim(authtypes.TypeAccessPolicy, ""), managedBy(t, classicFP))))
 	})
 
+	t.Run("a second assigner or a nil one panics", func(t *testing.T) {
+		require.Panics(t, func() { identity.RegisterClassicFPAssigner(func(authtypes.AuthInfo) bool { return true }) })
+		require.Panics(t, func() { identity.RegisterClassicFPAssigner(nil) })
+		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(who.user, managedBy(t, classicFP))))
+	})
+
 	t.Run("other kinds are not its business", func(t *testing.T) {
 		require.NoError(t, identity.CheckClassicFPAssignment(who.user,
 			managedBy(t, utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})))
