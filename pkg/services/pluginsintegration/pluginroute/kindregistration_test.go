@@ -1,7 +1,7 @@
 package pluginroute
 
 import (
-	"context"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -11,7 +11,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/registry/generic"
-	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -62,7 +61,7 @@ func testAPIGroupOptions(t *testing.T, b *manifestBuilder) (*genericapiserver.AP
 }
 
 // InstallSchema has to leave every served version usable by the scheme: the
-// settings kind in all of them, and each manifest kind (plus its list, plus the
+// metav1 types in all of them, and each manifest kind (plus its list, plus the
 // internal version server-side apply tracks managed fields against).
 func TestInstallSchema(t *testing.T) {
 	b := testBuilder(t, testManifest(t))
@@ -71,8 +70,10 @@ func TestInstallSchema(t *testing.T) {
 
 	for _, version := range []string{"v0alpha1", "v1alpha1", "v2alpha1"} {
 		gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: version}
-		_, err := scheme.New(gv.WithKind("Settings"))
-		require.NoError(t, err, "settings are served in every version")
+		_, err := scheme.New(gv.WithKind("Status"))
+		require.NoError(t, err, "metav1 types are registered in every version")
+		require.False(t, scheme.Recognizes(gv.WithKind("Settings")),
+			"settings are served by their own handler, not this scheme")
 	}
 
 	// v2alpha1 declares no kinds, so only the two versions that do are registered.
@@ -123,34 +124,20 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 		})
 	})
 
-	// The apiserver skips a version with no storage, which would take its custom
-	// routes out of discovery and OpenAPI.
-	t.Run("a routes-only version gets placeholder storage", func(t *testing.T) {
-		routesOnly := func(routes app.ManifestVersionRoutes) *manifestBuilder { //nolint:staticcheck // SA1019: Exercise legacy manifest route compatibility.
-			b := testBuilder(t, &app.ManifestData{
-				Group: "example.ext.grafana.app",
-				Versions: []app.ManifestVersion{{
-					Name:   "v1",
-					Served: true,
-					Routes: routes,
-				}},
-			})
-			return b
-		}
+	// Nothing is installed for a version without kinds: its discovery and
+	// OpenAPI documents are served by versionDocuments instead, so discovery
+	// lists no resource for it.
+	t.Run("a version without kinds installs no storage", func(t *testing.T) {
 		ping := spec3.PathProps{Get: &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "getPing"}}}
-
-		b := routesOnly(app.ManifestVersionRoutes{Namespaced: map[string]spec3.PathProps{"ping": ping}}) //nolint:staticcheck // SA1019: Exercise legacy manifest route compatibility.
+		b := testBuilder(t, &app.ManifestData{
+			Group: "example.ext.grafana.app",
+			Versions: []app.ManifestVersion{{
+				Name:    "v1",
+				Served:  true,
+				OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{"/namespaces/{namespace}/ping": ping}},
+			}},
+		})
 		info, opts := testAPIGroupOptions(t, b)
-		require.NoError(t, b.UpdateAPIGroupInfo(info, opts))
-		require.Equal(t, map[string]rest.Storage{routesOnlyStorageKey: &routesOnlyStorage{}},
-			info.VersionedResourcesStorageMap["v1"])
-
-		// A route that is dropped at mount time serves nothing, so the version
-		// has nothing to install.
-		b = routesOnly(app.ManifestVersionRoutes{Namespaced: map[string]spec3.PathProps{ //nolint:staticcheck // SA1019: Exercise legacy manifest route compatibility.
-			"ping": {Head: ping.Get},
-		}})
-		info, opts = testAPIGroupOptions(t, b)
 		require.NoError(t, b.UpdateAPIGroupInfo(info, opts))
 		require.Empty(t, info.VersionedResourcesStorageMap)
 	})
@@ -165,8 +152,8 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 					Name:   "v1",
 					Served: true,
 					Kinds: []app.ManifestVersionKind{
-						{Kind: "Thing", Plural: "things", Scope: "Namespaced"},
-						{Kind: "Other", Plural: plural, Scope: "Namespaced"},
+						{Kind: "Thing", Plural: "things", Resource: "things", Scope: "Namespaced"},
+						{Kind: "Other", Plural: plural, Resource: strings.ToLower(plural), Scope: "Namespaced"},
 					},
 				}},
 			})
@@ -192,18 +179,18 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 		require.NoError(t, b.UpdateAPIGroupInfo(info, opts))
 		require.NotNil(t, b.getter)
 
-		_, err := b.getter(context.Background(), schema.GroupVersionResource{
+		_, err := b.getter(t.Context(), schema.GroupVersionResource{
 			Group: "example.ext.grafana.app", Version: "v1alpha1", Resource: "nope",
 		}, "x")
 		require.ErrorContains(t, err, "no storage registered for")
 	})
 }
 
-// The settings kind and the metav1 types are registered in every served
-// version, and the scheme panics on a double registration -- so a kind that
-// collides with one of them must be reported, not crash the whole server.
+// The metav1 types are registered in every served version, and the scheme
+// panics on a double registration -- so a kind that collides with one of them
+// must be reported, not crash the whole server.
 func TestInstallSchemaRejectsReservedKindNames(t *testing.T) {
-	for _, kind := range []string{"Settings", "Status", "WatchEvent", "ListOptions", "HealthCheckResult"} {
+	for _, kind := range []string{"Status", "WatchEvent", "ListOptions", "HealthCheckResult"} {
 		t.Run(kind, func(t *testing.T) {
 			manifest := &app.ManifestData{
 				AppName:          "example",
@@ -213,7 +200,7 @@ func TestInstallSchemaRejectsReservedKindNames(t *testing.T) {
 					Name:   "v1alpha1",
 					Served: true,
 					Kinds: []app.ManifestVersionKind{{
-						Kind: kind, Plural: kind + "s", Scope: "Namespaced",
+						Kind: kind, Plural: kind + "s", Resource: strings.ToLower(kind) + "s", Scope: "Namespaced",
 					}},
 				}},
 			}
@@ -227,8 +214,8 @@ func TestInstallSchemaRejectsReservedKindNames(t *testing.T) {
 	}
 }
 
-// The list types are registered too, so a kind named after one is refused on
-// the same grounds.
+// Every kind registers its list type too, so a kind named after another kind's
+// list is refused on the same grounds.
 func TestInstallSchemaRejectsReservedListName(t *testing.T) {
 	manifest := &app.ManifestData{
 		AppName:          "example",
@@ -237,7 +224,10 @@ func TestInstallSchemaRejectsReservedListName(t *testing.T) {
 		Versions: []app.ManifestVersion{{
 			Name:   "v1alpha1",
 			Served: true,
-			Kinds:  []app.ManifestVersionKind{{Kind: "SettingsList", Plural: "SettingsLists", Scope: "Namespaced"}},
+			Kinds: []app.ManifestVersionKind{
+				{Kind: "Thing", Plural: "Things", Resource: "things", Scope: "Namespaced"},
+				{Kind: "ThingList", Plural: "ThingLists", Resource: "thinglists", Scope: "Namespaced"},
+			},
 		}},
 	}
 	b := testBuilder(t, manifest)
@@ -246,6 +236,57 @@ func TestInstallSchemaRejectsReservedListName(t *testing.T) {
 		err := b.InstallSchema(runtime.NewScheme())
 		require.ErrorContains(t, err, "reserved kind name")
 	})
+}
+
+// A manifest may declare a kind named Settings: the settings types live in the
+// settings handler's own scheme, and the settings resource is "app".
+func TestSettingsKindIsAllowed(t *testing.T) {
+	manifest := &app.ManifestData{
+		AppName:          "example",
+		Group:            "example.ext.grafana.app",
+		PreferredVersion: "v1alpha1",
+		Versions: []app.ManifestVersion{{
+			Name:   "v1alpha1",
+			Served: true,
+			Kinds:  []app.ManifestVersionKind{{Kind: "Settings", Plural: "Settings", Resource: "settings", Scope: "Namespaced"}},
+		}},
+	}
+	b := testBuilder(t, manifest)
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
+	obj, err := scheme.New(gv.WithKind("Settings"))
+	require.NoError(t, err)
+	require.IsType(t, &unstructured.Unstructured{}, obj)
+
+	info, opts := testAPIGroupOptions(t, b)
+	require.NoError(t, b.UpdateAPIGroupInfo(info, opts))
+	require.Contains(t, info.VersionedResourcesStorageMap["v1alpha1"], "settings")
+	require.NotContains(t, info.VersionedResourcesStorageMap["v1alpha1"], "app")
+}
+
+// The app resource is the settings URL, so no manifest kind may be served there,
+// whatever the kind is called.
+func TestInstallSchemaRejectsReservedResourceName(t *testing.T) {
+	for _, kind := range []string{"Settings", "App", "Thing"} {
+		t.Run(kind, func(t *testing.T) {
+			manifest := &app.ManifestData{
+				AppName:          "example",
+				Group:            "example.ext.grafana.app",
+				PreferredVersion: "v1alpha1",
+				Versions: []app.ManifestVersion{{
+					Name:   "v1alpha1",
+					Served: true,
+					Kinds:  []app.ManifestVersionKind{{Kind: kind, Plural: "Apps", Resource: "app", Scope: "Namespaced"}},
+				}},
+			}
+			b := testBuilder(t, manifest)
+
+			err := b.InstallSchema(runtime.NewScheme())
+			require.ErrorContains(t, err, "reserved resource name")
+		})
+	}
 }
 
 // Storage options are scoped to the group+version+resource being installed, not
@@ -260,10 +301,10 @@ func TestUpdateAPIGroupInfoFolderScopeIsPerVersion(t *testing.T) {
 		PreferredVersion: "v1alpha1",
 		Versions: []app.ManifestVersion{
 			{Name: "v1alpha1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}, // folder scoped by default
+				{Kind: "Thing", Plural: "Things", Resource: "things", Scope: "Namespaced"}, // folder scoped by default
 			}},
 			{Name: "v2alpha1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
+				{Kind: "Thing", Plural: "Things", Resource: "things", Scope: "Namespaced", FolderScoped: &falseValue},
 			}},
 		},
 	}

@@ -12,9 +12,11 @@ import (
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/kvstore"
-	"github.com/grafana/grafana/pkg/infra/metrics"
+	"github.com/grafana/grafana/pkg/infra/metricsservice"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/infra/tracingsetting"
 	"github.com/grafana/grafana/pkg/registry"
+	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/authz"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/server/reconciler"
 	zStore "github.com/grafana/grafana/pkg/services/authz/zanzana/store"
@@ -30,9 +32,15 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
 )
 
+// InitializeCloudRoutesLoader has no remote legacy settings adapter in OSS builds.
+func InitializeCloudRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients, tracer tracing.Tracer, features featuremgmt.FeatureToggles, reg promclient.Registerer) (router.RoutesLoader, error) {
+	wire.Build(router.ProvideCloudRoutesLoader, wire.Value(router.CloudSettingsDependencies{}))
+	return nil, nil
+}
+
 var ossBaseCLISet = wire.NewSet(
 	NewModuleRunner,
-	metrics.WireSet,
+	metricsservice.WireSet,
 	featuremgmt.ProvideManagerService,
 	featuremgmt.ProvideToggles,
 	hooks.ProvideService,
@@ -44,7 +52,7 @@ var ossBaseCLISet = wire.NewSet(
 var moduleServerSet = wire.NewSet(
 	NewModule,
 	ossBaseCLISet,
-	tracing.ProvideTracingConfig,
+	tracingsetting.ProvideTracingConfig,
 	tracing.ProvideService,
 	wire.Bind(new(tracing.Tracer), new(*tracing.TracingService)),
 	resource.ProvideStorageMetrics,
@@ -52,7 +60,6 @@ var moduleServerSet = wire.NewSet(
 	resource.ProvideVectorMetrics,
 	ProvideNoopModuleRegisterer,
 	sql.ProvideModuleServerKV,
-	sql.ProvideExperimentalKV,
 	zStore.ProvideDefaultStoreProvider,
 	authz.ProvideReconcileCRDs,
 	authz.ProvideDeferredZanzanaReconcilerState,

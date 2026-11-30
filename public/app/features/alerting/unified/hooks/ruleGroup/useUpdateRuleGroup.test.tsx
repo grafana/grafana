@@ -11,16 +11,10 @@ import { GROUP_1, NAMESPACE_1, NAMESPACE_2, namespace2 } from '../../mocks/mimir
 import { mimirDataSource } from '../../mocks/server/configure';
 import { MIMIR_DATASOURCE_UID } from '../../mocks/server/constants';
 import { captureRequests, serializeRequests } from '../../mocks/server/events';
-import { type SwapOperation } from '../../reducers/ruler/ruleGroups';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/constants';
 import { SerializeState } from '../useAsync';
 
-import {
-  useMoveRuleGroup,
-  useRenameRuleGroup,
-  useReorderRuleForRuleGroup,
-  useUpdateRuleGroupConfiguration,
-} from './useUpdateRuleGroup';
+import { useMoveRuleGroup, useRenameRuleGroup } from './useUpdateRuleGroup';
 
 setupMswServer();
 
@@ -28,19 +22,7 @@ beforeAll(() => {
   grantUserPermissions([AccessControlAction.AlertingRuleExternalRead, AccessControlAction.AlertingRuleRead]);
 });
 
-describe('useUpdateRuleGroupConfiguration', () => {
-  it('should update a rule group interval', async () => {
-    const capture = captureRequests();
-
-    const { user } = render(<UpdateRuleGroupComponent />);
-    await user.click(byRole('button').get());
-    expect(await byText(/success/i).find()).toBeInTheDocument();
-
-    const requests = await capture;
-    const serializedRequests = await serializeRequests(requests);
-    expect(serializedRequests).toMatchSnapshot();
-  });
-
+describe('useRenameRuleGroup and useMoveRuleGroup', () => {
   it('should rename a rule group', async () => {
     const capture = captureRequests();
 
@@ -90,42 +72,6 @@ describe('useUpdateRuleGroupConfiguration', () => {
     expect(await byText(/error:.+not supported.+/i).find()).toBeInTheDocument();
   });
 });
-
-describe('reorder rules for rule group', () => {
-  it('should correctly reorder rules', async () => {
-    mimirDataSource();
-    const capture = captureRequests();
-
-    const swaps: SwapOperation[] = [[1, 0]];
-
-    const { user } = render(
-      <ReorderRuleGroupComponent namespace={NAMESPACE_2} group={namespace2[0].name} swaps={swaps} />
-    );
-    await user.click(byRole('button').get());
-    expect(await byText(/success/i).find()).toBeInTheDocument();
-
-    const requests = await capture;
-    const serializedRequests = await serializeRequests(requests);
-    expect(serializedRequests).toMatchSnapshot();
-  });
-});
-
-const UpdateRuleGroupComponent = () => {
-  const [updateRuleGroup, requestState] = useUpdateRuleGroupConfiguration();
-
-  const ruleGroupID: RuleGroupIdentifier = {
-    dataSourceName: GRAFANA_RULES_SOURCE_NAME,
-    groupName: grafanaRulerGroupName,
-    namespaceName: grafanaRulerNamespace.uid,
-  };
-
-  return (
-    <>
-      <button onClick={() => updateRuleGroup.execute(ruleGroupID, '2m')} />
-      <SerializeState state={requestState} />
-    </>
-  );
-};
 
 const RenameRuleGroupComponent = ({ group = 'another-group-name' }: { group?: string }) => {
   const [renameRuleGroup, requestState] = useRenameRuleGroup();
@@ -183,29 +129,6 @@ const MoveDataSourceManagedRuleGroupComponent = ({
   return (
     <>
       <button onClick={() => moveRuleGroup.execute(ruleGroupID, namespace, group, interval)} />
-      <SerializeState state={requestState} />
-    </>
-  );
-};
-
-type ReorderRuleGroupComponentProps = {
-  namespace: string;
-  group: string;
-  swaps: SwapOperation[];
-};
-
-const ReorderRuleGroupComponent = ({ namespace, group, swaps }: ReorderRuleGroupComponentProps) => {
-  const [reorderRules, requestState] = useReorderRuleForRuleGroup();
-
-  const ruleGroupID: RuleGroupIdentifier = {
-    dataSourceName: MIMIR_DATASOURCE_UID,
-    groupName: group,
-    namespaceName: namespace,
-  };
-
-  return (
-    <>
-      <button onClick={() => reorderRules.execute(ruleGroupID, swaps)} />
       <SerializeState state={requestState} />
     </>
   );

@@ -79,10 +79,9 @@ let currentTestScene: unknown;
 
 jest.mock('../../utils/utils', () => {
   const actual = jest.requireActual('../../utils/utils');
-  return {
-    ...actual,
-    getDashboardSceneFor: jest.fn(() => currentTestScene ?? { state: { isEditing: true } }),
-  };
+  return jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(actual, { getDashboardSceneFor: jest.fn(() => currentTestScene ?? { state: { isEditing: true } }) });
 });
 
 function mockSerializer(elementMap: Record<string, number> = {}) {
@@ -126,6 +125,7 @@ function buildPanelScene(panels: VizPanel[] = [], elementMap: Record<string, num
     serializer: mockSerializer(elementMap),
     canEditDashboard: jest.fn(() => true),
     isPlanning: jest.fn(() => false),
+    recordEditMutation: jest.fn(),
     onEnterEditMode: jest.fn(() => {
       state.isEditing = true;
     }),
@@ -159,6 +159,7 @@ function buildAutoGridPanelScene(panels: VizPanel[] = [], elementMap: Record<str
     serializer: mockSerializer(elementMap),
     canEditDashboard: jest.fn(() => true),
     isPlanning: jest.fn(() => false),
+    recordEditMutation: jest.fn(),
     onEnterEditMode: jest.fn(() => {
       state.isEditing = true;
     }),
@@ -1555,14 +1556,6 @@ describe('Panel mutation commands', () => {
   });
 
   describe('MOVE_PANEL', () => {
-    beforeEach(() => {
-      setTestFlags({ dashboardNewLayouts: true });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('repositions panel within current group using layoutItem', async () => {
       const scene = buildPanelScene();
       const client = new DashboardMutationClient(scene);

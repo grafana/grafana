@@ -49,6 +49,7 @@ type fakeConfigClient struct {
 	nsMapper request.NamespaceMapper
 	objects  map[string]*alertingnotifv1beta1.Config // namespace -> object
 	getErr   map[string]error                        // namespace -> error returned by Get
+	writeErr map[string]error                        // namespace -> error returned by Create/Update
 	getCalls map[string]int                          // namespace -> Get call count
 }
 
@@ -57,6 +58,7 @@ func newFakeConfigClient() *fakeConfigClient {
 		nsMapper: func(orgID int64) string { return fmt.Sprintf("org-%d", orgID) },
 		objects:  map[string]*alertingnotifv1beta1.Config{},
 		getErr:   map[string]error{},
+		writeErr: map[string]error{},
 		getCalls: map[string]int{},
 	}
 }
@@ -83,6 +85,13 @@ func (f *fakeConfigClient) setErr(orgID int64, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.getErr[f.nsMapper(orgID)] = err
+}
+
+// setWriteErr makes Create and Update for orgID return err (simulating a failed status write).
+func (f *fakeConfigClient) setWriteErr(orgID int64, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writeErr[f.nsMapper(orgID)] = err
 }
 
 // totalGetCalls reports how many Get calls the worker made across all orgs.
@@ -157,7 +166,16 @@ func (f *fakeConfigClient) GetInto(_ context.Context, id resource.Identifier, in
 }
 
 func (f *fakeConfigClient) Create(_ context.Context, _ resource.Identifier, obj resource.Object, _ resource.CreateOptions) (resource.Object, error) {
+	if err := f.writeErrFor(obj); err != nil {
+		return nil, err
+	}
 	return f.apply(obj), nil
+}
+
+func (f *fakeConfigClient) writeErrFor(obj resource.Object) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.writeErr[obj.GetNamespace()]
 }
 
 func (f *fakeConfigClient) CreateInto(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions, _ resource.Object) error {
@@ -166,6 +184,9 @@ func (f *fakeConfigClient) CreateInto(ctx context.Context, id resource.Identifie
 }
 
 func (f *fakeConfigClient) Update(_ context.Context, _ resource.Identifier, obj resource.Object, _ resource.UpdateOptions) (resource.Object, error) {
+	if err := f.writeErrFor(obj); err != nil {
+		return nil, err
+	}
 	return f.apply(obj), nil
 }
 
@@ -261,7 +282,7 @@ func buildSyncTestMOA(
 	// Bootstrap: seeds default Alertmanager configurations and registers Alertmanager
 	// instances for each org. The internal call to syncExternalAMs is a no-op here
 	// because the feature flag has not been enabled yet.
-	require.NoError(t, moa.LoadAndSyncAlertmanagersForOrgs(context.Background()))
+	require.NoError(t, moa.LoadAndSyncAlertmanagersForOrgs(t.Context()))
 
 	if featureEnabled {
 		require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
@@ -281,7 +302,7 @@ func buildSyncTestMOA(
 // was skipped or because it failed).
 func assertNoExtraConfigSaved(t *testing.T, cs *fakeConfigStore, orgID int64) {
 	t.Helper()
-	saved, err := cs.GetLatestAlertmanagerConfiguration(context.Background(), orgID)
+	saved, err := cs.GetLatestAlertmanagerConfiguration(t.Context(), orgID)
 	require.NoError(t, err)
 	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
 	require.NoError(t, err)
@@ -289,12 +310,14 @@ func assertNoExtraConfigSaved(t *testing.T, cs *fakeConfigStore, orgID int64) {
 }
 
 // makeMimirDS returns a minimal Alertmanager/Mimir datasource for testing;
-// ds.URL isn't read by the fetch path so it's omitted here.
+// ds.URL isn't read by the fetch path so it's omitted here. It is named after
+// its UID, so the synced config is imported under the UID.
 func makeMimirDS(uid string, orgID int64) *datasources.DataSource {
 	jd := simplejson.New()
 	jd.Set("implementation", "mimir")
 	return &datasources.DataSource{
 		UID:      uid,
+		Name:     uid,
 		OrgID:    orgID,
 		Type:     datasources.DS_ALERTMANAGER,
 		JsonData: jd,
@@ -388,7 +411,7 @@ func TestSyncExternalAMs_FeatureFlagDisabled(t *testing.T) {
 	adminCfg := newFakeConfigClient()
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, &dsfakes.FakeDataSourceService{}, false, "", []int64{1}, newFakeDatasourceProxy())
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// Flag off → FetchExtraConfig short-circuits before any admin-config lookup.
 	assert.Equal(t, 0, adminCfg.totalGetCalls())
@@ -400,7 +423,7 @@ func TestSyncExternalAMs_NoUID_Skipped(t *testing.T) {
 	adminCfg.setUID(1, "")
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, &dsfakes.FakeDataSourceService{}, true, "", []int64{1}, newFakeDatasourceProxy())
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	assertNoExtraConfigSaved(t, cs, 1)
 }
@@ -417,7 +440,7 @@ func TestSyncExternalAMs_SeedsSingletonWhenUnconfigured(t *testing.T) {
 	_, err := adminCfg.lookup("org-1")
 	require.True(t, k8serrors.IsNotFound(err), "singleton should be absent before the sync tick")
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// The singleton now exists, carrying Synced=Unknown/NotConfigured (sync is on
 	// but nothing is configured for this org) and no spec.
@@ -451,7 +474,7 @@ func TestSyncExternalAMs_SeedDoesNotClobberExistingConfig(t *testing.T) {
 	adminCfg.setUID(1, "mimir-uid")
 
 	moa, _ := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	obj, err := adminCfg.lookup("org-1")
 	require.NoError(t, err)
@@ -478,10 +501,10 @@ func TestSyncExternalAMs_DisabledOrgSkipped(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1, 2}, proxy)
 	moa.settings.UnifiedAlerting.DisabledOrgs = map[int64]struct{}{2: {}}
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1, 2})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1, 2})
 
 	// Org 1 succeeded.
-	saved, err := cs.GetLatestAlertmanagerConfiguration(context.Background(), 1)
+	saved, err := cs.GetLatestAlertmanagerConfiguration(t.Context(), 1)
 	require.NoError(t, err)
 	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
 	require.NoError(t, err)
@@ -507,9 +530,9 @@ func TestSyncExternalAMs_OperatorUIDOverridesDB(t *testing.T) {
 	adminCfg.setUID(1, "db-uid")
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "operator-uid", []int64{1}, proxy)
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
-	saved, err := cs.GetLatestAlertmanagerConfiguration(context.Background(), 1)
+	saved, err := cs.GetLatestAlertmanagerConfiguration(t.Context(), 1)
 	require.NoError(t, err)
 	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
 	require.NoError(t, err)
@@ -522,7 +545,7 @@ func TestSyncExternalAMs_GetConfigurationError(t *testing.T) {
 	adminCfg.setErr(1, fmt.Errorf("admin config client error"))
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, &dsfakes.FakeDataSourceService{}, true, "", []int64{1}, newFakeDatasourceProxy())
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// Admin-config lookup error → FetchExtraConfig logs and returns (nil, 0); no save.
 	assertNoExtraConfigSaved(t, cs, 1)
@@ -544,13 +567,13 @@ func TestSyncExternalAMs_PerOrgErrorIsolation(t *testing.T) {
 	adminCfg.setUID(2, "ds-2")
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1, 2}, proxy)
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1, 2})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1, 2})
 
 	// Org 1 failed — no ExtraConfig saved (default config remains).
 	assertNoExtraConfigSaved(t, cs, 1)
 
 	// Org 2 succeeded — config saved with correct identifier.
-	saved, err := cs.GetLatestAlertmanagerConfiguration(context.Background(), 2)
+	saved, err := cs.GetLatestAlertmanagerConfiguration(t.Context(), 2)
 	require.NoError(t, err)
 	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
 	require.NoError(t, err)
@@ -576,7 +599,7 @@ func TestSyncExternalAMs_HTTPTimeout(t *testing.T) {
 
 	// Bound the parent context so the request returns quickly via context cancellation
 	// rather than the HTTP client's hard 10s timeout.
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 
 	start := time.Now()
@@ -600,9 +623,9 @@ func TestSyncExternalAMs_SuccessPath(t *testing.T) {
 	adminCfg.setUID(1, "mimir-uid")
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
-	saved, err := cs.GetLatestAlertmanagerConfiguration(context.Background(), 1)
+	saved, err := cs.GetLatestAlertmanagerConfiguration(t.Context(), 1)
 	require.NoError(t, err)
 	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
 	require.NoError(t, err)
@@ -629,7 +652,7 @@ func TestSyncExternalAMs_DedupOnIdenticalResponse(t *testing.T) {
 	// First tick: stores the config and writes a history row on top of the
 	// bootstrap default. Bootstrap counts as one history entry; the first sync
 	// adds a second.
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 	require.Len(t, cs.historicConfigs[1], 2)
 	require.NotZero(t, testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncHash.WithLabelValues("1")), "hash gauge should be set after a successful sync")
 
@@ -637,11 +660,121 @@ func TestSyncExternalAMs_DedupOnIdenticalResponse(t *testing.T) {
 	// incoming hash, so SaveAndApplyExtraConfiguration is not called and no
 	// new history row is written. Counts as success — we don't track skipped
 	// separately, matching the regular apply loop.
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 	require.Len(t, cs.historicConfigs[1], 2, "no-op sync should not write a new history row")
 
 	assert.Equal(t, float64(2), testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncTotal.WithLabelValues("1")), "both ticks count as success")
 	assert.Equal(t, 2, proxy.callCount("mimir-uid"), "dedup compares hashes after fetching, it doesn't skip the fetch itself")
+}
+
+func TestSyncExternalAMs_UnchangedTickDoesNotRewriteStatus(t *testing.T) {
+	proxy := singleAMProxy(t, "mimir-uid", "route:\n  receiver: mimir-default\nreceivers:\n  - name: mimir-default")
+	dsSvc := &dsfakes.FakeDataSourceService{DataSources: []*datasources.DataSource{makeMimirDS("mimir-uid", 1)}}
+	adminCfg := newFakeConfigClient()
+	adminCfg.setUID(1, "mimir-uid")
+
+	moa, _ := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+
+	before := adminCfg.totalGetCalls()
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+	assert.Equal(t, 1, adminCfg.totalGetCalls()-before, "an unchanged tick only reads the Config to resolve the target")
+}
+
+func TestSyncExternalAMs_ReEnablingWithUnchangedConfigReportsSuccess(t *testing.T) {
+	proxy := singleAMProxy(t, "mimir-uid", "route:\n  receiver: mimir-default\nreceivers:\n  - name: mimir-default")
+
+	ds := makeMimirDS("mimir-uid", 1)
+	dsSvc := &dsfakes.FakeDataSourceService{DataSources: []*datasources.DataSource{ds}}
+
+	adminCfg := newFakeConfigClient()
+	adminCfg.setUID(1, "mimir-uid")
+
+	moa, _ := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+	require.Equal(t, alertingnotifv1beta1.ConfigConditionStatusTrue, syncedCondition(t, adminCfg).Status)
+
+	// Disable sync: the next tick records NotConfigured.
+	setSpecUID(t, adminCfg, "")
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+	require.Equal(t, conditionReasonNotConfigured, syncedCondition(t, adminCfg).Reason)
+
+	// Re-enable the same datasource. The upstream config hasn't changed, so nothing is saved, but the
+	// status must still say the sync is working rather than staying NotConfigured.
+	setSpecUID(t, adminCfg, "mimir-uid")
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
+
+	synced := syncedCondition(t, adminCfg)
+	assert.Equal(t, alertingnotifv1beta1.ConfigConditionStatusTrue, synced.Status)
+	assert.Equal(t, conditionReasonSyncSucceeded, synced.Reason)
+}
+
+func TestSyncExternalAMs_ReEnablingAfterRevertImportsAgain(t *testing.T) {
+	proxy := singleAMProxy(t, "mimir-uid", "route:\n  receiver: mimir-default\nreceivers:\n  - name: mimir-default")
+
+	ds := makeMimirDS("mimir-uid", 1)
+	dsSvc := &dsfakes.FakeDataSourceService{DataSources: []*datasources.DataSource{ds}}
+
+	adminCfg := newFakeConfigClient()
+	adminCfg.setUID(1, "mimir-uid")
+
+	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
+	ctx := t.Context()
+	moa.SyncAlertmanagersForOrgs(ctx, []int64{1})
+
+	// Disable sync, then revert the staged copy it left behind.
+	setSpecUID(t, adminCfg, "")
+	moa.SyncAlertmanagersForOrgs(ctx, []int64{1})
+	svcCtx, svcUser := identity.WithServiceIdentity(ctx, 1)
+	require.NoError(t, moa.DeleteExtraConfiguration(svcCtx, 1, svcUser, syncBypassAuthz{}, "mimir-uid"))
+	assertNoExtraConfigSaved(t, cs, 1)
+
+	// Re-enable the same datasource. The upstream config is the one saved before, but the staged copy is
+	// gone, so it must be imported again rather than skipped as unchanged.
+	setSpecUID(t, adminCfg, "mimir-uid")
+	moa.SyncAlertmanagersForOrgs(ctx, []int64{1})
+
+	saved, err := cs.GetLatestAlertmanagerConfiguration(ctx, 1)
+	require.NoError(t, err)
+	cfg, err := Load([]byte(saved.AlertmanagerConfiguration))
+	require.NoError(t, err)
+	require.Len(t, cfg.ExtraConfigs, 1)
+	assert.Equal(t, "mimir-uid", cfg.ExtraConfigs[0].Identifier)
+
+	synced := syncedCondition(t, adminCfg)
+	assert.Equal(t, alertingnotifv1beta1.ConfigConditionStatusTrue, synced.Status)
+	assert.Equal(t, conditionReasonSyncSucceeded, synced.Reason)
+}
+
+// setSpecUID changes the sync datasource on the org-1 Config while keeping its status, like an admin
+// editing the setting would.
+func setSpecUID(t *testing.T, adminCfg *fakeConfigClient, uid string) {
+	t.Helper()
+	obj, err := adminCfg.lookup("org-1")
+	require.NoError(t, err)
+	adminCfg.mu.Lock()
+	defer adminCfg.mu.Unlock()
+	if uid == "" {
+		obj.Spec.ExternalAlertmanagerSync = nil
+		return
+	}
+	u := uid
+	obj.Spec.ExternalAlertmanagerSync = &alertingnotifv1beta1.ConfigV1beta1SpecExternalAlertmanagerSync{DatasourceUid: &u}
+}
+
+// syncedCondition returns the ExternalAlertmanagerSynced condition on the org-1 Config.
+func syncedCondition(t *testing.T, adminCfg *fakeConfigClient) alertingnotifv1beta1.ConfigCondition {
+	t.Helper()
+	obj, err := adminCfg.lookup("org-1")
+	require.NoError(t, err)
+	for _, c := range obj.Status.Conditions {
+		if c.Type == conditionTypeExternalAlertmanagerSynced {
+			return c
+		}
+	}
+	require.Fail(t, "expected an ExternalAlertmanagerSynced condition")
+	return alertingnotifv1beta1.ConfigCondition{}
 }
 
 func TestSyncExternalAMs_SavesWhenResponseChanges(t *testing.T) {
@@ -657,14 +790,14 @@ func TestSyncExternalAMs_SavesWhenResponseChanges(t *testing.T) {
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 	require.Len(t, cs.historicConfigs[1], 2, "first sync writes one history row on top of bootstrap")
 	firstHash := testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncHash.WithLabelValues("1"))
 	require.NotZero(t, firstHash)
 
 	proxy.setResponse("mimir-uid", http.StatusOK, mimirConfigBody(t, "route:\n  receiver: mimir-changed\nreceivers:\n  - name: mimir-changed"))
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 	require.Len(t, cs.historicConfigs[1], 3, "different response bytes should trigger a new save")
 
 	assert.Equal(t, float64(2), testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncTotal.WithLabelValues("1")))
@@ -687,7 +820,7 @@ func TestSyncExternalAMs_IdentifierMismatchClassifiedOnMetric(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 
 	// Seed an existing ExtraConfig with a different identifier so the sync collides.
-	seedCtx, seedUser := identity.WithServiceIdentity(context.Background(), 1)
+	seedCtx, seedUser := identity.WithServiceIdentity(t.Context(), 1)
 	_, err := moa.SaveAndApplyExtraConfiguration(seedCtx, 1, seedUser, syncBypassAuthz{}, v1.ExtraConfiguration{
 		Identifier:         "existing-uid",
 		AlertmanagerConfig: amConfig,
@@ -695,7 +828,7 @@ func TestSyncExternalAMs_IdentifierMismatchClassifiedOnMetric(t *testing.T) {
 	require.NoError(t, err)
 	rowsBefore := len(cs.historicConfigs[1])
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// No new history row — the save was rejected.
 	assert.Equal(t, rowsBefore, len(cs.historicConfigs[1]), "identifier collision must not write history")
@@ -722,7 +855,7 @@ func TestSyncExternalAMs_NoUpstreamConfigClassifiedOnMetric(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 	rowsBefore := len(cs.historicConfigs[1])
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// No new history row — the syncer didn't attempt to persist anything.
 	assert.Equal(t, rowsBefore, len(cs.historicConfigs[1]), "empty upstream config must not write history")
@@ -752,7 +885,7 @@ func TestSyncExternalAMs_Mimir404ClassifiedAsNoUpstreamConfig(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 	rowsBefore := len(cs.historicConfigs[1])
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	assert.Equal(t, rowsBefore, len(cs.historicConfigs[1]), "404 upstream must not write history")
 	assert.Equal(t, float64(1), testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncFailures.WithLabelValues("1", "no_upstream_config")))
@@ -783,7 +916,7 @@ func TestSyncExternalAMs_ProxyLocal404ClassifiedAsFetchFailure(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 	rowsBefore := len(cs.historicConfigs[1])
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	assert.Equal(t, rowsBefore, len(cs.historicConfigs[1]), "proxy-local 404 must not write history")
 	assert.Equal(t, float64(1), testutil.ToFloat64(moa.metrics.ExternalAMConfigSyncFailures.WithLabelValues("1", "mimir_fetch")))
@@ -860,7 +993,7 @@ receivers:
 
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// Invalid config must not be persisted.
 	assertNoExtraConfigSaved(t, cs, 1)
@@ -938,8 +1071,8 @@ func configWithManagedRoute(identifier string) string {
 	return validAMConfigBase[:len(validAMConfigBase)-1] + fmt.Sprintf(`,"managed_routes":{%q:{"receiver":"grafana-default-email"}}}`, identifier)
 }
 
-func TestIsMergeCommitted(t *testing.T) {
-	ctx := context.Background()
+func TestReadImportState_Committed(t *testing.T) {
+	ctx := t.Context()
 	cases := []struct {
 		name      string
 		reader    amConfigReader
@@ -954,13 +1087,13 @@ func TestIsMergeCommitted(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &ExternalAMSyncer{configReader: tc.reader}
-			got, err := s.isMergeCommitted(ctx, 1, "ds-1")
+			state, err := s.readImportState(ctx, 1, "ds-1")
 			if tc.wantError {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.want, state.committed)
 		})
 	}
 }
@@ -978,7 +1111,7 @@ func TestSyncExternalAMs_StopsAfterMergeCommitted(t *testing.T) {
 	moa, cs := buildSyncTestMOA(t, adminCfg, dsSvc, true, "", []int64{1}, proxy)
 	moa.externalAMSyncer.configReader = fakeAMConfigReader{raw: configWithManagedRoute("ds-1")}
 
-	moa.SyncAlertmanagersForOrgs(context.Background(), []int64{1})
+	moa.SyncAlertmanagersForOrgs(t.Context(), []int64{1})
 
 	// Nothing imported — sync stopped.
 	assertNoExtraConfigSaved(t, cs, 1)

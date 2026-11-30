@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -31,42 +32,44 @@ func TestCompositeStore(t *testing.T) {
 			[]ReadStore{r1, r2},
 		}
 
-		_, err := store.Get(context.Background(), annotations.ItemQuery{}, nil)
+		_, err := store.Get(t.Context(), annotations.ItemQuery{}, nil)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "concurrent job panic")
 	})
 
 	t.Run("should return first error", func(t *testing.T) {
-		err1 := errors.New("error 1")
-		r1 := newFakeReader(withError(err1))
-		err2 := errors.New("error 2")
-		r2 := newFakeReader(withError(err2), withWait(10*time.Millisecond))
+		synctest.Test(t, func(t *testing.T) {
+			err1 := errors.New("error 1")
+			r1 := newFakeReader(withError(err1))
+			err2 := errors.New("error 2")
+			r2 := newFakeReader(withError(err2), withWait(10*time.Millisecond))
 
-		store := &CompositeStore{
-			log.NewNopLogger(),
-			[]ReadStore{r1, r2},
-		}
+			store := &CompositeStore{
+				log.NewNopLogger(),
+				[]ReadStore{r1, r2},
+			}
 
-		tc := []struct {
-			f   func() (any, error)
-			err error
-		}{
-			{
-				f:   func() (any, error) { return store.Get(context.Background(), annotations.ItemQuery{}, nil) },
-				err: errGet,
-			},
-			{
-				f:   func() (any, error) { return store.GetTags(context.Background(), annotations.TagsQuery{}) },
-				err: errGetTags,
-			},
-		}
+			tc := []struct {
+				f   func() (any, error)
+				err error
+			}{
+				{
+					f:   func() (any, error) { return store.Get(t.Context(), annotations.ItemQuery{}, nil) },
+					err: errGet,
+				},
+				{
+					f:   func() (any, error) { return store.GetTags(t.Context(), annotations.TagsQuery{}) },
+					err: errGetTags,
+				},
+			}
 
-		for _, tt := range tc {
-			_, err := tt.f()
-			require.Error(t, err)
-			require.ErrorIs(t, err, err1)
-			require.NotErrorIs(t, err, err2)
-		}
+			for _, tt := range tc {
+				_, err := tt.f()
+				require.Error(t, err)
+				require.ErrorIs(t, err, err1)
+				require.NotErrorIs(t, err, err2)
+			}
+		})
 	})
 
 	t.Run("should combine and sort results from Get", func(t *testing.T) {
@@ -94,7 +97,7 @@ func TestCompositeStore(t *testing.T) {
 			{TimeEnd: 1, Time: 1},
 		}
 
-		items, _ := store.Get(context.Background(), annotations.ItemQuery{}, nil)
+		items, _ := store.Get(t.Context(), annotations.ItemQuery{}, nil)
 		require.Equal(t, expected, items)
 	})
 
@@ -123,7 +126,7 @@ func TestCompositeStore(t *testing.T) {
 			{Tag: "key2:val2"},
 		}
 
-		res, _ := store.GetTags(context.Background(), annotations.TagsQuery{})
+		res, _ := store.GetTags(t.Context(), annotations.TagsQuery{})
 		require.Equal(t, expected, res.Tags)
 	})
 
@@ -146,7 +149,7 @@ func TestCompositeStore(t *testing.T) {
 		}
 
 		query := annotations.ItemQuery{}
-		_, err := store.Get(context.Background(), query, nil)
+		_, err := store.Get(t.Context(), query, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(0), query.From)
 	})

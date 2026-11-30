@@ -38,6 +38,7 @@ var appManifestData = app.ManifestData{
 				{
 					Kind:       "ShortURL",
 					Plural:     "ShortURLs",
+					Resource:   "shorturls",
 					Scope:      "Namespaced",
 					Conversion: false,
 					Admission: &app.AdmissionCapabilities{
@@ -88,11 +89,6 @@ var appManifestData = app.ManifestData{
 						},
 					},
 				},
-			},
-			Routes: app.ManifestVersionRoutes{
-				Namespaced: map[string]spec3.PathProps{},
-				Cluster:    map[string]spec3.PathProps{},
-				Schemas:    map[string]spec.Schema{},
 			},
 			OpenAPI: func() app.ManifestVersionOpenAPI {
 				var openAPI app.ManifestVersionOpenAPI

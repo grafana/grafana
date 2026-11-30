@@ -3,7 +3,9 @@ package pluginroute
 import (
 	"context"
 	"fmt"
+	"net/http"
 
+	authlib "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -17,9 +19,9 @@ import (
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/registry/apis/appplugin"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -31,7 +33,8 @@ type manifestBuilder struct {
 	manifest      *app.ManifestData
 	clientV3      appclientv3.Client
 	decrypter     *secureValueLookup
-	accessChecker appplugin.PluginAccessChecker
+	accessChecker pluginaccesscontrol.AppAccessChecker
+	accessClient  authlib.AccessChecker
 	search        resourcepb.ResourceIndexClient
 	store         resourcepb.ResourceStoreClient
 	tracer        tracing.Tracer
@@ -39,15 +42,18 @@ type manifestBuilder struct {
 	getter        getter
 	kinds         map[schema.GroupVersionResource]*kindstore.Store
 	kindPolicies  map[string]kindPolicy
+
+	// documents serves what the API server cannot for versions without kinds.
+	// NewHandler sets it before the handler chain is built.
+	documents func(next http.Handler) http.Handler
 }
 
 // GetGroupVersions returns the served versions, preferred version first.
 func (b *manifestBuilder) GetGroupVersions() []schema.GroupVersion {
 	group := APIGroup(b.manifest)
-	gvs := make([]schema.GroupVersion, 0, len(group.Versions))
-	for _, v := range group.Versions {
-		gv := schema.GroupVersion{Group: group.Name, Version: v.Version}
-		gvs = append(gvs, gv)
+	gvs := make([]schema.GroupVersion, len(group.Versions))
+	for i, v := range group.Versions {
+		gvs[i] = schema.GroupVersion{Group: group.Name, Version: v.Version}
 	}
 	return gvs
 }
@@ -58,9 +64,10 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		return fmt.Errorf("plugin %s has no served versions", b.pluginID)
 	}
 	for _, gv := range gvs {
-		if err := apppluginV0.AddKnownTypes(scheme, gv); err != nil {
-			return err
-		}
+		// Settings are served by their own handler and scheme, so the settings
+		// types stay out of this one and a manifest may declare a Settings kind.
+		scheme.AddKnownTypes(gv, &apppluginV0.HealthCheckResult{}, &v1.Status{})
+		v1.AddToGroupVersion(scheme, gv)
 	}
 
 	if b.manifest != nil {
@@ -71,10 +78,10 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 			}
 			registered[gvk] = true
 			listGVK := gvk.GroupVersion().WithKind(gvk.Kind + "List")
-			// The settings kind and the metav1 types are registered in every
-			// served version above, and AddKnownTypeWithName panics when a GVK
-			// is already bound to a different Go type -- so a kind named
-			// Settings or Status would take the whole server down at startup.
+			// The metav1 types are registered in every served version above, and
+			// AddKnownTypeWithName panics when a GVK is already bound to a
+			// different Go type -- so a kind named Status would take the whole
+			// server down at startup.
 			for _, taken := range []schema.GroupVersionKind{gvk, listGVK} {
 				if scheme.Recognizes(taken) {
 					return fmt.Errorf("kind %s in %s claims the reserved kind name %q",
@@ -94,6 +101,11 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 			}
 			gv := schema.GroupVersion{Group: b.group, Version: version.Name}
 			for _, r := range version.Kinds {
+				// The app resource is the settings URL, which this group never serves.
+				if r.Resource == apppluginV0.APP_RESOURCE_NAME {
+					return fmt.Errorf("kind %s in %s claims the reserved resource name %q",
+						r.Kind, gv.String(), r.Resource)
+				}
 				if err := addKind(gv.WithKind(r.Kind)); err != nil {
 					return err
 				}
@@ -138,6 +150,7 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 					}
 					store, err := kindstore.New(gv.WithKind(kind.Kind), kind, admission, conversion, kindstore.Options{
 						StorageOptsGetter: opts.StorageOptsGetter,
+						NamespaceReadable: hardcodedNamespaceReadable(b.group, kind.Resource),
 					}, defs)
 					if err != nil {
 						return err
@@ -149,7 +162,7 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 						return fmt.Errorf("kind %s in %s claims the already registered resource %q",
 							kind.Kind, gv.String(), resource)
 					}
-					storage[resource] = store
+					storage[resource] = b.withListScope(resource, store)
 					kinds[gv.WithResource(resource)] = store
 
 					if store.HasStatus() {
@@ -157,12 +170,6 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 					}
 				}
 			}
-		}
-
-		// Checked against the mounted routes rather than the manifest, since
-		// routes that shadow a resource or use unservable methods are dropped.
-		if len(storage) == 0 && hasRoutes(b.GetAPIRoutes(gv)) {
-			storage[routesOnlyStorageKey] = &routesOnlyStorage{}
 		}
 
 		if len(storage) > 0 {
@@ -186,4 +193,14 @@ func (b *manifestBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIG
 
 func (b *manifestBuilder) AllowedV0Alpha1Resources() []string {
 	return []string{builder.AllResourcesAllowed}
+}
+
+// withListScope applies the kind's list scope to its served storage. Direct
+// reads (the getter) keep using the unwrapped store.
+func (b *manifestBuilder) withListScope(resource string, store *kindstore.Store) rest.Storage {
+	policy := b.kindPolicies[resource]
+	if policy.ownerFromName != nil {
+		return newOwnerScopedStore(store, policy.ownerFromName, b.accessClient)
+	}
+	return store
 }

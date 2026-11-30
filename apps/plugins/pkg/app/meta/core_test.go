@@ -1,7 +1,6 @@
 package meta
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -20,7 +19,7 @@ import (
 )
 
 func TestCoreProvider_GetMeta(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("returns cached plugin when available", func(t *testing.T) {
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, "", false, defaultCoreTTL)
@@ -118,7 +117,7 @@ func TestCoreProvider_GetMeta(t *testing.T) {
 }
 
 func TestCoreProvider_loadPlugins(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("loads all core plugins", func(t *testing.T) {
 		_, filename, _, _ := runtime.Caller(0)
@@ -137,7 +136,7 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
 		err = provider.loadPlugins(ctx)
 		require.NoError(t, err)
-		assert.Len(t, provider.loadedPlugins, 36)
+		assert.Len(t, provider.loadedPlugins, 34)
 	})
 
 	t.Run("loads plugins from staticRootPath", func(t *testing.T) {

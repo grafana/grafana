@@ -1,7 +1,6 @@
 package routingtree
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/alertmanager/config"
+	config "github.com/prometheus/alertmanager/config/common"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
@@ -60,7 +59,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -383,7 +382,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -478,7 +477,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -521,7 +520,7 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 func TestIntegrationDataConsistency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	cliCfg := helper.Org1.Admin.NewRestConfig()
@@ -809,7 +808,7 @@ func TestIntegrationDataConsistency(t *testing.T) {
 func TestIntegrationExtraConfigsConflicts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		EnableFeatureToggles: []string{"alertingImportAlertmanagerAPI"},
 	})
@@ -862,7 +861,7 @@ receivers:
 func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -1160,7 +1159,7 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 func TestIntegrationResourcePermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -1434,7 +1433,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -1560,7 +1559,7 @@ func createReceiverStubs(t *testing.T, user apis.User, receivers []*v1model.Post
 
 	res := make(map[string]*v1beta1.Receiver, len(receivers))
 	for _, receiver := range receivers {
-		created, err := receiverClient.Create(context.Background(), &v1beta1.Receiver{
+		created, err := receiverClient.Create(t.Context(), &v1beta1.Receiver{
 			ObjectMeta: v1.ObjectMeta{Namespace: apis.DefaultNamespace},
 			Spec:       v1beta1.ReceiverSpec{Title: receiver.Name, Integrations: []v1beta1.ReceiverIntegration{}},
 		}, resource.CreateOptions{})
@@ -1576,7 +1575,7 @@ func createTimeIntervalStubs(t *testing.T, user apis.User, timeIntervals []v1mod
 
 	res := make(map[string]*v1beta1.TimeInterval, len(timeIntervals))
 	for _, ti := range timeIntervals {
-		created, err := timeIntervalClient.Create(context.Background(), &v1beta1.TimeInterval{
+		created, err := timeIntervalClient.Create(t.Context(), &v1beta1.TimeInterval{
 			ObjectMeta: v1.ObjectMeta{Namespace: apis.DefaultNamespace},
 			Spec:       v1beta1.TimeIntervalSpec{Name: ti.Title},
 		}, resource.CreateOptions{})

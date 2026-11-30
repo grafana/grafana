@@ -4,40 +4,46 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
+	"net"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/prometheus/client_golang/prometheus"
 	promtestutil "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch"
-	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-// TestIntegrationNatsWatchNotificationRoundTrip drives the real publish
+// TestNatsWatchNotificationRoundTrip drives the real publish
 // (kvStorageBackend) and consume (natsNotifier) sides against an embedded NATS
 // server, proving they agree over the wire rather than against a fake.
-func TestIntegrationNatsWatchNotificationRoundTrip(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
-
+func TestNatsWatchNotificationRoundTrip(t *testing.T) {
 	t.Run("committed write round-trips through NATS with every field intact", func(t *testing.T) {
 		ctx, pub, sub := startNatsRoundTrip(t)
 		backend := newTestKVStorageBackend(pub)
 		expiry := NewWatchExpiry()
 		notifier := newNatsNotifier(natsSubscriberAdapter{sub: sub}, expiry, nil, &logging.NoOpLogger{})
-		out := notifier.Watch(ctx, WatchOptions{})
+		out := notifier.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond})
 
 		event := Event{
 			Namespace:       "default",
@@ -73,12 +79,12 @@ func TestIntegrationNatsWatchNotificationRoundTrip(t *testing.T) {
 		backend := newTestKVStorageBackend(pub)
 		expiry := NewWatchExpiry()
 		notifier := newNatsNotifier(natsSubscriberAdapter{sub: sub}, expiry, nil, &logging.NoOpLogger{})
-		out := notifier.Watch(ctx, WatchOptions{})
+		out := notifier.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond})
 
 		establishInterest(t, ctx, out, backend)
 
 		// Guards the publish and consume switches (in separate files) staying in sync.
-		for _, action := range []kv.DataAction{DataActionCreated, DataActionUpdated, DataActionDeleted} {
+		for _, action := range []DataAction{DataActionCreated, DataActionUpdated, DataActionDeleted} {
 			backend.publishWatchNotification(ctx, Event{
 				Namespace:       "default",
 				Group:           "playlist.grafana.app",
@@ -145,13 +151,52 @@ func TestIntegrationNatsWatchNotificationRoundTrip(t *testing.T) {
 		}, 5*time.Second, time.Millisecond)
 	})
 
+	t.Run("metadata survives the marshal/transport/unmarshal round trip", func(t *testing.T) {
+		ctx, pub, sub := startNatsRoundTrip(t)
+		backend := newTestKVStorageBackend(pub)
+		assert.Equal(t, int64(defaultMaxWatchNotificationBytes), pub.MaxPayload(), "the embedded server applies the NATS default")
+		assert.Equal(t, defaultMaxWatchNotificationBytes, backend.watchPublisher.maxWatchNotificationBytes())
+		notifier := newNatsNotifier(natsSubscriberAdapter{sub: sub}, NewWatchExpiry(), nil, &logging.NoOpLogger{})
+		out := notifier.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond})
+
+		event := Event{
+			Namespace:       "default",
+			Group:           "playlist.grafana.app",
+			Resource:        "playlists",
+			Name:            "p-1",
+			ResourceVersion: 5,
+			Action:          DataActionUpdated,
+			Metadata: &resourcepb.NotificationMetadata{
+				Labels:                  map[string]string{"env": "prod"},
+				Annotations:             map[string]string{"example.grafana.app/note": "x"},
+				Finalizers:              []string{"example.grafana.app/cleanup"},
+				Generation:              3,
+				CreationTimestampMillis: 1000,
+				DeletionTimestampMillis: 2000,
+			},
+		}
+
+		var got Event
+		require.Eventually(t, func() bool {
+			backend.publishWatchNotification(ctx, event)
+			select {
+			case got = <-out:
+				return true
+			case <-time.After(20 * time.Millisecond):
+				return false
+			}
+		}, 5*time.Second, time.Millisecond)
+
+		assert.True(t, proto.Equal(event.Metadata, got.Metadata))
+	})
+
 	t.Run("malformed and unknown-type notifications are dropped, not delivered", func(t *testing.T) {
 		ctx, pub, sub := startNatsRoundTrip(t)
 		backend := newTestKVStorageBackend(pub)
 		dropped := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "nats_notifier_dropped_total"}, []string{"reason"})
 		expiry := NewWatchExpiry()
 		notifier := newNatsNotifier(natsSubscriberAdapter{sub: sub}, expiry, dropped, &logging.NoOpLogger{})
-		out := notifier.Watch(ctx, WatchOptions{})
+		out := notifier.Watch(ctx, WatchOptions{SettleDelay: time.Millisecond})
 
 		// Interest must be live first, else NATS drops the bad messages before the
 		// handler runs and the drop counters never move.
@@ -192,7 +237,7 @@ func (a natsSubscriberAdapter) Subscribe(ctx context.Context, subject string, ha
 // subscriber, returning a context cancelled at test end.
 func startNatsRoundTrip(t *testing.T) (context.Context, *nats.PublisherService, *nats.SubscriberService) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	cfg := setting.NewCfg()
@@ -204,7 +249,7 @@ func startNatsRoundTrip(t *testing.T) (context.Context, *nats.PublisherService, 
 		ClusterPort:   natsserver.RANDOM_PORT,
 	}
 
-	server, err := nats.ProvideServer(cfg, nil, prometheus.NewRegistry())
+	server, err := nats.ProvideServer(cfg, nil, nil, nil, nil, prometheus.NewRegistry())
 	require.NoError(t, err)
 	startNatsService(t, ctx, server)
 
@@ -256,7 +301,7 @@ func startNatsService(t *testing.T, ctx context.Context, svc services.Service) {
 	require.NoError(t, svc.AwaitRunning(ctx))
 	t.Cleanup(func() {
 		svc.StopAsync()
-		_ = svc.AwaitTerminated(context.Background())
+		_ = svc.AwaitTerminated(context.WithoutCancel(t.Context()))
 	})
 }
 
@@ -265,9 +310,7 @@ func startNatsService(t *testing.T, ctx context.Context, svc services.Service) {
 // subscription, re-reads the object from the same KV, and writes it to the
 // index. The index is the test double, because the Bleve index lives in a
 // package that imports this one.
-func TestIntegrationGlobalIndexFollowsKVWritesThroughNATS(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
-
+func TestGlobalIndexFollowsKVWritesThroughNATS(t *testing.T) {
 	ctx, pub, sub := startNatsRoundTrip(t)
 	backend := setupTestStorageBackend(t, func(o *KVBackendOptions) {
 		o.EventPublisher = pub
@@ -350,4 +393,201 @@ type noWatchStream struct{ *kvStorageBackend }
 
 func (noWatchStream) WatchWriteEvents(context.Context) (<-chan *WrittenEvent, error) {
 	return nil, errors.New("the watch stream is not used here")
+}
+
+// stallingKV blocks BatchGet while stalled, like a store too slow to read
+// notified values back under load.
+type stallingKV struct {
+	KV
+	stalled atomic.Bool
+	release chan struct{}
+}
+
+func (s *stallingKV) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[kv.KeyValue, error] {
+	if s.stalled.Load() {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+		}
+	}
+	return s.KV.BatchGet(ctx, section, keys)
+}
+
+// A notification dropped by a full notifier buffer is missed by every watch, so
+// the watch must expire and the client's re-list must recover the write.
+func TestNatsWatchExpiresWhenNotifierDrops(t *testing.T) {
+	_, pub, sub := startNatsRoundTrip(t)
+	store := &stallingKV{release: make(chan struct{})}
+	srv := newWatchTestServer(t, watchTestServerOpts{
+		EventSubscriber:    natsSubscriberAdapter{sub: sub},
+		EventPublisher:     pub,
+		NotifierBufferSize: 1,
+		WrapKV: func(kv KV) KV {
+			store.KV = kv
+			return store
+		},
+	})
+	ctx := authlib.WithAuthInfo(t.Context(), newWatchTestUser())
+	req := &resourcepb.WatchRequest{Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
+		Group: watchTestGroup, Resource: watchTestResource, Namespace: watchTestNamespace,
+	}}, SendInitialEvents: true, AllowWatchBookmarks: true}
+
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	watch, done := startNatsRecoveryWatch(t, ctx, srv, req)
+	requireNatsRecoveryEvent(t, watch, resourcepb.WatchEvent_BOOKMARK)
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	beforeDrop := requireNatsRecoveryEvent(t, watch, resourcepb.WatchEvent_ADDED)
+	created := 2
+
+	// Notifications back up behind the stalled read until the buffer drops one.
+	store.stalled.Store(true)
+	var watchErr error
+	require.Eventually(t, func() bool {
+		require.NoError(t, createTestPlaylist(ctx, srv))
+		created++
+		select {
+		case watchErr = <-done:
+			return true
+		default:
+			return false
+		}
+	}, 10*time.Second, 20*time.Millisecond, "watch did not expire after the notifier dropped a notification")
+	require.True(t, IsResourceVersionExpired(watchErr), "expected ResourceExpired, got %v", watchErr)
+	store.stalled.Store(false)
+	close(store.release)
+
+	count := 0
+	_, err := srv.backend.ListIterator(ctx, &resourcepb.ListRequest{Options: req.Options}, func(iter ListIterator) error {
+		for iter.Next() {
+			count++
+		}
+		return iter.Error()
+	})
+	require.NoError(t, err)
+	require.Equal(t, created, count, "relist must recover the writes whose notifications were dropped")
+	requireResumeExpires(t, ctx, srv, req.Options, beforeDrop.Resource.Version, func() {
+		require.NoError(t, createTestPlaylist(ctx, srv))
+	})
+}
+
+// failingReadKV fails the first read of a value whose key contains name, like
+// a store that cannot read a notified write back.
+type failingReadKV struct {
+	KV
+	name    atomic.Pointer[string]
+	failing atomic.Bool
+	failed  chan struct{}
+}
+
+func (s *failingReadKV) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[kv.KeyValue, error] {
+	name := s.name.Load()
+	if name != nil && section == kv.DataSection && slices.ContainsFunc(keys, func(key string) bool { return strings.Contains(key, *name) }) && s.failing.CompareAndSwap(false, true) {
+		close(s.failed)
+		return func(yield func(kv.KeyValue, error) bool) { yield(kv.KeyValue{}, errors.New("read failed")) }
+	}
+	return s.KV.BatchGet(ctx, section, keys)
+}
+
+// A notified write that cannot be read back is missed by every watch, so the
+// watches and the resumes from before it must expire.
+func TestNatsWatchExpiresWhenNotifiedWriteCannotBeRead(t *testing.T) {
+	_, pub, sub := startNatsRoundTrip(t)
+	store := &failingReadKV{failed: make(chan struct{})}
+	srv := newWatchTestServer(t, watchTestServerOpts{
+		EventSubscriber: natsSubscriberAdapter{sub: sub},
+		EventPublisher:  pub,
+		WrapKV: func(kv KV) KV {
+			store.KV = kv
+			return store
+		},
+	})
+	ctx := authlib.WithAuthInfo(t.Context(), newWatchTestUser())
+	req := &resourcepb.WatchRequest{Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
+		Group: watchTestGroup, Resource: watchTestResource, Namespace: watchTestNamespace,
+	}}, SendInitialEvents: true, AllowWatchBookmarks: true}
+
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	watch, done := startNatsRecoveryWatch(t, ctx, srv, req)
+	requireNatsRecoveryEvent(t, watch, resourcepb.WatchEvent_BOOKMARK)
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	beforeFailure := requireNatsRecoveryEvent(t, watch, resourcepb.WatchEvent_ADDED)
+
+	unreadable := fmt.Sprintf("playlist-%d", playlistCounter+1)
+	store.name.Store(&unreadable)
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	select {
+	case <-store.failed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the notified write was not read back")
+	}
+	// The stream reads writes back in order, so the next write reaches the
+	// watch only after the failed read was handled.
+	require.NoError(t, createTestPlaylist(ctx, srv))
+	select {
+	case err := <-done:
+		require.True(t, IsResourceVersionExpired(err), "expected ResourceExpired, got %v", err)
+	case event := <-watch.events:
+		t.Fatalf("watch skipped the write it could not read: got %s at %d", event.Type, event.Resource.Version)
+	case <-time.After(5 * time.Second):
+		t.Fatal("watch neither expired nor delivered the later write")
+	}
+	requireResumeExpires(t, ctx, srv, req.Options, beforeFailure.Resource.Version, func() {
+		require.NoError(t, createTestPlaylist(ctx, srv))
+	})
+}
+
+// Clients reconnect watches more often than the max age, so expiry must follow
+// each client's phase across reconnects rather than restart with every watch.
+func TestNatsWatchMaxAgeFollowsClientPhase(t *testing.T) {
+	const maxAge = 2 * time.Second
+	_, pub, sub := startNatsRoundTrip(t)
+	srv := newWatchTestServer(t, watchTestServerOpts{
+		EventSubscriber: natsSubscriberAdapter{sub: sub},
+		EventPublisher:  pub,
+		NatsWatchMaxAge: maxAge,
+	})
+	key := &resourcepb.ResourceKey{Group: watchTestGroup, Resource: watchTestResource, Namespace: watchTestNamespace}
+	req := &resourcepb.WatchRequest{Options: &resourcepb.ListOptions{Key: key}}
+	controller := func(uid string) authlib.AuthInfo {
+		u := newWatchTestUser()
+		u.UserUID = uid
+		return u
+	}
+
+	// Every reconnect is relayed by another apiserver replica, with a new port.
+	clients := []struct {
+		name string
+		user authlib.AuthInfo
+	}{
+		{"controller a", controller("a")},
+		{"controller b", controller("b")},
+		{"service caller", &identity.StaticRequester{Type: authlib.TypeAccessPolicy, UserUID: "apiserver"}},
+	}
+	for _, c := range clients {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			clientCtx := func(n int) context.Context {
+				return peer.NewContext(authlib.WithAuthInfo(t.Context(), c.user),
+					&peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP(fmt.Sprintf("10.0.0.%d", n%250+1)), Port: 40000 + n}})
+			}
+			phase := watchMaxAgePhase(c.user, key, maxAge)
+
+			// Each reconnect lasts a fifth of the max age.
+			deadline := time.Now().Add(2*maxAge + time.Second)
+			for n := 0; time.Now().Before(deadline); n++ {
+				watchCtx, cancel := context.WithTimeout(clientCtx(n), maxAge/5)
+				err := srv.Watch(req, newMockWatchServer(watchCtx))
+				expiredAt := time.Now()
+				cancel()
+				if err == nil {
+					continue
+				}
+				require.True(t, IsResourceVersionExpired(err), "expected ResourceExpired, got %v", err)
+				offset := (time.Duration(expiredAt.UnixNano())%maxAge - phase + maxAge) % maxAge
+				require.Less(t, offset, 200*time.Millisecond, "expired %v after the client's phase", offset)
+				return
+			}
+			t.Fatal("reconnecting watch never expired")
+		})
+	}
 }

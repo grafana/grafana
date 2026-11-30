@@ -3,11 +3,14 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -40,6 +43,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets"
 	"github.com/grafana/grafana/pkg/services/secrets/database"
 	"github.com/grafana/grafana/pkg/services/secrets/manager"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -49,7 +53,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(sqlStore))
+	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(sqlStore)))
 
 	redactedUser := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{
 		1: {
@@ -77,7 +81,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 	t.Run("service gets contact points from AM config", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 2)
@@ -89,7 +93,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		cfg := createEncryptedConfigWithIntegrationVersion(t, secretsService, "UID1", schema.V0mimir1)
 		sut := createContactPointServiceSutWithConfigStore(t, secretsService, fakes.NewFakeAlertmanagerConfigStore(cfg))
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 1)
@@ -104,7 +108,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		contactPoint.UID = "UID1"
 		contactPoint.Name = "grafana-default-email"
 
-		err := sut.UpdateContactPoint(context.Background(), 1, adminUser, contactPoint, models.ProvenanceNone)
+		err := sut.UpdateContactPoint(t.Context(), 1, adminUser, contactPoint, models.ProvenanceNone)
 
 		require.ErrorIs(t, err, ErrNotFound)
 		require.Nil(t, configStore.LastSaveCommand)
@@ -115,7 +119,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		configStore := fakes.NewFakeAlertmanagerConfigStore(cfg)
 		sut := createContactPointServiceSutWithConfigStore(t, secretsService, configStore)
 
-		err := sut.DeleteContactPoint(context.Background(), 1, adminUser, "UID1")
+		err := sut.DeleteContactPoint(t.Context(), 1, adminUser, "UID1")
 
 		require.ErrorIs(t, err, ErrNotFound)
 		require.Nil(t, configStore.LastSaveCommand)
@@ -126,7 +130,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		sut := createContactPointServiceSutWithConfigStore(t, secretsService, configStore)
 
 		for range 2 {
-			require.NoError(t, sut.DeleteContactPoint(context.Background(), 1, adminUser, "missing"))
+			require.NoError(t, sut.DeleteContactPoint(t.Context(), 1, adminUser, "missing"))
 		}
 	})
 
@@ -137,7 +141,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		}
 		sut := createContactPointServiceSutWithConfigStore(t, secretsService, cfgStore)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 		require.NotNil(t, cps)
 		require.Empty(t, cps)
@@ -146,7 +150,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 	t.Run("service filters contact points by name", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, "slack receiver"), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, "slack receiver"), redactedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 1)
@@ -156,7 +160,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 	t.Run("service filters contact points by name, returns empty when no match", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, "unknown"), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, "unknown"), redactedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 0)
@@ -166,10 +170,10 @@ func TestIntegrationContactPointService(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 		newCp := createTestContactPoint()
 
-		_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 		require.Len(t, cps, 3)
 		require.Equal(t, "test-contact-point", cps[2].Name)
@@ -182,10 +186,10 @@ func TestIntegrationContactPointService(t *testing.T) {
 		newCp := createTestContactPoint()
 		newCp.UID = customUID
 
-		_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, newCp.Name), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, newCp.Name), redactedUser)
 		require.NoError(t, err)
 		require.Len(t, cps, 1)
 		require.Equal(t, customUID, cps[0].UID)
@@ -197,10 +201,10 @@ func TestIntegrationContactPointService(t *testing.T) {
 		newCp := createTestContactPoint()
 		newCp.UID = customUID
 
-		_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
-		_, err = sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		_, err = sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.Error(t, err)
 	})
 
@@ -234,7 +238,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				newCp := createTestContactPoint()
 				tc.cp(&newCp)
-				_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+				_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 				require.ErrorIs(t, err, ErrValidation)
 			})
 		}
@@ -245,11 +249,11 @@ func TestIntegrationContactPointService(t *testing.T) {
 		newCp := createTestContactPoint()
 		newCp.Type = "Slack"
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 		assert.EqualValues(t, slack.Type, created.Type)
 
-		got, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, newCp.Name), redactedUser)
+		got, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, newCp.Name), redactedUser)
 		require.NoError(t, err)
 		require.Len(t, got, 1)
 		assert.EqualValues(t, slack.Type, got[0].Type)
@@ -288,7 +292,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 
 		sut := createContactPointServiceSut(t, secretsService)
 		newCp := createTestContactPoint()
-		newCp, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		newCp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		for _, tc := range testCases {
@@ -302,7 +306,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 					Provenance:            newCp.Provenance,
 				}
 				tc.cp(&cp)
-				err = sut.UpdateContactPoint(context.Background(), 1, adminUser, cp, models.ProvenanceAPI)
+				err = sut.UpdateContactPoint(t.Context(), 1, adminUser, cp, models.ProvenanceAPI)
 				require.ErrorIs(t, err, ErrValidation)
 			})
 		}
@@ -311,14 +315,14 @@ func TestIntegrationContactPointService(t *testing.T) {
 	t.Run("update accepts contact points with type in another case", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 		newCp := createTestContactPoint()
-		newCp, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		newCp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 		newCp.Type = "Slack"
 
-		err = sut.UpdateContactPoint(context.Background(), 1, adminUser, newCp, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, adminUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
-		got, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, newCp.Name), redactedUser)
+		got, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, newCp.Name), redactedUser)
 		require.NoError(t, err)
 		require.Len(t, got, 1)
 		assert.EqualValues(t, slack.Type, got[0].Type)
@@ -336,7 +340,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		oldName := newCp.Name
 		newName := "new-name"
 
-		newCp, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		newCp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		newCp.Name = newName
@@ -346,7 +350,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 			return nil
 		}
 
-		err = sut.UpdateContactPoint(context.Background(), 1, adminUser, newCp, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, adminUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		parsed, err := legacy_storage.DeserializeAlertmanagerConfig([]byte(store.LastSaveCommand.AlertmanagerConfiguration))
@@ -363,10 +367,117 @@ func TestIntegrationContactPointService(t *testing.T) {
 		assert.Equal(t, models.ProvenanceAPI, svc.Calls[0].Args[5])
 	})
 
+	t.Run("update copies permissions with the requester when a rename creates a receiver", func(t *testing.T) {
+		failure := errors.New("save failed")
+		for _, tc := range []struct {
+			name    string
+			rename  bool
+			split   bool // The renamed integration shares its receiver with another one.
+			saveErr error
+			want    []string
+		}{
+			{name: "rename of the only integration keeps the receiver", rename: true, want: []string{"save"}},
+			{name: "rename of one of many integrations creates a receiver", rename: true, split: true, want: []string{"copy", "save"}},
+			{name: "unchanged name", want: []string{"save"}},
+			{name: "save failure", rename: true, split: true, saveErr: failure, want: []string{"copy", "save"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := createEncryptedConfig(t, secretsService)
+				store := fakes.NewFakeAlertmanagerConfigStore(cfg)
+				sut := createContactPointServiceSutWithConfigStore(t, secretsService, store)
+				sut.receiverService = &fakeReceiverService{}
+
+				cp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, createTestContactPoint(), models.ProvenanceAPI)
+				require.NoError(t, err)
+				if tc.split {
+					_, err = sut.CreateContactPoint(t.Context(), 1, adminUser, createTestContactPoint(), models.ProvenanceAPI)
+					require.NoError(t, err)
+				}
+				if tc.rename {
+					cp.Name = "new-name"
+				}
+
+				var calls []string
+				store.UpdateFn = func(ctx context.Context, _ *models.SaveAlertmanagerConfigurationCmd) error {
+					assertInTransaction(t, ctx)
+					calls = append(calls, "save")
+					return tc.saveErr
+				}
+				sut.resourcePermissions = contactPointPermissionSpy{
+					FakeReceiverPermissionsService: fakes.NewFakeReceiverPermissionsService(),
+					copy: func(ctx context.Context, actor identity.Requester) {
+						assertInTransaction(t, ctx)
+						require.Same(t, adminUser, actor)
+						calls = append(calls, "copy")
+					},
+				}
+
+				err = sut.UpdateContactPoint(t.Context(), 1, adminUser, cp, models.ProvenanceAPI)
+				if tc.saveErr != nil {
+					require.ErrorIs(t, err, failure)
+				} else {
+					require.NoError(t, err)
+				}
+				require.Equal(t, tc.want, calls)
+			})
+		}
+	})
+
+	t.Run("update in an existing SQL transaction", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			rename bool
+		}{
+			{name: "rename creating a receiver is allowed", rename: true},
+			{name: "unchanged name is allowed"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := createEncryptedConfig(t, secretsService)
+				store := fakes.NewFakeAlertmanagerConfigStore(cfg)
+				sut := createContactPointServiceSutWithConfigStore(t, secretsService, store)
+				sut.receiverService = &fakeReceiverService{}
+
+				cp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, createTestContactPoint(), models.ProvenanceAPI)
+				require.NoError(t, err)
+				if tc.rename {
+					// Share the receiver with another integration so that renaming creates a new one.
+					_, err = sut.CreateContactPoint(t.Context(), 1, adminUser, createTestContactPoint(), models.ProvenanceAPI)
+					require.NoError(t, err)
+					cp.Name = "new-name"
+				}
+
+				saved := false
+				store.UpdateFn = func(context.Context, *models.SaveAlertmanagerConfigurationCmd) error {
+					saved = true
+					return nil
+				}
+				copied := false
+				sut.resourcePermissions = contactPointPermissionSpy{
+					FakeReceiverPermissionsService: fakes.NewFakeReceiverPermissionsService(),
+					copy: func(ctx context.Context, actor identity.Requester) {
+						require.True(t, sqlstore.IsInTransaction(ctx))
+						require.Same(t, adminUser, actor)
+						copied = true
+					},
+				}
+
+				// A fresh secrets service forces data-key reads instead of hiding invalid sessions through cache hits.
+				sut.encryptionService = manager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(sqlStore)))
+				sut.xact = sqlStore
+				err = sqlStore.InTransaction(t.Context(), func(ctx context.Context) error {
+					return sut.UpdateContactPoint(ctx, 1, adminUser, cp, models.ProvenanceAPI)
+				})
+				require.NoError(t, err)
+				require.True(t, saved)
+				require.Equal(t, tc.rename, copied)
+			})
+		}
+	})
+
 	t.Run("default provenance of contact points is none", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 
 		require.Equal(t, models.ProvenanceNone, models.Provenance(cps[0].Provenance))
@@ -421,19 +532,19 @@ func TestIntegrationContactPointService(t *testing.T) {
 				sut := createContactPointServiceSut(t, secretsService)
 				newCp := createTestContactPoint()
 
-				newCp, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, test.from)
+				newCp, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, test.from)
 				require.NoError(t, err)
 
-				cps, err := sut.GetContactPoints(context.Background(), cpsQueryWithName(1, newCp.Name), redactedUser)
+				cps, err := sut.GetContactPoints(t.Context(), cpsQueryWithName(1, newCp.Name), redactedUser)
 				require.NoError(t, err)
 				require.Equal(t, newCp.UID, cps[0].UID)
 				require.Equal(t, test.from, models.Provenance(cps[0].Provenance))
 
-				err = sut.UpdateContactPoint(context.Background(), 1, adminUser, newCp, test.to)
+				err = sut.UpdateContactPoint(t.Context(), 1, adminUser, newCp, test.to)
 				if test.errNil {
 					require.NoError(t, err)
 
-					cps, err = sut.GetContactPoints(context.Background(), cpsQueryWithName(1, newCp.Name), redactedUser)
+					cps, err = sut.GetContactPoints(t.Context(), cpsQueryWithName(1, newCp.Name), redactedUser)
 					require.NoError(t, err)
 					require.Equal(t, newCp.UID, cps[0].UID)
 					require.Equal(t, test.to, models.Provenance(cps[0].Provenance))
@@ -450,11 +561,11 @@ func TestIntegrationContactPointService(t *testing.T) {
 		fakeConfigStore := fakes.NewFakeAlertmanagerConfigStore(cfg)
 		sut := createContactPointServiceSutWithConfigStore(t, secretsService, fakeConfigStore)
 		newCp := createTestContactPoint()
-		config, err := sut.configStore.Get(context.Background(), 1)
+		config, err := sut.configStore.Get(t.Context(), 1)
 		require.NoError(t, err)
 		expectedConcurrencyToken := config.ConcurrencyToken
 
-		_, err = sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+		_, err = sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		intercepted := fakeConfigStore.LastSaveCommand
@@ -495,7 +606,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 				settings, _ := simplejson.NewJson([]byte(tc.settingsJSON))
 				newCp.Settings = settings
 
-				_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, newCp, models.ProvenanceAPI)
+				_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, newCp, models.ProvenanceAPI)
 				if tc.expectedError == "" {
 					require.NoError(t, err)
 				} else {
@@ -506,7 +617,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 
 				q := cpsQueryWithName(1, newCp.Name)
 				q.Decrypt = true
-				cps, err := sut.GetContactPoints(context.Background(), q, decryptedUser)
+				cps, err := sut.GetContactPoints(t.Context(), q, decryptedUser)
 				require.NoError(t, err)
 				require.Len(t, cps, 1)
 				require.Equal(t, tc.expectedValue, cps[0].Settings.Get("token").MustString())
@@ -518,7 +629,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 		sut.emailValidator = notifier.NewFakeEmailValidator(t, nil)
 
-		_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
+		_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
 		require.NoError(t, err)
 	})
 
@@ -526,17 +637,17 @@ func TestIntegrationContactPointService(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 		sut.emailValidator = notifier.NewFakeEmailValidator(t, fmt.Errorf("not an org member"))
 
-		_, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
+		_, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
 		require.Error(t, err)
 	})
 
 	t.Run("email contact point update fails when validator rejects email", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
-		created, err := sut.CreateContactPoint(context.Background(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, redactedUser, createTestEmailContactPoint(), models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		sut.emailValidator = notifier.NewFakeEmailValidator(t, fmt.Errorf("not an org member"))
-		err = sut.UpdateContactPoint(context.Background(), 1, adminUser, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, adminUser, created, models.ProvenanceAPI)
 		require.Error(t, err)
 	})
 }
@@ -544,7 +655,7 @@ func TestIntegrationContactPointService(t *testing.T) {
 func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	redactedUser := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{
 		1: {
@@ -561,7 +672,7 @@ func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 	t.Run("GetContactPoints gets redacted contact points by default", func(t *testing.T) {
 		sut := createContactPointServiceSut(t, secretsService)
 
-		cps, err := sut.GetContactPoints(context.Background(), cpsQuery(1), redactedUser)
+		cps, err := sut.GetContactPoints(t.Context(), cpsQuery(1), redactedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 2)
@@ -574,7 +685,7 @@ func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 
 		q := cpsQuery(1)
 		q.Decrypt = true
-		_, err := sut.GetContactPoints(context.Background(), q, redactedUser)
+		_, err := sut.GetContactPoints(t.Context(), q, redactedUser)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 	t.Run("GetContactPoints errors when Decrypt = true and user is nil", func(t *testing.T) {
@@ -582,7 +693,7 @@ func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 
 		q := cpsQuery(1)
 		q.Decrypt = true
-		_, err := sut.GetContactPoints(context.Background(), q, nil)
+		_, err := sut.GetContactPoints(t.Context(), q, nil)
 		require.ErrorIs(t, err, ac.ErrAuthorizationBase)
 	})
 
@@ -592,7 +703,7 @@ func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 		expectedName := "slack receiver"
 		q := cpsQueryWithName(1, expectedName)
 		q.Decrypt = true
-		cps, err := sut.GetContactPoints(context.Background(), q, decryptedUser)
+		cps, err := sut.GetContactPoints(t.Context(), q, decryptedUser)
 		require.NoError(t, err)
 
 		require.Len(t, cps, 1)
@@ -604,7 +715,7 @@ func TestIntegrationContactPointServiceDecryptRedact(t *testing.T) {
 func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	// User with basic read/write permissions but without protected field update permission
 	basicUser := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{
@@ -638,14 +749,14 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 			Settings: settings,
 		}
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, basicUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, basicUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		// Try to update the protected field 'url'
 		updatedSettings, _ := simplejson.NewJson([]byte(`{"url":"https://malicious.com/webhook"}`))
 		created.Settings = updatedSettings
 
-		err = sut.UpdateContactPoint(context.Background(), 1, basicUser, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, basicUser, created, models.ProvenanceAPI)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "user is not authorized")
 	})
@@ -661,14 +772,14 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 			Settings: settings,
 		}
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, adminUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, adminUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		// Update the protected field 'url' with admin user
 		updatedSettings, _ := simplejson.NewJson([]byte(`{"url":"https://newurl.com/webhook"}`))
 		created.Settings = updatedSettings
 
-		err = sut.UpdateContactPoint(context.Background(), 1, adminUser, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, adminUser, created, models.ProvenanceAPI)
 		require.NoError(t, err)
 	})
 
@@ -683,14 +794,14 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 			Settings: settings,
 		}
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, basicUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, basicUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		// Update non-protected field 'recipient' - keep token as redacted
 		updatedSettings, _ := simplejson.NewJson([]byte(`{"recipient":"#new-channel","token":"[REDACTED]"}`))
 		created.Settings = updatedSettings
 
-		err = sut.UpdateContactPoint(context.Background(), 1, basicUser, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, basicUser, created, models.ProvenanceAPI)
 		require.NoError(t, err)
 	})
 
@@ -705,14 +816,14 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 			Settings: settings,
 		}
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, adminUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, adminUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		// Try to update with nil user (should fail for any protected field change)
 		updatedSettings, _ := simplejson.NewJson([]byte(`{"url":"https://new-url.com/webhook"}`))
 		created.Settings = updatedSettings
 
-		err = sut.UpdateContactPoint(context.Background(), 1, nil, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, nil, created, models.ProvenanceAPI)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "user is required")
 	})
@@ -728,7 +839,7 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 			Settings: settings,
 		}
 
-		created, err := sut.CreateContactPoint(context.Background(), 1, adminUser, newCp, models.ProvenanceAPI)
+		created, err := sut.CreateContactPoint(t.Context(), 1, adminUser, newCp, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		// Try to rename AND change protected field
@@ -736,10 +847,43 @@ func TestIntegrationContactPointServiceProtectedFields(t *testing.T) {
 		updatedSettings, _ := simplejson.NewJson([]byte(`{"url":"https://malicious.com/webhook"}`))
 		created.Settings = updatedSettings
 
-		err = sut.UpdateContactPoint(context.Background(), 1, basicUser, created, models.ProvenanceAPI)
+		err = sut.UpdateContactPoint(t.Context(), 1, basicUser, created, models.ProvenanceAPI)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "user is not authorized")
 	})
+}
+
+func TestCheckProtectedFields_HasUpdateProtectedError(t *testing.T) {
+	settings, err := simplejson.NewJson([]byte(`{"url":"https://example.com/webhook"}`))
+	require.NoError(t, err)
+	cp := definitions.EmbeddedContactPoint{UID: "uid", Name: "test-webhook", Type: "webhook", Settings: settings}
+	typeSchema, ok := notify.GetSchemaVersionForIntegration(schema.WebhookType, schema.V1)
+	require.True(t, ok)
+	usr := &user.SignedInUser{OrgID: 1}
+
+	for _, tc := range []struct {
+		name        string
+		hasErr      error
+		expectedErr string
+	}{
+		{name: "backend error is returned", hasErr: errors.New("boom"), expectedErr: "failed to check protected fields permission"},
+		{name: "authorization error is treated as no permission", hasErr: ac.NewAuthorizationErrorGeneric("update protected")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &ContactPointService{authz: &acfakes.FakeReceiverAccessService[*models.Receiver]{
+				HasUpdateProtectedFunc: func(context.Context, identity.Requester, *models.Receiver) (bool, error) {
+					return false, tc.hasErr
+				},
+			}}
+			err := svc.checkProtectedFields(t.Context(), usr, "receiver-uid", typeSchema, cp, cp)
+			if tc.expectedErr != "" {
+				require.ErrorIs(t, err, tc.hasErr)
+				require.ErrorContains(t, err, tc.expectedErr)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
 }
 
 func TestRemoveSecretsForContactPoint(t *testing.T) {
@@ -861,7 +1005,7 @@ func TestRemoveSecretsForContactPoint_CaseInsensitive(t *testing.T) {
 func TestIntegrationAuthorization(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	sutWithAuthz := func() (*ContactPointService, *acfakes.FakeReceiverAccessService[*models.Receiver]) {
-		secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+		secretsService := manager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		sut := createContactPointServiceSut(t, secretsService)
 		authz := &acfakes.FakeReceiverAccessService[*models.Receiver]{}
 		sut.authz = authz
@@ -878,6 +1022,18 @@ func TestIntegrationAuthorization(t *testing.T) {
 	integration1 := GrafanaIntegrationConfigToEmbeddedContactPoint(&g1, models.ProvenanceAPI)
 	integration2 := GrafanaIntegrationConfigToEmbeddedContactPoint(&g2, models.ProvenanceAPI)
 	integration3 := GrafanaIntegrationConfigToEmbeddedContactPoint(&g3, models.ProvenanceAPI)
+	// Receivers are identified by a UID that need not be derived from their name, so look it up in the stored configuration.
+	uidOf := func(name string) string {
+		rev, err := sut.configStore.Get(t.Context(), user.OrgID)
+		require.NoError(t, err)
+		for uid, r := range rev.Config.Receivers {
+			if r.Name == name {
+				return string(uid)
+			}
+		}
+		require.Failf(t, "receiver not found", "no receiver named %q", name)
+		return ""
+	}
 	t.Run("CreateContactPoint", func(t *testing.T) {
 		t.Run("authorize create if receiver is new", func(t *testing.T) {
 			authz.AuthorizeCreateFunc = func(ctx context.Context, requester identity.Requester) error {
@@ -885,7 +1041,7 @@ func TestIntegrationAuthorization(t *testing.T) {
 				return nil
 			}
 			var err error
-			integration1, err = sut.CreateContactPoint(context.Background(), user.OrgID, user, integration1, models.ProvenanceAPI)
+			integration1, err = sut.CreateContactPoint(t.Context(), user.OrgID, user, integration1, models.ProvenanceAPI)
 			require.NoError(t, err)
 			assert.Len(t, authz.Calls, 1)
 			assert.Equal(t, []string{"AuthorizeCreate"}, authz.Calls.Methods())
@@ -894,14 +1050,14 @@ func TestIntegrationAuthorization(t *testing.T) {
 			authz.Reset()
 			authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 				assert.Equal(t, user, requester)
-				assert.Equal(t, models.NameToUid(receiverA), uid)
+				assert.Equal(t, uidOf(receiverA), uid)
 				return nil
 			}
 			var err error
-			integration2, err = sut.CreateContactPoint(context.Background(), user.OrgID, user, integration2, models.ProvenanceAPI)
+			integration2, err = sut.CreateContactPoint(t.Context(), user.OrgID, user, integration2, models.ProvenanceAPI)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"AuthorizeUpdateByUID"}, authz.Calls.Methods())
-			integration3, err = sut.CreateContactPoint(context.Background(), user.OrgID, user, integration3, models.ProvenanceAPI)
+			integration3, err = sut.CreateContactPoint(t.Context(), user.OrgID, user, integration3, models.ProvenanceAPI)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"AuthorizeUpdateByUID", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
 		})
@@ -912,12 +1068,17 @@ func TestIntegrationAuthorization(t *testing.T) {
 			newVersion.Settings = integration2.Settings.DeepCopy()
 			newVersion.Settings.Set("message", "something else")
 			authz.Reset()
+			uidA := uidOf(receiverA)
+			authz.HasUpdateProtectedFunc = func(ctx context.Context, requester identity.Requester, receiver *models.Receiver) (bool, error) {
+				assert.Equal(t, uidA, receiver.UID, "protected fields should be checked against the stored receiver")
+				return true, nil
+			}
 			authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 				assert.Equal(t, user, requester)
-				assert.Equal(t, models.NameToUid(receiverA), uid)
+				assert.Equal(t, uidOf(receiverA), uid)
 				return nil
 			}
-			err := sut.UpdateContactPoint(context.Background(), user.OrgID, user, newVersion, models.ProvenanceAPI)
+			err := sut.UpdateContactPoint(t.Context(), user.OrgID, user, newVersion, models.ProvenanceAPI)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"HasUpdateProtected", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
 			integration2 = newVersion
@@ -927,7 +1088,7 @@ func TestIntegrationAuthorization(t *testing.T) {
 				authz.Reset()
 				authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 					assert.Equal(t, user, requester)
-					assert.Equal(t, models.NameToUid(receiverA), uid)
+					assert.Equal(t, uidOf(receiverA), uid)
 					return nil
 				}
 				authz.AuthorizeCreateFunc = func(ctx context.Context, requester identity.Requester) error {
@@ -936,7 +1097,7 @@ func TestIntegrationAuthorization(t *testing.T) {
 				}
 				newVersion := integration1
 				newVersion.Name = receiverB
-				err := sut.UpdateContactPoint(context.Background(), user.OrgID, user, newVersion, models.ProvenanceAPI)
+				err := sut.UpdateContactPoint(t.Context(), user.OrgID, user, newVersion, models.ProvenanceAPI)
 				require.NoError(t, err)
 				assert.ElementsMatch(t, []string{"HasUpdateProtected", "AuthorizeUpdateByUID", "AuthorizeCreate"}, authz.Calls.Methods())
 				integration1 = newVersion
@@ -951,46 +1112,44 @@ func TestIntegrationAuthorization(t *testing.T) {
 				}
 				newVersion := integration2
 				newVersion.Name = receiverB
-				err := sut.UpdateContactPoint(context.Background(), user.OrgID, user, newVersion, models.ProvenanceAPI)
+				err := sut.UpdateContactPoint(t.Context(), user.OrgID, user, newVersion, models.ProvenanceAPI)
 				require.NoError(t, err)
 				assert.ElementsMatch(t, []string{"HasUpdateProtected", "AuthorizeUpdateByUID", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
-				assert.ElementsMatch(t, []string{models.NameToUid(receiverA), models.NameToUid(receiverB)}, checked)
+				assert.ElementsMatch(t, []string{uidOf(receiverA), uidOf(receiverB)}, checked)
 				integration2 = newVersion
 			})
 
-			t.Run("authorize delete A and create B if receiver is deleted and new is created", func(t *testing.T) {
+			t.Run("authorize update A if the only integration is renamed and the receiver is renamed in place", func(t *testing.T) {
 				authz.Reset()
-				authz.AuthorizeDeleteByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
+				uidA := uidOf(receiverA)
+				authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 					assert.Equal(t, user, requester)
-					assert.Equal(t, models.NameToUid(receiverA), uid)
-					return nil
-				}
-				authz.AuthorizeCreateFunc = func(ctx context.Context, requester identity.Requester) error {
-					assert.Equal(t, user, requester)
+					assert.Equal(t, uidA, uid)
 					return nil
 				}
 				newVersion := integration3
 				newVersion.Name = receiverC
-				err := sut.UpdateContactPoint(context.Background(), user.OrgID, user, newVersion, models.ProvenanceAPI)
+				err := sut.UpdateContactPoint(t.Context(), user.OrgID, user, newVersion, models.ProvenanceAPI)
 				require.NoError(t, err)
-				assert.ElementsMatch(t, []string{"HasUpdateProtected", "AuthorizeDeleteByUID", "AuthorizeCreate"}, authz.Calls.Methods())
+				assert.ElementsMatch(t, []string{"HasUpdateProtected", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
+				assert.Equal(t, uidA, uidOf(receiverC), "the receiver should keep its UID when renamed")
 				integration3 = newVersion
 			})
 			t.Run("authorize delete A and update B if receivers are merged", func(t *testing.T) {
 				authz.Reset()
 				authz.AuthorizeDeleteByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 					assert.Equal(t, user, requester)
-					assert.Equal(t, models.NameToUid(receiverC), uid)
+					assert.Equal(t, uidOf(receiverC), uid)
 					return nil
 				}
 				authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 					assert.Equal(t, user, requester)
-					assert.Equal(t, models.NameToUid(receiverB), uid)
+					assert.Equal(t, uidOf(receiverB), uid)
 					return nil
 				}
 				newVersion := integration3
 				newVersion.Name = receiverB
-				err := sut.UpdateContactPoint(context.Background(), user.OrgID, user, newVersion, models.ProvenanceAPI)
+				err := sut.UpdateContactPoint(t.Context(), user.OrgID, user, newVersion, models.ProvenanceAPI)
 				require.NoError(t, err)
 				assert.ElementsMatch(t, []string{"HasUpdateProtected", "AuthorizeDeleteByUID", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
 				integration3 = newVersion
@@ -1002,12 +1161,12 @@ func TestIntegrationAuthorization(t *testing.T) {
 			authz.Reset()
 			authz.AuthorizeUpdateByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 				assert.Equal(t, user, requester)
-				assert.Equal(t, models.NameToUid(receiverB), uid)
+				assert.Equal(t, uidOf(receiverB), uid)
 				return nil
 			}
-			err := sut.DeleteContactPoint(context.Background(), user.OrgID, user, integration3.UID)
+			err := sut.DeleteContactPoint(t.Context(), user.OrgID, user, integration3.UID)
 			require.NoError(t, err)
-			err = sut.DeleteContactPoint(context.Background(), user.OrgID, user, integration2.UID)
+			err = sut.DeleteContactPoint(t.Context(), user.OrgID, user, integration2.UID)
 			require.NoError(t, err)
 			assert.ElementsMatch(t, []string{"AuthorizeUpdateByUID", "AuthorizeUpdateByUID"}, authz.Calls.Methods())
 		})
@@ -1015,14 +1174,24 @@ func TestIntegrationAuthorization(t *testing.T) {
 			authz.Reset()
 			authz.AuthorizeDeleteByUIDFunc = func(ctx context.Context, requester identity.Requester, uid string) error {
 				assert.Equal(t, user, requester)
-				assert.Equal(t, models.NameToUid(receiverB), uid)
+				assert.Equal(t, uidOf(receiverB), uid)
 				return nil
 			}
-			err := sut.DeleteContactPoint(context.Background(), user.OrgID, user, integration1.UID)
+			err := sut.DeleteContactPoint(t.Context(), user.OrgID, user, integration1.UID)
 			require.NoError(t, err)
 			assert.ElementsMatch(t, []string{"AuthorizeDeleteByUID"}, authz.Calls.Methods())
 		})
 	})
+}
+
+type contactPointPermissionSpy struct {
+	*fakes.FakeReceiverPermissionsService
+	copy func(context.Context, identity.Requester)
+}
+
+func (s contactPointPermissionSpy) CopyPermissions(ctx context.Context, _ int64, user identity.Requester, _, _ string) (int, error) {
+	s.copy(ctx, user)
+	return 0, nil
 }
 
 func createContactPointServiceSut(t *testing.T,
@@ -1224,15 +1393,13 @@ func TestStitchReceivers(t *testing.T) {
 			},
 		},
 		{
-			name: "rename with only one receiver in group, renames group and references",
+			name: "rename with only one receiver in group, renames group in place keeping its UID",
 			new: &v1.PostableGrafanaReceiver{
 				UID:  "abc",
 				Name: "new-receiver",
 				Type: "slack",
 			},
-			expOldReceiver:     "receiver-1",
-			expCreatedReceiver: true,
-			expFullRemoval:     true,
+			expOldReceiver: "receiver-1",
 			expCfg: v1.AMConfigV1{
 				AlertmanagerConfig: v1.PostableApiAlertingConfig{
 					Config: v1.Config{
@@ -1248,6 +1415,7 @@ func TestStitchReceivers(t *testing.T) {
 				},
 				Receivers: v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
 					{
+						UID:  v1.ReceiverUID("receiver-1"),
 						Name: "new-receiver",
 						GrafanaManagedReceivers: []*v1.PostableGrafanaReceiver{
 							{
@@ -1629,6 +1797,7 @@ func TestStitchReceivers(t *testing.T) {
 						},
 					},
 					{
+						UID:  "_new_receiver_uid", // Let's us know which receiver is newly created so we can handle the randomly generated UID.
 						Name: "brand-new-group",
 						GrafanaManagedReceivers: []*v1.PostableGrafanaReceiver{
 							{
@@ -1691,6 +1860,7 @@ func TestStitchReceivers(t *testing.T) {
 						},
 					},
 					{
+						UID:  "_new_receiver_uid", // Let's us know which receiver is newly created so we can handle the randomly generated UID.
 						Name: "brand-new-group",
 						GrafanaManagedReceivers: []*v1.PostableGrafanaReceiver{
 							{
@@ -1863,7 +2033,7 @@ func TestStitchReceivers(t *testing.T) {
 				cfg = c.initial
 			}
 
-			oldReceiver, _, fullRemoval, createdReceiver := stitchReceiver(cfg, c.new)
+			oldReceiver, newReceiver, fullRemoval, createdReceiver := stitchReceiver(cfg, c.new)
 			var renamedReceiver string
 			if oldReceiver != nil {
 				renamedReceiver = oldReceiver.Name
@@ -1872,6 +2042,23 @@ func TestStitchReceivers(t *testing.T) {
 			assert.EqualValuesf(t, c.expOldReceiver, renamedReceiver, "expected old receiver to be %v, got %v", c.expOldReceiver, renamedReceiver)
 			assert.Equalf(t, c.expFullRemoval, fullRemoval, "expected full removal to be %t, got %t", c.expFullRemoval, fullRemoval)
 			assert.Equalf(t, c.expCreatedReceiver, createdReceiver, "expected created receiver to be %t, got %t", c.expCreatedReceiver, createdReceiver)
+
+			// Newly created receivers have randomly generated UIDs, so we need to ensure the tests ignore them.
+			if c.expCreatedReceiver {
+				// Verify it exists and doesn't have the same UID as the old receiver.
+				require.NotEmptyf(t, newReceiver.UID, "created receiver UID should not be empty")
+				require.NotEqualf(t, newReceiver.UID, oldReceiver.UID, "created receiver UID should not be the same as the old receiver UID")
+
+				// Fix the UID in the expected receivers so equality check will ignore the randomly generated UID.
+				expNewReceiver, ok := c.expCfg.Receivers["_new_receiver_uid"]
+				if !ok {
+					t.Fatalf("expected receiver with UID _new_receiver_uid to exist in expCfg.Receivers")
+				}
+				delete(c.expCfg.Receivers, "_new_receiver_uid")
+				expNewReceiver.UID = newReceiver.UID
+				c.expCfg.Receivers[newReceiver.UID] = expNewReceiver
+			}
+
 			require.Equal(t, c.expCfg, *cfg)
 		})
 	}
@@ -2025,7 +2212,7 @@ func TestValidateContactPointAllowedIntegrations(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ValidateContactPoint(context.Background(), newCP(tc.integrationType), decryptFn, tc.allowed)
+			err := ValidateContactPoint(t.Context(), newCP(tc.integrationType), decryptFn, tc.allowed)
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {
@@ -2048,7 +2235,7 @@ func TestValidateContactPoint_DuplicateSecrets(t *testing.T) {
 		Settings: settings,
 	}
 
-	err = ValidateContactPoint(context.Background(), contactPoint, decryptFn, nil)
+	err = ValidateContactPoint(t.Context(), contactPoint, decryptFn, nil)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "duplicate keys found for secret field")
 }
