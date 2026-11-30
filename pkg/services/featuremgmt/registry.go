@@ -2828,7 +2828,7 @@ var (
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: true,
 			Expression:   "false",
-			Generate:     Generate{Go: true, React: true},
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:        "alerting.notificationsAPIV1Beta1",
