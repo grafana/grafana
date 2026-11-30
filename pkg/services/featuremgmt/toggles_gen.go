@@ -91,6 +91,10 @@ const (
 	// Enable export functionality for provisioned resources
 	FlagProvisioningExport = "provisioningExport"
 
+	// FlagAppPlatformSdkNatsInformers
+	// Use Grafana App SDK informers for supported controllers in NATS-enabled deployments
+	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"
+
 	// FlagGrafanaFrontendLegacyFeatureToggleHandling
 	// Controls how the frontend handles reads of the legacy config.featureToggles map. One of "off", "log" (warn in the console once per toggle), "alert" (also raise a warning alert) or "block" (console only, and resolve every toggle to undefined).
 	FlagGrafanaFrontendLegacyFeatureToggleHandling = "grafana.frontendLegacyFeatureToggleHandling"
@@ -1077,4 +1081,8 @@ const (
 	// FlagDatasourcesGatewayQueryUsage
 	// Record billed query usage (Mimir samples read, Loki bytes processed) in query gateway audit events
 	FlagDatasourcesGatewayQueryUsage = "datasources.gatewayQueryUsage"
+
+	// FlagGrafanaBootdataAnalytics
+	// Enable tracking of bootdata property access
+	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
 )
