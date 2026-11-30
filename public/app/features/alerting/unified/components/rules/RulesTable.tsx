@@ -241,7 +241,7 @@ function useColumns(
         label: t('alerting.use-columns.columns.label.health', 'Health'),
         // eslint-disable-next-line react/display-name
         renderCell: ({ data: { promRule, group } }) => (promRule ? <RuleHealth rule={promRule} /> : null),
-        size: '75px',
+        size: 'minmax(75px, max-content)',
       },
     ];
     if (showSummaryColumn) {
@@ -305,7 +305,7 @@ function useColumns(
       label: t('alerting.use-columns.label.actions', 'Actions'),
       // eslint-disable-next-line react/display-name
       renderCell: ({ data: rule }) => <RuleActionsCell rule={rule} isLoadingRuler={isRulerLoading} />,
-      size: '215px',
+      size: 'minmax(215px, max-content)',
     });
 
     return columns;

@@ -1,0 +1,72 @@
+import { cache } from '@emotion/css';
+import { render, screen } from 'test/test-utils';
+
+import { DynamicTable, type DynamicTableColumnProps, type DynamicTableItemProps } from './DynamicTable';
+
+interface RowData {
+  name: string;
+  actions: string;
+}
+
+function getEmotionCssForElement(element: HTMLElement): string {
+  return Array.from(element.classList)
+    .map((cls) => cache.registered[cls] ?? '')
+    .join(';');
+}
+
+describe('DynamicTable', () => {
+  const cols: Array<DynamicTableColumnProps<RowData>> = [
+    {
+      id: 'name',
+      label: 'Name',
+      renderCell: ({ data }) => data.name,
+      size: 4,
+    },
+    {
+      id: 'actions',
+      label: 'Aktionen',
+      renderCell: ({ data }) => data.actions,
+      size: 'minmax(215px, max-content)',
+    },
+  ];
+
+  const items: Array<DynamicTableItemProps<RowData>> = [
+    {
+      id: 'row-1',
+      data: { name: 'error rate', actions: 'Anzeigen Bearbeiten Mehr' },
+    },
+  ];
+
+  it('shares column tracks on the container and uses subgrid on header and body rows', () => {
+    render(<DynamicTable cols={cols} items={items} isExpandable renderExpandedContent={() => <div>Details</div>} />);
+
+    const container = screen.getByTestId('dynamic-table');
+    const header = screen.getByTestId('header');
+    const row = screen.getByTestId('row');
+
+    const containerCss = getEmotionCssForElement(container);
+    const headerCss = getEmotionCssForElement(header);
+    const rowCss = getEmotionCssForElement(row);
+
+    expect(containerCss).toContain('display:grid');
+    expect(containerCss).toContain('grid-template-columns:calc(1em + 16px) minmax(0, 4fr) minmax(215px, max-content)');
+    expect(headerCss).toContain('grid-column:1 / -1');
+    expect(headerCss).toContain('grid-template-columns:subgrid');
+    expect(rowCss).toContain('grid-column:1 / -1');
+    expect(rowCss).toContain('grid-template-columns:subgrid');
+  });
+
+  it('expands and collapses row details when toggle button is clicked', async () => {
+    const { user } = render(
+      <DynamicTable cols={cols} items={items} isExpandable renderExpandedContent={() => <div>Expanded details</div>} />
+    );
+
+    expect(screen.queryByText('Expanded details')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Expand row' }));
+    expect(screen.getByText('Expanded details')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Collapse row' }));
+    expect(screen.queryByText('Expanded details')).not.toBeInTheDocument();
+  });
+});

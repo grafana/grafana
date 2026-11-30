@@ -1,6 +1,9 @@
-import { render, screen, userEvent, waitFor } from 'test/test-utils';
+import { cache } from '@emotion/css';
+import { act, render, screen, userEvent, waitFor } from 'test/test-utils';
 import { byRole } from 'testing-library-selector';
 
+import { DEFAULT_LANGUAGE, GERMAN_GERMANY } from '@grafana/i18n';
+import { addResourceBundle, changeLanguage } from '@grafana/i18n/internal';
 import { setPluginLinksHook } from '@grafana/runtime';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
 
@@ -344,6 +347,71 @@ describe('RulesTable RBAC', () => {
 
       await user.click(await ui.actionButtons.more.find());
       expect(await ui.moreActionItems.delete.find()).toBeInTheDocument();
+    });
+  });
+
+  describe('non-English locale layout', () => {
+    afterEach(async () => {
+      await act(async () => {
+        await changeLanguage(DEFAULT_LANGUAGE);
+      });
+    });
+
+    it('uses adaptive max-content column sizing and renders all translated action controls in German', async () => {
+      mocks.useAlertRuleAbility.mockReturnValue([true, true]);
+      mocks.useGrafanaPromRuleAbility.mockReturnValue([true, true]);
+
+      addResourceBundle(GERMAN_GERMANY, 'translation', {
+        common: {
+          view: 'Anzeigen',
+          edit: 'Bearbeiten',
+        },
+        alerting: {
+          'rule-actions-buttons': {
+            'title-view': 'Anzeigen',
+            'title-edit': 'Bearbeiten',
+          },
+          'more-button': {
+            'aria-label': 'Mehr',
+            'button-text': 'Mehr',
+          },
+          'use-columns': {
+            columns: {
+              label: {
+                state: 'Status',
+                name: 'Name',
+                health: 'Zustand',
+              },
+            },
+            label: {
+              summary: 'Zusammenfassung',
+              'next-evaluation': 'Nächste Evaluierung',
+              actions: 'Aktionen',
+            },
+          },
+        },
+      });
+      await act(async () => {
+        await changeLanguage(GERMAN_GERMANY);
+      });
+
+      const grafanaRule = getGrafanaRule({ name: 'error rate' });
+      const { unmount } = render(<RulesTable rules={[grafanaRule]} showSummaryColumn showNextEvaluationColumn />);
+
+      expect(await screen.findByRole('link', { name: 'Anzeigen' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Bearbeiten' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mehr' })).toBeInTheDocument();
+      expect(screen.getByText('Aktionen')).toBeInTheDocument();
+
+      const dynamicTable = screen.getByTestId('dynamic-table');
+      const tableCss = Array.from(dynamicTable.classList)
+        .map((cls) => cache.registered[cls] ?? '')
+        .join(';');
+
+      expect(tableCss).toContain('minmax(75px, max-content)');
+      expect(tableCss).toContain('minmax(215px, max-content)');
+
+      unmount();
     });
   });
 });
