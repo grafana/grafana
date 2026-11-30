@@ -12,21 +12,14 @@ import {
 import { ManagedResourceBadge } from './ManagedResourceBadge';
 
 interface ManagedItemBadgeProps {
-  /** A folder DTO or search hit; nothing is rendered when it has no manager. */
   item?: ManagedResourceItem;
-  /** Whether the current user could edit the item. Only users who could otherwise edit get the read-only variant; the managed badge is shown to everyone. */
+  /** Only users who could otherwise edit need the lock indicator. */
   canEdit?: boolean;
-  /** When true, a repository-managed item gets a menu with its repository actions (source, repository admin). */
+  /** Folder pickers keep the badge non-interactive unless they opt into the menu. */
   enableRepositoryLink?: boolean;
-  /** The item's path within its repository (`grafana.app/sourcePath`); with `enableRepositoryLink`, the menu links to it. */
   sourcePath?: string;
 }
 
-/**
- * Managed badge for a flattened list item (folder DTO, search hit). A repository-managed item
- * resolves its repository; a plugin-managed folder is read-only unless the plugin allows edits.
- * Anything else gets no badge.
- */
 export function ManagedItemBadge({
   item,
   canEdit = false,
@@ -69,9 +62,10 @@ interface RepositoryItemBadgeProps {
 }
 
 function RepositoryItemBadge({ managerId, canEdit, enableRepositoryLink, sourcePath }: RepositoryItemBadgeProps) {
-  // The item's manager id names the repository directly, so no resource has to be fetched per row.
-  // Items from the legacy APIs carry no id: `includeInstance` keeps the settings lookup alive for
-  // them so instance-managed setups still hide the badge, and they fall back to the generic badge.
+  // The item's manager id names the repository directly, so no folder resource has to be fetched
+  // per row. Items from the legacy folder APIs carry no id: `includeInstance` keeps the settings
+  // lookup alive for them so instance-managed setups still hide the badge, and they fall back to
+  // the generic repository badge.
   const { isReadOnlyRepo, repository, status, isInstanceManaged } = useGetResourceRepositoryView({
     name: managerId,
     includeInstance: true,

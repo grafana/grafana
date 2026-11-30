@@ -173,6 +173,17 @@ describe('FolderRepo', () => {
     expect(screen.queryByTestId('icon-exclamation-triangle')).not.toBeInTheDocument();
   });
 
+  it('shows the resolved badge without repository actions when the picker omits the link', async () => {
+    contextSrv.isEditor = true;
+    mockRepositories([REPOSITORY]);
+
+    const { user } = render(<FolderRepo folder={ROOT_FOLDER} sourcePath="dashboards" canEdit />);
+    await user.hover(await screen.findByTestId('icon-exchange-alt'));
+
+    expect(await screen.findByText('Managed by: Repository My Repo')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Managed resource actions' })).not.toBeInTheDocument();
+  });
+
   it('links to the folder in the repository tree when repository actions are enabled', async () => {
     contextSrv.isEditor = true;
     mockRepositories([REPOSITORY]);

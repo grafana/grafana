@@ -70,6 +70,19 @@ jest.mock('@grafana/assistant', () => ({
   isAssistantAvailable: jest.fn(() => of(true)),
 }));
 
+function mockFolderAnnotations(annotations: Record<string, string>) {
+  server.use(
+    http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, ({ params }) =>
+      HttpResponse.json({
+        apiVersion: `folder.grafana.app/${params.version}`,
+        kind: 'Folder',
+        metadata: { name: folderA.item.uid, annotations },
+        spec: { title: folderA.item.title },
+      })
+    )
+  );
+}
+
 function render(ui: Parameters<typeof testRender>[0], options: Parameters<typeof testRender>[1] = {}) {
   return testRender(ui, {
     preloadedState: {
@@ -302,6 +315,20 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     it('shows an "Edit title" button', async () => {
       render(<BrowseDashboardsPage queryParams={{}} />);
       expect(await screen.findByRole('button', { name: 'Edit title' })).toBeInTheDocument();
+    });
+
+    it('shows the plugin badge beside the editable folder title', async () => {
+      mockFolderAnnotations({
+        'grafana.app/managedBy': 'plugin',
+        'grafana.app/managerId': 'my-app',
+        'grafana.app/managerAllowsEdits': 'true',
+      });
+
+      const { user } = render(<BrowseDashboardsPage queryParams={{}} />);
+      await user.hover(await screen.findByTestId('icon-exchange-alt'));
+      expect(await screen.findByText('Managed by: Plugin my-app')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Edit title' }));
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(folderA.item.title);
     });
 
     it('does not show the "Edit title" button if the user does not have permissions', async () => {

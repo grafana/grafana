@@ -14,7 +14,6 @@ export interface Props {
   canEdit?: boolean;
 }
 
-/** The managed badge of a folder; see {@link ManagedItemBadge}. */
 export const FolderRepo = memo(function FolderRepo({
   folder,
   enableRepositoryLink = false,
@@ -28,7 +27,7 @@ export const FolderRepo = memo(function FolderRepo({
       enableRepositoryLink={enableRepositoryLink}
       // Trailing slash marks the path as a directory, so the source link points at the
       // provider's tree view instead of a blob view.
-      sourcePath={sourcePath ? ensureFolderPathTrailingSlash(sourcePath) : undefined}
+      sourcePath={enableRepositoryLink && sourcePath ? ensureFolderPathTrailingSlash(sourcePath) : undefined}
     />
   );
 });

@@ -125,33 +125,26 @@ export function isReleasedByFileProvisioning(resource: ManagedResource, isRunnin
 export interface ManagedResourceItem {
   managedBy?: ManagerKind;
   managerId?: string;
-  /** Whether the manager lets the resource be edited outside it (`grafana.app/managerAllowsEdits`), when known. */
   managerAllowsEdits?: boolean;
-  /** The item's resource kind, when known (search hits); a folder DTO has none. */
+  /** Search hits carry the resource kind, while folder DTOs omit it. */
   kind?: string;
 }
 
-/** True when a list item (folder DTO / search hit) is owned by any manager. The counterpart of {@link isManaged}. */
 export function isItemManaged(item?: ManagedResourceItem): boolean {
   return Boolean(item?.managedBy);
 }
 
-/** True when a list item (folder DTO / search hit) is managed by a plugin. */
 export function isItemManagedByPlugin(item?: ManagedResourceItem): boolean {
   return item?.managedBy === ManagerKind.Plugin;
 }
 
-/** True when a list item is a folder managed by a plugin. A folder DTO carries no kind, so it counts as a folder. */
 export function isPluginManagedFolder(item?: ManagedResourceItem): boolean {
+  // Folder DTOs omit kind.
   return isItemManagedByPlugin(item) && (item?.kind ?? 'folder') === 'folder';
 }
 
-/**
- * True when a plugin manages the folder and doesn't allow edits outside it: `grafana.app/managerAllowsEdits`
- * is missing or not true. Search hits don't carry it, so they count as read-only. Only plugin-managed
- * folders are read-only here; folders of any other manager, a repository included, never are.
- */
 export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem): boolean {
+  // Search hits omit managerAllowsEdits, so plugin folders in search are read-only.
   return isPluginManagedFolder(item) && !item?.managerAllowsEdits;
 }
 

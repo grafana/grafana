@@ -133,6 +133,8 @@ const originalPermissions = contextSrv.user.permissions;
 testWithStarsUser();
 
 beforeEach(() => {
+  // The shared folder handlers serve v1beta1 unless a test overrides them.
+  folderAPIVersionResolver.set('v1beta1');
   config.provisioningEnabled = false;
   // Browse-tree refetches skip the folder list without folders:read, which would leave the refresh assertions below
   // passing on dashboards alone.
@@ -206,13 +208,9 @@ describe('useGetCombinedFolderQuery', () => {
       }
     });
 
-    afterEach(() => {
-      // The tests that follow run against v1beta1.
-      folderAPIVersionResolver.set('v1beta1');
-    });
-
     it.each([
       { allowsEdits: undefined, want: false },
+      { allowsEdits: 'false', want: false },
       { allowsEdits: 'true', want: true },
     ])('reads managerAllowsEdits $allowsEdits as $want', async ({ allowsEdits, want }) => {
       server.use(

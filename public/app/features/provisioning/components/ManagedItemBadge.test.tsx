@@ -20,7 +20,6 @@ const PLUGIN_FOLDER: DashboardViewItem = {
   managerId: 'my-app',
 };
 
-/** Counts the repository settings requests a badge makes. */
 function countSettingsRequests() {
   const counter = { requests: 0 };
   server.use(

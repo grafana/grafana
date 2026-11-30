@@ -10,6 +10,7 @@ import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Drawer, FilterInput, IconButton, useStyles2, Text, Stack } from '@grafana/ui';
 import { useGetCombinedFolderQuery, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
+import { EditableTitle } from 'app/core/components/Page/EditableTitle';
 import { Page } from 'app/core/components/Page/Page';
 import { NavID } from 'app/core/navtree/constants';
 import { useDashboardsPageNav } from 'app/features/browse-dashboards/hooks/useDashboardsPageNav';
@@ -24,7 +25,7 @@ import { ProvisionedFolderPreviewBanner } from '../provisioning/components/Folde
 import { RenameProvisionedFolderForm } from '../provisioning/components/Folders/RenameProvisionedFolderForm';
 import { OrphanedResourceBanner } from '../provisioning/components/Shared/OrphanedResourceBanner';
 import { RepoViewStatus, useGetResourceRepositoryView } from '../provisioning/hooks/useGetResourceRepositoryView';
-import { getSourcePath, isItemManagedByRepository } from '../provisioning/utils/managedResource';
+import { getSourcePath, isItemManagedByRepository, isPluginManagedFolder } from '../provisioning/utils/managedResource';
 import { useSearchStateManager } from '../search/state/SearchStateManager';
 import { getSearchPlaceholder } from '../search/tempI18nPhrases';
 
@@ -129,6 +130,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
 
   const { canEditFolders, canDeleteFolders, canDeleteDashboards, canEditDashboards } = getFolderPermissions(folder);
   const isProvisionedFolder = isItemManagedByRepository(folder);
+  const isPluginFolder = isPluginManagedFolder(folder);
   const isRepoRootFolder = isProvisionedFolder && folderUID === repository?.name;
   const [showRenameDrawer, setShowRenameDrawer] = useState(false);
   const showEditTitle = canEditFolders && !!folderUID;
@@ -161,7 +163,11 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
   const renderTitle = (title: string) => {
     return (
       <Stack alignItems={'center'} gap={2}>
-        <Text element={'h1'}>{title}</Text>
+        {isPluginFolder && showEditTitle ? (
+          <EditableTitle value={title} onEdit={onEditTitle} />
+        ) : (
+          <Text element={'h1'}>{title}</Text>
+        )}
         {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
           <IconButton
             name="pen"
@@ -184,7 +190,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     <Page
       navId={currentPageId}
       pageNav={navModel}
-      onEditTitle={showEditTitle && !isProvisionedFolder ? onEditTitle : undefined}
+      onEditTitle={showEditTitle && !isProvisionedFolder && !isPluginFolder ? onEditTitle : undefined}
       renderTitle={renderTitle}
       actions={<FolderDetailsActions folderDTO={folderDTO} showRecentlyDeleted={!tabsNav?.children} />}
     >
