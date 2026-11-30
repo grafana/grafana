@@ -1,7 +1,6 @@
 package rendering
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -37,7 +36,7 @@ func TestDoRequestAndWriteToFile_PageLoadFailure(t *testing.T) {
 			http.Error(w, "Dashboard not found", http.StatusFailedDependency)
 		})
 
-		_, err := rs.doRequestAndWriteToFile(context.Background(), RenderPNG, u, opts, nil)
+		_, err := rs.doRequestAndWriteToFile(t.Context(), RenderPNG, u, opts, nil)
 
 		var pageErr *PageLoadError
 		require.ErrorAs(t, err, &pageErr)
@@ -49,7 +48,7 @@ func TestDoRequestAndWriteToFile_PageLoadFailure(t *testing.T) {
 			http.Error(w, "Access denied", http.StatusFailedDependency)
 		})
 
-		_, err := rs.doRequestAndWriteToFile(context.Background(), RenderCSV, u, opts, nil)
+		_, err := rs.doRequestAndWriteToFile(t.Context(), RenderCSV, u, opts, nil)
 
 		var pageErr *PageLoadError
 		require.ErrorAs(t, err, &pageErr)
@@ -62,7 +61,7 @@ func TestDoRequestAndWriteToFile_PageLoadFailure(t *testing.T) {
 			_, _ = w.Write([]byte(strings.Repeat("a", 5000)))
 		})
 
-		_, err := rs.doRequestAndWriteToFile(context.Background(), RenderPNG, u, opts, nil)
+		_, err := rs.doRequestAndWriteToFile(t.Context(), RenderPNG, u, opts, nil)
 
 		var pageErr *PageLoadError
 		require.ErrorAs(t, err, &pageErr)
@@ -74,7 +73,7 @@ func TestDoRequestAndWriteToFile_PageLoadFailure(t *testing.T) {
 			w.WriteHeader(http.StatusFailedDependency)
 		})
 
-		_, err := rs.doRequestAndWriteToFile(context.Background(), RenderPNG, u, opts, nil)
+		_, err := rs.doRequestAndWriteToFile(t.Context(), RenderPNG, u, opts, nil)
 
 		var pageErr *PageLoadError
 		require.ErrorAs(t, err, &pageErr)
@@ -87,7 +86,7 @@ func TestDoRequestAndWriteToFile_PageLoadFailure(t *testing.T) {
 			http.Error(w, "Failed to render", http.StatusInternalServerError)
 		})
 
-		_, err := rs.doRequestAndWriteToFile(context.Background(), RenderPNG, u, opts, nil)
+		_, err := rs.doRequestAndWriteToFile(t.Context(), RenderPNG, u, opts, nil)
 
 		require.Error(t, err)
 		var pageErr *PageLoadError
