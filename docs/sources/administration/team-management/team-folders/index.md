@@ -111,7 +111,7 @@ If team members need access to the folder, configure folder permissions for the 
 
 Team folders currently have the following limitations:
 
-- The folder UI shows and edits a single team owner. A folder can have several owning teams if you set multiple `ownerReferences` entries through the folders API.
+- The folder UI shows and edits a single team owner. Several owning teams can be set through the folders API, but the UI doesn't display or manage the additional ones.
 - You can't assign or change a team owner for repository-managed folders.
 
 ## Next steps
