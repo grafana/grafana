@@ -15,6 +15,7 @@ import { getPortalContainer, PortalContainer } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { KioskMode } from 'app/types/dashboard';
 
@@ -51,6 +52,11 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
 
 jest.mock('app/core/hooks/useMediaQueryMinWidth');
 
+jest.mock('app/features/dashboard-scene/lifecycle/templateAdoption', () => ({
+  ...jest.requireActual('app/features/dashboard-scene/lifecycle/templateAdoption'),
+  useTemplateAdoption: jest.fn(),
+}));
+
 const mockSidebarLifecycle = { mounts: 0, unmounts: 0 };
 
 jest.mock('./ExtensionSidebar/ExtensionSidebar', () => ({
@@ -76,6 +82,7 @@ const mockUseMediaQueryMinWidth = jest.mocked(useMediaQueryMinWidth);
 const mockUseExtensionSidebarContext = jest.mocked(useExtensionSidebarContext);
 const mockUseScopes = jest.mocked(useScopes);
 const mockUseScopesServices = jest.mocked(useScopesServices);
+const mockUseTemplateAdoption = jest.mocked(useTemplateAdoption);
 
 interface MockDashboardsServiceStateOverrides {
   loading?: boolean;
@@ -234,6 +241,7 @@ describe('AppChrome', () => {
     mockUseMediaQueryMinWidth.mockReturnValue(false);
     mockUseExtensionSidebarContext.mockReturnValue(closedSidebarContext);
     mockUseScopes.mockReturnValue(undefined);
+    mockUseTemplateAdoption.mockReturnValue(undefined);
   });
 
   afterEach(async () => {
@@ -660,6 +668,25 @@ describe('AppChrome', () => {
 
     await userEvent.click(skipLink);
     expect(mainContent).toHaveFocus();
+  });
+
+  describe('while the Assistant adopts a template', () => {
+    it('covers the page area with the building screen, keeping the page mounted under it', async () => {
+      mockUseTemplateAdoption.mockReturnValue({ startedAt: Date.now() });
+      setup(<Page navId="child1">Children</Page>);
+
+      const main = document.getElementById('pageContent')!;
+      expect(await within(main).findByTestId('dashboard-template-adoption-cover')).toBeInTheDocument();
+      expect(within(main).getByTestId('page-children')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Preparing to build your dashboard' })).toBeInTheDocument();
+    });
+
+    it('shows the page alone once no template is being adopted', async () => {
+      setup(<Page navId="child1">Children</Page>);
+
+      expect(await screen.findByTestId('page-children')).toBeInTheDocument();
+      expect(screen.queryByTestId('dashboard-template-adoption-cover')).not.toBeInTheDocument();
+    });
   });
 
   it('should not render a skip link if the page is chromeless', async () => {

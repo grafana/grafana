@@ -33,14 +33,8 @@ import { ScriptedDashboardDeprecationBanner } from '../components/ScriptedDashbo
 import { ScriptedDashboardsDisabledPage } from '../components/ScriptedDashboardsDisabledPage';
 import { SuggestedDashboardsBanner } from '../components/SuggestedDashboardsBanner';
 import { DashboardLifecycleBanner } from '../lifecycle/DashboardLifecycleBanner';
-import {
-  coversDashboard,
-  endTemplateAdoption,
-  type TemplateAdoption,
-  useTemplateAdoption,
-} from '../lifecycle/templateAdoption';
+import { coversDashboard, endTemplateAdoption, useTemplateAdoption } from '../lifecycle/templateAdoption';
 import { DashboardPrompt } from '../saving/DashboardPrompt';
-import { PlanBuildingOverlay } from '../scene/PlanBuildingOverlay';
 import { preserveDashboardSceneStateInLocalStorage } from '../utils/dashboardSessionState';
 import { useScenesFlickeringFix } from '../utils/utils';
 
@@ -161,10 +155,6 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
       return <ScriptedDashboardsDisabledPage />;
     }
 
-    if (adoption && !loadError) {
-      return <TemplateAdoptionPage adoption={adoption} />;
-    }
-
     return loadError ? (
       <DashboardPageError
         error={loadError}
@@ -185,7 +175,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   // if prevMatch is undefined we are going from normal route to home route or vice versa
   if (type !== 'snapshot' && (!prevMatch || uid !== prevMatch?.params.uid)) {
     console.log('skipping rendering');
-    return adoption ? <TemplateAdoptionPage adoption={adoption} /> : null;
+    return null;
   }
 
   // `locationSearchToObject()` parses `?kiosk` as `true` (boolean param). Some clients can emit `?kiosk=`, which parses as ''.
@@ -228,15 +218,3 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
 }
 
 export default DashboardScenePage;
-
-/**
- * The building screen while a template the Assistant is turning into a draft, or the draft it moves to,
- * loads: one screen from the click until the draft shows (see templateAdoption.ts).
- */
-function TemplateAdoptionPage({ adoption }: { adoption: TemplateAdoption }) {
-  return (
-    <Page navId="dashboards/browse" layout={PageLayoutType.Canvas} data-testid={'dashboard-scene-page'}>
-      <PlanBuildingOverlay startedAt={adoption.startedAt} />
-    </Page>
-  );
-}

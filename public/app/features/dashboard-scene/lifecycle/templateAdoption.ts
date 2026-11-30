@@ -21,7 +21,7 @@ import { isPendingChangesEnabled } from './pendingChangesFlag';
  * pages keep their URLs, so their page views stay as they are.
  */
 export interface TemplateAdoption {
-  /** When the screen came up: each page that shows it continues the same animation. */
+  /** When the screen came up. */
   startedAt: number;
 }
 

@@ -109,7 +109,7 @@ describe('DashboardSceneRenderer while the Assistant adopts a template', () => {
     });
   }
 
-  it('covers the template with the building screen, keeping the template mounted under it', async () => {
+  it('keeps the building screen up over the template', async () => {
     act(() => {
       startTemplateAdoption();
     });
@@ -118,8 +118,8 @@ describe('DashboardSceneRenderer while the Assistant adopts a template', () => {
     renderDashboard(template, '/dashboard/template?gnetId=24372');
     await act(async () => {});
 
-    expect(screen.getByTestId('dashboard-template-adoption-cover')).toBeInTheDocument();
     expect(screen.getByTestId(selectors.components.DashboardSidebarSplitter.primaryBody)).toBeInTheDocument();
+    expect(getTemplateAdoption()).toBeDefined();
   });
 
   it('shows the draft the template became, and ends the building screen', async () => {
@@ -131,7 +131,7 @@ describe('DashboardSceneRenderer while the Assistant adopts a template', () => {
     renderDashboard(draft, '/d/new-uid?pendingChanges=chat-1');
     await act(async () => {});
 
-    expect(screen.queryByTestId('dashboard-template-adoption-cover')).not.toBeInTheDocument();
+    expect(screen.getByTestId(selectors.components.DashboardSidebarSplitter.primaryBody)).toBeInTheDocument();
     expect(getTemplateAdoption()).toBeUndefined();
   });
 });

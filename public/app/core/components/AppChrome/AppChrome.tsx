@@ -18,6 +18,8 @@ import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { SplashScreenModal } from 'app/core/components/SplashScreenModal/SplashScreenModal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
+import { useTemplateAdoption } from 'app/features/dashboard-scene/lifecycle/templateAdoption';
+import { TemplateAdoptionCover } from 'app/features/dashboard-scene/scene/TemplateAdoptionCover';
 import { ScopesDashboards } from 'app/features/scopes/dashboards/ScopesDashboards';
 
 import { AppChromeMenu } from './AppChromeMenu';
@@ -53,6 +55,7 @@ export function AppChrome({ children }: Props) {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  const templateAdoption = useTemplateAdoption();
   const {
     isOpen: isExtensionSidebarOpen,
     extensionSidebarWidth,
@@ -206,6 +209,7 @@ export function AppChrome({ children }: Props) {
               [styles.pageContainerSidePanelDocked]: showSidePanel && menuDockedAndOpen,
               [styles.pageContainerCompactSidePanel]: showCompactSidePanel,
               [styles.pageContainerWithSidebar]: !state.chromeless && isExtensionSidebarOpen,
+              [styles.pageContainerCovered]: Boolean(templateAdoption),
               // Floating takes no width from the page, so the docked width is 0.
               [contentSizeStyles.contentWidth]:
                 !state.chromeless &&
@@ -228,6 +232,7 @@ export function AppChrome({ children }: Props) {
             <PageAreaEndsAboveDockContext.Provider value={pageEndsAboveDock}>
               {children}
             </PageAreaEndsAboveDockContext.Provider>
+            <TemplateAdoptionCover />
           </main>
           {!state.chromeless &&
             isExtensionSidebarOpen &&
@@ -537,6 +542,11 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       overflow: 'auto',
       height: '100%',
       minHeight: 0,
+    }),
+    // Holds the building screen over the page area, which can't scroll out from under it meanwhile.
+    pageContainerCovered: css({
+      position: 'relative',
+      overflow: 'hidden',
     }),
     skipLink: css({
       position: 'fixed',
