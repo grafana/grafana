@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -46,6 +47,13 @@ func IsInTransaction(ctx context.Context) bool {
 
 func (sess *DBSession) PublishAfterCommit(msg any) {
 	sess.events = append(sess.events, msg)
+}
+
+// AfterCommitEvents returns the events PublishAfterCommit queued. A db.DB
+// outside this package that commits its own sessions publishes them once its
+// commit succeeds.
+func (sess *DBSession) AfterCommitEvents() []any {
+	return slices.Clone(sess.events)
 }
 
 func startSessionOrUseExisting(ctx context.Context, engine *xorm.Engine, beginTran bool, tracer tracing.Tracer) (*DBSession, bool, trace.Span, error) {
