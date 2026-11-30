@@ -101,7 +101,7 @@ func ofrepHost(t *testing.T) (*fakeOFREP, context.Context) {
 	mux.Handle("POST /ofrep/v1/evaluate/flags/"+flagStreamingRenderDecoder, host)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return host, withOpenFeatureConfig(context.Background(), "ofrep", server.URL, `{"slug":"mystack"}`)
+	return host, withOpenFeatureConfig(t.Context(), "ofrep", server.URL, `{"slug":"mystack"}`)
 }
 
 func expireAnswers(f *ofrepFlags) {
@@ -114,7 +114,7 @@ func expireAnswers(f *ofrepFlags) {
 }
 
 func TestStreamingRenderDecoderEnabled(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	pluginCtx := backend.PluginContext{Namespace: "stacks-1"}
 
 	t.Run("off with the default client and no provider", func(t *testing.T) {
@@ -298,7 +298,7 @@ func TestRunQueryStreamingRenderDecoderFlag(t *testing.T) {
 			PluginContext: backend.PluginContext{Namespace: "stacks-1"},
 			Queries:       []backend.DataQuery{query("A"), query("B")},
 		}
-		res, err := s.RunQuery(context.Background(), req, &datasourceInfo{URL: server.URL, HTTPClient: &http.Client{}})
+		res, err := s.RunQuery(t.Context(), req, &datasourceInfo{URL: server.URL, HTTPClient: &http.Client{}})
 		require.NoError(t, err)
 		return res
 	}
