@@ -24,7 +24,6 @@ import (
 type RepositoryControllerDeps struct {
 	Common
 	Informer
-	HealthMetrics HealthMetricsRecorder
 
 	RepoFactory       repository.Factory
 	ConnectionFactory connection.Factory
@@ -63,7 +62,7 @@ func ProvideRepositoryController(deps RepositoryControllerDeps) (*RepositoryCont
 	if deps.Validator != nil {
 		validators = append(validators, deps.Validator)
 	}
-	healthChecker := NewRepositoryHealthChecker(statusPatcher, repository.NewTester(validators...), deps.HealthMetrics)
+	healthChecker := NewRepositoryHealthChecker(statusPatcher, repository.NewTester(validators...), NewHealthMetricsRecorder(deps.Registry))
 
 	source, repoGetter := informer.NewRepositoryDeltaSource(
 		deps.Subscriber,

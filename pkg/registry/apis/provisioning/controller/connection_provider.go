@@ -18,7 +18,6 @@ type ConnectionControllerDeps struct {
 	Common
 	Informer
 	ConnectionFactory connection.Factory
-	HealthMetrics     HealthMetricsRecorder
 }
 
 // ConnectionControllerRunner is a connection controller wired to its delta source.
@@ -39,7 +38,7 @@ func newConnectionControllerRunner(source informer.DeltaSource, getter informer.
 	controller := NewConnectionController(
 		getter,
 		appcontroller.NewConnectionStatusPatcher(deps.Client.ProvisioningV0alpha1()),
-		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), deps.HealthMetrics),
+		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), NewHealthMetricsRecorder(deps.Registry)),
 		deps.ConnectionFactory,
 		deps.ResyncInterval,
 		deps.DrainTimeout,

@@ -50,7 +50,6 @@ func (s *ConnectionControllerService) runController(ctx context.Context, common 
 		Common:            common,
 		Informer:          s.informer.forResource(provisioning.ConnectionResourceInfo.GroupVersionResource()),
 		ConnectionFactory: s.builder.connectionFactory,
-		HealthMetrics:     controller.NewHealthMetricsRecorder(common.Registry),
 	})
 	if err != nil {
 		return err

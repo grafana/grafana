@@ -23,7 +23,6 @@ func testRepositoryControllerDeps(objects ...runtime.Object) RepositoryControlle
 	return RepositoryControllerDeps{
 		Common:             Common{Client: fake.NewClientset(objects...), Registry: reg, Tracer: tracing.NewNoopTracerService()},
 		Informer:           Informer{ResyncInterval: time.Minute, DrainTimeout: time.Second},
-		HealthMetrics:      NewHealthMetricsRecorder(reg),
 		ParallelOperations: 1,
 	}
 }

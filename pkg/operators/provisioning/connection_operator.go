@@ -41,16 +41,10 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 		return fmt.Errorf("failed to setup connection factory: %w", err)
 	}
 
-	healthMetricsRecorder, err := r.HealthMetricsRecorder()
-	if err != nil {
-		return fmt.Errorf("failed to get health metrics recorder: %w", err)
-	}
-
 	connController, err := controller.ProvideConnectionController(controller.ConnectionControllerDeps{
 		Common:            common,
 		Informer:          connInformer,
 		ConnectionFactory: connectionFactory,
-		HealthMetrics:     healthMetricsRecorder,
 	})
 	if err != nil {
 		return err

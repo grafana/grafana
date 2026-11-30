@@ -66,7 +66,6 @@ func (s *RepositoryControllerService) runController(ctx context.Context, common 
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
 		Common:                        common,
 		Informer:                      s.informer.forResource(provisioningapis.RepositoryResourceInfo.GroupVersionResource()),
-		HealthMetrics:                 controller.NewHealthMetricsRecorder(common.Registry),
 		RepoFactory:                   b.repoFactory,
 		ConnectionFactory:             b.connectionFactory,
 		ResourceLister:                b.resourceLister,

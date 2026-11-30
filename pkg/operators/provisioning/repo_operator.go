@@ -64,10 +64,6 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 
 	provisioningSec := r.Cfg.SectionWithEnvOverrides("provisioning")
 	allowImageRendering := provisioningSec.Key("allow_image_rendering").MustBool(false)
-	healthMetricsRecorder, err := r.HealthMetricsRecorder()
-	if err != nil {
-		return fmt.Errorf("failed to get health metrics recorder: %w", err)
-	}
 
 	connectionFactory, err := r.ConnectionFactory()
 	if err != nil {
@@ -82,7 +78,6 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
 		Common:            common,
 		Informer:          repoInformer,
-		HealthMetrics:     healthMetricsRecorder,
 		RepoFactory:       repoFactory,
 		ConnectionFactory: connectionFactory,
 		ResourceLister:    resourceLister,

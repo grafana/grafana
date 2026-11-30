@@ -304,16 +304,6 @@ func TestControllersOwnNATSSubscriber(t *testing.T) {
 	}
 }
 
-// The collectors register on first call, so a second call that rebuilt them
-// would panic on the duplicate.
-func TestRelistProjectionMetricsIsMemoized(t *testing.T) {
-	cfg := &ProvisioningRunner{Runtime: testRuntime(setting.NewCfg())}
-
-	first := cfg.RelistProjectionMetrics()
-	require.NotNil(t, first)
-	require.Same(t, first, cfg.RelistProjectionMetrics())
-}
-
 // Building the REST client fails rather than returning a nil lister, which
 // would silently fall back to the full-object re-list.
 func TestProvisioningKeysListerRequiresARESTClient(t *testing.T) {

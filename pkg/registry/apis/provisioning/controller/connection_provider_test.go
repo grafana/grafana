@@ -55,7 +55,6 @@ func testConnectionControllerDeps() ConnectionControllerDeps {
 			ResyncInterval:   time.Minute,
 			DrainTimeout:     time.Second,
 		},
-		HealthMetrics: NewHealthMetricsRecorder(reg),
 	}
 }
 
