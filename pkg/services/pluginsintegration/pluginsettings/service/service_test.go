@@ -95,7 +95,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 	})
 
 	t.Run("When plugin settings is updated, encrypted JSON should not be fetched from cache", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		psService := ProvideService(nil, secretsService)
@@ -138,7 +138,7 @@ func TestService_UpdatePluginSetting_JSONDataSize(t *testing.T) {
 	// A nil store proves the size check runs before any database access.
 	psService := ProvideService(nil, secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore()))
 
-	err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{
+	err := psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
 		PluginID: "test-app",
 		OrgID:    1,
 		JSONData: map[string]any{"k": strings.Repeat("a", maxJSONDataBytes)},
@@ -156,7 +156,7 @@ func TestIntegrationUpdatePluginSetting_SecureJSONDataSize(t *testing.T) {
 	large := map[string]string{"k": strings.Repeat("a", maxJSONDataBytes)}
 
 	t.Run("rejects a new setting", func(t *testing.T) {
-		err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{PluginID: "new-app", OrgID: 1, SecureJSONData: large})
+		err := psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{PluginID: "new-app", OrgID: 1, SecureJSONData: large})
 		require.ErrorIs(t, err, pluginsettings.ErrPluginSettingDataTooLarge)
 		var e errutil.Error
 		require.ErrorAs(t, err, &e)
@@ -171,12 +171,12 @@ func TestIntegrationUpdatePluginSetting_SecureJSONDataSize(t *testing.T) {
 			Created:        time.Now(),
 			Updated:        time.Now(),
 		}
-		require.NoError(t, store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		require.NoError(t, store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Insert(&existing)
 			return err
 		}))
 
-		err := psService.UpdatePluginSetting(context.Background(), &pluginsettings.UpdateArgs{
+		err := psService.UpdatePluginSetting(t.Context(), &pluginsettings.UpdateArgs{
 			PluginID:       "existing-app",
 			OrgID:          1,
 			SecureJSONData: map[string]string{"b": strings.Repeat("b", 20000)},
@@ -193,7 +193,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 	psService := ProvideService(store, secretsService)
 
 	t.Run("Existing plugin settings", func(t *testing.T) {
-		secureJsonData, err := secretsService.EncryptJsonData(context.Background(), map[string]string{"secureKey": "secureValue"}, secrets.WithoutScope())
+		secureJsonData, err := secretsService.EncryptJsonData(t.Context(), map[string]string{"secureKey": "secureValue"}, secrets.WithoutScope())
 		require.NoError(t, err)
 
 		existing := pluginsettings.PluginSetting{
@@ -210,7 +210,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 			Updated:        time.Now(),
 		}
 
-		err = store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			affectedRows, innerErr := sess.Insert(&existing)
 			require.Equal(t, int64(1), affectedRows)
 			return innerErr
@@ -220,7 +220,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 		require.Greater(t, existing.Id, int64(0))
 
 		t.Run("GetPluginSettings with orgID=0 should return all existing plugin settings", func(t *testing.T) {
-			pluginSettings, err := psService.GetPluginSettings(context.Background(), &pluginsettings.GetArgs{OrgID: 0})
+			pluginSettings, err := psService.GetPluginSettings(t.Context(), &pluginsettings.GetArgs{OrgID: 0})
 			require.NoError(t, err)
 			require.Len(t, pluginSettings, 1)
 			ps := pluginSettings[0]
@@ -230,7 +230,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 		})
 
 		t.Run("GetPluginSettings with orgID=1 should return all existing plugin settings", func(t *testing.T) {
-			pluginSettings, err := psService.GetPluginSettings(context.Background(), &pluginsettings.GetArgs{OrgID: 1})
+			pluginSettings, err := psService.GetPluginSettings(t.Context(), &pluginsettings.GetArgs{OrgID: 1})
 			require.NoError(t, err)
 			require.Len(t, pluginSettings, 1)
 			ps := pluginSettings[0]
@@ -244,7 +244,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 				OrgID:    existing.OrgId,
 				PluginID: existing.PluginId,
 			}
-			ps, err := psService.GetPluginSettingByPluginID(context.Background(), query)
+			ps, err := psService.GetPluginSettingByPluginID(t.Context(), query)
 			require.NoError(t, err)
 			require.NotNil(t, ps)
 			require.Equal(t, existing.OrgId, ps.OrgID)
@@ -276,7 +276,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 					"secureKey2": "secureValue2",
 				},
 			}
-			err := psService.UpdatePluginSetting(context.Background(), cmd)
+			err := psService.UpdatePluginSetting(t.Context(), cmd)
 
 			require.NoError(t, err)
 			require.NotNil(t, pluginStateChangedEvent)
@@ -284,7 +284,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 			require.Equal(t, existing.PluginId, pluginStateChangedEvent.PluginId)
 			require.True(t, pluginStateChangedEvent.Enabled)
 
-			err = psService.UpdatePluginSettingPluginVersion(context.Background(), &pluginsettings.UpdatePluginVersionArgs{
+			err = psService.UpdatePluginSettingPluginVersion(t.Context(), &pluginsettings.UpdatePluginVersionArgs{
 				OrgID:         cmd.OrgID,
 				PluginID:      cmd.PluginID,
 				PluginVersion: "1.0.2",
@@ -296,7 +296,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 					OrgID:    existing.OrgId,
 					PluginID: existing.PluginId,
 				}
-				ps, err := psService.GetPluginSettingByPluginID(context.Background(), query)
+				ps, err := psService.GetPluginSettingByPluginID(t.Context(), query)
 				require.NoError(t, err)
 				require.NotNil(t, ps)
 				require.Equal(t, existing.OrgId, ps.OrgID)
@@ -394,7 +394,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 					"secureKey": "secureValue",
 				},
 			}
-			err := psService.UpdatePluginSetting(context.Background(), cmd)
+			err := psService.UpdatePluginSetting(t.Context(), cmd)
 
 			require.NoError(t, err)
 			require.NotNil(t, pluginStateChangedEvent)
@@ -407,7 +407,7 @@ func TestIntegrationPluginSettings(t *testing.T) {
 					OrgID:    cmd.OrgID,
 					PluginID: cmd.PluginID,
 				}
-				ps, err := psService.GetPluginSettingByPluginID(context.Background(), query)
+				ps, err := psService.GetPluginSettingByPluginID(t.Context(), query)
 				require.NoError(t, err)
 				require.NotNil(t, ps)
 				require.Equal(t, cmd.OrgID, ps.OrgID)
