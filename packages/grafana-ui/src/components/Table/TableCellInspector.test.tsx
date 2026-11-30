@@ -40,39 +40,25 @@ describe('TableCellInspector', () => {
   });
 
   it('shows the plain text tab without the formatting applied to the code editor', () => {
-    render(
-      <TableCellInspector
-        value={'{\n  "region": "eu"\n}'}
-        plainText={'{"region":"eu"}'}
-        onDismiss={() => {}}
-        mode={TableCellInspectorMode.text}
-      />
-    );
+    render(<TableCellInspector value={'{"region":"eu"}'} onDismiss={() => {}} mode={TableCellInspectorMode.text} />);
     expect(screen.getByText('{"region":"eu"}')).toBeInTheDocument();
   });
 
   it('keeps the surrounding whitespace of the raw value in the plain text tab', () => {
     render(
-      <TableCellInspector
-        value={'{\n  "region": "eu"\n}'}
-        plainText={'  {"region":"eu"} \n'}
-        onDismiss={() => {}}
-        mode={TableCellInspectorMode.text}
-      />
+      <TableCellInspector value={'  {"region":"eu"} \n'} onDismiss={() => {}} mode={TableCellInspectorMode.text} />
     );
     expect(screen.getByRole('dialog').querySelector('pre')?.textContent).toBe('  {"region":"eu"} \n');
   });
 
+  it('formats the JSON only in the code editor', () => {
+    render(<TableCellInspector value={'{"region":"eu"}'} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "region": "eu" }');
+  });
+
   it('copies the value of the active tab', async () => {
     const user = userEvent.setup();
-    render(
-      <TableCellInspector
-        value={'{\n  "region": "eu"\n}'}
-        plainText={'{"region":"eu"}'}
-        onDismiss={() => {}}
-        mode={TableCellInspectorMode.text}
-      />
-    );
+    render(<TableCellInspector value={'{"region":"eu"}'} onDismiss={() => {}} mode={TableCellInspectorMode.text} />);
 
     await user.click(screen.getByText('Copy to Clipboard'));
     expect(copyTextToClipboard).toHaveBeenCalledWith('{"region":"eu"}', expect.anything());
@@ -85,7 +71,7 @@ describe('TableCellInspector', () => {
   it('shows the code view in Monaco', () => {
     render(<TableCellInspector value='{"a":1}' onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
 
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{"a":1}');
+    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "a": 1 }');
     expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
   });
 
@@ -100,11 +86,11 @@ describe('TableCellInspector', () => {
         />
       );
 
-      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{"a":1}');
+      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
       expect(screen.queryByTestId('monaco-code-editor')).not.toBeInTheDocument();
       expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          value: '{"a":1}',
+          value: '{\n  "a": 1\n}',
           language: 'json',
           height: '500px',
           readOnly: true,
@@ -127,7 +113,7 @@ describe('TableCellInspector', () => {
       expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('tab', { name: 'Code editor' }));
-      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{"a":1}');
+      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
 
       await user.click(screen.getByRole('tab', { name: 'Plain text' }));
       expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();

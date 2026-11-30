@@ -20,8 +20,6 @@ export enum TableCellInspectorMode {
 
 interface TableCellInspectorProps {
   value: unknown;
-  /** Value without formatting, shown in the plain text tab when `value` is pretty-printed. */
-  plainText?: string;
   onDismiss: () => void;
   mode: TableCellInspectorMode;
 }
@@ -38,6 +36,40 @@ const toString = (value: unknown): string => {
   return value?.toString?.() ?? '';
 };
 
+const toPlainText = (value: unknown): string => {
+  if (value != null && typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      // Circular structures fall through to the string form.
+    }
+  }
+  return toString(value);
+};
+
+/** Only the code view gets the formatted version; the plain text tab keeps the raw value. */
+const formatForCodeEditor = (value: unknown): string => {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed != null && typeof parsed === 'object') {
+        return JSON.stringify(parsed, null, 2);
+      }
+    } catch {
+      // Not JSON, show it as it came.
+    }
+    return value.trim();
+  }
+  if (value != null && typeof value === 'object') {
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      // Circular structures fall through to the string form.
+    }
+  }
+  return toString(value);
+};
+
 export function TableCellInspector(props: TableCellInspectorProps) {
   return <TableCellInspectorDrawer {...props} />;
 }
@@ -49,16 +81,15 @@ export function TableCellInspector(props: TableCellInspectorProps) {
  */
 export function TableCellInspectorDrawer({
   value,
-  plainText,
   onDismiss,
   mode,
   codeMirrorEnabled = false,
 }: TableCellInspectorDrawerProps) {
   const [currentMode, setMode] = useState(mode);
-  const text = toString(value).trim();
-  // The plain text tab shows the value as it came from the data source, without the
-  // indentation applied to the code editor and without trimming it.
-  const textOnly = plainText != null ? toString(plainText) : text;
+  // The value arrives as the data source returned it: the plain text tab shows it untouched,
+  // and the code view formats it only when it is JSON.
+  const text = formatForCodeEditor(value);
+  const textOnly = toPlainText(value);
   const styles = useStyles2(getStyles);
 
   const tabs = [

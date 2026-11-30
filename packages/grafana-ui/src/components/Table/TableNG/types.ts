@@ -235,10 +235,8 @@ export interface TableCellRendererProps {
 
 export type InspectCellProps = {
   rowIdx?: number;
-  value: string;
+  value: unknown;
   mode?: TableCellInspectorMode.code | TableCellInspectorMode.text;
-  /** Raw cell value for the plain text tab when `value` is a formatted version of it. */
-  plainText?: string;
   preformatted?: boolean;
 };
 

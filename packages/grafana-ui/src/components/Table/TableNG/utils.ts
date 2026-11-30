@@ -1911,14 +1911,13 @@ export function buildInspectValue(
   field: Field,
   formatGeometry?: OpenLayersContextValue['formatGeometry'],
   autoDetectJson = false
-): [string, TableCellInspectorMode, string] {
+): [unknown, TableCellInspectorMode] {
   const cellOptions = getCellOptions(field);
 
-  let inspectValue: string;
+  // The raw cell value travels untouched; the inspector formats it for the code view when it
+  // is JSON, so the plain text tab always shows what the data source returned.
+  let inspectValue: unknown = value;
   let mode = TableCellInspectorMode.text;
-  // The plain text tab shows the value as the data source returned it; only the code editor
-  // gets the pretty-printed version of a detected JSON string.
-  let plainText: string | undefined;
 
   if (field.type === FieldType.geo && isGeometry(value)) {
     inspectValue = formatGeometry ? formatGeometry(value) : JSON.stringify(value, null, '  ');
@@ -1929,7 +1928,7 @@ export function buildInspectValue(
   ) {
     // rather than JSON.stringify this, manually format it to make the coordinate tuples more legible to the user.
     const fieldSparkline = prepareSparklineValue(value, field);
-    inspectValue = '[';
+    let sparklineText = '[';
     if (fieldSparkline != null) {
       // if an x value exists, render as a tuple [x,y], otherwise just y
       const buildValString: (idx: number) => string =
@@ -1937,39 +1936,27 @@ export function buildInspectValue(
           ? (idx) => `[${fieldSparkline.x!.values[idx] ?? 'null'}, ${fieldSparkline.y.values[idx] ?? 'null'}]`
           : (idx) => `${fieldSparkline.y.values[idx] ?? 'null'}`;
       for (let i = 0; i < fieldSparkline.y.values.length; i++) {
-        inspectValue += `\n  ${buildValString(i)}${i === fieldSparkline.y.values.length - 1 ? '\n' : ','}`;
+        sparklineText += `\n  ${buildValString(i)}${i === fieldSparkline.y.values.length - 1 ? '\n' : ','}`;
       }
     }
-    inspectValue += ']';
+    sparklineText += ']';
+    inspectValue = sparklineText;
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
-    let toStringify = value;
-    if (typeof value === 'string') {
-      try {
-        toStringify = JSON.parse(value);
-      } catch {
-        // do nothing, toStringify will stay as the raw string
-      }
-    }
-    inspectValue = JSON.stringify(toStringify, null, '  ');
     mode = TableCellInspectorMode.code;
-  } else {
-    inspectValue = String(value ?? '');
-    if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
-      const text = value.trim();
-      if ((text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
-        try {
-          inspectValue = JSON.stringify(JSON.parse(text), null, '  ');
-          plainText = value;
-          mode = TableCellInspectorMode.code;
-        } catch {
-          // Keep malformed JSON as plain text.
-        }
+  } else if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
+    const text = value.trim();
+    if ((text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
+      try {
+        JSON.parse(text);
+        mode = TableCellInspectorMode.code;
+      } catch {
+        // Keep malformed JSON as plain text.
       }
     }
   }
 
-  return [inspectValue, mode, plainText ?? inspectValue];
+  return [inspectValue, mode];
 }
 
 export function getSummaryCellTextAlign(textAlign: TextAlign, cellType: TableCellDisplayMode): TextAlign {
