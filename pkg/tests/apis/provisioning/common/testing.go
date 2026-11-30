@@ -378,7 +378,7 @@ func (h *ProvisioningTestHelper) AwaitLatestHistoricJob(t *testing.T, repo strin
 	t.Helper()
 	// Wait until no active jobs for this repo
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		list, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		list, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		if !assert.NoError(collect, err, "failed to list active jobs") {
 			return
 		}
@@ -395,7 +395,7 @@ func (h *ProvisioningTestHelper) AwaitLatestHistoricJob(t *testing.T, repo strin
 	}, WaitTimeoutDefault, WaitIntervalDefault, "job queue must be empty before reading historic jobs")
 
 	// Fetch historic jobs and pick the newest by creationTimestamp
-	result, err := h.Repositories.Resource.Get(context.Background(), repo, metav1.GetOptions{}, "jobs")
+	result, err := h.Repositories.Resource.Get(t.Context(), repo, metav1.GetOptions{}, "jobs")
 	require.NoError(t, err, "failed to list historic jobs")
 	list, err := result.ToList()
 	require.NoError(t, err, "results should be a list")
@@ -476,7 +476,7 @@ func (h *ProvisioningTestHelper) logUnarchivedJob(t *testing.T, job *unstructure
 	t.Helper()
 
 	// t.Context() is already cancelled by the time a timed-out wait unwinds.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	name := job.GetName()
@@ -518,7 +518,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 		}
 
 		// Wait for all current jobs for the repository to disappear (i.e. complete/fail).
-		j, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		j, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err, "failed to list active jobs")
 
 		waitUntilComplete := map[string]bool{}
@@ -543,9 +543,9 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 				SubResource("jobs").
 				Body(body).
 				SetHeader("Content-Type", "application/json").
-				Do(context.Background())
+				Do(t.Context())
 
-			j, err = h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+			j, err = h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err, "failed to list active jobs")
 
 			for _, item := range j.Items {
@@ -558,7 +558,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
 			for elem := range waitUntilComplete {
-				_, err := h.Jobs.Resource.Get(context.Background(), elem, metav1.GetOptions{})
+				_, err := h.Jobs.Resource.Get(t.Context(), elem, metav1.GetOptions{})
 				switch {
 				case err == nil:
 					collect.Errorf("job(%s) for repo %s still exists", elem, repoName)
@@ -581,7 +581,7 @@ func (h *ProvisioningTestHelper) AwaitJobs(t *testing.T, repoName string) {
 		// Then wait for them to be listed as historic jobs
 		var list *unstructured.UnstructuredList
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
-			result, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{}, "jobs")
+			result, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{}, "jobs")
 			if !assert.NoError(collect, err, "failed to list historic jobs") {
 				return
 			}
@@ -3132,7 +3132,7 @@ func waitForRepoLastRef(t *testing.T, repositories *apis.K8sResourceClient, repo
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		repo, err := repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+		repo, err := repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 		if !assert.NoError(collect, err, "failed to get repository %s", repoName) {
 			return
 		}
@@ -3577,7 +3577,7 @@ func (h *GitTestHelper) GithubTransportUser(t *testing.T) *gittest.User {
 	t.Helper()
 
 	h.githubUserOnce.Do(func() {
-		h.githubUser, h.githubUserErr = h.gitServer.CreateUser(context.Background(), gittest.WithUsername("git"))
+		h.githubUser, h.githubUserErr = h.gitServer.CreateUser(t.Context(), gittest.WithUsername("git"))
 	})
 	require.NoError(t, h.githubUserErr, "failed to create github transport user")
 	require.NotNil(t, h.githubUser, "github transport user should be created")
@@ -3942,7 +3942,7 @@ func (h *GitTestHelper) waitForReadyRepository(t *testing.T, repoName string) {
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		repo, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+		repo, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 		if !assert.NoError(collect, err, "failed to get repository") {
 			return
 		}
@@ -3998,7 +3998,7 @@ func (h *GitTestHelper) SyncAndWait(t *testing.T, repoName string) {
 		SubResource("jobs").
 		Body(jobJSON).
 		SetHeader("Content-Type", "application/json").
-		Do(context.Background())
+		Do(t.Context())
 
 	if apierrors.IsAlreadyExists(result.Error()) {
 		h.waitForJobsComplete(t, repoName)
@@ -4023,7 +4023,7 @@ func (h *GitTestHelper) waitForJobsComplete(t *testing.T, repoName string) {
 	t.Helper()
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		jobs, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		jobs, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		if !assert.NoError(collect, err, "failed to list jobs") {
 			return
 		}
