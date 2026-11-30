@@ -20,11 +20,14 @@ describe('ExpressionTypeDropdown', () => {
     const menu = await screen.findByRole('menu');
     const math = within(menu).getByRole('menuitem', { name: /^Math\b/ });
     expect(math).toHaveProperty('tagName', 'BUTTON');
+    expect(math).toHaveAccessibleName('Math');
     const descriptionId = math.getAttribute('aria-describedby');
     expect(descriptionId).toBeTruthy();
-    expect(document.getElementById(descriptionId!)).toHaveTextContent(
+    const description = document.getElementById(descriptionId!);
+    expect(description).toHaveTextContent(
       'Free-form math formulas on time series or number data.'
     );
+    expect(math.contains(description)).toBe(false);
 
     math.focus();
     await user.keyboard('{Enter}');

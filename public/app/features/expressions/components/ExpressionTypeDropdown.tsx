@@ -38,31 +38,33 @@ const ExpressionMenuItem = memo<ExpressionMenuItemProps>(({ item, onSelect, disa
   const tooltipContent = disabled || description;
 
   return (
-    <Menu.Item
-      component={() => (
-        <div className={styles.expressionTypeItem}>
-          <div
-            className={cx(styles.expressionTypeItemContent, { [styles.expressionTypeItemDisabled]: !!disabled })}
-            data-testid={`expression-type-${value}`}
-          >
-            <Icon className={styles.icon} name={EXPRESSION_ICON_MAP[value!]} aria-hidden="true" />
-            {label}
-            {value === ExpressionQueryType.sql && <FeatureBadge featureState={FeatureState.preview} />}
+    <>
+      <Menu.Item
+        component={() => (
+          <div className={styles.expressionTypeItem}>
+            <div
+              className={cx(styles.expressionTypeItemContent, { [styles.expressionTypeItemDisabled]: !!disabled })}
+              data-testid={`expression-type-${value}`}
+            >
+              <Icon className={styles.icon} name={EXPRESSION_ICON_MAP[value!]} aria-hidden="true" />
+              {label}
+              {value === ExpressionQueryType.sql && <FeatureBadge featureState={FeatureState.preview} />}
+            </div>
+            <Tooltip placement="right" content={tooltipContent!}>
+              <Icon className={styles.infoIcon} name="info-circle" />
+            </Tooltip>
           </div>
-          <Tooltip placement="right" content={tooltipContent!}>
-            <Icon className={styles.infoIcon} name="info-circle" />
-          </Tooltip>
-          <span className={styles.visuallyHidden} id={descriptionId}>
-            {tooltipContent}
-          </span>
-        </div>
-      )}
-      key={value}
-      label=""
-      ariaDescribedBy={descriptionId}
-      onClick={handleClick}
-      disabled={!!disabled}
-    />
+        )}
+        key={value}
+        label=""
+        ariaDescribedBy={descriptionId}
+        onClick={handleClick}
+        disabled={!!disabled}
+      />
+      <span className={styles.visuallyHidden} id={descriptionId}>
+        {tooltipContent}
+      </span>
+    </>
   );
 });
 
