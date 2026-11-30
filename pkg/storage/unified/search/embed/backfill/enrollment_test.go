@@ -1,7 +1,6 @@
 package backfill
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -179,7 +178,7 @@ func TestRunBackfillCollectionUnavailable(t *testing.T) {
 			vec.resolveErr = tt.resolveErr
 			vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
 			b := newBackfiller(t, storage, vec)
-			b.runBackfill(context.Background())
+			b.runBackfill(t.Context())
 			assert.Empty(t, storage.listCalls)
 			assert.Empty(t, vec.completedJobIDs)
 			assert.Empty(t, vec.reopenCalls)

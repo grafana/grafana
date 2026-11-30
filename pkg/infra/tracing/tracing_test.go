@@ -53,7 +53,7 @@ func TestInfraEndpointFilterSampler(t *testing.T) {
 
 	sample := func(kind trace.SpanKind, attrs ...attribute.KeyValue) tracesdk.SamplingDecision {
 		return sampler.ShouldSample(tracesdk.SamplingParameters{
-			ParentContext: context.Background(),
+			ParentContext: t.Context(),
 			Kind:          kind,
 			Attributes:    attrs,
 		}).Decision
@@ -99,7 +99,7 @@ func TestInfraEndpointFilterSampler_OutermostOverParentBased(t *testing.T) {
 	// paths comes from the parent, not the root sampler.
 	sampler := newInfraEndpointFilterSampler(tracesdk.ParentBased(tracesdk.NeverSample()))
 
-	sampledParent := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+	sampledParent := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID:    trace.TraceID{0x01},
 		SpanID:     trace.SpanID{0x01},
 		TraceFlags: trace.FlagsSampled,
@@ -129,7 +129,7 @@ func TestStart(t *testing.T) {
 	}
 
 	t.Run("should return noop span if there is not currently a span in context", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		_, span := Start(ctx, name, attributes...)
 		defer span.End()
 
@@ -144,7 +144,7 @@ func TestStart(t *testing.T) {
 			TraceFlags: trace.FlagsSampled,
 		})
 
-		ctx := trace.ContextWithSpanContext(context.Background(), spanCtx)
+		ctx := trace.ContextWithSpanContext(t.Context(), spanCtx)
 		_, childSpan := Start(ctx, name, attributes...)
 		defer childSpan.End()
 
@@ -163,14 +163,14 @@ func TestInitTracerProvider_FilterOperationalEndpointsToggle(t *testing.T) {
 		exp := tracetest.NewInMemoryExporter()
 		tp, err := initTracerProvider(exp, "grafana", "test", tracesdk.AlwaysSample(), filter)
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+		t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
 
-		_, span := tp.Tracer("test").Start(context.Background(), "GET",
+		_, span := tp.Tracer("test").Start(t.Context(), "GET",
 			trace.WithSpanKind(trace.SpanKindServer),
 			trace.WithAttributes(attribute.String("url.path", "/metrics")),
 		)
 		span.End()
-		require.NoError(t, tp.ForceFlush(context.Background()))
+		require.NoError(t, tp.ForceFlush(t.Context()))
 		return len(exp.GetSpans())
 	}
 

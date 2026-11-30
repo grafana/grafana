@@ -62,7 +62,7 @@ func watchSendError(err error) error {
 func queueRPCError(err error) error {
 	switch {
 	case errors.Is(err, scheduler.ErrQueueClosed):
-		return status.Error(codes.Unavailable, "request queue is closed")
+		return GRPCStatusError(NewServiceUnavailableError("request queue is closed"))
 	case errors.Is(err, scheduler.ErrTenantQueueFull):
 		return GRPCStatusError(NewTooManyRequestsError("tenant queue is full, please try again later"))
 	default:
@@ -1279,6 +1279,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	event, e := s.newEvent(ctx, user, req.Key, 0, req.Value, nil)
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
+	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
 	}
 
 	// If the resource already exists, the create will return an already exists or a

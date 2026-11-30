@@ -26,7 +26,7 @@ func TestStandaloneExecReturnsResultAndExecutionIdentity(t *testing.T) {
 		requests <- req
 		return &dbproxyv1.ExecResponse{RowsAffected: 3, LastInsertId: 17}, nil
 	}})
-	stmt, err := pool.PrepareContext(sqldriver.WithQuery(context.Background(), "stacks-1", "prepare.old"), "INSERT INTO things VALUES (?)")
+	stmt, err := pool.PrepareContext(sqldriver.WithQuery(t.Context(), "stacks-1", "prepare.old"), "INSERT INTO things VALUES (?)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestStandaloneExecReturnsResultAndExecutionIdentity(t *testing.T) {
 			t.Errorf("close statement: %v", err)
 		}
 	}()
-	result, err := stmt.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-2", "write.things"), int64(9))
+	result, err := stmt.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-2", "write.things"), int64(9))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +101,11 @@ func TestTransactionKeepsNamespaceAndCompletesQueriesBeforeCommit(t *testing.T) 
 			}
 		}
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-4", "unused.begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-4", "unused.begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-4", "read.one"), "SELECT n")
+	rows, err := tx.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-4", "read.one"), "SELECT n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,16 +116,16 @@ func TestTransactionKeepsNamespaceAndCompletesQueriesBeforeCommit(t *testing.T) 
 	if err := rows.Scan(&n); err != nil || n != 42 {
 		t.Fatalf("row=%d, %v", n, err)
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-4", "write.too.early"), "UPDATE t SET n=2"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-4", "write.too.early"), "UPDATE t SET n=2"); err == nil {
 		t.Fatal("overlapping command succeeded")
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-5", "write.wrong.stack"), "UPDATE t SET n=2"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-5", "write.wrong.stack"), "UPDATE t SET n=2"); err == nil {
 		t.Fatal("cross-stack command succeeded")
 	}
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-4", "write.one"), "UPDATE t SET n=2")
+	result, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-4", "write.one"), "UPDATE t SET n=2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,11 +171,11 @@ func TestRecoverableTransactionErrorPreservesDatabaseDetail(t *testing.T) {
 			}
 		}
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.duplicate"), "INSERT INTO t VALUES (1)")
+	_, err = tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.duplicate"), "INSERT INTO t VALUES (1)")
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("status=%v", err)
 	}
@@ -184,7 +184,7 @@ func TestRecoverableTransactionErrorPreservesDatabaseDetail(t *testing.T) {
 	if !ok || detail.Reason != dbproxyv1.ErrorReason_ERROR_REASON_SQL_ERROR || detail.DatabaseError.Code != "1062" || detail.DatabaseError.SqlState != "23000" {
 		t.Fatalf("detail=%v", st.Details())
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "savepoint.recover"), "ROLLBACK TO SAVEPOINT sp"); err != nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "savepoint.recover"), "ROLLBACK TO SAVEPOINT sp"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -282,7 +282,7 @@ func TestTransactionCloseDiscoversErrorAndBlocksLaterWrites(t *testing.T) {
 	if err := rows.Close(); err == nil || status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("close error=%v", err)
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.after"), "DELETE FROM t"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.after"), "DELETE FROM t"); err == nil {
 		t.Fatal("write after abort succeeded")
 	}
 	if got := <-commands; got != "begin" {
@@ -319,7 +319,7 @@ func TestCommitLostReplyHasUnknownOutcome(t *testing.T) {
 		}
 		return status.Error(codes.Unavailable, "reply lost")
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +352,7 @@ func TestBeginHonorsReadOnlyAndRejectsCustomIsolation(t *testing.T) {
 		}
 		return s.Send(&dbproxyv1.TransactionResponse{Result: &dbproxyv1.TransactionResponse_Ok{Ok: &emptypb.Empty{}}})
 	}})
-	ctx := sqldriver.WithQuery(context.Background(), "stacks-7", "unused.begin")
+	ctx := sqldriver.WithQuery(t.Context(), "stacks-7", "unused.begin")
 	if _, err := pool.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable}); !errors.Is(err, sqldriver.ErrUnsupported) {
 		t.Fatalf("isolation error = %v", err)
 	}
@@ -388,11 +388,11 @@ func TestCancelledTransactionStatementAbortsWithoutAutocommit(t *testing.T) {
 		<-s.Context().Done()
 		return s.Context().Err()
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(sqldriver.WithQuery(context.Background(), "stacks-1", "write.cancelled"))
+	ctx, cancel := context.WithCancel(sqldriver.WithQuery(t.Context(), "stacks-1", "write.cancelled"))
 	finished := make(chan error, 1)
 	go func() { _, err := tx.ExecContext(ctx, "INSERT INTO t VALUES (1)"); finished <- err }()
 	select {
@@ -409,7 +409,7 @@ func TestCancelledTransactionStatementAbortsWithoutAutocommit(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("statement did not cancel")
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.after"), "INSERT INTO t VALUES (2)"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.after"), "INSERT INTO t VALUES (2)"); err == nil {
 		t.Fatal("write after cancellation succeeded")
 	}
 	_ = tx.Rollback()
@@ -481,7 +481,7 @@ func TestServerTerminationBetweenCommandsPreservesStatus(t *testing.T) {
 	}}, func(client dbproxyv1.DatabaseProxyServiceClient) dbproxyv1.DatabaseProxyServiceClient {
 		return &observedTransactionClient{DatabaseProxyServiceClient: client, ready: ready}
 	})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestServerTerminationBetweenCommandsPreservesStatus(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("stream did not terminate")
 	}
-	_, err = tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.after.end"), "UPDATE t SET n=1")
+	_, err = tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.after.end"), "UPDATE t SET n=1")
 	if status.Code(err) != codes.Unavailable {
 		t.Fatalf("status = %v", err)
 	}
@@ -524,7 +524,7 @@ func TestCommitOKWinsOverStreamTeardownError(t *testing.T) {
 		}
 		return status.Error(codes.Unavailable, "teardown failed")
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,17 +552,17 @@ func TestFailedTransactionEndAllowsNewConnectionWork(t *testing.T) {
 		},
 	})
 	pool.SetMaxOpenConns(1)
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.fail"), "UPDATE t SET n=1"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.fail"), "UPDATE t SET n=1"); err == nil {
 		t.Fatal("fatal statement succeeded")
 	}
 	if err := tx.Rollback(); err == nil {
 		t.Fatal("aborted rollback reported success")
 	}
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-1", "read.after"), "SELECT n")
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-1", "read.after"), "SELECT n")
 	if err != nil {
 		t.Fatalf("connection remained poisoned: %v", err)
 	}
@@ -591,11 +591,11 @@ func TestTransactionQueryWithoutCompletionAborts(t *testing.T) {
 		}
 		return s.Send(&dbproxyv1.TransactionResponse{Result: &dbproxyv1.TransactionResponse_Query{Query: &dbproxyv1.QueryResponse{Columns: []*dbproxyv1.Column{{Name: "n", ValueType: dbproxyv1.ValueType_VALUE_TYPE_INT64}}}}})
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-1", "read.incomplete"), "SELECT n")
+	rows, err := tx.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-1", "read.incomplete"), "SELECT n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,7 +605,7 @@ func TestTransactionQueryWithoutCompletionAborts(t *testing.T) {
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.after"), "DELETE FROM t"); err == nil {
+	if _, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.after"), "DELETE FROM t"); err == nil {
 		t.Fatal("write after incomplete query succeeded")
 	}
 	_ = tx.Rollback()
@@ -647,11 +647,11 @@ func TestObservedQueryErrorAllowsFollowingStatement(t *testing.T) {
 		}
 		return sendTransactionOK(s)
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-1", "read.error"), "SELECT n")
+	rows, err := tx.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-1", "read.error"), "SELECT n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -661,7 +661,7 @@ func TestObservedQueryErrorAllowsFollowingStatement(t *testing.T) {
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	result, err := tx.ExecContext(sqldriver.WithQuery(context.Background(), "stacks-1", "write.after"), "UPDATE t SET n=1")
+	result, err := tx.ExecContext(sqldriver.WithQuery(t.Context(), "stacks-1", "write.after"), "UPDATE t SET n=1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -696,11 +696,11 @@ func TestTransactionStatementDeadlineIsForwarded(t *testing.T) {
 		}
 		return sendTransactionOK(s)
 	}})
-	tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+	tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(context.Background(), "stacks-1", "write.timed"), 5*time.Second)
+	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(t.Context(), "stacks-1", "write.timed"), 5*time.Second)
 	defer cancel()
 	if _, err := tx.ExecContext(ctx, "UPDATE t SET n=1"); err != nil {
 		t.Fatal(err)
@@ -715,7 +715,7 @@ func TestTransactionStatementDeadlineIsForwarded(t *testing.T) {
 
 func TestOlderServerRejectsWritesWithoutUnknownOutcome(t *testing.T) {
 	pool := openServerPool(t, &queryServer{})
-	ctx := sqldriver.WithQuery(context.Background(), "stacks-1", "write.old.server")
+	ctx := sqldriver.WithQuery(t.Context(), "stacks-1", "write.old.server")
 	if _, err := pool.ExecContext(ctx, "UPDATE t SET n=1"); status.Code(err) != codes.Unimplemented || errors.Is(err, sqldriver.ErrOutcomeUnknown) {
 		t.Fatalf("exec error = %v", err)
 	}
@@ -758,11 +758,11 @@ func TestMalformedTransactionResultsAbortBeforeLaterSQL(t *testing.T) {
 				}
 				return nil
 			}})
-			tx, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil)
+			tx, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx := sqldriver.WithQuery(context.Background(), "stacks-1", "statement.malformed")
+			ctx := sqldriver.WithQuery(t.Context(), "stacks-1", "statement.malformed")
 			if test.query {
 				_, err = tx.QueryContext(ctx, "SELECT n")
 			} else {
@@ -799,7 +799,7 @@ func TestMalformedBeginResultDoesNotStartTransaction(t *testing.T) {
 		}
 		return s.Send(&dbproxyv1.TransactionResponse{Result: &dbproxyv1.TransactionResponse_Exec{Exec: &dbproxyv1.ExecResponse{}}})
 	}})
-	if _, err := pool.BeginTx(sqldriver.WithQuery(context.Background(), "stacks-1", "begin"), nil); err == nil {
+	if _, err := pool.BeginTx(sqldriver.WithQuery(t.Context(), "stacks-1", "begin"), nil); err == nil {
 		t.Fatal("malformed begin result started transaction")
 	}
 }

@@ -1,7 +1,6 @@
 package identity_test
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -37,7 +36,7 @@ type callers struct {
 
 func identities(t *testing.T) callers {
 	t.Helper()
-	_, provisioner, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	_, provisioner, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	return callers{
 		user:        &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"},
