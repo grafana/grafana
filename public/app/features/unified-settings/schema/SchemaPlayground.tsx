@@ -11,8 +11,8 @@ import { useSettingsEditor } from './form/SettingsEditor';
 import { SettingsForm } from './form/SettingsForm';
 import { type LoadedSettings } from './formState';
 import { jsonEditorOptions } from './jsonEditorOptions';
-import { parseSettingsSchema, type SettingsModel } from './model';
-import { isolatePreview, parsePreview } from './previewModel';
+import { type SettingsModel } from './model';
+import { resolvePreview } from './previewModel';
 
 const EMPTY_SETTINGS: LoadedSettings = { jsonData: {}, secureJsonFields: {}, annotations: {} };
 const localSource = {
@@ -36,9 +36,9 @@ export function SchemaPlayground({
 }) {
   const styles = useStyles2(getStyles);
   const original = useMemo(() => JSON.stringify(item.spec.settings.spec, null, 2), [item]);
-  const [preview, setPreview] = useState(() => ({ model: isolatePreview(parseSettingsSchema(item)), revision: 0 }));
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
+  const [preview, setPreview] = useState(() => resolvePreview(draft, item));
+  const pending = preview.draft !== draft || preview.item !== item;
+  const error = preview.error;
   const [showDiff, setShowDiff] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [beforeReset, setBeforeReset] = useState<string>();
@@ -49,7 +49,6 @@ export function SchemaPlayground({
       return;
     }
     onDraftChange(value);
-    setPending(true);
     setCopyStatus('');
   };
   const format = () => {
@@ -69,18 +68,14 @@ export function SchemaPlayground({
   };
 
   useEffect(() => {
+    if (!pending) {
+      return;
+    }
     const timer = window.setTimeout(() => {
-      try {
-        const model = isolatePreview(parsePreview(draft, item));
-        setPreview((previous) => ({ model, revision: previous.revision + 1 }));
-        setError(undefined);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('unified-settings.preview.invalid', 'Invalid schema'));
-      }
-      setPending(false);
+      setPreview((previous) => resolvePreview(draft, item, previous));
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [draft, item]);
+  }, [draft, item, pending]);
 
   return (
     <Stack direction="column" gap={2}>
@@ -106,10 +101,10 @@ export function SchemaPlayground({
               ? t('unified-settings.preview.edit', 'Editor')
               : t('unified-settings.preview.diff', 'Review diff')}
           </Button>
-          <Button variant="secondary" size="sm" disabled={pending || Boolean(error)} onClick={format}>
+          <Button variant="secondary" size="sm" onClick={format}>
             {t('unified-settings.preview.format', 'Format')}
           </Button>
-          <Button variant="secondary" size="sm" disabled={pending || Boolean(error)} onClick={copy}>
+          <Button variant="secondary" size="sm" onClick={copy}>
             {t('unified-settings.preview.copy', 'Copy definition')}
           </Button>
         </Stack>
@@ -189,12 +184,12 @@ export function SchemaPlayground({
                 <strong>{t('unified-settings.preview.retained', 'Showing the last valid preview.')}</strong>
                 <pre className={styles.error}>{error}</pre>
               </>
+            ) : changed ? (
+              t('unified-settings.preview.updated', 'Draft valid · preview updated')
             ) : (
-              copyStatus ||
-              (changed
-                ? t('unified-settings.preview.updated', 'Draft valid · preview updated')
-                : t('unified-settings.preview.unchanged', 'Installed schema · no changes'))
+              t('unified-settings.preview.unchanged', 'Installed schema · no changes')
             )}
+            {copyStatus && <div>{copyStatus}</div>}
           </div>
         </section>
         <section className={styles.column} aria-label={t('unified-settings.preview.form', 'Form preview')}>

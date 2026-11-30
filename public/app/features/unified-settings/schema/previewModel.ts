@@ -1,8 +1,39 @@
+import { isEqual } from 'lodash';
+
 import { t } from '@grafana/i18n';
 import { type SettingsSchema } from '@grafana/runtime/internal';
 
 import { parseSettingsSchema, type SettingsField, type SettingsModel } from './model';
 import { isObject } from './paths';
+
+interface PreviewState {
+  draft: string;
+  item: SettingsSchema;
+  model: SettingsModel;
+  revision: number;
+  error?: string;
+}
+
+export function resolvePreview(draft: string, item: SettingsSchema, previous?: PreviewState): PreviewState {
+  try {
+    const model = isolatePreview(parsePreview(draft, item));
+    const unchanged = previous && isEqual(previous.model, model);
+    return {
+      draft,
+      item,
+      model: unchanged ? previous.model : model,
+      revision: previous ? previous.revision + (unchanged ? 0 : 1) : 0,
+    };
+  } catch (err) {
+    return {
+      draft,
+      item,
+      model: previous?.model ?? isolatePreview(parseSettingsSchema(item)),
+      revision: previous?.revision ?? 0,
+      error: err instanceof Error ? err.message : t('unified-settings.preview.invalid', 'Invalid schema'),
+    };
+  }
+}
 
 export function parsePreview(text: string, item: SettingsSchema): SettingsModel {
   if (text.length > 100_000) {

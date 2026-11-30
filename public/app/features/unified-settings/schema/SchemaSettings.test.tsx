@@ -16,6 +16,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 
 import { type SettingsJsonSchema } from '../types';
 
+import { SchemaPlayground } from './SchemaPlayground';
 import { SchemaSettings } from './SchemaSettings';
 import {
   ANNOTATION_MANAGED_BY,
@@ -94,7 +95,7 @@ jest.mock('@grafana/ui', () => ({
   }) => (
     <textarea
       aria-label="code editor"
-      defaultValue={value}
+      {...(onChange ? { value } : { defaultValue: value })}
       readOnly={readOnly}
       onChange={(e) => onChange?.(e.currentTarget.value)}
       onBlur={(e) => onBlur?.(e.currentTarget.value)}
@@ -1561,6 +1562,86 @@ describe('schema playground', () => {
     await screen.findByText('Showing the last valid preview.');
     await user.click(screen.getByRole('button', { name: 'Back to settings' }));
     expect(await screen.findByRole('textbox', { name: /service url/i })).toHaveValue('https://old.example.com');
+  });
+
+  it.each([
+    {
+      draft: '{"type":"object","properties":{"nickname":{"type":"string","title":"Nickname"}}}',
+      label: 'Nickname',
+      status: 'Draft valid · preview updated',
+    },
+    { draft: '{', label: 'Service URL', status: 'Showing the last valid preview.' },
+  ])('renders the retained draft and its validation status immediately: $draft', ({ draft, label, status }) => {
+    render(
+      <SchemaPlayground
+        item={specItem({ type: 'object', properties: { url: { type: 'string', title: 'Service URL' } } })}
+        draft={draft}
+        onDraftChange={jest.fn()}
+      />
+    );
+    expect(
+      within(screen.getByRole('region', { name: 'Form preview' })).getByRole('textbox', { name: label })
+    ).toBeVisible();
+    expect(screen.getByText(status)).toBeVisible();
+  });
+
+  it('keeps sample values through initial validation and formatting, but resets them for a changed form', async () => {
+    const item = specItem({ type: 'object', properties: { url: { type: 'string', title: 'Service URL' } } });
+    await renderLoaded({ item });
+    jest.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Edit schema' }));
+      const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+      fireEvent.change(preview.getByRole('textbox', { name: 'Service URL' }), { target: { value: 'Sample' } });
+      act(() => jest.advanceTimersByTime(400));
+      expect(preview.getByRole('textbox', { name: 'Service URL' })).toHaveValue('Sample');
+      fireEvent.change(screen.getByRole('textbox', { name: 'code editor' }), {
+        target: { value: JSON.stringify(item.spec.settings.spec) },
+      });
+      act(() => jest.advanceTimersByTime(400));
+      expect(preview.getByRole('textbox', { name: 'Service URL' })).toHaveValue('Sample');
+      fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+      act(() => jest.advanceTimersByTime(400));
+      expect(screen.getByRole('textbox', { name: 'code editor' })).toHaveValue(
+        JSON.stringify(item.spec.settings.spec, null, 2)
+      );
+      expect(preview.getByRole('textbox', { name: 'Service URL' })).toHaveValue('Sample');
+      fireEvent.change(screen.getByRole('textbox', { name: 'code editor' }), {
+        target: {
+          value: JSON.stringify({ type: 'object', properties: { url: { type: 'string', title: 'New URL' } } }),
+        },
+      });
+      act(() => jest.advanceTimersByTime(400));
+      expect(preview.getByRole('textbox', { name: 'New URL' })).toHaveValue('');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(['{', '{"type":"object","properties":{"name":{"type":"string","x-grafana-widget":"unknown"}}}'])(
+    'copies an invalid draft exactly: %s',
+    async (draft) => {
+      const { user } = await renderLoaded();
+      const writeText = jest.spyOn(navigator.clipboard, 'writeText');
+      await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'code editor' }), { target: { value: draft } });
+      await screen.findByText('Showing the last valid preview.');
+      await user.click(screen.getByRole('button', { name: 'Copy definition' }));
+      expect(writeText).toHaveBeenCalledWith(draft);
+      expect(await screen.findByText('Schema copied')).toBeVisible();
+      expect(screen.getByText('Showing the last valid preview.')).toBeVisible();
+    }
+  );
+
+  it('formats valid JSON even when the preview rejects its declarations', async () => {
+    const { user } = await renderLoaded();
+    await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+    const spec = { type: 'object', properties: { name: { type: 'string', 'x-grafana-widget': 'unknown' } } };
+    fireEvent.change(screen.getByRole('textbox', { name: 'code editor' }), { target: { value: JSON.stringify(spec) } });
+    await screen.findByText('Showing the last valid preview.');
+    await user.click(screen.getByRole('button', { name: 'Format' }));
+    expect(screen.getByRole('textbox', { name: 'code editor' })).toHaveValue(JSON.stringify(spec, null, 2));
+    expect(await screen.findByText('Showing the last valid preview.')).toBeVisible();
   });
 
   it('requires unsaved settings to be resolved before entering preview', async () => {
