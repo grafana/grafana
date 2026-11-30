@@ -44,23 +44,27 @@ func TestService(t *testing.T) {
 	t.Run("resolves the shared options against the operator defaults", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.SectionWithEnvOverrides("operator").Key("worker_count").SetValue("4")
+		var got runner.Options
 		op := runOperator(func(_ context.Context, rt *runner.Runtime) error {
-			require.Equal(t, runner.Options{Workers: 4, Resync: time.Minute}, rt.Options)
+			got = rt.Options
 			return nil
 		})
 		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute}
 
 		require.NoError(t, New(op, Deps{Cfg: cfg, AwaitLoopback: loopbackReady(&rest.Config{})}).Run(t.Context()))
+		require.Equal(t, runner.Options{Workers: 4, Resync: time.Minute}, got)
 	})
 
 	t.Run("drops a nil subscriber the server passed as an interface", func(t *testing.T) {
 		var subscriber nats.Subscriber = (*nats.SubscriberService)(nil)
+		got := subscriber
 		svc := New(runOperator(func(_ context.Context, rt *runner.Runtime) error {
-			require.Nil(t, rt.Subscriber)
+			got = rt.Subscriber
 			return nil
 		}), Deps{Cfg: setting.NewCfg(), Subscriber: subscriber, AwaitLoopback: loopbackReady(&rest.Config{})})
 
 		require.NoError(t, svc.Run(t.Context()))
+		require.Nil(t, got)
 	})
 
 	t.Run("an operator failure fails the service", func(t *testing.T) {
