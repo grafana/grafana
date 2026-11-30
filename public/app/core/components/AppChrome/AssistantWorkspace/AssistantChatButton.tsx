@@ -687,12 +687,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
   item: css({
     paddingRight: theme.spacing(7),
   }),
-  // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours.
-  // It stays marked under the pointer.
+  // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours,
+  // and a medium label. It stays marked under the pointer.
   itemSelected: css({
     '&, &:hover, &:focus-visible': {
       background: theme.components.navmenu.activeItemBackground,
       color: theme.components.navmenu.activeItemText,
+      fontWeight: theme.typography.fontWeightMedium,
       svg: {
         color: theme.components.navmenu.activeItemText,
       },
