@@ -39,6 +39,9 @@ The IconButton used to have a property called `ariaLabel` which got deprecated. 
 
 ### Variants
 
+For new UI using the visual design refresh, use `primary` to emphasize the main icon-only action.
+Use `secondary`, the default, for other icon-only actions.
+
 <table>
   <thead>
     <tr>
@@ -50,48 +53,23 @@ The IconButton used to have a property called `ariaLabel` which got deprecated. 
   <tbody>
     <tr>
       <th scope="row">Primary</th>
-      <td>Ghost</td>
-      <td>
-        Used for primary-based actions. Only use one per section. If there is no primary action, all Button components
-        should be secondary.
-      </td>
+      <td>Filled when the visual design refresh is enabled; no fill at rest otherwise.</td>
+      <td>The main icon-only action.</td>
     </tr>
     <tr>
       <th scope="row">Secondary</th>
-      <td>Ghost</td>
-      <td>
-        This is the default-styling for buttons. It is used most frequently within Grafana and can trigger a variety of
-        actions.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Destructive</th>
-      <td>Ghost</td>
-      <td>This is used for delete actions.</td>
-    </tr>
-    <tr>
-      <th scope="row">Warning</th>
-      <td>Ghost</td>
-      <td>
-        Use this when the icon opens or points to something that needs attention, for example a warning next to a log
-        source. For a risky action, use Destructive instead.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Disabled</th>
-      <td>Ghost</td>
-      <td>
-        Use this if the functionality the IconButton provides is not currently available, but the IconButton needs to
-        indicate that this function exists.
-      </td>
+      <td>No fill at rest; a background appears on hover when enabled.</td>
+      <td>Other icon-only actions. This is the default variant.</td>
     </tr>
   </tbody>
 </table>
 
+The `variant` prop also accepts `destructive` and `warning`.
+
 ### Anatomy
 
 - Icon
-- Container (on hover)
+- Background, visible at rest for `primary` when the visual design refresh is enabled, and on hover for enabled buttons.
 
 ### Placement
 
@@ -103,6 +81,11 @@ The `size` prop sets the icon size. Use `xs`, `sm`, `md` (the default), `lg`, or
 The deprecated values `xxl` and `xxxl` render at `xl`.
 
 ### Behaviors
+
+#### Disabled
+
+Set `disabled` when the action is unavailable but the button needs to indicate that the action exists.
+Disabled is a state, not a `variant` value.
 
 #### Hover
 
