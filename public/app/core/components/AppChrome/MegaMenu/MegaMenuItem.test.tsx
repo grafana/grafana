@@ -100,7 +100,7 @@ describe('MegaMenuItem rendering branches', () => {
     contextSrv.isSignedIn = false;
   });
 
-  it.each([false, true])('uses the accent colour on the pinned Starred section only: %s', async (isPinnedSection) => {
+  it.each([false, true])('uses the active item colour on the pinned Starred section only: %s', async (isPinnedSection) => {
     setTestFlags({ 'grafana.visualDesignRefresh': true });
     const theme = createTheme();
     const starred: NavModelItem = { id: 'starred', text: 'Starred', url: '/dashboards?starred', icon: 'star' };
@@ -113,9 +113,9 @@ describe('MegaMenuItem rendering branches', () => {
       const icon = screen.getByTestId('icon-star');
       expect(screen.getByRole('link', { name: 'Starred' })).toBeInTheDocument();
       if (isPinnedSection) {
-        expect(icon).toHaveStyle({ color: theme.colors.accent.text });
+        expect(icon).toHaveStyle({ color: theme.components.navmenu.activeItemText });
       } else {
-        expect(icon).not.toHaveStyle({ color: theme.colors.accent.text });
+        expect(icon).not.toHaveStyle({ color: theme.components.navmenu.activeItemText });
       }
     } finally {
       await act(async () => setTestFlags({}));
