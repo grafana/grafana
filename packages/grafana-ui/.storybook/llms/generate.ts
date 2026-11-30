@@ -2,9 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { loadGuidance } from './guidance';
+import { rewriteStorybookLinks } from './links';
 import {
   buildSections,
   getDeprecation,
+  pageUrl,
   renderComponentPage,
   renderGuidePage,
   renderLlmsFullTxt,
@@ -137,14 +139,24 @@ export async function generateLlmsFiles({
     }
   }
 
+  const pageIds = new Set(pages.map(({ pageId }) => pageId));
+  const linkFromPageFile = (pageId: string) => (baseUrl ? pageUrl(pageId, baseUrl) : `${pageId}.md`);
+  const linkFromRoot = (pageId: string) => pageUrl(pageId, baseUrl);
+
   await mkdir(join(buildDir, 'llms'), { recursive: true });
   await Promise.all([
     writeFile(join(buildDir, 'llms.txt'), renderLlmsTxt({ title, summary, sections })),
     writeFile(
       join(buildDir, 'llms-full.txt'),
-      renderLlmsFullTxt({ title, summary, pages: pages.map(({ markdown }) => markdown) })
+      renderLlmsFullTxt({
+        title,
+        summary,
+        pages: pages.map(({ markdown }) => rewriteStorybookLinks(markdown, pageIds, linkFromRoot)),
+      })
     ),
-    ...pages.map(({ pageId, markdown }) => writeFile(join(buildDir, 'llms', `${pageId}.md`), markdown)),
+    ...pages.map(({ pageId, markdown }) =>
+      writeFile(join(buildDir, 'llms', `${pageId}.md`), rewriteStorybookLinks(markdown, pageIds, linkFromPageFile))
+    ),
   ]);
 
   return { componentPages, guidePages, guidancePages: guidance.size };

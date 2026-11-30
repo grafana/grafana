@@ -170,6 +170,28 @@ describe('generateLlmsFiles with a package folder', () => {
     );
   });
 
+  it('turns links to the hosted Storybook into links between the generated pages', async () => {
+    writePackageFile(
+      'src/components/Text/Text.mdx',
+      '# Text\n\nSee [Button](?path=/docs/inputs-button--docs) and [Stack](/docs/layout-stack--docs).'
+    );
+
+    await generateLlmsFiles({ buildDir, packageDir });
+
+    expect(readBuildFile('llms/foundations-text.md')).toContain('See [Button](inputs-button.md) and Stack.');
+    expect(readBuildFile('llms-full.txt')).toContain('See [Button](llms/inputs-button.md) and Stack.');
+  });
+
+  it('writes absolute links between the pages when a base URL is set', async () => {
+    writePackageFile('src/components/Text/Text.mdx', '# Text\n\nSee [Button](/docs/inputs-button--docs).');
+
+    await generateLlmsFiles({ buildDir, packageDir, baseUrl: 'https://example.test/ui/latest/' });
+
+    const expectedLink = '[Button](https://example.test/ui/latest/llms/inputs-button.md)';
+    expect(readBuildFile('llms/foundations-text.md')).toContain(expectedLink);
+    expect(readBuildFile('llms-full.txt')).toContain(expectedLink);
+  });
+
   it('reports how many components had guidance', async () => {
     await expect(generateLlmsFiles({ buildDir, packageDir })).resolves.toEqual({
       componentPages: 4,

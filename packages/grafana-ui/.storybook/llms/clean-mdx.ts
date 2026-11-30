@@ -22,7 +22,7 @@ const TABLE_CELL_PATTERN = /<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi;
 const COMPONENT_AT_LINE_START_PATTERN = /^[ \t]*<([A-Z][\w.]*)/gm;
 const LAYOUT_COMPONENTS_TO_UNWRAP = new Set(['Stack', 'Fragment']);
 
-function maskCode(markdown: string): { masked: string; restore: (text: string) => string } {
+export function maskCode(markdown: string): { masked: string; restore: (text: string) => string } {
   const segments: string[] = [];
   const masked = markdown.replace(CODE_SEGMENT_PATTERN, (segment) => {
     const isCodeTag = segment.startsWith('<code>');
