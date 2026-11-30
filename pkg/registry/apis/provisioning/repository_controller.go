@@ -25,6 +25,10 @@ const defaultWebhookSecretRotationInterval = 30 * 24 * time.Hour
 // [RepositoryControllerService].
 const RepositoryControllerServiceName = "provisioning-repository-controller"
 
+// ConnectionControllerServiceName is the background-service module name of the
+// connection controller, which pkg/registry/operators hosts in-process.
+const ConnectionControllerServiceName = "provisioning-connection-controller"
+
 // RepositoryControllerService runs the repository controller in the Grafana
 // process once the provisioning API is served.
 type RepositoryControllerService struct {
@@ -58,7 +62,7 @@ func ProvideRepositoryControllerService(
 	// A changed or cleared bootstrap_path must be applied before the
 	// controller syncs the repository it replaces.
 	awaitStart := func(ctx context.Context) (*clientrest.Config, error) {
-		restConfig, err := builder.awaitLoopbackConfig(ctx)
+		restConfig, err := builder.AwaitLoopbackConfig(ctx)
 		if err != nil {
 			return nil, err
 		}

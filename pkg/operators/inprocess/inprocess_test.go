@@ -56,6 +56,19 @@ func TestService(t *testing.T) {
 		require.Equal(t, op.Defaults, got)
 	})
 
+	t.Run("settings override the operator defaults field by field", func(t *testing.T) {
+		var got runner.Options
+		op := runOperator(func(_ context.Context, rt *runner.Runtime) error {
+			got = rt.Options
+			return nil
+		})
+		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute, DrainTimeout: 30 * time.Second}
+
+		opts := Options{Settings: runner.Options{Resync: 5 * time.Minute}}
+		require.NoError(t, New(op, setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), opts).Run(t.Context()))
+		require.Equal(t, runner.Options{Workers: 1, Resync: 5 * time.Minute, DrainTimeout: 30 * time.Second}, got)
+	})
+
 	t.Run("drops a nil subscriber the server passed as an interface", func(t *testing.T) {
 		var subscriber nats.Subscriber = (*nats.SubscriberService)(nil)
 		got := subscriber

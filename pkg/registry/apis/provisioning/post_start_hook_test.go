@@ -38,7 +38,7 @@ func TestPostStartHook_PublishesLoopbackConfig(t *testing.T) {
 	loopback := &clientrest.Config{Host: "http://127.0.0.1:0"}
 	require.NoError(t, runPostStartHooks(t, b, loopback))
 
-	got, err := b.awaitLoopbackConfig(t.Context())
+	got, err := b.AwaitLoopbackConfig(t.Context())
 	require.NoError(t, err)
 	require.Same(t, loopback, got)
 	require.NotNil(t, b.client, "API endpoints use the client built on the loopback config")

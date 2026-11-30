@@ -37,7 +37,7 @@ func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subs
 	}
 	s := &HistoryJobCleanupService{expiration: expiration}
 	opts := inprocess.Options{Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.inprocessService = newControllerService(HistoryJobCleanupServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
+	s.inprocessService = newControllerService(HistoryJobCleanupServiceName, builder, cfg, registry, builder.AwaitLoopbackConfig, opts, s.runController)
 	return s
 }
 

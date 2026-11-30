@@ -59,6 +59,7 @@ type ProvisioningRunner struct {
 	manifestWatcher      services.Service
 	decryptService       decrypt.DecryptService
 	informerMetrics      *informer.ControllerMetrics
+	keysLister           func(gvr schema.GroupVersionResource) keysapi.Lister
 	repositoryFactory    repository.Factory
 	repositoryExtras     []repository.Extra
 	RepositoryExtrasFunc func() ([]repository.Extra, error)
@@ -106,7 +107,7 @@ type ProvisioningRunner struct {
 // token =
 // subscriber_credentials_file =
 // tls_enabled =
-func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
+func newProvisioningRunner(rt *runner.Runtime, opts ...Option) (*ProvisioningRunner, error) {
 	if rt.Cfg == nil {
 		return nil, fmt.Errorf("no configuration available")
 	}
@@ -117,6 +118,9 @@ func newProvisioningRunner(rt *runner.Runtime) (*ProvisioningRunner, error) {
 		if err := opt(context.Background(), r); err != nil {
 			return nil, fmt.Errorf("failed to apply runner option: %w", err)
 		}
+	}
+	for _, opt := range opts {
+		opt(r)
 	}
 
 	return r, nil
@@ -407,6 +411,9 @@ func (c *ProvisioningRunner) QuotaGetter() (quotas.QuotaGetter, error) {
 // ProvisioningKeysLister returns the keys lister the informer re-list reads one
 // kind through.
 func (c *ProvisioningRunner) ProvisioningKeysLister(gvr schema.GroupVersionResource) (keysapi.Lister, error) {
+	if c.keysLister != nil {
+		return c.keysLister(gvr), nil
+	}
 	restClient, err := c.ProvisioningRESTClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create provisioning REST client: %w", err)

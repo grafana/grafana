@@ -22,7 +22,7 @@ func TestInprocessService_Run(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
 			errController := errors.New("controller failed")
-			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.awaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.AwaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				return errController
 			})
 
@@ -34,7 +34,7 @@ func TestInprocessService_Run(t *testing.T) {
 	t.Run("stops cleanly before the API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
-			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.awaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.AwaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				t.Error("run must not be called before the API is served")
 				return nil
 			})
@@ -53,7 +53,7 @@ func TestInprocessService_Run(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
-			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.awaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
+			svc := newInprocessService("test", builder, setting.NewCfg(), prometheus.NewRegistry(), builder.AwaitLoopbackConfig, inprocess.Options{}, func(context.Context, *runner.Runtime, *clientrest.Config) error {
 				return context.Canceled
 			})
 

@@ -85,7 +85,7 @@ var WireSet = wire.NewSet(
 	folders.RegisterAPIService,
 	iam.RegisterAPIService,
 	provisioning.RegisterAPIServer,
-	provisioning.ProvideConnectionControllerService,
+	operators.ProvideConnectionControllerService,
 	provisioning.ProvideHistoryJobCleanupService,
 	provisioning.ProvideBootstrapService,
 	provisioning.ProvideRepositoryControllerService,

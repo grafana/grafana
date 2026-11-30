@@ -28,6 +28,11 @@ type Options struct {
 	Subscriber nats.Subscriber
 	// Disabled keeps the service from being started.
 	Disabled bool
+	// Settings override the operator's Defaults field by field; zero fields
+	// keep the default. The [operator] section configures only the standalone
+	// binary, so the feature that owns the operator resolves these from its
+	// own section.
+	Settings runner.Options
 }
 
 // Service runs an operator as a registry.BackgroundService.
@@ -82,9 +87,7 @@ func (s *Service) run(ctx context.Context) error {
 		Registerer: s.registerer,
 		Tracer:     s.opts.Tracer,
 		Clients:    runner.NewLoopbackClients(loopback),
-		// The [operator] options configure the standalone binary; the server
-		// does not read them for the operators it hosts.
-		Options: s.op.Defaults,
+		Options:    s.options(),
 	}
 	if !s.op.NoNATS && nats.Enabled(s.opts.Subscriber) {
 		rt.Subscriber = s.opts.Subscriber
@@ -93,4 +96,18 @@ func (s *Service) run(ctx context.Context) error {
 	// The server reports its own readiness; an in-process operator has no
 	// health endpoint.
 	return runner.Run(ctx, s.op, rt, nil)
+}
+
+func (s *Service) options() runner.Options {
+	o := s.op.Defaults
+	if v := s.opts.Settings.Workers; v > 0 {
+		o.Workers = v
+	}
+	if v := s.opts.Settings.Resync; v > 0 {
+		o.Resync = v
+	}
+	if v := s.opts.Settings.DrainTimeout; v > 0 {
+		o.DrainTimeout = v
+	}
+	return o
 }

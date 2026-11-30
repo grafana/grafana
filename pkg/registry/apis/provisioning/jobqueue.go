@@ -77,7 +77,7 @@ func ProvideJobQueueService(
 		},
 	}
 	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
-	s.inprocessService = newControllerService(JobQueueServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
+	s.inprocessService = newControllerService(JobQueueServiceName, builder, cfg, registry, builder.AwaitLoopbackConfig, opts, s.runController)
 	return s
 }
 

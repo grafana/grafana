@@ -14,7 +14,7 @@ type Operators []registry.BackgroundService
 // in-process operator is added here rather than to the background service
 // registry; a background service that is not an operator is not.
 func ProvideOperators(
-	connectionController *provisioningapis.ConnectionControllerService,
+	connectionController *ConnectionControllerService,
 	historyJobCleanup *provisioningapis.HistoryJobCleanupService,
 	repositoryController *provisioningapis.RepositoryControllerService,
 	jobQueue *provisioningapis.JobQueueService,

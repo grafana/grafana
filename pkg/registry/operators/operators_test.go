@@ -10,7 +10,7 @@ import (
 )
 
 func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
-	connectionController := &provisioningapis.ConnectionControllerService{}
+	connectionController := &ConnectionControllerService{}
 	historyJobCleanup := &provisioningapis.HistoryJobCleanupService{}
 	repositoryController := &provisioningapis.RepositoryControllerService{}
 	jobQueue := &provisioningapis.JobQueueService{}

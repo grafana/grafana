@@ -308,9 +308,9 @@ func (b *APIBuilder) publishLoopbackConfig(config *clientrest.Config) {
 	close(b.loopbackReady)
 }
 
-// awaitLoopbackConfig blocks until the post-start hook has run, which is when
+// AwaitLoopbackConfig blocks until the post-start hook has run, which is when
 // the provisioning API is served, and returns the rest config it resolved.
-func (b *APIBuilder) awaitLoopbackConfig(ctx context.Context) (*clientrest.Config, error) {
+func (b *APIBuilder) AwaitLoopbackConfig(ctx context.Context) (*clientrest.Config, error) {
 	select {
 	case <-b.loopbackReady:
 		return b.loopbackConfig, nil
@@ -1089,7 +1089,7 @@ func (b *APIBuilder) jobSupportedResources() []provisioning.SupportedResource {
 }
 
 // GetPostStartHooks connects the builder to the API it serves, then hands the
-// loopback config to the controller services waiting in [APIBuilder.awaitLoopbackConfig].
+// loopback config to the controller services waiting in [APIBuilder.AwaitLoopbackConfig].
 func (b *APIBuilder) GetPostStartHooks() (map[string]genericapiserver.PostStartHookFunc, error) {
 	// Each registered version needs its own hook name.
 	hookName := "grafana-provisioning-" + b.gv.Version
@@ -1691,6 +1691,10 @@ func (b *APIBuilder) GetConnectionSpec(ctx context.Context, name string) (*provi
 
 func (b *APIBuilder) GetRepoFactory() repository.Factory {
 	return b.repoFactory
+}
+
+func (b *APIBuilder) GetConnectionFactory() connection.Factory {
+	return b.connectionFactory
 }
 
 func (b *APIBuilder) GetHealthyRepository(ctx context.Context, name string) (repository.Repository, error) {
