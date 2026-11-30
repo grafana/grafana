@@ -42,10 +42,10 @@ export function DataSourceModal(props: DataSourceModalProps) {
   if (props.dataSources) {
     return <DataSourceModalContent {...props} dataSources={props.dataSources} />;
   }
-  return <FetchingDataSourceModal {...props} />;
+  return <DataSourceModalListLoader {...props} />;
 }
 
-function FetchingDataSourceModal(props: DataSourceModalProps) {
+function DataSourceModalListLoader(props: DataSourceModalProps) {
   const dataSources = useDatasources(getListFilters(props));
   return <DataSourceModalContent {...props} dataSources={dataSources} />;
 }
