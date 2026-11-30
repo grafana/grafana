@@ -196,6 +196,7 @@ import { type AnyDashboardLayoutManager, type DashboardLayoutManager } from './t
 import {
   canArrangeLayout,
   isArrangingPlan,
+  isEditablePlanPreview,
   isFullDashboardEditing,
   isDashboardReviewing,
   type DashboardSceneLike,
@@ -935,7 +936,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       !dashboardModesEnabled() ||
       !this.canEditDashboard() ||
       // Composer is the one mode a plan preview takes, over Viewing: its comments revise the plan.
-      (this.state.planning && !(mode === 'composer' && isArrangingPlan(this.state) && !this.state.composerEditing)) ||
+      (this.state.planning &&
+        !(mode === 'composer' && isEditablePlanPreview(this.state) && !this.state.composerEditing)) ||
       this.state.editPanel ||
       this.state.editview ||
       (this.state.viewPanel && mode !== 'edit') ||

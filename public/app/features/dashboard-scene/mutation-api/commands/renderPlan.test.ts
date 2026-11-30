@@ -90,6 +90,17 @@ afterEach(() => {
 });
 
 describe('RENDER_PLAN', () => {
+  // A preview is arranged with Composer open on it.
+  let composer: ComposerSession<unknown> | undefined;
+  const openComposer = (scene: DashboardScene) => {
+    composer = ComposerSession.enterPlan(scene);
+    return composer;
+  };
+  afterEach(() => {
+    composer?.exit();
+    composer = undefined;
+  });
+
   it('renders the whole plan in one call: rows, panels, and planning state', async () => {
     const { scene, client } = setup();
 
@@ -480,7 +491,7 @@ describe('RENDER_PLAN', () => {
     });
   });
 
-  describe('with plan editing enabled, the rendered grids can be arranged by hand', () => {
+  describe('with plan editing enabled, the rendered grids can be arranged by hand in Composer', () => {
     const planEditingFlags = {
       [FlagKeys.GrafanaDashboardPreviewMode]: true,
       [FlagKeys.GrafanaDashboardComposer]: true,
@@ -495,12 +506,14 @@ describe('RENDER_PLAN', () => {
       return (rows[0].getLayout() as DefaultGridLayoutManager).state.grid;
     }
 
-    it('on the marker path, while the scene stays in view mode', async () => {
+    it('only once Composer is open on it, on the marker path, while the scene stays in view mode', async () => {
       const { scene, client } = setup();
 
       await client.execute({ type: 'RENDER_PLAN', payload: plan });
 
       const grid = getGrid(scene);
+      await waitFor(() => expect(grid.isDraggable()).toBe(false));
+      openComposer(scene);
       await waitFor(() => expect(grid.isDraggable()).toBe(true));
       expect(grid.state.isResizable).toBe(true);
       expect(scene.state.isEditing).toBeFalsy();
@@ -511,11 +524,29 @@ describe('RENDER_PLAN', () => {
       scene.onEnterEditMode();
 
       await client.execute({ type: 'RENDER_PLAN', payload: plan });
+      openComposer(scene);
 
       const grid = getGrid(scene);
       await waitFor(() => expect(grid.isDraggable()).toBe(true));
       expect(grid.state.isResizable).toBe(true);
       expect(scene.state.isEditing).toBe(false);
+    });
+
+    it('stops being arrangeable when Composer closes, and refuses moves then', async () => {
+      const { scene, client } = setup();
+      await client.execute({ type: 'RENDER_PLAN', payload: plan });
+      const grid = getGrid(scene);
+      openComposer(scene).exit();
+
+      await waitFor(() => expect(grid.isDraggable()).toBe(false));
+      const deactivateSidebar = scene.state.sidebar.activate();
+      try {
+        const layout = scene.state.body as RowsLayoutManager;
+        reorderRows(layout, 0, 1);
+        expect(layout.state.rows.map((row) => row.state.title)).toEqual(['Throughput', 'Errors']);
+      } finally {
+        deactivateSidebar();
+      }
     });
 
     it('stays fixed without the plan editing flag', async () => {
@@ -532,6 +563,7 @@ describe('RENDER_PLAN', () => {
     it('accepts moving a section but refuses any other edit', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: plan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -551,6 +583,7 @@ describe('RENDER_PLAN', () => {
     it('accepts moving a panel into another section', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: plan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -743,6 +776,7 @@ describe('RENDER_PLAN', () => {
     it('takes a panel moved to another section into the plan, and reports the new revision', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
       const { events, unsubscribe } = collectPlanningEvents();
 
@@ -778,6 +812,7 @@ describe('RENDER_PLAN', () => {
     it('takes a resize into the plan', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -801,6 +836,7 @@ describe('RENDER_PLAN', () => {
     it('takes a section reorder into the plan', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -837,6 +873,7 @@ describe('RENDER_PLAN', () => {
           ],
         },
       });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -888,6 +925,7 @@ describe('RENDER_PLAN', () => {
     it('reports the arranged plan with Build, Dismiss and closing the preview', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
       const { events, unsubscribe } = collectPlanningEvents();
 
@@ -919,6 +957,7 @@ describe('RENDER_PLAN', () => {
     it('builds a skeleton of the plan as arranged: real panels, the same keys and layout, no sample data', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
       try {
         const [throughput, errors] = getRows(scene);
@@ -978,6 +1017,7 @@ describe('RENDER_PLAN', () => {
     it('clears undo history recorded against the panels a render replaces', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: arrangedPlan });
+      openComposer(scene);
       const deactivateSidebar = scene.state.sidebar.activate();
 
       try {
@@ -1061,8 +1101,10 @@ describe('RENDER_PLAN', () => {
           expect(session.target).toEqual({ resource: 'plan', uid: 'plan-1' });
           expect(scene.state.mode).toBe('composer');
           expect(scene.state.isEditing).toBeFalsy();
-          // Still arrangeable by hand while Composer is open.
-          expect((getRows(scene)[0].getLayout() as DefaultGridLayoutManager).state.grid.state.isDraggable).toBe(true);
+          // Arrangeable by hand while Composer is open.
+          await waitFor(() =>
+            expect((getRows(scene)[0].getLayout() as DefaultGridLayoutManager).state.grid.isDraggable()).toBe(true)
+          );
 
           const { spec, revision } = await session.readSpec();
           const outcome = await session.applySpec(

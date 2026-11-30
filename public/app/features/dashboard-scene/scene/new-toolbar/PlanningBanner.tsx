@@ -62,8 +62,8 @@ export function PlanningBanner({
 }
 
 /**
- * Composer on the plan: comments on the placeholders revise the plan. Offered once the preview owns
- * the plan (plan editing on) and Assistant listens for plan entry requests.
+ * Composer on the plan: the preview is arranged there, and comments on the placeholders revise the plan.
+ * Offered once the preview owns the plan (plan editing on) and Assistant listens for plan entry requests.
  */
 function PlanComposerButton({ dashboard, planId }: { dashboard: DashboardScene; planId: string }) {
   const entry = useAssistantComposerEntry('plan');
@@ -82,7 +82,7 @@ function PlanComposerButton({ dashboard, planId }: { dashboard: DashboardScene; 
           ? t('dashboard.planning-banner.composer-opening', 'Opening Composer…')
           : t(
               'dashboard.planning-banner.composer-description',
-              'Point at a planned panel and ask the Assistant to change it.'
+              'Arrange the planned panels, or point at one and ask the Assistant to change it.'
             )
       }
     >
