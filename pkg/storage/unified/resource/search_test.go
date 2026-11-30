@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -447,6 +448,58 @@ func TestStartupIndexStatsCountLimit(t *testing.T) {
 	}
 }
 
+func TestStartupPrebuildsTrashHeavyIndexes(t *testing.T) {
+	storage := setupTestStorageBackend(t)
+	search := &mockSearchBackend{snapshotThreshold: 4, reusesFromDisk: true}
+	server, err := newSearchServer(SearchOptions{
+		Backend:           search,
+		Resources:         &TestDocumentBuilderSupplier{GroupsResources: map[string]string{"dashboard.grafana.app": "dashboards"}},
+		InitMinCount:      2,
+		InitWorkerThreads: 1,
+	}, storage, nil, nil, nil, nil, nil, nil, nil, nil)
+	require.NoError(t, err)
+
+	for _, fixture := range []struct {
+		namespace     string
+		live, deleted int
+	}{
+		{"mixed", 1, 6},
+		{"trash-only", 0, 3},
+		{"at-threshold", 1, 1},
+	} {
+		for i := range fixture.live + fixture.deleted {
+			action := DataActionCreated
+			if i >= fixture.live {
+				action = DataActionDeleted
+			}
+			key := dashboardType(fixture.namespace)
+			require.NoError(t, storage.dataStore.Save(t.Context(), DataKey{
+				Group: key.Group, Resource: key.Resource, Namespace: key.Namespace,
+				Name: fmt.Sprintf("dashboard-%d", i), Action: action, ResourceVersion: node.Generate().Int64(),
+			}, strings.NewReader("{}")))
+		}
+	}
+
+	for i := range 3 {
+		require.NoError(t, storage.dataStore.Save(t.Context(), DataKey{
+			Group: "iam.grafana.app", Resource: "globalroles", Name: fmt.Sprintf("role-%d", i),
+			Action: DataActionDeleted, ResourceVersion: node.Generate().Int64(),
+		}, strings.NewReader("{}")))
+	}
+
+	liveOnly, err := storage.GetResourceStatsWithLimit(t.Context(), NamespacedResource{}, 2, 5)
+	require.NoError(t, err)
+	require.Empty(t, liveOnly, "existing callers still filter by live count")
+
+	built, err := server.buildIndexes(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, 2, built)
+	require.ElementsMatch(t, []buildIndexCall{
+		{key: dashboardType("mixed"), size: 5},
+		{key: dashboardType("trash-only"), size: 3},
+	}, search.buildIndexCalls)
+}
+
 // Saved indexes are used as they are: nothing asks storage which namespaces
 // could have a global index.
 func TestStartupIndexStatsUsesSavedIndexesWithoutDiscovery(t *testing.T) {
@@ -534,7 +587,9 @@ func (m *mockSearchBackend) TotalDocs() int64 {
 }
 
 func (m *mockSearchBackend) GetOpenIndexes() []NamespacedResource {
-	return m.openIndexes
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.openIndexes)
 }
 
 func (m *mockSearchBackend) Stop() {
@@ -1658,7 +1713,7 @@ func TestSearchGetOrCreateIndex(t *testing.T) {
 	for range concurrency {
 		wg.Go(func() {
 			<-start
-			_, _ = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "test")
+			_, _ = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "test")
 		})
 	}
 
@@ -1707,17 +1762,17 @@ func TestSearchGetOrCreateIndexWithIndexUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, support)
 
-	idx, err := support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "initial call")
+	idx, err := support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "initial call")
 	require.NoError(t, err)
 	require.NotNil(t, idx)
 	checkMockIndexUpdateCalls(t, idx, 1)
 
-	idx, err = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "second call")
+	idx, err = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "second call")
 	require.NoError(t, err)
 	require.NotNil(t, idx)
 	checkMockIndexUpdateCalls(t, idx, 2)
 
-	idx, err = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "bad"}, "call to bad index")
+	idx, err = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "bad"}, "call to bad index")
 	require.ErrorIs(t, err, failedErr)
 	require.Nil(t, idx)
 }
@@ -1757,7 +1812,7 @@ func TestSearchGetOrCreateIndexWithCancellation(t *testing.T) {
 
 	key := NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 1*time.Millisecond)
 	defer cancel()
 
 	_, err = support.getOrCreateIndex(ctx, nil, key, "test")
@@ -1880,19 +1935,15 @@ func TestCombineBuildRequests(t *testing.T) {
 // features safe: requiring a feature this binary never records would rebuild
 // every index on every check, forever.
 func TestRequiredIndexFeaturesAreCurrent(t *testing.T) {
-	for _, postRankAuthz := range []bool{false, true} {
-		for _, required := range RequiredIndexFeatures(postRankAuthz) {
-			require.Contains(t, CurrentIndexFeatures(), required)
-		}
+	for _, required := range RequiredIndexFeatures() {
+		require.Contains(t, CurrentIndexFeatures(), required)
 	}
 }
 
 func TestSortableTrashResourceVersionIsRecordedButNotRequired(t *testing.T) {
 	require.Contains(t, CurrentIndexFeatures(), IndexFeatureSortableTrashResourceVersion)
 	require.NotContains(t, TrashIndexFeatures(), IndexFeatureSortableTrashResourceVersion)
-	for _, postRankAuthz := range []bool{false, true} {
-		require.NotContains(t, RequiredIndexFeatures(postRankAuthz), IndexFeatureSortableTrashResourceVersion)
-	}
+	require.NotContains(t, RequiredIndexFeatures(), IndexFeatureSortableTrashResourceVersion)
 }
 
 // Every index built now keeps deleted documents, and records it, so a reader can
@@ -1925,27 +1976,19 @@ func TestUnknownIndexRequirements(t *testing.T) {
 		UnknownIndexRequirements([]IndexFeature{IndexFeatureDeletedMarker, "feature-from-the-future"}))
 }
 
-// TestRequiredIndexFeaturesStoredFacets covers the gating that keeps the stored
-// facet mapping from rebuilding indexes where post-rank authorization is off.
+// PostRank facet aggregation needs stored facet fields on every index.
 func TestRequiredIndexFeaturesStoredFacets(t *testing.T) {
-	require.NotContains(t, RequiredIndexFeatures(false), IndexFeatureStoredFacets)
-	require.Contains(t, RequiredIndexFeatures(true), IndexFeatureStoredFacets)
+	require.Contains(t, RequiredIndexFeatures(), IndexFeatureStoredFacets)
 
-	// An index built before the stored facet mapping is reused with the option
-	// off, and rebuilt once it is on.
 	buildInfo := IndexBuildInfo{Features: slices.Concat(TrashIndexFeatures(), []IndexFeature{IndexFeatureHoldsDeletedDocuments})}
-	require.Empty(t, MissingIndexFeatures(buildInfo, RequiredIndexFeatures(false)))
-	require.Equal(t, []IndexFeature{IndexFeatureStoredFacets}, MissingIndexFeatures(buildInfo, RequiredIndexFeatures(true)))
+	require.Equal(t, []IndexFeature{IndexFeatureStoredFacets}, MissingIndexFeatures(buildInfo, RequiredIndexFeatures()))
 }
 
-// An index missing the trash mappings must be rebuilt rather than serve an empty
-// trash, whatever the facet option is set to.
+// An index missing the trash mappings must be rebuilt rather than serve an empty trash.
 func TestTrashIndexFeaturesAreRequired(t *testing.T) {
 	buildInfo := IndexBuildInfo{Features: []IndexFeature{IndexFeatureStoredFacets}}
 	want := slices.Sorted(slices.Values(slices.Concat(TrashIndexFeatures(), []IndexFeature{IndexFeatureHoldsDeletedDocuments})))
-	for _, postRankAuthz := range []bool{false, true} {
-		require.Equal(t, want, MissingIndexFeatures(buildInfo, RequiredIndexFeatures(postRankAuthz)))
-	}
+	require.Equal(t, want, MissingIndexFeatures(buildInfo, RequiredIndexFeatures()))
 }
 
 // An index that maps the trash fields but was built before deleted documents were kept
@@ -1953,8 +1996,8 @@ func TestTrashIndexFeaturesAreRequired(t *testing.T) {
 func TestHoldingDeletedDocumentsIsRequired(t *testing.T) {
 	buildInfo := IndexBuildInfo{Features: TrashIndexFeatures()}
 	require.Equal(t,
-		[]IndexFeature{IndexFeatureHoldsDeletedDocuments},
-		MissingIndexFeatures(buildInfo, RequiredIndexFeatures(false)))
+		[]IndexFeature{IndexFeatureStoredFacets, IndexFeatureHoldsDeletedDocuments},
+		MissingIndexFeatures(buildInfo, RequiredIndexFeatures()))
 }
 
 func TestShouldRebuildIndex(t *testing.T) {
@@ -2625,7 +2668,7 @@ func TestRebuildIndexes(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, support)
 
-		err = support.init(context.Background())
+		err = support.init(t.Context())
 		require.NoError(t, err)
 		defer support.stop()
 
@@ -2657,9 +2700,10 @@ func TestRebuildIndexes(t *testing.T) {
 			},
 		}
 
-		rsp, err := support.RebuildIndexes(context.Background(), rebuildReq)
+		rsp, err := support.RebuildIndexes(t.Context(), rebuildReq)
 		require.NoError(t, err)
 		require.Equal(t, int64(0), rsp.RebuildCount, "no rebuilds should be triggered")
+		require.Zero(t, search.getIndexCalls, "collecting build metadata must not refresh index idle timestamps")
 
 		// Verify BuildTimes contains entries for key1 and key2, but not key3 (zero time)
 		require.Len(t, rsp.BuildTimes, 2, "should have 2 build times (key3 has zero time)")
@@ -2682,7 +2726,7 @@ func TestRebuildIndexes(t *testing.T) {
 }
 
 func checkRebuildIndex(t *testing.T, support *searchServer, req rebuildRequest, indexExists, expectedRebuild bool) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	idxBefore := support.search.GetIndex(req.NamespacedResource)
 	if indexExists {
@@ -2705,6 +2749,28 @@ func checkRebuildIndex(t *testing.T, support *searchServer, req rebuildRequest, 
 	} else {
 		require.Nil(t, idxAfter, "index should not exist after rebuildIndex")
 	}
+}
+
+func TestRebuildIndexPassesOriginalIndexToBackend(t *testing.T) {
+	key := NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}
+	original := &MockResourceIndex{}
+	var rebuildFrom ResourceIndex
+	backend := &initialBuildTestBackend{
+		mockSearchBackend: mockSearchBackend{cache: map[NamespacedResource]ResourceIndex{key: original}},
+		beforeBuild: func(_ context.Context, _ NamespacedResource, opts BuildIndexOptions) error {
+			rebuildFrom = opts.RebuildFrom
+			return ErrIndexClosedDuringRebuild
+		},
+	}
+	server, err := newSearchServer(SearchOptions{
+		Backend:   backend,
+		Resources: &TestDocumentBuilderSupplier{GroupsResources: map[string]string{"group": "resource"}},
+	}, &mockStorageBackend{}, nil, nil, nil, nil, nil, nil, nil, nil)
+	require.NoError(t, err)
+
+	server.rebuildIndex(t.Context(), rebuildRequest{NamespacedResource: key, minBuildTime: time.Now()})
+
+	require.Same(t, original, rebuildFrom)
 }
 
 type failingRebuildSearchBackend struct {
@@ -3110,7 +3176,7 @@ func TestSearchValidatesNegativeLimitAndOffset(t *testing.T) {
 			Limit:        -100,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		}
-		_, err := support.Search(context.Background(), req)
+		_, err := support.Search(t.Context(), req)
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 		require.Equal(t, "limit cannot be negative", rspErr.Message)
@@ -3129,7 +3195,7 @@ func TestSearchValidatesNegativeLimitAndOffset(t *testing.T) {
 			Offset:       -50,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		}
-		_, err := support.Search(context.Background(), req)
+		_, err := support.Search(t.Context(), req)
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 		require.Equal(t, "offset cannot be negative", rspErr.Message)
@@ -3174,7 +3240,7 @@ func TestSearchRejectsFederatedTrashQueries(t *testing.T) {
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}
 
-	_, err = support.Search(context.Background(), req)
+	_, err = support.Search(t.Context(), req)
 	rspErr := rpcErrorResult(t, err)
 	require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 	require.Equal(t, "searching deleted resources does not support federated queries", rspErr.Message)
@@ -3497,9 +3563,9 @@ func TestRebuildIndexNoFollowUpWhenNotInFlight(t *testing.T) {
 	require.False(t, inFlight, "in-flight tracker should be cleared")
 	require.Equal(t, 0, support.rebuildQueue.Len(), "no follow-up should be re-enqueued")
 	require.Len(t, search.buildIndexCalls, 1)
-	require.Equal(t, int64(50), search.buildIndexCalls[0].size)
+	require.Equal(t, unknownBuildSize, search.buildIndexCalls[0].size, "the backend sizes the rebuild from the original index")
 	require.Equal(t, lastImportTime, search.buildIndexCalls[0].lastImportTime)
-	require.Zero(t, storage.statsCalls.Load(), "rebuild should use the current index doc count instead of GetResourceStats")
+	require.Zero(t, storage.statsCalls.Load(), "rebuild should not count documents in storage")
 }
 
 // TestSearchServer_VectorSearch_ObservesDuration verifies the RPC histogram
@@ -3515,7 +3581,7 @@ func TestSearchServer_VectorSearch_ObservesDuration(t *testing.T) {
 		indexMetrics:  ProvideIndexMetrics(nil),
 	}
 
-	_, err := s.VectorSearch(context.Background(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{
 		Key: &resourcepb.ResourceKey{
 			Namespace: "stack-1",
 			Group:     "dashboard.grafana.app",
@@ -3540,7 +3606,7 @@ func TestSearchServer_HybridSearch_ObservesDuration(t *testing.T) {
 		indexMetrics:  ProvideIndexMetrics(nil),
 	}
 
-	_, err := s.HybridSearch(context.Background(), &resourcepb.HybridSearchRequest{
+	_, err := s.HybridSearch(t.Context(), &resourcepb.HybridSearchRequest{
 		Key: &resourcepb.ResourceKey{
 			Namespace: "stack-1",
 			Group:     "dashboard.grafana.app",

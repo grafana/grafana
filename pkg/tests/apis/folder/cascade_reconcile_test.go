@@ -203,12 +203,19 @@ func TestFolderCascadeReconcile(t *testing.T) {
 		return &cascadeEnv{
 			t: t,
 			// Search is scoped to the caller; the controller enumerates as the service identity.
-			ctx:     identity.WithServiceIdentityContext(context.Background(), orgID),
+			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
 			folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
 			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
 			lister:  lister,
 			ns:      ns,
-			r:       &cascadedelete.Reconciler{Children: lister, Deleter: clients, Folders: clients, BatchSize: batchSize},
+			r: &cascadedelete.Reconciler{
+				Handlers: []cascadedelete.KindHandler{
+					{Kind: cascadedelete.ChildFolder, Lister: lister, Deleter: clients},
+					{Kind: cascadedelete.ChildDashboard, Lister: lister, Deleter: clients},
+				},
+				Folders:   clients,
+				BatchSize: batchSize,
+			},
 		}
 	}
 
