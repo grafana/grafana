@@ -15,9 +15,10 @@ import {
   type PromRuleGroupDTO,
 } from 'app/types/unified-alerting-dto';
 
+import { useDataSourcesForRules } from '../../hooks/useDataSourcesForRules';
 import { useRouteProxyActive } from '../../plugin-proxy/withRouteProxy';
 import { RuleSource, type RulesFilter } from '../../search/rulesSearchParser';
-import { getDatasourceAPIUid, getExternalRulesSources } from '../../utils/datasource';
+import { getDatasourceAPIUid, toDataSourceRulesSourceIdentifier } from '../../utils/datasource';
 import { type RulePositionHash, createRulePositionHash } from '../rulePositionHash';
 
 import { getDatasourceFilter } from './datasourceFilter';
@@ -66,9 +67,20 @@ export interface PromRuleWithOrigin {
 interface GetIteratorResult {
   iterable: AsyncIterableX<RuleWithOrigin>;
   abortController: AbortController;
+  /** Set when the search needs the data source-managed rules sources, but their list failed. */
+  rulesSourcesError?: Error;
 }
 
-export function useFilteredRulesIteratorProvider() {
+export interface FilteredRulesIteratorProvider {
+  getFilteredRulesIterator: (filterState: RulesFilter, options: FetchGroupsLimitOptions) => GetIteratorResult;
+  /** An iterator built while this is true has no data source-managed rules sources. */
+  isLoading: boolean;
+  /** Set when the rules source list failed. The iterator then has no data source-managed rules sources. */
+  error?: Error;
+}
+
+export function useFilteredRulesIteratorProvider(): FilteredRulesIteratorProvider {
+  const { items: rulesDataSources, isLoading, error } = useDataSourcesForRules();
   const prometheusGroupsGenerator = usePrometheusGroupsGenerator();
   const grafanaGroupsGenerator = useGrafanaGroupsGenerator({ limitAlerts: 0 });
   // Data source managed rules belong to the Prometheus Alerting plugin once it's there, so we stop
@@ -101,11 +113,16 @@ export function useFilteredRulesIteratorProvider() {
     );
 
     // Determine which data sources to use
-    const externalRulesSourcesToFetchFrom = getRulesSourcesFromFilter(filterState);
+    const externalRulesSourcesToFetchFrom = getRulesSourcesFromFilter(
+      filterState,
+      rulesDataSources.map(toDataSourceRulesSourceIdentifier)
+    );
 
     if (filterState.ruleSource === RuleSource.Grafana) {
       return { iterable: grafanaRulesGenerator, abortController };
     }
+
+    const rulesSourcesError = routeProxyActive ? undefined : error;
 
     const { groupMatches, ruleMatches } = getDatasourceFilter(filterState);
 
@@ -142,10 +159,10 @@ export function useFilteredRulesIteratorProvider() {
 
     const iterable = mergeIterables(iterablesToMerge);
 
-    return { iterable, abortController };
+    return { iterable, abortController, rulesSourcesError };
   };
 
-  return getFilteredRulesIterable;
+  return { getFilteredRulesIterator: getFilteredRulesIterable, isLoading, error };
 }
 
 function mergeIterables(iterables: Array<AsyncIterableX<RuleWithOrigin>>): AsyncIterableX<RuleWithOrigin> {
@@ -161,9 +178,10 @@ function mergeIterables(iterables: Array<AsyncIterableX<RuleWithOrigin>>): Async
  * Only allows Prometheus and Loki data source types.
  * Returns all external rules sources if no filter is provided.
  */
-function getRulesSourcesFromFilter(filter: RulesFilter): DataSourceRulesSourceIdentifier[] {
-  const allExternalSources = getExternalRulesSources();
-
+function getRulesSourcesFromFilter(
+  filter: RulesFilter,
+  allExternalSources: DataSourceRulesSourceIdentifier[]
+): DataSourceRulesSourceIdentifier[] {
   // If no filter is provided, return all external sources
   if (filter.dataSourceNames.length === 0) {
     return allExternalSources;

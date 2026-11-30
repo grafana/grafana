@@ -43,7 +43,7 @@ func TestMapperRegistry_DatasourceAliases(t *testing.T) {
 func TestMapperRegistry_DatasourceSharedGroup(t *testing.T) {
 	reg := NewMapperRegistry()
 
-	for _, subresource := range []string{"", "query", "caching"} {
+	for _, subresource := range []string{"", "query", "caching", "alertrules", "alertinstances", "alertnotifications"} {
 		shared, ok := reg.Get("datasource.grafana.app", "datasources", subresource)
 		require.True(t, ok)
 		plugin, ok := reg.Get("loki.datasource.grafana.app", "datasources", subresource)
@@ -109,7 +109,10 @@ func TestMapperRegistry_DatasourceEnumeration(t *testing.T) {
 	for _, mapping := range mappings {
 		resources = append(resources, mapping.APIResource)
 	}
-	assert.ElementsMatch(t, []string{"datasources", "datasources/query", "datasources/caching"}, resources)
+	assert.ElementsMatch(t, []string{
+		"datasources", "datasources/query", "datasources/caching",
+		"datasources/alertrules", "datasources/alertinstances", "datasources/alertnotifications",
+	}, resources)
 
 	// A plugin's own registered resources must not be replaced with shared datasource mappings.
 	reg.(mapper)["loki.datasource.grafana.app"] = map[string]translation{
@@ -286,6 +289,71 @@ func TestMapperRegistry_DashboardTemplates(t *testing.T) {
 		assert.True(t, mapping.SkipScope(verb), "verb %q must skip scope; dashboard template roles are unscoped", verb)
 	}
 	assert.False(t, mapping.HasFolderSupport(), "dashboard templates are not folder-scoped")
+}
+
+// TestMapperRegistry_UnscopedActions verifies resources whose API authorizers
+// check unscoped actions map each verb to those actions and skip scope.
+func TestMapperRegistry_UnscopedActions(t *testing.T) {
+	reg := NewMapperRegistry()
+
+	for _, tc := range []struct {
+		group, resource           string
+		read, write, deleteAction string
+	}{
+		{"notifications.alerting.grafana.app", "templategroups", "alert.notifications.templates:read", "alert.notifications.templates:write", "alert.notifications.templates:delete"},
+		{"notifications.alerting.grafana.app", "timeintervals", "alert.notifications.time-intervals:read", "alert.notifications.time-intervals:write", "alert.notifications.time-intervals:delete"},
+		{"alertenrichment.grafana.app", "alert-enrichments", "alert.enrichments:read", "alert.enrichments:write", "alert.enrichments:write"},
+		{"queries.grafana.app", "queries", "queries:read", "queries:write", "queries:write"},
+	} {
+		t.Run(tc.group+"/"+tc.resource, func(t *testing.T) {
+			mapping, ok := reg.Get(tc.group, tc.resource, "")
+			require.True(t, ok)
+
+			for verb, want := range map[string]string{
+				utils.VerbGet:              tc.read,
+				utils.VerbList:             tc.read,
+				utils.VerbWatch:            tc.read,
+				utils.VerbCreate:           tc.write,
+				utils.VerbUpdate:           tc.write,
+				utils.VerbPatch:            tc.write,
+				utils.VerbDelete:           tc.deleteAction,
+				utils.VerbDeleteCollection: tc.deleteAction,
+			} {
+				action, ok := mapping.Action(verb)
+				assert.True(t, ok, verb)
+				assert.Equal(t, want, action, verb)
+				assert.True(t, mapping.SkipScope(verb), "verb %q must skip scope; the actions are granted unscoped", verb)
+			}
+			assert.False(t, mapping.HasFolderSupport())
+		})
+	}
+}
+
+// TestMapperRegistry_InhibitionRules verifies inhibition rules map to their
+// UID-scoped actions, with create checked without a scope.
+func TestMapperRegistry_InhibitionRules(t *testing.T) {
+	reg := NewMapperRegistry()
+
+	mapping, ok := reg.Get("notifications.alerting.grafana.app", "inhibitionrules", "")
+	require.True(t, ok)
+
+	for verb, want := range map[string]string{
+		utils.VerbGet:              accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+		utils.VerbList:             accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+		utils.VerbWatch:            accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+		utils.VerbCreate:           accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+		utils.VerbUpdate:           accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+		utils.VerbPatch:            accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+		utils.VerbDelete:           accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
+		utils.VerbDeleteCollection: accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
+	} {
+		action, ok := mapping.Action(verb)
+		assert.True(t, ok, verb)
+		assert.Equal(t, want, action, verb)
+		assert.Equal(t, verb == utils.VerbCreate, mapping.SkipScope(verb), verb)
+	}
+	assert.Equal(t, "inhibition-rules:uid:rule1", mapping.Scope("rule1"))
+	assert.False(t, mapping.HasFolderSupport())
 }
 
 func TestMapperRegistry_InvalidDatasourceGroups(t *testing.T) {
@@ -732,6 +800,24 @@ func TestMapper_AnnotationSubresource_ActionSets(t *testing.T) {
 			assert.ElementsMatch(t, tt.expected, mapping.ActionSets(tt.verb))
 		})
 	}
+}
+
+func TestMapperRegistry_Banners(t *testing.T) {
+	reg := NewMapperRegistry()
+
+	mapping, ok := reg.Get("banners.grafana.app", "announcement-banners", "")
+	require.True(t, ok, "announcement-banners should be registered in the mapper")
+
+	for _, verb := range []string{
+		utils.VerbGet, utils.VerbList, utils.VerbWatch,
+		utils.VerbCreate, utils.VerbUpdate, utils.VerbPatch, utils.VerbDelete, utils.VerbDeleteCollection,
+	} {
+		action, ok := mapping.Action(verb)
+		assert.True(t, ok)
+		assert.Equal(t, "banners:write", action, "verb %q", verb)
+		assert.True(t, mapping.SkipScope(verb), "verb %q", verb)
+	}
+	assert.False(t, mapping.HasFolderSupport())
 }
 
 func TestMapperRegistry_Settings(t *testing.T) {
