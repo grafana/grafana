@@ -765,6 +765,27 @@ func NewMapperRegistry() MapperRegistry {
 				},
 				folderSupport: true,
 			},
+			// Comments on a notebook (comments.grafana.app Comments whose target is a Notebook) are
+			// authorized as this subresource: notebook scopes (notebooks:uid:..., and folders once
+			// notebooks can be in one) with their own comment actions. Unlike annotations there are no
+			// action sets: viewing or editing a notebook doesn't grant reading or writing its comments,
+			// only the comment actions do (fixed:notebooks:commenter). Granting them through the
+			// notebook and folder permission levels is a product decision for when notebook sharing lands.
+			"notebooks/comments": translation{
+				resource:  "notebooks",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:              "notebooks.comments:read",
+					utils.VerbList:             "notebooks.comments:read",
+					utils.VerbWatch:            "notebooks.comments:read",
+					utils.VerbCreate:           "notebooks.comments:write",
+					utils.VerbUpdate:           "notebooks.comments:write",
+					utils.VerbPatch:            "notebooks.comments:write",
+					utils.VerbDelete:           "notebooks.comments:write",
+					utils.VerbDeleteCollection: "notebooks.comments:write",
+				},
+				folderSupport: true,
+			},
 		},
 		"folder.grafana.app": {
 			"folders": newFolderTranslation(),
