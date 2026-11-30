@@ -6,9 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana/pkg/bus"
+	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestTxnRetryBackoff(t *testing.T) {
@@ -150,3 +153,24 @@ func TestIntegrationPublishAfterCommitWithNestedTransactions(t *testing.T) {
 
 type X struct{}
 type Y struct{}
+
+func TestPublishQueuedEvents(t *testing.T) {
+	b := bus.ProvideBus(tracing.InitializeTracerForTest())
+	var published []string
+	b.AddEventListener(func(_ context.Context, e *X) error { published = append(published, "x"); return nil })
+	b.AddEventListener(func(_ context.Context, e *Y) error {
+		published = append(published, "y")
+		return errors.New("listener failed")
+	})
+
+	sess := &DBSession{}
+	require.False(t, sess.HasQueuedEvents())
+	sess.PublishQueuedEvents(t.Context(), b)
+	require.Empty(t, published)
+
+	sess.PublishAfterCommit(&Y{})
+	sess.PublishAfterCommit(&X{})
+	require.True(t, sess.HasQueuedEvents())
+	sess.PublishQueuedEvents(t.Context(), b)
+	require.Equal(t, []string{"y", "x"}, published, "a failed listener does not stop later events")
+}
