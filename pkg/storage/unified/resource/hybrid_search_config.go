@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	sdkresource "github.com/grafana/grafana-app-sdk/resource"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -56,18 +57,19 @@ func (r *HybridSearchConfigRegistry) Reload(sources ...[]*app.ManifestData) {
 				for _, kind := range version.Kinds {
 					key := schema.GroupResource{Group: manifest.Group, Resource: kind.Resource}
 					config := declared[key]
-					config.cluster = config.cluster || kind.Scope == "Cluster"
+					scope := sdkresource.SchemaScope(kind.Scope)
+					config.cluster = config.cluster || scope == sdkresource.ClusterScope
 					if config.kind == "" {
 						config.kind = kind.Kind
 					}
 					if version.Served && kind.HasHybridEndpoint() {
-						switch kind.Scope {
-						case "Namespaced":
+						switch scope {
+						case sdkresource.NamespacedScope:
 							if !config.enabled {
 								config.enabled = true
 								config.kind = kind.Kind
 							}
-						case "Cluster":
+						case sdkresource.ClusterScope:
 							if !config.clusterEnabled {
 								config.clusterEnabled = true
 								config.kind = kind.Kind

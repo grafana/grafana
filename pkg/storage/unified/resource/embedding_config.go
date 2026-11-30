@@ -7,6 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	sdkresource "github.com/grafana/grafana-app-sdk/resource"
 )
 
 // EmbeddingConfig supplies text inputs only; its fields do not enable filtering.
@@ -104,7 +105,7 @@ func (r *EmbeddingConfigRegistry) Reload(sources ...[]*app.ManifestData) {
 							configs[gr.WithVersion(version.Name)] = EmbeddingConfig{
 								ReembedVersion: embed.ReembedVersion,
 								Fields:         slices.Clone(kind.Embed.Fields),
-								ClusterScoped:  kind.Scope == "Cluster",
+								ClusterScoped:  kind.Scope == string(sdkresource.ClusterScope),
 							}
 						}
 					}
