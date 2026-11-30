@@ -31,7 +31,7 @@ func testRuntime(retention time.Duration) *runner.Runtime {
 func TestLegacyHandlers_NoneWithoutAFactory(t *testing.T) {
 	withFactory(t, nil)
 
-	handlers, closeDB, err := legacyHandlers(context.Background(), testRuntime(time.Hour))
+	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
 	require.Empty(t, handlers, "the cascade covers unified storage only")
 	require.NotNil(t, closeDB, "callers defer this unconditionally")
@@ -44,7 +44,7 @@ func TestLegacyHandlers_NoneWhenTheFactoryReturnsNoProvider(t *testing.T) {
 		return nil, func() { closed = true }, nil
 	})
 
-	handlers, closeDB, err := legacyHandlers(context.Background(), testRuntime(time.Hour))
+	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
 	require.Empty(t, handlers, "an unconfigured legacy database turns the feature off")
 	closeDB()
@@ -56,7 +56,7 @@ func TestLegacyHandlers_AlertRuleHandlerWhenAProviderIsOpen(t *testing.T) {
 		return legacysql.NewDatabaseProvider(nil), func() {}, nil
 	})
 
-	handlers, closeDB, err := legacyHandlers(context.Background(), testRuntime(time.Hour))
+	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
 	defer closeDB()
 	require.Len(t, handlers, 1)
@@ -71,7 +71,7 @@ func TestLegacyHandlers_FactoryErrorStopsStartup(t *testing.T) {
 		return nil, func() { closed = true }, errors.New("dial tcp: refused")
 	})
 
-	handlers, closeDB, err := legacyHandlers(context.Background(), testRuntime(time.Hour))
+	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.ErrorContains(t, err, "open legacy database")
 	require.ErrorContains(t, err, "dial tcp: refused")
 	require.Empty(t, handlers)
@@ -86,7 +86,7 @@ func TestLegacyHandlers_NilCloserIsReplaced(t *testing.T) {
 		return legacysql.NewDatabaseProvider(nil), nil, nil
 	})
 
-	handlers, closeDB, err := legacyHandlers(context.Background(), testRuntime(time.Hour))
+	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
 	require.Len(t, handlers, 1)
 	require.NotNil(t, closeDB, "callers defer this unconditionally")
