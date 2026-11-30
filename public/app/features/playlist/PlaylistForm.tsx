@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { type Control, type FieldErrors, type UseFormRegister, useFieldArray } from 'react-hook-form';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -6,7 +7,7 @@ import { config } from '@grafana/runtime';
 import { Box, Button, Field, FieldSet, Input, LinkButton, Stack } from '@grafana/ui';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { Form } from 'app/core/components/Form/Form';
-import { DashboardPicker } from 'app/core/components/Select/DashboardPicker';
+import { DashboardPicker, type DashboardPickerDTO } from 'app/core/components/Select/DashboardPicker';
 import { TagFilter } from 'app/core/components/TagFilter/TagFilter';
 import { RepositorySelect } from 'app/features/provisioning/components/Shared/RepositorySelect';
 import { getManagerIdentity, isManagedByRepository } from 'app/features/provisioning/utils/managedResource';
@@ -37,6 +38,74 @@ interface Props {
   disableRepositorySelect?: boolean;
 }
 
+interface ItemsSectionProps {
+  control: Control<PlaylistSpec>;
+  register: UseFormRegister<PlaylistSpec>;
+  errors: FieldErrors<PlaylistSpec>;
+  intervalPlaceholder: string;
+}
+
+// Owns the field array so rows keep their interval (and validation) when reordered or removed.
+const PlaylistItemsSection = ({ control, register, errors, intervalPlaceholder }: ItemsSectionProps) => {
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'items' });
+  const dashboards = usePlaylistItems(fields);
+  const tagOptions = useMemo(() => {
+    return () => getGrafanaSearcher().tags({ kind: ['dashboard'] });
+  }, []);
+
+  const addByUID = (dashboard?: DashboardPickerDTO) => {
+    if (dashboard) {
+      append({ type: 'dashboard_by_uid', value: dashboard.uid });
+    }
+  };
+
+  const addByTag = (tags: string[]) => {
+    const tag = tags[0];
+    if (tag && !fields.some((item) => item.value === tag)) {
+      append({ type: 'dashboard_by_tag', value: tag });
+    }
+  };
+
+  const moveItem = (src: number, dst: number) => {
+    if (src !== dst && fields[src]) {
+      move(src, dst);
+    }
+  };
+
+  return (
+    <>
+      <PlaylistTable
+        fields={fields}
+        dashboards={dashboards}
+        register={register}
+        errors={errors}
+        deleteItem={remove}
+        moveItem={moveItem}
+        intervalPlaceholder={intervalPlaceholder}
+      />
+
+      <FieldSet label={t('playlist-edit.form.heading', 'Add dashboards')}>
+        <Box display="flex" direction="column" gap={2} paddingBottom={2}>
+          <Field label={t('playlist-edit.form.add-title-label', 'Add by title')} noMargin>
+            <DashboardPicker id="dashboard-picker" onChange={addByUID} key={fields.length} />
+          </Field>
+
+          <Field label={t('playlist-edit.form.add-tag-label', 'Add by tag')} noMargin>
+            <TagFilter
+              isClearable
+              tags={[]}
+              hideValues
+              tagOptions={tagOptions}
+              onChange={addByTag}
+              placeholder={t('playlist-edit.form.add-tag-placeholder', 'Select a tag')}
+            />
+          </Field>
+        </Box>
+      </FieldSet>
+    </>
+  );
+};
+
 export const PlaylistForm = ({
   onSubmit,
   playlist,
@@ -50,11 +119,6 @@ export const PlaylistForm = ({
   const playlistNameId = useId();
   const playlistIntervalId = useId();
   const { title: name, interval, items: propItems } = playlist.spec || {};
-  const tagOptions = useMemo(() => {
-    return () => getGrafanaSearcher().tags({ kind: ['dashboard'] });
-  }, []);
-
-  const { items, addByUID, addByTag, deleteItem, moveItem, updateItemInterval } = usePlaylistItems(propItems);
 
   // When the selector is locked the repository can't be changed, so derive the value from the
   // playlist (its managing repository, or "no repository" when unmanaged). Otherwise it's controlled.
@@ -65,13 +129,9 @@ export const PlaylistForm = ({
     : selectedRepository; // undefined leaves nothing selected (placeholder)
 
   const doSubmit = async (specUpdates: Playlist['spec']) => {
-    // Enter submits even with Save disabled, and per-item intervals aren't RHF fields.
-    if (items.some((item) => item.interval && !isValidInterval(item.interval))) {
-      return;
-    }
     setSaving(true);
-    // Strip UI-only properties (dashboards) from items before submission
-    const apiItems = items.map(({ dashboards, ...item }) => item);
+    // A cleared per-item interval means "use the playlist interval", so don't persist an empty string.
+    const apiItems = (specUpdates?.items ?? []).map((item) => ({ ...item, interval: item.interval || undefined }));
     try {
       // The direct-save path navigates away; the provisioned path returns after opening the drawer,
       // so reset `saving` here or the Save button would keep spinning behind the drawer.
@@ -90,10 +150,9 @@ export const PlaylistForm = ({
   };
 
   return (
-    <Form<PlaylistSpec> onSubmit={doSubmit} validateOn={'onBlur'}>
-      {({ register, errors, watch }) => {
-        const hasInvalidItemInterval = items.some((item) => item.interval && !isValidInterval(item.interval));
-        const isDisabled = items.length === 0 || Object.keys(errors).length > 0 || hasInvalidItemInterval;
+    <Form<PlaylistSpec> onSubmit={doSubmit} validateOn="onChange" defaultValues={{ items: propItems ?? [] }}>
+      {({ register, errors, watch, control }) => {
+        const isDisabled = !watch('items')?.length || Object.keys(errors).length > 0;
         // Blank rows inherit the global interval, so track its live value for their placeholders.
         const currentInterval = watch('interval') || interval || DEFAULT_INTERVAL;
         return (
@@ -124,9 +183,9 @@ export const PlaylistForm = ({
                   type="text"
                   {...register('interval', {
                     required: t('playlist-edit.form.interval-required', 'Interval is required'),
-                      validate: (value) =>
-                          isValidInterval(value) ||
-                          t('playlist-edit.form.interval-invalid', 'Invalid interval, e.g. 30s, 5m or 1h'),
+                    validate: (value) =>
+                      isValidInterval(value) ||
+                      t('playlist-edit.form.interval-invalid', 'Invalid interval, e.g. 30s, 5m or 1h'),
                   })}
                   placeholder={t('playlist-edit.form.interval-placeholder', '5m')}
                   defaultValue={interval ?? '5m'}
@@ -150,32 +209,12 @@ export const PlaylistForm = ({
               </Box>
             )}
 
-            <PlaylistTable
-              items={items}
-              deleteItem={deleteItem}
-              moveItem={moveItem}
+            <PlaylistItemsSection
+              control={control}
+              register={register}
+              errors={errors}
               intervalPlaceholder={currentInterval}
-              updateItemInterval={updateItemInterval}
             />
-
-            <FieldSet label={t('playlist-edit.form.heading', 'Add dashboards')}>
-              <Box display="flex" direction="column" gap={2} paddingBottom={2}>
-                <Field label={t('playlist-edit.form.add-title-label', 'Add by title')} noMargin>
-                  <DashboardPicker id="dashboard-picker" onChange={addByUID} key={items.length} />
-                </Field>
-
-                <Field label={t('playlist-edit.form.add-tag-label', 'Add by tag')} noMargin>
-                  <TagFilter
-                    isClearable
-                    tags={[]}
-                    hideValues
-                    tagOptions={tagOptions}
-                    onChange={addByTag}
-                    placeholder={t('playlist-edit.form.add-tag-placeholder', 'Select a tag')}
-                  />
-                </Field>
-              </Box>
-            </FieldSet>
 
             <Stack>
               <Button type="submit" variant="primary" disabled={isDisabled} icon={saving ? 'spinner' : undefined}>

@@ -1,13 +1,13 @@
 import { type Location } from 'history';
 import { pickBy } from 'lodash';
 
-import { locationUtil, urlUtil, rangeUtil } from '@grafana/data';
+import { locationUtil, urlUtil } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { StateManagerBase } from 'app/core/services/StateManagerBase';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
 
-import { loadDashboards } from './utils';
+import { loadDashboards, parseIntervalMs } from './utils';
 
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -39,16 +39,6 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     super({ isPlaying: false });
 
     this.locationUpdated = this.locationUpdated.bind(this);
-  }
-
-  // Deliberately lenient (saved playlists like "1h " must keep playing as before); only the form is strict.
-  private toIntervalMs(value: string | undefined, fallback: number): number {
-    try {
-      const ms = rangeUtil.intervalToMs(value ?? '');
-      return ms > 0 ? ms : fallback;
-    } catch {
-      return fallback;
-    }
   }
 
   private navigateToDashboard(replaceHistoryEntry = false) {
@@ -116,20 +106,16 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
       return;
     }
 
-    const globalInterval = this.toIntervalMs(playlist.spec.interval, DEFAULT_INTERVAL_MS);
+    // Deliberately lenient (saved playlists like "1h " must keep playing as before); only the form is strict.
+    const globalInterval = parseIntervalMs(playlist.spec.interval) ?? DEFAULT_INTERVAL_MS;
 
-    let items;
-    try {
-      items = await loadDashboards(playlist.spec.items);
-    } catch {
-      return;
-    }
+    const items = await loadDashboards(playlist.spec.items);
 
     const entries: Array<{ url: string; interval: number }> = [];
     for (const item of items) {
       if (item.dashboards) {
         // A tag item can expand to several dashboards; they all share its interval.
-        const interval = this.toIntervalMs(item.interval, globalInterval);
+        const interval = parseIntervalMs(item.interval) ?? globalInterval;
         for (const dash of item.dashboards) {
           entries.push({ url: dash.url, interval });
         }

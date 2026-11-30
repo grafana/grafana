@@ -246,10 +246,10 @@ describe('PlaylistSrv', () => {
     expect(srv.state.isPlaying).toBe(false);
   });
 
-  it('does not throw or enter the playing state when loading dashboards fails', async () => {
+  it('rejects without entering the playing state when loading dashboards fails', async () => {
     loadDashboardsMock.mockRejectedValueOnce(new Error('boom'));
 
-    await expect(srv.start(mockPlaylist)).resolves.toBeUndefined();
+    await expect(srv.start(mockPlaylist)).rejects.toThrow('boom');
     expect(srv.state.isPlaying).toBe(false);
   });
 

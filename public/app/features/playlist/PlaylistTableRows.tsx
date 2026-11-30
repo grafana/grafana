@@ -2,6 +2,7 @@ import { css, cx } from '@emotion/css';
 import { Draggable } from '@hello-pangea/dnd';
 import pluralize from 'pluralize';
 import { type ReactNode } from 'react';
+import { type FieldArrayWithId, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -9,21 +10,26 @@ import { Trans, t } from '@grafana/i18n';
 import { Icon, IconButton, Input, Tooltip, useStyles2, Spinner, type IconName } from '@grafana/ui';
 import { TagBadge } from 'app/core/components/TagFilter/TagBadge';
 
-import { type PlaylistItemUI } from './types';
+import { type PlaylistSpec } from '../../api/clients/playlist/v1';
+import { type DashboardQueryResult } from '../search/service/types';
+
+import { itemKey } from './usePlaylistItems';
 import { isValidInterval } from './utils';
 
 interface Props {
-  items: PlaylistItemUI[];
+  fields: Array<FieldArrayWithId<PlaylistSpec, 'items'>>;
+  dashboards: Record<string, DashboardQueryResult[]>;
+  register: UseFormRegister<PlaylistSpec>;
+  errors: FieldErrors<PlaylistSpec>;
   onDelete: (idx: number) => void;
   /** Placeholder for blank per-item intervals (the global interval). */
   intervalPlaceholder?: string;
-  onUpdateInterval?: (idx: number, interval: string) => void;
 }
 
-export const PlaylistTableRows = ({ items, onDelete, intervalPlaceholder, onUpdateInterval }: Props) => {
+export const PlaylistTableRows = ({ fields, dashboards, register, errors, onDelete, intervalPlaceholder }: Props) => {
   const styles = useStyles2(getStyles);
 
-  if (!items?.length) {
+  if (!fields.length) {
     return (
       <div>
         <em>
@@ -33,12 +39,13 @@ export const PlaylistTableRows = ({ items, onDelete, intervalPlaceholder, onUpda
     );
   }
 
-  const renderItem = (item: PlaylistItemUI) => {
+  const renderItem = (item: FieldArrayWithId<PlaylistSpec, 'items'>) => {
     let icon: IconName = item.type === 'dashboard_by_tag' ? 'apps' : 'tag-alt';
     const info: ReactNode[] = [];
 
-    const first = item.dashboards?.[0];
-    if (!item.dashboards) {
+    const itemDashboards = dashboards[itemKey(item)];
+    const first = itemDashboards?.[0];
+    if (!itemDashboards) {
       info.push(<Spinner key="spinner" />);
     } else if (item.type === 'dashboard_by_tag') {
       info.push(<TagBadge key={item.value} label={item.value} removeIcon={false} count={0} />);
@@ -53,11 +60,11 @@ export const PlaylistTableRows = ({ items, onDelete, intervalPlaceholder, onUpda
           </span>
         );
       } else {
-        info.push(<span key="info">&nbsp; {pluralize('dashboard', item.dashboards.length, true)}</span>);
+        info.push(<span key="info">&nbsp; {pluralize('dashboard', itemDashboards.length, true)}</span>);
       }
     } else if (first) {
       info.push(
-        item.dashboards.length > 1 ? (
+        itemDashboards.length > 1 ? (
           <span key="multiple-dashboards">
             &nbsp;{' '}
             <span key="info">
@@ -103,10 +110,10 @@ export const PlaylistTableRows = ({ items, onDelete, intervalPlaceholder, onUpda
 
   return (
     <>
-      {items.map((item, index) => {
-        const isInvalid = !!item.interval && !isValidInterval(item.interval);
+      {fields.map((item, index) => {
+        const isInvalid = !!errors.items?.[index]?.interval;
         return (
-          <Draggable key={`${index}/${item.value}`} draggableId={`${index}`} index={index}>
+          <Draggable key={item.id} draggableId={item.id} index={index}>
             {(provided) => (
               <div
                 className={cx(styles.row, isInvalid && styles.rowInvalid)}
@@ -131,28 +138,41 @@ export const PlaylistTableRows = ({ items, onDelete, intervalPlaceholder, onUpda
                     theme={isInvalid ? 'error' : 'info'}
                     placement="top"
                   >
-                    <Input
-                      width={16}
-                      type="text"
-                      prefix={<Icon name="clock-nine" />}
-                      // Controlled so each value stays with its item after a reorder.
-                      value={item.interval ?? ''}
-                      placeholder={
-                        intervalPlaceholder
-                          ? t('playlist.playlist-table-rows.interval-placeholder', 'Default ({{interval}})', {
-                              interval: intervalPlaceholder,
-                            })
-                          : undefined
-                      }
-                      invalid={isInvalid}
-                      suffix={isInvalid ? <Icon name="exclamation-circle" className={styles.invalidIcon} /> : undefined}
-                      aria-label={t(
-                        'playlist.playlist-table-rows.aria-label-item-interval',
-                        'Interval for {{itemValue}}',
-                        { itemValue: item.value }
+                    {/* Tooltip overrides its child's ref, which would drop the one react-hook-form registers. */}
+                    <div>
+                      {isInvalid && (
+                        <span id={`${item.id}-interval-message`} hidden>
+                          {invalidMessage}
+                        </span>
                       )}
-                      onChange={(e) => onUpdateInterval?.(index, e.currentTarget.value.trim())}
-                    />
+                      <Input
+                        aria-describedby={isInvalid ? `${item.id}-interval-message` : undefined}
+                        width={16}
+                        type="text"
+                        prefix={<Icon name="clock-nine" />}
+                        {...register(`items.${index}.interval`, {
+                          setValueAs: (value: string) => value.trim(),
+                          validate: (value) => !value || isValidInterval(value) || invalidMessage,
+                        })}
+                        defaultValue={item.interval ?? ''}
+                        placeholder={
+                          intervalPlaceholder
+                            ? t('playlist.playlist-table-rows.interval-placeholder', 'Default ({{interval}})', {
+                                interval: intervalPlaceholder,
+                              })
+                            : undefined
+                        }
+                        invalid={isInvalid}
+                        suffix={
+                          isInvalid ? <Icon name="exclamation-circle" className={styles.invalidIcon} /> : undefined
+                        }
+                        aria-label={t(
+                          'playlist.playlist-table-rows.aria-label-item-interval',
+                          'Interval for {{itemValue}}',
+                          { itemValue: item.value }
+                        )}
+                      />
+                    </div>
                   </Tooltip>
                   <div className={styles.separator} />
                   <IconButton

@@ -1,21 +1,34 @@
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
+import { type FieldArrayWithId, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 import { t } from '@grafana/i18n';
 import { FieldSet } from '@grafana/ui';
 
+import { type PlaylistSpec } from '../../api/clients/playlist/v1';
+import { type DashboardQueryResult } from '../search/service/types';
+
 import { PlaylistTableRows } from './PlaylistTableRows';
-import { type PlaylistItemUI } from './types';
 
 interface Props {
-  items: PlaylistItemUI[];
+  fields: Array<FieldArrayWithId<PlaylistSpec, 'items'>>;
+  dashboards: Record<string, DashboardQueryResult[]>;
+  register: UseFormRegister<PlaylistSpec>;
+  errors: FieldErrors<PlaylistSpec>;
   deleteItem: (idx: number) => void;
   moveItem: (src: number, dst: number) => void;
   /** Placeholder for blank per-item intervals (the global interval). */
   intervalPlaceholder?: string;
-  updateItemInterval?: (idx: number, interval: string) => void;
 }
 
-export const PlaylistTable = ({ items, deleteItem, moveItem, intervalPlaceholder, updateItemInterval }: Props) => {
+export const PlaylistTable = ({
+  fields,
+  dashboards,
+  register,
+  errors,
+  deleteItem,
+  moveItem,
+  intervalPlaceholder,
+}: Props) => {
   const onDragEnd = (d: DropResult) => {
     if (d.destination) {
       moveItem(d.source.index, d.destination?.index);
@@ -30,10 +43,12 @@ export const PlaylistTable = ({ items, deleteItem, moveItem, intervalPlaceholder
             return (
               <div ref={provided.innerRef} {...provided.droppableProps}>
                 <PlaylistTableRows
-                  items={items}
+                  fields={fields}
+                  dashboards={dashboards}
+                  register={register}
+                  errors={errors}
                   onDelete={deleteItem}
                   intervalPlaceholder={intervalPlaceholder}
-                  onUpdateInterval={updateItemInterval}
                 />
                 {provided.placeholder}
               </div>
