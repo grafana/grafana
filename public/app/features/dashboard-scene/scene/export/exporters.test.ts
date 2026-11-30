@@ -63,6 +63,7 @@ jest.mock('@grafana/runtime', () => ({
     };
   },
   config: {
+    theme2: jest.requireActual('@grafana/data').createTheme(),
     buildInfo: {},
     apps: {},
     featureToggles: {

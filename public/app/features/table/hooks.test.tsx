@@ -31,6 +31,7 @@ jest.mock('@grafana/data', () => {
 });
 
 jest.mock('app/core/config', () => ({
+  __esModule: true,
   ...jest.requireActual('app/core/config'),
   getConfig: jest.fn(() => ({ disableSanitizeHtml: false })),
 }));
