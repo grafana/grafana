@@ -1,6 +1,5 @@
 import { type ResourceStats } from 'app/api/clients/provisioning/v0alpha1';
-
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { computeFolderCounts, computeKindTotals, percent } from './stats';
 
@@ -34,12 +33,12 @@ const stats: ResourceStats = {
 
 describe('computeKindTotals', () => {
   it('returns one totals entry per kind, in order', () => {
-    const totals = computeKindTotals(stats, [resourceKindInfos.dashboard, resourceKindInfos.playlist]);
+    const totals = computeKindTotals(stats, [CORE_KINDS.dashboard, CORE_KINDS.playlist]);
     expect(totals.map((t) => t.kind.kind)).toEqual(['Dashboard', 'Playlist']);
   });
 
   it('sums instance and managed (git sync + other) counts per kind', () => {
-    const totals = computeKindTotals(stats, [resourceKindInfos.dashboard, resourceKindInfos.playlist]);
+    const totals = computeKindTotals(stats, [CORE_KINDS.dashboard, CORE_KINDS.playlist]);
     expect(totals[0].totals).toEqual({ instanceTotal: 100, managed: 50 });
     expect(totals[1].totals).toEqual({ instanceTotal: 20, managed: 5 });
   });
@@ -63,13 +62,13 @@ describe('computeKindTotals', () => {
           },
         ],
       },
-      [resourceKindInfos.dashboard]
+      [CORE_KINDS.dashboard]
     );
     expect(totals[0].totals).toEqual({ instanceTotal: 10, managed: 4 });
   });
 
   it('reports zeros when there is no data', () => {
-    const totals = computeKindTotals(undefined, [resourceKindInfos.dashboard]);
+    const totals = computeKindTotals(undefined, [CORE_KINDS.dashboard]);
     expect(totals[0].totals).toEqual({ instanceTotal: 0, managed: 0 });
   });
 });

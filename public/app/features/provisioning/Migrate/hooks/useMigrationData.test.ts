@@ -5,10 +5,11 @@ import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1'
 import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AnnoKeyFolder, AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
 
 import { setupProvisioningMswServer } from '../../mocks/server';
-import { getMigratableKinds, resourceKindInfos } from '../../utils/resourceKinds';
+import { getMigratableKinds, listKind } from '../../utils/resourceKinds';
 
 import { useMigrationData } from './useMigrationData';
 
@@ -317,7 +318,7 @@ describe('useMigrationData (non-folder kinds)', () => {
     server.use(http.get(searchRoute, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     mockPlaylists([playlist('p1', 'Morning rotation')]);
 
-    const { result } = renderHook(() => useMigrationData([resourceKindInfos.playlist]), { wrapper });
+    const { result } = renderHook(() => useMigrationData([CORE_KINDS.playlist]), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.isError).toBe(false);
@@ -349,7 +350,7 @@ describe('useMigrationData (non-folder kinds)', () => {
     server.use(http.get(LIBRARY_PANELS_ROUTE, () => HttpResponse.json({ metadata: {} })));
 
     // Library panels list via getBackendSrv and ignore dispatch.
-    const result = await resourceKindInfos.librarypanel.list();
+    const result = await listKind(CORE_KINDS.librarypanel, { dispatch: jest.fn() });
     expect(result).toEqual([]);
   });
 

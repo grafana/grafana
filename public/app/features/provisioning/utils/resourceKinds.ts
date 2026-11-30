@@ -47,81 +47,8 @@ interface ResourceListDeps {
   availableResources?: SupportedResource[];
 }
 
-/**
- * Ties each registry entry to the {@link CORE_KINDS} row of the same key, so an entry cannot spread
- * another kind's row. `Record<string, unknown>` admits the fields only provisioning adds.
- */
-type OnCoreKinds = {
-  [K in keyof typeof CORE_KINDS]?: (typeof CORE_KINDS)[K] & Record<string, unknown>;
-};
-
-/**
- * Git Sync details for the core kinds that provisioning manages. Each entry builds on the kind's
- * shared description in {@link CORE_KINDS} (identity, icon, label, pages) and adds what only
- * provisioning needs.
- *
- * Adding a kind is ONE entry here and one in {@link CORE_KINDS} (plus, if needed, enabling it on the
- * backend so it appears in the settings endpoint's `availableResources`). Entries are validated
- * against {@link ResourceKindInfo} where `allKindInfos` is built below.
- */
-export const resourceKindInfos = {
-  folder: {
-    ...CORE_KINDS.folder,
-    list: () => listViaSearch(CORE_KINDS.folder.searchKind),
-    alwaysAvailable: true,
-  },
-  dashboard: {
-    ...CORE_KINDS.dashboard,
-    list: () => listViaSearch(CORE_KINDS.dashboard.searchKind),
-    alwaysAvailable: true,
-  },
-  playlist: {
-    ...CORE_KINDS.playlist,
-    // Playlists aren't in the unified search index; list them through their
-    // generated apiserver client (which carries the v1→v0alpha1 fallback).
-    list: ({ dispatch }: ResourceListDeps) => listPlaylists(dispatch),
-    // Gated on availableResources — not part of the static folder+dashboard base.
-    alwaysAvailable: false,
-    // The playlist list is fetched elsewhere; invalidate it so a committed change shows up there.
-    invalidateListTags: () => playlistAPIv1.util.invalidateTags(['Playlist']),
-  },
-  librarypanel: {
-    ...CORE_KINDS.librarypanel,
-    // Library panels aren't in the unified search index; list them through their
-    // apiserver (same group as dashboards, v0alpha1). Gated out of migration by
-    // default — they ship disabled and aren't in the static base — so this only
-    // runs once the backend reports the kind as available.
-    list: () => listViaApiserver(CORE_KINDS.librarypanel.group, 'v0alpha1', CORE_KINDS.librarypanel.resource),
-    alwaysAvailable: false,
-  },
-  repository: {
-    ...CORE_KINDS.repository,
-    // Provisioning's own configuration is never a migration target: it is the mechanism that
-    // moves resources into a repository, so it is not one of the resources moved.
-    list: async () => [],
-    alwaysAvailable: false,
-  },
-  connection: {
-    ...CORE_KINDS.connection,
-    // Not a migration target, for the same reason as repositories.
-    list: async () => [],
-    alwaysAvailable: false,
-  },
-  datasource: {
-    ...CORE_KINDS.datasource,
-    list: ({ availableResources }: ResourceListDeps) => {
-      const { group, resource, kind } = CORE_KINDS.datasource;
-      return listCollectionMembers(group, resource, kind, availableResources);
-    },
-    alwaysAvailable: false,
-  },
-} as const satisfies OnCoreKinds;
-
-/**
- * Consumer-facing shape of a registry entry: the kind's shared description plus what provisioning
- * needs to know about it.
- */
-export interface ResourceKindInfo extends KindInfo {
+/** What provisioning adds to a {@link CORE_KINDS} row for a kind it manages. */
+interface GitSyncKind {
   /**
    * Enumerates every resource of this kind on the instance. Each kind owns how it
    * lists itself — dashboards/folders through the unified search index, playlists
@@ -145,10 +72,52 @@ export interface ResourceKindInfo extends KindInfo {
   invalidateListTags?: () => UnknownAction;
 }
 
-// Widening the `as const` registry to ResourceKindInfo[] here also validates every entry against the
-// interface — a missing or mis-typed field (e.g. an unknown `icon`) fails at this line rather than at
-// each call site.
-const allKindInfos: ResourceKindInfo[] = Object.values(resourceKindInfos);
+/**
+ * The kinds that provisioning manages, keyed by their {@link CORE_KINDS} row, so a kind is found by
+ * the row the registry returns. Adding a kind is ONE entry here and one in {@link CORE_KINDS} (plus,
+ * if needed, enabling it on the backend so it appears in the settings endpoint's `availableResources`).
+ */
+const gitSyncKinds = new Map<KindInfo, GitSyncKind>([
+  [CORE_KINDS.folder, { list: () => listViaSearch(CORE_KINDS.folder.searchKind), alwaysAvailable: true }],
+  [CORE_KINDS.dashboard, { list: () => listViaSearch(CORE_KINDS.dashboard.searchKind), alwaysAvailable: true }],
+  [
+    CORE_KINDS.playlist,
+    {
+      // Playlists aren't in the unified search index; list them through their
+      // generated apiserver client (which carries the v1→v0alpha1 fallback).
+      list: ({ dispatch }) => listPlaylists(dispatch),
+      // Gated on availableResources — not part of the static folder+dashboard base.
+      alwaysAvailable: false,
+      // The playlist list is fetched elsewhere; invalidate it so a committed change shows up there.
+      invalidateListTags: () => playlistAPIv1.util.invalidateTags(['Playlist']),
+    },
+  ],
+  [
+    CORE_KINDS.librarypanel,
+    {
+      // Library panels aren't in the unified search index; list them through their
+      // apiserver (same group as dashboards, v0alpha1). Gated out of migration by
+      // default — they ship disabled and aren't in the static base — so this only
+      // runs once the backend reports the kind as available.
+      list: () => listViaApiserver(CORE_KINDS.librarypanel.group, 'v0alpha1', CORE_KINDS.librarypanel.resource),
+      alwaysAvailable: false,
+    },
+  ],
+  // Provisioning's own configuration is never a migration target: it is the mechanism that
+  // moves resources into a repository, so it is not one of the resources moved.
+  [CORE_KINDS.repository, { list: async () => [], alwaysAvailable: false }],
+  [CORE_KINDS.connection, { list: async () => [], alwaysAvailable: false }],
+  [
+    CORE_KINDS.datasource,
+    {
+      list: ({ availableResources }) => {
+        const { group, resource, kind } = CORE_KINDS.datasource;
+        return listCollectionMembers(group, resource, kind, availableResources);
+      },
+      alwaysAvailable: false,
+    },
+  ],
+]);
 
 /**
  * Stable key for a kind: its Kubernetes kind in lower case, such as `playlist`, which is also the
@@ -161,17 +130,14 @@ export function getKindKey(kind: Pick<KindInfo, 'kind'>): string {
   return kind.kind.toLowerCase();
 }
 
-/**
- * Whether two descriptions name the same kind. The entries above are copies of their
- * {@link CORE_KINDS} rows, so `===` tells a copy from its row. The group and the kind do not.
- */
-export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
-  return a.group === b.group && a.kind === b.kind;
+/** The Git Sync details provisioning keeps for a kind, if it manages it. */
+export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
+  return gitSyncKinds.get(kind);
 }
 
-/** The Git Sync details provisioning keeps for a kind, if it keeps any. */
-export function findResourceKindInfo(kind: Pick<KindInfo, 'group' | 'kind'>): ResourceKindInfo | undefined {
-  return allKindInfos.find((info) => isSameKind(info, kind));
+/** Every resource of a kind that provisioning manages; none for any other kind. */
+export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<ListedResource[]> {
+  return gitSyncKinds.get(kind)?.list(deps) ?? Promise.resolve([]);
 }
 
 /** The kind of an object in an API response, which may leave out its group or its kind. */
@@ -212,21 +178,21 @@ export function isResourceKindAvailable(info: KindInfo, availableResources: Supp
  * `[provisioning] resources` config that omits or disables a kind (even
  * dashboards) is honored. Before settings load (`availableResources` undefined)
  * we fall back to the static base (`alwaysAvailable`, i.e. dashboards) so the
- * common case isn't blank during the initial render. Each returned kind knows
- * how to `list()` itself.
+ * common case isn't blank during the initial render. {@link listKind} lists each returned kind.
  */
-export function getMigratableKinds(availableResources?: SupportedResource[]): ResourceKindInfo[] {
-  return allKindInfos.filter((info) => {
-    if (info === resourceKindInfos.folder) {
-      return false;
-    }
-    return availableResources ? isResourceKindAvailable(info, availableResources) : info.alwaysAvailable;
-  });
+export function getMigratableKinds(availableResources?: SupportedResource[]): KindInfo[] {
+  return Array.from(gitSyncKinds)
+    .filter(
+      ([kind, { alwaysAvailable }]) =>
+        kind !== CORE_KINDS.folder &&
+        (availableResources ? isResourceKindAvailable(kind, availableResources) : alwaysAvailable)
+    )
+    .map(([kind]) => kind);
 }
 
 // --- Resource enumeration -------------------------------------------------
-// How each kind lists itself, backing the `list()` methods above. Kept here so
-// the registry stays the single place that knows how to enumerate each kind.
+// How each kind lists itself, backing the `list` functions above. Kept here so
+// this module stays the single place that knows how to enumerate each kind.
 
 const PAGE_SIZE = 200;
 // How many page requests to have in flight at once, so a large instance doesn't

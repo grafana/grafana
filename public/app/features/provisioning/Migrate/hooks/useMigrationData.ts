@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { t } from '@grafana/i18n';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 import { useDispatch } from 'app/types/store';
 
 import { isAppGeneratedResource } from '../../utils/managedResource';
-import { type ListedResource, type ResourceKindInfo, resourceKindInfos } from '../../utils/resourceKinds';
+import { type ListedResource, listKind } from '../../utils/resourceKinds';
 
 /**
  * A single resource that can be migrated, tagged with its kind so the selection
@@ -18,7 +20,7 @@ import { type ListedResource, type ResourceKindInfo, resourceKindInfos } from '.
 export interface MigratableResource {
   uid: string;
   title: string;
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   /** The group serving this resource, when the kind's registry group names a collection. */
   group?: string;
 }
@@ -74,17 +76,17 @@ interface State {
    * but still useful; callers surface this so a partial list isn't mistaken for
    * the full set (e.g. before treating "select all" as "migrate everything").
    */
-  failedKinds: ResourceKindInfo[];
+  failedKinds: KindInfo[];
 }
 
 interface KindResult {
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   raw: ListedResource[];
 }
 
 /** Synthetic folder UID for a non-folder kind. Namespaced so it can't collide
  * with a real folder uid. */
-function syntheticFolderUid(kind: ResourceKindInfo): string {
+function syntheticFolderUid(kind: KindInfo): string {
   return `__migrate_${kind.kind.toLowerCase()}__`;
 }
 
@@ -240,7 +242,7 @@ function aggregate(folders: ListedResource[], results: KindResult[]): { rows: Fo
  * lands, swap the body to consume it.
  */
 export function useMigrationData(
-  kinds: ResourceKindInfo[],
+  kinds: KindInfo[],
   availableResources?: SupportedResource[]
 ): State & { refetch: () => void } {
   const dispatch = useDispatch();
@@ -270,8 +272,8 @@ export function useMigrationData(
       // fall back to the error state when nothing could be loaded at all.
       const outcomes = await Promise.allSettled([
         // Folders list through the searcher and ignore dispatch.
-        needsFolders ? resourceKindInfos.folder.list() : Promise.resolve<ListedResource[]>([]),
-        ...kinds.map((kind) => kind.list({ dispatch, availableResources })),
+        needsFolders ? listKind(CORE_KINDS.folder, { dispatch }) : Promise.resolve<ListedResource[]>([]),
+        ...kinds.map((kind) => listKind(kind, { dispatch, availableResources })),
       ]);
       if (cancelled) {
         return;
@@ -280,7 +282,7 @@ export function useMigrationData(
       const [folderOutcome, ...kindOutcomes] = outcomes;
       const folders = folderOutcome.status === 'fulfilled' ? folderOutcome.value : [];
       const results: KindResult[] = [];
-      const failedKinds: ResourceKindInfo[] = [];
+      const failedKinds: KindInfo[] = [];
       kinds.forEach((kind, index) => {
         const outcome = kindOutcomes[index];
         if (outcome.status === 'fulfilled') {

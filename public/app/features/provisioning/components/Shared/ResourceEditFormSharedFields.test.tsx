@@ -15,7 +15,6 @@ import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
 import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 import { type ProvisionedDashboardFormData } from '../../types/form';
-import { resourceKindInfos } from '../../utils/resourceKinds';
 
 import { ResourceEditFormSharedFields } from './ResourceEditFormSharedFields';
 
@@ -267,7 +266,7 @@ describe('ResourceEditFormSharedFields', () => {
     });
 
     it('should render folder and filename fields for the provisioning copy of the dashboard kind', () => {
-      setup({ isNew: true, kind: resourceKindInfos.dashboard });
+      setup({ isNew: true, kind: CORE_KINDS.dashboard });
 
       expect(screen.getByRole('textbox', { name: /filename/i })).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: /folder/i })).toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { render, screen } from 'test/test-utils';
 
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { ResourcesToMigrate } from './ResourcesToMigrate';
 import { type FolderRow } from './hooks/useMigrationData';
@@ -12,8 +12,8 @@ const folders: FolderRow[] = [
     path: [],
     resourceCount: 2,
     directResources: [
-      { uid: 'd1', title: 'Dashboard One', kind: resourceKindInfos.dashboard },
-      { uid: 'd2', title: 'Dashboard Two', kind: resourceKindInfos.dashboard },
+      { uid: 'd1', title: 'Dashboard One', kind: CORE_KINDS.dashboard },
+      { uid: 'd2', title: 'Dashboard Two', kind: CORE_KINDS.dashboard },
     ],
   },
 ];
@@ -100,7 +100,7 @@ describe('ResourcesToMigrate', () => {
         path: ['Users'],
         parentUid: 'users',
         resourceCount: 1,
-        directResources: [{ uid: 'f1', title: 'SomeUser Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'f1', title: 'SomeUser Board', kind: CORE_KINDS.dashboard }],
       },
       {
         uid: 'someuser-sub',
@@ -108,7 +108,7 @@ describe('ResourcesToMigrate', () => {
         path: ['Users', 'SomeUser'],
         parentUid: 'someuser',
         resourceCount: 1,
-        directResources: [{ uid: 'fs1', title: 'Sub Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'fs1', title: 'Sub Board', kind: CORE_KINDS.dashboard }],
       },
     ];
     const containers: FolderRow[] = [{ uid: 'users', title: 'Users', path: [], resourceCount: 0, directResources: [] }];
@@ -342,8 +342,8 @@ describe('ResourcesToMigrate', () => {
         path: [],
         resourceCount: 2,
         directResources: [
-          { uid: 'p1', title: 'Morning rotation', kind: resourceKindInfos.playlist },
-          { uid: 'p2', title: 'Ops wall', kind: resourceKindInfos.playlist },
+          { uid: 'p1', title: 'Morning rotation', kind: CORE_KINDS.playlist },
+          { uid: 'p2', title: 'Ops wall', kind: CORE_KINDS.playlist },
         ],
       },
     ];
@@ -387,7 +387,7 @@ describe('ResourcesToMigrate', () => {
       title: `Folder ${i}`,
       path: [],
       resourceCount: 25 - i,
-      directResources: [{ uid: `r-${i}`, title: `Resource ${i}`, kind: resourceKindInfos.dashboard }],
+      directResources: [{ uid: `r-${i}`, title: `Resource ${i}`, kind: CORE_KINDS.dashboard }],
     }));
 
     it('paginates when there are more folders than a page holds', () => {
@@ -475,8 +475,8 @@ describe('ResourcesToMigrate', () => {
         path: [],
         resourceCount: 2,
         directResources: [
-          { uid: 'a1', title: 'Alpha One', kind: resourceKindInfos.dashboard },
-          { uid: 'a2', title: 'Alpha Two', kind: resourceKindInfos.dashboard },
+          { uid: 'a1', title: 'Alpha One', kind: CORE_KINDS.dashboard },
+          { uid: 'a2', title: 'Alpha Two', kind: CORE_KINDS.dashboard },
         ],
       },
       {
@@ -484,7 +484,7 @@ describe('ResourcesToMigrate', () => {
         title: 'Beta',
         path: [],
         resourceCount: 5,
-        directResources: [{ uid: 'b1', title: 'Beta One', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'b1', title: 'Beta One', kind: CORE_KINDS.dashboard }],
       },
     ];
 
@@ -511,7 +511,7 @@ describe('ResourcesToMigrate', () => {
           title: 'grace',
           path: [],
           resourceCount: 1,
-          directResources: [{ uid: 'g1', title: 'grace-1', kind: resourceKindInfos.dashboard }],
+          directResources: [{ uid: 'g1', title: 'grace-1', kind: CORE_KINDS.dashboard }],
         },
       ];
       const { user } = setup({ folders: hyphenated });

@@ -13,7 +13,7 @@ import {
 } from 'app/api/clients/provisioning/v0alpha1';
 import { ManagerKind } from 'app/features/apiserver/types';
 
-import { findKindByStat, findResourceKindInfo } from '../../utils/resourceKinds';
+import { findGitSyncKind, findKindByStat } from '../../utils/resourceKinds';
 
 export type UseResourceStatsOptions = {
   isHealthy?: boolean; // true only when healthy AND reconciled
@@ -22,7 +22,7 @@ export type UseResourceStatsOptions = {
 
 function isProvisioningKind(stat: ResourceCount) {
   const kind = findKindByStat(stat);
-  return kind !== undefined && findResourceKindInfo(kind) !== undefined;
+  return kind !== undefined && findGitSyncKind(kind) !== undefined;
 }
 
 function getManagedCount(managed?: ManagerStats[]) {

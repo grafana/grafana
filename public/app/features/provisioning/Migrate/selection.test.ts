@@ -1,19 +1,18 @@
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { type FolderRow } from './hooks/useMigrationData';
 import { resolveSelection } from './selection';
 
 // Composite selection keys, matching `resourceKey` — selection is keyed by
 // group/kind/name so different kinds that share a name can't collide.
-const dashKey = (uid: string) => `${resourceKindInfos.dashboard.group}/${resourceKindInfos.dashboard.kind}/${uid}`;
-const playlistKey = (uid: string) => `${resourceKindInfos.playlist.group}/${resourceKindInfos.playlist.kind}/${uid}`;
+const dashKey = (uid: string) => `${CORE_KINDS.dashboard.group}/${CORE_KINDS.dashboard.kind}/${uid}`;
+const playlistKey = (uid: string) => `${CORE_KINDS.playlist.group}/${CORE_KINDS.playlist.kind}/${uid}`;
 // A collection kind is keyed by the collection, not the member group — the key only has to be
 // unique per kind, and the registry group is what the table has.
-const datasourceKey = (uid: string) =>
-  `${resourceKindInfos.datasource.group}/${resourceKindInfos.datasource.kind}/${uid}`;
+const datasourceKey = (uid: string) => `${CORE_KINDS.datasource.group}/${CORE_KINDS.datasource.kind}/${uid}`;
 
 function folder(uid: string, dashboardUids: string[]): FolderRow {
-  const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: resourceKindInfos.dashboard }));
+  const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: CORE_KINDS.dashboard }));
   return {
     uid,
     title: uid,
@@ -26,7 +25,7 @@ function folder(uid: string, dashboardUids: string[]): FolderRow {
 // A synthetic folder grouping playlists, mirroring how Migrate.tsx surfaces
 // folder-less kinds.
 function playlistFolder(uid: string, playlistUids: string[]): FolderRow {
-  const directResources = playlistUids.map((p) => ({ uid: p, title: p, kind: resourceKindInfos.playlist }));
+  const directResources = playlistUids.map((p) => ({ uid: p, title: p, kind: CORE_KINDS.playlist }));
   return {
     uid,
     title: 'Playlists',
@@ -42,7 +41,7 @@ function datasourceFolder(members: Array<{ uid: string; group: string }>): Folde
   const directResources = members.map(({ uid, group }) => ({
     uid,
     title: uid,
-    kind: resourceKindInfos.datasource,
+    kind: CORE_KINDS.datasource,
     group,
   }));
   return {

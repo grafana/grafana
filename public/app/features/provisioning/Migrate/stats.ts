@@ -1,7 +1,8 @@
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { type ResourceStats } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
-import { findKindByStat, type ResourceKindInfo } from '../utils/resourceKinds';
+import { findKindByStat } from '../utils/resourceKinds';
 
 /** Total and managed counts for a single resource type, shown in a KPI card. */
 interface MigrationTotals {
@@ -11,7 +12,7 @@ interface MigrationTotals {
 
 /** Per-kind totals: the kind plus its instance/managed counts. */
 export interface KindTotals {
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   totals: MigrationTotals;
 }
 
@@ -28,7 +29,7 @@ export interface FolderCounts {
  * not be counted as dashboards. Managed means anything already owned by a
  * manager (Git Sync or another tool), so it isn't a migration candidate.
  */
-function totalsForKind(data: ResourceStats | undefined, kind: ResourceKindInfo): MigrationTotals {
+function totalsForKind(data: ResourceStats | undefined, kind: KindInfo): MigrationTotals {
   let instanceTotal = 0;
   let managed = 0;
   data?.instance?.forEach((c) => {
@@ -51,7 +52,7 @@ function totalsForKind(data: ResourceStats | undefined, kind: ResourceKindInfo):
  * cards off the active kinds keeps the overview generic — a newly enabled kind
  * gets a card without touching this file.
  */
-export function computeKindTotals(data: ResourceStats | undefined, kinds: ResourceKindInfo[]): KindTotals[] {
+export function computeKindTotals(data: ResourceStats | undefined, kinds: KindInfo[]): KindTotals[] {
   return kinds.map((kind) => ({ kind, totals: totalsForKind(data, kind) }));
 }
 

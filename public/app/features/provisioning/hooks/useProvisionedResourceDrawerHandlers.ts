@@ -4,7 +4,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { useDispatch } from 'app/types/store';
 
 import { buildResourceBranchRedirectUrl, type ResourceBranchAction } from '../utils/redirect';
-import { findResourceKindInfo } from '../utils/resourceKinds';
+import { findGitSyncKind } from '../utils/resourceKinds';
 
 /** Shape {@link SaveProvisionedResourceDrawer} forwards to `onBranchSuccess`. */
 interface BranchSuccessData {
@@ -49,7 +49,7 @@ export function useProvisionedResourceDrawerHandlers(
   const navigate = useNavigate();
 
   const invalidate = () => {
-    const invalidateAction = findResourceKindInfo(kind)?.invalidateListTags?.();
+    const invalidateAction = findGitSyncKind(kind)?.invalidateListTags?.();
     if (invalidateAction) {
       dispatch(invalidateAction);
     }
