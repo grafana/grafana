@@ -178,10 +178,10 @@ describe('DashboardsTable with dashboards that use other data sources', () => {
     expect(onImport).toHaveBeenCalledWith(crossSource, false, { DS_CW: 'cw-a' });
   });
 
-  it('ignores built-in data sources that are not of the required type', async () => {
+  it('ignores built-in data sources', async () => {
     const items = [
       { uid: 'cw-a', type: 'cloudwatch', name: 'cw-a', meta: {} },
-      { uid: 'grafana', type: 'datasource', name: '-- Grafana --', meta: {} },
+      { uid: 'grafana', type: 'datasource', name: '-- Grafana --', meta: { builtIn: true } },
     ];
     jest.mocked(getDataSourceInstanceList).mockResolvedValue(items as never);
     jest.mocked(getDefaultDataSourceInstanceListItem).mockResolvedValue(items[0] as never);
@@ -195,6 +195,39 @@ describe('DashboardsTable with dashboards that use other data sources', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Import' })[1]);
 
     expect(onImport).toHaveBeenCalledWith(crossSource, false, { DS_CW: 'cw-a' });
+  });
+
+  it('keeps data sources that match the required type through an alias', async () => {
+    const items = [
+      { uid: 'cw-a', type: 'grafana-cloudwatch-datasource', name: 'cw-a', meta: { aliasIDs: ['cloudwatch'] } },
+    ];
+    jest.mocked(getDataSourceInstanceList).mockResolvedValue(items as never);
+    jest.mocked(getDefaultDataSourceInstanceListItem).mockResolvedValue(items[0] as never);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    const onImport = jest.fn();
+    render(<DashboardsTable dashboards={[base, crossSource]} onImport={onImport} onRemove={jest.fn()} />);
+
+    expect(await screen.findByText('cw-a')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Import' })[1]);
+
+    expect(onImport).toHaveBeenCalledWith(crossSource, false, { DS_CW: 'cw-a' });
+  });
+
+  it('keeps import disabled until the data sources have loaded', async () => {
+    let resolveList: (items: never) => void = () => {};
+    jest.mocked(getDataSourceInstanceList).mockReturnValue(new Promise((resolve) => (resolveList = resolve)));
+    jest.mocked(getDefaultDataSourceInstanceListItem).mockResolvedValue(undefined as never);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    render(<DashboardsTable dashboards={[base, crossSource]} onImport={jest.fn()} onRemove={jest.fn()} />);
+
+    const importButtons = screen.getAllByRole('button', { name: 'Import' });
+    expect(importButtons[0]).toBeEnabled();
+    expect(importButtons[1]).toBeDisabled();
+    expect(screen.queryByText('Requires CloudWatch')).not.toBeInTheDocument();
+
+    resolveList([{ uid: 'cw-a', type: 'cloudwatch', name: 'cw-a', meta: {} }] as never);
+    expect(await screen.findByText('cw-a')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Import' })[1]).toBeEnabled();
   });
 
   it('disables import and explains why when no compatible data source exists', async () => {

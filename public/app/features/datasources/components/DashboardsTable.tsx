@@ -118,8 +118,9 @@ function Table({
             requirement,
             list: compatible.byType[requirement.pluginId] ?? [],
           }));
-          // Only block once the lists have loaded, so rows do not flash a warning
-          const blocked = compatible.loaded && options.some((o) => o.list.length === 0);
+          // Import needs the loaded lists: without a selection the named inputs are dropped and the plugin's own
+          // data source would fill the slots. The warning itself only shows once loaded, so rows do not flash it.
+          const blocked = options.length > 0 && (!compatible.loaded || options.some((o) => o.list.length === 0));
           const selection = resolveSelection(options, picked[dashboard.path]);
 
           return (
@@ -199,8 +200,8 @@ function useCompatibleDataSources(dashboards: PluginDashboard[]) {
   const state = useAsync(async () => {
     const byType: Record<string, DataSourceOption[]> = {};
     for (const type of pluginIds) {
-      // The list also holds built-in data sources such as "-- Grafana --", which are not of the requested type
-      const items = (await getDataSourceInstanceList({ type })).filter((item) => item.type === type);
+      // Built-in data sources such as "-- Grafana --" are in the list but never usable as a dashboard's data source
+      const items = (await getDataSourceInstanceList({ type })).filter((item) => !item.meta?.builtIn);
       const defaultItem = await getDefaultDataSourceInstanceListItem(items);
       byType[type] = items.map((item) => ({ name: item.name, isDefault: item.uid === defaultItem?.uid }));
     }
