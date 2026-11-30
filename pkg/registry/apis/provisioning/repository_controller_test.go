@@ -23,17 +23,18 @@ import (
 
 func TestRepositoryControllerService_IsDisabled(t *testing.T) {
 	tests := []struct {
-		name    string
-		builder *APIBuilder
-		want    bool
+		name                string
+		builder             *APIBuilder
+		controllersDisabled bool
+		want                bool
 	}{
 		{name: "provisioning disabled", builder: nil, want: true},
-		{name: "controllers disabled", builder: &APIBuilder{onlyApiServer: true}, want: true},
+		{name: "controllers disabled", builder: &APIBuilder{}, controllersDisabled: true, want: true},
 		{name: "controllers enabled", builder: &APIBuilder{}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := newTestRepositoryControllerService(tt.builder, &BootstrapService{})
+			svc := ProvideRepositoryControllerService(&setting.Cfg{DisableControllers: tt.controllersDisabled}, tt.builder, &BootstrapService{}, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, ProvideInformerMetrics(prometheus.NewRegistry()))
 			require.Equal(t, tt.want, svc.IsDisabled())
 			// The background service manager looks up this name in its
 			// dependency map; any other name would start it after Core.
@@ -133,7 +134,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 		builder.publishLoopbackConfig(&clientrest.Config{Host: server.URL})
 		svc := newTestRepositoryControllerService(builder, &BootstrapService{done: closedChan()})
 		runErr := make(chan error, 1)
-		go func() { runErr <- svc.Run(context.Background()) }()
+		go func() { runErr <- svc.Run(t.Context()) }()
 		t.Cleanup(svc.StopAsync)
 
 		receive(t, listed, runErr)
