@@ -236,6 +236,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/middleware/requestmeta"
 	_ "github.com/grafana/grafana/pkg/models"
 	_ "github.com/grafana/grafana/pkg/modules"
+	_ "github.com/grafana/grafana/pkg/operators/operator"
 	_ "github.com/grafana/grafana/pkg/operators/provisioning"
 	_ "github.com/grafana/grafana/pkg/operators/runner"
 	_ "github.com/grafana/grafana/pkg/plugins"
