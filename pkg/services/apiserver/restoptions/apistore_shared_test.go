@@ -282,7 +282,7 @@ func newSharedTestClient(t *testing.T) resource.ResourceClient {
 		WatchOptions: resource.WatchOptions{SettleDelay: time.Millisecond},
 	})
 	require.NoError(t, err)
-	server, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: backend})
+	server, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: backend, AllowAnyNewObjectScope: true})
 	require.NoError(t, err)
 	return resource.NewLocalResourceClient(server)
 }

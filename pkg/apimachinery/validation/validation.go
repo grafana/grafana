@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -78,6 +79,35 @@ func IsReservedName(name string) []string {
 		return []string{"name is reserved"}
 	}
 	return nil
+}
+
+// IsValidNewObjectScope checks the namespace and name of an object being created.
+// The namespace must be one Grafana maps to an org or stack, and a
+// cluster-scoped name must not be one. Storage keys put a cluster-scoped name
+// where namespaced keys put the namespace, so a cluster-scoped object named like
+// a namespace would share its key prefix with that namespace's objects.
+//
+// Kept out of IsValidNamespace and IsValidGrafanaName because those also
+// validate stored keys as they are read, and objects saved before this rule
+// have to stay readable, updatable and deletable.
+func IsValidNewObjectScope(namespace, name string) []string {
+	if namespace == "" {
+		if isGrafanaNamespace(name) {
+			return []string{"cluster-scoped name may not be a namespace"}
+		}
+		return nil
+	}
+	if !isGrafanaNamespace(namespace) {
+		return []string{"namespace must be default, org-<id> or stacks-<id>"}
+	}
+	return nil
+}
+
+// isGrafanaNamespace reports whether ns is default, org-<id> or stacks-<id>.
+// ParseNamespace accepts any other value with an unknown org (-1).
+func isGrafanaNamespace(ns string) bool {
+	info, err := authlib.ParseNamespace(ns)
+	return err == nil && info.OrgID > 0
 }
 
 // If the value is not valid, a list of error strings is returned.

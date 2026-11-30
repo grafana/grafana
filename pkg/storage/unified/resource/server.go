@@ -518,6 +518,11 @@ type ResourceServerOptions struct {
 	// Real storage backend
 	Backend StorageBackend
 
+	// AllowAnyNewObjectScope skips validation.IsValidNewObjectScope on create.
+	// Only for the upstream Kubernetes storage tests, which create objects in
+	// namespaces such as "test-ns".
+	AllowAnyNewObjectScope bool
+
 	// BulkBatchOptions overrides the default BulkProcess batching thresholds.
 	// When nil, DefaultBulkBatchOptions is used.
 	BulkBatchOptions *BulkBatchOptions
@@ -734,6 +739,7 @@ func NewUninitializedResourceServer(opts ResourceServerOptions) (*server, error)
 		previousReads:                  newPreviousReads(),
 		log:                            logger,
 		backend:                        opts.Backend,
+		allowAnyScope:                  opts.AllowAnyNewObjectScope,
 		vectorBackend:                  opts.VectorBackend,
 		bulkBatchOptions:               opts.bulkBatchOptions(),
 		blob:                           blobstore,
@@ -824,6 +830,7 @@ var _ ResourceServer = (*server)(nil)
 type server struct {
 	log              log.Logger
 	backend          StorageBackend
+	allowAnyScope    bool
 	vectorBackend    vector.VectorBackend
 	bulkBatchOptions BulkBatchOptions
 	blob             BlobSupport
@@ -1279,6 +1286,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	event, e := s.newEvent(ctx, user, req.Key, 0, req.Value, nil)
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
+	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil && !s.allowAnyScope {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
 	}
 
 	// If the resource already exists, the create will return an already exists or a

@@ -90,6 +90,31 @@ func TestSimpleServer(t *testing.T) {
 		_ = server.Stop(ctx)
 	})
 
+	t.Run("create rejects scopes that could share a storage key prefix", func(t *testing.T) {
+		create := func(namespace, name string) (*resourcepb.CreateResponse, error) {
+			return server.Create(ctx, &resourcepb.CreateRequest{
+				Key:   &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: namespace, Name: name},
+				Value: fmt.Appendf(nil, `{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":%q,"namespace":%q}}`, name, namespace),
+			})
+		}
+
+		for _, tc := range []struct{ namespace, name, msg string }{
+			{"database", "widget", "namespace must be default, org-<id> or stacks-<id>"},
+			{"", "stacks-1", "cluster-scoped name may not be a namespace"},
+		} {
+			rsp, err := create(tc.namespace, tc.name)
+			result := rpcErrorResult(t, err)
+			require.Nil(t, rsp)
+			require.NotNil(t, result, "%q/%q", tc.namespace, tc.name)
+			require.Equal(t, int32(http.StatusBadRequest), result.Code)
+			require.Equal(t, tc.msg, result.Message)
+		}
+
+		rsp, err := create("", "database")
+		require.NoError(t, err)
+		require.Positive(t, rsp.ResourceVersion)
+	})
+
 	t.Run("playlist happy CRUD paths", func(t *testing.T) {
 		raw := []byte(`{
     		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -623,15 +648,15 @@ func TestListStoredResources(t *testing.T) {
 	}
 
 	// Two objects of the same group/resource in ns1 must be reported once.
-	create("ns1", "item1")
-	create("ns1", "item2")
-	create("ns2", "item3")
+	create("stacks-1", "item1")
+	create("stacks-1", "item2")
+	create("stacks-2", "item3")
 
 	t.Run("discovers resources for a namespace", func(t *testing.T) {
-		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.NoError(t, err)
 		require.Equal(t, []*resourcepb.ListStoredResourcesResponse_StoredResource{
-			{Namespace: "ns1", Group: "playlist.grafana.app", Resource: "playlists"},
+			{Namespace: "stacks-1", Group: "playlist.grafana.app", Resource: "playlists"},
 		}, resp.Items)
 	})
 
@@ -657,7 +682,7 @@ func TestListStoredResources(t *testing.T) {
 			_ = errServer.Stop(stopCtx)
 		})
 
-		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.Equal(t, codes.Internal, status.Code(err))
 	})
 }
@@ -4235,9 +4260,9 @@ func TestServerListKeysOnly(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, created)
 		}
-		seedIn("ns-one", "aaa")
-		seedIn("ns-two", "bbb")
-		seedIn("ns-two", "ccc")
+		seedIn("stacks-1", "aaa")
+		seedIn("stacks-2", "bbb")
+		seedIn("stacks-2", "ccc")
 
 		clusterKey := &resourcepb.ResourceKey{Group: group, Resource: resource}
 
@@ -4252,7 +4277,7 @@ func TestServerListKeysOnly(t *testing.T) {
 			got[item.Name] = item.Namespace
 			require.Empty(t, item.Value)
 		}
-		require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-two", "ccc": "ns-two"}, got)
+		require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-2", "ccc": "stacks-2"}, got)
 
 		// Paged, the continue token has to carry the namespace or the second page
 		// restarts in the wrong one.
@@ -4557,22 +4582,22 @@ func TestOnlyKeysListSubstitutesTheItemNamespace(t *testing.T) {
 	}{
 		"keys-only cross-namespace list batches per item namespace": {
 			keysOnly:    true,
-			wantBatches: []string{"ns-one", "ns-two"},
+			wantBatches: []string{"stacks-1", "stacks-2"},
 		},
 		"normal cross-namespace list still batches under the empty namespace": {
 			wantBatches: []string{""},
 		},
 		"normal namespaced list uses the request key": {
-			requestNamespace: "ns-one",
-			wantBatches:      []string{"ns-one"},
+			requestNamespace: "stacks-1",
+			wantBatches:      []string{"stacks-1"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := newNamespaceRecordingAccessClient()
 			ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
 			srv, ctx, seedCtx := newRecordingTestServer(t, ac, "*")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "bbb")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "bbb")
 
 			rsp, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4683,11 +4708,11 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	inner := newNamespaceRecordingAccessClient()
 	ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
-	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "ns-one")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "bbb")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "ccc")
+	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "stacks-1")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "bbb")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "ccc")
 
 	list := func(namespace string) *resourcepb.ListResponse {
 		t.Helper()
@@ -4701,24 +4726,24 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 		return rsp
 	}
 
-	rsp := list("ns-one")
+	rsp := list("stacks-1")
 	require.Len(t, rsp.Items, 2)
 	require.Equal(t, []string{"aaa", "bbb"}, []string{rsp.Items[0].Name, rsp.Items[1].Name})
 	for _, item := range rsp.Items {
-		require.Equal(t, "ns-one", item.Namespace)
+		require.Equal(t, "stacks-1", item.Namespace)
 		require.Empty(t, item.Value)
 	}
 	batches, items := inner.seen()
-	require.Equal(t, []string{"ns-one"}, slices.Compact(batches))
-	require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-one"}, items)
+	require.Equal(t, []string{"stacks-1"}, slices.Compact(batches))
+	require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-1"}, items)
 
 	_, err := srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
-			Namespace: "ns-two", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
+			Namespace: "stacks-2", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
 		}.String(),
 	})
 	wrongScopeErr := rpcErrorResult(t, err)
@@ -4728,7 +4753,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	_, err = srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
@@ -4740,7 +4765,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 	require.Equal(t, int32(http.StatusBadRequest), missingScopeErr.Code)
 	require.Contains(t, missingScopeErr.Message, "list scope does not match")
 
-	for _, namespace := range []string{"ns-empty", "ns-two"} {
+	for _, namespace := range []string{"org-2", "stacks-2"} {
 		t.Run("rejects unauthorized namespace "+namespace, func(t *testing.T) {
 			foreign, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4758,7 +4783,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	const (
 		group    = "dashboard.grafana.app"
 		resource = "dashboards"
-		ns       = "ns-one"
+		ns       = "stacks-1"
 	)
 
 	inner := newNamespaceRecordingAccessClient()
@@ -4769,7 +4794,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	for _, name := range []string{"aaa", "bbb", "ccc", "ddd", "eee"} {
 		seedPlaylistIn(t, srv, seedCtx, group, resource, ns, name)
 	}
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "foreign")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "foreign")
 
 	var names []string
 	token := ""

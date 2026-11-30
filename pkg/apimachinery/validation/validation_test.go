@@ -246,3 +246,29 @@ func TestIsReservedName(t *testing.T) {
 	require.Nil(t, validation.IsValidGrafanaName("trash"))
 	require.Nil(t, validation.IsValidGrafanaName("list-keys"))
 }
+
+func TestIsValidNewObjectScope(t *testing.T) {
+	for _, tc := range []struct{ namespace, name string }{
+		{"default", "default"},
+		{"org-2", "stacks-1"},
+		{"stacks-123", "widget"},
+		{"", "database"},
+		{"", "org-x"},
+		{"", "stacks-"},
+		{"", "stack-1"},
+	} {
+		require.Nil(t, validation.IsValidNewObjectScope(tc.namespace, tc.name), "input: %q/%q", tc.namespace, tc.name)
+	}
+
+	for _, ns := range []string{"database", "stack-1", "org-1", "org-0", "org-x", "stacks-0", "stacks-x", "test-namespace"} {
+		require.Equal(t, []string{"namespace must be default, org-<id> or stacks-<id>"}, validation.IsValidNewObjectScope(ns, "widget"), "input: %s", ns)
+	}
+
+	for _, name := range []string{"default", "org-2", "stacks-123"} {
+		require.Equal(t, []string{"cluster-scoped name may not be a namespace"}, validation.IsValidNewObjectScope("", name), "input: %s", name)
+	}
+
+	// Objects saved before the rule have to stay readable.
+	require.Nil(t, validation.IsValidNamespace("stack-1"))
+	require.Nil(t, validation.IsValidGrafanaName("stacks-123"))
+}
