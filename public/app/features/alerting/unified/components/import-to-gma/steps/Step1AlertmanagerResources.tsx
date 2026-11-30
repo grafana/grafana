@@ -22,7 +22,7 @@ import {
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { isVanillaPrometheusAlertManagerDataSource } from '../../../utils/datasource';
+import { useVanillaPrometheusAlertmanagerNames } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import {
   AlertmanagerDataSourceOption,
   useAlertmanagerDataSourceOptions,
@@ -323,24 +323,32 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
     annotateAutoSync: shouldAnnotateAutoSync,
   });
 
+  const { names: vanillaAlertmanagerNames, isLoading: isLoadingAlertmanagerTypes } =
+    useVanillaPrometheusAlertmanagerNames();
+
   // A plain Prometheus Alertmanager has no config endpoint. It only shares its configuration through its
   // status page, with every credential replaced by "<secret>", so importing from it would leave contact
   // points that can't send. Its YAML file has the real values.
+  // Until the Alertmanager types load, no option can be selected.
   const options = useMemo(
     () =>
-      alertmanagerOptions.map((option) =>
-        typeof option.label === 'string' && isVanillaPrometheusAlertManagerDataSource(option.label)
-          ? {
-              ...option,
-              isDisabled: true,
-              description: t(
-                'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
-                "Doesn't share its full configuration. Upload its YAML file instead."
-              ),
-            }
-          : option
-      ),
-    [alertmanagerOptions]
+      alertmanagerOptions.map((option) => {
+        if (isLoadingAlertmanagerTypes) {
+          return { ...option, isDisabled: true };
+        }
+        if (typeof option.label === 'string' && vanillaAlertmanagerNames.has(option.label)) {
+          return {
+            ...option,
+            isDisabled: true,
+            description: t(
+              'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
+              "Doesn't share its full configuration. Upload its YAML file instead."
+            ),
+          };
+        }
+        return option;
+      }),
+    [alertmanagerOptions, isLoadingAlertmanagerTypes, vanillaAlertmanagerNames]
   );
 
   return (

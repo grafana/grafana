@@ -12,7 +12,7 @@ import { type Receiver } from 'app/plugins/datasource/alertmanager/types';
 
 import { type CloudChannelMap, type CloudChannelValues, type ReceiverFormValues } from '../../../types/receiver-form';
 import { cloudNotifierTypes } from '../../../utils/cloud-alertmanager-notifier-types';
-import { isVanillaPrometheusAlertManagerDataSource } from '../../../utils/datasource';
+import { useIsVanillaPrometheusAlertmanager } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import { cloudReceiverToFormValues, formValuesToCloudReceiver } from '../../../utils/receiver-form';
 
 import { CloudCommonChannelSettings } from './CloudCommonChannelSettings';
@@ -41,7 +41,8 @@ const { useGetAlertmanagerConfigurationQuery } = alertmanagerApi;
 export const CloudReceiverForm = ({ contactPoint, alertManagerSourceName, readOnly = false, editMode }: Props) => {
   const { isLoading, data: config } = useGetAlertmanagerConfigurationQuery(alertManagerSourceName);
 
-  const isVanillaAM = isVanillaPrometheusAlertManagerDataSource(alertManagerSourceName);
+  const { isVanilla: isVanillaAM, isLoading: isLoadingAlertmanagerType } =
+    useIsVanillaPrometheusAlertmanager(alertManagerSourceName);
   const [createContactPoint] = useCreateContactPoint({ alertmanager: alertManagerSourceName });
   const [updateContactPoint] = useUpdateContactPoint({ alertmanager: alertManagerSourceName });
 
@@ -66,11 +67,11 @@ export const CloudReceiverForm = ({ contactPoint, alertManagerSourceName, readOn
 
   // this basically checks if we can manage the selected alert manager data source, either because it's a Grafana Managed one
   // or a Mimir-based AlertManager
-  const isManageableAlertManagerDataSource = !readOnly && !isVanillaAM;
+  const isManageableAlertManagerDataSource = !readOnly && !isVanillaAM && !isLoadingAlertmanagerType;
 
   return (
     <>
-      {!isVanillaAM && (
+      {!isVanillaAM && !isLoadingAlertmanagerType && (
         <Alert title={t('alerting.cloud-receiver-form.title-info', 'Info')} severity="info">
           <Trans i18nKey="alerting.cloud-receiver-form.body-info">
             Note that empty string values will be replaced with global defaults where appropriate.

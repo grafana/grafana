@@ -11,7 +11,8 @@ import { CodeMirrorEditor } from '@grafana/ui/unstable';
 import { reportFormErrors } from '../../Analytics';
 import { useAlertmanagerConfig } from '../../hooks/useAlertmanagerConfig';
 import { useUnifiedAlertingSelector } from '../../hooks/useUnifiedAlertingSelector';
-import { GRAFANA_RULES_SOURCE_NAME, isVanillaPrometheusAlertManagerDataSource } from '../../utils/datasource';
+import { useIsVanillaPrometheusAlertmanager } from '../../hooks/useVanillaPrometheusAlertmanagers';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
 import { Spacer } from '../Spacer';
 
 interface FormValues {
@@ -32,8 +33,9 @@ export default function AlertmanagerConfig({ alertmanagerName, onDismiss, onSave
   const isGrafanaManagedAlertmanager = alertmanagerName === GRAFANA_RULES_SOURCE_NAME;
 
   // ⚠️ provisioned data sources should not prevent the configuration from being edited
-  const immutableDataSource = alertmanagerName ? isVanillaPrometheusAlertManagerDataSource(alertmanagerName) : false;
-  const readOnly = immutableDataSource || isGrafanaManagedAlertmanager;
+  const { isVanilla: immutableDataSource, isLoading: isLoadingAlertmanagerType } =
+    useIsVanillaPrometheusAlertmanager(alertmanagerName);
+  const readOnly = immutableDataSource || isLoadingAlertmanagerType || isGrafanaManagedAlertmanager;
 
   const styles = useStyles2(getStyles);
 

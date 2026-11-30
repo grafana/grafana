@@ -4,12 +4,9 @@ import { DATASOURCES_ROUTES } from 'app/features/datasources/constants';
 import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
 
 import { type ExternalAlertmanagerDataSourceWithStatus } from '../../hooks/useExternalAmSelector';
+import { useVanillaPrometheusAlertmanagerNames } from '../../hooks/useVanillaPrometheusAlertmanagers';
 import { useRouteProxyActive } from '../../plugin-proxy/withRouteProxy';
-import {
-  isAlertmanagerDataSourceInterestedInAlerts,
-  isProvisionedDataSource,
-  isVanillaPrometheusAlertManagerDataSource,
-} from '../../utils/datasource';
+import { isAlertmanagerDataSourceInterestedInAlerts, isProvisionedDataSource } from '../../utils/datasource';
 import { createRelativeUrl } from '../../utils/url';
 
 import { AlertmanagerCard } from './AlertmanagerCard';
@@ -31,6 +28,8 @@ export const ExternalAlertmanagers = ({ onEditConfiguration }: Props) => {
   // Configuring an external Alertmanager belongs to the Prometheus Alerting plugin once it's
   // installed. Whether Grafana delivers its own alerts there is still ours, so enable/disable stays.
   const routeProxyActive = useRouteProxyActive();
+  const { names: vanillaAlertmanagerNames, isLoading: isLoadingAlertmanagerTypes } =
+    useVanillaPrometheusAlertmanagerNames();
 
   // determine if the alertmanger is receiving alerts
   // this is true if Grafana is configured to send to either "both" or "external" and the Alertmanager datasource _wants_ to receive alerts.
@@ -55,7 +54,7 @@ export const ExternalAlertmanagers = ({ onEditConfiguration }: Props) => {
 
         const isReceiving = isReceivingGrafanaAlerts(alertmanager);
         const isProvisioned = isProvisionedDataSource(alertmanager.dataSourceSettings);
-        const isReadOnly = isVanillaPrometheusAlertManagerDataSource(alertmanager.dataSourceSettings.name);
+        const isReadOnly = isLoadingAlertmanagerTypes || vanillaAlertmanagerNames.has(name);
         // typescript on next line is wrong, as DATASOURCES_ROUTES.Edit is a RelativeUrl type, and replacing :uid with uid makes still a RelativeUrl
         // @ts-ignore
         const detailHref = createRelativeUrl(DATASOURCES_ROUTES.Edit.replace(/:uid/gi, uid));

@@ -238,6 +238,10 @@ export function getRulesSourceUid(rulesSource: RulesSource): string {
   return isCloudRulesSource(rulesSource) ? rulesSource.uid : GRAFANA_RULES_SOURCE_NAME;
 }
 
+/**
+ * @deprecated Use `useIsVanillaPrometheusAlertmanager` or `isVanillaPrometheusAlertmanagerByName` from
+ * `hooks/useVanillaPrometheusAlertmanagers`.
+ */
 export function isVanillaPrometheusAlertManagerDataSource(name: string): boolean {
   return (
     name !== GRAFANA_RULES_SOURCE_NAME &&

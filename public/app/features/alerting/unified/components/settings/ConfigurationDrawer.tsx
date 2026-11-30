@@ -3,7 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { t } from '@grafana/i18n';
 import { Drawer, Tab, TabsBar } from '@grafana/ui';
 
-import { GRAFANA_RULES_SOURCE_NAME, isVanillaPrometheusAlertManagerDataSource } from '../../utils/datasource';
+import { useIsVanillaPrometheusAlertmanager } from '../../hooks/useVanillaPrometheusAlertmanagers';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
 
 import AlertmanagerConfig from './AlertmanagerConfig';
 import { useSettings } from './SettingsContext';
@@ -18,8 +19,9 @@ export function useEditConfigurationDrawer() {
   const { updateAlertmanagerSettings, resetAlertmanagerSettings } = useSettings();
 
   const isGrafanaManagedAlertmanager = dataSourceName === GRAFANA_RULES_SOURCE_NAME;
-  const immutableDataSource = dataSourceName ? isVanillaPrometheusAlertManagerDataSource(dataSourceName) : false;
-  const readOnly = immutableDataSource || isGrafanaManagedAlertmanager;
+  const { isVanilla: immutableDataSource, isLoading: isLoadingAlertmanagerType } =
+    useIsVanillaPrometheusAlertmanager(dataSourceName);
+  const readOnly = immutableDataSource || isLoadingAlertmanagerType || isGrafanaManagedAlertmanager;
 
   const showConfiguration = (dataSourceName: string) => {
     setDataSourceName(dataSourceName);
