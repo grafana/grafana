@@ -93,7 +93,7 @@ describe('search routes in the generated clients', () => {
     ['dashboard/v1beta1', 'get', '/dashboards/trash', 'untouched'],
     ['dashboard/v1beta1', 'post', '/dashboards/search', 'left out'],
     ['dashboard/v1beta1', 'post', '/dashboards', 'untouched'],
-    // Their specs have the route too, but no consumer asked for it.
+    // Their specs have the route too, but only v1beta1 opts in.
     ['dashboard/v2beta1', 'post', '/dashboards/trash', 'left out'],
     ['dashboard/v2', 'post', '/dashboards/trash', 'left out'],
     ['folder/v1beta1', 'post', '/folders/search', 'a query'],

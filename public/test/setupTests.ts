@@ -54,13 +54,6 @@ jest.mock('@grafana/api-clients/rtkq/folder/v1beta1', () => {
   return actual;
 });
 
-// Pre-resolve the generated dashboard v1beta1 client to v1beta1 so tests using MSW handlers (v1beta1 paths) do not hit discovery.
-jest.mock('@grafana/api-clients/rtkq/dashboard/v1beta1', () => {
-  const actual = jest.requireActual('@grafana/api-clients/rtkq/dashboard/v1beta1');
-  actual.dashboardV1APIVersionResolver.set('v1beta1');
-  return actual;
-});
-
 // mock out the worker that detects changes in the dashboard
 // The mock is needed because JSDOM does not support workers and
 // the factory uses import.meta.url so we can't use it in CommonJS modules.

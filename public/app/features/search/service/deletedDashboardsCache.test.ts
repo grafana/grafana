@@ -1,4 +1,4 @@
-import { type ResultItem } from '@grafana/api-clients/rtkq/dashboard/v1beta1';
+import { type ResultItem } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { iamAPIv0alpha1, type Display, type DisplayList } from 'app/api/clients/iam/v0alpha1';
 import { dispatch } from 'app/types/store';
 

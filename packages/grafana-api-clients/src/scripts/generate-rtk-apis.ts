@@ -23,7 +23,7 @@ const defaultHooksOptions = {
   mutations: true,
 };
 
-// Generic search routes are generated only when a frontend consumer opts in.
+// Generic search routes are generated only for the clients that opt in to them.
 // The older group-root dashboard search routes remain included.
 const perResourceSearch = /^\/[^/]+\/(search(?:\/hybrid)?|trash)$/;
 

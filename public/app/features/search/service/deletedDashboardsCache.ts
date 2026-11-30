@@ -3,7 +3,7 @@ import {
   type SortField,
   type TrashQuery,
   type WhereNode,
-} from '@grafana/api-clients/rtkq/dashboard/v1beta1';
+} from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { iamAPIv0alpha1, type DisplayList } from 'app/api/clients/iam/v0alpha1';
 import { dispatch } from 'app/types/store';
 
