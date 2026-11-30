@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type CSSProperties, type FC, type FormEvent } from 'react';
+import { type CSSProperties, type FC, type FormEvent, useEffect } from 'react';
 
 import {
   type StandardEditorProps,
@@ -179,6 +179,17 @@ export const FieldColorEditor = ({ value, onChange, item, id }: Props) => {
   const assignment = assignmentOptions.some((o) => o.value === value?.assignment)
     ? value?.assignment
     : colorMode.assignment;
+
+  // A stored assignment this panel cannot offer (e.g. `value` carried in by an override or a dashboard) would
+  // still color by value while the radio shows the fallback, so persist the fallback
+  const staleAssignment = canAssign && value?.assignment !== undefined && value.assignment !== assignment;
+  useEffect(() => {
+    if (staleAssignment && value) {
+      const { assignment: _stale, ...rest } = value;
+      onChange(rest);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staleAssignment]);
 
   const onAssignmentChange = (newAssignment: FieldColorAssignment) => {
     onChange({

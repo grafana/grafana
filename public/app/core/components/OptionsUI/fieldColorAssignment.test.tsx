@@ -86,4 +86,14 @@ describe('FieldColorEditor color assignment', () => {
 
     expect(onChange).toHaveBeenCalledWith({ mode: FieldColorModeId.PaletteClassic, assignment: undefined });
   });
+
+  it('clears a stored assignment that the panel does not offer', () => {
+    setTestFlags({ [FlagKeys.DatavizColorByValue]: true });
+    const onChange = renderEditor(
+      { mode: FieldColorModeId.PaletteClassic, assignment: 'value' },
+      { byValueSupport: true, bySeriesSupport: true }
+    );
+
+    expect(onChange).toHaveBeenCalledWith({ mode: FieldColorModeId.PaletteClassic });
+  });
 });
