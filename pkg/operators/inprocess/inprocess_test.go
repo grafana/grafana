@@ -1,0 +1,104 @@
+package inprocess
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/grafana/dskit/services"
+	"github.com/stretchr/testify/require"
+	"k8s.io/client-go/rest"
+
+	"github.com/grafana/grafana/pkg/infra/nats"
+	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/setting"
+)
+
+func runOperator(run func(ctx context.Context, rt *runner.Runtime) error) runner.Operator {
+	return runner.Operator{Name: "test", Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+		return &runner.Parts{Run: func(ctx context.Context, _ func()) error { return run(ctx, rt) }}, nil
+	}}
+}
+
+func loopbackReady(loopback *rest.Config) func(context.Context) (*rest.Config, error) {
+	return func(context.Context) (*rest.Config, error) { return loopback, nil }
+}
+
+func TestService(t *testing.T) {
+	t.Run("serves every client from the loopback config", func(t *testing.T) {
+		loopback := &rest.Config{Host: "https://loopback", APIPath: "/apis", BearerToken: "loopback-token"}
+		var got *rest.Config
+		svc := New(runOperator(func(_ context.Context, rt *runner.Runtime) error {
+			var err error
+			got, err = rt.Clients.RESTConfig("provisioning_server_url", "provisioning.grafana.app")
+			return err
+		}), Deps{Cfg: setting.NewCfg(), AwaitLoopback: loopbackReady(loopback)})
+
+		require.NoError(t, svc.Run(t.Context()))
+		require.Equal(t, loopback, got)
+		require.NotSame(t, loopback, got, "operators must not mutate the server's loopback config")
+	})
+
+	t.Run("resolves the shared options against the operator defaults", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		cfg.SectionWithEnvOverrides("operator").Key("worker_count").SetValue("4")
+		op := runOperator(func(_ context.Context, rt *runner.Runtime) error {
+			require.Equal(t, runner.Options{Workers: 4, Resync: time.Minute}, rt.Options)
+			return nil
+		})
+		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute}
+
+		require.NoError(t, New(op, Deps{Cfg: cfg, AwaitLoopback: loopbackReady(&rest.Config{})}).Run(t.Context()))
+	})
+
+	t.Run("drops a nil subscriber the server passed as an interface", func(t *testing.T) {
+		var subscriber nats.Subscriber = (*nats.SubscriberService)(nil)
+		svc := New(runOperator(func(_ context.Context, rt *runner.Runtime) error {
+			require.Nil(t, rt.Subscriber)
+			return nil
+		}), Deps{Cfg: setting.NewCfg(), Subscriber: subscriber, AwaitLoopback: loopbackReady(&rest.Config{})})
+
+		require.NoError(t, svc.Run(t.Context()))
+	})
+
+	t.Run("an operator failure fails the service", func(t *testing.T) {
+		errOperator := errors.New("operator failed")
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return errOperator }), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
+
+		require.ErrorIs(t, svc.Run(t.Context()), errOperator)
+		require.Equal(t, services.Failed, svc.State())
+	})
+
+	t.Run("a cancellation that is not a shutdown fails the service", func(t *testing.T) {
+		svc := New(runOperator(func(context.Context, *runner.Runtime) error { return context.Canceled }), Deps{AwaitLoopback: loopbackReady(&rest.Config{})})
+
+		require.ErrorIs(t, svc.Run(t.Context()), context.Canceled)
+		require.Equal(t, services.Failed, svc.State())
+	})
+
+	t.Run("calls OnStop when stopped before the loopback config is ready", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			stopped := make(chan struct{})
+			svc := New(runOperator(func(context.Context, *runner.Runtime) error {
+				t.Error("the operator must not run before AwaitLoopback returns")
+				return nil
+			}), Deps{
+				AwaitLoopback: func(ctx context.Context) (*rest.Config, error) {
+					<-ctx.Done()
+					return nil, context.Cause(ctx)
+				},
+				OnStop: func() { close(stopped) },
+			})
+
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			synctest.Wait()
+
+			svc.StopAsync()
+			require.NoError(t, <-runErr)
+			<-stopped
+		})
+	})
+}
