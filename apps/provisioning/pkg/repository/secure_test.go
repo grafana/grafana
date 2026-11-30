@@ -185,7 +185,7 @@ func TestRepositorySecureValues(t *testing.T) {
 			decrypter := ProvideDecrypter(&dummyDecryptService{t: t, fn: tt.decrypt}, nil)
 			decrypted := decrypter(tt.config)
 
-			token, err := decrypted.Token(context.Background())
+			token, err := decrypted.Token(t.Context())
 			if tt.token.error != "" {
 				require.ErrorContains(t, err, tt.token.error)
 			} else {
@@ -193,7 +193,7 @@ func TestRepositorySecureValues(t *testing.T) {
 				require.Equal(t, tt.token.value, string(token))
 			}
 
-			webhook, err := decrypted.WebhookSecret(context.Background())
+			webhook, err := decrypted.WebhookSecret(t.Context())
 			if tt.webhook.error != "" {
 				require.ErrorContains(t, err, tt.webhook.error)
 			} else {
@@ -201,7 +201,7 @@ func TestRepositorySecureValues(t *testing.T) {
 				require.Equal(t, tt.webhook.value, string(webhook))
 			}
 
-			signingKey, err := decrypted.CommitSigningKey(context.Background())
+			signingKey, err := decrypted.CommitSigningKey(t.Context())
 			if tt.signingKey.error != "" {
 				require.ErrorContains(t, err, tt.signingKey.error)
 			} else {
@@ -226,7 +226,7 @@ func TestRepositorySecureValues_NotFoundSentinel(t *testing.T) {
 	t.Run("per-item non-not-found error is surfaced, not treated as missing", func(t *testing.T) {
 		cfg := &provisioning.Repository{Secure: provisioning.SecureValues{Token: resource.InlineSecureValue{Name: "secret"}}}
 		decrypter := ProvideDecrypter(&dummyDecryptService{t: t, fn: unreadable}, nil)
-		_, err := decrypter(cfg).Token(context.Background())
+		_, err := decrypter(cfg).Token(t.Context())
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrTokenNotFound)
 		require.NotErrorIs(t, err, ErrSecretNotFound)
@@ -237,7 +237,7 @@ func TestRepositorySecureValues_NotFoundSentinel(t *testing.T) {
 	t.Run("missing token wraps both ErrSecretNotFound and ErrTokenNotFound", func(t *testing.T) {
 		cfg := &provisioning.Repository{Secure: provisioning.SecureValues{Token: resource.InlineSecureValue{Name: "secret"}}}
 		decrypter := ProvideDecrypter(&dummyDecryptService{t: t, fn: missing}, nil)
-		_, err := decrypter(cfg).Token(context.Background())
+		_, err := decrypter(cfg).Token(t.Context())
 		require.ErrorIs(t, err, ErrTokenNotFound)
 		require.ErrorIs(t, err, ErrSecretNotFound)
 	})
@@ -245,7 +245,7 @@ func TestRepositorySecureValues_NotFoundSentinel(t *testing.T) {
 	t.Run("transient token error is not treated as not-found", func(t *testing.T) {
 		cfg := &provisioning.Repository{Secure: provisioning.SecureValues{Token: resource.InlineSecureValue{Name: "secret"}}}
 		decrypter := ProvideDecrypter(&dummyDecryptService{t: t, fn: transient}, nil)
-		_, err := decrypter(cfg).Token(context.Background())
+		_, err := decrypter(cfg).Token(t.Context())
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ErrTokenNotFound)
 		require.NotErrorIs(t, err, ErrSecretNotFound)
@@ -256,7 +256,7 @@ func TestRepositorySecureValues_NotFoundSentinel(t *testing.T) {
 	t.Run("missing non-token secret does not carry ErrTokenNotFound", func(t *testing.T) {
 		cfg := &provisioning.Repository{Secure: provisioning.SecureValues{CommitSigningKey: resource.InlineSecureValue{Name: "secret"}}}
 		decrypter := ProvideDecrypter(&dummyDecryptService{t: t, fn: missing}, nil)
-		_, err := decrypter(cfg).CommitSigningKey(context.Background())
+		_, err := decrypter(cfg).CommitSigningKey(t.Context())
 		require.ErrorIs(t, err, ErrSecretNotFound)
 		require.NotErrorIs(t, err, ErrTokenNotFound)
 	})
@@ -270,7 +270,7 @@ func TestRepositorySecureValues_DecryptTimeout(t *testing.T) {
 		decrypter := ProvideDecrypter(svc, nil)
 
 		// context.Background() carries no deadline; get must impose one.
-		_, err := decrypter(cfg).Token(context.Background())
+		_, err := decrypter(cfg).Token(t.Context())
 		require.NoError(t, err)
 
 		deadline, ok := svc.ctx.Deadline()
@@ -282,7 +282,7 @@ func TestRepositorySecureValues_DecryptTimeout(t *testing.T) {
 		svc := &ctxCapturingDecryptService{err: context.DeadlineExceeded}
 		decrypter := ProvideDecrypter(svc, nil)
 
-		_, err := decrypter(cfg).Token(context.Background())
+		_, err := decrypter(cfg).Token(t.Context())
 		require.Error(t, err)
 		// A timeout must never look like a missing secret, which would let the
 		// controller regenerate and overwrite the token.
