@@ -7,7 +7,7 @@ import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Button, Card, LinkButton, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
 import { type Repository } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { RepoIcon } from '../Shared/RepoIcon';
 import { StatusBadge } from '../Shared/StatusBadge';
@@ -23,6 +23,7 @@ import {
   isProvisioningResourceReadOnly,
 } from '../utils/managedResource';
 import { getRepositoryEditUrl, getRepositoryResourcesUrl } from '../utils/repository';
+import { findKindByStat } from '../utils/resourceKinds';
 import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { SyncRepository } from './SyncRepository';
@@ -102,7 +103,7 @@ export function RepositoryListItem({ repository }: Props) {
           {status?.stats?.length && (
             <Stack gap={1} direction="row" wrap>
               {status.stats.map((stat, index) => {
-                const kind = findKindByResource(stat.group, stat.resource);
+                const kind = findKindByStat(stat);
                 return (
                   <LinkButton
                     key={index}

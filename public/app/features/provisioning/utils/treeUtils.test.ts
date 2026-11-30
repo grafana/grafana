@@ -1463,6 +1463,10 @@ describe('filterByStatusAndResources by resource', () => {
     expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
   });
 
+  it('should key the legacy folders group by the folder group', () => {
+    expect(getResourceFilterKey('folders', 'folders')).toBe('folder.grafana.app/folders');
+  });
+
   it('should match every member group of a collection kind by its collection group', () => {
     const dataSources: TreeItem[] = [
       {

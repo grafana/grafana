@@ -138,6 +138,24 @@ describe('RepositoryListItem', () => {
         '/admin/provisioning/test-repo?tab=resources&resource=example.grafana.app/widgets'
       );
     });
+
+    it('shows a stat with the legacy folders group as folders', () => {
+      const repo = createMockRepository({
+        status: {
+          health: { healthy: true, checked: Date.now() },
+          sync: { state: 'success', message: [] },
+          observedGeneration: 1,
+          webhook: {},
+          stats: [{ group: 'folders', resource: 'folders', count: 4 }],
+        },
+      });
+      render(<RepositoryListItem repository={repo} />);
+
+      expect(screen.getByRole('link', { name: '4 folders' })).toHaveAttribute(
+        'href',
+        '/admin/provisioning/test-repo?tab=resources&resource=folder.grafana.app/folders'
+      );
+    });
   });
 
   it('marks a repository without a workflow as read only and explains it on hover', async () => {

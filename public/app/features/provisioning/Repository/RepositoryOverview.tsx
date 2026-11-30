@@ -17,7 +17,6 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { type Repository, type ResourceCount } from 'app/api/clients/provisioning/v0alpha1';
-import { findKindByResource } from 'app/core/kinds/coreKinds';
 
 import { RecentJobs } from '../Job/RecentJobs';
 import { QuotaLimitNote } from '../Shared/QuotaLimitNote';
@@ -28,6 +27,7 @@ import { getRemoteConfig } from '../utils/git';
 import { isQuotaReachedOrExceeded } from '../utils/quota';
 import { getRepositoryResourcesUrl } from '../utils/repository';
 import { isGitHubBased } from '../utils/repositoryTypes';
+import { findKindByStat } from '../utils/resourceKinds';
 import { formatTimestamp } from '../utils/time';
 
 import { RepositoryHealthCard } from './RepositoryHealthCard';
@@ -58,7 +58,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         id: 'Resource',
         header: 'Resource Type',
         cell: ({ row: { original } }: StatCell<'resource'>) => {
-          const info = findKindByResource(original.group, original.resource);
+          const info = findKindByStat(original);
           return (
             <Stack direction="row" gap={1} alignItems="center">
               <Icon name={info?.icon ?? 'file-alt'} />

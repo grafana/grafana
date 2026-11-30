@@ -7,6 +7,7 @@ import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 import { type FileDetails, type FlatTreeItem, type SyncStatus, type TreeItem } from '../types';
 
 import { getFolderMetadataPath, getParentFolderResourceHash, isFolderMetadataPath } from './folderMetadata';
+import { findKindByStat } from './resourceKinds';
 
 const collator = new Intl.Collator();
 
@@ -295,8 +296,7 @@ export function getStatusCategory(node: TreeItem): StatusCategory | undefined {
  * empty list disables that filter.
  */
 export function getResourceFilterKey(group: string, resource: string): string {
-  const kind = findKindByResource(group, resource);
-  return `${kind?.collectionGroup ? kind.group : group}/${resource}`;
+  return `${findKindByStat({ group, resource })?.group ?? group}/${resource}`;
 }
 
 export function filterByStatusAndResources(

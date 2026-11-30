@@ -102,6 +102,18 @@ describe('RepositoryOverview', () => {
     ]);
   });
 
+  it('shows a stat with the legacy folders group as folders', async () => {
+    const repo = createMockRepository({}, { stats: [{ group: 'folders', resource: 'folders', count: 4 }] });
+
+    render(<RepositoryOverview repo={repo} />);
+
+    expect(await screen.findByText('Folder')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute(
+      'href',
+      '/admin/provisioning/test-repo?tab=resources&resource=folder.grafana.app/folders'
+    );
+  });
+
   describe('webhook link', () => {
     it('should link to GitHub webhook settings for github repositories', () => {
       const repo = createMockRepository({
