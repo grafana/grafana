@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -125,7 +126,7 @@ func TestKVStorageBackendProcessBulkImportBatching(t *testing.T) {
 	}{
 		{
 			name:      "batch iterator",
-			namespace: "sqlkv-batch",
+			namespace: "stacks-1100",
 			buildIter: func(namespace string) BulkRequestIterator {
 				return newBatchOnlyBulkIterator([]*resourcepb.BulkRequest{
 					newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED),
@@ -139,7 +140,7 @@ func TestKVStorageBackendProcessBulkImportBatching(t *testing.T) {
 		},
 		{
 			name:      "single iterator fallback",
-			namespace: "sqlkv-single",
+			namespace: "stacks-1101",
 			buildIter: func(namespace string) BulkRequestIterator {
 				return newSliceBulkIterator(
 					newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED),
@@ -171,10 +172,27 @@ func TestKVStorageBackendProcessBulkImportBatching(t *testing.T) {
 	}
 }
 
+// Bulk imports require a namespace, so only the namespace half of the scope rule
+// applies to them. The collection is rejected before it is cleared, so data
+// stored in a legacy namespace survives.
+func TestKVStorageBackendProcessBulkRejectsNonGrafanaNamespace(t *testing.T) {
+	backend := setupTestStorageBackend(t)
+	existing := DataKey{Namespace: "stack-1", Group: testBulkImportGroup, Resource: testBulkImportResource, Name: "kept", ResourceVersion: 100, Action: DataActionCreated}
+	require.NoError(t, backend.dataStore.Save(t.Context(), existing, strings.NewReader("{}")))
+
+	_, err := backend.ProcessBulk(t.Context(), BulkSettings{
+		Collection: []*resourcepb.ResourceKey{{Namespace: "stack-1", Group: testBulkImportGroup, Resource: testBulkImportResource}},
+	}, newSliceBulkIterator(newBulkImportRequest("stack-1", "widget", resourcepb.BulkRequest_ADDED)))
+	require.Error(t, err)
+	require.Equal(t, int32(http.StatusBadRequest), AsErrorResult(err).Code)
+	require.Contains(t, err.Error(), "namespace must be default, org-<id> or stacks-<id>")
+	require.Equal(t, []string{"kept"}, collectBulkImportNames(t, backend, "stack-1"))
+}
+
 func TestKVStorageBackendProcessBulkUsesSaveFallbackWhenBatchWriterUnavailable(t *testing.T) {
 	backend := setupTestStorageBackend(t)
 
-	const namespace = "badger-save-fallback"
+	const namespace = "stacks-1102"
 	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
@@ -196,7 +214,7 @@ func TestKVStorageBackendProcessBulkUsesSaveFallbackWhenBatchWriterUnavailable(t
 func TestKVStorageBackendProcessBulkPreservesImportedHistory(t *testing.T) {
 	backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
 
-	const namespace = "sqlkv-history"
+	const namespace = "stacks-1103"
 	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
@@ -219,7 +237,7 @@ func TestKVStorageBackendProcessBulkPreservesImportedHistory(t *testing.T) {
 func TestKVStorageBackendProcessBulkRejectsEmptyBatch(t *testing.T) {
 	backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
 
-	const namespace = "sqlkv-empty-batch"
+	const namespace = "stacks-1104"
 	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
@@ -236,7 +254,7 @@ func TestKVStorageBackendProcessBulkRejectsEmptyBatch(t *testing.T) {
 func TestKVStorageBackendProcessBulkRejectsInvalidDataKeysBeforeBatchInsert(t *testing.T) {
 	backend := setupTestStorageBackend(t, withKV(setupSqlKV(t)))
 
-	const namespace = "sqlkv-invalid-key"
+	const namespace = "stacks-1105"
 	req := newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED)
 	req.Folder = "bad/folder"
 
@@ -268,7 +286,7 @@ func TestKVStorageBackendProcessBulkRollsBackOnImportBatchError(t *testing.T) {
 		err:       errors.New("batch insert failed"),
 	}))
 
-	const namespace = "sqlkv-rollback"
+	const namespace = "stacks-1106"
 	resp, err := backend.ProcessBulk(context.Background(), BulkSettings{
 		Collection: []*resourcepb.ResourceKey{{
 			Namespace: namespace,
@@ -303,7 +321,7 @@ func TestKVStorageBackendProcessBulkReturnsSummary(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := tc.backend()
-			const namespace = "summary-test"
+			const namespace = "stacks-1107"
 			collKey := &resourcepb.ResourceKey{
 				Namespace: namespace,
 				Group:     testBulkImportGroup,
@@ -361,7 +379,7 @@ func (f *failLastImportKV) Save(ctx context.Context, section string, key string)
 func TestKVStorageBackendProcessBulkReturnsLastImportError(t *testing.T) {
 	want := errors.New("last import write failed")
 	backend := setupTestStorageBackend(t, withKV(&failLastImportKV{KV: setupBadgerKV(t), err: want}))
-	const namespace = "last-import-failure"
+	const namespace = "stacks-1108"
 
 	resp, err := backend.ProcessBulk(t.Context(), BulkSettings{Collection: []*resourcepb.ResourceKey{{
 		Namespace: namespace, Group: testBulkImportGroup, Resource: testBulkImportResource,
@@ -376,7 +394,7 @@ func TestKVStorageBackendProcessBulkReturnsLastImportError(t *testing.T) {
 func TestKVStorageBackendProcessBulkReturnsLockError(t *testing.T) {
 	backend := setupTestStorageBackend(t)
 	settings := BulkSettings{Collection: []*resourcepb.ResourceKey{{
-		Namespace: "bulk-locked", Group: testBulkImportGroup, Resource: testBulkImportResource,
+		Namespace: "stacks-1109", Group: testBulkImportGroup, Resource: testBulkImportResource,
 	}}}
 	require.NoError(t, backend.bulkLock.Start(settings.Collection))
 	defer backend.bulkLock.Finish(settings.Collection)
@@ -404,7 +422,7 @@ func TestKVStorageBackendProcessBulkLeaseAcrossBackends(t *testing.T) {
 	}
 	backend := setupTestStorageBackend(t, setup)
 	other := setupTestStorageBackend(t, setup)
-	const namespace = "bulk-leased"
+	const namespace = "stacks-1110"
 	settings := BulkSettings{Collection: []*resourcepb.ResourceKey{{
 		Namespace: namespace, Group: testBulkImportGroup, Resource: testBulkImportResource,
 	}}}
@@ -446,7 +464,7 @@ func TestKVStorageBackendProcessBulkLeaseAcrossBackends(t *testing.T) {
 
 func TestKVStorageBackendProcessBulkCancellationReleasesLeaseAndRollsBack(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	const namespace = "bulk-canceled"
+	const namespace = "stacks-1111"
 	settings := BulkSettings{Collection: []*resourcepb.ResourceKey{{
 		Namespace: namespace, Group: testBulkImportGroup, Resource: testBulkImportResource,
 	}}}
@@ -504,7 +522,7 @@ func TestKVStorageBackendProcessBulkExternalSQLiteTransaction(t *testing.T) {
 		defer func() { _ = tx.Rollback() }()
 		_, err = tx.ExecContext(t.Context(), "INSERT INTO bulk_lease_test_lock VALUES (1)")
 		require.NoError(t, err)
-		const namespace = "bulk-external-tx"
+		const namespace = "stacks-1112"
 		iter := &checkingBulkIterator{
 			batchOnlyBulkIterator: newBatchOnlyBulkIterator([]*resourcepb.BulkRequest{
 				newBulkImportRequest(namespace, "item-1", resourcepb.BulkRequest_ADDED),
@@ -543,10 +561,10 @@ func TestKVStorageBackendProcessBulkLeaseLossInterruptsBatchWait(t *testing.T) {
 			leaseManager:    lease.NewManager(store, "test", "storage", nil, lease.WithGarbageCollectionDisabled),
 			log:             &logging.NoOpLogger{},
 		}
-		const namespace = "bulk-lease-lost"
+		const namespace = "stacks-1113"
 		settings := BulkSettings{Collection: []*resourcepb.ResourceKey{
 			{Namespace: namespace, Group: testBulkImportGroup, Resource: testBulkImportResource},
-			{Namespace: "unaffected", Group: testBulkImportGroup, Resource: testBulkImportResource},
+			{Namespace: "stacks-1114", Group: testBulkImportGroup, Resource: testBulkImportResource},
 		}}
 		runner := newTestBatchRunner(&testBulkProcessServer{}, settings.Collection[0], BulkBatchOptions{MaxItems: 1})
 		runner.recvOnce.Do(func() { runner.recvCh = make(chan batchStreamResult, 1) })
@@ -705,8 +723,8 @@ DROP TABLE IF EXISTS kv_timeout_probe;`)
 		timeout   time.Duration
 		want      string
 	}{
-		{"override applies to every write", "timeout-set", 15 * time.Minute, "15min"},
-		{"unset keeps the database setting", "timeout-unset", 0, poolDefault},
+		{"override applies to every write", "stacks-1201", 15 * time.Minute, "15min"},
+		{"unset keeps the database setting", "stacks-1202", 0, poolDefault},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := setupTestStorageBackend(t, withKV(store), func(opts *KVBackendOptions) {
