@@ -51,7 +51,7 @@ func Test_Download(t *testing.T) {
 	})
 
 	t.Run("it should set the edition header only when the edition is known", func(t *testing.T) {
-		for _, edition := range []string{"cloud", ""} {
+		for _, edition := range []string{"", "cloud", "enterprise", "oss"} {
 			var gotEdition []string
 			fakeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotEdition = r.Header.Values("grafana-edition")
