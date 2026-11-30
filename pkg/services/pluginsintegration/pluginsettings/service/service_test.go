@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets"
 	"github.com/grafana/grafana/pkg/services/secrets/fakes"
 	secretsManager "github.com/grafana/grafana/pkg/services/secrets/manager"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -339,6 +340,36 @@ func TestIntegrationPluginSettings(t *testing.T) {
 			SecureJSONData: map[string]string{"b": ""},
 		}))
 		require.Empty(t, storedKeys(t, "removal-app"))
+	})
+
+	t.Run("UpdatePluginSetting without secure changes does not write secure_json_data", func(t *testing.T) {
+		if store.GetDialect().DriverName() != migrator.SQLite {
+			t.Skip("uses a SQLite trigger")
+		}
+		ctx := context.Background()
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: true,
+			SecureJSONData: map[string]string{"a": "x"},
+		}))
+
+		// A save that writes the secure map it read could overwrite a secure value that
+		// another request committed in the meantime. The trigger fails any such write.
+		exec := func(sql string) {
+			require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
+				_, err := sess.Exec(sql)
+				return err
+			}))
+		}
+		exec(`CREATE TRIGGER block_secure_write BEFORE UPDATE OF secure_json_data ON plugin_setting BEGIN SELECT RAISE(ABORT, 'secure_json_data written'); END`)
+		t.Cleanup(func() { exec(`DROP TRIGGER block_secure_write`) })
+
+		require.NoError(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: false, JSONData: map[string]any{"key": "value"},
+		}))
+		require.ErrorContains(t, psService.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+			OrgID: 1, PluginID: "concurrent-app", Enabled: false,
+			SecureJSONData: map[string]string{"a": "y"},
+		}), "secure_json_data written")
 	})
 
 	t.Run("Non-existing plugin settings", func(t *testing.T) {

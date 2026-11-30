@@ -260,8 +260,16 @@ func (s *Service) updatePluginSetting(ctx context.Context, cmd *pluginsettings.U
 		pluginSetting.JsonData = cmd.JsonData
 		pluginSetting.PluginVersion = cmd.PluginVersion
 
-		// xorm skips empty maps, so removing the last secure value would keep the old column.
-		_, err = sess.ID(pluginSetting.Id).MustCols("secure_json_data").Update(&pluginSetting)
+		update := sess.ID(pluginSetting.Id)
+		if len(cmd.EncryptedSecureJsonData) > 0 || len(cmd.RemovedSecureJsonKeys) > 0 {
+			// xorm skips empty maps, so removing the last secure value would keep the old column.
+			update = update.MustCols("secure_json_data")
+		} else {
+			// Without secure changes, writing the map read above could overwrite a secure value
+			// that another request committed in the meantime.
+			update = update.Omit("secure_json_data")
+		}
+		_, err = update.Update(&pluginSetting)
 		return err
 	})
 }
