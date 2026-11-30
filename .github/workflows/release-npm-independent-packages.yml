@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           node scripts/release/plan-release-tags.mts "$RUNNER_TEMP/plan.json"
           echo "::group::Plan"
-          cat "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"; echo
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
 
@@ -138,7 +138,7 @@ jobs:
           set -euo pipefail
           node scripts/release/prepare-release-pr.mts "$RUNNER_TEMP/prepare.json"
           echo "::group::Prepare"
-          cat "$RUNNER_TEMP/prepare.json"
+          cat "$RUNNER_TEMP/prepare.json"; echo
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/prepare.json" >> "$GITHUB_OUTPUT"
 
