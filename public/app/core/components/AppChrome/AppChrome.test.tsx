@@ -236,7 +236,9 @@ describe('AppChrome', () => {
     mockUseScopes.mockReturnValue(undefined);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Drain Tooltip positioning updates still pending from the fake-timer peek/dock tests.
+    await act(async () => {});
     jest.clearAllMocks();
   });
 
