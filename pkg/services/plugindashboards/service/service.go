@@ -67,6 +67,7 @@ func (s Service) ListPluginDashboards(ctx context.Context, req *plugindashboards
 		res.PluginId = req.PluginID
 		res.Title = dashboard.Title
 		res.Revision = dashboard.Data.Get("revision").MustInt64(1)
+		res.DataSources = dataSourceRequirements(dashboard.Data, req.PluginID)
 
 		// find existing dashboard
 		for _, existingDash := range queryResult {
@@ -124,6 +125,32 @@ func (s Service) LoadPluginDashboard(ctx context.Context, req *plugindashboards.
 	return &plugindashboards.LoadPluginDashboardResponse{
 		Dashboard: dashboards.NewDashboardFromJson(data),
 	}, nil
+}
+
+// dataSourceRequirements returns the data sources, other than the ones of ownPluginID, that a dashboard needs.
+// They are read from the dashboard's __inputs.
+func dataSourceRequirements(data *simplejson.Json, ownPluginID string) []plugindashboards.DataSourceRequirement {
+	if data == nil {
+		return nil
+	}
+
+	var result []plugindashboards.DataSourceRequirement
+
+	for _, raw := range data.Get("__inputs").MustArray() {
+		input := simplejson.NewFromAny(raw)
+		pluginID := input.Get("pluginId").MustString()
+		if input.Get("type").MustString() != "datasource" || pluginID == "" || pluginID == ownPluginID {
+			continue
+		}
+		result = append(result, plugindashboards.DataSourceRequirement{
+			Name:       input.Get("name").MustString(),
+			Label:      input.Get("label").MustString(),
+			PluginID:   pluginID,
+			PluginName: input.Get("pluginName").MustString(),
+		})
+	}
+
+	return result
 }
 
 var _ plugindashboards.Service = (*Service)(nil)
