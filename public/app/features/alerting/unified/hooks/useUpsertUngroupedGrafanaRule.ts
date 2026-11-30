@@ -35,43 +35,43 @@ export function useUpsertUngroupedGrafanaRule() {
       const version = await resolveRulesAPIVersion();
       const isV1beta1 = version === 'v1beta1';
       const isRecordingRule = isGrafanaRecordingRuleByType(values.type);
+      const mutations = isV1beta1
+        ? { createAlertRule, replaceAlertRule, createRecordingRule, replaceRecordingRule }
+        : {
+            createAlertRule: createAlertRuleV0alpha1,
+            replaceAlertRule: replaceAlertRuleV0alpha1,
+            createRecordingRule: createRecordingRuleV0alpha1,
+            replaceRecordingRule: replaceRecordingRuleV0alpha1,
+          };
 
-      const saveRule = async (): Promise<string> => {
+      const saveAlertRule = async () => {
+        const alertRule = buildAlertRuleResource(values, existingUid, version);
         if (existingUid) {
-          if (isRecordingRule) {
-            const replace = isV1beta1 ? replaceRecordingRule : replaceRecordingRuleV0alpha1;
-            await replace({
-              name: existingUid,
-              recordingRule: buildRecordingRuleResource(values, existingUid, version),
-            }).unwrap();
-          } else {
-            const replace = isV1beta1 ? replaceAlertRule : replaceAlertRuleV0alpha1;
-            await replace({
-              name: existingUid,
-              alertRule: buildAlertRuleResource(values, existingUid, version),
-            }).unwrap();
-          }
+          await mutations.replaceAlertRule({ name: existingUid, alertRule }).unwrap();
           return existingUid;
         }
-
-        const created = isRecordingRule
-          ? await (isV1beta1 ? createRecordingRule : createRecordingRuleV0alpha1)({
-              recordingRule: buildRecordingRuleResource(values, undefined, version),
-            }).unwrap()
-          : await (isV1beta1 ? createAlertRule : createAlertRuleV0alpha1)({
-              alertRule: buildAlertRuleResource(values, undefined, version),
-            }).unwrap();
-
-        // Codegen reuses K8s ObjectMeta for both request bodies and responses, so `name` is
-        // typed as optional. The server always sets it on a successful create — this guard
-        // is a TS narrowing safety net, not a real runtime case.
-        if (!created.metadata.name) {
-          throw new Error('Server response missing rule UID');
-        }
+        const created = await mutations.createAlertRule({ alertRule }).unwrap();
         return created.metadata.name;
       };
 
-      const uid = await saveRule();
+      const saveRecordingRule = async () => {
+        const recordingRule = buildRecordingRuleResource(values, existingUid, version);
+        if (existingUid) {
+          await mutations.replaceRecordingRule({ name: existingUid, recordingRule }).unwrap();
+          return existingUid;
+        }
+        const created = await mutations.createRecordingRule({ recordingRule }).unwrap();
+        return created.metadata.name;
+      };
+
+      const uid = await (isRecordingRule ? saveRecordingRule() : saveAlertRule());
+      // Codegen reuses K8s ObjectMeta for both request bodies and responses, so `name` is
+      // typed as optional. The server always sets it on a successful create — this guard
+      // is a TS narrowing safety net, not a real runtime case.
+      if (!uid) {
+        throw new Error('Server response missing rule UID');
+      }
+
       // The GMA list caches rules from v0alpha1, since v1beta1 has no rule search endpoints yet. RTK Query tags only
       // invalidate within their own API slice, so a v1beta1 save would leave the list showing the old rule.
       // Remove once the list reads rules through v1beta1.
