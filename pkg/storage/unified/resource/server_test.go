@@ -917,7 +917,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		resp, err := s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -957,7 +957,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		_, err = s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -1091,7 +1091,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			logger := &quotaLogRecorder{Logger: log.NewNopLogger()}
@@ -1158,7 +1158,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			require.NoError(t, server.checkQuota(ctx, nsr))
@@ -1295,7 +1295,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = server.Stop(ctx)
+			_ = server.Stop(context.WithoutCancel(ctx))
 		})
 	})
 }

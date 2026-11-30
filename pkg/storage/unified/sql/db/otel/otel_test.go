@@ -297,7 +297,7 @@ func newTestOTelTracer(ctx context.Context, t *testing.T) otelTestTracer {
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
 	)
 	t.Cleanup(func() {
-		err := provider.Shutdown(ctx)
+		err := provider.Shutdown(context.WithoutCancel(ctx))
 		require.NoError(t, err)
 	})
 	return otelTestTracer{

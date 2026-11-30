@@ -169,7 +169,7 @@ func (e *kvBlobTestEnv) newResource(t *testing.T, namespace string) *resourcepb.
 	key := &resourcepb.ResourceKey{Namespace: namespace, Group: "dashboard.grafana.app", Resource: "snapshots", Name: "snap-" + uuid.NewV4().String()}
 	t.Cleanup(func() {
 		for _, k := range e.keys(t, resourcePrefix(key)) {
-			require.NoError(t, e.kv.Delete(e.ctx, kv.BlobDataSection, k))
+			require.NoError(t, e.kv.Delete(context.WithoutCancel(e.ctx), kv.BlobDataSection, k))
 		}
 	})
 	return key

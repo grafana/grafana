@@ -16,6 +16,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -609,7 +610,10 @@ func lockAndQueueRename(t *testing.T, engine *xorm.Engine, tables []string) (unl
 	unlock = func() {
 		if !unlocked {
 			unlocked = true
-			_, _ = lockConn.ExecContext(t.Context(), "UNLOCK TABLES")
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
+			defer cancel()
+			_, err := lockConn.ExecContext(ctx, "UNLOCK TABLES")
+			assert.NoError(t, err)
 		}
 	}
 	t.Cleanup(func() {
