@@ -115,8 +115,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     margin: theme.spacing(0, 0, 1),
     width: '100%',
-    flex: '1 1 auto',
-    minHeight: 0,
     overflowY: 'auto',
   }),
 });
