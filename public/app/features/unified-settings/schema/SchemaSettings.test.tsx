@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { of, throwError } from 'rxjs';
 import { render } from 'test/test-utils';
 
@@ -63,6 +63,15 @@ jest.mock('@grafana/runtime', () => {
   );
 });
 
+jest.mock('app/core/components/MonacoDiffEditor/MonacoDiffEditor', () => ({
+  MonacoDiffEditor: ({ original, modified }: { original: string; modified: string }) => (
+    <div>
+      <pre aria-label="Installed schema">{original}</pre>
+      <pre aria-label="Draft schema">{modified}</pre>
+    </div>
+  ),
+}));
+
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
   getPluginSettingsObject: jest.fn(),
@@ -72,12 +81,23 @@ jest.mock('@grafana/runtime/internal', () => ({
 
 jest.mock('@grafana/ui', () => ({
   ...jest.requireActual('@grafana/ui'),
-  CodeEditor: ({ value, readOnly, onBlur }: { value: string; readOnly?: boolean; onBlur: (v: string) => void }) => (
+  CodeEditor: ({
+    value,
+    readOnly,
+    onBlur,
+    onChange,
+  }: {
+    value: string;
+    readOnly?: boolean;
+    onBlur?: (v: string) => void;
+    onChange?: (v: string) => void;
+  }) => (
     <textarea
       aria-label="code editor"
       defaultValue={value}
       readOnly={readOnly}
-      onBlur={(e) => onBlur(e.currentTarget.value)}
+      onChange={(e) => onChange?.(e.currentTarget.value)}
+      onBlur={(e) => onBlur?.(e.currentTarget.value)}
     />
   ),
 }));
@@ -1505,3 +1525,48 @@ async function userOpen(name: string) {
 }
 
 const openAdvanced = () => userOpen('Advanced');
+
+describe('schema playground', () => {
+  it('previews valid edits, retains the last valid form on error, and never writes settings', async () => {
+    const { user } = await renderLoaded({
+      item: specItem({ type: 'object', properties: { url: { type: 'string', title: 'Service URL' } } }),
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+    const input = await screen.findByRole('textbox', { name: 'code editor' });
+    await screen.findByText('Installed schema · no changes');
+    await user.click(screen.getByRole('button', { name: 'Format' }));
+    expect(screen.getByRole('button', { name: 'Format' })).toBeEnabled();
+    expect(screen.queryByText('Checking schema…')).not.toBeInTheDocument();
+    fireEvent.change(input, {
+      target: {
+        value: JSON.stringify({ type: 'object', properties: { nickname: { type: 'string', title: 'Demo nickname' } } }),
+      },
+    });
+    const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+    await preview.findByRole('textbox', { name: 'Demo nickname' });
+    await user.click(screen.getByRole('button', { name: 'Review diff' }));
+    expect(screen.getByLabelText('Installed schema')).toHaveTextContent('Service URL');
+    expect(screen.getByLabelText('Draft schema')).toHaveTextContent('Demo nickname');
+    expect(screen.getByLabelText('Draft schema')).not.toHaveTextContent('Service URL');
+    await user.click(screen.getByRole('button', { name: 'Editor' }));
+    await user.type(preview.getByRole('textbox', { name: 'Demo nickname' }), 'Sample');
+    fireEvent.change(input, { target: { value: '{' } });
+    await screen.findByText('Showing the last valid preview.');
+    expect(preview.getByRole('textbox', { name: 'Demo nickname' })).toHaveValue('Sample');
+    expect(screen.queryByRole('button', { name: /^Save$/ })).not.toBeInTheDocument();
+    expect(updateSettings).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Reset example' }));
+    await preview.findByRole('textbox', { name: /service url/i });
+    await user.click(screen.getByRole('button', { name: 'Undo reset' }));
+    await screen.findByText('Showing the last valid preview.');
+    await user.click(screen.getByRole('button', { name: 'Back to settings' }));
+    expect(await screen.findByRole('textbox', { name: /service url/i })).toHaveValue('https://old.example.com');
+  });
+
+  it('requires unsaved settings to be resolved before entering preview', async () => {
+    const { user } = await renderLoaded();
+    await user.type(screen.getByRole('textbox', { name: /service url/i }), '/changed');
+    expect(screen.getByRole('button', { name: 'Edit schema' })).toBeDisabled();
+    expect(screen.getByText('Save or discard your settings changes before opening the schema preview.')).toBeVisible();
+  });
+});

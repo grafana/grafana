@@ -12,6 +12,7 @@ import {
 } from '@grafana/runtime/internal';
 import { Alert, Button, LoadingPlaceholder, Stack } from '@grafana/ui';
 
+import { SchemaPlayground } from './SchemaPlayground';
 import { SettingsEditorForm, type SettingsEditorSource, useSettingsEditor } from './form/SettingsEditor';
 import { runSettingsAction, type ActionResult } from './form/actions';
 import { fromSettingsObject, type LoadedSettings, type SettingsPayload } from './formState';
@@ -74,7 +75,7 @@ function SchemaForm({ pluginId, item }: { pluginId: string; item: SettingsSchema
       </Alert>
     );
   }
-  return <LoadedSettingsPage pluginId={pluginId} model={model} />;
+  return <LoadedSettingsPage pluginId={pluginId} model={model} item={item} />;
 }
 
 /** `getPluginSettings` wraps most failures in an Error whose cause is the fetch error */
@@ -96,7 +97,15 @@ function describeLoadError(err: unknown): string {
     : t('unified-settings.page.load-unknown', 'Check your connection and try again.');
 }
 
-function LoadedSettingsPage({ pluginId, model }: { pluginId: string; model: SettingsModel }) {
+function LoadedSettingsPage({
+  pluginId,
+  model,
+  item,
+}: {
+  pluginId: string;
+  model: SettingsModel;
+  item: SettingsSchema;
+}) {
   const state = useAsyncRetry(() => loadSettings(pluginId), [pluginId]);
 
   if (state.loading) {
@@ -114,10 +123,11 @@ function LoadedSettingsPage({ pluginId, model }: { pluginId: string; model: Sett
       </Alert>
     );
   }
-  return <SchemaEditor key={pluginId} model={model} pluginId={pluginId} initial={state.value} />;
+  return <SchemaEditor key={pluginId} model={model} pluginId={pluginId} initial={state.value} item={item} />;
 }
 
 interface EditorProps {
+  item: SettingsSchema;
   model: SettingsModel;
   pluginId: string;
   initial: LoadedSettings;
@@ -130,7 +140,9 @@ interface PostSaveResult {
 
 const asSettings = (loaded: LoadedSettings) => loaded;
 
-function SchemaEditor({ model, pluginId, initial }: EditorProps) {
+function SchemaEditor({ model, pluginId, initial, item }: EditorProps) {
+  const [previewing, setPreviewing] = useState(false);
+  const [previewDraft, setPreviewDraft] = useState(() => JSON.stringify(item.spec.settings.spec, null, 2));
   const [actionResults, setActionResults] = useState<Record<string, ActionResult>>({});
   const [statusActionId, setStatusActionId] = useState<string | undefined>();
   const [postSave, setPostSave] = useState<PostSaveResult | undefined>();
@@ -187,42 +199,70 @@ function SchemaEditor({ model, pluginId, initial }: EditorProps) {
   );
 
   return (
-    <SettingsEditorForm
-      model={model}
-      editor={editor}
-      ariaLabel={model.title ?? model.pluginId}
-      actions={{
-        actionResults,
-        statusResult: statusActionId ? getOwn(actionResults, statusActionId) : undefined,
-        hasStatusField: model.fields.some((field) => field.kind === 'status'),
-        runAction: runActionFromField,
-        resourcesPluginId: pluginId,
-      }}
-      alerts={
-        <>
-          {postSave && <PostSaveAlert result={postSave} onRemove={() => setPostSave(undefined)} />}
-          {needsReload && (
-            <Alert
-              severity="info"
-              title={t('unified-settings.reload.title', 'Reload to apply')}
-              onRemove={() => setNeedsReload(false)}
-            >
-              <Stack direction="column" alignItems="flex-start" gap={1}>
-                <span>
-                  {t(
-                    'unified-settings.reload.body',
-                    'Some of the settings you saved only take effect after the page is reloaded.'
-                  )}
-                </span>
-                <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
-                  {t('unified-settings.reload.button', 'Reload page')}
-                </Button>
-              </Stack>
-            </Alert>
+    <Stack direction="column" gap={2}>
+      {pluginId === 'grafana-pocsettings-app' && (
+        <div>
+          <Button
+            variant="secondary"
+            aria-expanded={previewing}
+            disabled={!previewing && (editor.dirty || editor.saving)}
+            onClick={() => setPreviewing(!previewing)}
+          >
+            {previewing
+              ? t('unified-settings.preview.close', 'Back to settings')
+              : t('unified-settings.preview.open', 'Edit schema')}
+          </Button>
+          {!previewing && editor.dirty && (
+            <p>
+              {t(
+                'unified-settings.preview.unsaved',
+                'Save or discard your settings changes before opening the schema preview.'
+              )}
+            </p>
           )}
-        </>
-      }
-    />
+        </div>
+      )}
+      {previewing ? (
+        <SchemaPlayground item={item} draft={previewDraft} onDraftChange={setPreviewDraft} />
+      ) : (
+        <SettingsEditorForm
+          model={model}
+          editor={editor}
+          ariaLabel={model.title ?? model.pluginId}
+          actions={{
+            actionResults,
+            statusResult: statusActionId ? getOwn(actionResults, statusActionId) : undefined,
+            hasStatusField: model.fields.some((field) => field.kind === 'status'),
+            runAction: runActionFromField,
+            resourcesPluginId: pluginId,
+          }}
+          alerts={
+            <>
+              {postSave && <PostSaveAlert result={postSave} onRemove={() => setPostSave(undefined)} />}
+              {needsReload && (
+                <Alert
+                  severity="info"
+                  title={t('unified-settings.reload.title', 'Reload to apply')}
+                  onRemove={() => setNeedsReload(false)}
+                >
+                  <Stack direction="column" alignItems="flex-start" gap={1}>
+                    <span>
+                      {t(
+                        'unified-settings.reload.body',
+                        'Some of the settings you saved only take effect after the page is reloaded.'
+                      )}
+                    </span>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
+                      {t('unified-settings.reload.button', 'Reload page')}
+                    </Button>
+                  </Stack>
+                </Alert>
+              )}
+            </>
+          }
+        />
+      )}
+    </Stack>
   );
 }
 
