@@ -52,3 +52,25 @@ func TestLiveSmtpConfig(t *testing.T) {
 		require.Error(t, err)
 	})
 }
+
+func TestStaticSmtpConfig(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.InstanceName = "instance"
+	smtp := cfg.Raw.Section("smtp")
+	smtp.Key("host").SetValue("static:25")
+	smtp.Key("from_address").SetValue("static@grafana.net")
+	smtp.Key("user").SetValue("smtp-user")
+	cfg.Raw.Section("smtp.static_headers").Key("Foo-Header").SetValue("foo")
+	var err error
+	cfg.Smtp, err = setting.ReadSmtpSettings(cfg.Raw, cfg.InstanceName)
+	require.NoError(t, err)
+	cfgProvider, err := configprovider.ProvideService(cfg)
+	require.NoError(t, err)
+
+	live, err := LiveSmtpConfig(cfgProvider, cfg)(t.Context())
+	require.NoError(t, err)
+	static, err := StaticSmtpConfig(cfg)(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, live, static, "static and live settings must produce the same payload for the same configuration")
+	require.Equal(t, "static:25", static.Host)
+}

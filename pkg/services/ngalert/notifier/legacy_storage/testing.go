@@ -34,9 +34,17 @@ type methodCall struct {
 }
 
 type AlertmanagerConfigStoreFake struct {
-	Calls  []methodCall
-	GetFn  func(ctx context.Context, orgID int64) (*ConfigRevision, error)
-	SaveFn func(ctx context.Context, revision *ConfigRevision) error
+	Calls          []methodCall
+	GetFn          func(ctx context.Context, orgID int64) (*ConfigRevision, error)
+	SaveFn         func(ctx context.Context, revision *ConfigRevision) error
+	ValidateSizeFn func(ctx context.Context, revision *ConfigRevision) error
+}
+
+func (a *AlertmanagerConfigStoreFake) ValidateSize(ctx context.Context, revision *ConfigRevision, _ int64) error {
+	if a.ValidateSizeFn != nil {
+		return a.ValidateSizeFn(ctx, revision)
+	}
+	return nil
 }
 
 func (a *AlertmanagerConfigStoreFake) Get(ctx context.Context, orgID int64) (*ConfigRevision, error) {

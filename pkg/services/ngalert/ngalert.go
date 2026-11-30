@@ -59,7 +59,6 @@ import (
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
 	"github.com/grafana/grafana/pkg/services/ngalert/remote"
-	remoteClient "github.com/grafana/grafana/pkg/services/ngalert/remote/client"
 	"github.com/grafana/grafana/pkg/services/ngalert/rulesync"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
 	"github.com/grafana/grafana/pkg/services/ngalert/sender"
@@ -272,11 +271,13 @@ func (ng *AlertNG) init() error {
 	crypto := notifier.NewCrypto(ng.SecretsService, ng.store, moaLogger)
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	remoteAMEnabled := ng.FeatureToggles.IsEnabled(initCtx, featuremgmt.FlagAlertmanagerRemotePrimary)
+
+	limitsProvider := provisioning.NewLimitsProvider(ng.Cfg.UnifiedAlerting.RemoteAlertmanager, remoteAMEnabled, ng.Metrics.GetRemoteAlertmanagerMetrics(), ng.tracer, ng.Log)
+	opts = append(opts, notifier.WithLimitsProvider(limitsProvider))
+	var payloadSizer legacy_storage.PayloadSizer = legacy_storage.StoredSizeSizer{}
 	if remoteAMEnabled {
 		m := ng.Metrics.GetRemoteAlertmanagerMetrics()
-		runtimeConfig := remoteClient.RuntimeConfig{
-			DispatchTimer: notifier.GetDispatchTimer(ng.FeatureToggles).String(),
-		}
+		runtimeConfig := remote.NewRuntimeConfig(ng.FeatureToggles)
 
 		cfg := remote.AlertmanagerConfig{
 			BasicAuthPassword: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Password,
@@ -288,6 +289,14 @@ func (ng *AlertNG) init() error {
 			Timeout:           ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Timeout,
 			RuntimeConfig:     runtimeConfig,
 		}
+
+		payloadSizer = remote.NewPayloadSizer(cfg, notifier.PrepareConfigDeps{
+			Logger:   moaLogger,
+			Crypto:   crypto,
+			Routings: ng.ruleService,
+			Features: ng.FeatureToggles,
+		})
+		opts = append(opts, notifier.WithPayloadSizer(payloadSizer))
 
 		ng.Log.Debug("Starting Grafana with remote Alertmanager enabled")
 		metrics.RegisterRemoteAlertmanagerInfo(ng.Metrics.Registerer)
@@ -491,7 +500,7 @@ func (ng *AlertNG) init() error {
 		ruleMutator = apiprometheus.NewInMemoryRuleMutator(ng.schedule, ng.stateManager)
 	}
 
-	configStore := legacy_storage.NewAlertmanagerConfigStore(ng.store, notifier.NewExtraConfigsCrypto(ng.SecretsService), ng.FeatureToggles)
+	configStore := legacy_storage.NewAlertmanagerConfigStore(ng.store, notifier.NewExtraConfigsCrypto(ng.SecretsService), ng.FeatureToggles).WithLimitsProvider(limitsProvider).WithPayloadSizer(payloadSizer)
 
 	routeAccess := ac.NewRouteAccess[*v1.ManagedRoute](ng.accesscontrol, ng.RouteResourcePermissions, false)
 	routeService := routes.NewService(configStore, ng.provenanceStore, ng.store, ng.Cfg.UnifiedAlerting, ng.FeatureToggles, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol), ng.tracer, routeAccess)
@@ -555,38 +564,6 @@ func (ng *AlertNG) init() error {
 		emailValidator,
 		ng.MultiOrgAlertmanager,
 	)
-
-	// Create limits provider depending on whether the remote Alertmanager is enabled.
-	// The provider is used for both template and silence limit validation.
-	// Both provisioning.LimitsProvider and notifier.LimitsProvider interfaces have identical
-	// signatures, so NoopLimitsProvider and RemoteLimitsProvider satisfy both via structural typing.
-	var limitsProvider provisioning.LimitsProvider
-	if remoteAMEnabled {
-		// For remote alertmanager, create a MimirClient to fetch limits
-		remoteURL, err := url.Parse(ng.Cfg.UnifiedAlerting.RemoteAlertmanager.URL)
-		if err != nil {
-			ng.Log.Warn("Failed to parse remote alertmanager URL for limits provider, using noop limits", "error", err)
-			limitsProvider = &provisioning.NoopLimitsProvider{}
-		} else {
-			mimirCfg := &remoteClient.Config{
-				URL:      remoteURL,
-				TenantID: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.TenantID,
-				Password: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Password,
-				Logger:   log.New("ngalert.remote.limits"),
-				Timeout:  ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Timeout,
-			}
-			mimirClient, err := remoteClient.New(mimirCfg, ng.Metrics.GetRemoteAlertmanagerMetrics(), ng.tracer)
-			if err != nil {
-				ng.Log.Warn("Failed to create MimirClient for limits provider, using noop limits", "error", err)
-				limitsProvider = &provisioning.NoopLimitsProvider{}
-			} else {
-				limitsProvider = provisioning.NewRemoteLimitsProvider(mimirClient)
-			}
-		}
-	} else {
-		// For local alertmanager, skip limit validation (limits are enforced at runtime by the alerting library)
-		limitsProvider = &provisioning.NoopLimitsProvider{}
-	}
 
 	// Provisioning
 	policyService := provisioning.NewNotificationPolicyService(configStore, ng.provenanceStore, ng.store, provisionRouteService, ng.Cfg.UnifiedAlerting, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol))

@@ -373,6 +373,41 @@ func TestCreateManagedRoute(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"AuthorizeCreate", "SetDefaultPermissions"}, authz.Calls.Methods())
 	})
+	t.Run("rejects a configuration over the size limit without saving", func(t *testing.T) {
+		rev := configRevisionWithManagedRoutes()
+		sizeErr := errors.New("size exceeded")
+		configStore := &legacy_storage.AlertmanagerConfigStoreFake{
+			GetFn: func(_ context.Context, _ int64) (*legacy_storage.ConfigRevision, error) {
+				return rev, nil
+			},
+			ValidateSizeFn: func(_ context.Context, _ *legacy_storage.ConfigRevision) error {
+				return sizeErr
+			},
+		}
+		sut := createServiceSut(configStore, fakes.NewFakeProvisioningStore(), featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
+		tx := &recordingTransactionManager{}
+		sut.xact = tx
+
+		_, err := sut.CreateManagedRoute(t.Context(), orgID, "new-route", v1.Route{Receiver: "grafana-default"}, models.ProvenanceNone, user)
+		require.ErrorIs(t, err, sizeErr)
+		require.Zero(t, tx.calls, "the transaction must not start")
+		for _, c := range configStore.Calls {
+			require.NotEqual(t, "Save", c.Method)
+		}
+	})
+}
+
+// recordingTransactionManager runs work directly and records whether it is inside a transaction.
+type recordingTransactionManager struct {
+	calls         int
+	inTransaction bool
+}
+
+func (r *recordingTransactionManager) InTransaction(ctx context.Context, work func(ctx context.Context) error) error {
+	r.calls++
+	r.inTransaction = true
+	defer func() { r.inTransaction = false }()
+	return work(ctx)
 }
 
 func TestUpdateManagedRoute(t *testing.T) {

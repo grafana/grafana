@@ -14,6 +14,7 @@ import (
 type alertmanagerConfigStore interface {
 	Get(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error)
 	Save(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
+	ValidateSize(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
 }
 
 // ProvisioningStore is a store of provisioning data for arbitrary objects.

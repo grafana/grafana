@@ -103,6 +103,7 @@ type receiverAccessControlService interface {
 type alertmanagerConfigStore interface {
 	Get(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error)
 	Save(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
+	ValidateSize(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
 }
 
 type provisoningStore interface {
@@ -429,6 +430,9 @@ func (rs *ReceiverService) CreateReceiver(ctx context.Context, r *models.Receive
 	if err != nil {
 		return nil, err
 	}
+	if err := rs.cfgStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return nil, err
+	}
 
 	err = rs.xact.InTransaction(ctx, func(ctx context.Context) error {
 		err = rs.cfgStore.Save(ctx, revision, orgID)
@@ -557,6 +561,9 @@ func (rs *ReceiverService) UpdateReceiver(ctx context.Context, r *models.Receive
 
 	result, err := revision.UpdateReceiver(&updatedReceiver)
 	if err != nil {
+		return nil, err
+	}
+	if err := rs.cfgStore.ValidateSize(ctx, revision, orgID); err != nil {
 		return nil, err
 	}
 

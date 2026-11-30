@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -15,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
+	"github.com/grafana/grafana/pkg/services/ngalert/remote/client"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -179,5 +183,95 @@ func TestAlertmanagerConfigStoreSave(t *testing.T) {
 			err := store.Save(t.Context(), &revision, orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
+	})
+}
+
+type fakeLimitsProvider struct {
+	limits *client.TenantLimits
+	err    error
+	calls  int
+}
+
+func (f *fakeLimitsProvider) GetLimits(_ context.Context) (*client.TenantLimits, error) {
+	f.calls++
+	return f.limits, f.err
+}
+
+// fakePayloadSizer returns size and err, or the entry in sizes and errs for a specific configuration.
+type fakePayloadSizer struct {
+	size  int
+	err   error
+	sizes map[string]int
+	errs  map[string]error
+
+	orgID  int64
+	inputs [][]byte
+}
+
+func (f *fakePayloadSizer) PayloadSize(_ context.Context, orgID int64, serialized []byte) (int, error) {
+	f.orgID = orgID
+	f.inputs = append(f.inputs, serialized)
+	if err, ok := f.errs[string(serialized)]; ok {
+		return 0, err
+	}
+	if size, ok := f.sizes[string(serialized)]; ok {
+		return size, nil
+	}
+	return f.size, f.err
+}
+
+// enableConfigSizeLimit turns on the alerting.configSizeLimit feature flag for the rest of the test.
+func enableConfigSizeLimit(t *testing.T) {
+	t.Helper()
+	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingConfigSizeLimit: {DefaultVariant: "on", Variants: map[string]any{"on": true}},
+	})))
+	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
+}
+
+func TestValidateConfigSizeFeatureFlag(t *testing.T) {
+	serialized := []byte(`{"some":"configuration"}`)
+	provider := &fakeLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: 1}}}
+	sizer := &fakePayloadSizer{size: 100}
+
+	t.Run("skips the check without looking up limits when the flag is off", func(t *testing.T) {
+		require.NoError(t, ValidateConfigSize(t.Context(), provider, sizer, nil, 1, serialized))
+		require.Zero(t, provider.calls)
+		require.Empty(t, sizer.inputs)
+	})
+
+	t.Run("rejects a configuration over the limit when the flag is on", func(t *testing.T) {
+		enableConfigSizeLimit(t)
+		err := ValidateConfigSize(t.Context(), provider, sizer, nil, 1, serialized)
+		require.Truef(t, ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "got %v", err)
+		require.Equal(t, 1, provider.calls)
+	})
+}
+
+func TestValidateConfigSize(t *testing.T) {
+	enableConfigSizeLimit(t)
+	serialized := []byte(`{"some":"configuration"}`)
+	size := len(serialized)
+	limit := size * 2
+	limits := &fakeLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: limit}}}
+
+	t.Run("rejects a payload over the limit", func(t *testing.T) {
+		sizer := &fakePayloadSizer{size: limit + 1}
+		err := ValidateConfigSize(t.Context(), limits, sizer, nil, 3, serialized)
+		require.Truef(t, ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "got %v", err)
+		require.ErrorContains(t, err, fmt.Sprintf("estimated %d bytes, limit %d bytes", limit+1, limit))
+		require.Equal(t, int64(3), sizer.orgID)
+	})
+
+	t.Run("returns the error when the payload cannot be estimated", func(t *testing.T) {
+		estimateErr := errors.New("cannot build payload")
+		err := ValidateConfigSize(t.Context(), limits, &fakePayloadSizer{err: estimateErr}, nil, 1, serialized)
+		require.ErrorIs(t, err, estimateErr)
+	})
+
+	t.Run("skips the check with the no-op limits provider", func(t *testing.T) {
+		sizer := &fakePayloadSizer{size: limit * 10}
+		require.NoError(t, ValidateConfigSize(t.Context(), NoopLimitsProvider{}, sizer, nil, 1, serialized))
+		require.Empty(t, sizer.inputs)
 	})
 }

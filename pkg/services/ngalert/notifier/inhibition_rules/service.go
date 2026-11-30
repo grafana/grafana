@@ -17,6 +17,7 @@ import (
 type alertmanagerConfigStore interface {
 	Get(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error)
 	Save(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
+	ValidateSize(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
 }
 
 type Service struct {
@@ -110,6 +111,9 @@ func (svc *Service) CreateInhibitionRule(ctx context.Context, rule v1.Inhibition
 
 	created := revision.SetInhibitionRule(rule)
 
+	if err := svc.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.InhibitionRule{}, err
+	}
 	if err := svc.configStore.Save(ctx, revision, orgID); err != nil {
 		return v1.InhibitionRule{}, err
 	}
@@ -151,6 +155,9 @@ func (svc *Service) UpdateInhibitionRule(ctx context.Context, rule v1.Inhibition
 
 	updated := revision.SetInhibitionRule(rule)
 
+	if err := svc.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return v1.InhibitionRule{}, err
+	}
 	if err := svc.configStore.Save(ctx, revision, orgID); err != nil {
 		return v1.InhibitionRule{}, err
 	}

@@ -32,6 +32,7 @@ type transactionManager interface {
 type alertmanagerConfigStore interface {
 	Get(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error)
 	Save(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
+	ValidateSize(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64) error
 }
 
 type routeAccessControl interface {
@@ -259,6 +260,9 @@ func (nps *Service) UpdateManagedRoute(ctx context.Context, orgID int64, name st
 		return nil, err
 	}
 	updated.Provenance = p
+	if err := nps.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return nil, err
+	}
 
 	err = nps.xact.InTransaction(ctx, func(ctx context.Context) error {
 		if err := nps.configStore.Save(ctx, revision, orgID); err != nil {
@@ -396,6 +400,9 @@ func (nps *Service) CreateManagedRoute(ctx context.Context, orgID int64, name st
 		if importedRoute := nps.getImportedRoute(ctx, span, revision); importedRoute != nil && importedRoute.GetUID() == models.CanonicalizeRoutingTreeName(name) {
 			return nil, models.ErrRouteExists.Errorf("cannot create a managed route with the name %q, as it conflicts with an imported route", name)
 		}
+	}
+	if err := nps.configStore.ValidateSize(ctx, revision, orgID); err != nil {
+		return nil, err
 	}
 
 	err = nps.xact.InTransaction(ctx, func(ctx context.Context) error {
