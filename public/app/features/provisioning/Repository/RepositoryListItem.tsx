@@ -110,7 +110,7 @@ export function RepositoryListItem({ repository }: Props) {
                     size="md"
                     variant="secondary"
                     icon={kind?.icon ?? 'file-alt'}
-                    href={getRepositoryResourcesUrl(name, stat.resource)}
+                    href={getRepositoryResourcesUrl(name, stat.group, stat.resource)}
                   >
                     {`${stat.count} ${kind?.getPluralLabel({ upperFirst: false }) ?? stat.resource}`}
                   </LinkButton>

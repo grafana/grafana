@@ -32,6 +32,7 @@ import { getRepoFileUrl, getRepoHrefForProvider } from '../utils/git';
 import {
   buildTree,
   filterByStatusAndResources,
+  getResourceFilterKey,
   filterTree,
   flattenTree,
   getIconName,
@@ -82,11 +83,11 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
   );
 
   const resourceFilterOptions: Array<ComboboxOption<string>> = useMemo(() => {
-    // The filter and its URL param go by the plural alone, so kinds that share a plural across
-    // groups share one option, labelled by the last of those groups.
-    const resources = new Map(resourcesQuery.data?.items?.map((item) => [item.resource, item.group]));
-    return Array.from(resources, ([value, group]) => ({
-      label: findKindByResource(group, value)?.getPluralLabel() ?? value,
+    const resources = new Map(
+      resourcesQuery.data?.items?.map((item) => [getResourceFilterKey(item.group, item.resource), item])
+    );
+    return Array.from(resources, ([value, { group, resource }]) => ({
+      label: findKindByResource(group, resource)?.getPluralLabel() ?? resource,
       value,
     }));
   }, [resourcesQuery.data?.items]);

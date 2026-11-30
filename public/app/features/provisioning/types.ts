@@ -132,6 +132,7 @@ export interface TreeItem {
   level: number;
   children: TreeItem[];
   resourceName?: string;
+  group?: string;
   resource?: string;
   hash?: string;
   status?: SyncStatus;

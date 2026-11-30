@@ -194,7 +194,14 @@ describe('ResourceTreeView', () => {
         group: 'dashboard.grafana.app',
         resource: 'dashboards',
       },
-      { path: 'folder/widget.json', hash: 'bbb', name: 'widget', title: 'My Widget', resource: 'widgets' },
+      {
+        path: 'folder/widget.json',
+        hash: 'bbb',
+        name: 'widget',
+        title: 'My Widget',
+        group: 'example.grafana.app',
+        resource: 'widgets',
+      },
     ];
 
     beforeEach(() => {
@@ -202,7 +209,9 @@ describe('ResourceTreeView', () => {
     });
 
     it('should filter to the resource type in the URL', async () => {
-      render(<ResourceTreeView repo={repo} />, { historyOptions: { initialEntries: ['/?resource=widgets'] } });
+      render(<ResourceTreeView repo={repo} />, {
+        historyOptions: { initialEntries: ['/?resource=example.grafana.app/widgets'] },
+      });
 
       expect(await screen.findByText('My Widget')).toBeInTheDocument();
       expect(screen.queryByText('My Dashboard')).not.toBeInTheDocument();
@@ -216,7 +225,7 @@ describe('ResourceTreeView', () => {
 
       expect(await screen.findByText('My Dashboard')).toBeInTheDocument();
       expect(screen.queryByText('My Widget')).not.toBeInTheDocument();
-      expect(locationService.getSearchObject()).toEqual({ resource: 'dashboards' });
+      expect(locationService.getSearchObject()).toEqual({ resource: 'dashboard.grafana.app/dashboards' });
 
       await user.click(screen.getByRole('button', { name: 'Remove Dashboards' }));
 

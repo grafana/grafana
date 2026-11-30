@@ -1407,6 +1407,7 @@ describe('filterByStatusAndResources by resource', () => {
       path: 'folder',
       title: 'Folder',
       kind: CORE_KINDS.folder,
+      group: 'folder.grafana.app',
       resource: 'folders',
       level: 0,
       children: [
@@ -1414,18 +1415,34 @@ describe('filterByStatusAndResources by resource', () => {
           path: 'folder/a.json',
           title: 'a',
           kind: CORE_KINDS.dashboard,
+          group: 'dashboard.grafana.app',
           resource: 'dashboards',
           level: 0,
           children: [],
         },
-        { path: 'folder/b.json', title: 'b', resource: 'widgets', level: 0, children: [] },
+        {
+          path: 'folder/b.json',
+          title: 'b',
+          group: 'example.grafana.app',
+          resource: 'widgets',
+          level: 0,
+          children: [],
+        },
+        {
+          path: 'folder/d.json',
+          title: 'd',
+          group: 'example.ext.grafana.app',
+          resource: 'dashboards',
+          level: 0,
+          children: [],
+        },
       ],
     },
     { path: 'c.json', title: 'c', level: 0, children: [] },
   ];
 
   it('should keep matching items and their ancestor folders, including kinds outside the registry', () => {
-    const result = filterByStatusAndResources(tree, [], ['widgets']);
+    const result = filterByStatusAndResources(tree, [], ['example.grafana.app/widgets']);
 
     expect(result).toHaveLength(1);
     expect(result[0].path).toBe('folder');
@@ -1433,10 +1450,16 @@ describe('filterByStatusAndResources by resource', () => {
   });
 
   it('should keep a folder that matches itself without its non-matching children', () => {
-    const result = filterByStatusAndResources(tree, [], ['folders']);
+    const result = filterByStatusAndResources(tree, [], ['folder.grafana.app/folders']);
 
     expect(result).toHaveLength(1);
     expect(result[0].children).toHaveLength(0);
+  });
+
+  it('should tell apart kinds that share a plural in different groups', () => {
+    const result = filterByStatusAndResources(tree, [], ['example.ext.grafana.app/dashboards']);
+
+    expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
   });
 });
 
@@ -1446,6 +1469,7 @@ describe('filterByStatusAndResources by status and resource', () => {
       path: 'folder',
       title: 'Folder',
       kind: CORE_KINDS.folder,
+      group: 'folder.grafana.app',
       resource: 'folders',
       status: 'pending',
       level: 0,
@@ -1454,6 +1478,7 @@ describe('filterByStatusAndResources by status and resource', () => {
           path: 'folder/a.json',
           title: 'a',
           kind: CORE_KINDS.dashboard,
+          group: 'dashboard.grafana.app',
           resource: 'dashboards',
           status: 'synced',
           level: 0,
@@ -1464,11 +1489,11 @@ describe('filterByStatusAndResources by status and resource', () => {
   ];
 
   it('should drop an ancestor folder when no item matches both filters', () => {
-    expect(filterByStatusAndResources(tree, ['synced'], ['folders'])).toEqual([]);
+    expect(filterByStatusAndResources(tree, ['synced'], ['folder.grafana.app/folders'])).toEqual([]);
   });
 
   it('should keep an ancestor folder for a descendant that matches both filters', () => {
-    const result = filterByStatusAndResources(tree, ['synced'], ['dashboards']);
+    const result = filterByStatusAndResources(tree, ['synced'], ['dashboard.grafana.app/dashboards']);
 
     expect(result).toHaveLength(1);
     expect(result[0].children.map((child) => child.path)).toEqual(['folder/a.json']);

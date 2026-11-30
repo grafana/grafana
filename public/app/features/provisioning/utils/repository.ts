@@ -7,9 +7,10 @@ import { type DashboardViewItem } from 'app/features/search/types';
 import { type RepoWorkflows } from '../types';
 
 import { isItemManagedByRepository } from './managedResource';
+import { getResourceFilterKey } from './treeUtils';
 
-export function getRepositoryResourcesUrl(name: string, resource: string): string {
-  return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${resource}`;
+export function getRepositoryResourcesUrl(name: string, group: string, resource: string): string {
+  return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${getResourceFilterKey(group, resource)}`;
 }
 
 export function getRepositoryOverviewUrl(name: string): string {

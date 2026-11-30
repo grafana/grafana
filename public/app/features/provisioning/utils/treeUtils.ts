@@ -140,6 +140,7 @@ export function buildTree(mergedItems: MergedItem[]): TreeItem[] {
       level: 0,
       children: [],
       resourceName: item.resource?.name,
+      group: item.resource?.group,
       resource: item.resource?.resource,
       hash: item.file?.hash ?? item.resource?.hash,
       status: !item.path ? 'synced' : showStatus ? getStatus(item.file?.hash, resourceHash) : undefined,
@@ -293,6 +294,10 @@ export function getStatusCategory(node: TreeItem): StatusCategory | undefined {
  * `dashboards`) is in `resources`, keeping ancestor folders so the hierarchy stays intact. An
  * empty list disables that filter.
  */
+export function getResourceFilterKey(group: string, resource: string): string {
+  return `${group}/${resource}`;
+}
+
 export function filterByStatusAndResources(
   items: TreeItem[],
   categories: StatusCategory[],
@@ -308,7 +313,10 @@ export function filterByStatusAndResources(
     const category = getStatusCategory(node);
     const matchesStatus = selectedCategories.size === 0 || (category !== undefined && selectedCategories.has(category));
     const matchesResource =
-      selectedResources.size === 0 || (node.resource !== undefined && selectedResources.has(node.resource));
+      selectedResources.size === 0 ||
+      (node.group !== undefined &&
+        node.resource !== undefined &&
+        selectedResources.has(getResourceFilterKey(node.group, node.resource)));
     return matchesStatus && matchesResource;
   };
 
