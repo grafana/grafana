@@ -1085,4 +1085,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagAlertingConfigSizeLimit
+	// Rejects Alertmanager configuration writes whose estimated payload exceeds the remote Alertmanager's configuration size limit
+	FlagAlertingConfigSizeLimit = "alerting.configSizeLimit"
 )

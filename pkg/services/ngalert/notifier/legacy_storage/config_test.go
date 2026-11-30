@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -220,7 +222,36 @@ func (f *fakePayloadSizer) PayloadSize(_ context.Context, orgID int64, serialize
 	return f.size, f.err
 }
 
+// enableConfigSizeLimit turns on the alerting.configSizeLimit feature flag for the rest of the test.
+func enableConfigSizeLimit(t *testing.T) {
+	t.Helper()
+	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingConfigSizeLimit: {DefaultVariant: "on", Variants: map[string]any{"on": true}},
+	})))
+	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
+}
+
+func TestValidateConfigSizeFeatureFlag(t *testing.T) {
+	serialized := []byte(`{"some":"configuration"}`)
+	provider := &fakeLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: 1}}}
+	sizer := &fakePayloadSizer{size: 100}
+
+	t.Run("skips the check without looking up limits when the flag is off", func(t *testing.T) {
+		require.NoError(t, ValidateConfigSize(t.Context(), provider, sizer, nil, 1, serialized, nil))
+		require.Zero(t, provider.calls)
+		require.Empty(t, sizer.inputs)
+	})
+
+	t.Run("rejects a configuration over the limit when the flag is on", func(t *testing.T) {
+		enableConfigSizeLimit(t)
+		err := ValidateConfigSize(t.Context(), provider, sizer, nil, 1, serialized, nil)
+		require.Truef(t, ErrAlertmanagerConfigSizeExceeded.Base.Is(err), "got %v", err)
+		require.Equal(t, 1, provider.calls)
+	})
+}
+
 func TestValidateConfigSize(t *testing.T) {
+	enableConfigSizeLimit(t)
 	serialized := []byte(`{"some":"configuration"}`)
 	stored := []byte(`{"stored":"configuration"}`)
 	size := len(serialized)
@@ -269,6 +300,7 @@ func TestAlertmanagerConfigStoreDefaults(t *testing.T) {
 }
 
 func TestAlertmanagerConfigStoreSaveSizeLimit(t *testing.T) {
+	enableConfigSizeLimit(t)
 	orgID := int64(1)
 
 	dbCfg := store.AMConfigDB{}
@@ -458,6 +490,7 @@ func TestAlertmanagerConfigStoreSaveSizeLimit(t *testing.T) {
 }
 
 func TestAlertmanagerConfigStoreFetchesLimitsOnSave(t *testing.T) {
+	enableConfigSizeLimit(t)
 	orgID := int64(1)
 	dbCfg := store.AMConfigDB{}
 	require.NoError(t, json.Unmarshal([]byte(defaultConfig), &dbCfg))

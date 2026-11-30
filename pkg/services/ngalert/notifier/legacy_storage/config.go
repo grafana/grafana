@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/open-feature/go-sdk/openfeature"
+
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -164,6 +166,11 @@ func (a alertmanagerConfigStoreImpl) Save(ctx context.Context, revision *ConfigR
 
 // ValidateConfigSize rejects a configuration that exceeds the remote Alertmanager size limit.
 func ValidateConfigSize(ctx context.Context, provider LimitsProvider, sizer PayloadSizer, logger log.Logger, orgID int64, serialized, stored []byte) error {
+	// Checked first so that, while disabled, writes make no limits lookup and no payload estimate.
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingConfigSizeLimit, false, openfeature.TransactionContext(ctx)) {
+		return nil
+	}
+
 	limits, err := provider.GetLimits(ctx)
 	if err != nil {
 		if logger != nil {

@@ -1018,7 +1018,36 @@ func (f *fakePayloadSizer) PayloadSize(_ context.Context, orgID int64, serialize
 	return 0, nil
 }
 
+// enableConfigSizeLimit turns on the alerting.configSizeLimit feature flag for the rest of the test.
+func enableConfigSizeLimit(t *testing.T) {
+	t.Helper()
+	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingConfigSizeLimit: {DefaultVariant: "on", Variants: map[string]any{"on": true}},
+	})))
+	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
+}
+
+func TestMultiOrgAlertmanager_SaveAndApplyConfig_SizeLimitFlagOff(t *testing.T) {
+	orgID := int64(1)
+	mam := setupMam(t, nil)
+	ctx := t.Context()
+	require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+	limits := &mockLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: 1}}}
+	mam.limitsProvider = limits
+
+	extraConfig := v1.ExtraConfiguration{
+		Identifier: "flag-off",
+		AlertmanagerConfig: `route:
+  receiver: test-receiver
+receivers:
+  - name: test-receiver`,
+	}
+	_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, false, false)
+	require.NoError(t, err, "the size limit must not be enforced while alerting.configSizeLimit is off")
+}
+
 func TestMultiOrgAlertmanager_SaveAndApplyConfig_SizeLimit(t *testing.T) {
+	enableConfigSizeLimit(t)
 	orgID := int64(1)
 	limitOf := func(maxBytes int) *mockLimitsProvider {
 		return &mockLimitsProvider{limits: &client.TenantLimits{Config: &client.ConfigLimits{MaxGrafanaConfigSizeBytes: maxBytes}}}
