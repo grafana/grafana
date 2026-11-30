@@ -723,8 +723,8 @@ DROP TABLE IF EXISTS kv_timeout_probe;`)
 		timeout   time.Duration
 		want      string
 	}{
-		{"override applies to every write", "timeout-set", 15 * time.Minute, "15min"},
-		{"unset keeps the database setting", "timeout-unset", 0, poolDefault},
+		{"override applies to every write", "stacks-1201", 15 * time.Minute, "15min"},
+		{"unset keeps the database setting", "stacks-1202", 0, poolDefault},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := setupTestStorageBackend(t, withKV(store), func(opts *KVBackendOptions) {

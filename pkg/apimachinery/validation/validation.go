@@ -3,6 +3,7 @@ package validation
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	authlib "github.com/grafana/authlib/types"
@@ -86,7 +87,7 @@ func IsReservedName(name string) []string {
 // Only for creates: objects stored before this rule must stay usable.
 func IsValidNewObjectScope(namespace, name string) []string {
 	if namespace == "" {
-		if isGrafanaNamespace(name) {
+		if isGrafanaNamespace(name) || isLegacyStackNamespace(name) {
 			return []string{"cluster-scoped name may not be a namespace"}
 		}
 		return nil
@@ -102,6 +103,17 @@ func IsValidNewObjectScope(namespace, name string) []string {
 func isGrafanaNamespace(ns string) bool {
 	info, err := authlib.ParseNamespace(ns)
 	return err == nil && info.OrgID > 0
+}
+
+// isLegacyStackNamespace reports whether ns is stack-<id>, the cloud namespace
+// before Grafana 11.3. Objects stored under it are still there.
+func isLegacyStackNamespace(ns string) bool {
+	id, ok := strings.CutPrefix(ns, "stack-")
+	if !ok {
+		return false
+	}
+	stackID, err := strconv.ParseInt(id, 10, 64)
+	return err == nil && stackID > 0
 }
 
 // If the value is not valid, a list of error strings is returned.

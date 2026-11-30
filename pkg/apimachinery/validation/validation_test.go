@@ -255,7 +255,8 @@ func TestIsValidNewObjectScope(t *testing.T) {
 		{"", "database"},
 		{"", "org-x"},
 		{"", "stacks-"},
-		{"", "stack-1"},
+		{"", "stack-"},
+		{"", "stack-x"},
 	} {
 		require.Nil(t, validation.IsValidNewObjectScope(tc.namespace, tc.name), "input: %q/%q", tc.namespace, tc.name)
 	}
@@ -264,7 +265,7 @@ func TestIsValidNewObjectScope(t *testing.T) {
 		require.Equal(t, []string{"namespace must be default, org-<id> or stacks-<id>"}, validation.IsValidNewObjectScope(ns, "widget"), "input: %s", ns)
 	}
 
-	for _, name := range []string{"default", "org-2", "stacks-123"} {
+	for _, name := range []string{"default", "org-2", "stacks-123", "stack-123"} {
 		require.Equal(t, []string{"cluster-scoped name may not be a namespace"}, validation.IsValidNewObjectScope("", name), "input: %s", name)
 	}
 
