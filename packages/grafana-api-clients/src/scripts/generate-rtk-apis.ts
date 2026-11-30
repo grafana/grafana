@@ -150,7 +150,7 @@ const config: ConfigFile = {
     ...createAPIConfigWithSearch('dashboard', 'v0alpha1'),
     ...createAPIConfigWithSearch('dashboard', 'v1beta1', ['/dashboards/trash']),
     ...createAPIConfig('dashboard', 'v2beta1'),
-    ...createAPIConfig('dashboard', 'v2'),
+    ...createAPIConfigWithSearch('dashboard', 'v2', ['/dashboards/trash']),
     ...createAPIConfigWithSearch('folder', 'v1beta1', ['/folders/search']),
     ...createAPIConfig('iam', 'v0alpha1'),
     ...createAPIConfig('playlist', 'v1'),
