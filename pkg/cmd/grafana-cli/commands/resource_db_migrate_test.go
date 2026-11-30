@@ -32,7 +32,7 @@ var kvTables = []string{
 func TestIntegrationResourceDbMigrate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg, engine := newEmptyResourceDB(t)
 
 	require.NoError(t, runResourceDbMigrations(ctx, cfg))
@@ -76,7 +76,7 @@ func TestIntegrationResourceDbMigrateIgnoresStorageType(t *testing.T) {
 	_, err = apiserverSec.NewKey("storage_type", "unified-kv-grpc")
 	require.NoError(t, err)
 
-	require.NoError(t, runResourceDbMigrations(context.Background(), cfg))
+	require.NoError(t, runResourceDbMigrations(t.Context(), cfg))
 
 	exists, err := engine.IsTableExist("resource_history")
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestIntegrationResourceDbMigrateSkipMigrations(t *testing.T) {
 	_, err := cfg.Raw.Section("database").NewKey("skip_migrations", "true")
 	require.NoError(t, err)
 
-	require.NoError(t, runResourceDbMigrations(context.Background(), cfg))
+	require.NoError(t, runResourceDbMigrations(t.Context(), cfg))
 
 	exists, err := engine.IsTableExist("resource_history")
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestIntegrationResourceDbMigrateSkipMigrations(t *testing.T) {
 
 func TestRunResourceDbMigrationsErrors(t *testing.T) {
 	t.Run("no database configured", func(t *testing.T) {
-		err := runResourceDbMigrations(context.Background(), setting.NewCfg())
+		err := runResourceDbMigrations(t.Context(), setting.NewCfg())
 		require.ErrorContains(t, err, "failed to configure the resource database")
 	})
 
@@ -117,7 +117,7 @@ func TestRunResourceDbMigrationsErrors(t *testing.T) {
 		})
 		defer restore()
 
-		err := runResourceDbMigrations(context.Background(), setting.NewCfg())
+		err := runResourceDbMigrations(t.Context(), setting.NewCfg())
 		require.ErrorContains(t, err, "no resource database configured")
 	})
 
@@ -127,7 +127,7 @@ func TestRunResourceDbMigrationsErrors(t *testing.T) {
 		})
 		defer restore()
 
-		err := runResourceDbMigrations(context.Background(), setting.NewCfg())
+		err := runResourceDbMigrations(t.Context(), setting.NewCfg())
 		require.ErrorContains(t, err, "failed to migrate the resource database")
 		require.ErrorContains(t, err, "boom")
 	})

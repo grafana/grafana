@@ -55,7 +55,7 @@ func TestMetrics(t *testing.T) {
 		return map[string]any{metricName: 1}, nil
 	})
 
-	_, err := uss.sendUsageStats(context.Background())
+	_, err := uss.sendUsageStats(t.Context())
 	require.NoError(t, err)
 
 	t.Run("Given reporting not enabled and sending usage stats", func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestMetrics(t *testing.T) {
 		}
 
 		uss.Cfg.ReportingEnabled = false
-		_, err := uss.sendUsageStats(context.Background())
+		_, err := uss.sendUsageStats(t.Context())
 		require.NoError(t, err)
 
 		require.False(t, statsSent)
@@ -121,7 +121,7 @@ func TestMetrics(t *testing.T) {
 		t.Cleanup(wg.Wait)
 		go func() {
 			defer wg.Done()
-			_, err := uss.sendUsageStats(context.Background())
+			_, err := uss.sendUsageStats(t.Context())
 			assert.NoError(t, err)
 		}()
 
@@ -151,7 +151,7 @@ func TestMetrics(t *testing.T) {
 		assert.Equal(t, runtime.GOOS, j["os"])
 		assert.Equal(t, runtime.GOARCH, j["arch"])
 
-		usageId := uss.GetUsageStatsId(context.Background())
+		usageId := uss.GetUsageStatsId(t.Context())
 		assert.NotEmpty(t, usageId)
 
 		metrics, ok := j["metrics"].(map[string]any)
@@ -171,7 +171,7 @@ func TestIntegrationGetUsageReport_IncludesMetrics(t *testing.T) {
 		return map[string]any{metricName: 1}, nil
 	})
 
-	report, err := uss.GetUsageReport(context.Background())
+	report, err := uss.GetUsageReport(t.Context())
 	require.NoError(t, err, "Expected no error")
 
 	metric := report.Metrics[metricName]
@@ -192,12 +192,12 @@ func TestRegisterMetrics(t *testing.T) {
 	})
 
 	{
-		extMetrics, err := uss.externalMetrics[0](context.Background())
+		extMetrics, err := uss.externalMetrics[0](t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, map[string]any{goodMetricName: 1}, extMetrics)
 	}
 
-	uss.gatherMetrics(context.Background(), &metrics)
+	uss.gatherMetrics(t.Context(), &metrics)
 	v, ok := metrics.Load(goodMetricName)
 	assert.True(t, ok)
 	assert.Equal(t, 1, v)
@@ -213,7 +213,7 @@ func TestRegisterMetrics(t *testing.T) {
 		uss.RegisterMetricsFunc(func(context.Context) (map[string]any, error) {
 			return map[string]any{badMetricName: 1}, errors.New("some error")
 		})
-		uss.gatherMetrics(context.Background(), &metrics)
+		uss.gatherMetrics(t.Context(), &metrics)
 
 		extErrorMetric, ok := metrics.Load(badMetricName)
 		assert.False(t, ok)
