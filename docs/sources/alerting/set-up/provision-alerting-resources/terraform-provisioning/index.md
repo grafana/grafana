@@ -410,6 +410,8 @@ To create the previous alerting resources in Grafana with the Terraform CLI, com
 
 You can now access Grafana to verify the creation of the distinct resources.
 
+If you manage a large number of alerting resources and API calls fail with the `429 Too Many Requests` status code, refer to [Avoid API rate limits when provisioning alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/guides/provisioning-rate-limits/).
+
 ## More examples
 
 For more examples on the concept of this guide:
