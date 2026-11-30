@@ -83,6 +83,7 @@ runs:
             - '**/Makefile'
           golangci_config:
             - '.golangci.yml'
+            - '.golangci-usetesting.yml'
           docker_build:
             # Files that can affect the built Docker image. Test-only changes
             # are excluded below because they never end up in the image.
@@ -268,6 +269,8 @@ runs:
             - '.github/actions/change-detection/**'
             - 'packages/**'
             - './scripts/validate-npm-packages.sh'
+            - './scripts/prepare-npm-package.js'
+            - './scripts/tsconfig.base.json'
             - '${{ inputs.self }}'
           openapi:
             - 'pkg/tests/apis/openapi_snapshots/**'

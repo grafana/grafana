@@ -23,6 +23,8 @@ export interface UseFoldersQueryProps {
   openFolders: Record<string, boolean>;
   /** With create, only list folders on the way to one the user can create dashboards in, and mark the ones they cannot as read only */
   permission?: SearchDashboardsAndFoldersApiArg['permission'];
+  /** With create, also list the folders on the way to a creatable one, marked read only */
+  includePathToCreatable?: boolean;
   rootFolderUID?: string;
   rootFolderItem?: DashboardsTreeItem;
 }
@@ -86,11 +88,12 @@ export function useFoldersQuery({
   rootFolderUID,
   rootFolderItem,
   permission,
+  includePathToCreatable = false,
 }: UseFoldersQueryProps) {
   const dispatch = useDispatch();
 
-  // One subscription per parent. The cache entries are keyed by permission too, so a permission change releases
-  // them and the tree reloads under the new one.
+  // One subscription per parent. The cache entries are keyed by the filters too, so a filter change releases them
+  // and the tree reloads under the new ones.
   const requestsRef = useRef(new Map<string, FolderChildrenRequest>());
 
   // One selector per requested parent, so the aggregated selector below can read every loaded subtree
@@ -141,7 +144,7 @@ export function useFoldersQuery({
       const args: FolderChildrenArgs = {
         folder: finalParentUid,
         permission,
-        include: permission === 'create' ? 'pathToCreatable' : undefined,
+        include: permission === 'create' && includePathToCreatable ? 'pathToCreatable' : undefined,
       };
 
       // The first request creates the subscription; later ones extend the same cache entry by one page
@@ -153,10 +156,10 @@ export function useFoldersQuery({
       requestsRef.current.set(finalParentUid, dispatch(searchFolderChildren.initiate(args)));
       setSelectors((selectors) => selectors.concat(searchFolderChildren.select(args)));
     },
-    [state, dispatch, permission]
+    [state, dispatch, permission, includePathToCreatable]
   );
 
-  // Release the loaded tree when the permission changes or the component unmounts
+  // Release the loaded tree when the filters change or the component unmounts
   useEffect(() => {
     const requests = requestsRef.current;
     return () => {
@@ -166,7 +169,7 @@ export function useFoldersQuery({
       requests.clear();
       setSelectors([]);
     };
-  }, [permission]);
+  }, [permission, includePathToCreatable]);
 
   // Convert the individual responses into a flat list of folders, with level indicating
   // the depth in the hierarchy.
@@ -194,7 +197,7 @@ export function useFoldersQuery({
         const name = item.name;
         const folderIsOpen = openFolders[name];
         // Only a folder the server marks as not creatable is read only
-        const readOnly = permission === 'create' && item.field?.canCreate === false;
+        const readOnly = permission === 'create' && includePathToCreatable && item.field?.canCreate === false;
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
@@ -234,7 +237,7 @@ export function useFoldersQuery({
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
     return rootFlatTree;
-  }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission]);
+  }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission, includePathToCreatable]);
 
   return {
     emptyFolders: state.emptyFolders,
