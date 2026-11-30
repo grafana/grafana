@@ -176,7 +176,7 @@ ruleTester.run('no-config-feature-toggles', featureTogglesRule, {
     },
     {
       name: 'renamed local binding',
-      code: `if (cfg.featureToggles.alertingNavigationV2) {}`,
+      code: `if (cfg.featureToggles.someOtherFlag) {}`,
       errors: 1,
     },
     {
