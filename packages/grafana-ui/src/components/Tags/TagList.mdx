@@ -10,6 +10,8 @@ Use `TagList` to show a group of short labels, such as categories or environment
 
 ## Never use for
 
+Grafana `main` supports `Tag.onRemove`. Stable Grafana releases through 13.3.2 lack this prop.
+
 To let users remove labels, render individual `Tag` components with `onRemove` in a `<ul>` with one `<li>` per tag. See the [Tag removal example](?path=/docs/information-tag--docs#removal).
 
 Use [TagsInput](?path=/docs/inputs-tagsinput--docs) for text entry and editing. Use [Badge](?path=/docs/information-badge--docs) for status labels such as "Failed".

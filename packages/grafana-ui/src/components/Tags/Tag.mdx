@@ -10,6 +10,8 @@ Use `Tag` to display a short metadata label, such as a category or environment i
 
 ## When to use
 
+Grafana `main` supports `Tag.onRemove`. Stable Grafana releases through 13.3.2 lack this prop.
+
 Use a static `Tag` when the label only provides information. Add `onRemove` when users can remove that label
 or clear the selection it represents. Removal affects the label or selection; do not use it to delete the underlying resource.
 
@@ -25,6 +27,7 @@ does not provide text entry, validation, or input keyboard behavior.
 Use `TextLink` for navigation and `Button` for standalone actions.
 Use `TagList` for a group of static or clickable tags. It does not support removal; render individual `Tag`
 components with `onRemove` inside a `<ul>`, with one `<li>` per tag, for a removable group.
+Stable Grafana releases through 13.3.2 lack `Tag.onRemove`.
 
 ## Do's and don'ts
 
@@ -45,6 +48,8 @@ By default, the tag name selects background and foreground colors from the activ
 <Canvas of={TagStories.Single} />
 
 ### Removal
+
+Grafana `main` supports `Tag.onRemove`. Stable Grafana releases through 13.3.2 lack this prop.
 
 Pass `onRemove` to add an always visible trailing close button. The optional leading `icon` stays beside the label.
 The close button has a localized accessible name, `Remove tag: NAME`, using the tag's `name`.
