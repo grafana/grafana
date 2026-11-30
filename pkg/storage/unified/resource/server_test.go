@@ -4924,6 +4924,11 @@ func TestResourceServerQOSClosedQueueStatus(t *testing.T) {
 		require.Nil(t, rsp)
 		require.Equal(t, codes.Unavailable, status.Code(err), "%v", err)
 		require.Equal(t, start, time.Now(), "closed queue rejection must return without backoff")
+		requireRPCError(t, err, &resourcepb.ErrorResult{
+			Code:    http.StatusServiceUnavailable,
+			Reason:  string(metav1.StatusReasonServiceUnavailable),
+			Message: "request queue is closed",
+		})
 	})
 }
 
