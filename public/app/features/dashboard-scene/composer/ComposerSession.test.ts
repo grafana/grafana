@@ -141,6 +141,12 @@ describe('entering and leaving Composer', () => {
     expect(getDashboardMode(scene.state)).toBe('view');
   });
 
+  it('tells a consumer that presses reach the dashboard while no pick is pending', () => {
+    const session = enter(setup());
+
+    expect(session.passthrough).toBe(true);
+  });
+
   it('requires edit permission and an active dashboard', () => {
     const scene = setup();
     scene.setState({ meta: { canEdit: false, canSave: false } });
@@ -298,6 +304,20 @@ describe('entering and leaving Composer', () => {
     const scene = setup();
     const session = enter(scene, 'view');
     scene.setComposerEditing(true);
+    session.exit();
+    expect(getDashboardMode(scene.state)).toBe('edit');
+  });
+
+  // With Composer on, an Assistant edit from Viewing opens in Editing, not Agent editing.
+  it('opens an Assistant edit from Viewing in Editing, which Composer writes over', () => {
+    const scene = setup();
+    scene.onEnterEditMode('assistant');
+    expect(getDashboardMode(scene.state)).toBe('edit');
+
+    const session = ComposerSession.enter(scene);
+
+    expect(scene.canComposerWrite()).toBe(true);
+    expect(getPickerMode(scene.state)).toBe('edit');
     session.exit();
     expect(getDashboardMode(scene.state)).toBe('edit');
   });

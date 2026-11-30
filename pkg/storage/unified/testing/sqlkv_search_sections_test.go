@@ -2,7 +2,6 @@ package test
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"testing"
 
@@ -85,7 +84,7 @@ func TestIntegrationSQLKVSearchSnapshotSections(t *testing.T) {
 
 func newSQLKVForTest(t *testing.T) resource.KV {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)
