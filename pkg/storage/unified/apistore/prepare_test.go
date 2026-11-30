@@ -52,12 +52,12 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		},
 	}
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: authlib.TypeUser},
 	)
 
 	t.Run("Error getting auth info from context", func(t *testing.T) {
-		_, err := s.prepareObjectForStorage(context.Background(), nil)
+		_, err := s.prepareObjectForStorage(t.Context(), nil)
 		require.Error(t, err)
 		require.True(t, apierrors.IsUnauthorized(err))
 		require.Contains(t, err.Error(), "missing auth info")
@@ -172,7 +172,7 @@ func TestPrepareObjectForStorage(t *testing.T) {
 		require.Nil(t, ts)
 
 		// Change the user... and only update metadata
-		ctx = authlib.WithAuthInfo(context.Background(),
+		ctx = authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "user2", Type: authlib.TypeUser},
 		)
 
@@ -405,11 +405,11 @@ func TestPrepareObjectForStorage(t *testing.T) {
 	})
 
 	t.Run("should fail invalid input", func(t *testing.T) {
-		_, err := s.prepareObjectForStorage(context.Background(), &dashv1.Dashboard{})
+		_, err := s.prepareObjectForStorage(t.Context(), &dashv1.Dashboard{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing auth info")
 
-		_, err = s.prepareObjectForUpdate(context.Background(), &dashv1.Dashboard{}, &dashv1.Dashboard{})
+		_, err = s.prepareObjectForUpdate(t.Context(), &dashv1.Dashboard{}, &dashv1.Dashboard{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "missing auth info")
 
@@ -588,13 +588,13 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 	t.Run("skips when folder support is disabled", func(t *testing.T) {
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: false}}
 		obj := makeDashboard(t, "some-folder", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("skips when folder annotation is empty", func(t *testing.T) {
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: true}}
 		obj := makeDashboard(t, "", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("reads the parent folder from storage as the caller and refuses an unmanaged resource in a repo-managed folder", func(t *testing.T) {
@@ -611,7 +611,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			return serve(ctx, req)
 		}
 		s := &Storage{opts: StorageOptions{EnableFolderSupport: true}, store: store}
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser, Namespace: "default"},
 		)
 
@@ -631,7 +631,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			store: storedFolderStore(t, &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}),
 		}
 		obj := makeDashboard(t, "some-folder", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 
 	t.Run("returns a failed folder read with the status the API server sends", func(t *testing.T) {
@@ -697,7 +697,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 						return tc.rsp, tc.err
 					}},
 				}
-				err := s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+				err := s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 				require.Error(t, err)
 				status := v1.Status{Code: http.StatusInternalServerError, Message: err.Error()}
 				if apiStatus, ok := err.(apierrors.APIStatus); ok { //nolint:errorlint // the API server reads the status without unwrapping
@@ -718,7 +718,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 					return rsp, nil
 				}},
 			}
-			err := s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+			err := s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 			require.ErrorContains(t, err, "failed to decode folder some-folder")
 		}
 	})
@@ -736,7 +736,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 				return nil, st.Err()
 			}},
 		}
-		err = s.ensureRepoManagedByParentFolder(context.Background(), makeDashboard(t, "some-folder", nil))
+		err = s.ensureRepoManagedByParentFolder(t.Context(), makeDashboard(t, "some-folder", nil))
 		require.Error(t, err)
 		apiStatus, ok := err.(apierrors.APIStatus) //nolint:errorlint // the API server requires an unwrapped APIStatus
 		require.True(t, ok)
@@ -762,7 +762,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -790,7 +790,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -819,7 +819,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -860,7 +860,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -894,7 +894,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -924,7 +924,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -958,7 +958,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -987,7 +987,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			},
 		}
 
-		ctx := authlib.WithAuthInfo(context.Background(),
+		ctx := authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 		)
 
@@ -1015,7 +1015,7 @@ func TestEnsureRepoManagedByParentFolder(t *testing.T) {
 			}},
 		}
 		obj := makeDashboard(t, "general", nil)
-		require.NoError(t, s.ensureRepoManagedByParentFolder(context.Background(), obj))
+		require.NoError(t, s.ensureRepoManagedByParentFolder(t.Context(), obj))
 	})
 }
 
@@ -1146,7 +1146,7 @@ func TestPrepareObjectForStorage_FolderSupportDisabled(t *testing.T) {
 		},
 	}
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser},
 	)
 
@@ -1289,7 +1289,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), true)
 
 		require.Error(t, err)
 		require.True(t, apierrors.IsBadRequest(err) || apierrors.IsConflict(err), "expected a 4xx, got %v", err)
@@ -1301,7 +1301,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v2")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v1"), true)
 		require.NoError(t, err)
 
 		out := &unstructured.Unstructured{}
@@ -1312,7 +1312,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 	t.Run("no policy set for the group leaves encode unchanged", func(t *testing.T) {
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), nil)
 
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 	})
@@ -1332,7 +1332,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		// The custom serializer converts up (persists v2) while the request declared v1 (<= cap). The old check read the
 		// declared version and let this through; the fix rejects against the persisted v2.
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
-		raw, err := customSerializerStorage(reg, "v2").encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := customSerializerStorage(reg, "v2").encode(t.Context(), dashboardAt("v1"), true)
 
 		require.Error(t, err)
 		require.True(t, apierrors.IsBadRequest(err), "expected a 4xx, got %v", err)
@@ -1342,7 +1342,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 
 	t.Run("custom serializer: persisted version at/under cap is allowed", func(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v2")
-		raw, err := customSerializerStorage(reg, "v1").encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := customSerializerStorage(reg, "v1").encode(t.Context(), dashboardAt("v1"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		out := &unstructured.Unstructured{}
@@ -1352,7 +1352,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 
 	t.Run("custom serializer: uncapped group encodes directly", func(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "") // no cap for the group
-		raw, err := customSerializerStorage(reg, "v2").encode(context.Background(), dashboardAt("v2"), true)
+		raw, err := customSerializerStorage(reg, "v2").encode(t.Context(), dashboardAt("v2"), true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 	})
@@ -1371,7 +1371,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 			opts:       StorageOptions{VersionPolicy: reg},
 		}
 
-		raw, err := s.encode(context.Background(), &capWidget{Value: "hi"}, true)
+		raw, err := s.encode(t.Context(), &capWidget{Value: "hi"}, true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 
@@ -1392,7 +1392,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 			},
 			opts: StorageOptions{VersionPolicy: reg},
 		}
-		raw, err := s.encode(context.Background(), dashboardAt("v1"), true)
+		raw, err := s.encode(t.Context(), dashboardAt("v1"), true)
 		require.True(t, apierrors.IsBadRequest(err), "expected a 4xx, got %v", err)
 		require.Contains(t, err.Error(), "does not match storage group")
 		require.Nil(t, raw)
@@ -1402,7 +1402,7 @@ func TestEncodeMaxVersionEnforcement(t *testing.T) {
 		reg := newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1")
 		s := newStorage(dashv1.DashboardResourceInfo.GroupResource(), reg)
 		// enforceCap=false is used for deletion-related updates: a v2 write (over the v1 cap) is allowed.
-		raw, err := s.encode(context.Background(), dashboardAt("v2"), false)
+		raw, err := s.encode(t.Context(), dashboardAt("v2"), false)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 		out := &unstructured.Unstructured{}
@@ -1512,7 +1512,7 @@ func TestUpdateCapExemptsDeletion(t *testing.T) {
 			VersionPolicy:     newGlobalCapRegistry(group, []string{"v2", "v1"}, "v1"),
 		},
 	}
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u1", Type: authlib.TypeUser})
 
 	// previous is stored above the v1 cap.
@@ -1592,7 +1592,7 @@ func TestCheckGVK(t *testing.T) {
 	// persist a correct apiVersion.
 	t.Run("encode persists the declared version", func(t *testing.T) {
 		s := &Storage{gr: gr, serializer: &jsonSerializer{}, opts: StorageOptions{GVK: v2GVK}}
-		raw, err := s.encode(context.Background(), &capWidget{Value: "hi"}, true)
+		raw, err := s.encode(t.Context(), &capWidget{Value: "hi"}, true)
 		require.NoError(t, err)
 		require.NotEmpty(t, raw)
 

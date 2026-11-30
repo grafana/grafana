@@ -45,7 +45,7 @@ func RunSearchBackendTest(t *testing.T, newBackend NewSearchBackendFunc, opts *T
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.fn(t, newBackend(context.Background()), opts.NSPrefix)
+			tc.fn(t, newBackend(t.Context()), opts.NSPrefix)
 		})
 	}
 }

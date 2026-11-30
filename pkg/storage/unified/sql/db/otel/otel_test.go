@@ -26,7 +26,7 @@ func TestContextAttributes(t *testing.T) {
 	// test context. Note that it's perfectly safe to use context.Background()
 	// and there is no risk of the test blocking at any point because we will
 	// not use the deadline or signal cancellation features of the context
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// test attributes
 	attr1 := attribute.String("the key", "the value")
