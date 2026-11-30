@@ -31,7 +31,7 @@ func TestUploadToS3(t *testing.T) {
 		s3Uploader, err := NewImageUploader(cfg)
 		require.NoError(t, err)
 
-		path, err := s3Uploader.Upload(context.Background(), "../../../public/img/logo_transparent_400x.png")
+		path, err := s3Uploader.Upload(t.Context(), "../../../public/img/logo_transparent_400x.png")
 		require.NoError(t, err)
 		require.NotEqual(t, "", path)
 	})
@@ -90,7 +90,7 @@ func TestS3Upload(t *testing.T) {
 	require.NoError(t, os.WriteFile(fpath, []byte("fake png"), 0600))
 
 	t.Run("without presigned URLs sets ACL and returns location", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		ctrl := gomock.NewController(t)
 
 		m := mock_s3ifaces.NewMockS3Client(ctrl)
@@ -119,7 +119,7 @@ func TestS3Upload(t *testing.T) {
 	})
 
 	t.Run("with presigned URLs omits ACL and returns presigned URL", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		ctrl := gomock.NewController(t)
 
 		const presignedURL = "https://test-bucket.s3.amazonaws.com/images/abc.png?X-Amz-Signature=sig"

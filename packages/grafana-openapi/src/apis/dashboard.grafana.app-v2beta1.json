@@ -4763,14 +4763,6 @@
       "DashboardPreferencesDashboardDefaults": {
         "type": "object",
         "properties": {
-          "autoGrid": {
-            "description": "Applies only when the merged layout is AutoGridLayout.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPreferencesV2beta1DashboardDefaultsAutoGrid"
-              }
-            ]
-          },
           "autoRefresh": {
             "description": "An empty string turns auto refresh off.",
             "type": "string"
@@ -4783,20 +4775,6 @@
           },
           "cursorSync": {
             "description": "Same values as the dashboard's cursorSync.",
-            "type": "string"
-          },
-          "fiscalYearStartMonth": {
-            "description": "0 is January.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "hideTimepicker": {
-            "type": "boolean"
-          },
-          "layout": {
-            "type": "string"
-          },
-          "nowDelay": {
             "type": "string"
           },
           "preload": {
@@ -4856,7 +4834,7 @@
             "type": "string"
           },
           "sources": {
-            "description": "Where each field came from, keyed by its path as in spec.reset, such as \"dashboard.autoGrid.columnWidth\". A field with no entry uses Grafana's built-in default.",
+            "description": "Where each field came from, keyed by its path as in spec.reset, such as \"panels.legend.placement\". A field with no entry uses Grafana's built-in default.",
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/DashboardPreferencesMergedSource"
@@ -4905,22 +4883,8 @@
         "description": "Names and values follow Grafana's shared visualization options. Each value is written only into new built-in panels whose plugin has that option.",
         "type": "object",
         "properties": {
-          "axis": {
-            "$ref": "#/components/schemas/DashboardPreferencesV2beta1PanelDefaultsAxis"
-          },
           "field": {
             "$ref": "#/components/schemas/DashboardPreferencesV2beta1PanelDefaultsField"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/DashboardPreferencesV2beta1PanelDefaultsFrame"
-          },
-          "graph": {
-            "description": "Time series, trend and candlestick only.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPreferencesV2beta1PanelDefaultsGraph"
-              }
-            ]
           },
           "legend": {
             "$ref": "#/components/schemas/DashboardPreferencesV2beta1PanelDefaultsLegend"
@@ -4948,34 +4912,6 @@
           }
         }
       },
-      "DashboardPreferencesV2beta1DashboardDefaultsAutoGrid": {
-        "type": "object",
-        "properties": {
-          "columnWidth": {
-            "description": "Pixels; used when columnWidthMode is custom.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "columnWidthMode": {
-            "type": "string"
-          },
-          "fillScreen": {
-            "type": "boolean"
-          },
-          "maxColumnCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "rowHeight": {
-            "description": "Pixels; used when rowHeightMode is custom.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "rowHeightMode": {
-            "type": "string"
-          }
-        }
-      },
       "DashboardPreferencesV2beta1DashboardDefaultsTimeRange": {
         "type": "object",
         "required": ["from", "to"],
@@ -4990,26 +4926,6 @@
           }
         }
       },
-      "DashboardPreferencesV2beta1PanelDefaultsAxis": {
-        "type": "object",
-        "properties": {
-          "axisBorderShow": {
-            "type": "boolean"
-          },
-          "axisCenteredZero": {
-            "type": "boolean"
-          },
-          "axisGridShow": {
-            "type": "boolean"
-          },
-          "axisPlacement": {
-            "type": "string"
-          },
-          "scale": {
-            "type": "string"
-          }
-        }
-      },
       "DashboardPreferencesV2beta1PanelDefaultsField": {
         "type": "object",
         "properties": {
@@ -5017,40 +4933,6 @@
             "description": "Number of decimal places, 0 to 15.",
             "type": "integer",
             "format": "int64"
-          }
-        }
-      },
-      "DashboardPreferencesV2beta1PanelDefaultsFrame": {
-        "type": "object",
-        "properties": {
-          "transparent": {
-            "type": "boolean"
-          }
-        }
-      },
-      "DashboardPreferencesV2beta1PanelDefaultsGraph": {
-        "type": "object",
-        "properties": {
-          "fillOpacity": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "gradientMode": {
-            "type": "string"
-          },
-          "lineInterpolation": {
-            "type": "string"
-          },
-          "lineWidth": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "pointSize": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "showPoints": {
-            "type": "string"
           }
         }
       },
@@ -5079,6 +4961,45 @@
           },
           "sort": {
             "type": "string"
+          }
+        }
+      },
+      "DashboardPrompt": {
+        "description": "A prompt viewers can run on a dashboard, row, or tab, offered by plugins in its controls.",
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "sources": {
+            "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPromptSource"
+            }
+          },
+          "text": {
+            "description": "The prompt that is run. Viewers see it on the dashboard unless it has a title.",
+            "type": "string",
+            "default": ""
+          },
+          "title": {
+            "description": "A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt.",
+            "type": "string"
+          }
+        }
+      },
+      "DashboardPromptSource": {
+        "description": "A panel that a prompt is answered from.",
+        "type": "object",
+        "required": ["element"],
+        "properties": {
+          "element": {
+            "description": "The panel, by its name in dashboard.spec.elements.",
+            "default": {},
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardElementReference"
+              }
+            ]
           }
         }
       },
@@ -5455,6 +5376,13 @@
           "layout": {
             "$ref": "#/components/schemas/DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind"
           },
+          "prompts": {
+            "description": "Prompts viewers can run on the panels in this row, offered by plugins in the row's controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPrompt"
+            }
+          },
           "repeat": {
             "$ref": "#/components/schemas/DashboardRowRepeatOptions"
           },
@@ -5539,6 +5467,13 @@
             "description": "When set to true, the dashboard will load all panels in the dashboard when it's loaded.",
             "type": "boolean",
             "default": false
+          },
+          "prompts": {
+            "description": "Prompts viewers can run on the dashboard, offered by plugins in the dashboard controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPrompt"
+            }
           },
           "revision": {
             "description": "Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated.",
@@ -5766,6 +5701,13 @@
           },
           "layout": {
             "$ref": "#/components/schemas/DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+          },
+          "prompts": {
+            "description": "Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPrompt"
+            }
           },
           "repeat": {
             "$ref": "#/components/schemas/DashboardTabRepeatOptions"
@@ -7819,9 +7761,9 @@
             "default": ""
           },
           "operator": {
-            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.",
+            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.\n\nPossible enum values:\n - `\"All\"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.\n - `\"In\"` keeps the resources whose field matches any of the values.\n - `\"NotIn\"` keeps the resources whose field matches none of them.",
             "type": "string",
-            "default": ""
+            "enum": ["All", "In", "NotIn"]
           },
           "values": {
             "type": "array",

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,7 +10,7 @@ import (
 
 func TestGetStore_Cache(t *testing.T) {
 	srv := setupOpenFGAServer(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	testNamespace := "test-cache-namespace"
 
 	// 1. Create the store first so it exists in OpenFGA
@@ -44,7 +43,7 @@ func TestGetStore_Cache(t *testing.T) {
 
 func TestGetOrCreateStore_FullFlow(t *testing.T) {
 	srv := setupOpenFGAServer(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	testNamespace := "test-full-flow-namespace"
 
 	// 1. Call GetStore for a non-existent namespace
@@ -85,7 +84,7 @@ func TestGetOrCreateStore_FullFlow(t *testing.T) {
 
 func TestDeleteStore_ViaListAllStores(t *testing.T) {
 	srv := setupOpenFGAServer(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	testNamespace := "test-delete-via-list"
 
 	store, err := srv.GetOrCreateStore(ctx, testNamespace)
@@ -123,7 +122,7 @@ func TestDeleteStore_ViaListAllStores(t *testing.T) {
 
 func TestListAllStores_DoesNotOverwriteCachedModelID(t *testing.T) {
 	srv := setupOpenFGAServer(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	testNamespace := "test-list-preserves-model"
 
 	store, err := srv.GetOrCreateStore(ctx, testNamespace)
@@ -141,7 +140,7 @@ func TestListAllStores_DoesNotOverwriteCachedModelID(t *testing.T) {
 
 func TestDeleteStore_AlreadyDeleted(t *testing.T) {
 	srv := setupOpenFGAServer(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	err := srv.DeleteStore(ctx, "non-existent-namespace")
 	require.NoError(t, err)

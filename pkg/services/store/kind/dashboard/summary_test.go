@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path"
@@ -16,7 +15,7 @@ import (
 func TestGdevReadSummaries(t *testing.T) {
 	devdash := "../../../../../devenv/dev-dashboards/panel-graph/"
 
-	ctx := context.Background()
+	ctx := t.Context()
 	reader := GetEntitySummaryBuilder()
 	failed := make([]string, 0, 10)
 
@@ -72,7 +71,7 @@ func TestReadSummaries(t *testing.T) {
 		"with-library-panels",
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	reader := GetEntitySummaryBuilder()
 	failed := make([]string, 0, 10)
 
