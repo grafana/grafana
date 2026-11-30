@@ -1,6 +1,8 @@
 import { PluginType } from '@grafana/data';
 import { config } from '@grafana/runtime';
 
+import { isPluginBuildError, isRecoverableBuildError } from 'app/core/navigation/GrafanaRouteError';
+
 import { resolvePluginUrlWithBuildHash } from '../loader/pluginInfoCache';
 
 import { getPluginCode } from './codeLoader';
@@ -23,7 +25,7 @@ describe('getPluginCode SRI verification', () => {
     jest.mocked(resolvePluginUrlWithBuildHash).mockClear();
     digest = jest.fn().mockResolvedValue(new Uint8Array(32).buffer);
     Object.defineProperty(globalThis, 'crypto', { value: { subtle: { digest } }, configurable: true });
-    global.fetch = jest.fn().mockResolvedValue({ text: () => Promise.resolve(SOURCE) });
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(SOURCE) });
     config.pluginsCDNBaseURL = CDN_BASE_URL;
   });
 
@@ -95,5 +97,24 @@ describe('getPluginCode SRI verification', () => {
     });
 
     expect(resolvePluginUrlWithBuildHash).not.toHaveBeenCalled();
+  });
+
+  it('fails a local module whose pinned build is gone with a recoverable error', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 410,
+      statusText: 'Gone',
+      text: () => Promise.resolve('{"message":"Plugin build not available on this replica"}'),
+    });
+
+    const error = await getPluginCode({
+      id: 'test-plugin',
+      type: PluginType.panel,
+      module: 'public/plugins/test-plugin/module.js',
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(isRecoverableBuildError(error)).toBe(true);
+    expect(isPluginBuildError(error)).toBe(true);
   });
 });

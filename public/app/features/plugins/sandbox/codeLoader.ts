@@ -72,6 +72,13 @@ export async function getPluginCode(meta: SandboxPluginMeta): Promise<string> {
     // buildHash this falls back to the versioned ?_cache= query parameter.
     const pluginCodeUrl = resolvePluginUrlWithBuildHash(modulePath);
     const response = await fetch(pluginCodeUrl);
+    if (!response.ok) {
+      // A replica that no longer holds the pinned build answers 410 with a JSON body.
+      // Evaluating that body would surface as a SyntaxError, so fail with the same
+      // "<status>, loading <url>" shape SystemJS uses, which isRecoverableBuildError
+      // recognises and answers with the reload prompt.
+      throw new Error(`${response.status} ${response.statusText}, loading ${pluginCodeUrl}`);
+    }
 
     let pluginCode = await response.text();
     if (!verifySRI(pluginCode, meta.moduleHash)) {
