@@ -290,15 +290,15 @@ export function getStatusCategory(node: TreeItem): StatusCategory | undefined {
   return node.status;
 }
 
-/**
- * Filter tree to items whose status is in `categories` and whose plural resource name (e.g.
- * `dashboards`) is in `resources`, keeping ancestor folders so the hierarchy stays intact. An
- * empty list disables that filter.
- */
 export function getResourceFilterKey(group: string, resource: string): string {
   return `${findKindByStat({ group, resource })?.group ?? group}/${resource}`;
 }
 
+/**
+ * Filter tree to items whose status is in `categories` and whose resource filter key (e.g.
+ * `dashboard.grafana.app/dashboards`) is in `resources`, keeping ancestor folders so the hierarchy
+ * stays intact. An empty list disables that filter.
+ */
 export function filterByStatusAndResources(
   items: TreeItem[],
   categories: StatusCategory[],
