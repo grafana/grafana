@@ -5,10 +5,7 @@ import (
 	"fmt"
 
 	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/grafana/grafana/apps/provisioning/pkg/controller"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs/jobqueue"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/webhooks/pullrequest"
@@ -17,65 +14,49 @@ import (
 
 // buildJobQueue resolves the job queue dependencies from the operator config and
 // hands them to jobqueue.ProvideJobQueue, which the API server uses as well.
-func buildJobQueue(
-	controllerCfg *jobQueueControllerConfig,
-	registry prometheus.Registerer,
-	jobStore jobs.Store,
-	jobHistoryWriter jobs.HistoryWriter,
-) (*jobqueue.Queue, error) {
-	tracer, err := controllerCfg.Tracer()
+func buildJobQueue(r *jobQueueRunner) (*jobqueue.Queue, error) {
+	common, err := r.ControllerDeps()
 	if err != nil {
-		return nil, fmt.Errorf("failed to provide tracing service: %w", err)
+		return nil, err
 	}
 
-	clients, err := controllerCfg.Clients()
+	clients, err := r.ResourceClients()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
 	}
 	parsers := resources.NewParserFactory(clients)
 
-	resourceLister, err := controllerCfg.ResourceLister()
+	resourceLister, err := r.ResourceLister()
 	if err != nil {
 		return nil, err
 	}
 
-	provisioningClient, err := controllerCfg.ProvisioningClient()
-	if err != nil {
-		return nil, fmt.Errorf("failed to create provisioning client: %w", err)
-	}
-
-	repoFactory, err := controllerCfg.RepositoryFactory()
+	repoFactory, err := r.RepositoryFactory()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repository factory: %w", err)
 	}
 
-	urlProvider, err := controllerCfg.URLProvider()
+	urlProvider, err := r.URLProvider()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get URL provider: %w", err)
 	}
 
 	return jobqueue.ProvideJobQueue(
 		jobqueue.Config{
-			ConcurrentDrivers:    controllerCfg.concurrentDrivers,
-			MaxJobTimeout:        controllerCfg.maxJobTimeout,
-			JobInterval:          controllerCfg.jobInterval,
-			LeaseRenewalInterval: controllerCfg.leaseRenewalInterval,
-			MaxSyncWorkers:       controllerCfg.maxSyncWorkers,
-			MaxFileSize:          controllerCfg.Settings.ProvisioningMaxFileSize,
-			SyncResourceTimeout:  controllerCfg.Settings.ProvisioningSyncResourceTimeout,
+			ConcurrentDrivers:    r.concurrentDrivers,
+			MaxJobTimeout:        r.maxJobTimeout,
+			JobInterval:          r.jobInterval,
+			LeaseRenewalInterval: r.leaseRenewalInterval,
+			MaxSyncWorkers:       r.maxSyncWorkers,
+			MaxFileSize:          r.Cfg.ProvisioningMaxFileSize,
+			SyncResourceTimeout:  r.Cfg.ProvisioningSyncResourceTimeout,
 		},
 		jobqueue.Dependencies{
-			Client:              provisioningClient,
-			Subscriber:          controllerCfg.natsSubscriber,
+			Deps:                common,
 			Clients:             clients,
 			RepositoryResources: resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister),
 			ResourceLister:      resourceLister,
-			PatchStatus:         controller.NewRepositoryStatusPatcher(provisioningClient.ProvisioningV0alpha1()).Patch,
-			Store:               jobStore,
-			RepoGetter:          resources.NewRepositoryGetter(repoFactory, provisioningClient.ProvisioningV0alpha1()),
-			HistoryWriter:       jobHistoryWriter,
-			Tracer:              tracer,
-			Registry:            registry,
+			RepoFactory:         repoFactory,
 			PerformanceEnabled:  performanceEnabled,
 			// The operator has no rendering service, so pull request comments carry no screenshots.
 			ScreenshotRenderer: pullrequest.NewNoOpRenderer(),
