@@ -27,6 +27,10 @@ A component counts as deprecated if its source has a `@deprecated` tag, or if it
 
 The note comes from the `@deprecated` tag. The script turns `{@link Field}` into `Field` and removes links to the hosted Storybook. A deprecated prop shows `Deprecated: …` in the props table instead of the raw `@deprecated` tag.
 
+## Links between pages
+
+The MDX files link to other components with addresses written for the browser, such as `?path=/docs/inputs-iconbutton--docs` or `/docs/layout-stack--docs`. Those addresses mean nothing outside the running Storybook, so the script rewrites them to the generated page of that component, for example `inputs-iconbutton.md`. A link to one story goes to the page of its component, and an anchor on the link is dropped. A link with no matching page becomes plain text. Links to other sites are left alone.
+
 ## Links
 
 Links are relative to `llms.txt` by default. To write absolute links, set `STORYBOOK_LLMS_BASE_URL`, for example `STORYBOOK_LLMS_BASE_URL=https://example.test/ui/latest pnpm storybook:build`.
