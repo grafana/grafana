@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useFlagKubernetesTeamsApi } from '@grafana/runtime/internal';
 import { iamAPIv0alpha1 } from 'app/api/clients/iam/v0alpha1';
@@ -166,12 +166,16 @@ export type RunAction = (action: Promise<unknown>) => Promise<boolean>;
 /** Keeps the failure of the latest user action for display. */
 export function useAction(): { run: RunAction; error: unknown } {
   const [error, setError] = useState<unknown>();
+  const latestAction = useRef(0);
   const run = useCallback<RunAction>((action) => {
+    const actionId = ++latestAction.current;
     setError(undefined);
     return action.then(
       () => true,
       (failure: unknown) => {
-        setError(failure);
+        if (actionId === latestAction.current) {
+          setError(failure);
+        }
         return false;
       }
     );
