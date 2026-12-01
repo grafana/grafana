@@ -1517,7 +1517,7 @@ var (
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: true,
 			Expression:   "false",
-			Generate:     Generate{Go: true},
+			Generate:     Generate{Go: true, React: true},
 		},
 		{
 			Name:         "alerting.ruleQualityFix",
