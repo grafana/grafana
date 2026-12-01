@@ -1,7 +1,6 @@
 package dualwrite
 
 import (
-	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -25,7 +24,7 @@ func TestDualWriter_List_LegacyDonePaging(t *testing.T) {
 	// legacyToken="" signals that legacy has been fully consumed.
 	continueToken := buildContinueToken("", "some-unified-cursor")
 
-	obj, err := dw.List(context.Background(), &metainternalversion.ListOptions{Continue: continueToken})
+	obj, err := dw.List(t.Context(), &metainternalversion.ListOptions{Continue: continueToken})
 	require.NoError(t, err)
 	require.Nil(t, obj) // fakeStorage.NewList() returns nil
 
@@ -49,7 +48,7 @@ func TestDualWriter_List_UnifiedDonePaging(t *testing.T) {
 	// unifiedToken="" signals that unified has been fully consumed.
 	continueToken := buildContinueToken("legacy-cursor", "")
 
-	obj, err := dw.List(context.Background(), &metainternalversion.ListOptions{Continue: continueToken})
+	obj, err := dw.List(t.Context(), &metainternalversion.ListOptions{Continue: continueToken})
 	require.NoError(t, err)
 	require.Equal(t, exampleList, obj)
 

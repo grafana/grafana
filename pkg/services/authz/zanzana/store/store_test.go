@@ -66,7 +66,7 @@ func TestIntegrationReadHonoursDeadlineWhenPoolExhausted(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(ds.Close)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	storeID := ulid.Make().String()
 	for b := range 5 {
 		writes := make(storage.Writes, 0, 100)

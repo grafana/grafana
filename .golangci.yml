@@ -30,6 +30,7 @@ linters:
     - staticcheck
     - unconvert
     - unused
+    - usetesting
     - whitespace
   settings:
     depguard:
@@ -235,6 +236,15 @@ linters:
     revive:
       confidence: 3
       severity: warning
+    # In t.Cleanup callbacks, t.Context() is already canceled. Use context.WithoutCancel(t.Context()).
+    usetesting:
+      context-background: true
+      context-todo: true
+      os-chdir: false
+      os-create-temp: false
+      os-mkdir-temp: false
+      os-setenv: false
+      os-temp-dir: false
   exclusions:
     generated: lax
     rules:

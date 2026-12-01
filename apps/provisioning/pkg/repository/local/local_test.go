@@ -1,7 +1,6 @@
 package local
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -77,7 +76,7 @@ func TestLocalResolver(t *testing.T) {
 	}, resolver, nil)
 
 	// Verify we can read the tree
-	tree, err := repo.ReadTree(context.Background(), "")
+	tree, err := repo.ReadTree(t.Context(), "")
 	require.NoError(t, err)
 
 	// Collect all paths from the tree
@@ -105,7 +104,7 @@ func TestLocalResolver(t *testing.T) {
 	require.Equal(t, expectedPaths, paths)
 
 	// Test reading a specific file
-	file, err := repo.Read(context.Background(), "level1/level2/file2.txt", "")
+	file, err := repo.Read(t.Context(), "level1/level2/file2.txt", "")
 	require.NoError(t, err)
 	require.Equal(t, "level1/level2/file2.txt", file.Path)
 	require.Equal(t, []byte("level 2 content"), file.Data)
@@ -245,7 +244,7 @@ func TestLocalRepository_Test(t *testing.T) {
 			}
 
 			// Call the Test method
-			results, err := repo.Test(context.Background())
+			results, err := repo.Test(t.Context())
 
 			// Verify results
 			require.NoError(t, err, "Test method should not return an error")
@@ -467,7 +466,7 @@ func TestLocalRepository_Delete(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the delete operation
-			err := repo.Delete(context.Background(), tc.path, tc.ref, tc.comment)
+			err := repo.Delete(t.Context(), tc.path, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -657,7 +656,7 @@ func TestLocalRepository_Update(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the update operation
-			err := repo.Update(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Update(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -847,7 +846,7 @@ func TestLocalRepository_Write(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the write operation
-			err := repo.Write(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Write(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1047,7 +1046,7 @@ func TestLocalRepository_Create(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the create operation
-			err := repo.Create(context.Background(), tc.path, tc.ref, tc.data, tc.comment)
+			err := repo.Create(t.Context(), tc.path, tc.ref, tc.data, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1212,7 +1211,7 @@ func TestLocalRepository_Read(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the read operation
-			data, err := repo.Read(context.Background(), tc.path, tc.ref)
+			data, err := repo.Read(t.Context(), tc.path, tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1352,7 +1351,7 @@ func TestLocalRepository_ReadTree(t *testing.T) {
 			_, repo := tc.setup(t)
 
 			// Execute the readTree operation
-			entries, err := repo.ReadTree(context.Background(), tc.ref)
+			entries, err := repo.ReadTree(t.Context(), tc.ref)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1801,7 +1800,7 @@ func TestLocalRepository_Move(t *testing.T) {
 			tempDir, repo := tc.setup(t)
 
 			// Execute the move operation
-			err := repo.Move(context.Background(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
+			err := repo.Move(t.Context(), tc.oldPath, tc.newPath, tc.ref, tc.comment)
 
 			// Verify results
 			if tc.expectedErr != nil {
@@ -1845,7 +1844,7 @@ func TestLocalRepositoryUnresolvedRootFailsReadsInsteadOfLookingEmpty(t *testing
 		nil,
 	)
 
-	tree, err := repo.ReadTree(context.Background(), "")
+	tree, err := repo.ReadTree(t.Context(), "")
 
 	require.Error(t, err, "an unresolved root must not read as an empty repository")
 	assert.Empty(t, tree)

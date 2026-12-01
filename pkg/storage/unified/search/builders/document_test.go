@@ -33,7 +33,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			in, err := os.ReadFile(filepath.Join("testdata", "doc", prefix+".json"))
 			require.NoError(t, err)
 
-			doc, err := builder.BuildDocument(context.Background(), key, int64(1234), in)
+			doc, err := builder.BuildDocument(t.Context(), key, int64(1234), in)
 			require.NoError(t, err)
 
 			out, err := json.MarshalIndent(doc, "", "  ")
@@ -137,7 +137,7 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(t.Context(), key.Namespace, nil)
 	require.NoError(t, err)
 
 	doSnapshotTests(t, builder, "dashboard", key, []string{
@@ -238,7 +238,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(b.Context(), key.Namespace, nil)
 	require.NoError(b, err)
 
 	data, err := os.ReadFile(filepath.Join("testdata", "doc", "dashboard-aaa.json"))
@@ -247,7 +247,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := builder.BuildDocument(context.Background(), key, 1234, data)
+		_, err := builder.BuildDocument(b.Context(), key, 1234, data)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -290,7 +290,7 @@ func TestUserDocumentBuilder_Created(t *testing.T) {
 		"spec": {"login": "jdoe", "email": "jdoe@example.com", "role": "Admin"}
 	}`)
 
-	doc, err := info.Builder.BuildDocument(context.Background(),
+	doc, err := info.Builder.BuildDocument(t.Context(),
 		&resourcepb.ResourceKey{Namespace: "default", Group: "iam.grafana.app", Resource: "users", Name: "uid-1"},
 		1, value)
 	require.NoError(t, err)

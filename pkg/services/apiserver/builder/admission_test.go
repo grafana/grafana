@@ -84,7 +84,7 @@ func TestBuilderAdmission_Validate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := builder.NewAdmission(nil, tt.validators)
-			err := b.Validate(context.Background(), tt.attributes, nil)
+			err := b.Validate(t.Context(), tt.attributes, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
@@ -131,7 +131,7 @@ func TestNewAdmissionFromBuilders(t *testing.T) {
 	}
 
 	a := builder.NewAdmissionFromBuilders(builders)
-	err := a.Validate(context.Background(), defaultAttributes, nil)
+	err := a.Validate(t.Context(), defaultAttributes, nil)
 	require.Error(t, err)
 }
 
@@ -190,7 +190,7 @@ func TestBuilderAdmission_Admit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := builder.NewAdmission(tt.mutators, nil)
-			err := b.Admit(context.Background(), tt.attributes, nil)
+			err := b.Admit(t.Context(), tt.attributes, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
