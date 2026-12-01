@@ -3,7 +3,7 @@ import { type ComponentProps } from 'react';
 import { of, throwError } from 'rxjs';
 import { render } from 'test/test-utils';
 
-import { type InlineAssistant, type InlineAssistantPromptOptions } from '@grafana/assistant';
+import { type InlineAssistant, type InlineAssistantPromptOptions, type ToolInvokeOptions } from '@grafana/assistant';
 import { locationService, usePluginComponent } from '@grafana/runtime';
 import {
   getPluginSettingsObject,
@@ -1633,6 +1633,33 @@ describe('schema playground', () => {
       );
       expect(preview.getByRole('textbox', { name: 'API endpoint' })).toBeVisible();
       expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('returns actionable rejection messages and still accepts a corrected proposal', async () => {
+      const { request, finish } = await startProposal();
+      const textTool = request.tools?.find(({ name }) => name === 'propose_settings_field_text');
+      const layoutTool = request.tools?.find(({ name }) => name === 'propose_settings_focus');
+      const options = {} as ToolInvokeOptions;
+
+      expect(await textTool?.invoke({ field: 'url', property: 'title', text: 'Service URL' }, options)).toBe(
+        'Proposal rejected. The proposal must change the settings draft.'
+      );
+      expect(
+        await layoutTool?.invoke(
+          {
+            sections: [
+              { title: 'Deployment', fields: ['url'] },
+              { title: 'Recovery', fields: ['url'] },
+            ],
+          },
+          options
+        )
+      ).toBe('Proposal rejected. Place each field in at most one focus section.');
+
+      await proposeEndpoint(request);
+      await finish();
+      const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+      expect(preview.getByRole('textbox', { name: 'API endpoint' })).toBeVisible();
     });
 
     it('cancels generation and discards a late response when the draft changes', async () => {
