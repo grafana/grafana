@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metav1validation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -931,4 +933,118 @@ func decodeContinue(token string) ([]string, error) {
 		return nil, errors.New("empty continuation cursor")
 	}
 	return searchAfter, nil
+}
+
+// splitByExternalType turns a global search request into the two requests the
+// search runs when external types exist. Each type is shown as its own group
+// and resource, but its links are all stored as externalresources and only the
+// per-resource index can tell their types apart.
+//
+// native is the caller's request without externalresources and without the
+// type groups in its groupResource filters. links searches externalresources
+// for the requested types, or for every type when the caller named none. Either
+// is nil when the caller's filters leave nothing for it to find.
+func splitByExternalType(req *resourcepb.ResourceSearchRequest, types *externalTypes) (native, links *resourcepb.ResourceSearchRequest) {
+	allowed := map[string]bool{}
+	for name := range types.byName {
+		allowed[name] = true
+	}
+	nativeMatchesNothing := false
+	var nativeFields, otherFields []*resourcepb.Requirement
+	for _, r := range req.GetOptions().GetFields() {
+		if r.GetKey() != resource.SEARCH_FIELD_GROUP_RESOURCE {
+			nativeFields = append(nativeFields, r)
+			otherFields = append(otherFields, r)
+			continue
+		}
+		var kept []string
+		named := map[string]bool{}
+		for _, v := range r.GetValues() {
+			if ts, ok := types.byGroupResource[v]; ok {
+				for _, t := range ts {
+					named[t.Name] = true
+				}
+				continue
+			}
+			kept = append(kept, v)
+		}
+		switch r.GetOperator() {
+		case "in":
+			for name := range allowed {
+				if !named[name] {
+					delete(allowed, name)
+				}
+			}
+			if len(kept) == 0 {
+				nativeMatchesNothing = true
+				continue
+			}
+			nativeFields = append(nativeFields, &resourcepb.Requirement{Key: r.GetKey(), Operator: r.GetOperator(), Values: kept})
+		case "notin":
+			for name := range named {
+				delete(allowed, name)
+			}
+			if len(kept) > 0 {
+				nativeFields = append(nativeFields, &resourcepb.Requirement{Key: r.GetKey(), Operator: r.GetOperator(), Values: kept})
+			}
+		case string(resource.OperatorRegex), string(resource.OperatorNotRegex):
+			// The patterns are matched against each type's group and resource,
+			// as the whole value. A type group is never a native one, so the
+			// native query keeps the filter as it is.
+			matched := map[string]bool{}
+			for _, p := range r.GetValues() {
+				maps.Copy(matched, types.matching(p))
+			}
+			if r.GetOperator() == string(resource.OperatorRegex) {
+				for name := range allowed {
+					if !matched[name] {
+						delete(allowed, name)
+					}
+				}
+			} else {
+				for name := range matched {
+					delete(allowed, name)
+				}
+			}
+			nativeFields = append(nativeFields, r)
+		default:
+			// All with several values: a document has one type, so this matches
+			// nothing whichever values are type groups. Left to the native query
+			// as it is.
+			nativeFields = append(nativeFields, r)
+			if len(named) > 0 {
+				clear(allowed)
+			}
+		}
+	}
+
+	if !nativeMatchesNothing {
+		native = proto.Clone(req).(*resourcepb.ResourceSearchRequest)
+		native.Options.Fields = append(nativeFields, &resourcepb.Requirement{
+			Key: resource.SEARCH_FIELD_GROUP_RESOURCE, Operator: "notin", Values: []string{externalResourceGroupResource},
+		})
+	}
+
+	if len(allowed) > 0 {
+		links = proto.Clone(req).(*resourcepb.ResourceSearchRequest)
+		links.Options.Key.Group = externalResourceGroup
+		links.Options.Key.Resource = externalResourceResource
+		links.Options.Fields = append(slices.Clone(otherFields), &resourcepb.Requirement{
+			Key: externalTypeField, Operator: "in", Values: slices.Sorted(maps.Keys(allowed)),
+		})
+		// Each hit is placed in its type's group by this field.
+		if !slices.Contains(links.Fields, externalTypeField) {
+			links.Fields = append(slices.Clone(links.Fields), externalTypeField)
+		}
+		// The per-resource index facets on different fields than the global one,
+		// so only the type facet is asked for, in place of groupResource. Other
+		// facets count native hits only.
+		links.Facet = nil
+		if f := req.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE]; f != nil {
+			links.Facet = map[string]*resourcepb.ResourceSearchRequest_Facet{
+				externalTypeField: {Field: externalTypeField, Limit: f.GetLimit()},
+			}
+		}
+	}
+	return native, links
 }

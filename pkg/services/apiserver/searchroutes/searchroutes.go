@@ -7,11 +7,13 @@
 package searchroutes
 
 import (
+	"context"
 	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
 
@@ -202,9 +204,19 @@ func BuildForServedGroupVersions(
 // It is mounted under the search group itself, because it belongs to no kind's
 // group. Nothing serves kinds there, so the route is in no discovery document
 // and a caller has to know the path.
-func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClient) []builder.GroupVersionRoutes {
+//
+// WithExternalTypes lets the search show each external resource type as its own
+// group and resource. Without it, or without the external resource plugin
+// installed, the search shows links as externalresources.
+func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClient, opts ...GlobalSearchOption) []builder.GroupVersionRoutes {
 	if index == nil {
 		return nil
+	}
+	var o globalSearchOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
 	}
 	// From the manifests compiled in here, which may be a different release than
 	// the search server's. A type it covers that these do not name is returned
@@ -213,8 +225,24 @@ func BuildGlobalSearch(tracer tracing.Tracer, index resourcepb.ResourceIndexClie
 	// No field provider: the global index has a fixed field set, which the
 	// manifests do not declare.
 	handler := searchapi.NewHandler(index, nil, tracer)
+	if o.restConfig != nil {
+		handler.WithExternalTypes(searchapi.NewExternalTypeLister(o.restConfig))
+	}
 	gv := schema.GroupVersion{Group: searchv0.GROUP, Version: searchv0.VERSION}
 	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalSearchRoute(kinds)}})
+}
+
+// GlobalSearchOption configures BuildGlobalSearch.
+type GlobalSearchOption func(*globalSearchOptions)
+
+type globalSearchOptions struct {
+	restConfig func(context.Context) (*rest.Config, error)
+}
+
+// WithExternalTypes gives the global search the loopback rest config it lists
+// external resource types with. A nil restConfig leaves the option unset.
+func WithExternalTypes(restConfig func(context.Context) (*rest.Config, error)) GlobalSearchOption {
+	return func(o *globalSearchOptions) { o.restConfig = restConfig }
 }
 
 // BuildGlobalHybridSearch retains locally registered resource identities for API

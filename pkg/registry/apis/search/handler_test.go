@@ -18,10 +18,12 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
+	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
@@ -705,4 +707,200 @@ func TestHandler_ReturnsManagerFields(t *testing.T) {
 			assert.Equal(t, map[string]any{"manager.kind": "repo", "manager.id": "my-repo", "manager.allowEdits": false}, got.Items[0].Fields)
 		})
 	}
+}
+
+// fakeSearchByIndex answers each request from the response for the index it reads.
+type fakeSearchByIndex struct {
+	resps map[string]*resourcepb.ResourceSearchResponse
+	got   []*resourcepb.ResourceSearchRequest
+}
+
+func (f *fakeSearchByIndex) Search(_ context.Context, in *resourcepb.ResourceSearchRequest, _ ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
+	f.got = append(f.got, in)
+	if res, ok := f.resps[in.GetOptions().GetKey().GetResource()]; ok {
+		return res, nil
+	}
+	return emptyResponse(), nil
+}
+
+func (f *fakeSearchByIndex) request(resourceName string) *resourcepb.ResourceSearchRequest {
+	for _, r := range f.got {
+		if r.GetOptions().GetKey().GetResource() == resourceName {
+			return r
+		}
+	}
+	return nil
+}
+
+type fakeTypeLister struct {
+	types []ExternalType
+	err   error
+}
+
+func (f fakeTypeLister) ExternalTypes(context.Context, string) ([]ExternalType, error) {
+	return f.types, f.err
+}
+
+var smType = ExternalType{Name: "synthetic-monitoring", SearchGroup: "synthetic-monitoring", SearchResource: "checks"}
+
+func titledResponse(rows ...*resourcepb.ResourceKey) *resourcepb.ResourceSearchResponse {
+	res := emptyResponse()
+	res.Fields = []*resourcepb.ResourceSearchField{{Name: resource.SEARCH_FIELD_TITLE, Type: resourcepb.ResourceSearchField_STRING}}
+	for _, key := range rows {
+		res.Rows = append(res.Rows, &resourcepb.ResourceSearchRow{
+			Key:    key,
+			Values: []*resourcepb.ResourceSearchValue{{StringValues: []string{"title of " + key.Name}}},
+		})
+	}
+	res.TotalHits = int64(len(rows))
+	return res
+}
+
+func linkKey(name string) *resourcepb.ResourceKey {
+	return &resourcepb.ResourceKey{Namespace: "default", Group: externalResourceGroup, Resource: externalResourceResource, Name: name}
+}
+
+func dashboardKey(name string) *resourcepb.ResourceKey {
+	return &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: name}
+}
+
+func globalResults(t *testing.T, w *httptest.ResponseRecorder) searchv0.GlobalSearchResults {
+	t.Helper()
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var out searchv0.GlobalSearchResults
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &out))
+	return out
+}
+
+func itemRefs(out searchv0.GlobalSearchResults) []string {
+	refs := make([]string, 0, len(out.Items))
+	for _, item := range out.Items {
+		refs = append(refs, item.Resource.Group+"/"+item.Resource.Resource+"/"+item.Resource.Name)
+	}
+	return refs
+}
+
+func TestGlobalHandler_FilterOnExternalTypeSearchesOnlyLinks(t *testing.T) {
+	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
+		externalResourceResource: rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
+	}}
+	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType}})
+
+	out := globalResults(t, doGlobalRequest(t, h, globalQuery(
+		`{"filter": {"field": "groupResource", "operator": "In", "values": ["synthetic-monitoring/checks"]}}`)))
+
+	require.Len(t, client.got, 1, "nothing native can match")
+	links := client.request(externalResourceResource)
+	require.NotNil(t, links)
+	assert.Equal(t, externalResourceGroup, links.Options.Key.Group)
+	assert.Equal(t, []*resourcepb.Requirement{{Key: externalTypeField, Operator: "in", Values: []string{"synthetic-monitoring"}}}, links.Options.Fields)
+	assert.Equal(t, []string{"synthetic-monitoring/checks/synthetic-monitoring-1"}, itemRefs(out))
+}
+
+func TestGlobalHandler_MergesNativeAndLinkHits(t *testing.T) {
+	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
+		resource.GlobalSearchResource: titledResponse(dashboardKey("z-dash")),
+		externalResourceResource:      rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
+	}}
+	other := ExternalType{Name: "other", SearchGroup: "other", SearchResource: "things"}
+	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType, other}})
+
+	out := globalResults(t, doGlobalRequest(t, h, globalQuery("")))
+
+	native := client.request(resource.GlobalSearchResource)
+	require.NotNil(t, native)
+	assert.Equal(t, []*resourcepb.Requirement{{Key: resource.SEARCH_FIELD_GROUP_RESOURCE, Operator: "notin", Values: []string{externalResourceGroupResource}}}, native.Options.Fields)
+	links := client.request(externalResourceResource)
+	require.NotNil(t, links)
+	assert.Equal(t, []*resourcepb.Requirement{{Key: externalTypeField, Operator: "in", Values: []string{"other", "synthetic-monitoring"}}}, links.Options.Fields)
+
+	// Ordered by title: "title of synthetic-monitoring-1" before "title of z-dash".
+	assert.Equal(t, []string{"synthetic-monitoring/checks/synthetic-monitoring-1", "dashboard.grafana.app/dashboards/z-dash"}, itemRefs(out))
+	assert.EqualValues(t, 2, out.Metadata.TotalHits)
+}
+
+func TestGlobalHandler_TypeFacetShowsExternalTypes(t *testing.T) {
+	native := titledResponse()
+	native.Kinds = map[string]string{
+		"dashboard.grafana.app/dashboards": "Dashboard",
+		externalResourceGroupResource:      "ExternalResource",
+	}
+	native.Facet = map[string]*resourcepb.ResourceSearchResponse_Facet{
+		resource.SEARCH_FIELD_GROUP_RESOURCE: {Field: resource.SEARCH_FIELD_GROUP_RESOURCE, Terms: []*resourcepb.ResourceSearchResponse_TermFacet{
+			{Term: "dashboard.grafana.app/dashboards", Count: 2},
+		}},
+	}
+	links := titledResponse()
+	links.Facet = map[string]*resourcepb.ResourceSearchResponse_Facet{
+		externalTypeField: {Field: externalTypeField, Terms: []*resourcepb.ResourceSearchResponse_TermFacet{
+			{Term: "synthetic-monitoring", Count: 3},
+		}},
+	}
+	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
+		resource.GlobalSearchResource: native,
+		externalResourceResource:      links,
+	}}
+	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType}})
+
+	body := strings.TrimSuffix(globalQuery(""), "}") + `, "facets": ["groupResource"]}`
+	out := globalResults(t, doGlobalRequest(t, h, body))
+
+	assert.Equal(t, map[string]*resourcepb.ResourceSearchRequest_Facet{
+		externalTypeField: {Field: externalTypeField, Limit: DefaultFacetLimit},
+	}, client.request(externalResourceResource).Facet)
+	assert.Equal(t, []searchv0.FacetTerm{
+		{Value: "synthetic-monitoring/checks", Count: 3},
+		{Value: "dashboard.grafana.app/dashboards", Count: 2},
+	}, out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE])
+	assert.NotContains(t, out.Facets, externalTypeField)
+}
+
+func TestGlobalHandler_WithoutExternalTypesSearchesAsBefore(t *testing.T) {
+	notInstalled := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(notInstalled.Close)
+	missingGroup := &kubernetesExternalTypes{restConfig: func(context.Context) (*rest.Config, error) {
+		return &rest.Config{Host: notInstalled.URL}, nil
+	}}
+	types, err := missingGroup.ExternalTypes(t.Context(), "default")
+	require.NoError(t, err, "a group that is not registered is no types, not a failure")
+	require.Empty(t, types)
+
+	body := globalQuery(`{"filter": {"field": "groupResource", "operator": "In", "values": ["dashboard.grafana.app/dashboards"]}}`)
+	run := func(h *Handler) (*resourcepb.ResourceSearchRequest, string) {
+		t.Helper()
+		client := &fakeIndexClient{resp: titledResponse(dashboardKey("a"), linkKey("synthetic-monitoring-1"))}
+		h.client = client
+		w := doGlobalRequest(t, h, body)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		require.Equal(t, 1, client.calls)
+		return client.got, w.Body.String()
+	}
+	wantReq, wantBody := run(NewHandler(nil, nil, noop.NewTracerProvider().Tracer("")))
+
+	for name, lister := range map[string]ExternalTypeLister{
+		"no types":      fakeTypeLister{},
+		"listing fails": fakeTypeLister{err: errors.New("boom")},
+		"missing group": missingGroup,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gotReq, gotBody := run(NewHandler(nil, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(lister))
+			assert.True(t, proto.Equal(wantReq, gotReq), "request: got %v, want %v", gotReq, wantReq)
+			assert.JSONEq(t, wantBody, gotBody)
+		})
+	}
+}
+
+// A type that later becomes a native kind can be found by both queries.
+func TestGlobalHandler_ReturnsAHitFoundByBothQueriesOnce(t *testing.T) {
+	migrated := &resourcepb.ResourceKey{Namespace: "default", Group: "synthetic-monitoring", Resource: "checks", Name: "synthetic-monitoring-1"}
+	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
+		resource.GlobalSearchResource: titledResponse(migrated),
+		externalResourceResource:      rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
+	}}
+	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType}})
+
+	out := globalResults(t, doGlobalRequest(t, h, globalQuery("")))
+
+	require.Len(t, client.got, 2)
+	assert.Equal(t, []string{"synthetic-monitoring/checks/synthetic-monitoring-1"}, itemRefs(out))
 }

@@ -18,6 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericapiserver "k8s.io/apiserver/pkg/server"
+	"k8s.io/client-go/rest"
 	"k8s.io/kube-openapi/pkg/common"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -789,6 +790,13 @@ func TestBuildGlobalSearch(t *testing.T) {
 		"only the one route, under the search group")
 
 	assert.Nil(t, BuildGlobalSearch(nil, nil), "nothing to serve it with without a client")
+
+	withTypes := paths(BuildGlobalSearch(nil, fakeClient{}, WithExternalTypes(func(context.Context) (*rest.Config, error) {
+		return &rest.Config{}, nil
+	})))
+	assert.Equal(t, got, withTypes, "external types change what the route returns, not which routes there are")
+	assert.Equal(t, got, paths(BuildGlobalSearch(nil, fakeClient{}, nil, WithExternalTypes(nil))),
+		"a nil option and a nil rest config are ignored")
 }
 
 func TestBuildGlobalHybridSearch(t *testing.T) {

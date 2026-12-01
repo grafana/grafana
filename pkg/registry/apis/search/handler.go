@@ -75,6 +75,9 @@ type Handler struct {
 	provider resource.SearchFieldsProvider
 	tracer   trace.Tracer
 	log      log.Logger
+	// externalTypes, when set, lets global search show each external type as its
+	// own group and resource.
+	externalTypes ExternalTypeLister
 }
 
 func NewHandler(client SearchClient, provider resource.SearchFieldsProvider, tracer trace.Tracer) *Handler {
@@ -84,6 +87,13 @@ func NewHandler(client SearchClient, provider resource.SearchFieldsProvider, tra
 		tracer:   tracer,
 		log:      log.New("grafana-apiserver.search"),
 	}
+}
+
+// WithExternalTypes makes global search show each external type as its own
+// group and resource, using the types the lister returns.
+func (h *Handler) WithExternalTypes(l ExternalTypeLister) *Handler {
+	h.externalTypes = l
+	return h
 }
 
 // SearchFor returns the POST handler for the search endpoint of one kind.
@@ -99,9 +109,9 @@ func (h *Handler) SearchFor(kind kindRef) http.HandlerFunc {
 			req, ferrs := translateSearchQuery(&q, gvr, namespace, newFieldSet(gvr, h.provider, allowFolderTree))
 			return req, ferrs, nil
 		},
-		func(req *resourcepb.ResourceSearchRequest, res *resourcepb.ResourceSearchResponse) (any, error) {
+		h.searchOnce(func(req *resourcepb.ResourceSearchRequest, res *resourcepb.ResourceSearchResponse) (any, error) {
 			return searchResults(res, kind, req.Limit)
-		},
+		}),
 	)
 }
 
@@ -120,10 +130,94 @@ func (h *Handler) GlobalSearchFor(kinds map[schema.GroupResource]string) http.Ha
 			req, ferrs := TranslateGlobalSearchQuery(&q, namespace)
 			return req, ferrs, nil
 		},
-		func(req *resourcepb.ResourceSearchRequest, res *resourcepb.ResourceSearchResponse) (any, error) {
-			return globalSearchResults(req, res, kind)
+		func(ctx context.Context, req *resourcepb.ResourceSearchRequest) (any, error) {
+			types := h.loadExternalTypes(ctx, req.GetOptions().GetKey().GetNamespace())
+			cursor, composite, err := parseExternalCursor(req.GetSearchAfter())
+			if err != nil {
+				return nil, apierrors.NewBadRequest("invalid continue token")
+			}
+			if types.empty() {
+				if composite {
+					// The types the token was made for are gone.
+					return nil, apierrors.NewBadRequest("invalid continue token")
+				}
+				res, err := h.search(ctx, req)
+				if err != nil {
+					return nil, err
+				}
+				return globalSearchResults(req, res, kind)
+			}
+
+			native, links := splitByExternalType(req, types)
+			switch {
+			case composite:
+				// Each query resumes from its own cursor.
+				if native != nil {
+					native.SearchAfter = cursor.Native
+				}
+				if links != nil {
+					links.SearchAfter = cursor.Links
+				}
+			case native != nil && links != nil && len(req.GetSearchAfter()) > 0:
+				// A cursor of one query cannot resume two.
+				return nil, apierrors.NewBadRequest("invalid continue token")
+			}
+			composite = composite || (native != nil && links != nil)
+
+			nativeQ, linksQ := externalQuery{req: native}, externalQuery{req: links}
+			if native != nil {
+				if nativeQ.res, err = h.search(ctx, native); err != nil {
+					return nil, err
+				}
+			}
+			if links != nil {
+				var linksErr error
+				if linksQ.res, linksErr = h.search(ctx, links); linksErr != nil {
+					// Without the native query there is nothing else to show.
+					if native == nil {
+						return nil, linksErr
+					}
+					h.log.Warn("external resource search failed, returning the other results", "error", linksErr)
+				}
+			}
+			return externalTypeResults(nativeQ, linksQ, kind, types, req.GetLimit(), composite, req.GetSearchAfter())
 		},
 	)
+}
+
+// loadExternalTypes returns the external types, or none when there is no
+// lister, the group is not registered or listing fails. With none, global search
+// behaves as it does without external resources.
+func (h *Handler) loadExternalTypes(ctx context.Context, namespace string) *externalTypes {
+	if h.externalTypes == nil {
+		return nil
+	}
+	types, err := h.externalTypes.ExternalTypes(ctx, namespace)
+	if err != nil {
+		h.log.Warn("failed to list external resource types, searching without them", "error", err)
+		return nil
+	}
+	return newExternalTypes(types)
+}
+
+func (h *Handler) search(ctx context.Context, req *resourcepb.ResourceSearchRequest) (*resourcepb.ResourceSearchResponse, error) {
+	res, err := h.client.Search(ctx, req)
+	if err := resource.StatusErrorFromGRPC(err); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// searchOnce is the run step of an endpoint that sends one request to the
+// search server.
+func (h *Handler) searchOnce(respond func(*resourcepb.ResourceSearchRequest, *resourcepb.ResourceSearchResponse) (any, error)) func(context.Context, *resourcepb.ResourceSearchRequest) (any, error) {
+	return func(ctx context.Context, req *resourcepb.ResourceSearchRequest) (any, error) {
+		res, err := h.search(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		return respond(req, res)
+	}
 }
 
 // TrashFor returns the POST handler for the trash endpoint of one kind.
@@ -137,20 +231,21 @@ func (h *Handler) TrashFor(kind kindRef) http.HandlerFunc {
 			req, ferrs := TranslateTrashQuery(&q, kind.gvr(), namespace)
 			return req, ferrs, nil
 		},
-		func(req *resourcepb.ResourceSearchRequest, res *resourcepb.ResourceSearchResponse) (any, error) {
+		h.searchOnce(func(req *resourcepb.ResourceSearchRequest, res *resourcepb.ResourceSearchResponse) (any, error) {
 			return trashResults(res, kind, req.Limit)
-		},
+		}),
 	)
 }
 
-// handle is the request flow both endpoints share. Only the body type and the
-// response envelope differ, which is what translate and respond supply.
+// handle is the request flow the endpoints share. Only the body type and how
+// the request is run and answered differ, which is what translate and run
+// supply.
 func (h *Handler) handle(
 	kind kindRef,
 	spanName string,
 	queryKind string,
 	translate func(*http.Request, string) (*resourcepb.ResourceSearchRequest, field.ErrorList, error),
-	respond func(*resourcepb.ResourceSearchRequest, *resourcepb.ResourceSearchResponse) (any, error),
+	run func(context.Context, *resourcepb.ResourceSearchRequest) (any, error),
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := h.tracer.Start(r.Context(), spanName, trace.WithAttributes(
@@ -177,13 +272,7 @@ func (h *Handler) handle(
 			return
 		}
 
-		res, err := h.client.Search(ctx, req)
-		if err := resource.StatusErrorFromGRPC(err); err != nil {
-			errhttp.Write(ctx, err, w)
-			return
-		}
-
-		out, err := respond(req, res)
+		out, err := run(ctx, req)
 		if err != nil {
 			errhttp.Write(ctx, err, w)
 			return

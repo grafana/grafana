@@ -464,7 +464,7 @@ func (s *service) start(ctx context.Context) error {
 	)
 	if globalSearchAPIEnabled {
 		searchAndStorageRoutes = append(searchAndStorageRoutes,
-			searchroutes.BuildGlobalSearch(s.tracing, s.unified)...)
+			searchroutes.BuildGlobalSearch(s.tracing, s.unified, searchroutes.WithExternalTypes(s.GetRestConfig))...)
 	}
 	if globalHybridAPIEnabled {
 		searchAndStorageRoutes = append(searchAndStorageRoutes,
