@@ -18,6 +18,7 @@ import (
 
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/team"
@@ -99,6 +100,11 @@ func (tapi *TeamAPI) setTeamMembershipsViaK8s(
 		return response.Error(http.StatusNotFound, fmt.Sprintf("users not found: %v", missing), nil)
 	}
 
+	// The route authorized teams.permissions:write, but the caller may lack
+	// teams:write, which the Update would otherwise require. Mirrors the legacy
+	// SQL path, which needed no teams:write.
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, c.Namespace)
+
 	// Read-modify-write on Team.Spec.Members. Team-sync reconciles members in
 	// the background, so a 409 from a concurrent writer is expected; refresh
 	// and retry.
@@ -149,6 +155,11 @@ func (tapi *TeamAPI) addCreatorAsAdminViaK8s(c *contextmodel.ReqContext, teamUID
 	if err != nil {
 		return fmt.Errorf("team client not available: %w", err)
 	}
+
+	// The creator may lack write access to the new team, which the Update would
+	// otherwise require. Mirrors the legacy SQL path, which adds the creator
+	// without a permission check.
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, c.Namespace)
 
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		teamObj, err := teamClient.Get(ctx, resource.Identifier{
