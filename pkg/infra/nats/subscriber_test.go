@@ -22,7 +22,7 @@ func TestSubscriber(t *testing.T) {
 		require.False(t, s.Enabled())
 		require.True(t, s.IsDisabled())
 
-		_, err := s.Subscribe(context.Background(), "subj", func(string, []byte) {})
+		_, err := s.Subscribe(t.Context(), "subj", func(string, []byte) {})
 		require.ErrorIs(t, err, ErrDisabled)
 	})
 
@@ -34,8 +34,9 @@ func TestSubscriber(t *testing.T) {
 		}
 		s := newSubscriber(log.NewNopLogger(), newSubscriberMetrics(), newConfig(cfg, nil))
 		t.Cleanup(s.close)
+		require.NoError(t, s.starting(t.Context()))
 
-		sub, err := s.Subscribe(context.Background(), "grafana.test.a", func(string, []byte) {})
+		sub, err := s.Subscribe(t.Context(), "grafana.test.a", func(string, []byte) {})
 		require.NoError(t, err)
 		require.NotNil(t, sub)
 	})
@@ -46,7 +47,7 @@ func TestSubscriber(t *testing.T) {
 		sub := newTestSubscriber(t, srv)
 
 		received := make(chan []byte, 1)
-		_, err := sub.Subscribe(context.Background(), "grafana.test.a", func(_ string, data []byte) {
+		_, err := sub.Subscribe(t.Context(), "grafana.test.a", func(_ string, data []byte) {
 			received <- data
 		})
 		require.NoError(t, err)
@@ -54,7 +55,7 @@ func TestSubscriber(t *testing.T) {
 		// The SUB protocol is processed asynchronously by the server, so retry the
 		// publish until the subscription is active and the message lands.
 		require.Eventually(t, func() bool {
-			require.NoError(t, pub.Publish(context.Background(), "grafana.test.a", []byte("hello")))
+			require.NoError(t, pub.Publish(t.Context(), "grafana.test.a", []byte("hello")))
 			select {
 			case got := <-received:
 				require.Equal(t, []byte("hello"), got)
@@ -71,13 +72,13 @@ func TestSubscriber(t *testing.T) {
 		sub := newTestSubscriber(t, srv)
 
 		received := make(chan []byte, 1)
-		_, err := sub.Subscribe(context.Background(), "grafana.test.q", func(_ string, data []byte) {
+		_, err := sub.Subscribe(t.Context(), "grafana.test.q", func(_ string, data []byte) {
 			received <- data
 		}, WithQueueGroup("workers"))
 		require.NoError(t, err)
 
 		require.Eventually(t, func() bool {
-			require.NoError(t, pub.Publish(context.Background(), "grafana.test.q", []byte("hello")))
+			require.NoError(t, pub.Publish(t.Context(), "grafana.test.q", []byte("hello")))
 			select {
 			case got := <-received:
 				require.Equal(t, []byte("hello"), got)
@@ -94,14 +95,14 @@ func TestSubscriber(t *testing.T) {
 		sub := newTestSubscriber(t, srv)
 
 		var count atomic.Int64
-		subscription, err := sub.Subscribe(context.Background(), "grafana.test.u", func(string, []byte) {
+		subscription, err := sub.Subscribe(t.Context(), "grafana.test.u", func(string, []byte) {
 			count.Add(1)
 		})
 		require.NoError(t, err)
 		require.NoError(t, subscription.Unsubscribe())
 
 		// After unsubscribe the broker drops interest; nothing should be delivered.
-		require.NoError(t, pub.Publish(context.Background(), "grafana.test.u", []byte("hello")))
+		require.NoError(t, pub.Publish(t.Context(), "grafana.test.u", []byte("hello")))
 		require.Never(t, func() bool { return count.Load() > 0 }, 200*time.Millisecond, 20*time.Millisecond)
 	})
 
@@ -109,7 +110,7 @@ func TestSubscriber(t *testing.T) {
 		sub := newTestSubscriber(t, startTestServer(t))
 		sub.close()
 
-		_, err := sub.Subscribe(context.Background(), "grafana.test.a", func(string, []byte) {})
+		_, err := sub.Subscribe(t.Context(), "grafana.test.a", func(string, []byte) {})
 		require.ErrorIs(t, err, ErrClosed)
 	})
 
@@ -119,16 +120,17 @@ func TestSubscriber(t *testing.T) {
 		cfg := setting.NATSSettings{Enabled: true}
 		sub := newSubscriber(log.NewNopLogger(), m, newTestConfig(srv, cfg))
 		t.Cleanup(sub.close)
+		require.NoError(t, sub.starting(t.Context()))
 		pub := newTestPublisher(t, srv)
 
 		received := make(chan struct{}, 1)
-		_, err := sub.Subscribe(context.Background(), "grafana.test.dur", func(string, []byte) {
+		_, err := sub.Subscribe(t.Context(), "grafana.test.dur", func(string, []byte) {
 			received <- struct{}{}
 		})
 		require.NoError(t, err)
 
 		require.Eventually(t, func() bool {
-			require.NoError(t, pub.Publish(context.Background(), "grafana.test.dur", []byte("x")))
+			require.NoError(t, pub.Publish(t.Context(), "grafana.test.dur", []byte("x")))
 			select {
 			case <-received:
 				return true
@@ -155,12 +157,10 @@ func TestSubscriber(t *testing.T) {
 	t.Run("subscribe honours a cancelled context", func(t *testing.T) {
 		sub := newTestSubscriber(t, startTestServer(t))
 
-		// Warm the connection so get() succeeds and the cancellation is observed by
-		// the explicit ctx.Err() check rather than during connect.
-		_, err := sub.Subscribe(context.Background(), "grafana.test.a", func(string, []byte) {})
+		_, err := sub.Subscribe(t.Context(), "grafana.test.a", func(string, []byte) {})
 		require.NoError(t, err)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		_, err = sub.Subscribe(ctx, "grafana.test.b", func(string, []byte) {})
 		require.ErrorIs(t, err, context.Canceled)
@@ -179,7 +179,7 @@ func TestSubscriber(t *testing.T) {
 	t.Run("Subscribe without WithOnReconnect registers no callback", func(t *testing.T) {
 		sub := newTestSubscriber(t, startTestServer(t))
 
-		_, err := sub.Subscribe(context.Background(), "grafana.test.plain", func(string, []byte) {})
+		_, err := sub.Subscribe(t.Context(), "grafana.test.plain", func(string, []byte) {})
 		require.NoError(t, err)
 
 		sub.mu.Lock()
@@ -194,10 +194,10 @@ func TestSubscriber(t *testing.T) {
 		sub := newTestSubscriber(t, startTestServer(t))
 
 		var a, b atomic.Int64
-		sa, err := sub.Subscribe(context.Background(), "grafana.test.a", func(string, []byte) {},
+		sa, err := sub.Subscribe(t.Context(), "grafana.test.a", func(string, []byte) {},
 			WithOnReconnect(func() { a.Add(1) }))
 		require.NoError(t, err)
-		_, err = sub.Subscribe(context.Background(), "grafana.test.b", func(string, []byte) {},
+		_, err = sub.Subscribe(t.Context(), "grafana.test.b", func(string, []byte) {},
 			WithOnReconnect(func() { b.Add(1) }))
 		require.NoError(t, err)
 
@@ -211,4 +211,37 @@ func TestSubscriber(t *testing.T) {
 		require.EqualValues(t, 1, a.Load(), "unsubscribed subscription must not fire again")
 		require.EqualValues(t, 2, b.Load(), "other subscription must keep firing")
 	})
+}
+
+// Err is consulted during connection lookup, before creating the subscription.
+type reconnectOnLookupContext struct {
+	context.Context
+	reconnect func()
+}
+
+func (c reconnectOnLookupContext) Err() error {
+	c.reconnect()
+	return c.Context.Err()
+}
+
+func TestSubscriberReconnectDuringSubscribe(t *testing.T) {
+	sub := newTestSubscriber(t, startTestServer(t))
+	var calls atomic.Int64
+	ctx := reconnectOnLookupContext{Context: t.Context(), reconnect: sub.fireReconnect}
+	subscription, err := sub.Subscribe(ctx, "grafana.test.race", func(string, []byte) {}, WithOnReconnect(func() { calls.Add(1) }))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, calls.Load(), "callback must be registered before subscription setup")
+	require.NoError(t, subscription.Unsubscribe())
+	sub.fireReconnect()
+	require.EqualValues(t, 1, calls.Load())
+}
+
+func TestSubscriberFailedSubscribeRemovesReconnectCallback(t *testing.T) {
+	sub := newTestSubscriber(t, startTestServer(t))
+	_, err := sub.Subscribe(t.Context(), "", func(string, []byte) {}, WithOnReconnect(func() { t.Error("failed subscription retained callback") }))
+	require.Error(t, err)
+	sub.fireReconnect()
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	require.Empty(t, sub.reconnectCbs)
 }

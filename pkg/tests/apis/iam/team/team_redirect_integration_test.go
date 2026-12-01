@@ -1,7 +1,6 @@
 package team
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apiserverrest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/team"
@@ -294,7 +294,7 @@ func getTeamViaK8sAPI(t *testing.T, helper *apis.K8sTestHelper, uid string) team
 		Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
 		GVR:       gvrTeams,
 	})
-	fetched, err := teamClient.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	fetched, err := teamClient.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, fetched)
 
@@ -462,7 +462,7 @@ func TestIntegrationServiceIdentityFallbackToLegacy(t *testing.T) {
 	})
 
 	env := helper.GetEnv()
-	teamSvc, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, tracing.NewNoopTracerService(), nil)
+	teamSvc, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, tracing.NewNoopTracerService(), nil, iamapi.Features{UsersAPI: true})
 	require.NoError(t, err)
 
 	setTeamK8sFeatureToggle(t, true)
@@ -473,7 +473,7 @@ func TestIntegrationServiceIdentityFallbackToLegacy(t *testing.T) {
 			1: {ac.ActionTeamsRead: []string{ac.ScopeTeamsAll}},
 		},
 	}
-	svcCtx := identity.WithServiceIdentityContext(context.Background(), 1)
+	svcCtx := identity.WithServiceIdentityContext(t.Context(), 1)
 
 	t.Run("SearchTeams with service identity falls back to legacy", func(t *testing.T) {
 		result, err := teamSvc.SearchTeams(svcCtx, &team.SearchTeamsQuery{
@@ -497,7 +497,7 @@ func TestIntegrationServiceIdentityFallbackToLegacy(t *testing.T) {
 	})
 
 	t.Run("SearchTeams without service identity routes to k8s", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), signedInUser)
+		ctx := identity.WithRequester(t.Context(), signedInUser)
 		_, err := teamSvc.SearchTeams(ctx, &team.SearchTeamsQuery{
 			OrgID:        1,
 			Query:        "svc-identity-fallback",
@@ -508,7 +508,7 @@ func TestIntegrationServiceIdentityFallbackToLegacy(t *testing.T) {
 	})
 
 	t.Run("GetTeamByID without service identity routes to k8s", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), signedInUser)
+		ctx := identity.WithRequester(t.Context(), signedInUser)
 		_, err := teamSvc.GetTeamByID(ctx, &team.GetTeamByIDQuery{
 			ID:           teamID,
 			OrgID:        1,

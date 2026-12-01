@@ -20,6 +20,7 @@ import (
 
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
+	"github.com/grafana/grafana/apps/plugins/pkg/app/metrics"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 )
 
@@ -60,6 +61,34 @@ func NewMetaStorage(
 		logger:         logger,
 		gr:             gr,
 		tableConverter: rest.NewDefaultTableConvertor(gr),
+	}
+}
+
+// wrapStorageError classifies err for the apiserver's HTTP response.
+func wrapStorageError(err error, verb string, gr schema.GroupResource, name string) error {
+	switch {
+	case errors.Is(err, context.Canceled):
+		message := err.Error()
+		var details *metav1.StatusDetails
+		if !gr.Empty() {
+			details = &metav1.StatusDetails{Group: gr.Group, Kind: gr.Resource, Name: name}
+			if name != "" {
+				message = fmt.Sprintf("%s (%s %s %s)", message, strings.ToLower(verb), gr.String(), name)
+			} else {
+				message = fmt.Sprintf("%s (%s %s)", message, strings.ToLower(verb), gr.String())
+			}
+		}
+		return &apierrors.StatusError{ErrStatus: metav1.Status{
+			Status:  metav1.StatusFailure,
+			Code:    499,
+			Reason:  metav1.StatusReasonUnknown,
+			Message: message,
+			Details: details,
+		}}
+	case errors.Is(err, context.DeadlineExceeded):
+		return apierrors.NewTimeoutError(err.Error(), 0)
+	default:
+		return apierrors.NewInternalError(err)
 	}
 }
 
@@ -106,10 +135,11 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 		return nil, err
 	}
 
-	logger := s.logger.WithContext(ctx).With("requestNamespace", ns.Value)
+	logger := s.logger.WithContext(ctx).With(append([]any{"requestNamespace", ns.Value}, meta.CallerLogArgs(ctx)...)...)
 
 	pluginClient, err := s.getClient(ctx)
 	if err != nil {
+		logger.Error("Failed to get plugin client", "error", err)
 		return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", err))
 	}
 
@@ -117,8 +147,12 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 	plugins, err := pluginClient.ListAll(ctx, ns.Value, resource.ListOptions{})
 	listDuration := time.Since(listStart)
 	if err != nil {
-		logger.Error("Failed to list plugins", "error", err)
-		return nil, apierrors.NewInternalError(fmt.Errorf("failed to list plugins: %w", err))
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			logger.Warn("List plugins request ended before completion", "error", err)
+		} else {
+			logger.Error("Failed to list plugins", "error", err)
+		}
+		return nil, wrapStorageError(fmt.Errorf("failed to list plugins: %w", err), "list", s.gr, "")
 	}
 	logger.Debug("Listed plugins from storage", "count", len(plugins.Items), "duration", listDuration.Milliseconds())
 
@@ -144,7 +178,17 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 				ParentID: plugin.Spec.ParentId,
 			})
 			if err != nil {
+				reason := "error"
+				if errors.Is(err, meta.ErrMetaNotFound) {
+					reason = "not_found"
+				}
+				metrics.MetaResolutionFailuresTotal.WithLabelValues(plugin.Spec.Id, reason).Inc()
 				logger.Warn("Failed to fetch metadata for plugin", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
+				return nil
+			}
+
+			if isAlpha(result.Meta) {
+				logger.Debug("Excluding alpha plugin from meta list response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
 				return nil
 			}
 
@@ -202,10 +246,11 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 		return nil, err
 	}
 
-	logger := s.logger.WithContext(ctx).With("requestNamespace", ns.Value)
+	logger := s.logger.WithContext(ctx).With(append([]any{"requestNamespace", ns.Value}, meta.CallerLogArgs(ctx)...)...)
 
 	pluginClient, err := s.getClient(ctx)
 	if err != nil {
+		logger.Error("Failed to get plugin client", "error", err)
 		return nil, apierrors.NewInternalError(fmt.Errorf("failed to get plugin client: %w", err))
 	}
 
@@ -214,6 +259,11 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 		Name:      name,
 	})
 	if err != nil {
+		// Only classify context errors; other errors (e.g. NotFound) already carry the right status.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			logger.Warn("Get plugin request ended before completion", "name", name, "error", err)
+			return nil, wrapStorageError(fmt.Errorf("failed to get plugin: %w", err), "get", s.gr, name)
+		}
 		return nil, err
 	}
 
@@ -231,8 +281,21 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 			return nil, apierrors.NewNotFound(gr, plugin.Spec.Id)
 		}
 
-		logger.Error("Failed to fetch plugin metadata", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
-		return nil, apierrors.NewInternalError(fmt.Errorf("failed to fetch plugin metadata: %w", err))
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			logger.Warn("Fetch plugin metadata request ended before completion", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
+		} else {
+			logger.Error("Failed to fetch plugin metadata", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
+		}
+		return nil, wrapStorageError(fmt.Errorf("failed to fetch plugin metadata: %w", err), "get", s.gr, name)
+	}
+
+	if isAlpha(result.Meta) {
+		logger.Debug("Excluding alpha plugin from meta fetch response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
+		gr := schema.GroupResource{
+			Group:    pluginsv0alpha1.APIGroup,
+			Resource: name,
+		}
+		return nil, apierrors.NewNotFound(gr, plugin.Spec.Id)
 	}
 
 	pluginMeta := &pluginsv0alpha1.Meta{
@@ -256,4 +319,10 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 		"duration", duration.Milliseconds())
 
 	return pluginMeta, nil
+}
+
+// isAlpha reports whether the given plugin metadata is in the alpha release state, mirroring the filtering the
+// legacy /api/plugins endpoint applies.
+func isAlpha(spec pluginsv0alpha1.MetaSpec) bool {
+	return spec.PluginJson.State != nil && *spec.PluginJson.State == pluginsv0alpha1.MetaJSONDataStateAlpha
 }

@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
@@ -49,7 +49,7 @@ func TestParser(t *testing.T) {
 	}
 
 	t.Run("invalid input", func(t *testing.T) {
-		_, err := parser.Parse(context.Background(), &repository.FileInfo{
+		_, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte("hello"), // not a real resource
 		})
 		require.Error(t, err)
@@ -60,7 +60,7 @@ func TestParser(t *testing.T) {
 	})
 
 	t.Run("dashboard parsing (with and without name)", func(t *testing.T) {
-		dash, err := parser.Parse(context.Background(), &repository.FileInfo{
+		dash, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte(`apiVersion: dashboard.grafana.app/v0alpha1
 kind: Dashboard
 metadata:
@@ -77,7 +77,7 @@ spec:
 		require.Equal(t, "v0alpha1", dash.GVR.Version)
 
 		// Now try again without a name
-		_, err = parser.Parse(context.Background(), &repository.FileInfo{
+		_, err = parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte(`apiVersion: ` + dashboardV1.APIVERSION + `
 kind: Dashboard
 spec:
@@ -88,7 +88,7 @@ spec:
 	})
 
 	t.Run("generate name will generate a name", func(t *testing.T) {
-		dash, err := parser.Parse(context.Background(), &repository.FileInfo{
+		dash, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte(`apiVersion: dashboard.grafana.app/v0alpha1
 kind: Dashboard
 metadata:
@@ -103,8 +103,20 @@ spec:
 		require.True(t, strings.HasPrefix(dash.Obj.GetName(), "rand-"), "set name")
 	})
 
+	t.Run("accepts names allowed by unified storage", func(t *testing.T) {
+		for _, name := range []string{"Player_Resolver-ext_proc", "123abc", "my.name:with-punctuation", "search", strings.Repeat("a", 253)} {
+			t.Run(name, func(t *testing.T) {
+				dash, err := parser.Parse(t.Context(), &repository.FileInfo{
+					Data: []byte(fmt.Sprintf(`{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"Dashboard","metadata":{"name":%q},"spec":{"title":"Test dashboard"}}`, name)),
+				})
+				require.NoError(t, err)
+				require.Equal(t, name, dash.Obj.GetName())
+			})
+		}
+	})
+
 	t.Run("dashboard classic format", func(t *testing.T) {
-		dash, err := parser.Parse(context.Background(), &repository.FileInfo{
+		dash, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte(`{ "uid": "test", "schemaVersion": 30, "panels": [], "tags": [] }`),
 		})
 		require.NoError(t, err)
@@ -121,7 +133,7 @@ spec:
 		// storage layer, not the repository. Leaving the ID label on a create would
 		// bypass the eventually-consistent uniqueness guard and can reintroduce
 		// duplicate IDs when several dashboards sync together.
-		dash, err := parser.Parse(context.Background(), &repository.FileInfo{
+		dash, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Data: []byte(`apiVersion: dashboard.grafana.app/v0alpha1
 kind: Dashboard
 metadata:
@@ -170,7 +182,7 @@ spec:
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				dash, err := parser.Parse(context.Background(), &repository.FileInfo{
+				dash, err := parser.Parse(t.Context(), &repository.FileInfo{
 					Path: tc.filePath,
 					Data: []byte(`apiVersion: dashboard.grafana.app/v0alpha1
 kind: Dashboard
@@ -188,6 +200,79 @@ spec:
 			})
 		}
 	})
+}
+
+func TestParser_RejectsInvalidNamesBeforeClientResolution(t *testing.T) {
+	formats := []struct {
+		name         string
+		format       string
+		generateName bool
+	}{
+		{
+			name:   "dashboard",
+			format: `{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"Dashboard","metadata":{"name":%q},"spec":{"title":"Test dashboard"}}`,
+		},
+		{
+			name:   "classic dashboard",
+			format: `{"uid":%q,"schemaVersion":30,"panels":[],"tags":[]}`,
+		},
+		{
+			name:   "playlist",
+			format: `{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":%q},"spec":{"title":"Test playlist"}}`,
+		},
+		{
+			name:         "generated name",
+			format:       `{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"Dashboard","metadata":{"generateName":%q},"spec":{"title":"Test dashboard"}}`,
+			generateName: true,
+		},
+	}
+	tests := []struct {
+		name   string
+		value  string
+		detail string
+	}{
+		{name: "spaces and parentheses", value: "Player Resolver (ext_proc)", detail: "must consist of alphanumeric characters"},
+		{name: "slash", value: "invalid/name", detail: "must consist of alphanumeric characters"},
+		{name: "percent", value: "invalid%name", detail: "must consist of alphanumeric characters"},
+		{name: "too long", value: strings.Repeat("a", 254), detail: "name is too long"},
+	}
+	for _, format := range formats {
+		t.Run(format.name, func(t *testing.T) {
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					clients := NewMockResourceClients(t)
+					parser := &parser{
+						repo: provisioning.ResourceRepositoryInfo{
+							Namespace: "xxx",
+							Name:      "repo",
+						},
+						clients: clients,
+					}
+					parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
+						Path: "resource.json",
+						Data: []byte(fmt.Sprintf(format.format, tt.value)),
+					})
+					require.Nil(t, parsed)
+					var validationErr *ResourceValidationError
+					require.ErrorAs(t, err, &validationErr)
+					require.True(t, apierrors.IsBadRequest(err))
+					var fieldErr *field.Error
+					require.ErrorAs(t, err, &fieldErr)
+					require.Equal(t, field.ErrorTypeInvalid, fieldErr.Type)
+					require.Equal(t, "metadata.name", fieldErr.Field)
+					require.Contains(t, fieldErr.Detail, tt.detail)
+					if format.generateName {
+						name := fieldErr.BadValue.(string)
+						require.True(t, strings.HasPrefix(name, tt.value))
+						require.Greater(t, len(name), len(tt.value))
+					} else {
+						require.Equal(t, tt.value, fieldErr.BadValue)
+					}
+					require.Empty(t, clients.Calls)
+				})
+			}
+		})
+	}
 }
 
 func TestParser_FolderAnnotationGuard(t *testing.T) {
@@ -225,7 +310,7 @@ func TestParser_FolderAnnotationGuard(t *testing.T) {
 	}
 
 	t.Run("folder-scoped resource still gets a folder annotation", func(t *testing.T) {
-		parsed, err := parser.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/test-dashboard.json",
 			Data: []byte(`apiVersion: dashboard.grafana.app/v0alpha1
 kind: Dashboard
@@ -243,7 +328,7 @@ spec:
 	})
 
 	t.Run("org-scoped resource gets no folder annotation", func(t *testing.T) {
-		parsed, err := parser.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/my-playlist.json",
 			Data: []byte(`apiVersion: playlist.grafana.app/v0alpha1
 kind: Playlist
@@ -294,14 +379,13 @@ spec:
 			Return(&repository.FileInfo{Data: []byte(folderMetadataJSON), Hash: "h1"}, nil)
 
 		p := &parser{
-			repo:                  provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
-			clients:               clients,
-			config:                repoConfig,
-			reader:                reader,
-			folderMetadataEnabled: true,
+			repo:    provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
+			clients: clients,
+			config:  repoConfig,
+			reader:  reader,
 		}
 
-		parsed, err := p.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := p.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/dashboard.json",
 			Ref:  "feature-branch",
 			Data: []byte(dashboardYAML),
@@ -319,14 +403,13 @@ spec:
 			Return(&repository.FileInfo{Data: []byte(folderMetadataJSON), Hash: "h1"}, nil)
 
 		p := &parser{
-			repo:                  provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
-			clients:               clients,
-			config:                repoConfig,
-			reader:                reader,
-			folderMetadataEnabled: true,
+			repo:    provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
+			clients: clients,
+			config:  repoConfig,
+			reader:  reader,
 		}
 
-		parsed, err := p.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := p.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/dashboard.json",
 			Ref:  "new-pr-branch",
 			Data: []byte(dashboardYAML),
@@ -345,14 +428,13 @@ spec:
 			Return(nil, repository.ErrFileNotFound)
 
 		p := &parser{
-			repo:                  provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
-			clients:               clients,
-			config:                repoConfig,
-			reader:                reader,
-			folderMetadataEnabled: true,
+			repo:    provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
+			clients: clients,
+			config:  repoConfig,
+			reader:  reader,
 		}
 
-		parsed, err := p.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := p.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/dashboard.json",
 			Ref:  "new-pr-branch",
 			Data: []byte(dashboardYAML),
@@ -369,14 +451,13 @@ spec:
 			Return(nil, repository.ErrFileNotFound)
 
 		p := &parser{
-			repo:                  provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
-			clients:               clients,
-			config:                repoConfig,
-			reader:                reader,
-			folderMetadataEnabled: true,
+			repo:    provisioning.ResourceRepositoryInfo{Type: provisioning.GitHubRepositoryType, Namespace: "xxx", Name: "repo"},
+			clients: clients,
+			config:  repoConfig,
+			reader:  reader,
 		}
 
-		parsed, err := p.Parse(context.Background(), &repository.FileInfo{
+		parsed, err := p.Parse(t.Context(), &repository.FileInfo{
 			Path: "team-a/dashboard.json",
 			Ref:  "feature-branch",
 			Data: []byte(dashboardYAML),
@@ -457,6 +538,57 @@ func TestSameIdentity(t *testing.T) {
 	})
 }
 
+func TestParsedResource_IsFolder(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		gvr  schema.GroupVersionResource
+		want bool
+	}{
+		{name: "folder", gvr: FolderResource, want: true},
+		{name: "folder in another version", gvr: schema.GroupVersionResource{Group: FolderResource.Group, Version: "v2", Resource: FolderResource.Resource}, want: true},
+		{name: "folder without version", gvr: schema.GroupVersionResource{Group: FolderResource.Group, Resource: FolderResource.Resource}, want: true},
+		{name: "dashboard", gvr: DashboardResource},
+		{name: "same resource in another group", gvr: schema.GroupVersionResource{Group: "example.grafana.app", Resource: FolderResource.Resource}},
+		{name: "different resource in folder group", gvr: schema.GroupVersionResource{Group: FolderResource.Group, Resource: "widgets"}},
+		{name: "empty resource"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed := &ParsedResource{GVR: tt.gvr}
+			require.Equal(t, tt.want, parsed.IsFolder())
+		})
+	}
+}
+
+func TestParsedResource_IsPreviewRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		modify func(*ParsedResource)
+		want   bool
+	}{
+		{name: "read creating a resource in dry run", want: true},
+		{name: "read updating a resource in dry run", want: true, modify: func(p *ParsedResource) { p.Action = provisioning.ResourceActionUpdate }},
+		{name: "configured branch", modify: func(p *ParsedResource) { p.Info.Ref = "main" }},
+		{name: "implicit configured branch", modify: func(p *ParsedResource) { p.Info.Ref = "" }},
+		{name: "missing source", modify: func(p *ParsedResource) { p.Info = nil }},
+		{name: "folder manifest", modify: func(p *ParsedResource) { p.GVR = FolderResource }},
+		{name: "read at a commit", want: true, modify: func(p *ParsedResource) {
+			p.Info.Ref = "0123456789012345678901234567890123456789"
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed := &ParsedResource{
+				Info:   &repository.FileInfo{Path: "team/resource.json", Ref: "feature"},
+				GVR:    DashboardResource,
+				Action: provisioning.ResourceActionCreate,
+			}
+			if tt.modify != nil {
+				tt.modify(parsed)
+			}
+			require.Equal(t, tt.want, parsed.IsPreviewRead("main"))
+		})
+	}
+}
+
 func TestExistingFolder(t *testing.T) {
 	t.Run("returns empty when Existing is nil", func(t *testing.T) {
 		parsed := &ParsedResource{}
@@ -514,7 +646,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			Repo:   testRepoInfo(),
 		}
 
-		require.NoError(t, parsed.DryRun(context.Background()))
+		require.NoError(t, parsed.DryRun(t.Context()))
 		require.NotNil(t, parsed.Existing)
 		require.Equal(t, "my-resource", parsed.Existing.GetName())
 	})
@@ -533,7 +665,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			Repo:   testRepoInfo(),
 		}
 
-		require.NoError(t, parsed.DryRun(context.Background()))
+		require.NoError(t, parsed.DryRun(t.Context()))
 		require.Nil(t, parsed.Upsert, "Upsert must remain nil for a dry run")
 		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -554,7 +686,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			Repo:   testRepoInfo(),
 		}
 
-		require.NoError(t, parsed.DryRun(context.Background()))
+		require.NoError(t, parsed.DryRun(t.Context()))
 		require.Nil(t, parsed.Existing)
 	})
 
@@ -572,7 +704,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			Repo:   testRepoInfo(),
 		}
 
-		err := parsed.DryRun(context.Background())
+		err := parsed.DryRun(t.Context())
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to get existing resource for delete dry run")
 		require.Contains(t, err.Error(), "connection refused")
@@ -587,7 +719,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			}},
 		}
 
-		err := parsed.DryRun(context.Background())
+		err := parsed.DryRun(t.Context())
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "no client configured")
 	})
@@ -608,7 +740,7 @@ func TestDryRunDeletePopulatesExisting(t *testing.T) {
 			Repo:   testRepoInfo(),
 		}
 
-		require.NoError(t, parsed.DryRun(context.Background()))
+		require.NoError(t, parsed.DryRun(t.Context()))
 		require.Equal(t, "team-a", parsed.ExistingFolder())
 	})
 }
@@ -687,7 +819,7 @@ func TestParsedResource_DryRun_FieldValidation(t *testing.T) {
 				Repo:                 testRepoInfo(),
 			}
 
-			require.NoError(t, parsed.DryRun(context.Background()))
+			require.NoError(t, parsed.DryRun(t.Context()))
 			mockClient.AssertExpectations(t)
 		})
 	}
@@ -718,7 +850,7 @@ func TestParsedResource_DryRun_CarriesResourceVersion(t *testing.T) {
 		Repo:   testRepoInfo(),
 	}
 
-	require.NoError(t, parsed.DryRun(context.Background()))
+	require.NoError(t, parsed.DryRun(t.Context()))
 	require.Equal(t, provisioning.ResourceActionUpdate, parsed.Action)
 	mockClient.AssertExpectations(t)
 }
@@ -1033,4 +1165,48 @@ func TestParsedResource_Run(t *testing.T) {
 		mc.AssertNotCalled(t, "Create")
 		mc.AssertNotCalled(t, "Update")
 	})
+}
+
+func TestExistingFolderCanonicalRoot(t *testing.T) {
+	parsed := &ParsedResource{Existing: &unstructured.Unstructured{Object: map[string]interface{}{"metadata": map[string]interface{}{"annotations": map[string]interface{}{"grafana.app/folder": "general"}}}}}
+	require.Empty(t, parsed.ExistingFolder(), "root must not become an orphan-folder cleanup target")
+}
+
+// TestParserAcceptsSecureValuesForIdentityReads pins that the secure-value guard
+// is not in Parse: a file that already carries a secret must still parse, or it
+// could never be deleted or superseded.
+func TestParserAcceptsSecureValuesForIdentityReads(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "prometheus.datasource.grafana.app", Version: "v0alpha1", Kind: "DataSource"}
+	gvr := schema.GroupVersionResource{Group: gvk.Group, Version: gvk.Version, Resource: "datasources"}
+
+	clients := NewMockResourceClients(t)
+	clients.On("ForKind", mock.Anything, gvk).Return(nil, gvr, nil).Maybe()
+	clients.On("SupportedResources").Return(SupportedProvisioningResources).Maybe()
+
+	p := &parser{
+		repo: provisioning.ResourceRepositoryInfo{
+			Type:      provisioning.GitHubRepositoryType,
+			Namespace: "xxx",
+			Name:      "repo",
+		},
+		clients: clients,
+		config: &provisioning.Repository{
+			ObjectMeta: metav1.ObjectMeta{Namespace: "xxx", Name: "repo"},
+			Spec:       provisioning.RepositorySpec{Type: provisioning.GitHubRepositoryType},
+		},
+	}
+
+	parsed, err := p.Parse(t.Context(), &repository.FileInfo{
+		Path: "datasource.yaml",
+		Data: []byte(`apiVersion: ` + gvk.GroupVersion().String() + `
+kind: DataSource
+metadata:
+  name: my-ds
+secure:
+  basicAuthPassword:
+    create: super-secret
+`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, "my-ds", parsed.Obj.GetName())
 }

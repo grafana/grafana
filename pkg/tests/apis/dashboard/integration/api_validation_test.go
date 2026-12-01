@@ -15,14 +15,17 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	utilnet "k8s.io/apimachinery/pkg/util/net"
 
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashboardV2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	dashboardV2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/dashboards" // TODO: Check if we can remove this import
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
@@ -252,7 +255,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Error(t, err)
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), createdDash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), createdDash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -299,7 +302,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Error(t, err)
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -316,7 +319,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Error(t, err)
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 	})
@@ -332,7 +335,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Error(t, err)
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 	})
@@ -345,7 +348,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			specMap := spec.(map[string]interface{})
 			specMap["tags"] = []string{"this-is-a-very-long-tag-that-exceeds-fifty-characters-limit"}
 			_ = meta.SetSpec(specMap)
-			_, err := adminClient.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+			_, err := adminClient.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "tag too long")
 		})
@@ -359,10 +362,10 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			specMap := spec.(map[string]interface{})
 			specMap["tags"] = []string{"this-is-a-very-long-tag-that-exceeds-fifty-characters-limit"}
 			_ = meta.SetSpec(specMap)
-			_, err = adminClient.Resource.Update(context.Background(), dash, v1.UpdateOptions{})
+			_, err = adminClient.Resource.Update(t.Context(), dash, v1.UpdateOptions{})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "tag too long")
-			err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -373,10 +376,10 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			specMap := spec.(map[string]interface{})
 			specMap["tags"] = []string{"this-tag-is-exactly-fifty-characters-long-12345"}
 			_ = meta.SetSpec(specMap)
-			createdDash, err := adminClient.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+			createdDash, err := adminClient.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, createdDash)
-			err = adminClient.Resource.Delete(context.Background(), createdDash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), createdDash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -391,7 +394,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 				"this-is-a-very-long-tag-that-exceeds-fifty-characters-limit",
 			}
 			_ = meta.SetSpec(specMap)
-			_, err := adminClient.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+			_, err := adminClient.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "tag too long")
 		})
@@ -415,7 +418,38 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			_, err = updateDashboard(t, adminClient, dash, "Move dashboard into the General Folder", &generalFolderUID)
 			require.NoError(t, err)
 
-			err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
+			require.NoError(t, err)
+		})
+
+		v2RootDashboard := func() *unstructured.Unstructured {
+			return &unstructured.Unstructured{Object: map[string]interface{}{
+				"apiVersion": dashboardV2.DashboardResourceInfo.TypeMeta().APIVersion,
+				"kind":       "Dashboard",
+				"metadata":   map[string]interface{}{"generateName": "root-"},
+				"spec":       map[string]interface{}{"title": "Dashboard in the root folder"},
+			}}
+		}
+		v2GVR := dashboardV2.DashboardResourceInfo.GroupVersionResource()
+
+		// Storage alone rejects this with a 403 that carries no reason or message.
+		t.Run("reject a v2 dashboard in the root folder when the user may not create there", func(t *testing.T) {
+			viewerClient := getResourceClient(t, ctx.Helper, ctx.ViewerUser, v2GVR)
+			created, err := viewerClient.Resource.Create(t.Context(), v2RootDashboard(), v1.CreateOptions{})
+			if err == nil {
+				// Don't leave the dashboard behind for the quota tests that run next in this org.
+				_ = adminClient.Resource.Delete(t.Context(), created.GetName(), v1.DeleteOptions{})
+			}
+			ctx.Helper.RequireApiErrorStatus(err, v1.StatusReasonForbidden, http.StatusForbidden)
+			ctx.Helper.EnsureStatusError(err, http.StatusForbidden, "folders.folder.grafana.app is forbidden: access denied to folder")
+		})
+
+		t.Run("allow a v2 dashboard in the root folder when the user may create there", func(t *testing.T) {
+			v2EditorClient := getResourceClient(t, ctx.Helper, ctx.EditorUser, v2GVR)
+			created, err := v2EditorClient.Resource.Create(t.Context(), v2RootDashboard(), v1.CreateOptions{})
+			require.NoError(t, err)
+
+			err = adminClient.Resource.Delete(t.Context(), created.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 	})
@@ -512,13 +546,13 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			for _, tc := range testCases {
 				t.Run(tc.name, func(t *testing.T) {
 					resourceClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, tc.resourceInfo.GroupVersionResource())
-					createdDashboard, err := resourceClient.Resource.Create(context.Background(), tc.testObject, v1.CreateOptions{})
+					createdDashboard, err := resourceClient.Resource.Create(t.Context(), tc.testObject, v1.CreateOptions{})
 					if tc.expectSpecErr {
 						ctx.Helper.RequireApiErrorStatus(err, v1.StatusReasonInvalid, http.StatusUnprocessableEntity)
 					} else {
 						require.NoError(t, err)
 						require.NotNil(t, createdDashboard)
-						err = resourceClient.Resource.Delete(context.Background(), createdDashboard.GetName(), v1.DeleteOptions{})
+						err = resourceClient.Resource.Delete(t.Context(), createdDashboard.GetName(), v1.DeleteOptions{})
 						require.NoError(t, err)
 					}
 				})
@@ -550,7 +584,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.NotEqual(t, meta.GetResourceVersion(), initialRV, "Resource version should be changed after update")
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -562,9 +596,9 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			dashUID := dash.GetName()
 
 			// Get the dashboard twice (simulating two users getting it)
-			dash1, err := adminClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+			dash1, err := adminClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 			require.NoError(t, err)
-			dash2, err := editorClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+			dash2, err := editorClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 			require.NoError(t, err)
 
 			// Update with the first copy
@@ -578,7 +612,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Contains(t, err.Error(), "the object has been modified", "Should fail with version conflict error")
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -591,12 +625,12 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			meta.SetGeneration(5)
 
 			// Create the dashboard
-			createdDash, err := adminClient.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+			createdDash, err := adminClient.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 			require.NoError(t, err)
 			dashUID := createdDash.GetName()
 
 			// Fetch the created dashboard
-			fetchedDash, err := adminClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+			fetchedDash, err := adminClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 			require.NoError(t, err)
 
 			// Verify the generation was handled properly
@@ -604,7 +638,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.Equal(t, 5, meta.GetGeneration(), "Generation should be 5")
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 
@@ -619,7 +653,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 
 			labelSelector := utils.LabelKeyGetHistory + "=true"
 			fieldSelector := "metadata.name=" + dashboardUID
-			versions, err := adminClient.Resource.List(context.Background(), v1.ListOptions{
+			versions, err := adminClient.Resource.List(t.Context(), v1.ListOptions{
 				LabelSelector: labelSelector,
 				FieldSelector: fieldSelector,
 				Limit:         10,
@@ -629,7 +663,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			// one from initial save, one from update
 			require.Equal(t, len(versions.Items), 2)
 
-			err = adminClient.Resource.Delete(context.Background(), dashboardUID, v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dashboardUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 	})
@@ -662,7 +696,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 				dashUID := dash.GetName()
 
 				// Fetch the created dashboard
-				fetchedDash, err := adminClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+				fetchedDash, err := adminClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 				require.NoError(t, err)
 				require.NotNil(t, fetchedDash)
 
@@ -670,12 +704,12 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 				provisionedDash := markDashboardObjectAsProvisioned(t, fetchedDash, "test-provider", "test-external-id", "test-checksum", tc.allowsEdits)
 
 				// Update the dashboard to apply the provisioning annotations
-				updatedDash, err := adminClient.Resource.Update(context.Background(), provisionedDash, v1.UpdateOptions{})
+				updatedDash, err := adminClient.Resource.Update(t.Context(), provisionedDash, v1.UpdateOptions{})
 				require.NoError(t, err)
 				require.NotNil(t, updatedDash)
 
 				// Re-fetch the dashboard after it's marked as provisioned
-				provisionedFetchedDash, err := editorClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+				provisionedFetchedDash, err := editorClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 				require.NoError(t, err)
 				require.NotNil(t, provisionedFetchedDash)
 
@@ -687,7 +721,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 					require.NoError(t, err, "Editor should be able to update provisioned dashboard when allowsEdits is true")
 
 					// Verify the update succeeded by fetching the dashboard again
-					updatedDash, err := editorClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+					updatedDash, err := editorClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 					require.NoError(t, err)
 					meta, _ := utils.MetaAccessor(updatedDash)
 					require.Equal(t, "Updated Provisioned Dashboard", meta.FindTitle(""), "Dashboard title should be updated")
@@ -697,7 +731,7 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 				}
 
 				// Clean up
-				err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+				err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 				require.NoError(t, err)
 			})
 		}
@@ -746,7 +780,6 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 		}
 
 		for _, tc := range testCases {
-			tc := tc // Capture for parallel execution
 			t.Run(tc.name, func(t *testing.T) {
 				// Create the dashboard with the specified refresh value
 				dashObj := createDashboardObject(t, "Dashboard with Refresh: "+tc.refreshValue, "", 0)
@@ -760,14 +793,14 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 
 				_ = meta.SetSpec(specMap)
 
-				dash, err := adminClient.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+				dash, err := adminClient.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 
 				if tc.shouldSucceed {
 					require.NoError(t, err)
 					require.NotNil(t, dash)
 
 					// Clean up
-					err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+					err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 					require.NoError(t, err)
 				} else {
 					require.Error(t, err)
@@ -822,12 +855,12 @@ func runDashboardValidationTests(t *testing.T, ctx TestContext) {
 			require.NoError(t, err, "Failed to set spec")
 
 			// Try to update with too many panels
-			_, err = adminClient.Resource.Update(context.Background(), dash, v1.UpdateOptions{})
+			_, err = adminClient.Resource.Update(t.Context(), dash, v1.UpdateOptions{})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "exceeds", "Error should mention size or limit exceeded")
 
 			// Clean up
-			err = adminClient.Resource.Delete(context.Background(), specificUID, v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), specificUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		})
 	})
@@ -875,7 +908,7 @@ func runQuotaTests(t *testing.T, ctx TestContext) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Get current quotas
-			quotas, err := quotaService.GetQuotasByScope(context.Background(), tc.scope, tc.id)
+			quotas, err := quotaService.GetQuotasByScope(t.Context(), tc.scope, tc.id)
 			require.NoError(t, err, "Failed to get quotas")
 
 			// Find the dashboard quota and save original value
@@ -896,7 +929,7 @@ func runQuotaTests(t *testing.T, ctx TestContext) {
 			}
 			tc.scopeParam(updateCmd)
 
-			err = quotaService.Update(context.Background(), updateCmd)
+			err = quotaService.Update(t.Context(), updateCmd)
 			require.NoError(t, err, "Failed to update quota")
 
 			// Create first dashboard - should succeed
@@ -909,7 +942,7 @@ func runQuotaTests(t *testing.T, ctx TestContext) {
 			require.Contains(t, err.Error(), "quota", "Error should mention quota")
 
 			// Clean up the dashboard to reset the quota usage
-			err = adminClient.Resource.Delete(context.Background(), dash1.GetName(), v1.DeleteOptions{})
+			err = adminClient.Resource.Delete(t.Context(), dash1.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err, "Failed to delete test dashboard")
 
 			// Restore the original quota state
@@ -921,11 +954,11 @@ func runQuotaTests(t *testing.T, ctx TestContext) {
 				}
 				tc.scopeParam(resetCmd)
 
-				err = quotaService.Update(context.Background(), resetCmd)
+				err = quotaService.Update(t.Context(), resetCmd)
 				require.NoError(t, err, "Failed to reset quota")
 			} else if tc.scope == quota.UserScope {
 				// If user quota didn't exist originally, delete it
-				err = quotaService.DeleteQuotaForUser(context.Background(), tc.id)
+				err = quotaService.DeleteQuotaForUser(t.Context(), tc.id)
 				require.NoError(t, err, "Failed to delete user quota")
 			}
 		})
@@ -1035,7 +1068,7 @@ func createFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, titl
 	folderObj := createFolderObject(t, title, helper.Namespacer(user.Identity.GetOrgID()), "")
 
 	// Create the folder using the K8s client
-	ctx := context.Background()
+	ctx := t.Context()
 	createdFolder, err := folderClient.Resource.Create(ctx, folderObj, v1.CreateOptions{})
 	if err != nil {
 		return nil, err
@@ -1136,7 +1169,7 @@ func createDashboard(t *testing.T, client *apis.K8sResourceClient, title string,
 	}
 
 	// Create the dashboard
-	createdDash, err := client.Resource.Create(context.Background(), dashObj, v1.CreateOptions{})
+	createdDash, err := client.Resource.Create(t.Context(), dashObj, v1.CreateOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -1144,7 +1177,7 @@ func createDashboard(t *testing.T, client *apis.K8sResourceClient, title string,
 	apis.AwaitZanzanaReconcileNext(t, helper)
 
 	// Fetch the generated object to ensure we're not running into any caching or UID mismatch issues
-	databaseDash, err := client.Resource.Get(context.Background(), createdDash.GetName(), v1.GetOptions{})
+	databaseDash, err := client.Resource.Get(t.Context(), createdDash.GetName(), v1.GetOptions{})
 	if err != nil {
 		t.Errorf("Potential caching issue: Unable to retrieve newly created dashboard: %v", err)
 		return nil, err
@@ -1183,7 +1216,7 @@ func updateDashboard(t *testing.T, client *apis.K8sResourceClient, dashboard *un
 	}
 
 	// Update the dashboard
-	return client.Resource.Update(context.Background(), dashboard, v1.UpdateOptions{})
+	return client.Resource.Update(t.Context(), dashboard, v1.UpdateOptions{})
 }
 
 // Run unified tests for different identity types (users and service tokens)
@@ -1266,7 +1299,6 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 
 	// Run tests for each identity type
 	for _, identity := range identities {
-		identity := identity // Capture range variable
 		t.Run(identity.Name, func(t *testing.T) {
 			// TODO: This is currently disabled to avoid issues with reusing the same client in tests.
 			// Get admin client for cleanup based on identity type
@@ -1304,7 +1336,7 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 							}
 
 							// Clean up
-							err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+							err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 							require.NoError(t, err)
 						} else {
 							// Test cannot create dashboard
@@ -1338,7 +1370,7 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 				}
 
 				// Clean up
-				err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+				err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 				require.NoError(t, err)
 			})
 
@@ -1350,13 +1382,13 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 				require.NotNil(t, dash)
 
 				// Attempt to delete
-				err = identity.DashboardClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+				err = identity.DashboardClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 				if roleCapabilities.canDelete {
 					require.NoError(t, err, "Should be able to delete dashboard")
 				} else {
 					require.Error(t, err, "Should not be able to delete dashboard")
 					// Clean up with admin if the test identity couldn't delete
-					err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+					err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 					require.NoError(t, err)
 				}
 			})
@@ -1370,12 +1402,12 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 				require.NotNil(t, dash)
 
 				// Get the dashboard with the test identity
-				viewedDash, err := identity.DashboardClient.Resource.Get(context.Background(), dash.GetName(), v1.GetOptions{})
+				viewedDash, err := identity.DashboardClient.Resource.Get(t.Context(), dash.GetName(), v1.GetOptions{})
 				require.NoError(t, err, "All identities should be able to view dashboards")
 				require.NotNil(t, viewedDash)
 
 				// Clean up
-				err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+				err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 				require.NoError(t, err)
 			})
 		})
@@ -1408,7 +1440,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		setResourceUserPermission(t, ctx, ctx.AdminUser, true, dashUID, addUserPermission(t, nil, ctx.ViewerUser, ResourcePermissionLevelEdit))
 
 		// Now the viewer should be able to update the dashboard
-		viewedDash, err := viewerClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+		viewedDash, err := viewerClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 		require.NoError(t, err)
 
 		// Update the dashboard with viewer (should succeed because of custom permissions)
@@ -1421,7 +1453,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.Equal(t, "Updated by Viewer with Permission", meta.FindTitle(""))
 
 		// Clean up
-		err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 
@@ -1446,7 +1478,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.Error(t, err, "Viewer should not be able to update dashboard without permissions")
 
 		// Verify viewer can edit dashboard2 (with custom permissions)
-		viewedDash2, err := viewerClient.Resource.Get(context.Background(), dash2UID, v1.GetOptions{})
+		viewedDash2, err := viewerClient.Resource.Get(t.Context(), dash2UID, v1.GetOptions{})
 		require.NoError(t, err)
 
 		updatedDash2, err := updateDashboard(t, viewerClient, viewedDash2, "Updated by Viewer with Dashboard-Specific Permission", nil)
@@ -1458,11 +1490,11 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.Equal(t, "Updated by Viewer with Dashboard-Specific Permission", meta.FindTitle(""))
 
 		// Also check viewer can delete the dashboard they have EDIT permission on
-		err = viewerClient.Resource.Delete(context.Background(), dash2UID, v1.DeleteOptions{})
+		err = viewerClient.Resource.Delete(t.Context(), dash2UID, v1.DeleteOptions{})
 		require.NoError(t, err, "Viewer should be able to delete dashboard with EDIT permission")
 
 		// Clean up the other dashboard
-		err = adminClient.Resource.Delete(context.Background(), dash1UID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dash1UID, v1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 
@@ -1482,7 +1514,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.NotNil(t, dash)
 
 		// Get the dashboard with viewer
-		viewedDash, err := viewerClient.Resource.Get(context.Background(), dash.GetName(), v1.GetOptions{})
+		viewedDash, err := viewerClient.Resource.Get(t.Context(), dash.GetName(), v1.GetOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, viewedDash)
 
@@ -1504,18 +1536,18 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		setResourceUserPermission(t, ctx, ctx.AdminUser, false, folderUID, generateDefaultResourcePermissions(t))
 
 		// Clean up dashboard
-		err = adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dash.GetName(), v1.DeleteOptions{})
 		require.NoError(t, err)
 
 		// Dashboard creators don't get admin permission on nested folders, so
 		// the viewer can't delete a dashboard inside one.
-		err = viewerClient.Resource.Delete(context.Background(), dashViewer.GetName(), v1.DeleteOptions{})
+		err = viewerClient.Resource.Delete(t.Context(), dashViewer.GetName(), v1.DeleteOptions{})
 		require.Error(t, err)
-		err = adminClient.Resource.Delete(context.Background(), dashViewer.GetName(), v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dashViewer.GetName(), v1.DeleteOptions{})
 		require.NoError(t, err)
 
 		// Clean up the folder
-		err = adminFolderClient.Resource.Delete(context.Background(), folderUID, v1.DeleteOptions{})
+		err = adminFolderClient.Resource.Delete(t.Context(), folderUID, v1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 
@@ -1548,21 +1580,21 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		meta.SetFolder(folder1UID)
 
 		// This update should fail because viewer doesn't have edit permission in folder1
-		_, err = viewerClient.Resource.Update(context.Background(), viewerDash, v1.UpdateOptions{})
+		_, err = viewerClient.Resource.Update(t.Context(), viewerDash, v1.UpdateOptions{})
 		require.Error(t, err, "Viewer should not be able to move dashboard to folder without edit permission")
 
 		// We're piggybacking onto this test to test if moving to a non existent folder also fails:
 		meta.SetFolder("non-existent-folder-uid")
-		_, err = viewerClient.Resource.Update(context.Background(), viewerDash, v1.UpdateOptions{})
+		_, err = viewerClient.Resource.Update(t.Context(), viewerDash, v1.UpdateOptions{})
 		require.Error(t, err, "Viewer should not be able to move dashboard to non-existent folder")
-		_, err = adminClient.Resource.Update(context.Background(), viewerDash, v1.UpdateOptions{})
+		_, err = adminClient.Resource.Update(t.Context(), viewerDash, v1.UpdateOptions{})
 		require.Error(t, err, "Admin should not be able to move dashboard to non-existent folder")
 
-		err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete dashboard")
-		err = adminFolderClient.Resource.Delete(context.Background(), folder1UID, v1.DeleteOptions{})
+		err = adminFolderClient.Resource.Delete(t.Context(), folder1UID, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete folder1")
-		err = adminFolderClient.Resource.Delete(context.Background(), folder2UID, v1.DeleteOptions{})
+		err = adminFolderClient.Resource.Delete(t.Context(), folder2UID, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete folder2")
 	})
 
@@ -1580,7 +1612,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		setResourceUserPermission(t, ctx, ctx.EditorUser, true, dashUID, addUserPermission(t, nil, ctx.ViewerUser, ResourcePermissionLevelEdit))
 
 		// Now verify the viewer can edit the dashboard
-		viewedDash, err := viewerClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+		viewedDash, err := viewerClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 		require.NoError(t, err)
 
 		updatedDash, err := updateDashboard(t, viewerClient, viewedDash, "Updated by Viewer with Permission from Editor", nil)
@@ -1592,7 +1624,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.Equal(t, "Updated by Viewer with Permission from Editor", meta.FindTitle(""))
 
 		// Clean up
-		err = editorClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = editorClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.NoError(t, err, "Editor should be able to delete dashboard they created")
 	})
 
@@ -1606,7 +1638,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		dashUID := editorCreatedDash.GetName()
 
 		// Verify editor can initially edit their dashboard (they have Admin permission as creator)
-		initialViewedDash, err := editorClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+		initialViewedDash, err := editorClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 		require.NoError(t, err)
 
 		initialUpdatedDash, err := updateDashboard(t, editorClient, initialViewedDash, "Initial Update by Creator", nil)
@@ -1617,7 +1649,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		setResourceUserPermission(t, ctx, ctx.AdminUser, true, dashUID, addUserPermission(t, nil, ctx.EditorUser, ResourcePermissionLevelView))
 
 		// Now editor should NOT be able to edit the dashboard (admin override should succeed)
-		viewedDash, err := editorClient.Resource.Get(context.Background(), dashUID, v1.GetOptions{})
+		viewedDash, err := editorClient.Resource.Get(t.Context(), dashUID, v1.GetOptions{})
 		require.NoError(t, err)
 
 		// Update attempt should fail
@@ -1625,11 +1657,11 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		require.Error(t, err, "Editor should not be able to update dashboard after admin restricts permissions")
 
 		// Editor should also not be able to delete the dashboard
-		err = editorClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = editorClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.Error(t, err, "Editor should not be able to delete dashboard after admin restricts permissions")
 
 		// Admin should be able to delete it
-		err = adminClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.NoError(t, err, "Admin should always be able to delete dashboards")
 	})
 
@@ -1648,14 +1680,14 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		setResourceUserPermission(t, ctx, ctx.AdminUser, true, org1DashUID, addUserPermission(t, nil, ctx.ViewerUser, ResourcePermissionLevelAdmin))
 
 		// Verify the viewer in the current org can now view and update the dashboard
-		viewerDash, err := viewerClient.Resource.Get(context.Background(), org1DashUID, v1.GetOptions{})
+		viewerDash, err := viewerClient.Resource.Get(t.Context(), org1DashUID, v1.GetOptions{})
 		require.NoError(t, err, "Viewer with custom permissions should be able to view the dashboard")
 
 		_, err = updateDashboard(t, viewerClient, viewerDash, "Updated by Viewer with Admin Permissions", nil)
 		require.NoError(t, err, "Viewer with admin permissions should be able to update the dashboard")
 
 		// Try to access the dashboard from a viewer in the other org
-		_, err = otherOrgClient.Resource.Get(context.Background(), org1DashUID, v1.GetOptions{})
+		_, err = otherOrgClient.Resource.Get(t.Context(), org1DashUID, v1.GetOptions{})
 		require.Error(t, err, "User from other org should not be able to view dashboard even with custom permissions")
 		//statusErr := ctx.Helper.AsStatusError(err)
 		//require.Equal(t, http.StatusNotFound, int(statusErr.Status().Code), "Should get 404 Not Found")
@@ -1663,7 +1695,7 @@ func runDashboardPermissionTests(t *testing.T, ctx TestContext) {
 		// an error on the server (\"Internal Server Error: \\\"/apis/dashboard.grafana.app/v1beta1/namespaces/org-3/dashboards/test-cs6xk\\\": Dashboard not found\") has prevented the request from succeeding"
 
 		// Clean up
-		err = adminClient.Resource.Delete(context.Background(), org1DashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), org1DashUID, v1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 }
@@ -1745,21 +1777,21 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 		_, err = updateDashboard(t, org2SuperAdminClient, dash2, "Updated in org2", nil)
 		require.NoError(t, err, "Failed to update dashboard in org2")
 
-		dash1updated, err := org1SuperAdminClient.Resource.Get(context.Background(), uid, v1.GetOptions{})
+		dash1updated, err := org1SuperAdminClient.Resource.Get(t.Context(), uid, v1.GetOptions{})
 		require.NoError(t, err, "Failed to get updated dashboard in org1")
 		meta1, _ := utils.MetaAccessor(dash1updated)
 		require.Equal(t, "Updated in org1", meta1.FindTitle(""), "Dashboard title in org1 should be updated")
 
-		dash2updated, err := org2SuperAdminClient.Resource.Get(context.Background(), uid, v1.GetOptions{})
+		dash2updated, err := org2SuperAdminClient.Resource.Get(t.Context(), uid, v1.GetOptions{})
 		require.NoError(t, err, "Failed to get updated dashboard in org2")
 		meta2, _ := utils.MetaAccessor(dash2updated)
 		require.Equal(t, "Updated in org2", meta2.FindTitle(""), "Dashboard title in org2 should be updated")
 
 		// Clean up
-		err = org1SuperAdminClient.Resource.Delete(context.Background(), uid, v1.DeleteOptions{})
+		err = org1SuperAdminClient.Resource.Delete(t.Context(), uid, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete dashboard in org1")
 
-		err = org2SuperAdminClient.Resource.Delete(context.Background(), uid, v1.DeleteOptions{})
+		err = org2SuperAdminClient.Resource.Delete(t.Context(), uid, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete dashboard in org2")
 
 		// Repeat test with folders
@@ -1780,10 +1812,10 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 		meta2.SetGenerateName("")
 
 		// Create folders in both orgs
-		createdFolder1, err := org1FolderClient.Resource.Create(context.Background(), folder1, v1.CreateOptions{})
+		createdFolder1, err := org1FolderClient.Resource.Create(t.Context(), folder1, v1.CreateOptions{})
 		require.NoError(t, err, "Failed to create folder in org1")
 
-		createdFolder2, err := org2FolderClient.Resource.Create(context.Background(), folder2, v1.CreateOptions{})
+		createdFolder2, err := org2FolderClient.Resource.Create(t.Context(), folder2, v1.CreateOptions{})
 		require.NoError(t, err, "Failed to create folder with same UID in org2")
 
 		// Verify both folders were created with the same UID
@@ -1797,21 +1829,21 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 		_, err = updateDashboard(t, org2FolderClient, createdFolder2, "Updated folder in org2", nil)
 		require.NoError(t, err, "Failed to update folder in org2")
 
-		folder1updated, err := org1FolderClient.Resource.Get(context.Background(), folderUID, v1.GetOptions{})
+		folder1updated, err := org1FolderClient.Resource.Get(t.Context(), folderUID, v1.GetOptions{})
 		require.NoError(t, err, "Failed to get updated folder in org1")
 		meta1, _ = utils.MetaAccessor(folder1updated)
 		require.Equal(t, "Updated folder in org1", meta1.FindTitle(""), "Folder title in org1 should be updated")
 
-		folder2updated, err := org2FolderClient.Resource.Get(context.Background(), folderUID, v1.GetOptions{})
+		folder2updated, err := org2FolderClient.Resource.Get(t.Context(), folderUID, v1.GetOptions{})
 		require.NoError(t, err, "Failed to get updated folder in org2")
 		meta2, _ = utils.MetaAccessor(folder2updated)
 		require.Equal(t, "Updated folder in org2", meta2.FindTitle(""), "Folder title in org2 should be updated")
 
 		// Clean up
-		err = org1FolderClient.Resource.Delete(context.Background(), folderUID, v1.DeleteOptions{})
+		err = org1FolderClient.Resource.Delete(t.Context(), folderUID, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete folder in org1")
 
-		err = org2FolderClient.Resource.Delete(context.Background(), folderUID, v1.DeleteOptions{})
+		err = org2FolderClient.Resource.Delete(t.Context(), folderUID, v1.DeleteOptions{})
 		require.NoError(t, err, "Failed to delete folder in org2")
 	})
 
@@ -1830,10 +1862,10 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 
 		// Clean up at the end
 		defer func() {
-			err = org1SuperAdminClient.Resource.Delete(context.Background(), org1DashUID, v1.DeleteOptions{})
+			err = org1SuperAdminClient.Resource.Delete(t.Context(), org1DashUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 
-			err = org2SuperAdminClient.Resource.Delete(context.Background(), org2DashUID, v1.DeleteOptions{})
+			err = org2SuperAdminClient.Resource.Delete(t.Context(), org2DashUID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		}()
 
@@ -1841,7 +1873,7 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 		testCrossOrgAccess := func(client *apis.K8sResourceClient, adminClient *apis.K8sResourceClient, targetDashUID string, description string) {
 			t.Run(description, func(t *testing.T) {
 				// Try to get the dashboard
-				_, err := client.Resource.Get(context.Background(), targetDashUID, v1.GetOptions{})
+				_, err := client.Resource.Get(t.Context(), targetDashUID, v1.GetOptions{})
 				require.Error(t, err, "Should not be able to access dashboard from another org")
 				//statusErr := org1Ctx.Helper.AsStatusError(err)
 				// TODO: Find out why this throws a 500 instead of a 404 with this message:
@@ -1849,7 +1881,7 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 				//require.Equal(t, http.StatusNotFound, int(statusErr.Status().Code), "Should get 404 Not Found")
 
 				// Get a dashboard as admin from the target org to then send an update request
-				dash, err := adminClient.Resource.Get(context.Background(), targetDashUID, v1.GetOptions{})
+				dash, err := adminClient.Resource.Get(t.Context(), targetDashUID, v1.GetOptions{})
 				require.NoError(t, err)
 
 				// Try to update the dashboard
@@ -1857,11 +1889,11 @@ func runCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 				require.Error(t, err, "Should not be able to update dashboard from another org")
 
 				// Try to delete the dashboard
-				err = client.Resource.Delete(context.Background(), targetDashUID, v1.DeleteOptions{})
+				err = client.Resource.Delete(t.Context(), targetDashUID, v1.DeleteOptions{})
 				require.Error(t, err, "Should not be able to delete dashboard from another org")
 
 				// Verify that the rename and delete were not successful
-				dash, err = adminClient.Resource.Get(context.Background(), targetDashUID, v1.GetOptions{})
+				dash, err = adminClient.Resource.Get(t.Context(), targetDashUID, v1.GetOptions{})
 				require.NoError(t, err)
 				meta, _ := utils.MetaAccessor(dash)
 				require.NotEqual(t, "Renamed dashboard", meta.FindTitle(""), "Dashboard title should not be changed")
@@ -2117,7 +2149,7 @@ func runDashboardHttpTest(t *testing.T, ctx TestContext, foreignOrgCtx TestConte
 						ctx.Helper.Namespacer(ctx.OrgID), dashboardUID)
 
 					// Verify the dashboard was created by getting it via the admin client
-					dash, err := adminClient.Resource.Get(context.Background(), dashboardUID, v1.GetOptions{})
+					dash, err := adminClient.Resource.Get(t.Context(), dashboardUID, v1.GetOptions{})
 					require.NoError(t, err, "Failed to get dashboard after POST")
 
 					// Verify the dashboard properties
@@ -2179,7 +2211,7 @@ func runDashboardHttpTest(t *testing.T, ctx TestContext, foreignOrgCtx TestConte
 						"Failed to DELETE dashboard: %s", deleteResp.Response.Status)
 
 					// Verify the dashboard was deleted
-					_, err = adminClient.Resource.Get(context.Background(), dashboardUID, v1.GetOptions{})
+					_, err = adminClient.Resource.Get(t.Context(), dashboardUID, v1.GetOptions{})
 					//require.ErrorIs(t, err, dashboards.ErrDashboardNotFound, "Dashboard should be deleted")
 					require.Error(t, err, "Dashboard should be deleted")
 				} else {
@@ -2188,7 +2220,7 @@ func runDashboardHttpTest(t *testing.T, ctx TestContext, foreignOrgCtx TestConte
 
 					// Always verify the dashboard wasn't created by checking for its UID
 					// Verify the dashboard was not created
-					_, err := adminClient.Resource.Get(context.Background(), dashboardUID, v1.GetOptions{})
+					_, err := adminClient.Resource.Get(t.Context(), dashboardUID, v1.GetOptions{})
 					//require.ErrorIs(t, err, dashboards.ErrDashboardNotFound, "Dashboard should never have been created")
 					require.Error(t, err, "Dashboard should never have been created")
 				}
@@ -2303,7 +2335,7 @@ func runDashboardListTests(t *testing.T, ctx TestContext) {
 
 	// Make sure no dashboards exist before we start
 	adminClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, getDashboardGVR())
-	dashList, err := adminClient.Resource.List(context.Background(), v1.ListOptions{})
+	dashList, err := adminClient.Resource.List(t.Context(), v1.ListOptions{})
 	require.NoError(t, err)
 	if len(dashList.Items) > 0 {
 		for _, dash := range dashList.Items {
@@ -2315,7 +2347,7 @@ func runDashboardListTests(t *testing.T, ctx TestContext) {
 
 	// Also check that no folders exist
 	adminFolderClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, getFolderGVR())
-	folderList, err := adminFolderClient.Resource.List(context.Background(), v1.ListOptions{})
+	folderList, err := adminFolderClient.Resource.List(t.Context(), v1.ListOptions{})
 	require.NoError(t, err)
 	if len(folderList.Items) != 1 {
 		for _, folder := range folderList.Items {
@@ -2431,16 +2463,16 @@ func runDashboardListTests(t *testing.T, ctx TestContext) {
 	t.Cleanup(func() {
 		// Delete all root dashboards
 		for _, dash := range rootDashboards {
-			err := adminClient.Resource.Delete(context.Background(), dash.GetName(), v1.DeleteOptions{})
+			err := adminClient.Resource.Delete(context.WithoutCancel(t.Context()), dash.GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 		}
 
 		// Delete all folder dashboards and folders
 		for i, folder := range folders {
-			err := adminClient.Resource.Delete(context.Background(), folderDashboards[i].GetName(), v1.DeleteOptions{})
+			err := adminClient.Resource.Delete(context.WithoutCancel(t.Context()), folderDashboards[i].GetName(), v1.DeleteOptions{})
 			require.NoError(t, err)
 
-			err = adminFolderClient.Resource.Delete(context.Background(), folder.UID, v1.DeleteOptions{})
+			err = adminFolderClient.Resource.Delete(context.WithoutCancel(t.Context()), folder.UID, v1.DeleteOptions{})
 			require.NoError(t, err)
 		}
 	})
@@ -2514,7 +2546,7 @@ func runDashboardListTests(t *testing.T, ctx TestContext) {
 		for _, fc := range folderConfigs {
 			// Check if this identity has access based on its role
 			hasAccess := false
-			roleName := strings.Split(ident.Name, " ")[0] // Extract "Admin", "Editor", or "Viewer"
+			roleName, _, _ := strings.Cut(ident.Name, " ") // Extract "Admin", "Editor", or "Viewer"
 
 			switch roleName {
 			case "Admin":
@@ -2545,7 +2577,7 @@ func runDashboardListTests(t *testing.T, ctx TestContext) {
 		for _, client := range clients {
 			t.Run(fmt.Sprintf("LIST operation for %s and %s", identity.Name, client.Args.GVR), func(t *testing.T) {
 				// Use the client to list all resources
-				dashList, err := client.Resource.List(context.Background(), v1.ListOptions{})
+				dashList, err := client.Resource.List(t.Context(), v1.ListOptions{})
 				require.NoError(t, err)
 
 				if len(dashList.Items) == 0 {
@@ -2627,18 +2659,18 @@ func runDashboardTrashTests(t *testing.T, ctx TestContext) {
 		meta.SetManagerProperties(utils.ManagerProperties{
 			Kind: utils.ManagerKindTerraform,
 		})
-		updatedProvisionedDash, err := adminClient.Resource.Update(context.Background(), provisionedDash, v1.UpdateOptions{})
+		updatedProvisionedDash, err := adminClient.Resource.Update(t.Context(), provisionedDash, v1.UpdateOptions{})
 		require.NoError(t, err)
 		require.NotNil(t, updatedProvisionedDash)
 
 		// delete both dashboards
-		err = adminClient.Resource.Delete(context.Background(), regularDashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), regularDashUID, v1.DeleteOptions{})
 		require.NoError(t, err)
-		err = adminClient.Resource.Delete(context.Background(), provisionedDashUID, v1.DeleteOptions{})
+		err = adminClient.Resource.Delete(t.Context(), provisionedDashUID, v1.DeleteOptions{})
 		require.NoError(t, err)
 
 		// trash should only contain the regular dashboard
-		trashList, err := adminClient.Resource.List(context.Background(), v1.ListOptions{
+		trashList, err := adminClient.Resource.List(t.Context(), v1.ListOptions{
 			LabelSelector: utils.LabelKeyGetTrash + "=true",
 		})
 		require.NoError(t, err)
@@ -2650,11 +2682,11 @@ func runDashboardTrashTests(t *testing.T, ctx TestContext) {
 		dash, err := createDashboard(t, editorClient, "Dashboard for Trash Test", nil, nil, ctx.Helper)
 		require.NoError(t, err)
 		dashUID := dash.GetName()
-		err = editorClient.Resource.Delete(context.Background(), dashUID, v1.DeleteOptions{})
+		err = editorClient.Resource.Delete(t.Context(), dashUID, v1.DeleteOptions{})
 		require.NoError(t, err)
 
 		// although editor deleted it, admin can still see it
-		trashList, err := adminClient.Resource.List(context.Background(), v1.ListOptions{
+		trashList, err := adminClient.Resource.List(t.Context(), v1.ListOptions{
 			LabelSelector: utils.LabelKeyGetTrash + "=true",
 		})
 		require.NoError(t, err)
@@ -2662,7 +2694,7 @@ func runDashboardTrashTests(t *testing.T, ctx TestContext) {
 		require.Equal(t, dashUID, trashList.Items[0].GetName(), "Admin should find the deleted dashboard in trash")
 
 		// editor can see
-		editorTrashList, err := editorClient.Resource.List(context.Background(), v1.ListOptions{
+		editorTrashList, err := editorClient.Resource.List(t.Context(), v1.ListOptions{
 			LabelSelector: utils.LabelKeyGetTrash + "=true",
 		})
 		require.NoError(t, err)
@@ -2670,10 +2702,77 @@ func runDashboardTrashTests(t *testing.T, ctx TestContext) {
 		require.Equal(t, dashUID, editorTrashList.Items[0].GetName(), "Admin should find the deleted dashboard in trash")
 
 		// viewer should not see the editor's deleted dashboard
-		viewerTrashList, err := viewerClient.Resource.List(context.Background(), v1.ListOptions{
+		viewerTrashList, err := viewerClient.Resource.List(t.Context(), v1.ListOptions{
 			LabelSelector: utils.LabelKeyGetTrash + "=true",
 		})
 		require.NoError(t, err)
 		require.Len(t, viewerTrashList.Items, 0, "Viewer should not see any trash items")
+	})
+
+	t.Run("recently deleted exposes dashboard metadata", func(t *testing.T) {
+		admin, editor := ctx.AdminUser, ctx.EditorUser
+		const (
+			title = "Dashboard deleted by another user"
+			tag   = "trash-metadata"
+		)
+		dashboardSpec := createDashboardObject(t, title, ctx.TestFolder.UID, 0)
+		require.NoError(t, unstructured.SetNestedStringSlice(dashboardSpec.Object, []string{tag}, "spec", "tags"))
+		dashboard, err := adminClient.Resource.Create(t.Context(), dashboardSpec, v1.CreateOptions{})
+		require.NoError(t, err)
+		apis.AwaitZanzanaReconcileNext(t, ctx.Helper)
+		require.Equal(t, admin.Identity.GetUID(), dashboard.GetAnnotations()[utils.AnnoKeyUpdatedBy])
+		deleter := editor.Identity.GetUID()
+		require.NotEqual(t, admin.Identity.GetUID(), deleter)
+
+		name := dashboard.GetName()
+		require.NoError(t, editorClient.Resource.Delete(t.Context(), name, v1.DeleteOptions{}))
+		trash, err := adminClient.Resource.List(t.Context(), v1.ListOptions{
+			LabelSelector: utils.LabelKeyGetTrash + "=true",
+			FieldSelector: "metadata.name=" + name,
+		})
+		require.NoError(t, err)
+		require.Len(t, trash.Items, 1)
+		item := trash.Items[0]
+		require.Equal(t, name, item.GetName())
+		require.Equal(t, deleter, item.GetAnnotations()[utils.AnnoKeyUpdatedBy])
+		deletedAt := item.GetDeletionTimestamp()
+		require.NotNil(t, deletedAt)
+		require.False(t, deletedAt.IsZero())
+
+		body, err := json.Marshal(searchv0.TrashQuery{
+			TypeMeta: v1.TypeMeta{APIVersion: searchv0.APIVERSION, Kind: searchv0.KindTrashQuery},
+			Fields:   []string{"title", "folder", "tags", "deleted_by", "deletion_time"},
+			Limit:    100,
+		})
+		require.NoError(t, err)
+		gvr := getDashboardGVR()
+		gv := gvr.GroupVersion()
+		client := admin.RESTClient(t, &gv)
+		t.Cleanup(func() { utilnet.CloseIdleConnectionsFor(client.Client.Transport) })
+		result := client.Post().
+			Namespace(ctx.Helper.Namespacer(ctx.OrgID)).
+			Resource(gvr.Resource).
+			SubResource("trash").
+			SetHeader("Content-Type", "application/json").
+			Body(body).
+			Do(t.Context())
+		raw, err := result.Raw()
+		require.NoError(t, err)
+		var status int
+		result.StatusCode(&status)
+		require.Equal(t, http.StatusOK, status, "%s", raw)
+		var page searchv0.TrashResults
+		require.NoError(t, json.Unmarshal(raw, &page))
+		i := slices.IndexFunc(page.Items, func(row searchv0.ResultItem) bool { return row.Resource.Name == name })
+		require.NotEqual(t, -1, i, "dashboard %s on the recently deleted page", name)
+		fields := page.Items[i].Fields
+		require.NotNil(t, fields)
+		require.Equal(t, title, fields.Object["title"])
+		require.Equal(t, ctx.TestFolder.UID, fields.Object["folder"])
+		tags, _, err := unstructured.NestedStringSlice(fields.Object, "tags")
+		require.NoError(t, err)
+		require.Equal(t, []string{tag}, tags)
+		require.Equal(t, deleter, fields.Object["deleted_by"])
+		require.Equal(t, float64(deletedAt.UnixMilli()), fields.Object["deletion_time"])
 	})
 }

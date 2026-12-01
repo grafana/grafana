@@ -1,7 +1,6 @@
 package search_test
 
 import (
-	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -76,12 +75,11 @@ func TestTrashRetentionWindow(t *testing.T) {
 				Limit:     10,
 				IsDeleted: true,
 			}
-			res, err := index.Search(context.Background(), nil, req, nil, nil)
+			res, err := index.Search(t.Context(), nil, req, nil, nil)
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 
-			got := make([]string, 0, len(res.Results.Rows))
-			for _, row := range res.Results.Rows {
+			got := make([]string, 0, len(res.Rows))
+			for _, row := range res.Rows {
 				got = append(got, row.Key.Name)
 			}
 			require.ElementsMatch(t, tc.want, got)
@@ -100,12 +98,11 @@ func TestTrashRetentionLeavesLiveSearchAlone(t *testing.T) {
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Group: "dashboard.grafana.app", Resource: "dashboards", Namespace: "default"}},
 		Limit:   10,
 	}
-	res, err := index.Search(context.Background(), nil, req, nil, nil)
+	res, err := index.Search(t.Context(), nil, req, nil, nil)
 	require.NoError(t, err)
-	require.Nil(t, res.Error)
 
-	got := make([]string, 0, len(res.Results.Rows))
-	for _, row := range res.Results.Rows {
+	got := make([]string, 0, len(res.Rows))
+	for _, row := range res.Rows {
 		got = append(got, row.Key.Name)
 	}
 	require.Equal(t, []string{"live"}, got)
@@ -118,9 +115,8 @@ func newTrashRetentionIndex(t testing.TB, group, res string, retention search.Tr
 	t.Helper()
 
 	backend, err := search.NewBleveBackend(search.BleveOptions{
-		Root:                  t.TempDir(),
-		FileThreshold:         5,
-		IndexDeletedDocuments: true,
+		Root:          t.TempDir(),
+		FileThreshold: 5,
 		SearchFields: resource.NewSearchFieldsRegistry(nil, nil, map[resource.LowerGroupResource]resource.SearchFieldsProvider{
 			resource.NewLowerGroupResource(group, res): search.DashboardSearchFieldsProviderForTest(),
 		}),
@@ -137,14 +133,14 @@ func newTrashRetentionIndex(t testing.TB, group, res string, retention search.Tr
 			Name:      name,
 			Title:     name,
 			RV:        rv,
-			IsDeleted: ptr(true),
+			IsDeleted: new(true),
 			DeletedRV: &rvs,
 		}
 		doc.DeletionTime = at
 		return &resource.BulkIndexItem{Action: resource.ActionIndex, Doc: doc}
 	}
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	index, err := backend.BuildIndex(ctx, key, 4, "test", func(i resource.ResourceIndex) (int64, error) {
 		return 1, i.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{
 			deleted("old", &old, 10),
@@ -156,9 +152,7 @@ func newTrashRetentionIndex(t testing.TB, group, res string, retention search.Tr
 				Title: "live",
 			}},
 		}})
-	}, nil, false, time.Time{}, 0)
+	}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	return index
 }
-
-func ptr[T any](v T) *T { return &v }

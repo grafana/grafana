@@ -16,42 +16,23 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/utils"
-	"github.com/grafana/grafana/pkg/services/apiserver"
-	"github.com/grafana/grafana/pkg/services/rendering"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func ProvidePullRequestWorker(
-	cfg *setting.Cfg,
-	renderer rendering.Service,
-	blobstore resource.ResourceClient,
-	configProvider apiserver.RestConfigProvider,
-	registry prometheus.Registerer,
-) *PullRequestWorker {
-	// Screenshot images are fetched server-side by the Git provider's image
-	// proxy and must be reachable from the public internet — prefer
-	// public_root_url when set. Clickable links stay on AppURL so internal
-	// reviewers reach Grafana via the canonical URL.
+// URLsFromConfig returns the URLs of a single-tenant Grafana. Screenshot images
+// are fetched server-side by the Git provider's image proxy and must be reachable
+// from the public internet, so they prefer public_root_url when set. Clickable
+// links stay on AppURL so internal reviewers reach Grafana via the canonical URL.
+func URLsFromConfig(cfg *setting.Cfg) URLProvider {
 	publicURL := cfg.AppURL
 	if cfg.ProvisioningPublicRootURL != "" {
 		publicURL = cfg.ProvisioningPublicRootURL
 	}
-	urls := URLProvider{
+	return URLProvider{
 		Internal: func(_ context.Context, _ string) string { return cfg.AppURL },
 		Public:   func(_ context.Context, _ string) string { return publicURL },
 	}
-
-	// FIXME: we should create providers for client and parsers, so that we don't have
-	// multiple connections for webhooks
-	clients := resources.NewClientFactory(configProvider)
-	parsers := resources.NewParserFactory(clients, resources.IsFolderMetadataEnabled(cfg))
-	screenshotRenderer := NewScreenshotRenderer(renderer, blobstore)
-	evaluator := NewEvaluator(screenshotRenderer, parsers, urls, registry)
-	commenter := NewCommenter(cfg.ProvisioningAllowImageRendering)
-
-	return NewPullRequestWorker(evaluator, commenter, registry)
 }
 
 //go:generate mockery --name=Evaluator --structname=MockEvaluator --inpackage --filename=mock_evaluator.go --with-expecter
@@ -104,7 +85,7 @@ func (c *PullRequestWorker) Process(ctx context.Context,
 	ctx = logging.Context(ctx, logger)
 	ctx, span := tracing.Start(ctx, "provisioning.pullrequest.process")
 	defer func() {
-		if processErr != nil {
+		if processErr != nil && !jobs.IsWarning(processErr) {
 			_ = tracing.Error(span, processErr)
 		}
 		span.End()
@@ -135,8 +116,20 @@ func (c *PullRequestWorker) Process(ctx context.Context,
 	logger.Info("process pull request")
 	defer logger.Info("pull request processed")
 
+	if opts.IsFork != nil && *opts.IsFork {
+		logger.Info("skipping fork pull request preview")
+		if err := c.commenter.Comment(ctx, prRepo, opts.PR, changeInfo{UnsupportedFork: true}); err != nil {
+			c.metrics.recordCommentPosted(utils.ErrorOutcome)
+			return fmt.Errorf("comment pull request: %w", err)
+		}
+		c.metrics.recordCommentPosted(utils.SuccessOutcome)
+		progress.SetFinalMessage(ctx, unsupportedForkMessage)
+		outcome = utils.SuccessOutcome
+		return nil
+	}
+
 	progress.SetMessage(ctx, "listing pull request files")
-	base, err := prRepo.MergeBase(ctx, opts.Ref)
+	base, err := prRepo.PullRequestClient().MergeBase(ctx, prRepo.Config().Branch(), opts.Ref)
 	if err != nil {
 		base = prRepo.Config().Branch()
 		logger.Warn("failed to resolve pull request base, falling back to the configured branch", "error", err, "branch", base)
@@ -144,6 +137,12 @@ func (c *PullRequestWorker) Process(ctx context.Context,
 
 	files, err := prRepo.CompareFiles(ctx, base, opts.Ref)
 	if err != nil {
+		var missingRef *repository.CompareRefNotFoundError
+		if errors.As(err, &missingRef) && missingRef.Ref == opts.Ref {
+			outcome = string(provisioning.JobStateWarning)
+			logger.Info("pull request ref no longer exists, skipping preview", "ref", opts.Ref)
+			return jobs.AsWarning(fmt.Errorf("pull request ref %q no longer exists; preview skipped", opts.Ref))
+		}
 		logger.Error("failed to list pull request files", "error", err)
 		return fmt.Errorf("failed to list pull request files: %w", err)
 	}

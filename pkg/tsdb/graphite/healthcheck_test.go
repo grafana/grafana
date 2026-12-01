@@ -1,7 +1,6 @@
 package graphite
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -85,7 +84,7 @@ func Test_CheckHealth(t *testing.T) {
 			Headers:       nil,
 		}
 
-		res, err := s.CheckHealth(context.Background(), req)
+		res, err := s.CheckHealth(t.Context(), req)
 		assert.NoError(t, err)
 		assert.Equal(t, backend.HealthStatusOk, res.Status)
 	})
@@ -103,7 +102,7 @@ func Test_CheckHealth(t *testing.T) {
 			Headers:       nil,
 		}
 
-		res, err := s.CheckHealth(context.Background(), req)
+		res, err := s.CheckHealth(t.Context(), req)
 		assert.NoError(t, err)
 		assert.Equal(t, backend.HealthStatusError, res.Status)
 		assert.Equal(t, "Graphite health check failed. See details below", res.Message)
@@ -113,7 +112,7 @@ func Test_CheckHealth(t *testing.T) {
 
 func getPluginContext() backend.PluginContext {
 	return backend.PluginContext{
-		OrgID:               0,
+		OrgID:               0, //nolint:staticcheck // Exercise the legacy plugin context.
 		PluginID:            "graphite",
 		User:                nil,
 		AppInstanceSettings: nil,

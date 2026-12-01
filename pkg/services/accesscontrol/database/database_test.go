@@ -1,7 +1,6 @@
 package database_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/database"
 	rs "github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
@@ -99,7 +99,7 @@ func TestIntegrationAccessControlStore_GetUserPermissions(t *testing.T) {
 			user, team := createUserAndTeam(t, sql, usrSvc, teamSvc, tt.orgID)
 
 			for _, id := range tt.userPermissions {
-				_, err := permissionStore.SetUserResourcePermission(context.Background(), tt.orgID, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+				_, err := permissionStore.SetUserResourcePermission(t.Context(), tt.orgID, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 					Actions:    []string{"dashboards:write"},
 					Resource:   "dashboards",
 					ResourceID: id,
@@ -108,7 +108,7 @@ func TestIntegrationAccessControlStore_GetUserPermissions(t *testing.T) {
 			}
 
 			for _, id := range tt.teamPermissions {
-				_, err := permissionStore.SetTeamResourcePermission(context.Background(), tt.orgID, team.ID, rs.SetResourcePermissionCommand{
+				_, err := permissionStore.SetTeamResourcePermission(t.Context(), tt.orgID, team.ID, rs.SetResourcePermissionCommand{
 					Actions:    []string{"dashboards:read"},
 					Resource:   "dashboards",
 					ResourceID: id,
@@ -117,7 +117,7 @@ func TestIntegrationAccessControlStore_GetUserPermissions(t *testing.T) {
 			}
 
 			for _, id := range tt.builtinPermissions {
-				_, err := permissionStore.SetBuiltInResourcePermission(context.Background(), tt.orgID, "Admin", rs.SetResourcePermissionCommand{
+				_, err := permissionStore.SetBuiltInResourcePermission(t.Context(), tt.orgID, "Admin", rs.SetResourcePermissionCommand{
 					Actions:    []string{"dashboards:read"},
 					Resource:   "dashboards",
 					ResourceID: id,
@@ -141,7 +141,7 @@ func TestIntegrationAccessControlStore_GetUserPermissions(t *testing.T) {
 				userID = 0
 				teamIDs = []int64{}
 			}
-			permissions, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+			permissions, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 				OrgID:   tt.orgID,
 				UserID:  userID,
 				Roles:   roles,
@@ -197,7 +197,7 @@ func TestIntegrationAccessControlStore_GetTeamsPermissions(t *testing.T) {
 					Name:  fmt.Sprintf("team-%v", i),
 					OrgID: tt.orgID,
 				}
-				team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+				team, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 				require.NoError(t, err)
 				teams = append(teams, team)
 			}
@@ -205,7 +205,7 @@ func TestIntegrationAccessControlStore_GetTeamsPermissions(t *testing.T) {
 			for teamIDx, teamPermissions := range tt.teamsPermissions {
 				for _, id := range teamPermissions {
 					team := teams[teamIDx]
-					_, err := permissionStore.SetTeamResourcePermission(context.Background(), tt.orgID, team.ID, rs.SetResourcePermissionCommand{
+					_, err := permissionStore.SetTeamResourcePermission(t.Context(), tt.orgID, team.ID, rs.SetResourcePermissionCommand{
 						Actions:    []string{"dashboards:read"},
 						Resource:   "dashboards",
 						ResourceID: id,
@@ -221,7 +221,7 @@ func TestIntegrationAccessControlStore_GetTeamsPermissions(t *testing.T) {
 				}
 			}
 
-			teamsPermissions, err := store.GetTeamsPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+			teamsPermissions, err := store.GetTeamsPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 				TeamIDs: teamIDs,
 				OrgID:   tt.orgID,
 			})
@@ -247,7 +247,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		// This simulates the state of a DB that had permissions before action sets
 		// were enabled by default: individual actions are stale (redundant), but
 		// action set permissions now also exist.
-		_, err := permissionStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
+		_, err := permissionStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
 			Actions:           []string{"dashboards:read", "dashboards:write", "dashboards:view", "dashboards:edit"},
 			Resource:          "dashboards",
 			ResourceAttribute: "uid",
@@ -256,7 +256,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		require.NoError(t, err)
 
 		// Also add a folder permission with both individual and action set actions
-		_, err = permissionStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
 			Actions:           []string{"folders:read", "folders:write", "folders:view", "folders:edit"},
 			Resource:          "folders",
 			ResourceAttribute: "uid",
@@ -265,7 +265,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		require.NoError(t, err)
 
 		// Add a non-dashboard/folder permission (should NOT be filtered)
-		_, err = permissionStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: usr.ID}, rs.SetResourcePermissionCommand{
 			Actions:           []string{"teams:read"},
 			Resource:          "teams",
 			ResourceAttribute: "id",
@@ -274,7 +274,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		require.NoError(t, err)
 
 		// Without filter: all 9 permissions should be returned (4 dashboard + 4 folder + 1 team)
-		allPerms, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		allPerms, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:                              1,
 			UserID:                             usr.ID,
 			ExcludeRedundantManagedPermissions: false,
@@ -284,7 +284,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 
 		// With filter: only action set permissions + non-dashboard/folder permissions
 		// Expected: dashboards:view, dashboards:edit, folders:view, folders:edit, teams:read = 5
-		filteredPerms, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		filteredPerms, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:                              1,
 			UserID:                             usr.ID,
 			ExcludeRedundantManagedPermissions: true,
@@ -315,11 +315,11 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 			Name:  "test-team",
 			OrgID: 1,
 		}
-		createdTeam, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+		createdTeam, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 		require.NoError(t, err)
 
 		// Create team permissions with both individual and action set actions
-		_, err = permissionStore.SetTeamResourcePermission(context.Background(), 1, createdTeam.ID, rs.SetResourcePermissionCommand{
+		_, err = permissionStore.SetTeamResourcePermission(t.Context(), 1, createdTeam.ID, rs.SetResourcePermissionCommand{
 			Actions:           []string{"dashboards:read", "dashboards:write", "dashboards:view", "dashboards:admin"},
 			Resource:          "dashboards",
 			ResourceAttribute: "uid",
@@ -328,7 +328,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		require.NoError(t, err)
 
 		// Add a non-dashboard/folder permission
-		_, err = permissionStore.SetTeamResourcePermission(context.Background(), 1, createdTeam.ID, rs.SetResourcePermissionCommand{
+		_, err = permissionStore.SetTeamResourcePermission(t.Context(), 1, createdTeam.ID, rs.SetResourcePermissionCommand{
 			Actions:           []string{"teams:read"},
 			Resource:          "teams",
 			ResourceAttribute: "id",
@@ -337,7 +337,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		require.NoError(t, err)
 
 		// Without filter: all 5 permissions (4 dashboard + 1 team)
-		allPerms, err := store.GetTeamsPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		allPerms, err := store.GetTeamsPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			TeamIDs:                            []int64{createdTeam.ID},
 			OrgID:                              1,
 			ExcludeRedundantManagedPermissions: false,
@@ -350,7 +350,7 @@ func TestIntegrationAccessControlStore_ExcludeRedundantManagedPermissions(t *tes
 		assert.Equal(t, 5, totalCount)
 
 		// With filter: only action set + non-dashboard/folder (3 total: dashboards:view, dashboards:admin, teams:read)
-		filteredPerms, err := store.GetTeamsPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		filteredPerms, err := store.GetTeamsPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			TeamIDs:                            []int64{createdTeam.ID},
 			OrgID:                              1,
 			ExcludeRedundantManagedPermissions: true,
@@ -381,7 +381,7 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		user, _ := createUserAndTeam(t, sql, usrSvc, teamSvc, 1)
 
 		// generate permissions in org 1
-		_, err := permissionsStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err := permissionsStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:    []string{"dashboards:write"},
 			Resource:   "dashboards",
 			ResourceID: "1",
@@ -389,17 +389,17 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		require.NoError(t, err)
 
 		// generate permissions in org 2
-		_, err = permissionsStore.SetUserResourcePermission(context.Background(), 2, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionsStore.SetUserResourcePermission(t.Context(), 2, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:    []string{"dashboards:write"},
 			Resource:   "dashboards",
 			ResourceID: "1",
 		}, nil)
 		require.NoError(t, err)
 
-		err = store.DeleteUserPermissions(context.Background(), accesscontrol.GlobalOrgID, user.ID)
+		err = store.DeleteUserPermissions(t.Context(), accesscontrol.GlobalOrgID, user.ID)
 		require.NoError(t, err)
 
-		permissions, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:  1,
 			UserID: user.ID,
 			Roles:  []string{"Admin"},
@@ -407,7 +407,7 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, permissions, 0)
 
-		permissions, err = store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err = store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:  2,
 			UserID: user.ID,
 			Roles:  []string{"Admin"},
@@ -421,7 +421,7 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		user, _ := createUserAndTeam(t, sql, usrSvc, teamSvc, 1)
 
 		// generate permissions in org 1
-		_, err := permissionsStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err := permissionsStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:    []string{"dashboards:write"},
 			Resource:   "dashboards",
 			ResourceID: "1",
@@ -429,17 +429,17 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		require.NoError(t, err)
 
 		// generate permissions in org 2
-		_, err = permissionsStore.SetUserResourcePermission(context.Background(), 2, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionsStore.SetUserResourcePermission(t.Context(), 2, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:    []string{"dashboards:write"},
 			Resource:   "dashboards",
 			ResourceID: "1",
 		}, nil)
 		require.NoError(t, err)
 
-		err = store.DeleteUserPermissions(context.Background(), 1, user.ID)
+		err = store.DeleteUserPermissions(t.Context(), 1, user.ID)
 		require.NoError(t, err)
 
-		permissions, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:  1,
 			UserID: user.ID,
 			Roles:  []string{"Admin"},
@@ -447,7 +447,7 @@ func TestIntegrationAccessControlStore_DeleteUserPermissions(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, permissions, 0)
 
-		permissions, err = store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err = store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:  2,
 			UserID: user.ID,
 			Roles:  []string{"Admin"},
@@ -465,7 +465,7 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		user, team := createUserAndTeam(t, sql, usrSvc, teamSvc, 1)
 
 		// grant permission to the team
-		_, err := permissionsStore.SetTeamResourcePermission(context.Background(), 1, team.ID, rs.SetResourcePermissionCommand{
+		_, err := permissionsStore.SetTeamResourcePermission(t.Context(), 1, team.ID, rs.SetResourcePermissionCommand{
 			Actions:           []string{"dashboards:write"},
 			Resource:          "dashboards",
 			ResourceAttribute: "uid",
@@ -474,7 +474,7 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		require.NoError(t, err)
 
 		// generate permissions scoped to the team
-		_, err = permissionsStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionsStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:           []string{"team:read"},
 			Resource:          "teams",
 			ResourceAttribute: "id",
@@ -482,10 +482,10 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		}, nil)
 		require.NoError(t, err)
 
-		err = store.DeleteTeamPermissions(context.Background(), 1, team.ID)
+		err = store.DeleteTeamPermissions(t.Context(), 1, team.ID)
 		require.NoError(t, err)
 
-		permissions, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:   1,
 			UserID:  user.ID,
 			Roles:   []string{"Admin"},
@@ -499,7 +499,7 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		user, team := createUserAndTeam(t, sql, usrSvc, teamSvc, 1)
 
 		// grant permission to the team
-		_, err := permissionsStore.SetTeamResourcePermission(context.Background(), 1, team.ID, rs.SetResourcePermissionCommand{
+		_, err := permissionsStore.SetTeamResourcePermission(t.Context(), 1, team.ID, rs.SetResourcePermissionCommand{
 			Actions:           []string{"dashboards:write"},
 			Resource:          "dashboards",
 			ResourceAttribute: "uid",
@@ -508,7 +508,7 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		require.NoError(t, err)
 
 		// generate permissions scoped to another team
-		_, err = permissionsStore.SetUserResourcePermission(context.Background(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
+		_, err = permissionsStore.SetUserResourcePermission(t.Context(), 1, accesscontrol.User{ID: user.ID}, rs.SetResourcePermissionCommand{
 			Actions:           []string{"team:read"},
 			Resource:          "teams",
 			ResourceAttribute: "id",
@@ -516,10 +516,10 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 		}, nil)
 		require.NoError(t, err)
 
-		err = store.DeleteTeamPermissions(context.Background(), 1, team.ID)
+		err = store.DeleteTeamPermissions(t.Context(), 1, team.ID)
 		require.NoError(t, err)
 
-		permissions, err := store.GetUserPermissions(context.Background(), accesscontrol.GetUserPermissionsQuery{
+		permissions, err := store.GetUserPermissions(t.Context(), accesscontrol.GetUserPermissionsQuery{
 			OrgID:   1,
 			UserID:  user.ID,
 			Roles:   []string{"Admin"},
@@ -532,10 +532,10 @@ func TestIntegrationAccessControlStore_DeleteTeamPermissions(t *testing.T) {
 
 func createUserAndTeam(t *testing.T, store db.DB, userSrv user.Service, teamSvc team.Service, orgID int64) (*user.User, team.Team) {
 	t.Helper()
-	dbHelper, err := legacysql.NewDatabaseProvider(store)(context.Background())
+	dbHelper, err := legacysql.NewDatabaseProvider(store)(t.Context())
 	require.NoError(t, err)
 
-	user, err := userSrv.Create(context.Background(), &user.CreateUserCommand{
+	user, err := userSrv.Create(t.Context(), &user.CreateUserCommand{
 		Login: "user",
 		OrgID: orgID,
 	})
@@ -545,10 +545,10 @@ func createUserAndTeam(t *testing.T, store db.DB, userSrv user.Service, teamSvc 
 		Name:  "team",
 		OrgID: orgID,
 	}
-	createdTeam, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+	createdTeam, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 	require.NoError(t, err)
 
-	err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return teamimpl.AddOrUpdateTeamMemberHook(dbHelper, sess, user.ID, orgID, createdTeam.ID, false, team.PermissionTypeMember)
 	})
 	require.NoError(t, err)
@@ -574,12 +574,12 @@ type dbUser struct {
 
 func createUsersAndTeams(t *testing.T, store db.DB, svcs helperServices, orgID int64, users []testUser) []dbUser {
 	t.Helper()
-	dbHelper, err := legacysql.NewDatabaseProvider(store)(context.Background())
+	dbHelper, err := legacysql.NewDatabaseProvider(store)(t.Context())
 	require.NoError(t, err)
 	res := []dbUser{}
 
 	for i := range users {
-		user, err := svcs.userSvc.Create(context.Background(), &user.CreateUserCommand{
+		user, err := svcs.userSvc.Create(t.Context(), &user.CreateUserCommand{
 			Login:   fmt.Sprintf("user%v", i+1),
 			OrgID:   orgID,
 			IsAdmin: users[i].isAdmin,
@@ -589,7 +589,7 @@ func createUsersAndTeams(t *testing.T, store db.DB, svcs helperServices, orgID i
 
 		// User is not member of the org
 		if users[i].orgRole == "" {
-			err = svcs.orgSvc.RemoveOrgUser(context.Background(),
+			err = svcs.orgSvc.RemoveOrgUser(t.Context(),
 				&org.RemoveOrgUserCommand{OrgID: orgID, UserID: user.ID})
 			require.NoError(t, err)
 
@@ -601,15 +601,15 @@ func createUsersAndTeams(t *testing.T, store db.DB, svcs helperServices, orgID i
 			Name:  fmt.Sprintf("team%v", i+1),
 			OrgID: orgID,
 		}
-		createdTeam, err := svcs.teamSvc.CreateTeam(context.Background(), &teamCmd)
+		createdTeam, err := svcs.teamSvc.CreateTeam(t.Context(), &teamCmd)
 		require.NoError(t, err)
 
-		err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			return teamimpl.AddOrUpdateTeamMemberHook(dbHelper, sess, user.ID, orgID, createdTeam.ID, false, team.PermissionTypeMember)
 		})
 		require.NoError(t, err)
 
-		err = svcs.orgSvc.UpdateOrgUser(context.Background(),
+		err = svcs.orgSvc.UpdateOrgUser(t.Context(),
 			&org.UpdateOrgUserCommand{Role: users[i].orgRole, OrgID: orgID, UserID: user.ID})
 		require.NoError(t, err)
 
@@ -626,12 +626,12 @@ func setupTestEnv(t testing.TB) (*database.AccessControlStore, rs.Store, user.Se
 	cfg.AutoAssignOrgId = 1
 	acstore := database.ProvideService(sql)
 	permissionStore := rs.NewStore(cfg, sql, featuremgmt.WithFeatures())
-	teamService, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, tracing.InitializeTracerForTest(), nil)
+	teamService, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, tracing.InitializeTracerForTest(), nil, iam.Features{})
 	require.NoError(t, err)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, quotatest.New(false, nil))
 	require.NoError(t, err)
 
-	orgID, err := orgService.GetOrCreate(context.Background(), "test")
+	orgID, err := orgService.GetOrCreate(t.Context(), "test")
 	require.Equal(t, int64(1), orgID)
 	require.NoError(t, err)
 
@@ -646,7 +646,7 @@ func setupTestEnv(t testing.TB) (*database.AccessControlStore, rs.Store, user.Se
 func TestIntegrationAccessControlStore_SearchUsersPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	readTeamPerm := func(teamID string) rs.SetResourcePermissionCommand {
 		return rs.SetResourcePermissionCommand{
 			Actions:           []string{"teams:read"},
@@ -923,7 +923,7 @@ func TestIntegrationAccessControlStore_SearchUsersPermissions(t *testing.T) {
 func TestIntegrationAccessControlStore_GetUsersBasicRoles(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	tests := []struct {
 		name       string
 		users      []testUser

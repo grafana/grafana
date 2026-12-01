@@ -853,7 +853,7 @@ func TestSocialAzureAD_UserInfo(t *testing.T) {
 
 			urls := s.getAzureJWKSURLs()
 			cacheKey := s.getJWKSCacheKeyForURL(urls[0])
-			err = cache.Set(context.Background(), cacheKey, jwksDump, 0)
+			err = cache.Set(t.Context(), cacheKey, jwksDump, 0)
 			require.NoError(t, err)
 
 			cl := jwt.Claims{
@@ -899,9 +899,9 @@ func TestSocialAzureAD_UserInfo(t *testing.T) {
 				token = token.WithExtra(map[string]any{"id_token": raw})
 			}
 
-			tt.args.client = s.Client(context.Background(), token)
+			tt.args.client = s.Client(t.Context(), token)
 
-			got, err := s.UserInfo(context.Background(), tt.args.client, token)
+			got, err := s.UserInfo(t.Context(), tt.args.client, token)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -1029,7 +1029,7 @@ func TestSocialAzureAD_SkipOrgRole(t *testing.T) {
 
 			urls := s.getAzureJWKSURLs()
 			cacheKey := s.getJWKSCacheKeyForURL(urls[0])
-			err = cache.Set(context.Background(), cacheKey, jwksDump, 0)
+			err = cache.Set(t.Context(), cacheKey, jwksDump, 0)
 			require.NoError(t, err)
 
 			cl := jwt.Claims{
@@ -1075,9 +1075,9 @@ func TestSocialAzureAD_SkipOrgRole(t *testing.T) {
 				token = token.WithExtra(map[string]any{"id_token": raw})
 			}
 
-			provClient := s.Client(context.Background(), token)
+			provClient := s.Client(t.Context(), token)
 
-			got, err := s.UserInfo(context.Background(), provClient, token)
+			got, err := s.UserInfo(t.Context(), provClient, token)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("UserInfo() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1308,7 +1308,7 @@ func TestSocialAzureAD_Validate(t *testing.T) {
 			if tc.requester == nil {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -1387,7 +1387,7 @@ func TestSocialAzureAD_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewAzureADProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -1444,7 +1444,7 @@ func TestSocialAzureAD_Reload_ExtraFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewAzureADProvider(t, tc.info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			require.NoError(t, err)
 
 			require.EqualValues(t, tc.expectedAllowedOrganizations, s.allowedOrganizations)
@@ -1511,7 +1511,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 		}
 
 		// Create a context with the mock client
-		ctx := context.WithValue(context.Background(), oauth2.HTTPClient, server.Client())
+		ctx := context.WithValue(t.Context(), oauth2.HTTPClient, server.Client())
 
 		// Get a new token (this should trigger a refresh)
 		ts := s.TokenSource(ctx, token)
@@ -1532,7 +1532,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 			Expiry:       time.Now().Add(-time.Hour),
 		}
 
-		ts := s.TokenSource(context.Background(), token)
+		ts := s.TokenSource(t.Context(), token)
 		_, err := ts.Token()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to read workload identity token file")
@@ -1557,7 +1557,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 			RefreshToken: "old-refresh-token",
 			Expiry:       time.Now().Add(-time.Hour),
 		}
-		ctx := context.WithValue(context.Background(), oauth2.HTTPClient, server.Client())
+		ctx := context.WithValue(t.Context(), oauth2.HTTPClient, server.Client())
 
 		ts := s.TokenSource(ctx, token)
 		_, err = ts.Token()
@@ -1579,7 +1579,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 			Expiry:      time.Now().Add(-time.Hour),
 		}
 
-		ts := s.TokenSource(context.Background(), token)
+		ts := s.TokenSource(t.Context(), token)
 		_, err = ts.Token()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "no refresh token available to refresh the access token")
@@ -1605,7 +1605,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 			RefreshToken: "old-refresh-token",
 			Expiry:       time.Now().Add(-time.Hour),
 		}
-		ctx := context.WithValue(context.Background(), oauth2.HTTPClient, server.Client())
+		ctx := context.WithValue(t.Context(), oauth2.HTTPClient, server.Client())
 
 		ts := s.TokenSource(ctx, token)
 		_, err = ts.Token()
@@ -1633,7 +1633,7 @@ func TestSocialAzureAD_TokenSource_ManagedIdentity(t *testing.T) {
 			Expiry:       time.Now().Add(time.Hour),
 		}
 
-		ts := s.TokenSource(context.Background(), token)
+		ts := s.TokenSource(t.Context(), token)
 		got, err := ts.Token()
 		require.NoError(t, err)
 		assert.Equal(t, "valid-access-token", got.AccessToken)
@@ -1647,7 +1647,7 @@ func TestSocialAzureAD_TokenSource_ManagedIdentity(t *testing.T) {
 			Expiry:      time.Now().Add(time.Hour),
 		}
 
-		ts := s.TokenSource(context.Background(), token)
+		ts := s.TokenSource(t.Context(), token)
 		_, ok := ts.(*azureADManagedIdentityTokenSource)
 		require.True(t, ok, "expected azureADManagedIdentityTokenSource type")
 	})
@@ -1661,9 +1661,40 @@ func TestSocialAzureAD_TokenSource_ManagedIdentity(t *testing.T) {
 			Expiry:      time.Now().Add(-time.Hour),
 		}
 
-		ts := s.TokenSource(context.Background(), token)
+		ts := s.TokenSource(t.Context(), token)
 		_, err := ts.Token()
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "no refresh token available to refresh the access token")
 	})
+}
+
+func TestValidateAllowedGroupsUUIDFormats(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		group string
+		valid bool
+	}{
+		{name: "canonical", group: "0bb9c9cc-4945-418f-9b6a-c1d3b81141b0", valid: true},
+		{name: "compact", group: "0bb9c9cc4945418f9b6ac1d3b81141b0", valid: true},
+		{name: "braced", group: "{0bb9c9cc-4945-418f-9b6a-c1d3b81141b0}", valid: true},
+		{name: "lowercase URN", group: "urn:uuid:0bb9c9cc-4945-418f-9b6a-c1d3b81141b0", valid: true},
+		{name: "uppercase URN", group: "URN:UUID:0BB9C9CC-4945-418F-9B6A-C1D3B81141B0", valid: true},
+		{name: "mixed case URN", group: "UrN:UuId:0bb9c9cc-4945-418f-9b6a-c1d3b81141b0", valid: true},
+		{name: "empty", group: ""},
+		{name: "prefix only", group: "URN:UUID:"},
+		{name: "invalid prefix", group: "URN:GUID:0bb9c9cc-4945-418f-9b6a-c1d3b81141b0"},
+		{name: "invalid UUID", group: "URN:UUID:0bb9c9cc-4945-418f-9b6a-c1d3b81141bz"},
+		{name: "compact URN", group: "URN:UUID:0bb9c9cc4945418f9b6ac1d3b81141b0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := &social.OAuthInfo{AllowedGroups: []string{tc.group}}
+			err := validateAllowedGroups(info, nil)
+			if tc.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+			require.Equal(t, []string{tc.group}, info.AllowedGroups)
+		})
+	}
 }

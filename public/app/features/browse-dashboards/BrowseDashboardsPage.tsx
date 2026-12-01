@@ -8,13 +8,15 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { Drawer, FilterInput, IconButton, useStyles2, Text, Stack } from '@grafana/ui';
-import { useGetFolderQueryFacade, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
+import { Drawer, FilterInput, IconButton, useStyles2, Text } from '@grafana/ui';
+import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { Page } from 'app/core/components/Page/Page';
+import { NavID } from 'app/core/navtree/constants';
+import { useDashboardsPageNav } from 'app/features/browse-dashboards/hooks/useDashboardsPageNav';
 import { useNavModel } from 'app/features/browse-dashboards/hooks/useNavModel';
+import { useRefreshOnRepositorySync } from 'app/features/browse-dashboards/hooks/useRefreshOnRepositorySync';
 import { useDispatch } from 'app/types/store';
 
-import { FolderRepo } from '../../core/components/NestedFolderPicker/FolderRepo';
 import { TemplateDashboardModal } from '../dashboard/dashgrid/DashboardLibrary/TemplateDashboardModal';
 import { useTemplateDashboardsAvailability } from '../dashboard/dashgrid/DashboardLibrary/hooks/useTemplateDashboardsAvailability';
 import { ProvisionedFolderPreviewBanner } from '../provisioning/components/Folders/ProvisionedFolderPreviewBanner';
@@ -29,6 +31,7 @@ import { BrowseActions } from './components/BrowseActions/BrowseActions';
 import { BrowseFilters } from './components/BrowseFilters';
 import { BrowseView } from './components/BrowseView';
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
+import { FolderPageTitle } from './components/FolderPageTitle';
 import { QuotaLimitBanner } from './components/QuotaLimitBanner';
 import { RecentlyViewedDashboards } from './components/RecentlyViewedDashboards';
 import { SearchView } from './components/SearchView';
@@ -55,11 +58,13 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     orphanedRepoName,
     repository,
     folder: folderResource,
+    isLoading: isRepositoryViewLoading,
   } = useGetResourceRepositoryView({ folderName: folderUID });
   const isRecentlyViewedEnabledValue = useBooleanFlagValue('recentlyViewedDashboards', false);
-  const isExperimentRecentlyViewedDashboards = useBooleanFlagValue('experimentRecentlyViewedDashboards', false);
   const { isAvailable: isTemplateDashboardsAvailable } = useTemplateDashboardsAvailability();
   const isRecentlyViewedEnabled = !folderUID && isRecentlyViewedEnabledValue;
+
+  useRefreshOnRepositorySync(isRepositoryViewLoading ? undefined : { folderUID, repository: repository?.name });
 
   // CUJ-only signal: silent so it doesn't create analytics noise
   useEffect(() => {
@@ -94,31 +99,31 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     }
   }, [isSearching, searchState.result, stateManager]);
 
-  // Emit exposure event for A/A test once when page loads
-  const hasEmittedExposureEvent = useRef(false);
+  // Report once per page load when the recently viewed section is shown
+  const hasReportedListViewed = useRef(false);
 
   useEffect(() => {
-    if (!isRecentlyViewedEnabled || hasEmittedExposureEvent.current) {
+    if (!isRecentlyViewedEnabled || hasReportedListViewed.current) {
       return;
     }
 
-    hasEmittedExposureEvent.current = true;
-    const isExperimentTreatment = isExperimentRecentlyViewedDashboards;
+    hasReportedListViewed.current = true;
+    reportInteraction('dashboards_browse_list_viewed');
+  }, [isRecentlyViewedEnabled]);
 
-    reportInteraction('dashboards_browse_list_viewed', {
-      experiment_dashboard_list_recently_viewed: isExperimentTreatment ? 'treatment' : 'control',
-      has_recently_viewed_component: isExperimentTreatment,
-    });
-  }, [isRecentlyViewedEnabled, isExperimentRecentlyViewedDashboards]);
+  const { data: folderDTO } = useGetCombinedFolderQuery(folderUID);
+  const folderNav = useNavModel(folderDTO, 'dashboards');
+  // At root the Dashboards pages share a tab bar; inside a folder the folder's
+  // own tabs win
+  const currentPageId = isStarredView ? NavID.starred : NavID.dashboards;
+  const rootNav = useDashboardsPageNav(NavID.dashboards, currentPageId);
+  const tabsNav = folderUID ? undefined : rootNav;
+  const navModel = tabsNav ?? folderNav;
 
-  const { data: folderDTO } = useGetFolderQueryFacade(folderUID);
-  const navModel = useNavModel(folderDTO, 'dashboards');
-
-  const [saveFolder] = useUpdateFolder();
   const hasSelection = useHasSelection();
 
   // Fetch the root (aka general) folder if we're not in a specific folder
-  const { data: rootFolderDTO } = useGetFolderQueryFacade(folderDTO ? undefined : 'general');
+  const { data: rootFolderDTO } = useGetCombinedFolderQuery(folderDTO ? undefined : 'general');
   const folder = folderDTO ?? rootFolderDTO;
 
   const { canEditFolders, canDeleteFolders, canDeleteDashboards, canEditDashboards } = getFolderPermissions(folder);
@@ -133,53 +138,29 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     canDeleteDashboards,
     isReadOnlyRepo,
   };
-  const onEditTitle = async (newValue: string) => {
-    if (folderDTO) {
-      const result = await saveFolder({
-        ...folderDTO,
-        title: newValue,
-      });
-      if ('error' in result) {
-        reportInteraction('grafana_browse_dashboards_page_edit_folder_name', {
-          status: 'failed_with_error',
-        });
-        throw result.error;
-      } else {
-        reportInteraction('grafana_browse_dashboards_page_edit_folder_name', { status: 'success' });
-      }
-    } else {
-      reportInteraction('grafana_browse_dashboards_page_edit_folder_name', { status: 'failed_no_folderDTO' });
-    }
-  };
-
-  const renderTitle = (title: string) => {
-    return (
-      <Stack alignItems={'center'} gap={2}>
-        <Text element={'h1'}>{title}</Text>
-        {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
-          <IconButton
-            name="pen"
-            size="lg"
-            tooltip={t('browse-dashboards.action.rename-provisioned-folder', 'Rename provisioned folder')}
-            onClick={() => setShowRenameDrawer(true)}
-          />
-        )}
-        <FolderRepo
-          folder={folder}
-          enableRepositoryLink
-          sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
+  const renderTitle = (title: string) => (
+    <FolderPageTitle
+      title={title}
+      folder={folderDTO}
+      sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
+    >
+      {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
+        <IconButton
+          name="pen"
+          size="lg"
+          tooltip={t('browse-dashboards.action.rename-provisioned-folder', 'Rename provisioned folder')}
+          onClick={() => setShowRenameDrawer(true)}
         />
-      </Stack>
-    );
-  };
+      )}
+    </FolderPageTitle>
+  );
 
   return (
     <Page
-      navId={isStarredView ? 'starred' : 'dashboards/browse'}
+      navId={currentPageId}
       pageNav={navModel}
-      onEditTitle={showEditTitle && !isProvisionedFolder ? onEditTitle : undefined}
       renderTitle={renderTitle}
-      actions={<FolderDetailsActions folderDTO={folderDTO} />}
+      actions={<FolderDetailsActions folderDTO={folderDTO} showRecentlyDeleted={!tabsNav?.children} />}
     >
       <Page.Contents className={styles.pageContents}>
         <ProvisionedFolderPreviewBanner queryParams={queryParams} />
@@ -201,7 +182,8 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
           />
         </div>
 
-        {hasSelection ? <BrowseActions folderDTO={folderDTO} /> : <BrowseFilters />}
+        {!hasSelection && <BrowseFilters />}
+        <BrowseActions folderDTO={folderDTO} />
 
         <div className={styles.subView}>
           <AutoSizer>
@@ -220,6 +202,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
                   width={width}
                   height={height}
                   folderUID={folderUID}
+                  folder={folderDTO}
                   isReadOnlyRepo={isReadOnlyRepo}
                   isProvisionedFolder={isProvisionedFolder}
                 />

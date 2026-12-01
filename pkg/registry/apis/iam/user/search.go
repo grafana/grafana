@@ -2,22 +2,17 @@ package user
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"k8s.io/apimachinery/pkg/selection"
 	k8scommon "k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
@@ -28,11 +23,8 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
-	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/storage/unified/search/builders"
-	"github.com/grafana/grafana/pkg/util"
+	"github.com/grafana/grafana/pkg/services/login"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
@@ -59,26 +51,37 @@ var userAccessControlChecks = []accessControlCheck{
 	{action: "users.roles:read", group: iamv0.GROUP, resource: "rolebindings", verb: utils.VerbList},
 }
 
-type SearchHandler struct {
-	log          log.Logger
-	client       resourcepb.ResourceIndexClient
-	tracer       trace.Tracer
-	cfg          *setting.Cfg
-	accessClient authlib.AccessClient
+// AuthLabelProvider resolves the most recently used auth module per user.
+type AuthLabelProvider interface {
+	GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
 }
 
-func NewSearchHandler(tracer trace.Tracer, searchClient resourcepb.ResourceIndexClient, cfg *setting.Cfg, accessClient authlib.AccessClient) *SearchHandler {
+type SearchHandler struct {
+	log          log.Logger
+	client       *dualwrite.Selector[SearchBackend]
+	tracer       trace.Tracer
+	accessClient authlib.AccessClient
+	authLabel    AuthLabelProvider
+}
+
+func NewSearchHandler(tracer trace.Tracer, searchClient *dualwrite.Selector[SearchBackend], accessClient authlib.AccessClient, authLabels AuthLabelProvider) *SearchHandler {
 	return &SearchHandler{
 		client:       searchClient,
 		log:          log.New("grafana-apiserver.users.search"),
 		tracer:       tracer,
-		cfg:          cfg,
 		accessClient: accessClient,
+		authLabel:    authLabels,
 	}
 }
 
-func (s *SearchHandler) GetAPIRoutes(defs map[string]k8scommon.OpenAPIDefinition) *builder.APIRoutes {
-	searchResults := defs["github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1.GetSearchUsers"].Schema
+func (s *SearchHandler) GetAPIRoutes(_ map[string]k8scommon.OpenAPIDefinition) *builder.APIRoutes {
+	// Reference the component schema, as the definitions are built without a ref resolver
+	// and inlining one would drop the nested hit type.
+	searchResults := spec.Schema{
+		SchemaProps: spec.SchemaProps{
+			Ref: spec.MustCreateRef("#/components/schemas/" + iamv0.GetSearchUsersResponse{}.OpenAPIModelName()),
+		},
+	}
 	return &builder.APIRoutes{
 		Namespace: []builder.APIRouteHandler{
 			{
@@ -216,13 +219,15 @@ func (s *SearchHandler) GetAPIRoutes(defs map[string]k8scommon.OpenAPIDefinition
 							},
 							Responses: &spec3.Responses{
 								ResponsesProps: spec3.ResponsesProps{
-									Default: &spec3.Response{
-										ResponseProps: spec3.ResponseProps{
-											Description: "Default OK response",
-											Content: map[string]*spec3.MediaType{
-												"application/json": {
-													MediaTypeProps: spec3.MediaTypeProps{
-														Schema: &searchResults,
+									StatusCodeResponses: map[int]*spec3.Response{
+										200: {
+											ResponseProps: spec3.ResponseProps{
+												Description: "OK",
+												Content: map[string]*spec3.MediaType{
+													"application/json": {
+														MediaTypeProps: spec3.MediaTypeProps{
+															Schema: &searchResults,
+														},
 													},
 												},
 											},
@@ -280,78 +285,31 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		limit = common.DefaultListLimit
 	}
 
-	// Escape characters that are used by bleve wildcard search to be literal strings.
-	rawQuery := escapeBleveQuery(queryParams.Get("query"))
-
-	searchQuery := fmt.Sprintf(`*%s*`, rawQuery)
-
-	userGvr := iamv0.UserResourceInfo.GroupResource()
-	request := &resourcepb.ResourceSearchRequest{
-		Options: &resourcepb.ListOptions{
-			Key: &resourcepb.ResourceKey{
-				Group:     userGvr.Group,
-				Resource:  userGvr.Resource,
-				Namespace: requester.GetNamespace(),
-			},
-		},
-		Query:  searchQuery,
-		Fields: []string{resource.SEARCH_FIELD_TITLE, fieldEmail, fieldLogin, fieldLastSeenAt, fieldRole, fieldDisabled, fieldExternalAuthModules, resource.SEARCH_FIELD_CREATED, legacyIDField},
-		// The query is a wildcard (*...*), so only Name is used from each
-		// QueryField to specify which fields to search in (Boost is ignored
-		// for wildcard queries).
-		QueryFields: []*resourcepb.ResourceSearchRequest_QueryField{
-			{Name: resource.SEARCH_FIELD_TITLE},
-			{Name: fieldEmail},
-			{Name: fieldLogin},
-		},
-		Limit:  int64(limit),
-		Page:   int64(page),
-		Offset: int64(offset),
+	query := SearchQuery{
+		Namespace: requester.GetNamespace(),
+		Query:     queryParams.Get("query"),
+		Limit:     int64(limit),
+		Page:      int64(page),
+		Offset:    int64(offset),
+		Sort:      queryParams["sort"],
+	}
+	if !queryParams.Has("sort") {
+		query.Sort = []string{"login"}
 	}
 
 	span.SetAttributes(attribute.Int("limit", limit),
 		attribute.Int("page", page),
 		attribute.Int("offset", offset),
-		attribute.String("query", searchQuery))
+		attribute.String("query", query.Query))
 
-	if !requester.GetIsGrafanaAdmin() {
-		// FIXME: Use the new config service instead of the legacy one
-		hiddenUsers := []string{}
-		for user := range s.cfg.HiddenUsers {
-			if user != requester.GetUsername() {
-				hiddenUsers = append(hiddenUsers, user)
-			}
-		}
-		if len(hiddenUsers) > 0 {
-			request.Options.Fields = append(request.Options.Fields, &resourcepb.Requirement{
-				Key:      fieldLogin,
-				Operator: string(selection.NotIn),
-				Values:   hiddenUsers,
-			})
-		}
+	backend, err := s.client.Resolve(ctx)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "user search failed")
+		errhttp.Write(ctx, err, w)
+		return
 	}
-
-	if queryParams.Has("sort") {
-		for _, sort := range queryParams["sort"] {
-			currField := sort
-			desc := false
-			if strings.HasPrefix(sort, "-") {
-				currField = sort[1:]
-				desc = true
-			}
-			s := &resourcepb.ResourceSearchRequest_Sort{
-				Field: currField,
-				Desc:  desc,
-			}
-			request.SortBy = append(request.SortBy, s)
-		}
-	} else {
-		request.SortBy = append(request.SortBy, &resourcepb.ResourceSearchRequest_Sort{
-			Field: builders.USER_LOGIN,
-		})
-	}
-
-	resp, err := s.client.Search(ctx, request)
+	result, err := backend.Search(ctx, query)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "user search failed")
@@ -359,13 +317,7 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := ParseResults(resp)
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "user search parse results failed")
-		errhttp.Write(ctx, err, w)
-		return
-	}
+	s.addAuthLabels(ctx, result.Hits)
 
 	if queryParams.Get("accesscontrol") == "true" && s.accessClient != nil {
 		if err := s.stampAccessControl(ctx, requester, result.Hits); err != nil {
@@ -421,89 +373,37 @@ func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identi
 	return nil
 }
 
+func (s *SearchHandler) addAuthLabels(ctx context.Context, hits []iamv0.GetSearchUsersUserHit) {
+	if s.authLabel == nil || len(hits) == 0 {
+		return
+	}
+
+	ids := make([]int64, 0, len(hits))
+	for _, hit := range hits {
+		if hit.InternalId > 0 {
+			ids = append(ids, hit.InternalId)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	modules, err := s.authLabel.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	if err != nil {
+		s.log.Warn("failed to get user auth labels", "error", err)
+		return
+	}
+
+	for i := range hits {
+		if module, ok := modules[hits[i].InternalId]; ok {
+			hits[i].AuthLabels = []string{login.GetAuthProviderLabel(module)}
+		}
+	}
+}
+
 func (s *SearchHandler) write(w http.ResponseWriter, obj any) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(obj); err != nil {
 		s.log.Error("failed to encode JSON response", "error", err)
 	}
-}
-
-func ParseResults(result *resourcepb.ResourceSearchResponse) (*iamv0.GetSearchUsersResponse, error) {
-	if result == nil {
-		return iamv0.NewGetSearchUsersResponse(), nil
-	} else if result.Error != nil {
-		return iamv0.NewGetSearchUsersResponse(), fmt.Errorf("%d error searching: %s: %s", result.Error.Code, result.Error.Message, result.Error.Details)
-	} else if result.Results == nil {
-		return iamv0.NewGetSearchUsersResponse(), nil
-	}
-
-	colIdx := make(map[string]int, len(result.Results.Columns))
-	for i, v := range result.Results.Columns {
-		colIdx[v.Name] = i
-	}
-
-	sr := iamv0.NewGetSearchUsersResponse()
-	sr.TotalHits = result.TotalHits
-	sr.QueryCost = result.QueryCost
-	sr.MaxScore = result.MaxScore
-	sr.Hits = make([]iamv0.GetSearchUsersUserHit, 0, len(result.Results.Rows))
-
-	for _, row := range result.Results.Rows {
-		if len(row.Cells) != len(result.Results.Columns) {
-			return iamv0.NewGetSearchUsersResponse(), fmt.Errorf("error parsing user search response: mismatch number of columns and cells")
-		}
-		sr.Hits = append(sr.Hits, parseUserHit(row, colIdx))
-	}
-
-	return sr, nil
-}
-
-func parseUserHit(row *resourcepb.ResourceTableRow, colIdx map[string]int) iamv0.GetSearchUsersUserHit {
-	cell := func(name string) []byte {
-		if i, ok := colIdx[name]; ok {
-			return row.Cells[i]
-		}
-		return nil
-	}
-	asInt64 := func(name string) int64 {
-		if b := cell(name); len(b) == 8 {
-			return int64(binary.BigEndian.Uint64(b))
-		}
-		return 0
-	}
-
-	hit := iamv0.GetSearchUsersUserHit{
-		Name:    row.Key.Name,
-		Title:   string(cell(resource.SEARCH_FIELD_TITLE)),
-		Email:   string(cell(builders.USER_EMAIL)),
-		Login:   string(cell(builders.USER_LOGIN)),
-		Role:    string(cell(builders.USER_ROLE)),
-		Created: asInt64(resource.SEARCH_FIELD_CREATED),
-	}
-
-	if id, err := strconv.ParseInt(string(cell(legacyIDField)), 10, 64); err == nil {
-		hit.InternalId = id
-	}
-
-	if b := cell(builders.USER_DISABLED); len(b) > 0 {
-		hit.Disabled = b[0] == 1
-	}
-	if b := cell(builders.USER_LAST_SEEN_AT); len(b) == 8 {
-		hit.LastSeenAt = int64(binary.BigEndian.Uint64(b))
-		hit.LastSeenAtAge = util.GetAgeString(time.Unix(hit.LastSeenAt, 0))
-	}
-	if b := cell(builders.USER_EXTERNAL_AUTH_MODULES); len(b) > 0 {
-		var modules []string
-		if err := json.Unmarshal(b, &modules); err == nil {
-			hit.ExternalAuthModules = modules
-		}
-	}
-
-	return hit
-}
-
-var bleveEscapeRegex = regexp.MustCompile(`([\\*?])`)
-
-func escapeBleveQuery(query string) string {
-	return bleveEscapeRegex.ReplaceAllString(query, `\$1`)
 }

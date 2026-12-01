@@ -1,8 +1,8 @@
 package kindstore
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -19,7 +20,9 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
@@ -56,7 +59,7 @@ func TestStorePrepareForCreate(t *testing.T) {
 		"spec":   map[string]any{"testField": int64(1)},
 		"status": map[string]any{"state": "imported"},
 	}}
-	testStore(false, true).PrepareForCreate(context.Background(), obj)
+	testStore(false, true).PrepareForCreate(t.Context(), obj)
 	_, found, _ := unstructured.NestedFieldNoCopy(obj.Object, "status")
 	require.False(t, found, "the status subresource must not be writable through create")
 	require.Equal(t, int64(1), obj.GetGeneration())
@@ -64,7 +67,7 @@ func TestStorePrepareForCreate(t *testing.T) {
 	obj = &unstructured.Unstructured{Object: map[string]any{
 		"status": map[string]any{"state": "imported"},
 	}}
-	testStore(false, false).PrepareForCreate(context.Background(), obj)
+	testStore(false, false).PrepareForCreate(t.Context(), obj)
 	_, found, _ = unstructured.NestedFieldNoCopy(obj.Object, "status")
 	require.True(t, found, "without a status subresource the field is normal payload")
 }
@@ -78,7 +81,7 @@ func TestStorePrepareForUpdate(t *testing.T) {
 		"spec":   map[string]any{"testField": int64(2)},
 		"status": map[string]any{"state": "new"},
 	}}
-	s.PrepareForUpdate(context.Background(), obj, old)
+	s.PrepareForUpdate(t.Context(), obj, old)
 	state, _, _ := unstructured.NestedString(obj.Object, "status", "state")
 	require.Equal(t, "old", state, "main-resource updates keep the stored status")
 
@@ -90,14 +93,14 @@ func TestStorePrepareForUpdate(t *testing.T) {
 	obj = &unstructured.Unstructured{Object: map[string]any{
 		"status": map[string]any{"state": "new"},
 	}}
-	s.PrepareForUpdate(context.Background(), obj, &unstructured.Unstructured{Object: map[string]any{}})
+	s.PrepareForUpdate(t.Context(), obj, &unstructured.Unstructured{Object: map[string]any{}})
 	_, found, _ := unstructured.NestedFieldNoCopy(obj.Object, "status")
 	require.False(t, found, "status cannot be introduced when the stored object has none")
 }
 
 func TestStoreValidate(t *testing.T) {
 	s := testStore(false, false)
-	require.Empty(t, s.Validate(context.Background(), &unstructured.Unstructured{Object: map[string]any{}}),
+	require.Empty(t, s.Validate(t.Context(), &unstructured.Unstructured{Object: map[string]any{}}),
 		"kinds without a schema are served without body validation")
 
 	s.validator = buildTestKindValidator(t, "v0alpha1")
@@ -105,15 +108,15 @@ func TestStoreValidate(t *testing.T) {
 		"metadata": map[string]any{"name": "x"},
 		"spec":     map[string]any{"testField": int64(42)},
 	}}
-	require.Empty(t, s.Validate(context.Background(), valid))
-	require.Empty(t, s.ValidateUpdate(context.Background(), valid, valid))
+	require.Empty(t, s.Validate(t.Context(), valid))
+	require.Empty(t, s.ValidateUpdate(t.Context(), valid, valid))
 
 	invalid := &unstructured.Unstructured{Object: map[string]any{
 		"metadata": map[string]any{"name": "x"},
 		"spec":     map[string]any{"testField": "not-an-integer"},
 	}}
-	require.NotEmpty(t, s.Validate(context.Background(), invalid))
-	require.NotEmpty(t, s.ValidateUpdate(context.Background(), invalid, valid))
+	require.NotEmpty(t, s.Validate(t.Context(), invalid))
+	require.NotEmpty(t, s.ValidateUpdate(t.Context(), invalid, valid))
 }
 
 func TestStoreGetResetFields(t *testing.T) {
@@ -138,7 +141,7 @@ func TestTableConvertor(t *testing.T) {
 			{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField"},
 		},
 	})
-	table, err := tc.ConvertToTable(context.Background(), obj, nil)
+	table, err := tc.ConvertToTable(t.Context(), obj, nil)
 	require.NoError(t, err)
 	last := table.ColumnDefinitions[len(table.ColumnDefinitions)-1]
 	require.Equal(t, "Test Field", last.Name)
@@ -151,7 +154,7 @@ func TestTableConvertor(t *testing.T) {
 			{Name: "Bad", Type: "string", JSONPath: "{{{"},
 		},
 	})
-	table, err = tc.ConvertToTable(context.Background(), obj, nil)
+	table, err = tc.ConvertToTable(t.Context(), obj, nil)
 	require.NoError(t, err)
 	for _, c := range table.ColumnDefinitions {
 		require.NotEqual(t, "Bad", c.Name)
@@ -163,10 +166,10 @@ func TestTableConvertor(t *testing.T) {
 func TestStoreStrategyDefaults(t *testing.T) {
 	s := testStore(false, false)
 
-	require.False(t, s.AllowCreateOnUpdate())
-	require.False(t, s.AllowUnconditionalUpdate())
-	require.Nil(t, s.WarningsOnCreate(context.Background(), nil))
-	require.Nil(t, s.WarningsOnUpdate(context.Background(), nil, nil))
+	require.False(t, s.AllowCreateOnUpdate(t.Context()))
+	require.False(t, s.AllowUnconditionalUpdate(t.Context()))
+	require.Nil(t, s.WarningsOnCreate(t.Context(), nil))
+	require.Nil(t, s.WarningsOnUpdate(t.Context(), nil, nil))
 
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{}}}
 	s.Canonicalize(obj)
@@ -190,11 +193,11 @@ func TestStoreIgnoresNonUnstructured(t *testing.T) {
 	other := &metav1.Status{}
 
 	require.NotPanics(t, func() {
-		s.PrepareForCreate(context.Background(), other)
-		s.PrepareForUpdate(context.Background(), other, other)
+		s.PrepareForCreate(t.Context(), other)
+		s.PrepareForUpdate(t.Context(), other, other)
 		require.Same(t, other, s.trackManagedFields(other, &metav1.CreateOptions{}))
 	})
-	require.Empty(t, s.Validate(context.Background(), other),
+	require.Empty(t, s.Validate(t.Context(), other),
 		"an object that is not unstructured cannot be schema checked")
 
 	// A well-formed update against a non-unstructured stored object leaves the
@@ -202,7 +205,7 @@ func TestStoreIgnoresNonUnstructured(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"status": map[string]any{"state": "new"},
 	}}
-	s.PrepareForUpdate(context.Background(), obj, other)
+	s.PrepareForUpdate(t.Context(), obj, other)
 	state, _, _ := unstructured.NestedString(obj.Object, "status", "state")
 	require.Equal(t, "new", state)
 }
@@ -215,7 +218,7 @@ func TestStorePrepareForUpdateWithoutStatus(t *testing.T) {
 	old := &unstructured.Unstructured{Object: map[string]any{
 		"status": map[string]any{"state": "old"},
 	}}
-	testStore(false, false).PrepareForUpdate(context.Background(), obj, old)
+	testStore(false, false).PrepareForUpdate(t.Context(), obj, old)
 
 	state, _, _ := unstructured.NestedString(obj.Object, "status", "state")
 	require.Equal(t, "new", state)
@@ -231,7 +234,7 @@ func TestTableConvertorPriority(t *testing.T) {
 			{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField", Priority: &priority},
 		},
 	})
-	table, err := tc.ConvertToTable(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	table, err := tc.ConvertToTable(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"metadata": map[string]any{"name": "x"},
 		"spec":     map[string]any{"testField": int64(42)},
 	}}, nil)
@@ -243,34 +246,38 @@ func TestTableConvertorPriority(t *testing.T) {
 }
 
 // newStoreOpts builds the options an API group installer passes in, recording
-// what the kind registers with unified storage.
-func newStoreOpts(t *testing.T, gvk schema.GroupVersionKind) (Options, map[schema.GroupResource]apistore.StorageOptions) {
+// the storage options the kind asks unified storage for. The returned pointer is
+// filled in by New, which scopes options once per store.
+func newStoreOpts(t *testing.T, gvk schema.GroupVersionKind) (Options, *apistore.StorageOptions) {
 	t.Helper()
 
-	scheme := runtime.NewScheme()
-	scheme.AddKnownTypeWithName(gvk, &unstructured.Unstructured{})
-	scheme.AddKnownTypeWithName(gvk.GroupVersion().WithKind(gvk.Kind+"List"), &unstructured.UnstructuredList{})
-
-	registered := map[schema.GroupResource]apistore.StorageOptions{}
+	parent := apistore.NewRESTOptionsGetterForClient(nil, nil, storagebackend.Config{}, nil, nil)
+	scoped := &apistore.StorageOptions{}
 	return Options{
-		Scheme:     scheme,
-		OptsGetter: apistore.NewRESTOptionsGetterForClient(nil, nil, storagebackend.Config{}, nil, nil),
-		StorageOptsRegister: func(gr schema.GroupResource, opts apistore.StorageOptions) {
-			registered[gr] = opts
+		StorageOptsGetter: func(opts apistore.StorageOptions) generic.RESTOptionsGetter {
+			*scoped = opts
+			return parent.WithStorageOptions(opts)
 		},
-	}, registered
+	}, scoped
 }
 
 func TestNew(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
 	falseValue := false
 	admission := &reviewClient{}
+	t.Run("a kind declaring conversion requires a client", func(t *testing.T) {
+		opts, _ := newStoreOpts(t, gvk)
+		_, err := New(gvk, app.ManifestVersionKind{
+			Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds", Conversion: true,
+		}, nil, nil, opts, nil)
+		require.ErrorContains(t, err, "declares conversion but has no plugin client")
+	})
 
 	t.Run("a namespaced kind is folder scoped by default", func(t *testing.T) {
-		opts, registered := newStoreOpts(t, gvk)
+		opts, scoped := newStoreOpts(t, gvk)
 		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "TestKinds", Scope: "Namespaced",
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+		}, admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.True(t, s.NamespaceScoped())
@@ -280,12 +287,13 @@ func TestNew(t *testing.T) {
 		require.Equal(t, schema.GroupResource{Group: "example-app", Resource: "testkind"},
 			s.SingularQualifiedResource)
 
-		require.Equal(t, apistore.StorageOptions{
-			EnableFolderSupport:  true,
-			RequireFolder:        true,
-			DeprecatedInternalID: apistore.DeprecatedID_None,
-			Scheme:               opts.Scheme,
-		}, registered[gr])
+		// Asserted field by field: StorageOptions carries interface and func
+		// members, and comparing two of those by value buries the diff in
+		// reflect internals.
+		require.Equal(t, gvk, scoped.GVK, "the served version reaches storage")
+		require.True(t, scoped.EnableFolderSupport)
+		require.True(t, scoped.RequireFolder)
+		require.Equal(t, apistore.DeprecatedID_None, scoped.DeprecatedInternalID)
 
 		// No schema means no body validation and no status subresource.
 		require.Nil(t, s.validator)
@@ -296,60 +304,58 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("folderScoped false opts out of folder support", func(t *testing.T) {
-		opts, registered := newStoreOpts(t, gvk)
+		opts, scoped := newStoreOpts(t, gvk)
 		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
+		}, admission, nil, opts, nil)
 		require.NoError(t, err)
 
-		stored := registered[schema.GroupResource{Group: "example-app", Resource: "testkinds"}]
+		stored := *scoped
 		require.False(t, stored.EnableFolderSupport)
 		require.False(t, stored.RequireFolder)
 	})
 
-	t.Run("the resolved folder scope wins over this version's own", func(t *testing.T) {
-		// v2 dropped folderScoped, but v1 still requires it, and both versions
-		// register against the same GroupResource.
-		opts, registered := newStoreOpts(t, gvk)
-		opts.FolderScopedResources = map[string]bool{"testkinds": true}
+	// Options are scoped to the store, not registered against the shared
+	// GroupResource, so each version gets the scope it declared rather than one
+	// answer coalesced across the manifest.
+	t.Run("versions of one kind can declare different folder scopes", func(t *testing.T) {
+		v1, v1Scoped := newStoreOpts(t, gvk)
 		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
+		}, admission, nil, v1, nil)
 		require.NoError(t, err)
 
-		stored := registered[schema.GroupResource{Group: "example-app", Resource: "testkinds"}]
-		require.True(t, stored.EnableFolderSupport)
-		require.True(t, stored.RequireFolder)
-	})
-
-	t.Run("a resource absent from the resolved map keeps its own scope", func(t *testing.T) {
-		opts, registered := newStoreOpts(t, gvk)
-		opts.FolderScopedResources = map[string]bool{"others": true}
-		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
-		}, admission, opts, nil)
+		v2gvk := schema.GroupVersionKind{Group: gvk.Group, Version: "v2alpha1", Kind: gvk.Kind}
+		v2, v2Scoped := newStoreOpts(t, v2gvk)
+		_, err = New(v2gvk, app.ManifestVersionKind{
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
+		}, admission, nil, v2, nil)
 		require.NoError(t, err)
 
-		stored := registered[schema.GroupResource{Group: "example-app", Resource: "testkinds"}]
-		require.False(t, stored.RequireFolder)
+		require.True(t, v1Scoped.RequireFolder, "v1alpha1 declared the default folder scope")
+		require.False(t, v2Scoped.RequireFolder, "v2alpha1 opted out and is not overridden by v1alpha1")
+
+		// Same kind, same resource, different storage identity.
+		require.Equal(t, gvk, v1Scoped.GVK)
+		require.Equal(t, v2gvk, v2Scoped.GVK)
 	})
 
 	t.Run("a cluster kind cannot use folders", func(t *testing.T) {
-		opts, registered := newStoreOpts(t, gvk)
+		opts, scoped := newStoreOpts(t, gvk)
 		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: ClusterScope,
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: ClusterScope,
+		}, admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.False(t, s.NamespaceScoped())
-		stored := registered[schema.GroupResource{Group: "example-app", Resource: "testkinds"}]
+		stored := *scoped
 		require.False(t, stored.EnableFolderSupport, "cluster kinds are outside the folder tree")
 		require.False(t, stored.RequireFolder)
 	})
 
 	t.Run("a kind schema installs validation and the status subresource", func(t *testing.T) {
 		manifest := testManifest(t)
-		// NewAppPluginAPIBuilder serves manifest kinds under the plugin ID.
+		// Resolve the schema under the same group as the store.
 		manifest.Group = gvk.Group
 		defs := LoadOpenAPIDefinitions(func(name string) spec.Ref {
 			return spec.MustCreateRef(name)
@@ -357,7 +363,7 @@ func TestNew(t *testing.T) {
 		kind := manifest.Versions[1].Kinds[0] // v1alpha1 TestKind declares status
 
 		opts, _ := newStoreOpts(t, gvk)
-		s, err := New(gvk, kind, admission, opts, defs)
+		s, err := New(gvk, kind, admission, nil, opts, defs)
 		require.NoError(t, err)
 
 		require.NotNil(t, s.validator)
@@ -366,7 +372,7 @@ func TestNew(t *testing.T) {
 		// v0alpha1 has the same kind without a status property.
 		v0 := schema.GroupVersionKind{Group: "example-app", Version: "v0alpha1", Kind: "TestKind"}
 		opts, _ = newStoreOpts(t, v0)
-		s, err = New(v0, manifest.Versions[0].Kinds[0], admission, opts, defs)
+		s, err = New(v0, manifest.Versions[0].Kinds[0], admission, nil, opts, defs)
 		require.NoError(t, err)
 		require.NotNil(t, s.validator)
 		require.False(t, s.hasStatus)
@@ -375,24 +381,26 @@ func TestNew(t *testing.T) {
 	t.Run("a schema missing from the definitions is an error", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
 		kind := testManifest(t).Versions[1].Kinds[0]
-		_, err := New(gvk, kind, admission, opts, map[string]common.OpenAPIDefinition{})
+		_, err := New(gvk, kind, admission, nil, opts, map[string]common.OpenAPIDefinition{})
 		require.ErrorContains(t, err, "missing expected schema key")
 	})
 
-	// The plural names the REST path; an empty one silently registers an
+	// The resource names the REST path; an empty one silently registers an
 	// unreachable resource, so New rejects it up front.
-	t.Run("a kind without a plural is an error", func(t *testing.T) {
+	t.Run("a kind without a resource is an error", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		_, err := New(gvk, app.ManifestVersionKind{Kind: "TestKind"}, admission, opts, nil)
-		require.ErrorContains(t, err, "missing a plural name")
+		_, err := New(gvk, app.ManifestVersionKind{Kind: "TestKind"}, admission, nil, opts, nil)
+		require.ErrorContains(t, err, "missing a resource name")
 	})
 
 	t.Run("storage that cannot be completed is an error", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		opts.OptsGetter = failingRESTOptionsGetter{}
+		opts.StorageOptsGetter = func(apistore.StorageOptions) generic.RESTOptionsGetter {
+			return failingRESTOptionsGetter{}
+		}
 		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: "Namespaced",
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
+		}, admission, nil, opts, nil)
 		require.ErrorContains(t, err, "no storage configured")
 	})
 
@@ -401,8 +409,8 @@ func TestNew(t *testing.T) {
 	t.Run("new objects carry the kind", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
 		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Scope: "Namespaced",
-		}, admission, opts, nil)
+			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
+		}, admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, gvk, s.New().GetObjectKind().GroupVersionKind())
@@ -443,7 +451,7 @@ func TestStatusStrategyPrepareForUpdate(t *testing.T) {
 	obj.SetFinalizers(nil)
 	obj.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "status-manager"}})
 
-	s.PrepareForUpdate(context.Background(), obj, old)
+	s.PrepareForUpdate(t.Context(), obj, old)
 
 	require.Equal(t, map[string]any{"state": "new"}, obj.Object["status"], "the status is the write")
 	require.Equal(t, map[string]any{"testField": int64(1)}, obj.Object["spec"])
@@ -459,7 +467,7 @@ func TestStatusStrategyPrepareForUpdate(t *testing.T) {
 		"spec":   map[string]any{"testField": int64(999)},
 		"status": map[string]any{"state": "new"},
 	}}
-	s.PrepareForUpdate(context.Background(), obj, &unstructured.Unstructured{Object: map[string]any{}})
+	s.PrepareForUpdate(t.Context(), obj, &unstructured.Unstructured{Object: map[string]any{}})
 	require.NotContains(t, obj.Object, "spec")
 }
 
@@ -478,70 +486,102 @@ func TestStatusStrategyResetFields(t *testing.T) {
 	require.Equal(t, base.NamespaceScoped(), s.NamespaceScoped())
 }
 
-// Storage options are keyed by resource, not by version, so every served
-// version of a kind has to register the same folder scope. Any version
-// requiring a folder decides for all of them.
-func TestFolderScopedResources(t *testing.T) {
-	falseValue := false
-	trueValue := true
+func TestStoreReadContext(t *testing.T) {
+	user := &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgID: 1, Namespace: "default"}
+	service := &identity.StaticRequester{Type: claims.TypeAccessPolicy, OrgID: 1, Namespace: "*"}
 
-	t.Run("nil manifest", func(t *testing.T) {
-		require.Nil(t, FolderScopedResources(nil))
+	readAs := func(s *Store, requester identity.Requester) identity.Requester {
+		r, err := identity.GetRequester(s.readContext(identity.WithRequester(t.Context(), requester)))
+		require.NoError(t, err)
+		return r
+	}
+
+	t.Run("a user reads a userReadable cluster-scoped kind as the service", func(t *testing.T) {
+		s := testStore(true, false)
+		s.userReadable = true
+		r := readAs(s, user)
+		require.True(t, r.IsIdentityType(claims.TypeAccessPolicy))
+		require.Equal(t, "*", r.GetNamespace())
+		require.Equal(t, int64(1), r.GetOrgID())
 	})
 
-	t.Run("one version requiring a folder decides for the resource", func(t *testing.T) {
-		got := FolderScopedResources(&app.ManifestData{Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}, // defaults to true
-			}},
-			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
-			}},
-		}})
-		require.Equal(t, map[string]bool{"things": true}, got)
+	t.Run("an access policy keeps its own identity", func(t *testing.T) {
+		s := testStore(true, false)
+		s.userReadable = true
+		require.Same(t, service, readAs(s, service))
 	})
 
-	// Declaration order must not change the answer.
-	t.Run("order does not matter", func(t *testing.T) {
-		got := FolderScopedResources(&app.ManifestData{Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
-			}},
-			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &trueValue},
-			}},
-		}})
-		require.Equal(t, map[string]bool{"things": true}, got)
+	t.Run("a kind that is not userReadable keeps the user", func(t *testing.T) {
+		require.Same(t, user, readAs(testStore(true, false), user))
 	})
 
-	t.Run("every version opting out leaves the resource unscoped", func(t *testing.T) {
-		got := FolderScopedResources(&app.ManifestData{Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
-			}},
-			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
-			}},
-		}})
-		require.Equal(t, map[string]bool{"things": false}, got)
+	t.Run("a namespaced kind keeps the user", func(t *testing.T) {
+		require.Same(t, user, readAs(testStore(false, false), user))
 	})
+}
 
-	t.Run("an unserved version has no say", func(t *testing.T) {
-		got := FolderScopedResources(&app.ManifestData{Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced", FolderScoped: &falseValue},
-			}},
-			{Name: "v2", Served: false, Kinds: []app.ManifestVersionKind{
-				{Kind: "Thing", Plural: "Things", Scope: "Namespaced"},
-			}},
-		}})
-		require.Equal(t, map[string]bool{"things": false}, got)
-	})
+func TestStoreReadContextNamespaceReadable(t *testing.T) {
+	user := &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgID: 3, Namespace: "org-3"}
+	anonymous := &identity.StaticRequester{Type: claims.TypeAnonymous, OrgID: 3, Namespace: "org-3"}
+	service := &identity.StaticRequester{Type: claims.TypeAccessPolicy, OrgID: 1, Namespace: "*"}
 
-	t.Run("a kind with no plural has no resource to key", func(t *testing.T) {
-		got := FolderScopedResources(&app.ManifestData{Versions: []app.ManifestVersion{
-			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Scope: "Namespaced"}}},
-		}})
-		require.Empty(t, got)
+	namespaceReadable := func() *Store {
+		s := testStore(false, false)
+		s.namespaceReadable = true
+		return s
+	}
+	readAs := func(s *Store, ns string, requester identity.Requester) identity.Requester {
+		ctx := identity.WithRequester(t.Context(), requester)
+		if ns != "" {
+			ctx = request.WithNamespace(ctx, ns)
+		}
+		r, err := identity.GetRequester(s.readContext(ctx))
+		require.NoError(t, err)
+		return r
+	}
+
+	for _, tt := range []struct {
+		name      string
+		namespace string
+		orgID     int64
+		caller    identity.Requester
+	}{
+		{name: "a user", namespace: "org-3", orgID: 3, caller: user},
+		{name: "an anonymous user", namespace: "org-3", orgID: 3, caller: anonymous},
+		{name: "a user in the default org", namespace: "default", orgID: 1, caller: user},
+		{name: "a user in a stack", namespace: "stacks-12", orgID: 1, caller: user},
+	} {
+		t.Run(tt.name+" reads as the service, limited to the namespace", func(t *testing.T) {
+			r := readAs(namespaceReadable(), tt.namespace, tt.caller)
+			require.True(t, identity.IsServiceIdentityAuth(r))
+			require.Equal(t, tt.namespace, r.GetNamespace())
+			require.Equal(t, tt.orgID, r.GetOrgID())
+		})
+	}
+
+	for _, ns := range []string{"", "*", "not-a-namespace"} {
+		t.Run(fmt.Sprintf("a request in namespace %q keeps the user", ns), func(t *testing.T) {
+			require.Same(t, user, readAs(namespaceReadable(), ns, user))
+		})
+	}
+
+	t.Run("an access policy keeps its own identity", func(t *testing.T) {
+		require.Same(t, service, readAs(namespaceReadable(), "org-3", service))
 	})
+}
+
+func TestNewNamespaceReadable(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "test.grafana.app", Version: "v0alpha1", Kind: "TestKind"}
+	newStore := func(t *testing.T, scope string) *Store {
+		t.Helper()
+		opts, _ := newStoreOpts(t, gvk)
+		opts.NamespaceReadable = true
+		kind := app.ManifestVersionKind{Kind: gvk.Kind, Plural: "TestKinds", Resource: "testkinds", Scope: scope}
+		s, err := New(gvk, kind, nil, nil, opts, nil)
+		require.NoError(t, err)
+		return s
+	}
+
+	require.True(t, newStore(t, "Namespaced").namespaceReadable)
+	require.False(t, newStore(t, ClusterScope).namespaceReadable, "ignored for cluster-scoped kinds")
 }

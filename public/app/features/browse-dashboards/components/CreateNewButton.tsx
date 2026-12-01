@@ -1,5 +1,5 @@
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
 import { locationUtil } from '@grafana/data';
@@ -7,20 +7,15 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { config, locationService, reportInteraction } from '@grafana/runtime';
 import { useFlagGrafanaCustomDashboardTemplates } from '@grafana/runtime/internal';
-import { Button, Drawer, Dropdown, Icon, Menu, useTheme2 } from '@grafana/ui';
+import { Button, Drawer, Dropdown, Menu, useTheme2 } from '@grafana/ui';
 import { type OwnerReference } from 'app/api/clients/folder/v1beta1';
-import { useCreateFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { DASHBOARD_GROUP_COLOR_NAME, ITEM_ICONS } from 'app/core/components/AppChrome/QuickAdd/utils';
-import { useAppNotification } from 'app/core/copy/appNotification';
 import { NewDashboardLibraryInteractions } from 'app/features/dashboard/dashgrid/DashboardLibrary/analytics/main';
 import { CONTENT_KINDS, SOURCE_ENTRY_POINTS } from 'app/features/dashboard/dashgrid/DashboardLibrary/constants';
 import { useTemplateDashboardsAvailability } from 'app/features/dashboard/dashgrid/DashboardLibrary/hooks/useTemplateDashboardsAvailability';
 import { DashboardLibraryInteractions } from 'app/features/dashboard/dashgrid/DashboardLibrary/interactions';
-import { useDashboardGenerationAvailable } from 'app/features/dashboard-prompt/useDashboardGenerationAvailable';
+import { useIsMobileEditDeprecated } from 'app/features/dashboard-scene/utils/mobileEditDeprecation';
 import { type RepoType } from 'app/features/provisioning/Wizard/types';
-import { NewProvisionedFolderForm } from 'app/features/provisioning/components/Folders/NewProvisionedFolderForm';
-import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
 import {
   getImportPhrase,
@@ -31,13 +26,9 @@ import {
 } from 'app/features/search/tempI18nPhrases';
 import { type FolderDTO } from 'app/types/folders';
 
-import { NewFolderForm } from './NewFolderForm';
+import { useCreateFolderWithFeedback } from '../hooks/useCreateFolderWithFeedback';
 
-const GenerateDashboardModal = lazy(() =>
-  import('app/features/dashboard-prompt/GenerateDashboardModal').then((module) => ({
-    default: module.GenerateDashboardModal,
-  }))
-);
+import { NewFolderDrawerContent } from './NewFolderDrawerContent';
 
 interface Props {
   parentFolder?: FolderDTO;
@@ -56,15 +47,12 @@ export default function CreateNewButton({
 }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const location = useLocation();
-  const [newFolder] = useCreateFolder();
+  const createFolder = useCreateFolderWithFeedback(parentFolder);
   const [showNewFolderDrawer, setShowNewFolderDrawer] = useState(false);
-  const [showGenerateDashboardPrompt, setShowGenerateDashboardPrompt] = useState(false);
-  const notifyApp = useAppNotification();
-  const isProvisionedInstance = useIsProvisionedInstance();
   const isAnalyticsFrameworkEnabled = useBooleanFlagValue('analyticsFramework', true);
   const isCustomDashboardTemplatesEnabled = useFlagGrafanaCustomDashboardTemplates();
   const { isAvailable: renderPreBuiltDashboardAction } = useTemplateDashboardsAvailability();
-  const renderGenerateDashboardAction = useDashboardGenerationAvailable();
+  const isMobileEditDeprecated = useIsMobileEditDeprecated();
 
   const theme = useTheme2();
 
@@ -79,26 +67,10 @@ export default function CreateNewButton({
 
   const onCreateFolder = async (folderName: string, teamOwnerRefs?: OwnerReference[]) => {
     try {
-      const folder = await newFolder({
-        title: folderName,
-        parentUid: parentFolder?.uid,
-        teamOwnerReferences: teamOwnerRefs,
-      });
+      const folder = await createFolder(folderName, teamOwnerRefs);
 
-      const depth = parentFolder ? (parentFolder.parents?.length || 0) + 1 : 0;
-      reportInteraction('grafana_manage_dashboards_folder_created', {
-        is_subfolder: Boolean(parentFolder?.uid),
-        folder_depth: depth,
-      });
-
-      if (!folder.error) {
-        notifyApp.success('Folder created');
-      } else {
-        notifyApp.error('Failed to create folder');
-      }
-
-      if (folder.data) {
-        locationService.push(locationUtil.stripBaseFromUrl(folder.data.url));
+      if (folder) {
+        locationService.push(locationUtil.stripBaseFromUrl(folder.url));
       }
     } finally {
       setShowNewFolderDrawer(false);
@@ -111,25 +83,19 @@ export default function CreateNewButton({
     <Menu>
       {canCreateDashboard && (
         <Menu.Group label={t('browse-dashboards.create-new.dashboard-group', 'Dashboard')}>
-          <Menu.Item
-            label={getNewDashboardPhrase()}
-            icon={ITEM_ICONS['dashboards/new']}
-            iconColor={dashboardIconColor}
-            onClick={() =>
-              reportInteraction('grafana_menu_item_clicked', {
-                url: buildUrl('/dashboard/new', parentFolder?.uid),
-                from: location.pathname,
-              })
-            }
-            url={buildUrl('/dashboard/new', parentFolder?.uid)}
-            testId={selectors.components.CreateNewButton.newDashboardLink}
-          />
-          {renderGenerateDashboardAction && (
+          {!isMobileEditDeprecated && (
             <Menu.Item
-              label={t('browse-dashboards.create-new-button.generate-dashboard', 'Generate dashboard')}
-              icon="ai-sparkle"
+              label={getNewDashboardPhrase()}
+              icon={ITEM_ICONS['dashboards/new']}
               iconColor={dashboardIconColor}
-              onClick={() => setShowGenerateDashboardPrompt(true)}
+              onClick={() =>
+                reportInteraction('grafana_menu_item_clicked', {
+                  url: buildUrl('/dashboard/new', parentFolder?.uid),
+                  from: location.pathname,
+                })
+              }
+              url={buildUrl('/dashboard/new', parentFolder?.uid)}
+              testId={selectors.components.CreateNewButton.newDashboardLink}
             />
           )}
           <Menu.Item
@@ -144,7 +110,7 @@ export default function CreateNewButton({
             }
             url={buildUrl('/dashboard/import', parentFolder?.uid)}
           />
-          {renderPreBuiltDashboardAction && (
+          {renderPreBuiltDashboardAction && !isMobileEditDeprecated && (
             <Menu.Item
               label={getNewTemplateDashboardPhrase()}
               icon={ITEM_ICONS['browse-template-dashboard']}
@@ -197,11 +163,12 @@ export default function CreateNewButton({
         <Button
           disabled={isReadOnlyRepo}
           tooltip={isReadOnlyRepo ? getReadOnlyTooltipText({ isLocal: repoType === 'local' }) : undefined}
-          variant="secondary"
+          variant="primary"
+          icon={isOpen ? 'angle-up' : 'angle-down'}
+          iconPlacement="right"
           data-testid={selectors.components.CreateNewButton.newButton}
         >
           {getNewPhrase()}
-          <Icon name={isOpen ? 'angle-up' : 'angle-down'} />
         </Button>
       </Dropdown>
       {showNewFolderDrawer && (
@@ -211,25 +178,12 @@ export default function CreateNewButton({
           onClose={() => setShowNewFolderDrawer(false)}
           size="sm"
         >
-          {isItemManagedByRepository(parentFolder) || isProvisionedInstance ? (
-            <NewProvisionedFolderForm onDismiss={() => setShowNewFolderDrawer(false)} parentFolder={parentFolder} />
-          ) : (
-            <NewFolderForm
-              onConfirm={onCreateFolder}
-              onCancel={() => setShowNewFolderDrawer(false)}
-              parentFolder={parentFolder}
-            />
-          )}
-        </Drawer>
-      )}
-      {showGenerateDashboardPrompt && (
-        <Suspense fallback={null}>
-          {/* Keep the draft in the folder being browsed, like the sibling "New dashboard" link. */}
-          <GenerateDashboardModal
-            seed={{ folderUid: parentFolder?.uid }}
-            onDismiss={() => setShowGenerateDashboardPrompt(false)}
+          <NewFolderDrawerContent
+            parentFolder={parentFolder}
+            onDismiss={() => setShowNewFolderDrawer(false)}
+            onCreateDatabaseFolder={onCreateFolder}
           />
-        </Suspense>
+        </Drawer>
       )}
     </>
   );

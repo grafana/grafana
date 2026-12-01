@@ -3,6 +3,7 @@ package resourcepermissions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -33,6 +35,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/quota/quotatest"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
+	serviceaccountsretriever "github.com/grafana/grafana/pkg/services/serviceaccounts/retriever"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlestest"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/team/teamimpl"
@@ -73,7 +77,7 @@ func TestIntegrationService_SetUserPermission(t *testing.T) {
 			})
 
 			// seed user
-			user, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			user, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
 
 			var hookCalled bool
@@ -84,7 +88,7 @@ func TestIntegrationService_SetUserPermission(t *testing.T) {
 				}
 			}
 
-			_, err = service.SetUserPermission(context.Background(), user.OrgID, accesscontrol.User{ID: user.ID}, "1", "")
+			_, err = service.SetUserPermission(t.Context(), user.OrgID, accesscontrol.User{ID: user.ID}, "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -124,7 +128,7 @@ func TestIntegrationService_SetTeamPermission(t *testing.T) {
 				Email: "test@test.com",
 				OrgID: 1,
 			}
-			team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+			team, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 			require.NoError(t, err)
 
 			var hookCalled bool
@@ -135,7 +139,7 @@ func TestIntegrationService_SetTeamPermission(t *testing.T) {
 				}
 			}
 
-			_, err = service.SetTeamPermission(context.Background(), team.OrgID, team.ID, "1", "")
+			_, err = service.SetTeamPermission(t.Context(), team.OrgID, team.ID, "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -177,7 +181,7 @@ func TestIntegrationService_SetBuiltInRolePermission(t *testing.T) {
 				}
 			}
 
-			_, err := service.SetBuiltInRolePermission(context.Background(), 1, "Viewer", "1", "")
+			_, err := service.SetBuiltInRolePermission(t.Context(), 1, "Viewer", "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -241,23 +245,74 @@ func TestIntegrationService_SetPermissions(t *testing.T) {
 			service, usrSvc, teamSvc := setupTestEnvironment(t, tt.options)
 
 			// seed user
-			_, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "user", OrgID: 1})
+			_, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "user", OrgID: 1})
 			require.NoError(t, err)
 
 			teamCmd := team.CreateTeamCommand{
 				Name:  "test",
 				OrgID: 1,
 			}
-			_, err = teamSvc.CreateTeam(context.Background(), &teamCmd)
+			_, err = teamSvc.CreateTeam(t.Context(), &teamCmd)
 			require.NoError(t, err)
 
-			permissions, err := service.SetPermissions(context.Background(), 1, "1", tt.commands...)
+			permissions, err := service.SetPermissions(t.Context(), 1, "1", tt.commands...)
 			if tt.expectErr {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
 				assert.Len(t, permissions, len(tt.commands))
 			}
+		})
+	}
+}
+
+func TestIntegrationService_SetPermissions_ValidatesUsersInBulk(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	options := Options{
+		Resource:             "dashboards",
+		Assignments:          Assignments{Users: true},
+		PermissionsToActions: map[string][]string{"View": {"dashboards:read"}},
+	}
+
+	seedUsers := func(t *testing.T, usrSvc user.Service, n int) []accesscontrol.SetResourcePermissionCommand {
+		commands := make([]accesscontrol.SetResourcePermissionCommand, 0, n)
+		for i := range n {
+			u, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: fmt.Sprintf("user-%d", i), OrgID: 1})
+			require.NoError(t, err)
+			commands = append(commands, accesscontrol.SetResourcePermissionCommand{UserID: u.ID, Permission: "View"})
+		}
+		return commands
+	}
+
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("bulk validation enabled=%t", enabled), func(t *testing.T) {
+			setOpenFeatureFlag(t, featuremgmt.FlagResourcePermissionsBulkUserValidation, enabled)
+
+			t.Run("should set permissions for many users", func(t *testing.T) {
+				service, usrSvc, _ := setupTestEnvironment(t, options)
+				commands := seedUsers(t, usrSvc, 3)
+
+				permissions, err := service.SetPermissions(t.Context(), 1, "1", commands...)
+				require.NoError(t, err)
+				assert.Len(t, permissions, len(commands))
+			})
+
+			t.Run("should reject the batch when one user doesn't exist", func(t *testing.T) {
+				service, usrSvc, _ := setupTestEnvironment(t, options)
+				commands := seedUsers(t, usrSvc, 2)
+				commands = append(commands, accesscontrol.SetResourcePermissionCommand{UserID: 9999, Permission: "View"})
+
+				_, err := service.SetPermissions(t.Context(), 1, "1", commands...)
+				require.ErrorIs(t, err, accesscontrol.ErrAssignmentEntityNotFound)
+
+				permissions, err := service.GetPermissions(t.Context(), &user.SignedInUser{
+					OrgID:       1,
+					Permissions: map[int64]map[string][]string{1: {"dashboards.permissions:read": {"dashboards:*"}}},
+				}, "1")
+				require.NoError(t, err)
+				assert.Empty(t, permissions)
+			})
 		})
 	}
 }
@@ -314,9 +369,11 @@ func TestIntegrationService_RegisterActionSets(t *testing.T) {
 			features := featuremgmt.WithFeatures()
 			ac := acimpl.ProvideAccessControl(features)
 			actionSets := NewActionSetService()
+			sql := sqlstore.NewTestStore(t)
+			acService := &actest.FakeService{}
 			_, err := New(
 				setting.NewCfg(), tt.options, features, routing.NewRouteRegister(), licensingtest.NewFakeLicensing(),
-				ac, &actest.FakeService{}, db.InitTestDB(t), nil, nil, actionSets, //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+				ac, acService, sql, nil, nil, nil, actionSets, iam.Features{},
 			)
 			require.NoError(t, err)
 
@@ -492,7 +549,7 @@ func TestStore_RegisterActionSet(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			asService := NewActionSetService()
 
-			err := asService.RegisterActionSets(context.Background(), tt.pluginID, tt.pluginActions)
+			err := asService.RegisterActionSets(t.Context(), tt.pluginID, tt.pluginActions)
 			if tt.expectedErr {
 				require.Error(t, err)
 				return
@@ -580,7 +637,7 @@ func TestService_K8sActionFormat(t *testing.T) {
 
 			service, err := New(
 				cfg, tt.opts, features, routing.NewRouteRegister(), license,
-				ac, acService, sql, nil, nil, NewActionSetService(),
+				ac, acService, sql, nil, nil, nil, NewActionSetService(), iam.Features{},
 			)
 
 			if tt.expectErr {
@@ -609,103 +666,113 @@ func TestService_K8sActionFormat(t *testing.T) {
 	}
 }
 
-// enableRedirectFlags installs a global OpenFeature provider where both K8s
-// resource-permission redirect flags resolve to true, restoring the noop provider
-// on cleanup. Mirrors how the flags are read in production (via OpenFeature).
-func enableRedirectFlags(t *testing.T) {
-	t.Helper()
-	openfeatureTestMutex.Lock()
-	provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(map[string]memprovider.InMemoryFlag{
-		featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect: setting.NewInMemoryFlag(featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect, true),
-		featuremgmt.FlagKubernetesAuthzResourcePermissionApis:      setting.NewInMemoryFlag(featuremgmt.FlagKubernetesAuthzResourcePermissionApis, true),
-	})
-	require.NoError(t, err)
-	require.NoError(t, openfeature.SetProviderAndWait(provider))
-	t.Cleanup(func() {
-		_ = openfeature.SetProviderAndWait(openfeature.NoopProvider{})
-		openfeatureTestMutex.Unlock()
-	})
-}
-
 func TestRequiresAPIGroup(t *testing.T) {
 	tests := []struct {
 		name            string
 		resource        string
 		k8sActionFormat bool
-		redirectFlags   bool
+		apiEnabled      bool
 		want            bool
 	}{
 		{name: "nothing enabled", resource: "dashboards", want: false},
 		{name: "k8sActionFormat always requires it", resource: "dashboards", k8sActionFormat: true, want: true},
 		{name: "k8sActionFormat requires it even for exempt resource", resource: "teams", k8sActionFormat: true, want: true},
-		{name: "redirect requires it for a regular resource", resource: "dashboards", redirectFlags: true, want: true},
-		{name: "redirect requires it for receivers", resource: "receivers", redirectFlags: true, want: true},
-		{name: "redirect exempts teams", resource: "teams", redirectFlags: true, want: false},
-		{name: "redirect exempts datasources", resource: "datasources", redirectFlags: true, want: false},
+		{name: "available API requires it for a regular resource", resource: "dashboards", apiEnabled: true, want: true},
+		{name: "available API requires it for receivers", resource: "receivers", apiEnabled: true, want: true},
+		{name: "available API exempts teams", resource: "teams", apiEnabled: true, want: false},
+		{name: "available API exempts datasources", resource: "datasources", apiEnabled: true, want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.redirectFlags {
-				enableRedirectFlags(t)
-			}
-			got := requiresAPIGroup(context.Background(), tt.resource, tt.k8sActionFormat)
+			got := requiresAPIGroup(tt.resource, tt.k8sActionFormat, iam.Features{ResourcePermissionsAPI: tt.apiEnabled})
 			assert.Equal(t, tt.want, got)
 		})
 	}
 }
 
-func TestService_APIGroupRequiredWhenRedirectEnabled(t *testing.T) {
+type stackResourcePermissionRedirectProvider struct {
+	openfeature.NoopProvider
+}
+
+func (stackResourcePermissionRedirectProvider) BooleanEvaluation(_ context.Context, flag string, defaultValue bool, evalCtx openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	if flag != featuremgmt.FlagKubernetesAuthZResourcePermissionsRedirect {
+		return openfeature.BoolResolutionDetail{Value: defaultValue}
+	}
+	return openfeature.BoolResolutionDetail{Value: evalCtx[openfeature.TargetingKey] == "enabled"}
+}
+
+func TestResourcePermissionRedirectKeepsAPIAtStartupAndRedirectPerStack(t *testing.T) {
+	openfeatureTestMutex.Lock()
+	domain := t.Name()
+	require.NoError(t, openfeature.SetNamedProviderAndWait(domain, stackResourcePermissionRedirectProvider{}))
+	previousClient := ofClient
+	ofClient = openfeature.NewClient(domain)
+	t.Cleanup(func() {
+		ofClient = previousClient
+		require.NoError(t, openfeature.SetNamedProviderAndWait(domain, openfeature.NoopProvider{}))
+		openfeatureTestMutex.Unlock()
+	})
+
+	contextForStack := func(stack string) context.Context {
+		return openfeature.WithTransactionContext(
+			t.Context(),
+			openfeature.NewEvaluationContext(stack, nil),
+		)
+	}
+
+	require.True(t, k8sResourcePermissionRedirectEnabled(contextForStack("enabled"), true))
+	require.False(t, k8sResourcePermissionRedirectEnabled(contextForStack("disabled"), true))
+	require.False(t, k8sResourcePermissionRedirectEnabled(contextForStack("enabled"), false))
+}
+
+func TestService_APIGroupRequiredWhenResourcePermissionsAPIEnabled(t *testing.T) {
 	tests := []struct {
-		name          string
-		resource      string
-		apiGroup      string
-		redirectFlags bool
-		expectErr     bool
+		name       string
+		resource   string
+		apiGroup   string
+		apiEnabled bool
+		expectErr  bool
 	}{
 		{
-			name:          "non-teams resource without APIGroup and redirect enabled fails",
-			resource:      "dashboards",
-			apiGroup:      "",
-			redirectFlags: true,
-			expectErr:     true,
+			name:       "non-teams resource without APIGroup and API enabled fails",
+			resource:   "dashboards",
+			apiGroup:   "",
+			apiEnabled: true,
+			expectErr:  true,
 		},
 		{
-			name:          "non-teams resource with APIGroup and redirect enabled succeeds",
-			resource:      "dashboards",
-			apiGroup:      "dashboard.grafana.app",
-			redirectFlags: true,
-			expectErr:     false,
+			name:       "non-teams resource with APIGroup and API enabled succeeds",
+			resource:   "dashboards",
+			apiGroup:   "dashboard.grafana.app",
+			apiEnabled: true,
+			expectErr:  false,
 		},
 		{
-			name:          "teams resource without APIGroup is exempt even when redirect enabled",
-			resource:      "teams",
-			apiGroup:      "",
-			redirectFlags: true,
-			expectErr:     false,
+			name:       "teams resource without APIGroup is exempt when API enabled",
+			resource:   "teams",
+			apiGroup:   "",
+			apiEnabled: true,
+			expectErr:  false,
 		},
 		{
-			name:          "datasources resource without APIGroup is exempt even when redirect enabled",
-			resource:      "datasources",
-			apiGroup:      "",
-			redirectFlags: true,
-			expectErr:     false,
+			name:       "datasources resource without APIGroup is exempt when API enabled",
+			resource:   "datasources",
+			apiGroup:   "",
+			apiEnabled: true,
+			expectErr:  false,
 		},
 		{
-			name:          "non-teams resource without APIGroup is fine when redirect disabled",
-			resource:      "dashboards",
-			apiGroup:      "",
-			redirectFlags: false,
-			expectErr:     false,
+			name:       "non-teams resource without APIGroup is fine when API disabled",
+			resource:   "dashboards",
+			apiGroup:   "",
+			apiEnabled: false,
+			expectErr:  false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.redirectFlags {
-				enableRedirectFlags(t)
-			}
-
 			sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			cfg := setting.NewCfg()
 			license := licensingtest.NewFakeLicensing()
@@ -715,7 +782,8 @@ func TestService_APIGroupRequiredWhenRedirectEnabled(t *testing.T) {
 
 			_, err := New(
 				cfg, Options{Resource: tt.resource, APIGroup: tt.apiGroup}, features,
-				routing.NewRouteRegister(), license, ac, &actest.FakeService{}, sql, nil, nil, NewActionSetService(),
+				routing.NewRouteRegister(), license, ac, &actest.FakeService{}, sql, nil, nil, nil, NewActionSetService(),
+				iam.Features{ResourcePermissionsAPI: tt.apiEnabled},
 			)
 
 			if tt.expectErr {
@@ -846,20 +914,20 @@ func TestIsActionSetEnabledResource_Notebook(t *testing.T) {
 
 func setupTestEnvironment(t *testing.T, ops Options) (*Service, user.Service, team.Service) {
 	t.Helper()
-	service, userSvc, teamSvc, _ := setupTestEnvironmentWithCfg(t, ops, featuremgmt.WithFeatures())
+	service, userSvc, teamSvc, _ := setupTestEnvironmentWithCfg(t, ops, featuremgmt.WithFeatures(), false)
 	return service, userSvc, teamSvc
 }
 
 // setupTestEnvironmentWithCfg is like setupTestEnvironment but lets the caller pass feature
 // toggles and returns the *setting.Cfg so tests can tweak it (e.g. the dual-writer mode).
-func setupTestEnvironmentWithCfg(t *testing.T, ops Options, features featuremgmt.FeatureToggles) (*Service, user.Service, team.Service, *setting.Cfg) {
+func setupTestEnvironmentWithCfg(t *testing.T, ops Options, features featuremgmt.FeatureToggles, resourcePermissionsAPIEnabled bool) (*Service, user.Service, team.Service, *setting.Cfg) {
 	t.Helper()
 
 	sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	cfg := setting.NewCfg()
 	tracer := tracing.InitializeTracerForTest()
 
-	teamSvc, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, tracer, nil)
+	teamSvc, err := teamimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, tracer, nil, iam.Features{})
 	require.NoError(t, err)
 
 	orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sql), cfg, quotatest.New(false, nil))
@@ -870,6 +938,7 @@ func setupTestEnvironmentWithCfg(t *testing.T, ops Options, features featuremgmt
 		quotatest.New(false, nil), supportbundlestest.NewFakeBundleService(), nil,
 	)
 	require.NoError(t, err)
+	serviceAccountRetriever := serviceaccountsretriever.ProvideService(sql, nil, nil, userSvc, orgSvc)
 
 	license := licensingtest.NewFakeLicensing()
 	license.On("FeatureEnabled", "accesscontrol.enforcement").Return(true).Maybe()
@@ -877,7 +946,8 @@ func setupTestEnvironmentWithCfg(t *testing.T, ops Options, features featuremgmt
 	ac := acimpl.ProvideAccessControl(features)
 	service, err := New(
 		cfg, ops, features, routing.NewRouteRegister(), license,
-		ac, acService, sql, teamSvc, userSvc, NewActionSetService(),
+		ac, acService, sql, teamSvc, userSvc, serviceAccountRetriever, NewActionSetService(),
+		iam.Features{ResourcePermissionsAPI: resourcePermissionsAPIEnabled},
 	)
 	require.NoError(t, err)
 
@@ -965,7 +1035,7 @@ func TestIntegrationService_SetUserPermissionForTeams_Redirect(t *testing.T) {
 			// The teams redirect is gated on the kubernetesTeamsRedirect toggle.
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
@@ -976,16 +1046,16 @@ func TestIntegrationService_SetUserPermissionForTeams_Redirect(t *testing.T) {
 				return nil
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			// The redirect builds its K8s client from the ReqContext the contexthandler
 			// middleware stores on ctx (as an in-process request carries). No rest config
 			// provider is wired in the test, so the K8s write fails with
 			// ErrRestConfigNotAvailable — which is exactly what distinguishes the two modes.
-			ctx := ctxkey.Set(context.Background(), makeReqCtx())
+			ctx := ctxkey.Set(t.Context(), makeReqCtx())
 
 			_, err = service.SetUserPermission(ctx, 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), "Member")
 			if tt.expectErr {
@@ -1018,7 +1088,7 @@ func TestIntegrationService_SetPermissionsForTeams_Redirect(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
@@ -1029,12 +1099,12 @@ func TestIntegrationService_SetPermissionsForTeams_Redirect(t *testing.T) {
 				return nil
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
-			ctx := ctxkey.Set(context.Background(), makeReqCtx())
+			ctx := ctxkey.Set(t.Context(), makeReqCtx())
 
 			_, err = service.SetPermissions(ctx, 1, strconv.FormatInt(createdTeam.ID, 10), accesscontrol.SetResourcePermissionCommand{
 				UserID:     createdUser.ID,
@@ -1144,7 +1214,7 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectWrites(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
@@ -1155,9 +1225,9 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectWrites(t *testing.
 				return tt.hookErr
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			members := make([]iamv0.TeamTeamMember, 0, len(tt.initialMembers))
@@ -1185,7 +1255,7 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectWrites(t *testing.
 				return &fakeDynamicClient{resourceInterface: fr}, nil
 			}
 
-			_, err = service.SetUserPermission(context.Background(), 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), tt.permission)
+			_, err = service.SetUserPermission(t.Context(), 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), tt.permission)
 			if tt.expectErr != nil {
 				require.ErrorIs(t, err, tt.expectErr)
 			} else {
@@ -1236,14 +1306,14 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectExternal(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			var members []iamv0.TeamTeamMember
@@ -1268,7 +1338,7 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectExternal(t *testin
 			}
 
 			// IsExternal marks the caller as team-sync.
-			_, err = service.SetUserPermission(context.Background(), 1,
+			_, err = service.SetUserPermission(t.Context(), 1,
 				accesscontrol.User{ID: createdUser.ID, IsExternal: true},
 				strconv.FormatInt(createdTeam.ID, 10), tt.permission)
 			require.NoError(t, err)
@@ -1380,7 +1450,7 @@ func TestIntegrationService_SetPermissionsForTeams_RedirectWrites(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			setOpenFeatureFlag(t, featuremgmt.FlagKubernetesTeamsRedirect, true)
 
-			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures())
+			service, usrSvc, teamSvc, cfg := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
 			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: tt.mode},
 			}
@@ -1391,11 +1461,11 @@ func TestIntegrationService_SetPermissionsForTeams_RedirectWrites(t *testing.T) 
 				return tt.hookErr
 			}
 
-			firstUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test1", OrgID: 1})
+			firstUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test1", OrgID: 1})
 			require.NoError(t, err)
-			secondUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test2", OrgID: 1})
+			secondUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test2", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			var (
@@ -1434,7 +1504,7 @@ func TestIntegrationService_SetPermissionsForTeams_RedirectWrites(t *testing.T) 
 				return &fakeDynamicClient{resourceInterface: fr}, nil
 			}
 
-			_, err = service.SetPermissions(context.Background(), 1, strconv.FormatInt(createdTeam.ID, 10), commands...)
+			_, err = service.SetPermissions(t.Context(), 1, strconv.FormatInt(createdTeam.ID, 10), commands...)
 			if tt.expectErr != nil {
 				require.ErrorIs(t, err, tt.expectErr)
 			} else {

@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
 	"github.com/grafana/grafana/pkg/components/simplejson"
@@ -258,7 +257,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existingAnno("anno-1")}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.updated, "an in-place edit must call Update")
@@ -269,11 +268,11 @@ func TestMigrationProxy(t *testing.T) {
 
 		t.Run("text-only PUT with omitted times updates in place and preserves the stored time range", func(t *testing.T) {
 			existing := existingAnno("anno-1")
-			existing.Spec.TimeEnd = ptr.To(int64(2000))
+			existing.Spec.TimeEnd = new(int64(2000))
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after"})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after"})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.updated, "omitted times must not trigger a re-create")
@@ -289,7 +288,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 1000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 1000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.updated, "a point edit must update in place, not re-create")
@@ -298,12 +297,27 @@ func TestMigrationProxy(t *testing.T) {
 			assert.Empty(t, client.deletedNames)
 		})
 
+		t.Run("moving a point with a non-nil timeEnd keeps it a point", func(t *testing.T) {
+			existing := existingAnno("anno-1")
+			existing.Spec.TimeEnd = new(int64(1000))
+			client := &fakeClient{existing: existing}
+			proxy := newProxy(client)
+
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 5000})
+			require.NoError(t, err)
+
+			require.NotNil(t, client.created, "moving the time re-creates the record")
+			require.NotNil(t, client.created.Spec.TimeEnd, "a moved point keeps its non-nil timeEnd convention")
+			assert.Equal(t, int64(5000), *client.created.Spec.TimeEnd, "timeEnd must also move with time")
+			assert.Equal(t, []string{"anno-1"}, client.deletedNames)
+		})
+
 		t.Run("moving a point to a later time keeps it a point", func(t *testing.T) {
 			existing := existingAnno("anno-1")
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 5000, EpochEnd: 1000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 5000, EpochEnd: 1000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created, "moving the time re-creates the record")
@@ -317,7 +331,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 5000, EpochEnd: 5000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 5000, EpochEnd: 5000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created)
@@ -330,7 +344,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 3000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 3000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created, "adding a distinct end changes the time shape, so it re-creates")
@@ -343,7 +357,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 500, EpochEnd: 1000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 500, EpochEnd: 1000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created)
@@ -353,11 +367,11 @@ func TestMigrationProxy(t *testing.T) {
 
 		t.Run("editing a range preserves its end", func(t *testing.T) {
 			existing := existingAnno("anno-1")
-			existing.Spec.TimeEnd = ptr.To(int64(2000))
+			existing.Spec.TimeEnd = new(int64(2000))
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 2000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "after", Epoch: 1000, EpochEnd: 2000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.updated, "an in-place range edit updates, not re-creates")
@@ -371,7 +385,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existing}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created, "a time edit re-creates the record")
@@ -384,7 +398,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existingAnno("anno-1")}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created, "a time edit must create a new record")
@@ -402,7 +416,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existingAnno("anno-1")}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 1000, EpochEnd: 2000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 1000, EpochEnd: 2000})
 			require.NoError(t, err)
 
 			require.NotNil(t, client.created)
@@ -415,7 +429,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existingAnno("anno-1"), deleteErr: assert.AnError}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
 			require.NoError(t, err, "a failed cleanup delete must not fail the update")
 
 			require.NotNil(t, client.created, "the new record is still created")
@@ -426,7 +440,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{existing: existingAnno("anno-1"), createErr: assert.AnError}
 			proxy := newProxy(client)
 
-			err := proxy.Update(context.Background(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
+			err := proxy.Update(t.Context(), orgID, legacyID, &annotations.Item{Text: "before", Epoch: 5000})
 			require.ErrorIs(t, err, assert.AnError)
 			assert.Empty(t, client.deletedNames, "the old record must not be deleted if the new one was not created")
 		})
@@ -451,7 +465,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{live: live("a-1", "a-2"), pageSize: 10}
 			proxy := newProxy(client)
 
-			require.NoError(t, proxy.MassDelete(context.Background(), orgID, "dash-1", 2))
+			require.NoError(t, proxy.MassDelete(t.Context(), orgID, "dash-1", 2))
 			assert.Equal(t, []string{"a-1", "a-2"}, client.deletedNames)
 		})
 
@@ -459,7 +473,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{live: live("a-1", "a-2", "a-3", "a-4", "a-5"), pageSize: 2}
 			proxy := newProxy(client)
 
-			require.NoError(t, proxy.MassDelete(context.Background(), orgID, "dash-1", 2))
+			require.NoError(t, proxy.MassDelete(t.Context(), orgID, "dash-1", 2))
 			assert.Equal(t, []string{"a-1", "a-2", "a-3", "a-4", "a-5"}, client.deletedNames)
 			assert.Empty(t, client.live)
 		})
@@ -468,7 +482,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{pageSize: 10}
 			proxy := newProxy(client)
 
-			require.NoError(t, proxy.MassDelete(context.Background(), orgID, "dash-1", 2))
+			require.NoError(t, proxy.MassDelete(t.Context(), orgID, "dash-1", 2))
 			assert.Empty(t, client.deletedNames)
 		})
 
@@ -476,7 +490,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{searchErr: assert.AnError, pageSize: 10}
 			proxy := newProxy(client)
 
-			require.ErrorIs(t, proxy.MassDelete(context.Background(), orgID, "dash-1", 2), assert.AnError)
+			require.ErrorIs(t, proxy.MassDelete(t.Context(), orgID, "dash-1", 2), assert.AnError)
 			assert.Empty(t, client.deletedNames)
 		})
 
@@ -484,7 +498,7 @@ func TestMigrationProxy(t *testing.T) {
 			client := &fakeClient{live: live("a-1", "a-2"), pageSize: 10, deleteErr: assert.AnError}
 			proxy := newProxy(client)
 
-			require.ErrorIs(t, proxy.MassDelete(context.Background(), orgID, "dash-1", 2), assert.AnError)
+			require.ErrorIs(t, proxy.MassDelete(t.Context(), orgID, "dash-1", 2), assert.AnError)
 			assert.Equal(t, []string{"a-1"}, client.deletedNames, "it stops at the first failure")
 		})
 	})
@@ -497,7 +511,7 @@ func TestMigrationProxy(t *testing.T) {
 			}}
 			proxy := &MigrationProxy{client: client, logger: log.New("test")}
 
-			result, err := proxy.FindTags(context.Background(), 1, &annotations.TagsQuery{OrgID: 1, Tag: "o", Limit: 10})
+			result, err := proxy.FindTags(t.Context(), 1, &annotations.TagsQuery{OrgID: 1, Tag: "o", Limit: 10})
 			require.NoError(t, err)
 			assert.Equal(t, []*annotations.TagsDTO{
 				{Tag: "outage", Count: 3},
@@ -511,7 +525,7 @@ func TestMigrationProxy(t *testing.T) {
 		t.Run("propagates the client error", func(t *testing.T) {
 			proxy := &MigrationProxy{client: &fakeTagClient{err: assert.AnError}, logger: log.New("test")}
 
-			_, err := proxy.FindTags(context.Background(), 1, &annotations.TagsQuery{OrgID: 1})
+			_, err := proxy.FindTags(t.Context(), 1, &annotations.TagsQuery{OrgID: 1})
 			require.ErrorIs(t, err, assert.AnError)
 		})
 	})

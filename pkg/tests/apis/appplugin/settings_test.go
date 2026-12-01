@@ -1,25 +1,31 @@
 package appplugin
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
@@ -41,13 +47,22 @@ func TestMain(m *testing.M) {
 }
 
 func TestIntegrationAppPluginSettings(t *testing.T) {
+	testIntegrationAppPluginSettings(t, "")
+}
+
+func TestIntegrationAppPluginSettingsWithManifest(t *testing.T) {
+	testIntegrationAppPluginSettings(t, "app-sdk-manifest.json")
+}
+
+func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, features ...string) {
+	t.Helper()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	modes := []rest.DualWriterMode{rest.Mode0, rest.Mode2, rest.Mode5}
 	for _, mode := range modes {
 		t.Run(fmt.Sprintf("DualWriterMode %d", mode), func(t *testing.T) {
-			helper := setupHelper(t, mode)
-			ctx := context.Background()
+			helper := setupHelperFull(t, mode, manifestFile, features...)
+			ctx := t.Context()
 
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
@@ -70,7 +85,6 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 						"metadata":   map[string]any{"name": instanceName},
 						"spec": map[string]any{
 							"enabled":  true,
-							"pinned":   true,
 							"jsonData": map[string]any{"url": "https://api.example.com"},
 						},
 						"secure": map[string]any{
@@ -97,11 +111,9 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 				require.NotEmpty(t, current.GetResourceVersion(), "PATCH test op needs a resourceVersion")
 
 				enabledValue := true
-				pinnedValue := true
 				expectedJSONData := any(nil)
 				if mode == rest.Mode5 {
 					enabledValue = false
-					pinnedValue = true
 					expectedJSONData = map[string]any{"url": "https://api.example.com"}
 				}
 
@@ -115,11 +127,6 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 						"op":    "replace",
 						"path":  "/spec/enabled",
 						"value": enabledValue,
-					},
-					{
-						"op":    "replace",
-						"path":  "/spec/pinned",
-						"value": pinnedValue,
 					},
 				})
 				require.NoError(t, err)
@@ -136,7 +143,6 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, enabledValue, spec["enabled"])
-				require.Equal(t, pinnedValue, spec["pinned"])
 				require.Equal(t, expectedJSONData, spec["jsonData"])
 			})
 
@@ -155,13 +161,11 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 
 				updateSpec := map[string]any{
 					"enabled":  true,
-					"pinned":   false,
 					"jsonData": nil,
 				}
 				if mode == rest.Mode5 {
 					updateSpec = map[string]any{
 						"enabled":  false,
-						"pinned":   false,
 						"jsonData": map[string]any{"url": "https://updated.example.com"},
 					}
 				}
@@ -184,7 +188,7 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 						return true
 					}
 
-					updateSpec["pinned"] = !(updateSpec["pinned"].(bool))
+					updateSpec["enabled"] = !(updateSpec["enabled"].(bool))
 					_, err = client.Resource.Update(ctx, &unstructured.Unstructured{
 						Object: map[string]any{
 							"apiVersion": testAppID + "/v0alpha1",
@@ -205,7 +209,7 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 					},
 					{
 						"op":    "replace",
-						"path":  "/spec/pinned",
+						"path":  "/spec/enabled",
 						"value": true,
 					},
 				})
@@ -223,7 +227,6 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, true, spec["enabled"])
-				require.Equal(t, true, spec["pinned"])
 				require.Equal(t, map[string]any{"url": "https://api.example.com"}, spec["jsonData"])
 
 				// Secure values are top-level and must be returned as opaque name references, never raw values.
@@ -237,6 +240,34 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 					// Legacy storage uses a deterministic hash prefix.
 					require.Contains(t, name, "lps-sv-", "name should use the legacy plugin secure value prefix")
 				}
+			})
+
+			t.Run("stores settings under the plugin ID in the shared group", func(t *testing.T) {
+				if mode == rest.Mode0 {
+					t.Skip("legacy-only storage")
+				}
+				served := writeSettings(t)
+				require.Equal(t, instanceName, served.GetName())
+				require.Equal(t, testAppID+"/v0alpha1", served.GetAPIVersion())
+				svcCtx, _ := identity.WithServiceIdentity(ctx, helper.Org1.OrgID)
+				require.EventuallyWithT(t, func(c *assert.CollectT) {
+					if mode == rest.Mode2 {
+						// Mirrored writes run in the background, so one can be lost or land out of order. Rewrite until ours is stored.
+						writeSettings(t)
+					}
+					rsp, err := helper.GetEnv().ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
+						Namespace: client.Args.Namespace,
+						Group:     apppluginV0.GROUP,
+						Resource:  apppluginV0.APP_RESOURCE_NAME,
+						Name:      testAppID,
+					}})
+					require.NoError(c, err)
+					stored := &unstructured.Unstructured{}
+					require.NoError(c, stored.UnmarshalJSON(rsp.Value))
+					require.Equal(c, testAppID, stored.GetName())
+					require.Equal(c, apppluginV0.GROUP+"/v0alpha1", stored.GetAPIVersion())
+					require.Equal(c, served.Object["spec"], stored.Object["spec"])
+				}, 10*time.Second, 250*time.Millisecond)
 			})
 
 			t.Run("list returns the settings resource after write", func(t *testing.T) {
@@ -266,7 +297,6 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 						"metadata":   map[string]any{"name": instanceName},
 						"spec": map[string]any{
 							"enabled":  true,
-							"pinned":   true,
 							"jsonData": map[string]any{"url": "https://api.example.com"},
 						},
 						"secure": map[string]any{
@@ -323,7 +353,7 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 			})
 
 			// ActionAppAccess is granted to RoleViewer (and therefore all org roles),
-			// so editors and viewers can read and write plugin settings just like admins.
+			// so editors and viewers can read plugin settings just like admins.
 			t.Run("editor and viewer can get settings", func(t *testing.T) {
 				writeSettings(t)
 				for _, user := range []apis.User{helper.Org1.Editor, helper.Org1.Viewer} {
@@ -338,48 +368,83 @@ func TestIntegrationAppPluginSettings(t *testing.T) {
 					})
 				}
 			})
+
+			// Writing settings needs plugins:write, as for the legacy settings endpoint.
+			t.Run("editor and viewer cannot update settings", func(t *testing.T) {
+				writeSettings(t)
+				for _, user := range []apis.User{helper.Org1.Editor, helper.Org1.Viewer} {
+					t.Run(string(user.Identity.GetOrgRole()), func(t *testing.T) {
+						c := helper.GetResourceClient(apis.ResourceClientArgs{
+							User: user,
+							GVR:  gvrSettings,
+						})
+						_, err := c.Resource.Update(ctx, &unstructured.Unstructured{Object: map[string]any{
+							"apiVersion": testAppID + "/v0alpha1",
+							"kind":       "Settings",
+							"metadata":   map[string]any{"name": instanceName},
+							"spec":       map[string]any{"enabled": true, "jsonData": map[string]any{"url": "https://other.example.com"}},
+						}}, metav1.UpdateOptions{})
+						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
+
+						_, err = c.Resource.Patch(ctx, instanceName, types.MergePatchType,
+							[]byte(`{"spec":{"enabled":false}}`), metav1.PatchOptions{})
+						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
+					})
+				}
+				obj, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+				require.NoError(t, err)
+				url, _, _ := unstructured.NestedString(obj.Object, "spec", "jsonData", "url")
+				require.Equal(t, "https://api.example.com", url, "the settings are unchanged")
+			})
 		})
 	}
 }
 
-func setupHelper(t *testing.T, mode rest.DualWriterMode, extraFeatures ...string) *apis.K8sTestHelper {
-	return setupHelperFull(t, mode, false, extraFeatures...)
-}
-
 // setupHelperWithManifest installs and enables the test app manifest.
 func setupHelperWithManifest(t *testing.T, mode rest.DualWriterMode, extraFeatures ...string) *apis.K8sTestHelper {
-	return setupHelperFull(t, mode, true, extraFeatures...)
+	return setupHelperFull(t, mode, "app-sdk-manifest.json", extraFeatures...)
 }
 
-func setupHelperFull(t *testing.T, mode rest.DualWriterMode, withManifest bool, extraFeatures ...string) *apis.K8sTestHelper {
+// setupHelperFull installs the test app with the named testdata manifest, or
+// with no manifest when manifestFile is empty.
+func setupHelperFull(t *testing.T, mode rest.DualWriterMode, manifestFile string, extraFeatures ...string) *apis.K8sTestHelper {
 	t.Helper()
+	return setupHelperWithPlugin(t, mode, testAppSetup{manifestFile: manifestFile}, extraFeatures...)
+}
 
-	features := append([]string{featuremgmt.FlagApppluginsRegisterAPIServer}, extraFeatures...)
-	if withManifest {
-		features = append(features, featuremgmt.FlagApppluginsLoadAppManifest)
-	}
+// testAppSetup changes the test app before Grafana loads it.
+type testAppSetup struct {
+	// manifestFile is a testdata manifest to install.
+	manifestFile string
+	// manifest is installed as the app's manifest, in place of manifestFile.
+	manifest []byte
+	// routes are added to the app's plugin.json.
+	routes []map[string]any
+}
 
-	// The settings resource moves to the manifest group along with the rest of
-	// the plugin's API, and the storage config is keyed by <resource>.<group>.
-	storageGroup := testAppID
-	if withManifest {
-		storageGroup = testAppGroup
-	}
+func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testAppSetup, extraFeatures ...string) *apis.K8sTestHelper {
+	t.Helper()
+	manifestFile := setup.manifestFile
+	withManifest := manifestFile != ""
+
+	// The settings API alone enables the router, which serves both the settings
+	// and the manifest APIs.
+	features := append(slices.Clone(extraFeatures), featuremgmt.FlagApppluginsRegisterAPIServer)
 
 	baseOpts := testinfra.GrafanaOpts{
 		DisableAnonymous:                 true,
-		OpenFeatureAPIEnabled:            true,
+		OpenFeatureStaticProvider:        true,
 		SecretsManagerEnableDBMigrations: true,
 		EnableFeatureToggles:             features,
 		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			fmt.Sprintf("app.%s", storageGroup): {
+			fmt.Sprintf("app.%s", testAppID): {
 				DualWriterMode: mode,
 			},
 		},
 	}
 
 	// Create the grafana dir, then copy the test-app plugin into its plugins directory
-	// so RegisterAPIService discovers it and registers the test-app API group.
+	// so the router discovers it and serves the test-app API group.
 	dir, cfgPath := testinfra.CreateGrafDir(t, baseOpts)
 
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -390,9 +455,35 @@ func setupHelperFull(t *testing.T, mode rest.DualWriterMode, withManifest bool, 
 
 	require.NoError(t, grafanafs.CopyRecursive(testAppSrc, testAppDst))
 
-	if withManifest {
-		manifestSrc := filepath.Join(filepath.Dir(thisFile), "testdata", "app-sdk-manifest.json")
-		require.NoError(t, grafanafs.CopyFile(manifestSrc, filepath.Join(testAppDst, "app-sdk-manifest.json")))
+	// CopyFile hard links where it can, so a copied file is replaced rather than
+	// written to, or the write would change the source too.
+	replaceFile := func(path string, data []byte) {
+		t.Helper()
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			require.NoError(t, err)
+		}
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+	}
+
+	manifestDst := filepath.Join(testAppDst, "app-sdk-manifest.json")
+	switch {
+	case setup.manifest != nil:
+		replaceFile(manifestDst, setup.manifest)
+	case withManifest:
+		manifestSrc := filepath.Join(filepath.Dir(thisFile), "testdata", manifestFile)
+		require.NoError(t, grafanafs.CopyFile(manifestSrc, manifestDst))
+	}
+
+	if setup.routes != nil {
+		pluginJSON := filepath.Join(testAppDst, "plugin.json")
+		raw, err := os.ReadFile(pluginJSON) //nolint:gosec // the copy of plugin.json this test made
+		require.NoError(t, err)
+		var plugin map[string]any
+		require.NoError(t, json.Unmarshal(raw, &plugin))
+		plugin["routes"] = setup.routes
+		raw, err = json.Marshal(plugin)
+		require.NoError(t, err)
+		replaceFile(pluginJSON, raw)
 	}
 
 	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{

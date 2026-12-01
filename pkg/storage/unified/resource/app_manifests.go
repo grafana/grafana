@@ -1,5 +1,8 @@
 package resource
 
+// Generated: edits are overwritten. To add a manifest that is compiled into a
+// distribution but lives outside apps/, see RegisterAppManifest.
+
 //go:generate sh -c "cd ../../../.. && bash pkg/storage/unified/resource/generate_manifests.sh"
 
 import (
@@ -27,9 +30,10 @@ import (
 	quotas "github.com/grafana/grafana/apps/quotas/pkg/apis"
 	secret "github.com/grafana/grafana/apps/secret/pkg/apis"
 	shorturl "github.com/grafana/grafana/apps/shorturl/pkg/apis"
+	userstorage "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 )
 
-func AppManifests() []*app.ManifestData {
+func generatedAppManifests() []*app.ManifestData {
 	// TODO: don't use hardcoded list of manifests when possible.
 	return []*app.ManifestData{
 		advisor.LocalManifest().ManifestData,
@@ -53,6 +57,7 @@ func AppManifests() []*app.ManifestData {
 		quotas.LocalManifest().ManifestData,
 		secret.LocalManifest().ManifestData,
 		shorturl.LocalManifest().ManifestData,
+		userstorage.LocalManifest().ManifestData,
 		alerting_historian.LocalManifest().ManifestData,
 	}
 }

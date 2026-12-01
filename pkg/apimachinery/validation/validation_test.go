@@ -233,15 +233,43 @@ func TestValidation(t *testing.T) {
 }
 
 func TestIsReservedName(t *testing.T) {
-	for _, name := range []string{"search", "TRASH", "History", "QuErY"} {
+	for _, name := range []string{"search", "TRASH", "History", "QuErY", "list-keys", "LIST-KEYS"} {
 		require.Equal(t, []string{"name is reserved"}, validation.IsReservedName(name), "input: %s", name)
 	}
 
-	for _, name := range []string{"hello", "trash-old", "searching", "my.query", ""} {
+	for _, name := range []string{"hello", "trash-old", "searching", "my.query", "list-key", "listkeys", ""} {
 		require.Nil(t, validation.IsReservedName(name), "input: %s", name)
 	}
 
 	// Reserved names have to stay valid so data already saved under them can
 	// still be read, moved or deleted.
 	require.Nil(t, validation.IsValidGrafanaName("trash"))
+	require.Nil(t, validation.IsValidGrafanaName("list-keys"))
+}
+
+func TestIsValidNewObjectScope(t *testing.T) {
+	for _, tc := range []struct{ namespace, name string }{
+		{"default", "default"},
+		{"org-2", "stacks-1"},
+		{"stacks-123", "widget"},
+		{"", "database"},
+		{"", "org-x"},
+		{"", "stacks-"},
+		{"", "stack-"},
+		{"", "stack-x"},
+	} {
+		require.Nil(t, validation.IsValidNewObjectScope(tc.namespace, tc.name), "input: %q/%q", tc.namespace, tc.name)
+	}
+
+	for _, ns := range []string{"database", "stack-1", "org-1", "org-0", "org-x", "stacks-0", "stacks-x", "test-namespace"} {
+		require.Equal(t, []string{"namespace must be default, org-<id> or stacks-<id>"}, validation.IsValidNewObjectScope(ns, "widget"), "input: %s", ns)
+	}
+
+	for _, name := range []string{"default", "org-2", "stacks-123", "stack-123"} {
+		require.Equal(t, []string{"cluster-scoped name may not be a namespace"}, validation.IsValidNewObjectScope("", name), "input: %s", name)
+	}
+
+	// Objects saved before the rule have to stay readable.
+	require.Nil(t, validation.IsValidNamespace("stack-1"))
+	require.Nil(t, validation.IsValidGrafanaName("stacks-123"))
 }

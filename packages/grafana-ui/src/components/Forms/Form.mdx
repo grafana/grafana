@@ -9,34 +9,45 @@ Form component provides a way to build simple forms at Grafana. It is built on t
 
 **Note: This component is deprecated and will be removed in the future versions of grafana/ui. Use the `useForm` hook from react-hook-form instead.**
 
+## When to use
+
+No component-specific guidance documented yet.
+
+## Never use for
+
+No component-specific guidance documented yet.
+
+## Do's and don'ts
+
+No component-specific guidance documented yet.
+
 ## Usage
 
 ```tsx
-import { Forms } from '@grafana/ui';
+import { Button, Field, Form, Input } from '@grafana/ui';
 
 interface UserDTO {
   name: string;
   email: string;
-  //...
 }
 
-const defaultUser: Partial<UserDTO> = {
-  name: 'Roger Waters',
-  // ...
-}
-
-<Form
-  defaultValues={defaultUser}
-  onSubmit={async (user: UserDTO) => await createUser(user)}
->{({register, errors}) => {
+function CreateUserForm({ createUser }: { createUser: (user: UserDTO) => Promise<void> }) {
   return (
-    <Field>
-      <Input {...register("name")}/>
-      <Input {...register("email", {required: true})} type="email" />
-      <Button type="submit">Create User</Button>
-    </Field>
-  )
-}}</Form>
+    <Form<UserDTO> defaultValues={{ name: 'Roger Waters' }} onSubmit={createUser}>
+      {({ register }) => (
+        <>
+          <Field label="Name">
+            <Input {...register('name')} />
+          </Field>
+          <Field label="Email">
+            <Input {...register('email', { required: true })} type="email" />
+          </Field>
+          <Button type="submit">Create user</Button>
+        </>
+      )}
+    </Form>
+  );
+}
 ```
 
 ### Form API
@@ -77,7 +88,7 @@ See [Validation](#validation) for examples on validation and validation rules.
 
 #### `control`
 
-By default `Form` component assumes form elements are uncontrolled (https://reactjs.org/docs/glossary.html#controlled-vs-uncontrolled-components).
+By default `Form` component assumes form elements are uncontrolled ([https://reactjs.org/docs/glossary.html#controlled-vs-uncontrolled-components](https://reactjs.org/docs/glossary.html#controlled-vs-uncontrolled-components)).
 There are some components like `RadioButton` or `Select` that are controlled-only and require some extra work. To make
 them work with the form, you need to render those using `InputControl` component:
 
@@ -291,6 +302,8 @@ In a nutshell, the two most important changes are:
 + <Controller render={({ field, fieldState }) => <input {...field} />} />
 ```
 
-### Props
+## Accessibility
+
+## Props
 
 <ArgTypes of={Form} />

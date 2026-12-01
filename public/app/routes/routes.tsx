@@ -7,6 +7,7 @@ import { NavLandingPage } from 'app/core/components/NavLandingPage/NavLandingPag
 import { PageNotFound } from 'app/core/components/PageNotFound/PageNotFound';
 import config from 'app/core/config';
 import { contextSrv } from 'app/core/services/context_srv';
+import { AdministrationLanding } from 'app/features/admin/AdministrationLanding';
 import { getAlertingRoutes } from 'app/features/alerting/routes';
 import { isAdmin, isLocalDevEnv, isOpenSourceEdition } from 'app/features/alerting/unified/utils/environment';
 import { ConnectionsRedirectNotice } from 'app/features/connections/components/ConnectionsRedirectNotice/ConnectionsRedirectNotice';
@@ -14,7 +15,7 @@ import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants
 import { getRoutes as getDataConnectionsRoutes } from 'app/features/connections/routes';
 import { DASHBOARD_LIBRARY_ROUTES } from 'app/features/dashboard/dashgrid/types';
 import { DATASOURCES_ROUTES } from 'app/features/datasources/constants';
-import { NOTEBOOK_NEW_URL, NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
+import { NOTEBOOK_NEW_URL, NOTEBOOKS_BASE_URL, notebookRenderUrl } from 'app/features/notebook/urls';
 import { getRoutes as getPluginCatalogRoutes } from 'app/features/plugins/admin/routes';
 import { getAppPluginRoutes } from 'app/features/plugins/routes';
 import { getProfileRoutes } from 'app/features/profile/routes';
@@ -79,24 +80,32 @@ export function getAppRoutes(): RouteDescriptor[] {
       // precedence: routes are rendered by a v6 `<Routes>` (see AppWrapper), which ranks a static
       // segment above a dynamic one, so this wins over `:uid` wherever it is in the list.
       path: NOTEBOOK_NEW_URL,
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.DashboardsCreate]),
+      roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksCreate]),
       pageClass: 'page-dashboard',
       routeName: DashboardRoutes.Notebook,
       component: NotebookPageComponent,
     },
     {
       path: `${NOTEBOOKS_BASE_URL}/:uid/:slug?`,
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.DashboardsRead]),
+      roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksRead]),
       pageClass: 'page-dashboard',
       routeName: DashboardRoutes.Notebook,
       component: NotebookPageComponent,
     },
     {
-      // Notebooks reuse dashboard RBAC actions: dashboards:read to read one, and dashboards:create
-      // for the blank route above. The feature flag is enforced inside the pages instead, since
-      // getAppRoutes cannot use hooks.
+      path: notebookRenderUrl(':uid'),
+      roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksRead]),
+      routeName: DashboardRoutes.Notebook,
+      chromeless: true,
+      component: SafeDynamicImport(
+        () => import(/* webpackChunkName: "NotebookRenderPage" */ '../features/notebook/pages/NotebookRenderPage')
+      ),
+    },
+    {
+      // notebooks:read to read one, notebooks:create for the blank route above. The feature flag is
+      // enforced inside the pages instead, since getAppRoutes cannot use hooks.
       path: NOTEBOOKS_BASE_URL,
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.DashboardsRead]),
+      roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksRead]),
       component: SafeDynamicImport(
         () => import(/* webpackChunkName: "NotebooksListPage" */ '../features/notebook/pages/NotebooksListPage')
       ),
@@ -306,7 +315,7 @@ export function getAppRoutes(): RouteDescriptor[] {
     },
     {
       path: '/admin/general',
-      component: () => <NavLandingPage navId="cfg/general" />,
+      component: () => <AdministrationLanding navId="cfg/general" />,
     },
     {
       path: '/admin/plugins',
@@ -317,7 +326,7 @@ export function getAppRoutes(): RouteDescriptor[] {
       roles: () =>
         contextSrv.evaluatePermission([AccessControlAction.PluginsInstall, AccessControlAction.PluginsWrite]),
       component:
-        isDevEnv || config.featureToggles.enableExtensionsAdminPage
+        isDevEnv || getFeatureFlagClient().getBooleanValue(FlagKeys.EnableExtensionsAdminPage, false)
           ? SafeDynamicImport(
               () =>
                 import(/* webpackChunkName: "PluginExtensionsLog" */ 'app/features/plugins/extensions/logs/LogViewer')
@@ -398,7 +407,7 @@ export function getAppRoutes(): RouteDescriptor[] {
     // ADMIN
     {
       path: '/admin',
-      component: () => <NavLandingPage navId="cfg" header={<ConnectionsRedirectNotice />} />,
+      component: () => <AdministrationLanding navId="cfg" header={<ConnectionsRedirectNotice />} />,
     },
     {
       path: '/admin/authentication',

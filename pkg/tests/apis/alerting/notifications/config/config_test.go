@@ -67,8 +67,6 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 	})
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func newConfigClient(t *testing.T, user apis.User) *alertingnotifv1beta1.ConfigClient {
 	t.Helper()
 	client, err := alertingnotifv1beta1.NewConfigClientFromGenerator(user.GetClientRegistry())
@@ -168,7 +166,7 @@ func configWildcardPermission(actions ...string) resourcepermissions.SetResource
 func TestIntegrationConfigAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	org1 := helper.Org1
 
@@ -251,7 +249,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 
 			t.Run("is forbidden to write status", func(t *testing.T) {
 				_, err := client.UpdateStatus(ctx, singletonID, alertingnotifv1beta1.ConfigStatus{
-					ObservedGeneration: ptr(int64(1)),
+					ObservedGeneration: new(int64(1)),
 				}, resource.UpdateOptions{})
 				requireForbidden(t, err, "")
 			})
@@ -266,7 +264,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 // way. Each subtest uses a fresh server so the singleton does not yet exist.
 func TestIntegrationConfigCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("POST create is forbidden for humans", func(t *testing.T) {
 		helper := getTestHelper(t)
@@ -294,7 +292,7 @@ func TestIntegrationConfigCreate(t *testing.T) {
 func TestIntegrationConfigValidator(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient := newConfigClient(t, helper.Org1.Admin)
 
@@ -304,7 +302,7 @@ func TestIntegrationConfigValidator(t *testing.T) {
 	t.Run("setting a non-existent datasource UID is rejected", func(t *testing.T) {
 		cfg := newConfig(alertingnotifv1beta1.ConfigSingletonName)
 		cfg.Spec.ExternalAlertmanagerSync = &alertingnotifv1beta1.ConfigV1beta1SpecExternalAlertmanagerSync{
-			DatasourceUid: ptr("does-not-exist-uid"),
+			DatasourceUid: new("does-not-exist-uid"),
 		}
 		_, err := adminClient.Update(ctx, cfg, resource.UpdateOptions{})
 		requireForbidden(t, err, "datasource not found")
@@ -327,7 +325,7 @@ func TestIntegrationConfigValidator(t *testing.T) {
 func TestIntegrationConfigServesV0alpha1(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	seedSingleton(t, ctx, helper)
 

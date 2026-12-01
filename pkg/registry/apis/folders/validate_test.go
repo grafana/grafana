@@ -2,15 +2,22 @@ package folders
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"google.golang.org/grpc"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	authlib "github.com/grafana/authlib/types"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -22,6 +29,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/federated"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -409,6 +418,33 @@ func TestValidateCreate(t *testing.T) {
 			expectedErr: folder.ErrNameExists,
 		},
 		{
+			name: "title General is allowed in a nested folder",
+			folder: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "abc123",
+					Annotations: map[string]string{"grafana.app/folder": "p1"},
+				},
+				Spec: folders.FolderSpec{Title: "General"},
+			},
+			mockFolders: map[string]*folders.Folder{
+				"p1": {
+					ObjectMeta: metav1.ObjectMeta{Name: "p1"},
+					Spec:       folders.FolderSpec{Title: "p1 title"},
+				},
+			},
+		},
+		{
+			name: "title General is rejected under the general root annotation",
+			folder: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "abc123",
+					Annotations: map[string]string{"grafana.app/folder": folder.GeneralFolderUID},
+				},
+				Spec: folders.FolderSpec{Title: "General"},
+			},
+			expectedErr: folder.ErrNameExists,
+		},
+		{
 			name: "cannot create a circular reference",
 			folder: &folders.Folder{
 				ObjectMeta: metav1.ObjectMeta{
@@ -467,7 +503,7 @@ func TestValidateCreate(t *testing.T) {
 				maxDepth = 5
 			}
 
-			ctx := context.Background()
+			ctx := request.WithNamespace(t.Context(), "default")
 			if tt.serviceAccount {
 				ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1, IsServiceAccount: true})
 			}
@@ -478,9 +514,9 @@ func TestValidateCreate(t *testing.T) {
 				mockStorage.On("Get", mock.Anything, name, &metav1.GetOptions{}).Return(f, nil).Maybe()
 			}
 
-			getter := newParentsGetter(mockStorage, maxDepth)
+			getter := newCreateParentsGetter(mockStorage)
 
-			err := validateOnCreate(ctx, tt.folder, getter, maxDepth)
+			err := validateOnCreate(ctx, tt.folder, getter, maxDepth, false)
 
 			if tt.expectedErr == nil {
 				require.NoError(t, err)
@@ -489,6 +525,51 @@ func TestValidateCreate(t *testing.T) {
 				require.Contains(t, err.Error(), tt.expectedErr.Error())
 			}
 		})
+	}
+}
+
+func TestValidateCreateDetachedAncestors(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		brokenAt string
+		getErr   error
+	}{
+		{name: "immediate parent missing", brokenAt: "C", getErr: apierrors.NewNotFound(folders.FolderResourceInfo.GroupResource(), "C")},
+		{name: "immediate parent unreadable", brokenAt: "C", getErr: apierrors.NewForbidden(folders.FolderResourceInfo.GroupResource(), "C", errors.New("forbidden"))},
+		{name: "grandparent missing", brokenAt: "B", getErr: apierrors.NewNotFound(folders.FolderResourceInfo.GroupResource(), "B")},
+		{name: "great-grandparent missing", brokenAt: "A", getErr: apierrors.NewNotFound(folders.FolderResourceInfo.GroupResource(), "A")},
+		{name: "full chain readable"},
+	} {
+		for _, dryRun := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/dryRun=%t", tc.name, dryRun), func(t *testing.T) {
+				storage := grafanarest.NewMockStorage(t)
+				parents := map[string]string{"C": "B", "B": "A", "A": folder.GeneralFolderUID}
+				for _, name := range []string{"C", "B", "A"} {
+					if name == tc.brokenAt {
+						storage.On("Get", mock.Anything, name, &metav1.GetOptions{}).Return(nil, tc.getErr).Once()
+						break
+					}
+					storage.On("Get", mock.Anything, name, &metav1.GetOptions{}).Return(&folders.Folder{
+						ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: map[string]string{utils.AnnoKeyFolder: parents[name]}},
+						Spec:       folders.FolderSpec{Title: name},
+					}, nil).Once()
+				}
+
+				obj := &folders.Folder{
+					ObjectMeta: metav1.ObjectMeta{Name: "new", Annotations: map[string]string{utils.AnnoKeyFolder: "C"}},
+					Spec:       folders.FolderSpec{Title: "new"},
+				}
+				ctx := request.WithNamespace(t.Context(), "default")
+				err := validateOnCreate(ctx, obj, newCreateParentsGetter(storage), 5, dryRun)
+				if dryRun || tc.brokenAt != "C" {
+					require.NoError(t, err)
+					return
+				}
+				require.True(t, apierrors.IsBadRequest(err), "expected BadRequest, got %v", err)
+				require.Equal(t, int32(http.StatusBadRequest), responsewriters.ErrorToAPIStatus(err).Code)
+				require.ErrorContains(t, err, "C")
+			})
+		}
 	}
 }
 
@@ -539,6 +620,38 @@ func TestValidateUpdate(t *testing.T) {
 				Spec: folders.FolderSpec{
 					Title: "old title",
 				},
+			},
+			expectedErr: "folder.name-exists",
+		},
+		{
+			name: "title General is allowed when renaming a nested folder",
+			folder: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "nnn",
+					Annotations: map[string]string{"grafana.app/folder": "parent"},
+				},
+				Spec: folders.FolderSpec{Title: "General"},
+			},
+			old: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "nnn",
+					Annotations: map[string]string{"grafana.app/folder": "parent"},
+				},
+				Spec: folders.FolderSpec{Title: "old title"},
+			},
+		},
+		{
+			name: "nested folder titled General cannot be moved to root",
+			folder: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{Name: "nnn"},
+				Spec:       folders.FolderSpec{Title: "General"},
+			},
+			old: &folders.Folder{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "nnn",
+					Annotations: map[string]string{"grafana.app/folder": "parent"},
+				},
+				Spec: folders.FolderSpec{Title: "General"},
 			},
 			expectedErr: "folder.name-exists",
 		},
@@ -1021,7 +1134,7 @@ func TestValidateUpdate(t *testing.T) {
 			m := grafanarest.NewMockStorage(t)
 			if tt.parents != nil {
 				for _, v := range tt.parents.Items {
-					m.On("Get", context.Background(), v.Name, &metav1.GetOptions{}).Return(&folders.Folder{
+					m.On("Get", t.Context(), v.Name, &metav1.GetOptions{}).Return(&folders.Folder{
 						ObjectMeta: metav1.ObjectMeta{
 							Name: v.Name,
 						}, Spec: folders.FolderSpec{
@@ -1032,10 +1145,10 @@ func TestValidateUpdate(t *testing.T) {
 			}
 			for i := range tt.allFolders {
 				f := tt.allFolders[i]
-				m.On("Get", context.Background(), f.Name, &metav1.GetOptions{}).Return(&f, nil).Maybe()
+				m.On("Get", t.Context(), f.Name, &metav1.GetOptions{}).Return(&f, nil).Maybe()
 			}
 
-			err := validateOnUpdate(context.Background(), tt.folder, tt.old, m,
+			err := validateOnUpdate(t.Context(), tt.folder, tt.old, m,
 				func(ctx context.Context, folder *folders.Folder) (*folders.FolderInfoList, error) {
 					return tt.parents, tt.parentsError
 				},
@@ -1077,6 +1190,61 @@ func TestValidateDelete(t *testing.T) {
 			},
 		},
 	}, {
+		name: "unified library panels are ignored while legacy reports library_elements",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{Group: "dashboard.grafana.app", Resource: "librarypanels", Count: 7},
+					{Group: "sql-fallback", Resource: "library_elements", Count: 0},
+				},
+			},
+		},
+	}, {
+		name: "legacy library elements still block the delete",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{Group: "dashboard.grafana.app", Resource: "librarypanels", Count: 5},
+					{Group: "sql-fallback", Resource: "library_elements", Count: 3},
+				},
+			},
+		},
+		expectedErr: "folder is not empty, contains 3 library_elements",
+	}, {
+		name: "unified library panels block the delete when legacy reports nothing",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{Group: "dashboard.grafana.app", Resource: "librarypanels", Count: 2},
+				},
+			},
+		},
+		expectedErr: "folder is not empty, contains 2 librarypanels",
+	}, {
+		name: "stats error - nil response without error",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher:    &mockSearchClient{},
+		expectedErr: "folder delete count failed for folder contents: count response did not include stats",
+	}, {
 		name: "stats error - nil stats",
 		folder: &folders.Folder{
 			ObjectMeta: metav1.ObjectMeta{
@@ -1086,7 +1254,7 @@ func TestValidateDelete(t *testing.T) {
 		searcher: &mockSearchClient{
 			stats: &resourcepb.ResourceStatsResponse{},
 		},
-		expectedErr: "could not verify if folder is empty",
+		expectedErr: "folder delete count failed for folder contents: count response did not include stats",
 	}, {
 		name: "stats error - search error",
 		folder: &folders.Folder{
@@ -1099,20 +1267,20 @@ func TestValidateDelete(t *testing.T) {
 		},
 		expectedErr: "error running stats",
 	}, {
-		name: "stats error - error result",
+		name: "stats error - gRPC status with error result",
 		folder: &folders.Folder{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: "nnn",
 			},
 		},
 		searcher: &mockSearchClient{
-			stats: &resourcepb.ResourceStatsResponse{
-				Error: &resourcepb.ErrorResult{
-					Reason: "error",
-				},
-			},
+			statsErr: mustStatusErr(t, grpccodes.Internal, &resourcepb.ErrorResult{
+				Reason:  string(metav1.StatusReasonInternalError),
+				Code:    http.StatusInternalServerError,
+				Message: "stats unavailable",
+			}),
 		},
-		expectedErr: "could not verify if folder is empty",
+		expectedErr: "stats unavailable",
 	}, {
 		name: "folder not empty with gracePeriodSeconds=0 is allowed",
 		folder: &folders.Folder{
@@ -1154,6 +1322,68 @@ func TestValidateDelete(t *testing.T) {
 		deleteOptions:        &metav1.DeleteOptions{GracePeriodSeconds: &zeroGrace},
 		cascadeDeleteEnabled: false,
 		expectedErr:          "[folder.not-empty]",
+	}, {
+		name: "finalizer folder not empty with gracePeriodSeconds=0 is allowed when cascade flag is disabled",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:       "nnn",
+				Finalizers: []string{folders.CascadeDeleteFinalizer},
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{
+						Group:    "folder.grafana.app",
+						Resource: "folders",
+						Count:    2,
+					},
+				},
+			},
+		},
+		deleteOptions:        &metav1.DeleteOptions{GracePeriodSeconds: &zeroGrace},
+		cascadeDeleteEnabled: false,
+	}, {
+		name: "finalizer folder not empty without gracePeriodSeconds=0 is blocked",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:       "nnn",
+				Finalizers: []string{folders.CascadeDeleteFinalizer},
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{
+						Group:    "dashboard.grafana.app",
+						Resource: "dashboards",
+						Count:    1,
+					},
+				},
+			},
+		},
+		expectedErr: "[folder.not-empty]",
+	}, {
+		name: "folder with only another finalizer and gracePeriodSeconds=0 is blocked when cascade flag is disabled",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:       "nnn",
+				Finalizers: []string{"example.com/other"},
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{
+						Group:    "dashboard.grafana.app",
+						Resource: "dashboards",
+						Count:    1,
+					},
+				},
+			},
+		},
+		deleteOptions: &metav1.DeleteOptions{GracePeriodSeconds: &zeroGrace},
+		expectedErr:   "[folder.not-empty]",
 	}, {
 		name: "folder not empty - contains dashboards",
 		folder: &folders.Folder{
@@ -1225,6 +1455,25 @@ func TestValidateDelete(t *testing.T) {
 						Group:    "library.grafana.app",
 						Resource: "library_elements",
 						Count:    3, // not empty
+					},
+				},
+			},
+		},
+		expectedErr: "[folder.not-empty]",
+	}, {
+		name: "folder not empty - contains migrated library panels",
+		folder: &folders.Folder{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "nnn",
+			},
+		},
+		searcher: &mockSearchClient{
+			stats: &resourcepb.ResourceStatsResponse{
+				Stats: []*resourcepb.ResourceStatsResponse_Stats{
+					{
+						Group:    "dashboard.grafana.app",
+						Resource: "librarypanels",
+						Count:    3,
 					},
 				},
 			},
@@ -1319,7 +1568,7 @@ func TestValidateDelete(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateOnDelete(context.Background(), tt.folder, tt.searcher, tt.deleteOptions, tt.cascadeDeleteEnabled)
+			err := validateOnDelete(t.Context(), tt.folder, tt.searcher, tt.deleteOptions, tt.cascadeDeleteEnabled, nil)
 
 			if tt.expectedErr == "" {
 				require.NoError(t, err)
@@ -1329,6 +1578,24 @@ func TestValidateDelete(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidateDeleteCountFailureIsSanitized500(t *testing.T) {
+	ctx, _, requestSpan := newFolderTrace(t)
+	original := errors.New("pq: permission denied for table alert_rule")
+	err := validateOnDelete(ctx, &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}, &mockSearchClient{
+		statsErr: &federated.CountError{Resources: []string{"alertrules"}, Err: original},
+	}, nil, false, nil)
+
+	var apiStatus apierrors.APIStatus
+	require.ErrorAs(t, err, &apiStatus)
+	require.Equal(t, int32(500), apiStatus.Status().Code)
+	require.Equal(t, "Folder cannot be deleted: could not count alert rules", apiStatus.Status().Message)
+
+	recorded, ok := requestSpan.(sdktrace.ReadOnlySpan)
+	require.True(t, ok)
+	requireFolderSpanError(t, recorded)
+	require.Contains(t, recorded.Status().Description, original.Error())
 }
 
 func TestValidateOwnerReferencesOnManagedFolder(t *testing.T) {
@@ -1470,36 +1737,25 @@ func TestGetChildrenBatchPagination(t *testing.T) {
 
 	t.Run("hasMore true via TotalHits when more pages remain (bleve path)", func(t *testing.T) {
 		searcher := &mockSearchClient{folders: makeFolders(5), paginate: true}
-		children, hasMore, err := getChildrenBatch(context.Background(), searcher, namespace, []string{parent}, 2, 0)
+		children, hasMore, err := getChildrenBatch(t.Context(), searcher, namespace, []string{parent}, 2, 0)
 		require.NoError(t, err)
 		require.Len(t, children, 2)
 		require.True(t, hasMore)
+		require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, searcher.lastSearchRequest.ResultFormat)
+		require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, searcher.lastSearchRequest.Fields)
 	})
 
 	t.Run("hasMore false on the final page", func(t *testing.T) {
 		searcher := &mockSearchClient{folders: makeFolders(5), paginate: true}
-		children, hasMore, err := getChildrenBatch(context.Background(), searcher, namespace, []string{parent}, 2, 4)
+		children, hasMore, err := getChildrenBatch(t.Context(), searcher, namespace, []string{parent}, 2, 4)
 		require.NoError(t, err)
 		require.Len(t, children, 1)
 		require.False(t, hasMore)
 	})
 
-	t.Run("hasMore true via NextPageToken even when TotalHits is missing", func(t *testing.T) {
-		searcher := &mockSearchClient{
-			folders:          makeFolders(5),
-			paginate:         true,
-			useNextPageToken: true,
-			dropTotalHits:    true,
-		}
-		children, hasMore, err := getChildrenBatch(context.Background(), searcher, namespace, []string{parent}, 2, 0)
-		require.NoError(t, err)
-		require.Len(t, children, 2)
-		require.True(t, hasMore)
-	})
-
 	t.Run("hasMore false when only one page exists and neither signal indicates more", func(t *testing.T) {
 		searcher := &mockSearchClient{folders: makeFolders(2), paginate: true}
-		children, hasMore, err := getChildrenBatch(context.Background(), searcher, namespace, []string{parent}, 10, 0)
+		children, hasMore, err := getChildrenBatch(t.Context(), searcher, namespace, []string{parent}, 10, 0)
 		require.NoError(t, err)
 		require.Len(t, children, 2)
 		require.False(t, hasMore)
@@ -1526,7 +1782,7 @@ func TestCheckSubtreeDepthIteratesAllPages(t *testing.T) {
 	searcher := &mockSearchClient{folders: all, paginate: true}
 	// remainingDepth is generous and children have no further descendants, so the
 	// recursion bottoms out cleanly and we only exercise the sibling pagination loop.
-	err := checkSubtreeDepth(context.Background(), searcher, namespace, parent, 10, 20)
+	err := checkSubtreeDepth(t.Context(), searcher, namespace, parent, 10, 20)
 	require.NoError(t, err)
 	// 1 call for the first 1000 children + 1 call for the final partial page,
 	// plus 1 recursive call per page that finds no grandchildren = 4 total.
@@ -1534,21 +1790,77 @@ func TestCheckSubtreeDepthIteratesAllPages(t *testing.T) {
 }
 
 var (
-	_ = resourcepb.ResourceIndexClient(&mockSearchClient{})
+	_ resourcepb.ResourceIndexClient = (*mockSearchClient)(nil)
 )
+
+// mustStatusErr builds the gRPC status error a unified storage server returns, with the
+// ErrorResult attached as a status detail.
+func mustStatusErr(t *testing.T, code grpccodes.Code, result *resourcepb.ErrorResult) error {
+	t.Helper()
+	st, err := grpcstatus.New(code, result.Message).WithDetails(result)
+	require.NoError(t, err)
+	return st.Err()
+}
+
+func TestGetChildrenBatchSearchErrors(t *testing.T) {
+	forbidden := &resourcepb.ErrorResult{
+		Code:    http.StatusForbidden,
+		Reason:  string(metav1.StatusReasonForbidden),
+		Message: backendDiagnostic,
+		Details: &resourcepb.ErrorDetails{Group: "folder.grafana.app", Kind: "folders"},
+	}
+	tests := []struct {
+		name   string
+		err    error
+		code   int32
+		reason metav1.StatusReason
+	}{
+		{
+			name:   "wrapped gRPC status with details",
+			err:    fmt.Errorf("search: %w", mustStatusErr(t, grpccodes.PermissionDenied, forbidden)),
+			code:   http.StatusForbidden,
+			reason: metav1.StatusReasonForbidden,
+		},
+		{
+			name:   "local cancellation",
+			err:    context.Canceled,
+			code:   499,
+			reason: "ClientClosedRequest",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			searcher := &mockSearchClient{searchErr: tt.err}
+
+			children, hasMore, err := getChildrenBatch(t.Context(), searcher, "default", []string{"parent"}, 10, 0)
+
+			require.Empty(t, children)
+			require.False(t, hasMore)
+			// Returned to the apiserver, so it must be an unwrapped APIStatus.
+			require.IsType(t, &apierrors.StatusError{}, err)
+			var statusErr *apierrors.StatusError
+			require.ErrorAs(t, err, &statusErr)
+			require.Equal(t, tt.code, statusErr.ErrStatus.Code)
+			require.Equal(t, tt.reason, statusErr.ErrStatus.Reason)
+			require.NotContains(t, statusErr.ErrStatus.Message, backendDiagnostic)
+		})
+	}
+}
 
 type mockSearchClient struct {
 	stats    *resourcepb.ResourceStatsResponse
 	statsErr error
 
+	// searchErr fails Search with a nil response, as a unified storage server does.
+	searchErr error
+
 	folders []folders.Folder
 
 	// pagination controls (opt-in: zero values preserve the original "return everything" behavior)
-	paginate         bool
-	useNextPageToken bool
-	dropTotalHits    bool
+	paginate bool
 
-	searchCalls int
+	searchCalls       int
+	lastSearchRequest *resourcepb.ResourceSearchRequest
 }
 
 // GetStats implements resourcepb.ResourceIndexClient.
@@ -1559,6 +1871,10 @@ func (m *mockSearchClient) GetStats(ctx context.Context, in *resourcepb.Resource
 // Search implements resourcepb.ResourceIndexClient.
 func (m *mockSearchClient) Search(ctx context.Context, req *resourcepb.ResourceSearchRequest, opts ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
 	m.searchCalls++
+	m.lastSearchRequest = req
+	if m.searchErr != nil {
+		return nil, m.searchErr
+	}
 
 	// get the list of parents from the search request
 	parentSet := make(map[string]bool)
@@ -1573,7 +1889,7 @@ func (m *mockSearchClient) Search(ctx context.Context, req *resourcepb.ResourceS
 	}
 
 	// find children that match the parent filter
-	var rows []*resourcepb.ResourceTableRow
+	var rows []*resourcepb.ResourceSearchRow
 	for i := range m.folders {
 		meta, err := utils.MetaAccessor(&m.folders[i])
 		if err != nil {
@@ -1581,7 +1897,7 @@ func (m *mockSearchClient) Search(ctx context.Context, req *resourcepb.ResourceS
 		}
 		parentUID := meta.GetFolder()
 		if parentSet[parentUID] {
-			rows = append(rows, &resourcepb.ResourceTableRow{
+			rows = append(rows, &resourcepb.ResourceSearchRow{
 				Key: &resourcepb.ResourceKey{Name: m.folders[i].Name},
 			})
 		}
@@ -1589,7 +1905,9 @@ func (m *mockSearchClient) Search(ctx context.Context, req *resourcepb.ResourceS
 
 	if !m.paginate {
 		return &resourcepb.ResourceSearchResponse{
-			Results: &resourcepb.ResourceTable{Rows: rows},
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Rows:         rows,
+			TotalHits:    int64(len(rows)),
 		}, nil
 	}
 
@@ -1599,20 +1917,11 @@ func (m *mockSearchClient) Search(ctx context.Context, req *resourcepb.ResourceS
 	if req.Limit > 0 && offset+req.Limit < end {
 		end = offset + req.Limit
 	}
-	pageRows := rows[offset:end]
-
-	nextToken := ""
-	if m.useNextPageToken && end < total {
-		nextToken = fmt.Sprintf("next-%d", end)
-	}
-
-	resp := &resourcepb.ResourceSearchResponse{
-		Results: &resourcepb.ResourceTable{Rows: pageRows, NextPageToken: nextToken},
-	}
-	if !m.dropTotalHits {
-		resp.TotalHits = total
-	}
-	return resp, nil
+	return &resourcepb.ResourceSearchResponse{
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Rows:         rows[offset:end],
+		TotalHits:    total,
+	}, nil
 }
 
 // allow is a single (group, resource, verb, name, folder) tuple the mock
@@ -1688,6 +1997,41 @@ func TestCheckMoveAccess(t *testing.T) {
 			allows:    []allow{allowFolder(utils.VerbCreate, "", folder.GeneralFolderUID)},
 		},
 		{
+			// Empty root parent passes through as-is; RBAC applies create-time
+			// empty->general itself, so the create probe matches the empty folder.
+			name:      "move to empty root: destination-create checked at empty parent",
+			newParent: folder.LegacyRootFolderUID, //nolint:staticcheck // exercising the deprecated legacy empty-string root parent is intentional
+			oldParent: oldParentUID,
+			allows:    []allow{allowFolder(utils.VerbCreate, "", folder.LegacyRootFolderUID)}, //nolint:staticcheck
+		},
+		{
+			name:      "move to empty root detects Editor to Admin escalation",
+			newParent: folder.LegacyRootFolderUID, //nolint:staticcheck // exercising the deprecated legacy empty-string root parent is intentional
+			oldParent: oldParentUID,
+			allows: []allow{
+				allowFolder(utils.VerbCreate, "", folder.LegacyRootFolderUID), //nolint:staticcheck
+				canUpdateOnSourceUnderOld,
+				allowFolder(utils.VerbUpdate, sourceUID, folder.LegacyRootFolderUID),         //nolint:staticcheck
+				allowFolder(utils.VerbSetPermissions, sourceUID, folder.LegacyRootFolderUID), //nolint:staticcheck
+			},
+			expectedErr: "folders.accessEscalation",
+		},
+		{
+			// Regression: a general-scoped setperms grant must NOT inflate the tier
+			// of an empty-parent root folder. Old tier is None, so gaining Editor
+			// (update) under the new parent is a real None->Editor escalation. The
+			// old empty->general normalization masked this as Admin.
+			name:      "move from empty root: general grant does not inflate old tier",
+			newParent: newParentUID,
+			oldParent: folder.LegacyRootFolderUID, //nolint:staticcheck // exercising the deprecated legacy empty-string root parent is intentional
+			allows: []allow{
+				canCreateFolderInNew,
+				allowFolder(utils.VerbSetPermissions, sourceUID, folder.GeneralFolderUID), // scoped to general: intentionally ignored for an empty-parent root folder
+				canUpdateOnSourceUnderNew,
+			},
+			expectedErr: "folders.accessEscalation",
+		},
+		{
 			name:        "move to root denied without create at root",
 			newParent:   folder.GeneralFolderUID,
 			oldParent:   oldParentUID,
@@ -1747,7 +2091,7 @@ func TestCheckMoveAccess(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := identity.WithRequester(context.Background(), &user.SignedInUser{
+			ctx := identity.WithRequester(t.Context(), &user.SignedInUser{
 				UserID: 1,
 				OrgID:  orgID,
 			})
@@ -1775,17 +2119,18 @@ func TestCheckMoveAccess(t *testing.T) {
 		})
 	}
 
-	t.Run("surfaces BatchCheck transport error", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: orgID})
+	t.Run("sanitizes BatchCheck transport error", func(t *testing.T) {
+		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: orgID})
 		mock := newMockAccessClient(nil)
 		mock.batchCheckErr = fmt.Errorf("boom")
 		err := checkMoveAccess(ctx, namespace, sourceUID, oldParentUID, newParentUID, mock)
-		require.ErrorContains(t, err, "boom")
+		require.True(t, apierrors.IsInternalError(err))
+		require.NotContains(t, err.Error(), "boom")
 		require.Equal(t, 1, mock.batchCheckCall)
 	})
 
 	t.Run("fails closed when BatchCheck omits the write-destination result", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: orgID})
+		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: orgID})
 		mock := newMockAccessClient([]allow{canCreateFolderInNew})
 		mock.dropResultFor = "writeDest"
 		err := checkMoveAccess(ctx, namespace, sourceUID, oldParentUID, newParentUID, mock)
@@ -1793,7 +2138,7 @@ func TestCheckMoveAccess(t *testing.T) {
 	})
 
 	t.Run("fails closed when BatchCheck omits an escalation verb result", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: orgID})
+		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: orgID})
 		mock := newMockAccessClient([]allow{canCreateFolderInNew})
 		mock.dropResultFor = "newFolder-" + utils.VerbGet
 		err := checkMoveAccess(ctx, namespace, sourceUID, oldParentUID, newParentUID, mock)
@@ -1861,4 +2206,22 @@ func (m *mockSearchClient) VectorSearch(ctx context.Context, in *resourcepb.Vect
 // HybridSearch implements resourcepb.ResourceIndexClient.
 func (m *mockSearchClient) HybridSearch(ctx context.Context, in *resourcepb.HybridSearchRequest, opts ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 	return nil, fmt.Errorf("not implemented")
+}
+
+func TestValidateOnDeleteUsesTheFinalizerDecision(t *testing.T) {
+	zero := int64(0)
+	notEmpty := &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{Stats: []*resourcepb.ResourceStatsResponse_Stats{
+		{Group: "dashboard.grafana.app", Resource: "dashboards", Count: 1},
+	}}}
+	folder := func(finalizers ...string) *folders.Folder {
+		return &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "f", Finalizers: finalizers}}
+	}
+	force := &metav1.DeleteOptions{GracePeriodSeconds: &zero}
+	cascade := folders.CascadeDeleteFinalizer
+
+	// Delete admission sees the stored folder, while the delete persists the decision: a forced delete
+	// bypasses the empty check only for a folder that ends up with the finalizer.
+	require.NoError(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), true), folder(), notEmpty, force, false, nil))
+	require.ErrorContains(t, validateOnDelete(withCascadeFinalizerOnDelete(t.Context(), false), folder(cascade), notEmpty, force, false, nil), "folder.not-empty")
+	require.NoError(t, validateOnDelete(t.Context(), folder(cascade), notEmpty, force, false, nil), "without a decision the stored folder decides")
 }

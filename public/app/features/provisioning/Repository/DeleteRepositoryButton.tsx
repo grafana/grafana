@@ -1,5 +1,4 @@
 import { useCallback } from 'react';
-import { useNavigate } from 'react-router-dom-v5-compat';
 
 import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
@@ -12,47 +11,72 @@ import {
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+// The cleanup finalizer removes the provider-side webhook on delete. keep-resources
+// keeps it (the webhook is still removed) but swaps the resource finalizer so
+// resources are released instead of removed.
+const CLEANUP_FINALIZER = 'cleanup';
+
 type DeleteAction = 'remove-resources' | 'keep-resources';
 
 interface Props {
   name: string;
   repository: Repository;
-  redirectTo?: string;
+  /** Runs once the repository is gone. The caller owns the navigation so it can drop
+   * its own state first. */
+  onDeleted?: () => void;
 }
 
-export function DeleteRepositoryButton({ name, repository, redirectTo }: Props) {
+export function DeleteRepositoryButton({ name, repository, onDeleted }: Props) {
   const [deleteRepository, deleteRequest] = useDeleteRepositoryMutation();
   const [replaceRepository, replaceRequest] = useReplaceRepositoryMutation();
-  const navigate = useNavigate();
 
   const performDelete = useCallback(
     async (deleteAction: DeleteAction) => {
-      if (deleteAction === 'keep-resources' && repository) {
-        const updatedRepository = {
-          ...repository,
-          metadata: {
-            ...repository.metadata,
-            finalizers: ['cleanup', 'release-orphan-resources'],
-          },
-        };
-        await replaceRepository({ name, repository: updatedRepository });
+      const keepResources = deleteAction === 'keep-resources';
+
+      // keep-resources swaps remove-orphan for release-orphan; remove-resources
+      // leaves the repository's finalizers as they are. If a delete then wedges
+      // (e.g. dead credentials block webhook cleanup) the backend surfaces it as
+      // status.deleteError and the Overview banner offers "Delete anyway".
+      let finalizers: string[] | undefined;
+      if (keepResources) {
+        finalizers = [CLEANUP_FINALIZER, 'release-orphan-resources'];
+      }
+
+      if (finalizers && repository) {
+        try {
+          // unwrap so a rejected PUT throws: RTK Query triggers resolve to an
+          // action even on error. If we don't stop here, deletion proceeds with
+          // the wrong finalizer set.
+          await replaceRepository({
+            name,
+            repository: { ...repository, metadata: { ...repository.metadata, finalizers } },
+          }).unwrap();
+        } catch {
+          return;
+        }
       }
 
       reportInteraction('grafana_provisioning_repository_deleted', {
         repositoryName: name,
         repositoryType: repository?.spec?.type ?? 'unknown',
         deleteAction,
+        forceDelete: false,
         target: repository?.spec?.sync?.target ?? 'unknown',
         workflows: repository?.spec?.workflows ?? [],
       });
 
-      await deleteRepository({ name });
-
-      if (redirectTo) {
-        navigate(redirectTo);
+      try {
+        // unwrap for the same reason as the PUT above: a failed delete must not look
+        // like a success to the caller, which is about to drop the page.
+        await deleteRepository({ name }).unwrap();
+      } catch {
+        return;
       }
+
+      onDeleted?.();
     },
-    [deleteRepository, replaceRepository, name, repository, redirectTo, navigate]
+    [deleteRepository, replaceRepository, name, repository, onDeleted]
   );
 
   const showDeleteWithResourcesModal = useCallback(() => {

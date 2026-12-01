@@ -11,8 +11,8 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { useDataSourceInstance, useDataSourceInstanceSettings } from '@grafana/runtime';
 import { usePanelPluginMetasMap } from '@grafana/runtime/internal';
-import { useDataSourceInstance, useDataSourceInstanceSettings } from '@grafana/runtime/unstable';
 import { type VizPanel } from '@grafana/scenes';
 import { type AnnotationPanelFilter } from '@grafana/schema';
 import {
@@ -265,7 +265,13 @@ export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate
             label={t('dashboard-scene.annotation-settings-edit.label-data-source', 'Data source')}
             htmlFor="data-source-picker"
           >
-            <DataSourcePicker annotations variables current={annotation.datasource} onChange={onDataSourceChange} />
+            <DataSourcePicker
+              annotations
+              variables
+              journeySurface="annotation_editor"
+              current={annotation.datasource}
+              onChange={onDataSourceChange}
+            />
           </Field>
           {!isDsLoading && !ds?.meta.annotations && (
             <Alert

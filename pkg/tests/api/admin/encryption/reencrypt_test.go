@@ -1,7 +1,6 @@
 package encryption
 
 import (
-	"context"
 	"encoding/base64"
 	"fmt"
 	"testing"
@@ -69,11 +68,11 @@ func TestIntegration_AdminApiReencrypt(t *testing.T) {
 			},
 		}
 		// This creates secret both in `data_source` table and `secrets` table.
-		_, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(context.Background(), dsCmd)
+		_, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(t.Context(), dsCmd)
 		require.NoError(t, err)
 
 		// Trigger creation of signing key
-		_, _, err = env.IDService.SignIdentity(context.Background(), &authn.Identity{ID: "1", Type: claims.TypeUser})
+		_, _, err = env.IDService.SignIdentity(t.Context(), &authn.Identity{ID: "1", Type: claims.TypeUser})
 		require.NoError(t, err)
 
 		// Add alerting config with secure settings.
@@ -104,11 +103,11 @@ func RunAdminApiReencryptTest(
 
 	beforeReencrypt := getSecrets(t, secretsFns, env)
 
-	err := env.Server.HTTPServer.SecretsService.RotateDataKeys(context.Background())
+	err := env.Server.HTTPServer.SecretsService.RotateDataKeys(t.Context())
 	require.NoError(t, err)
 
 	// Reencrypt with new data key.
-	ok, err := env.Server.HTTPServer.SecretsMigrator.ReEncryptSecrets(context.Background())
+	ok, err := env.Server.HTTPServer.SecretsMigrator.ReEncryptSecrets(t.Context())
 	require.NoError(t, err)
 	require.True(t, ok, "Failed to reencrypt all secrets")
 
@@ -116,7 +115,7 @@ func RunAdminApiReencryptTest(
 	verifyAllSecrets(t, env, beforeReencrypt, afterReencrypt)
 
 	// Rollback from envelope to legacy encryption.
-	ok, err = env.Server.HTTPServer.SecretsMigrator.RollBackSecrets(context.Background())
+	ok, err = env.Server.HTTPServer.SecretsMigrator.RollBackSecrets(t.Context())
 	require.NoError(t, err)
 	require.True(t, ok, "Failed to rollback all secrets")
 
@@ -152,7 +151,7 @@ next:
 		require.NoError(t, err)
 
 		// Find first grafana-managed receiver config with secure settings with given key, and extract it.
-		for _, receiver := range postableUserConfig.AlertmanagerConfig.Receivers {
+		for _, receiver := range postableUserConfig.Receivers {
 			for _, gmr := range receiver.GrafanaManagedReceivers {
 				v := gmr.SecureSettings[secureSettingKey]
 				if v == "" {
@@ -180,7 +179,7 @@ func addAlertingConfig(t *testing.T, env *server.TestEnv) {
 		1: {accesscontrol.ActionAlertingReceiversCreate: nil},
 	}}
 
-	_, err := env.Server.HTTPServer.AlertNG.Api.ReceiverService.CreateReceiver(context.Background(), &receiverWithSecrets, 1, u)
+	_, err := env.Server.HTTPServer.AlertNG.Api.ReceiverService.CreateReceiver(t.Context(), &receiverWithSecrets, 1, u)
 	require.NoError(t, err)
 }
 
@@ -209,9 +208,9 @@ func verifySecrets(t *testing.T, env *server.TestEnv, before, after map[int]secr
 		require.NotEmpty(t, aft.secret, "after secret is empty for key %d", k)
 		require.NotEqual(t, bef.secret, aft.secret, "secrets are equal after reencrypt for key %d", k)
 
-		s1, err := env.Server.HTTPServer.SecretsService.Decrypt(context.Background(), bef.secret)
+		s1, err := env.Server.HTTPServer.SecretsService.Decrypt(t.Context(), bef.secret)
 		require.NoError(t, err)
-		s2, err := env.Server.HTTPServer.SecretsService.Decrypt(context.Background(), aft.secret)
+		s2, err := env.Server.HTTPServer.SecretsService.Decrypt(t.Context(), aft.secret)
 		require.NoError(t, err)
 		assert.Equal(t, string(s1), string(s2), "decrypted secrets are not equal for key %d", k)
 

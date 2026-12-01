@@ -13,6 +13,7 @@ import {
   type GrafanaTheme2,
   type LicenseInfo,
   type MapLayerOptions,
+  type NavigationConfig,
   type OAuthSettings,
   type PanelPluginMeta,
   type PreinstalledPlugin as PreinstalledPluginGrafanaData,
@@ -29,6 +30,9 @@ import {
   type GrafanaConfig,
   type CurrentUserDTO,
 } from '@grafana/data';
+
+import { getLegacyFeatureToggleMode, reportOrBlockLegacyFeatureToggles } from './utils/legacyFeatureToggles';
+import { trackSettingsAccess } from './utils/trackSettingsAccess';
 
 /**
  * @deprecated Use the type from `@grafana/data`
@@ -203,20 +207,19 @@ export class GrafanaBootConfig {
       prometheusMetricName: undefined,
     },
     recordingRulesEnabled: false,
+    notificationHistoryEnabled: undefined,
     defaultRecordingRulesTargetDatasourceUID: undefined,
 
     // Backward compatibility fields - populated by backend
     alertStateHistoryBackend: undefined,
     alertStateHistoryPrimary: undefined,
   };
+  navigation: NavigationConfig = {};
   applicationInsightsConnectionString?: string;
   applicationInsightsEndpointUrl?: string;
   applicationInsightsAutoRouteTracking?: boolean;
   recordedQueries = {
     enabled: true,
-  };
-  featureHighlights = {
-    enabled: false,
   };
   reporting = {
     enabled: true,
@@ -234,6 +237,7 @@ export class GrafanaBootConfig {
   rudderstackV3SdkUrl?: string;
   rudderstackConfigUrl?: string;
   rudderstackIntegrationsUrl?: string;
+  rudderstackBatchInterval?: number;
   postHogToken?: string;
   postHogHost?: string;
   analyticsConsoleReporting = false;
@@ -241,7 +245,6 @@ export class GrafanaBootConfig {
   dashboardPerformanceMetrics: string[] = [];
   panelSeriesLimit = 0;
   dashboardDefaultPreload = false;
-  reportRenderQueryGracePeriodMs = 3000;
   sqlConnectionLimits = {
     maxOpenConns: 100,
     maxIdleConns: 100,
@@ -292,6 +295,14 @@ export class GrafanaBootConfig {
     overrideFeatureTogglesFromUrl(this);
     overrideFeatureTogglesFromLocalStorage(this);
 
+    // Installed after the overrides so the URL and localStorage switches still reach the real map,
+    // and before the bootData aliasing below so both access paths share the same proxy.
+    const legacyMode = getLegacyFeatureToggleMode();
+    if (legacyMode !== 'off') {
+      // eslint-disable-next-line @grafana/no-config-feature-toggles
+      this.featureToggles = reportOrBlockLegacyFeatureToggles(this.featureToggles, legacyMode);
+    }
+
     // eslint-disable-next-line @grafana/no-config-feature-toggles -- owns the legacy toggle map
     this.bootData.settings.featureToggles = this.featureToggles;
 
@@ -328,10 +339,6 @@ function overrideFeatureTogglesFromUrl(config: GrafanaBootConfig) {
 
   const isDevelopment = config.buildInfo.env === 'development';
 
-  // Although most flags can not be changed from the URL in production,
-  // some of them are safe (and useful!) to change dynamically from the browser URL
-  const safeRuntimeFeatureFlags = new Set(['queryServiceFromUI']);
-
   const params = new URLSearchParams(window.location.search);
   params.forEach((value, key) => {
     if (key.startsWith('__feature.')) {
@@ -341,7 +348,7 @@ function overrideFeatureTogglesFromUrl(config: GrafanaBootConfig) {
 
       const toggleState = value === 'true' || value === ''; // browser rewrites true as ''
       if (toggleState !== featureToggles[key]) {
-        if (isDevelopment || safeRuntimeFeatureFlags.has(featureName)) {
+        if (isDevelopment) {
           featureToggles[featureName] = toggleState;
           console.log(`Setting feature toggle ${featureName} = ${toggleState} via url`);
         } else {
@@ -375,10 +382,21 @@ if (!bootData) {
  *
  * @public
  */
-export const config = new GrafanaBootConfig({
+const bootConfig = new GrafanaBootConfig({
   ...bootData.settings,
   // need to separately include bootData here
   // this allows people to access the user object on config.bootData.user and maintains backwards compatibility
   // TODO expose a user object (similar to `GrafanaBootConfig`) and deprecate this recursive bootData
   bootData,
 });
+
+// Wrapped only after construction so the constructor's merge of every setting isn't counted as reads.
+// config.bootData is the same object, so this covers both window.grafanaBootData and config.bootData.
+const trackBootData = Boolean(window.__grafanaBootdataAnalytics);
+if (trackBootData) {
+  bootData.settings = trackSettingsAccess(bootData.settings, 'bootData');
+}
+
+export const config = trackBootData
+  ? trackSettingsAccess(bootConfig, 'config', new Set(Object.keys(bootData.settings)))
+  : bootConfig;

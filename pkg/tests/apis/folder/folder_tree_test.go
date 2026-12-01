@@ -2,7 +2,6 @@ package folder
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -23,6 +22,7 @@ import (
 	folderV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/setting"
@@ -30,6 +30,10 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+func TestIntegrationFolderTree(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationFolderTree)
+}
 
 func TestIntegrationFolderTreeZanzana(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -48,7 +52,7 @@ func TestIntegrationFolderTreeZanzana(t *testing.T) {
 	})
 }
 
-func TestIntegrationFolderTree(t *testing.T) {
+func testIntegrationFolderTree(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	if !db.IsTestDbSQLite() {
@@ -147,26 +151,26 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 						if fv.Name == folder.SharedWithMeFolderUID {
 							return // skip it
 						}
-						found, err := unstructured.Get(context.Background(), fv.Name, v1.GetOptions{})
+						found, err := unstructured.Get(t.Context(), fv.Name, v1.GetOptions{})
 						require.NoErrorf(t, err, "getting folder: %s", fv.Name)
 						require.Equal(t, found.GetName(), fv.Name)
 					})
 
 					// Forbidden things should really be hidden
 					for _, name := range expect.E403 {
-						_, err := unstructured.Get(context.Background(), name, v1.GetOptions{})
+						_, err := unstructured.Get(t.Context(), name, v1.GetOptions{})
 						require.Error(t, err)
 						require.Truef(t, apierrors.IsForbidden(err), "error: %w", err) // 404 vs 403 ????
 
 						result := client.Get().AbsPath("api", "folders", name).
-							Do(context.Background()).
+							Do(t.Context()).
 							StatusCode(&statusCode)
 						require.Equal(t, int(http.StatusForbidden), statusCode)
 						require.Error(t, result.Error())
 
 						// Verify sub-resources are hidden
 						for _, sub := range []string{"access", "parents", "children", "counts"} {
-							_, err := unstructured.Get(context.Background(), name, v1.GetOptions{}, sub)
+							_, err := unstructured.Get(t.Context(), name, v1.GetOptions{}, sub)
 							require.Error(t, err, "expect error for subresource", sub)
 							require.Truef(t, apierrors.IsForbidden(err), "error: %w", err) // 404 vs 403 ????
 						}
@@ -174,7 +178,7 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 						// Verify legacy API access is also hidden
 						for _, sub := range []string{"permissions", "counts"} {
 							result := client.Get().AbsPath("api", "folders", name, sub).
-								Do(context.Background()).
+								Do(t.Context()).
 								StatusCode(&statusCode)
 							require.Equalf(t, int(http.StatusForbidden), statusCode, "legacy access to: %s", sub)
 							require.Error(t, result.Error())
@@ -203,7 +207,7 @@ type FolderPermission struct {
 	Permission string
 	User       apis.User
 	// Team       team.Team
-	// Role       identity.RoleType
+	// Role       authlib.RoleType
 }
 
 func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelper, parent string) {
@@ -228,7 +232,7 @@ func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelp
 		result := client.Post().AbsPath("api", "folders").
 			Body(body).
 			SetHeader("Content-type", "application/json").
-			Do(context.Background()).
+			Do(t.Context()).
 			StatusCode(&statusCode)
 		require.NoError(t, result.Error(), f.Name)
 		require.Equal(t, int(http.StatusOK), statusCode, f.Name)
@@ -244,7 +248,7 @@ func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelp
 						"api", "access-control", "folders", f.Name, "users", def.User.Identity.GetIdentifier()).
 						Body(body).
 						SetHeader("Content-type", "application/json").
-						Do(context.Background()).
+						Do(t.Context()).
 						StatusCode(&statusCode)
 					err = result.Error()
 					require.NoErrorf(t, err, "legacy access control: %s: %s", f.Name, body)
@@ -270,7 +274,7 @@ func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, h *apis.K8sTestHelp
 		dyn, err := dynamic.NewForConfig(cfg)
 		require.NoError(t, err)
 		client := dyn.Resource(gvr).Namespace(ns)
-		obj, err := client.Create(context.Background(), &unstructured.Unstructured{
+		obj, err := client.Create(t.Context(), &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"metadata": map[string]interface{}{
 					"name":      f.Name,
@@ -366,7 +370,7 @@ func getFoldersFromLegacyAPISearch(t *testing.T, client *rest.RESTClient) *Folde
 	result := client.Get().AbsPath("api", "search").
 		Param("type", "dash-folder").
 		Param("limit", "1000").
-		Do(context.Background()).
+		Do(t.Context()).
 		StatusCode(&statusCode)
 	require.NoError(t, result.Error(), "getting folders with /api/search")
 	require.Equal(t, int(http.StatusOK), statusCode)
@@ -387,7 +391,7 @@ func getFoldersFromLegacyAPISearch(t *testing.T, client *rest.RESTClient) *Folde
 
 		// Read the access info (note not the same model but the fields we care about do overlap)
 		result = client.Get().AbsPath("api", "folders", hit.UID).
-			Do(context.Background()).
+			Do(t.Context()).
 			StatusCode(&statusCode)
 		require.NoError(t, result.Error(), "getting folder access info (/api)")
 		require.Equal(t, int(http.StatusOK), statusCode)
@@ -428,7 +432,7 @@ func getFoldersFromDashboardV0Search(t *testing.T, client *rest.RESTClient, ns s
 	var statusCode int
 	result := client.Get().AbsPath("apis", "dashboard.grafana.app", "v0alpha1", "namespaces", ns, "search").
 		Param("limit", "1000").
-		Do(context.Background()).
+		Do(t.Context()).
 		StatusCode(&statusCode)
 	err := result.Error()
 	if err != nil {
@@ -455,7 +459,7 @@ func getFoldersFromDashboardV0Search(t *testing.T, client *rest.RESTClient, ns s
 
 		result = client.Get().AbsPath("apis", folderV1.APIGroup,
 			folderV1.APIVersion, "namespaces", ns, "folders", hit.Name, "access").
-			Do(context.Background()).
+			Do(t.Context()).
 			StatusCode(&statusCode)
 		require.NoError(t, result.Error(), "getting folder access info (/access)")
 		require.Equal(t, int(http.StatusOK), statusCode)
@@ -489,7 +493,7 @@ func getFoldersFromAPIServerList(t *testing.T, client dynamic.ResourceInterface)
 	lookup := map[string]*FolderView{}
 	continueToken := ""
 	for {
-		result, err := client.List(context.Background(), v1.ListOptions{Limit: 1000, Continue: continueToken})
+		result, err := client.List(t.Context(), v1.ListOptions{Limit: 1000, Continue: continueToken})
 		if apierrors.IsForbidden(err) {
 			return &FolderView{} // empty list
 		}
@@ -508,7 +512,7 @@ func getFoldersFromAPIServerList(t *testing.T, client dynamic.ResourceInterface)
 				Parent: obj.GetFolder(),
 			}
 
-			access, err := client.Get(context.Background(), fv.Name, v1.GetOptions{}, "access")
+			access, err := client.Get(t.Context(), fv.Name, v1.GetOptions{}, "access")
 			require.NoError(t, err)
 			jj, err := json.Marshal(access)
 			require.NoError(t, err)
@@ -529,7 +533,7 @@ func getFoldersFromAPIServerList(t *testing.T, client dynamic.ResourceInterface)
 
 func dotify(t treeprint.Tree) string {
 	buff := bytes.Buffer{}
-	for _, line := range strings.Split(t.String(), "\n") {
+	for line := range strings.SplitSeq(t.String(), "\n") {
 		if line == "." || line == " " || len(line) == 0 {
 			continue
 		}

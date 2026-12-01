@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/quota/quotaimpl"
@@ -39,7 +40,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 
 	t.Run("Testing Team commands and queries", func(t *testing.T) {
 		sqlStore, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, tracing.InitializeTracerForTest(), nil)
+		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
 		require.NoError(t, err)
 		testUser := &user.SignedInUser{
 			OrgID: 1,
@@ -53,7 +54,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 		}
 		cfgProvider, err := configprovider.ProvideService(cfg)
 		require.NoError(t, err)
-		quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+		quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 		orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 		require.NoError(t, err)
 		userSvc, err := userimpl.ProvideService(
@@ -73,7 +74,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 			var dbHelper *legacysql.LegacyDatabaseHelper
 
 			setup := func() {
-				dbHelper, err = legacysql.NewDatabaseProvider(sqlStore)(context.Background())
+				dbHelper, err = legacysql.NewDatabaseProvider(sqlStore)(t.Context())
 				require.NoError(t, err)
 				for i := range 5 {
 					userCmd = user.CreateUserCommand{
@@ -81,7 +82,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 						Name:  fmt.Sprint("user", i),
 						Login: fmt.Sprint("loginuser", i),
 					}
-					usr, err = userSvc.Create(context.Background(), &userCmd)
+					usr, err = userSvc.Create(t.Context(), &userCmd)
 					require.NoError(t, err)
 					userIds = append(userIds, usr.ID)
 					userUIDs = append(userUIDs, usr.UID)
@@ -92,7 +93,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 					Email: "test1@test.com",
 					OrgID: testOrgID,
 				}
-				team1, err = teamSvc.CreateTeam(context.Background(), &team1Cmd)
+				team1, err = teamSvc.CreateTeam(t.Context(), &team1Cmd)
 				require.NoError(t, err)
 
 				team2Cmd := team.CreateTeamCommand{
@@ -100,14 +101,14 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 					Email: "test2@test.com",
 					OrgID: testOrgID,
 				}
-				team2, err = teamSvc.CreateTeam(context.Background(), &team2Cmd)
+				team2, err = teamSvc.CreateTeam(t.Context(), &team2Cmd)
 				require.NoError(t, err)
 			}
 			setup()
 
 			t.Run("Should be able to create teams and add users", func(t *testing.T) {
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, Name: "group1 name", Page: 1, Limit: 10, SignedInUser: testUser}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, query.Page, 1)
 
@@ -117,7 +118,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.Equal(t, team1.OrgID, testOrgID)
 				require.EqualValues(t, team1.MemberCount, 0)
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					err := AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, 0)
 					if err != nil {
 						return err
@@ -127,7 +128,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.NoError(t, err)
 
 				q1 := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				q1Result, err := teamSvc.GetTeamMembers(context.Background(), q1)
+				q1Result, err := teamSvc.GetTeamMembers(t.Context(), q1)
 				require.NoError(t, err)
 				require.Equal(t, 2, len(q1Result))
 				require.Equal(t, q1Result[0].TeamID, team1.ID)
@@ -143,7 +144,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.Equal(t, q1Result[1].External, true)
 
 				q2 := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, External: true, SignedInUser: testUser}
-				q2Result, err := teamSvc.GetTeamMembers(context.Background(), q2)
+				q2Result, err := teamSvc.GetTeamMembers(t.Context(), q2)
 				require.NoError(t, err)
 				require.Equal(t, len(q2Result), 1)
 				require.Equal(t, q2Result[0].TeamID, team1.ID)
@@ -151,13 +152,13 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.Equal(t, q2Result[0].OrgID, testOrgID)
 				require.Equal(t, q2Result[0].External, true)
 
-				queryResult, err = teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err = teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				team1 = queryResult.Teams[0]
 				require.EqualValues(t, team1.MemberCount, 2)
 
 				getTeamQuery := &team.GetTeamByIDQuery{OrgID: testOrgID, ID: team1.ID, SignedInUser: testUser}
-				getTeamQueryResult, err := teamSvc.GetTeamByID(context.Background(), getTeamQuery)
+				getTeamQueryResult, err := teamSvc.GetTeamByID(t.Context(), getTeamQuery)
 				require.NoError(t, err)
 				team1 = getTeamQueryResult
 				require.Equal(t, team1.Name, "group1 name")
@@ -166,7 +167,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.EqualValues(t, team1.MemberCount, 2)
 
 				getIDsQuery := &team.GetTeamIDsByUserQuery{OrgID: testOrgID, UserID: userIds[0]}
-				getIDResult, getUIDResult, err := teamSvc.GetTeamIDsByUser(context.Background(), getIDsQuery)
+				getIDResult, getUIDResult, err := teamSvc.GetTeamIDsByUser(t.Context(), getIDsQuery)
 				require.NoError(t, err)
 
 				require.Equal(t, len(getIDResult), 1)
@@ -182,19 +183,19 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				userId := userIds[1]
 
 				teamQuery := &team.SearchTeamsQuery{OrgID: testOrgID, Name: "group1 name", Page: 1, Limit: 10, SignedInUser: testUser}
-				teamQueryResult, err := teamSvc.SearchTeams(context.Background(), teamQuery)
+				teamQueryResult, err := teamSvc.SearchTeams(t.Context(), teamQuery)
 				require.NoError(t, err)
 				require.Equal(t, teamQuery.Page, 1)
 
 				team1 := teamQueryResult.Teams[0]
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userId, testOrgID, team1.ID, true, 0)
 				})
 				require.NoError(t, err)
 
 				memberQuery := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, External: true, SignedInUser: testUser}
-				memberQueryResult, err := teamSvc.GetTeamMembers(context.Background(), memberQuery)
+				memberQueryResult, err := teamSvc.GetTeamMembers(t.Context(), memberQuery)
 				require.NoError(t, err)
 				require.Equal(t, len(memberQueryResult), 1)
 				require.Equal(t, memberQueryResult[0].TeamID, team1.ID)
@@ -206,23 +207,23 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 			t.Run("Should be able to update users in a team", func(t *testing.T) {
 				userId := userIds[0]
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userId, testOrgID, team1.ID, false, 0)
 				})
 				require.NoError(t, err)
 
 				qBeforeUpdate := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				qBeforeUpdateResult, err := teamSvc.GetTeamMembers(context.Background(), qBeforeUpdate)
+				qBeforeUpdateResult, err := teamSvc.GetTeamMembers(t.Context(), qBeforeUpdate)
 				require.NoError(t, err)
 				require.EqualValues(t, qBeforeUpdateResult[0].Permission, 0)
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userId, testOrgID, team1.ID, false, team.PermissionTypeAdmin)
 				})
 				require.NoError(t, err)
 
 				qAfterUpdate := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				qAfterUpdateResult, err := teamSvc.GetTeamMembers(context.Background(), qAfterUpdate)
+				qAfterUpdateResult, err := teamSvc.GetTeamMembers(t.Context(), qAfterUpdate)
 				require.NoError(t, err)
 				require.Equal(t, qAfterUpdateResult[0].Permission, team.PermissionTypeAdmin)
 			})
@@ -232,24 +233,24 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				setup()
 				userID := userIds[0]
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userID, testOrgID, team1.ID, false, 0)
 				})
 				require.NoError(t, err)
 
 				qBeforeUpdate := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				qBeforeUpdateResult, err := teamSvc.GetTeamMembers(context.Background(), qBeforeUpdate)
+				qBeforeUpdateResult, err := teamSvc.GetTeamMembers(t.Context(), qBeforeUpdate)
 				require.NoError(t, err)
 				require.EqualValues(t, qBeforeUpdateResult[0].Permission, 0)
 
 				invalidPermissionLevel := 2
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userID, testOrgID, team1.ID, false, team.PermissionType(invalidPermissionLevel))
 				})
 				require.NoError(t, err)
 
 				qAfterUpdate := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				qAfterUpdateResult, err := teamSvc.GetTeamMembers(context.Background(), qAfterUpdate)
+				qAfterUpdateResult, err := teamSvc.GetTeamMembers(t.Context(), qAfterUpdate)
 				require.NoError(t, err)
 				require.EqualValues(t, qAfterUpdateResult[0].Permission, 0)
 			})
@@ -257,14 +258,14 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 			t.Run("Should be able to search for teams", func(t *testing.T) {
 				// Use mixed-case to test case-insensitive search.
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, Query: "GrOuP", Page: 1, SignedInUser: testUser}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, len(queryResult.Teams), 2)
 				require.EqualValues(t, queryResult.TotalCount, 2)
 
 				query2 := &team.SearchTeamsQuery{OrgID: testOrgID, Query: "", SignedInUser: testUser}
 				require.Equal(t, len(queryResult.Teams), 2)
-				query2Result, err := teamSvc.SearchTeams(context.Background(), query2)
+				query2Result, err := teamSvc.SearchTeams(t.Context(), query2)
 				require.NoError(t, err)
 				require.Equal(t, len(query2Result.Teams), 2)
 			})
@@ -274,7 +275,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.NoError(t, err)
 
 				// Add a team member
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					err := AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[2], testOrgID, team1.ID, false, 0)
 					if err != nil {
 						return err
@@ -287,7 +288,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				})
 				require.NoError(t, err)
 				defer func() {
-					err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 						err := RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, UserID: userIds[2], TeamID: team1.ID})
 						if err != nil {
 							return err
@@ -302,7 +303,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				}()
 
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, SortOpts: sortOpts, SignedInUser: testUser}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, len(queryResult.Teams), 2)
 				require.EqualValues(t, queryResult.TotalCount, 2)
@@ -314,7 +315,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				require.NoError(t, err)
 
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, SortOpts: sortOpts, SignedInUser: testUser}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, len(queryResult.Teams), 2)
 				require.EqualValues(t, queryResult.TotalCount, 2)
@@ -324,7 +325,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 
 			t.Run("Should be able to query teams by ids", func(t *testing.T) {
 				allTeamsQuery := &team.SearchTeamsQuery{OrgID: testOrgID, Query: "", SignedInUser: testUser}
-				allTeamsQueryResult, err := teamSvc.SearchTeams(context.Background(), allTeamsQuery)
+				allTeamsQueryResult, err := teamSvc.SearchTeams(t.Context(), allTeamsQuery)
 				require.NoError(t, err)
 				require.Equal(t, len(allTeamsQueryResult.Teams), 2)
 
@@ -334,7 +335,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				}
 
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, TeamIds: teamIds}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, len(queryResult.Teams), 2)
 				require.EqualValues(t, queryResult.TotalCount, 2)
@@ -344,7 +345,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				// Filtering by a single team id must also filter TotalCount, not
 				// return the unfiltered org total.
 				singleQuery := &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, TeamIds: []int64{teamIds[0]}}
-				singleQueryResult, err := teamSvc.SearchTeams(context.Background(), singleQuery)
+				singleQueryResult, err := teamSvc.SearchTeams(t.Context(), singleQuery)
 				require.NoError(t, err)
 				require.Len(t, singleQueryResult.Teams, 1)
 				require.EqualValues(t, singleQueryResult.TotalCount, 1)
@@ -353,7 +354,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 
 			t.Run("Should be able to query teams by UIDs", func(t *testing.T) {
 				allTeamsQuery := &team.SearchTeamsQuery{OrgID: testOrgID, Query: "", SignedInUser: testUser}
-				allTeamsQueryResult, err := teamSvc.SearchTeams(context.Background(), allTeamsQuery)
+				allTeamsQueryResult, err := teamSvc.SearchTeams(t.Context(), allTeamsQuery)
 				require.NoError(t, err)
 				require.Equal(t, len(allTeamsQueryResult.Teams), 2)
 
@@ -363,7 +364,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				}
 
 				query := &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, UIDs: teamUIDs}
-				queryResult, err := teamSvc.SearchTeams(context.Background(), query)
+				queryResult, err := teamSvc.SearchTeams(t.Context(), query)
 				require.NoError(t, err)
 				require.Len(t, queryResult.Teams, 2)
 				require.EqualValues(t, queryResult.TotalCount, 2)
@@ -373,69 +374,172 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				// Filtering by a single UID must also filter TotalCount, not
 				// return the unfiltered org total.
 				singleQuery := &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, UIDs: []string{teamUIDs[0]}}
-				singleQueryResult, err := teamSvc.SearchTeams(context.Background(), singleQuery)
+				singleQueryResult, err := teamSvc.SearchTeams(t.Context(), singleQuery)
 				require.NoError(t, err)
 				require.Len(t, singleQueryResult.Teams, 1)
 				require.EqualValues(t, singleQueryResult.TotalCount, 1)
 				require.Equal(t, singleQueryResult.Teams[0].UID, teamUIDs[0])
 			})
 
+			t.Run("Should be able to query teams by member UID", func(t *testing.T) {
+				// setup appends on every DB reset, so the last user belongs to the current DB.
+				memberID, memberUID := userIds[len(userIds)-1], userUIDs[len(userUIDs)-1]
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+					if err := AddOrUpdateTeamMemberHook(dbHelper, sess, memberID, testOrgID, team1.ID, false, 0); err != nil {
+						return err
+					}
+					return AddOrUpdateTeamMemberHook(dbHelper, sess, memberID, testOrgID, team2.ID, false, 0)
+				})
+				require.NoError(t, err)
+				defer func() {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+						if err := RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, UserID: memberID, TeamID: team1.ID}); err != nil {
+							return err
+						}
+						return RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, UserID: memberID, TeamID: team2.ID})
+					})
+					require.NoError(t, err)
+				}()
+
+				// TotalCount comes from a separate count query, so it must apply the member filter too.
+				pageResult, err := teamSvc.SearchTeams(t.Context(), &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, MemberUID: memberUID, Limit: 1, Page: 1})
+				require.NoError(t, err)
+				require.Len(t, pageResult.Teams, 1)
+				require.EqualValues(t, 2, pageResult.TotalCount)
+
+				nameResult, err := teamSvc.SearchTeams(t.Context(), &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, MemberUID: memberUID, Name: team2.Name, Limit: 10, Page: 1})
+				require.NoError(t, err)
+				require.Len(t, nameResult.Teams, 1)
+				require.EqualValues(t, 1, nameResult.TotalCount)
+				require.Equal(t, team2.UID, nameResult.Teams[0].UID)
+
+				missingResult, err := teamSvc.SearchTeams(t.Context(), &team.SearchTeamsQuery{OrgID: testOrgID, SignedInUser: testUser, MemberUID: "no-such-user", Limit: 10, Page: 1})
+				require.NoError(t, err)
+				require.Empty(t, missingResult.Teams)
+				require.Zero(t, missingResult.TotalCount)
+			})
+
+			t.Run("Should be able to get a user's team memberships by user UID", func(t *testing.T) {
+				// setup appends on every DB reset, so the last users belong to the current DB.
+				memberID, memberUID := userIds[len(userIds)-1], userUIDs[len(userUIDs)-1]
+				otherID := userIds[len(userIds)-2]
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+					if err := AddOrUpdateTeamMemberHook(dbHelper, sess, memberID, testOrgID, team1.ID, true, team.PermissionTypeAdmin); err != nil {
+						return err
+					}
+					if err := AddOrUpdateTeamMemberHook(dbHelper, sess, memberID, testOrgID, team2.ID, false, team.PermissionTypeMember); err != nil {
+						return err
+					}
+					return AddOrUpdateTeamMemberHook(dbHelper, sess, otherID, testOrgID, team2.ID, true, team.PermissionTypeMember)
+				})
+				require.NoError(t, err)
+				defer func() {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+						for _, m := range []struct{ userID, teamID int64 }{{memberID, team1.ID}, {memberID, team2.ID}, {otherID, team2.ID}} {
+							if err := RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, UserID: m.userID, TeamID: m.teamID}); err != nil {
+								return err
+							}
+						}
+						return nil
+					})
+					require.NoError(t, err)
+				}()
+
+				all, err := teamSvc.GetUserTeamMembershipsByUID(t.Context(), &team.GetUserTeamMembershipsByUIDQuery{OrgID: testOrgID, UserUID: memberUID})
+				require.NoError(t, err)
+				require.ElementsMatch(t, []team.UserTeamMembership{
+					{TeamID: team1.ID, TeamUID: team1.UID, External: true, Permission: team.PermissionTypeAdmin},
+					{TeamID: team2.ID, TeamUID: team2.UID, External: false, Permission: team.PermissionTypeMember},
+				}, all)
+
+				external, err := teamSvc.GetUserTeamMembershipsByUID(t.Context(), &team.GetUserTeamMembershipsByUIDQuery{OrgID: testOrgID, UserUID: memberUID, External: true})
+				require.NoError(t, err)
+				require.Equal(t, []team.UserTeamMembership{
+					{TeamID: team1.ID, TeamUID: team1.UID, External: true, Permission: team.PermissionTypeAdmin},
+				}, external)
+
+				otherOrg, err := teamSvc.GetUserTeamMembershipsByUID(t.Context(), &team.GetUserTeamMembershipsByUIDQuery{OrgID: testOrgID + 1, UserUID: memberUID})
+				require.NoError(t, err)
+				require.Empty(t, otherOrg)
+
+				_, err = teamSvc.GetUserTeamMembershipsByUID(t.Context(), &team.GetUserTeamMembershipsByUIDQuery{OrgID: testOrgID})
+				require.ErrorContains(t, err, "user UID is required")
+			})
+
 			t.Run("Should be able to return all teams a user is member of", func(t *testing.T) {
 				sqlStore = db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 				setup()
 				groupId := team2.ID
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, groupId, false, 0)
 				})
 				require.NoError(t, err)
 
-				query := &team.GetTeamsByUserQuery{
-					OrgID:  testOrgID,
-					UserID: userIds[0],
-					SignedInUser: &user.SignedInUser{
-						OrgID:       testOrgID,
-						Permissions: map[int64]map[string][]string{testOrgID: {ac.ActionOrgUsersRead: {ac.ScopeUsersAll}, ac.ActionTeamsRead: {ac.ScopeTeamsAll}}},
-					},
+				caller := &user.SignedInUser{
+					OrgID:       testOrgID,
+					Permissions: map[int64]map[string][]string{testOrgID: {ac.ActionOrgUsersRead: {ac.ScopeUsersAll}, ac.ActionTeamsRead: {ac.ScopeTeamsAll}}},
 				}
-				queryResult, err := teamSvc.GetTeamsByUser(context.Background(), query)
+				query := &team.GetTeamsByUserQuery{
+					OrgID:        testOrgID,
+					UserID:       userIds[0],
+					SignedInUser: caller,
+				}
+				queryResult, err := teamSvc.GetTeamsByUser(t.Context(), query)
 				require.NoError(t, err)
 				require.Equal(t, len(queryResult), 1)
 				require.Equal(t, queryResult[0].Name, "group2 name")
 				require.Equal(t, queryResult[0].Email, "test2@test.com")
+
+				query.OrgID = testOrgID + 1
+				queryResult, err = teamSvc.GetTeamsByUser(t.Context(), query)
+				require.NoError(t, err)
+				require.Empty(t, queryResult)
+
+				query.OrgID = testOrgID
+				caller.Permissions[testOrgID][ac.ActionTeamsRead] = []string{fmt.Sprintf("teams:id:%d", team1.ID)}
+				queryResult, err = teamSvc.GetTeamsByUser(t.Context(), query)
+				require.NoError(t, err)
+				require.Empty(t, queryResult)
+
+				caller.Permissions[testOrgID][ac.ActionTeamsRead] = []string{fmt.Sprintf("teams:id:%d", team2.ID)}
+				queryResult, err = teamSvc.GetTeamsByUser(t.Context(), query)
+				require.NoError(t, err)
+				require.Len(t, queryResult, 1)
+				require.Equal(t, team2.ID, queryResult[0].ID)
 			})
 
 			t.Run("Should be able to remove users from a group", func(t *testing.T) {
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, 0)
 				})
 				require.NoError(t, err)
 
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, TeamID: team1.ID, UserID: userIds[0]})
 				})
 				require.NoError(t, err)
 
 				q2 := &team.GetTeamMembersQuery{OrgID: testOrgID, TeamID: team1.ID, SignedInUser: testUser}
-				q2Result, err := teamSvc.GetTeamMembers(context.Background(), q2)
+				q2Result, err := teamSvc.GetTeamMembers(t.Context(), q2)
 				require.NoError(t, err)
 				require.Equal(t, len(q2Result), 0)
 			})
 
 			t.Run("Should have empty teams", func(t *testing.T) {
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, team.PermissionTypeAdmin)
 				})
 				require.NoError(t, err)
 
 				t.Run("A user should be able to remove the admin permission for the last admin", func(t *testing.T) {
-					err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 						return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, 0)
 					})
 					require.NoError(t, err)
 				})
 
 				t.Run("A user should be able to remove the last member", func(t *testing.T) {
-					err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 						return RemoveTeamMemberHook(dbHelper, sess, &team.RemoveTeamMemberCommand{OrgID: testOrgID, TeamID: team1.ID, UserID: userIds[0]})
 					})
 					require.NoError(t, err)
@@ -445,7 +549,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 					sqlStore = db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 					setup()
 
-					err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 						err := AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, team.PermissionTypeAdmin)
 						if err != nil {
 							return err
@@ -453,7 +557,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 						return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[1], testOrgID, team1.ID, false, team.PermissionTypeAdmin)
 					})
 					require.NoError(t, err)
-					err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+					err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 						return AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, 0)
 					})
 					require.NoError(t, err)
@@ -476,7 +580,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				hiddenUsers := map[string]struct{}{"loginuser0": {}, "loginuser1": {}}
 
 				teamId := team1.ID
-				err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					err := AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, teamId, false, 0)
 					if err != nil {
 						return err
@@ -489,14 +593,14 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				})
 
 				searchQuery := &team.SearchTeamsQuery{OrgID: testOrgID, Page: 1, Limit: 10, SignedInUser: signedInUser, HiddenUsers: hiddenUsers}
-				searchQueryResult, err := teamSvc.SearchTeams(context.Background(), searchQuery)
+				searchQueryResult, err := teamSvc.SearchTeams(t.Context(), searchQuery)
 				require.NoError(t, err)
 				require.Equal(t, len(searchQueryResult.Teams), 2)
 				team1 := searchQueryResult.Teams[0]
 				require.EqualValues(t, team1.MemberCount, 2)
 
 				getTeamQuery := &team.GetTeamByIDQuery{OrgID: testOrgID, ID: teamId, SignedInUser: signedInUser, HiddenUsers: hiddenUsers}
-				getTeamQueryResult, err := teamSvc.GetTeamByID(context.Background(), getTeamQuery)
+				getTeamQueryResult, err := teamSvc.GetTeamByID(t.Context(), getTeamQuery)
 				require.NoError(t, err)
 				require.EqualValues(t, getTeamQueryResult.MemberCount, 2)
 			})
@@ -505,7 +609,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 				sqlStore = db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 				cfgProvider, err := configprovider.ProvideService(cfg)
 				require.NoError(t, err)
-				quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+				quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 				orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 				require.NoError(t, err)
 				userSvc, err := userimpl.ProvideService(
@@ -520,11 +624,11 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 					Login:            fmt.Sprint("login-sa", 1),
 					IsServiceAccount: true,
 				}
-				serviceAccount, err := userSvc.Create(context.Background(), &userCmd)
+				serviceAccount, err := userSvc.Create(t.Context(), &userCmd)
 				require.NoError(t, err)
 
 				groupId := team2.ID
-				dbErr := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+				dbErr := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 					// add service account to team
 					err := AddOrUpdateTeamMemberHook(dbHelper, sess, serviceAccount.ID, testOrgID, groupId, false, 0)
 					if err != nil {
@@ -540,7 +644,7 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 					SignedInUser: testUser,
 					TeamID:       groupId,
 				}
-				teamMembersQueryResult, err := teamSvc.GetTeamMembers(context.Background(), teamMembersQuery)
+				teamMembersQueryResult, err := teamSvc.GetTeamMembers(t.Context(), teamMembersQuery)
 				require.NoError(t, err)
 				// should not receive service account from query
 				require.Equal(t, len(teamMembersQueryResult), 1)
@@ -562,7 +666,7 @@ func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 	setup := func(t *testing.T) (db.DB, *Service, team.Team) {
 		t.Helper()
 		store, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-		err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			if _, err := sess.Exec("DROP TABLE IF EXISTS team_delete_renderer_test"); err != nil {
 				return err
 			}
@@ -573,16 +677,16 @@ func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 		// InitTestDB hands back a package-shared database on postgres and mysql, so
 		// drop the scratch table rather than leaving it for later tests to inherit.
 		t.Cleanup(func() {
-			err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err := store.WithDbSession(context.WithoutCancel(t.Context()), func(sess *db.Session) error {
 				_, err := sess.Exec("DROP TABLE IF EXISTS team_delete_renderer_test")
 				return err
 			})
 			require.NoError(t, err)
 		})
 
-		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil)
+		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
 		require.NoError(t, err)
-		created, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{
+		created, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{
 			Name:  "delete-renderer-test",
 			OrgID: orgID,
 		})
@@ -603,7 +707,7 @@ func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 	readRecords := func(t *testing.T, store db.DB) []deleteRecord {
 		t.Helper()
 		var records []deleteRecord
-		err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			return sess.Table("team_delete_renderer_test").Find(&records)
 		})
 		require.NoError(t, err)
@@ -614,7 +718,7 @@ func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 		store, teamSvc, created := setup(t)
 		teamSvc.RegisterDelete(renderInsert("rendered"))
 
-		err := teamSvc.DeleteTeam(context.Background(), &team.DeleteTeamCommand{OrgID: orgID, ID: created.ID})
+		err := teamSvc.DeleteTeam(t.Context(), &team.DeleteTeamCommand{OrgID: orgID, ID: created.ID})
 		require.NoError(t, err)
 		require.Equal(t, []deleteRecord{{OrgID: orgID, TeamID: created.ID, Marker: "rendered"}}, readRecords(t, store))
 	})
@@ -627,10 +731,10 @@ func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 			return teamdelete.Query{}, renderErr
 		})
 
-		err := teamSvc.DeleteTeam(context.Background(), &team.DeleteTeamCommand{OrgID: orgID, ID: created.ID})
+		err := teamSvc.DeleteTeam(t.Context(), &team.DeleteTeamCommand{OrgID: orgID, ID: created.ID})
 		require.ErrorIs(t, err, renderErr)
 		require.Empty(t, readRecords(t, store))
-		persisted, err := teamSvc.GetTeamByID(context.Background(), &team.GetTeamByIDQuery{OrgID: orgID, ID: created.ID})
+		persisted, err := teamSvc.GetTeamByID(t.Context(), &team.GetTeamByIDQuery{OrgID: orgID, ID: created.ID})
 		require.NoError(t, err)
 		require.Equal(t, created.ID, persisted.ID)
 	})
@@ -686,7 +790,7 @@ func TestIntegrationSQLStore_SearchTeams(t *testing.T) {
 	}
 
 	store, cfg := db.InitTestDBWithCfg(t, db.InitTestDBOpt{}) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-	teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil)
+	teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
 	require.NoError(t, err)
 
 	// Seed 10 teams
@@ -696,13 +800,13 @@ func TestIntegrationSQLStore_SearchTeams(t *testing.T) {
 			Email: fmt.Sprintf("team-%d@example.org", i),
 			OrgID: 1,
 		}
-		_, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+		_, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 		require.NoError(t, err)
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			queryResult, err := teamSvc.SearchTeams(context.Background(), tt.query)
+			queryResult, err := teamSvc.SearchTeams(t.Context(), tt.query)
 			require.NoError(t, err)
 			assert.Len(t, queryResult.Teams, tt.expectedTeamCount)
 			assert.Equal(t, queryResult.TotalCount, int64(tt.expectedTeamCount))
@@ -727,10 +831,10 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 
 	// Seed 2 teams with 2 members
 	setup := func(store db.DB, cfg *setting.Cfg) {
-		dbHelper, err := legacysql.NewDatabaseProvider(store)(context.Background())
+		dbHelper, err := legacysql.NewDatabaseProvider(store)(t.Context())
 		require.NoError(t, err)
 
-		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil)
+		teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
 		require.NoError(t, err)
 
 		team1Cmd := team.CreateTeamCommand{
@@ -738,7 +842,7 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 			Email: "test1@example.org",
 			OrgID: testOrgID,
 		}
-		team1, errCreateTeam := teamSvc.CreateTeam(context.Background(), &team1Cmd)
+		team1, errCreateTeam := teamSvc.CreateTeam(t.Context(), &team1Cmd)
 		require.NoError(t, errCreateTeam)
 
 		team2Cmd := team.CreateTeamCommand{
@@ -746,12 +850,12 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 			Email: "test2@example.org",
 			OrgID: testOrgID,
 		}
-		team2, errCreateTeam := teamSvc.CreateTeam(context.Background(), &team2Cmd)
+		team2, errCreateTeam := teamSvc.CreateTeam(t.Context(), &team2Cmd)
 		require.NoError(t, errCreateTeam)
 
 		cfgProvider, err := configprovider.ProvideService(cfg)
 		require.NoError(t, err)
-		quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider)
+		quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider)
 		orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 		require.NoError(t, err)
 		userSvc, err := userimpl.ProvideService(
@@ -766,12 +870,12 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 				Name:  fmt.Sprint("user", i),
 				Login: fmt.Sprint("loginuser", i),
 			}
-			user, errCreateUser := userSvc.Create(context.Background(), &userCmd)
+			user, errCreateUser := userSvc.Create(t.Context(), &userCmd)
 			require.NoError(t, errCreateUser)
 			userIds[i] = user.ID
 		}
 
-		errAddMembers := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		errAddMembers := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			err := AddOrUpdateTeamMemberHook(dbHelper, sess, userIds[0], testOrgID, team1.ID, false, 0)
 			if err != nil {
 				return err
@@ -791,7 +895,7 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 
 	store, cfg := db.InitTestDBWithCfg(t, db.InitTestDBOpt{}) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	setup(store, cfg)
-	teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil)
+	teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
 	require.NoError(t, err)
 
 	type getTeamMembersTestCase struct {
@@ -841,7 +945,7 @@ func TestIntegrationSQLStore_GetTeamMembers_ACFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			queryResult, err := teamSvc.GetTeamMembers(context.Background(), tt.query)
+			queryResult, err := teamSvc.GetTeamMembers(t.Context(), tt.query)
 			require.NoError(t, err)
 			assert.Len(t, queryResult, tt.expectedNumUsers)
 

@@ -23,7 +23,7 @@ type RepositoryStatusApplyConfiguration struct {
 	// Conditions represent the latest available observations of the repository's state.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 	// This will get updated with the current health status (and updated periodically)
-	Health *HealthStatusApplyConfiguration `json:"health,omitempty"`
+	Health *RepositoryHealthStatusApplyConfiguration `json:"health,omitempty"`
 	// Sync information with the last sync information
 	Sync *SyncStatusApplyConfiguration `json:"sync,omitempty"`
 	// The object count when sync last ran
@@ -31,9 +31,15 @@ type RepositoryStatusApplyConfiguration struct {
 	// Webhook Information (if applicable)
 	Webhook *WebhookStatusApplyConfiguration `json:"webhook,omitempty"`
 	// Token will get updated with current token information
-	Token *TokenStatusApplyConfiguration `json:"token,omitempty"`
-	// Error information during repository deletion (if any)
+	Token *RepositoryTokenStatusApplyConfiguration `json:"token,omitempty"`
+	// Error information during repository deletion (if any).
+	// Deprecated: prefer the structured Deletion field. Retained for
+	// backwards compatibility with clients that read the concise string.
 	DeleteError *string `json:"deleteError,omitempty"`
+	// Deletion reports the progress of an in-progress deletion and the problem
+	// blocking it, so a client can explain the holdup and force-remove the
+	// blocking finalizer. Populated only while the repository is Terminating.
+	Deletion *DeletionStatusApplyConfiguration `json:"deletion,omitempty"`
 	// Quota contains the configured quota limits for this repository
 	Quota *QuotaStatusApplyConfiguration `json:"quota,omitempty"`
 }
@@ -81,7 +87,7 @@ func (b *RepositoryStatusApplyConfiguration) WithConditions(values ...*v1.Condit
 // WithHealth sets the Health field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Health field is set to the value of the last call.
-func (b *RepositoryStatusApplyConfiguration) WithHealth(value *HealthStatusApplyConfiguration) *RepositoryStatusApplyConfiguration {
+func (b *RepositoryStatusApplyConfiguration) WithHealth(value *RepositoryHealthStatusApplyConfiguration) *RepositoryStatusApplyConfiguration {
 	b.Health = value
 	return b
 }
@@ -118,7 +124,7 @@ func (b *RepositoryStatusApplyConfiguration) WithWebhook(value *WebhookStatusApp
 // WithToken sets the Token field in the declarative configuration to the given value
 // and returns the receiver, so that objects can be built by chaining "With" function invocations.
 // If called multiple times, the Token field is set to the value of the last call.
-func (b *RepositoryStatusApplyConfiguration) WithToken(value *TokenStatusApplyConfiguration) *RepositoryStatusApplyConfiguration {
+func (b *RepositoryStatusApplyConfiguration) WithToken(value *RepositoryTokenStatusApplyConfiguration) *RepositoryStatusApplyConfiguration {
 	b.Token = value
 	return b
 }
@@ -128,6 +134,14 @@ func (b *RepositoryStatusApplyConfiguration) WithToken(value *TokenStatusApplyCo
 // If called multiple times, the DeleteError field is set to the value of the last call.
 func (b *RepositoryStatusApplyConfiguration) WithDeleteError(value string) *RepositoryStatusApplyConfiguration {
 	b.DeleteError = &value
+	return b
+}
+
+// WithDeletion sets the Deletion field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Deletion field is set to the value of the last call.
+func (b *RepositoryStatusApplyConfiguration) WithDeletion(value *DeletionStatusApplyConfiguration) *RepositoryStatusApplyConfiguration {
+	b.Deletion = value
 	return b
 }
 

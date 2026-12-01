@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"text/scanner"
 	"time"
 
 	alertingInstrument "github.com/grafana/alerting/http/instrument"
@@ -20,10 +21,12 @@ import (
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/prometheus/prometheus/util/strutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
+
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -39,6 +42,53 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/tests/fakes"
 	"github.com/grafana/grafana/pkg/services/org"
 )
+
+// test that whatever buildQueryTail creates actually can be parsed by Loki correctly.
+func TestQueryUIDEscapingMatchesWriter(t *testing.T) {
+	for _, uid := range []string{
+		"plain-uid",
+		"quote\"and\\backslash",
+		"\n\r\t\b\f\x00\x01\x1f\x7f",
+		"<html>&",
+		"日本語😀",
+		"line\u2028paragraph\u2029",
+		`literal\n\u003c\"`,
+		"`backticks`",
+		`\" | json | ruleUID="other`,
+	} {
+		t.Run(fmt.Sprintf("%q", uid), func(t *testing.T) {
+			rule := createTestRule()
+			rule.UID = uid
+			rule.DashboardUID = uid
+			stream := StatesToStream(rule, singleFromNormal(&state.State{State: eval.Alerting}), nil, log.NewNopLogger())
+			require.Len(t, stream.Values, 1)
+			entry := requireSingleEntry(t, stream)
+
+			tail, err := buildQueryTail(models.HistoryQuery{RuleUID: uid, DashboardUID: uid})
+			require.NoError(t, err)
+
+			// Use the same string scanner and decoder as Loki's LogQL lexer.
+			var lexer scanner.Scanner
+			lexer.Init(strings.NewReader(tail))
+			lexer.Error = func(_ *scanner.Scanner, msg string) { t.Error(msg) }
+			var literals []string
+			for token := lexer.Scan(); token != scanner.EOF; token = lexer.Scan() {
+				if token == scanner.String || token == scanner.RawString {
+					value, err := strutil.Unquote(lexer.TokenText())
+					require.NoError(t, err)
+					literals = append(literals, value)
+				}
+			}
+			require.Len(t, literals, 4)
+			assert.Contains(t, stream.Values[0].V, literals[0])
+			assert.Contains(t, stream.Values[0].V, literals[1])
+			assert.Equal(t, uid, literals[2])
+			assert.Equal(t, entry.RuleUID, literals[2])
+			assert.Equal(t, uid, literals[3])
+			assert.Equal(t, entry.DashboardUID, literals[3])
+		})
+	}
+}
 
 func TestRemoteLokiBackend(t *testing.T) {
 	t.Run("statesToStream", func(t *testing.T) {
@@ -246,7 +296,7 @@ func TestBuildLogQuery(t *testing.T) {
 				OrgID:   123,
 				RuleUID: "rule-uid",
 			},
-			exp: []string{`{orgID="123",from="state-history"} | json | ruleUID="rule-uid"`},
+			exp: []string{`{orgID="123",from="state-history"} |= "rule-uid" | json | ruleUID="rule-uid"`},
 		},
 		{
 			name: "filters dashboardUID in log line",
@@ -254,7 +304,16 @@ func TestBuildLogQuery(t *testing.T) {
 				OrgID:        123,
 				DashboardUID: "dash-uid",
 			},
-			exp: []string{`{orgID="123",from="state-history"} | json | dashboardUID="dash-uid"`},
+			exp: []string{`{orgID="123",from="state-history"} |= "dash-uid" | json | dashboardUID="dash-uid"`},
+		},
+		{
+			name: "escapes UIDs for JSON line filters and LogQL field filters",
+			query: models.HistoryQuery{
+				RuleUID:      "rule\"\\\n",
+				DashboardUID: "<dash>&\t",
+			},
+			maxQuerySize: 300,
+			exp:          []string{`{orgID="0",from="state-history"} |= "rule\\\"\\\\\\n" |= "\\u003cdash\\u003e\\u0026\\t" | json | ruleUID="rule\"\\\n" | dashboardUID="<dash>&\t"`},
 		},
 		{
 			name: "filters panelID in log line",
@@ -284,7 +343,8 @@ func TestBuildLogQuery(t *testing.T) {
 					mustNewMatcher(t, labels.MatchEqual, "customlabel", "customvalue"),
 				},
 			},
-			exp: []string{`{orgID="123",from="state-history"} | json | ruleUID="rule-uid" | labels_customlabel="customvalue"`},
+			maxQuerySize: 200,
+			exp:          []string{`{orgID="123",from="state-history"} |= "rule-uid" | json | ruleUID="rule-uid" | labels_customlabel="customvalue"`},
 		},
 		{
 			name: "should return if query does not exceed max limit",
@@ -295,7 +355,8 @@ func TestBuildLogQuery(t *testing.T) {
 					mustNewMatcher(t, labels.MatchEqual, "customlabel", strings.Repeat("!", 24)),
 				},
 			},
-			exp: []string{`{orgID="123",from="state-history"} | json | ruleUID="rule-uid" | labels_customlabel="!!!!!!!!!!!!!!!!!!!!!!!!"`},
+			maxQuerySize: 124,
+			exp:          []string{`{orgID="123",from="state-history"} |= "rule-uid" | json | ruleUID="rule-uid" | labels_customlabel="!!!!!!!!!!!!!!!!!!!!!!!!"`},
 		},
 		{
 			name: "should return error if query is too long",
@@ -306,7 +367,8 @@ func TestBuildLogQuery(t *testing.T) {
 					mustNewMatcher(t, labels.MatchEqual, "customlabel", strings.Repeat("!", 25)),
 				},
 			},
-			expErr: ErrLokiQueryTooLong,
+			maxQuerySize: 124,
+			expErr:       ErrLokiQueryTooLong,
 		},
 		{
 			name: "filters instance labels with not-equal operator",
@@ -409,7 +471,7 @@ func TestBuildLogQuery(t *testing.T) {
 				},
 			},
 			maxQuerySize: 200,
-			exp:          []string{`{orgID="123",from="state-history"} | json | ruleUID="rule-uid" | previous=~"^Pending.*" | current=~"^Alerting.*" | labels_instance="localhost:9090"`},
+			exp:          []string{`{orgID="123",from="state-history"} |= "rule-uid" | json | ruleUID="rule-uid" | previous=~"^Pending.*" | current=~"^Alerting.*" | labels_instance="localhost:9090"`},
 		},
 	}
 
@@ -778,7 +840,7 @@ func TestRecordStates(t *testing.T) {
 			Labels: data.Labels{"a": "b"},
 		})
 
-		err := <-loki.Record(context.Background(), rule, states)
+		err := <-loki.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Contains(t, "/loki/api/v1/push", req.LastRequest.URL.Path)
@@ -795,8 +857,8 @@ func TestRecordStates(t *testing.T) {
 			Labels: data.Labels{"a": "b"},
 		})
 
-		<-loki.Record(context.Background(), rule, states)
-		<-errLoki.Record(context.Background(), rule, states)
+		<-loki.Record(t.Context(), rule, states)
+		<-errLoki.Record(t.Context(), rule, states)
 
 		exp := bytes.NewBufferString(`
 # HELP grafana_alerting_state_history_transitions_failed_total The total number of state transitions that failed to be written - they are not retried.
@@ -827,7 +889,7 @@ grafana_alerting_state_history_writes_total{backend="loki",org="1"} 2
 		rule := createTestRule()
 		states := []state.StateTransition{}
 
-		err := <-loki.Record(context.Background(), rule, states)
+		err := <-loki.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Nil(t, req.LastRequest)
@@ -846,7 +908,7 @@ grafana_alerting_state_history_writes_total{backend="loki",org="1"} 2
 			},
 		})
 
-		err := <-loki.Record(context.Background(), rule, states)
+		err := <-loki.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Contains(t, "/loki/api/v1/push", req.LastRequest.URL.Path)
@@ -864,7 +926,7 @@ grafana_alerting_state_history_writes_total{backend="loki",org="1"} 2
 			State: eval.Alerting,
 		})
 
-		err := <-loki.Record(context.Background(), rule, states)
+		err := <-loki.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Contains(t, "/loki/api/v1/push", req.LastRequest.URL.Path)
@@ -909,7 +971,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 			ac.CanReadAllRulesFunc = func(ctx context.Context, requester identity.Requester) (bool, error) {
 				return true, nil
 			}
-			result, err := createLoki(ac).getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
+			result, err := createLoki(ac).getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
 			assert.NoError(t, err)
 			assert.Len(t, result, 1)
 			assert.Contains(t, result, rule.GetNamespaceUID())
@@ -919,7 +981,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 			assert.Equal(t, usr, ac.Calls[0].Arguments[1])
 
 			t.Run("even if rule does not exist", func(t *testing.T) {
-				result, err := createLoki(ac).getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: "not-found", SignedInUser: usr})
+				result, err := createLoki(ac).getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: "not-found", SignedInUser: usr})
 				assert.NoError(t, err)
 				assert.Empty(t, result)
 			})
@@ -935,7 +997,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 			}
 			loki := createLoki(ac)
 
-			result, err := loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
+			result, err := loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
 			assert.NoError(t, err)
 			assert.Len(t, result, 1)
 			assert.Contains(t, result, rule.GetNamespaceUID())
@@ -952,12 +1014,12 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 				ac.AuthorizeAccessInFolderFunc = func(ctx context.Context, requester identity.Requester, namespaced models.Namespaced) error {
 					return authzErr
 				}
-				result, err = loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
+				result, err = loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
 				require.ErrorIs(t, err, authzErr)
 			})
 
 			t.Run("should fail if rule does not exist", func(t *testing.T) {
-				result, err = loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: "not-found", SignedInUser: usr})
+				result, err = loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: "not-found", SignedInUser: usr})
 				require.ErrorIs(t, err, models.ErrAlertRuleNotFound)
 			})
 		})
@@ -969,7 +1031,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 					ac.CanReadAllRulesFunc = func(ctx context.Context, requester identity.Requester) (bool, error) {
 						return authBypass, nil
 					}
-					result, err := createLoki(ac).getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
+					result, err := createLoki(ac).getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: rule.UID, SignedInUser: usr})
 					assert.NoError(t, err)
 					assert.Len(t, result, 1)
 					assert.Contains(t, result, rule.GetNamespaceUID())
@@ -984,7 +1046,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 			ac.CanReadAllRulesFunc = func(ctx context.Context, requester identity.Requester) (bool, error) {
 				return true, nil
 			}
-			result, err := createLoki(ac).getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
+			result, err := createLoki(ac).getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
 			assert.NoError(t, err)
 			assert.Empty(t, result)
 
@@ -1003,7 +1065,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 			}
 			loki := createLoki(ac)
 
-			result, err := loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
+			result, err := loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
 			assert.NoError(t, err)
 			assert.ElementsMatch(t, folders, result)
 
@@ -1025,7 +1087,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 				loki := createLoki(ac)
 				loki.ruleStore = fakes.NewRuleStore(t)
 
-				result, err = loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
+				result, err = loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
 				require.ErrorIs(t, err, rulesAuthz.ErrAuthorizationBase)
 				require.Empty(t, result)
 			})
@@ -1034,7 +1096,7 @@ func TestGetFolderUIDsForFilter(t *testing.T) {
 				ac.HasAccessInFolderFunc = func(ctx context.Context, requester identity.Requester, namespaced models.Namespaced) (bool, error) {
 					return false, nil
 				}
-				result, err = loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
+				result, err = loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, SignedInUser: usr})
 				require.ErrorIs(t, err, rulesAuthz.ErrAuthorizationBase)
 				require.Empty(t, result)
 			})
@@ -1188,7 +1250,7 @@ func TestGetFolderUIDsForFilterWithHistoricalFolders(t *testing.T) {
 			loki.ac = ac
 
 			// Test conditions.
-			result, err := loki.getFolderUIDsForFilter(context.Background(), models.HistoryQuery{OrgID: orgID, RuleUID: tc.rule.UID, SignedInUser: usr})
+			result, err := loki.getFolderUIDsForFilter(t.Context(), models.HistoryQuery{OrgID: orgID, RuleUID: tc.rule.UID, SignedInUser: usr})
 			assert.NoError(t, err)
 			assert.ElementsMatch(t, tc.expectedFolders, result)
 		})

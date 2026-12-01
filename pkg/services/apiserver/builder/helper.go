@@ -43,7 +43,7 @@ func ProvideDefaultBuildHandlerChainFuncFromBuilders() BuildHandlerChainFuncFrom
 	return GetDefaultBuildHandlerChainFunc
 }
 
-// PathRewriters is a temporary hack to make rest.Connecter work with resource level routes (TODO)
+// PathRewriters keeps legacy API paths working with the currently registered routes.
 var PathRewriters = []filters.PathRewriter{
 	{
 		Pattern: regexp.MustCompile(`(/apis/scope.grafana.app/v0alpha1/namespaces/.*/)find/(.*)$`),
@@ -51,29 +51,21 @@ var PathRewriters = []filters.PathRewriter{
 			return matches[1] + matches[2] + "/name" // connector requires a name
 		},
 	},
-	{ // Migrate datasource.grafana.app to query.grafana.app
-		Pattern: regexp.MustCompile(`/apis/datasource.grafana.app/v0alpha1(.*$)`),
+	// Normalize legacy endpoint names in the same pass as the group alias:
+	// WithPathRewriters stops after the first match.
+	{
+		Pattern: regexp.MustCompile(`^/apis/(?:query|datasource)\.grafana\.app/v0alpha1(/namespaces/[^/]+)/(query/name|sqlschemas)$`),
 		ReplaceFunc: func(matches []string) string {
-			result := "/apis/query.grafana.app/v0alpha1" + matches[1]
-			if strings.HasSuffix(matches[1], "/sqlschemas") && !strings.Contains(matches[1], "/query/") {
-				result = strings.Replace(result, "/sqlschemas", "/query/sqlschemas", 1)
+			if matches[2] == "sqlschemas" {
+				return "/apis/datasource.grafana.app/v0alpha1" + matches[1] + "/query/sqlschemas"
 			}
-			return result
+			return "/apis/datasource.grafana.app/v0alpha1" + matches[1] + "/query"
 		},
 	},
 	{
-		Pattern: regexp.MustCompile(`(/apis/query.grafana.app/v0alpha1/namespaces/.*/)query/name$`),
+		Pattern: regexp.MustCompile(`^(/apis|/openapi/v3/apis)/query\.grafana\.app(/v0alpha1(?:/.*)?|/?)$`),
 		ReplaceFunc: func(matches []string) string {
-			return matches[1] + "query" // redirect from with-name to without-name
-		},
-	},
-	{
-		Pattern: regexp.MustCompile(`(/apis/query.grafana.app/v0alpha1/namespaces/.*/)sqlschemas$`),
-		ReplaceFunc: func(matches []string) string {
-			if strings.HasSuffix(matches[0], "query/sqlschemas") {
-				return matches[0] // already rewritten
-			}
-			return matches[1] + "query/sqlschemas"
+			return matches[1] + "/datasource.grafana.app" + matches[2]
 		},
 	},
 	{
@@ -320,23 +312,17 @@ func servedVersionsForResource(scheme *runtime.Scheme, gr schema.GroupResource, 
 	return scheme.PrioritizedVersionsForGroup(gr.Group)
 }
 
-func InstallAPIs(
+// NewDualWriteBuilder shares the storage migration policy with handlers that
+// install API groups independently of the embedded server.
+func NewDualWriteBuilder(
 	scheme *runtime.Scheme,
-	codecs serializer.CodecFactory,
-	server *genericapiserver.GenericAPIServer,
-	optsGetter generic.RESTOptionsGetter,
-	builders []APIGroupBuilder,
 	storageOpts *options.StorageOptions,
-	reg prometheus.Registerer,
 	dualWriteService dualwrite.Service,
-	optsregister apistore.StorageOptionsRegister,
-	features featuremgmt.FeatureToggles,
 	builderMetrics *BuilderMetrics,
-	apiResourceConfig *serverstorage.ResourceConfig,
-) error {
-	dualWrite := func(gr schema.GroupResource, legacy grafanarest.Storage, storage grafanarest.Storage) (grafanarest.Storage, error) {
+) grafanarest.DualWriteBuilder {
+	return func(gr schema.GroupResource, legacy grafanarest.Storage, storage grafanarest.Storage) (grafanarest.Storage, error) {
 		key := gr.String()
-		if resourceConfig, ok := storageOpts.UnifiedStorageConfig[key]; ok {
+		if resourceConfig, ok := storageOpts.UnifiedStorageConfig[key]; ok && builderMetrics != nil {
 			builderMetrics.RecordDualWriterTargetMode(gr.Resource, gr.Group, resourceConfig.DualWriterMode)
 		}
 		// unified must never serve an apiVersion the scheme never registered; with no
@@ -351,6 +337,23 @@ func InstallAPIs(
 		}
 		return dualWriteService.NewStorage(gr, legacy, storage)
 	}
+}
+
+func InstallAPIs(
+	scheme *runtime.Scheme,
+	codecs serializer.CodecFactory,
+	server *genericapiserver.GenericAPIServer,
+	optsGetter generic.RESTOptionsGetter,
+	builders []APIGroupBuilder,
+	storageOpts *options.StorageOptions,
+	reg prometheus.Registerer,
+	dualWriteService dualwrite.Service,
+	optsregister apistore.StorageOptionsRegister,
+	features featuremgmt.FeatureToggles,
+	builderMetrics *BuilderMetrics,
+	apiResourceConfig *serverstorage.ResourceConfig,
+) error {
+	dualWrite := NewDualWriteBuilder(scheme, storageOpts, dualWriteService, builderMetrics)
 
 	// NOTE: we build a map structure by version only for the purposes of InstallAPIGroup
 	// in other places, working with a flat []APIGroupBuilder list is much nicer
@@ -436,12 +439,15 @@ func installAPIGroupsForBuilder(g *genericapiserver.APIGroupInfo, group string, 
 	return nil
 }
 
-// AddPostStartHooks adds post start hooks to a generic API server config
+// AddPostStartHooks adds post start hooks and readyz checks to a generic API server config
 func AddPostStartHooks(
 	config *genericapiserver.RecommendedConfig,
 	builders []APIGroupBuilder,
 ) error {
 	for _, b := range builders {
+		if checkProvider, ok := b.(APIGroupReadyzCheckProvider); ok {
+			config.AddReadyzChecks(checkProvider.GetReadyzChecks()...)
+		}
 		hookProvider, ok := b.(APIGroupPostStartHookProvider)
 		if !ok {
 			continue

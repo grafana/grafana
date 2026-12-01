@@ -1,7 +1,6 @@
 package prefimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -18,7 +17,7 @@ func TestGet_empty(t *testing.T) {
 		store:    newFake(),
 		defaults: prefsFromConfig(cfg),
 	}
-	preference, err := prefService.Get(context.Background(), &pref.GetPreferenceQuery{})
+	preference, err := prefService.Get(t.Context(), &pref.GetPreferenceQuery{})
 	require.NoError(t, err)
 	expected := &pref.Preference{}
 	if diff := cmp.Diff(expected, preference); diff != "" {
@@ -57,7 +56,7 @@ func TestGetDefaults(t *testing.T) {
 
 	t.Run("GetWithDefaults", func(t *testing.T) {
 		query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		expected := &pref.Preference{
 			WeekStart:        &weekStart,
@@ -113,7 +112,7 @@ func TestGetWithDefaults_withUserAndOrgPrefs(t *testing.T) {
 
 	t.Run("prefer user's preferences", func(t *testing.T) {
 		query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1, UserID: 1}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		expected := &pref.Preference{
 			Theme:            "light",
@@ -133,7 +132,7 @@ func TestGetWithDefaults_withUserAndOrgPrefs(t *testing.T) {
 	t.Run("ignore other user's preferences", func(t *testing.T) {
 		prefService.GetDefaults().HomeDashboardID = 1 // nolint:staticcheck
 		query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1, UserID: 2}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		expected := &pref.Preference{
 			Theme:            "dark",
@@ -185,7 +184,7 @@ func TestGetDefaults_JSONData(t *testing.T) {
 		)
 
 		query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1, UserID: 1}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, &pref.Preference{
 			WeekStart: &weekStart,
@@ -212,7 +211,7 @@ func TestGetDefaults_JSONData(t *testing.T) {
 		)
 
 		query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1, UserID: 1}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, &pref.Preference{
 			WeekStart: &weekStart,
@@ -249,7 +248,7 @@ func TestGetDefaults_JSONData(t *testing.T) {
 		query := &pref.GetPreferenceWithDefaultsQuery{
 			OrgID: 1, Teams: []int64{2, 3},
 		}
-		preference, err := prefService.GetWithDefaults(context.Background(), query)
+		preference, err := prefService.GetWithDefaults(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, &pref.Preference{
 			JSONData:  &team2PreferencesJsonData,
@@ -295,7 +294,7 @@ func TestGetWithDefaults_teams(t *testing.T) {
 	)
 
 	query := &pref.GetPreferenceWithDefaultsQuery{OrgID: 1, Teams: []int64{2, 3}}
-	preferences, err := prefService.GetWithDefaults(context.Background(), query)
+	preferences, err := prefService.GetWithDefaults(t.Context(), query)
 	require.NoError(t, err)
 	expected := &pref.Preference{
 		Theme:            "light",
@@ -317,7 +316,7 @@ func TestPatch_toCreate(t *testing.T) {
 	}
 
 	themeValue := "light"
-	err := prefService.Patch(context.Background(), &pref.PatchPreferenceCommand{
+	err := prefService.Patch(t.Context(), &pref.PatchPreferenceCommand{
 		OrgID:  1,
 		UserID: 2,
 		Theme:  &themeValue,
@@ -338,7 +337,7 @@ func TestSave(t *testing.T) {
 
 	t.Run("insert", func(t *testing.T) {
 		testUID := "test-uid5"
-		err := prefService.Save(context.Background(),
+		err := prefService.Save(t.Context(),
 			&pref.SavePreferenceCommand{
 				OrgID:            1,
 				Theme:            "dark",
@@ -364,7 +363,7 @@ func TestSave(t *testing.T) {
 
 	t.Run("update", func(t *testing.T) {
 		testEmptyUID := ""
-		err := prefService.Save(context.Background(),
+		err := prefService.Save(t.Context(),
 			&pref.SavePreferenceCommand{
 				OrgID:            1,
 				Timezone:         "UTC",
@@ -389,7 +388,7 @@ func TestSave(t *testing.T) {
 
 	t.Run("patch", func(t *testing.T) {
 		themeValue := "light"
-		err := prefService.Patch(context.Background(), &pref.PatchPreferenceCommand{
+		err := prefService.Patch(t.Context(), &pref.PatchPreferenceCommand{
 			OrgID: 1,
 			Theme: &themeValue,
 		})
@@ -411,8 +410,7 @@ func TestSave(t *testing.T) {
 func insertPrefs(t testing.TB, store store, preferences ...pref.Preference) {
 	t.Helper()
 	for _, p := range preferences {
-		p := p
-		_, err := store.Insert(context.Background(), &p)
+		_, err := store.Insert(t.Context(), &p)
 		require.NoError(t, err)
 	}
 }

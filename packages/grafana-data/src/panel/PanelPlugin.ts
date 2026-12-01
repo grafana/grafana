@@ -1,6 +1,9 @@
 import { defaultsDeep, set } from 'lodash';
 import { type ComponentClass, type ComponentType } from 'react';
 
+import { type DataTransformerConfig } from '@grafana/schema';
+import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+
 import { FieldConfigOptionsRegistry } from '../field/FieldConfigOptionsRegistry';
 import { type StandardEditorContext } from '../field/standardFieldConfigEditorRegistry';
 import { type PanelModel } from '../types/dashboard';
@@ -29,9 +32,16 @@ import {
   type VisualizationPresetsSupplier,
   type VisualizationSuggestionsBuilder,
 } from '../types/suggestions';
+import {
+  type ResolvedSystemTransformations,
+  type SystemTransformations,
+  type SystemTransformationsContext,
+  type SystemTransformationsSupplier,
+} from '../types/transformations';
 import { type FieldConfigEditorBuilder, PanelOptionsEditorBuilder } from '../utils/OptionsUIBuilders';
 import { deprecationWarning } from '../utils/deprecationWarning';
 
+import { type PanelQuickEdit, type PanelQuickEditsSupplier } from './quickEdits';
 import { createFieldConfigRegistry } from './registryFactories';
 import { type PanelDataSummary } from './suggestions/getPanelDataSummary';
 
@@ -169,6 +179,33 @@ export interface PluginViewOptionsQuickToggles {
   fieldConfigProperties: string[];
 }
 
+type PanelInteractionMutation = 'TRANSFORMATION' | 'PANEL_SETTING' | 'FIELD_OVERRIDE';
+
+/** @alpha */
+export interface PanelInteraction {
+  id: number;
+  name: string;
+  description?: string;
+  /** What parts of the panel the interaction changes when it is promoted. */
+  mutates: PanelInteractionMutation[];
+  schema: unknown[];
+  /** Writes the interaction into the v2 dashboard JSON and returns the updated JSON. */
+  promotionHandler: (dashboard: DashboardV2Spec, context: PanelInteractionPromotionContext) => DashboardV2Spec;
+}
+
+/** @alpha */
+export interface PanelInteractionPromotionContext {
+  /** Key of the panel in the dashboard JSON's `elements`. */
+  elementKey: string;
+  /** The panel's ad hoc transformations, in the same shape as saved transformations. */
+  transformations: readonly DataTransformerConfig[];
+}
+
+/** @alpha */
+export interface PanelInteractions {
+  interactions: PanelInteraction[];
+}
+
 export class PanelPlugin<
   TOptions = any,
   TFieldConfigOptions extends object = {},
@@ -180,6 +217,7 @@ export class PanelPlugin<
   };
 
   private _viewPanelOptions?: PanelPluginViewOptions;
+  private _panelInteractions?: PanelInteractions;
   private _fieldConfigRegistry?: FieldConfigOptionsRegistry;
   private _initConfigRegistry = () => {
     return new FieldConfigOptionsRegistry();
@@ -188,6 +226,9 @@ export class PanelPlugin<
   private optionsSupplier?: PanelOptionsSupplier<TOptions>;
   private suggestionsSupplier?: VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions>;
   private presetsSupplier?: VisualizationPresetsSupplier<TOptions, TFieldConfigOptions>;
+  private quickEditsSupplier?: PanelQuickEditsSupplier<TOptions, TFieldConfigOptions>;
+  private systemTransformationsSupplier?: SystemTransformationsSupplier;
+  private systemTransformationsSupplierFailed = false;
 
   panel: ComponentType<PanelProps<TOptions>> | null;
   editor?: ComponentClass<PanelEditorProps<TOptions>>;
@@ -201,6 +242,13 @@ export class PanelPlugin<
    * whether to offer "fit content" for this panel.
    */
   supportsFitContent?: boolean;
+  /**
+   * Indicates that the panel does not want the "non-applicable filters" pill row
+   * (ad-hoc filter / group-by keys that don't apply to this panel's queries) shown in
+   * its header, even when the feature is enabled and the datasource reports
+   * inapplicable filters. Declared via {@link setHideNonApplicableFilters}.
+   */
+  hideNonApplicableFilters?: boolean;
   noPadding?: boolean;
   /** @internal - set via {@link setScreenshotImage}, read by the panel screenshot service. */
   onScreenshot?: PanelScreenshotHandler;
@@ -252,6 +300,11 @@ export class PanelPlugin<
 
   get viewPanelOptions() {
     return this._viewPanelOptions;
+  }
+
+  /** @alpha */
+  get panelInteractions(): PanelInteractions | undefined {
+    return this._panelInteractions;
   }
 
   /**
@@ -329,6 +382,16 @@ export class PanelPlugin<
   }
 
   /**
+   * Opts this panel out of the "non-applicable filters" pill row that dashboards
+   * can show above a panel's header, listing ad-hoc filter / group-by keys that don't
+   * apply to the panel's queries.
+   */
+  setHideNonApplicableFilters(hide = true) {
+    this.hideNonApplicableFilters = hide;
+    return this;
+  }
+
+  /**
    * Enables panel options editor creation
    *
    * @example
@@ -398,6 +461,93 @@ export class PanelPlugin<
   setDataSupport(support: Partial<PanelPluginDataSupport>) {
     this.dataSupport = { ...this.dataSupport, ...support };
     return this;
+  }
+
+  /**
+   * Registers read-only transformations in dashboard panels.
+   *
+   * Prepended transformations run before every user-configured transformation, appended ones after
+   * all of them. Both run before field overrides, so the fields either position produces are
+   * matchable by an override. An array result is shorthand for `prepend`. Neither is persisted to
+   * the dashboard.
+   *
+   * The supplier receives the query result frames on every data update, so it can return
+   * different transformations for different shapes of data. Empty results pass through
+   * without consulting the supplier. See {@link SystemTransformationsSupplier} for what it may
+   * return and {@link SystemTransformations} for the two positions.
+   *
+   * The transformations editor shows them as read-only rows under "Panel transformations".
+   *
+   * @example
+   * ```typescript
+   * export const plugin = new PanelPlugin<Options>(MyPanel)
+   *     .setSystemTransformations(({ series }) =>
+   *       series[0]?.meta?.preferredVisualisationType === 'nodeGraph'
+   *         ? [{ id: 'transpose', options: {} }]
+   *         : []
+   *     );
+   * ```
+   *
+   * @example
+   * ```typescript
+   * export const plugin = new PanelPlugin<Options>(MyPanel)
+   *     .setSystemTransformations(() => ({
+   *       prepend: [{ id: 'extractFields', options: {} }],
+   *       append: [{ id: 'reduce', options: {} }],
+   *     }));
+   * ```
+   *
+   * @alpha
+   **/
+  setSystemTransformations(supplier: SystemTransformationsSupplier) {
+    this.systemTransformationsSupplier = supplier;
+    return this;
+  }
+
+  /**
+   * Transformations registered via {@link setSystemTransformations}, normalized to explicit
+   * positions so callers never have to handle the array shorthand. Both groups are empty when the
+   * plugin registered none, and when its supplier throws. Never throws.
+   *
+   * @internal
+   */
+  getSystemTransformations(ctx: SystemTransformationsContext): ResolvedSystemTransformations {
+    let registered: ReturnType<SystemTransformationsSupplier>;
+
+    try {
+      registered = this.systemTransformationsSupplier?.(ctx);
+    } catch (err) {
+      // Callers run the supplier from inside the panel's data pipeline and from inside an editor
+      // render, so an escaping exception would error the panel's data or take down the edit pane.
+      // Registering nothing leaves the panel on its untransformed data, the same outcome as a plugin
+      // that never called setSystemTransformations. Reported once, because those callers reach this on
+      // every data update and every render.
+      if (!this.systemTransformationsSupplierFailed) {
+        this.systemTransformationsSupplierFailed = true;
+        console.error(`Panel plugin "${this.meta?.id}" threw from its setSystemTransformations supplier`, err);
+      }
+
+      return { prepend: [], append: [] };
+    }
+
+    if (!registered) {
+      return { prepend: [], append: [] };
+    }
+
+    return Array.isArray(registered)
+      ? { prepend: registered, append: [] }
+      : { prepend: registered.prepend ?? [], append: registered.append ?? [] };
+  }
+
+  /**
+   * Whether the plugin registered transformations at all, without running the supplier. Answers the
+   * data-independent half of the question, which {@link getSystemTransformations} cannot: it needs
+   * frames, and a supplier is free to return none for a given set of them.
+   *
+   * @internal
+   */
+  hasSystemTransformations() {
+    return this.systemTransformationsSupplier !== undefined;
   }
 
   /**
@@ -555,6 +705,43 @@ export class PanelPlugin<
   }
 
   /**
+   * @alpha
+   * Register the quick edits offered for this panel's options, most used first. Quick edits from `@grafana/data`
+   * and `@grafana/ui` cover the standard and shared options, e.g. {@link unitQuickEdit}; the plugin defines its own
+   * for the rest. Without quick edits, none are offered.
+   *
+   * ```ts
+   * export const plugin = new PanelPlugin<Options>(MyPanel)
+   *   .setPanelOptions(...)
+   *   .setQuickEdits(() => [
+   *     unitQuickEdit(),
+   *     commonOptionsBuilder.legendQuickEdit(),
+   *     { id: 'shape', title: 'Shape', icon: 'circle', optionIds: ['shape'] },
+   *   ]);
+   * ```
+   */
+  setQuickEdits(supplier: PanelQuickEditsSupplier<TOptions, TFieldConfigOptions>): this {
+    this.quickEditsSupplier = supplier;
+    return this;
+  }
+
+  /**
+   * @alpha
+   * Return the quick edits for a panel plugin, most used first
+   */
+  getQuickEdits(): Array<PanelQuickEdit<TOptions, TFieldConfigOptions>> {
+    return this.quickEditsSupplier?.() ?? [];
+  }
+
+  /**
+   * @alpha
+   * Whether the plugin registered a presets supplier
+   */
+  hasPresetsSupplier(): boolean {
+    return Boolean(this.presetsSupplier);
+  }
+
+  /**
    * @deprecated use getSuggestions
    * we have to keep this method intact to support cloud-onboarding plugin.
    */
@@ -626,6 +813,12 @@ export class PanelPlugin<
    */
   setViewPanelOptions(options: PanelPluginViewOptions) {
     this._viewPanelOptions = options;
+    return this;
+  }
+
+  /** @alpha */
+  setPanelInteractions(interactions: PanelInteractions) {
+    this._panelInteractions = interactions;
     return this;
   }
 }

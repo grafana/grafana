@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -24,16 +24,22 @@ import { LogList, type Props } from './LogList';
 import { type TempoDatasource, createTempoDatasource } from './__mocks__/createTempoDatasource';
 
 const useBooleanFlagValueMock = jest.fn((_: string, defaultValue: boolean) => defaultValue);
+const useFlagMock = jest.fn((_: string, defaultValue: boolean) => ({ value: defaultValue }));
 
 const setBooleanFlags = (flags: Record<string, boolean>) => {
-  useBooleanFlagValueMock.mockImplementation((flag: string, defaultValue: boolean) => {
-    return Object.prototype.hasOwnProperty.call(flags, flag) ? flags[flag] : defaultValue;
-  });
+  const getFlagValue = (flag: string, defaultValue: boolean) =>
+    Object.prototype.hasOwnProperty.call(flags, flag) ? flags[flag] : defaultValue;
+
+  useBooleanFlagValueMock.mockImplementation((flag: string, defaultValue: boolean) => getFlagValue(flag, defaultValue));
+  useFlagMock.mockImplementation((flag: string, defaultValue: boolean) => ({
+    value: getFlagValue(flag, defaultValue),
+  }));
 };
 
 jest.mock('@openfeature/react-sdk', () => ({
   ...jest.requireActual('@openfeature/react-sdk'),
   useBooleanFlagValue: (flag: string, defaultValue: boolean) => useBooleanFlagValueMock(flag, defaultValue),
+  useFlag: (flag: string, defaultValue: boolean) => useFlagMock(flag, defaultValue),
 }));
 
 jest.mock('@grafana/assistant', () => ({
@@ -62,12 +68,9 @@ jest.mock('@grafana/runtime', () => {
     getDataSourceSrv: () => ({
       get: (uid: string) => Promise.resolve(tempoDS),
     }),
+    getDataSourceInstance: () => Promise.resolve(tempoDS),
   };
 });
-jest.mock('@grafana/runtime/unstable', () => ({
-  ...jest.requireActual('@grafana/runtime/unstable'),
-  getDataSourceInstance: () => Promise.resolve(tempoDS),
-}));
 jest.mock('../../utils', () => ({
   ...jest.requireActual('../../utils'),
   isPopoverMenuDisabled: jest.fn(),
@@ -334,6 +337,48 @@ describe('LogList', () => {
       await userEvent.click(screen.getByText('Disable menu'));
       await userEvent.click(screen.getByText('Confirm'));
       expect(disablePopoverMenu).toHaveBeenCalledTimes(1);
+    });
+    // A Document Picture-in-Picture window (the Grafana Assistant pop-out) is another realm, as an iframe is: text
+    // selected there is that window's selection.
+    it('Appears after selecting text in another window, and closes on Escape or a press outside the list there', () => {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const otherDocument = iframe.contentDocument!;
+      const container = otherDocument.body.appendChild(otherDocument.createElement('div'));
+      const outside = otherDocument.body.appendChild(otherDocument.createElement('div'));
+      // nothing is selected in this window
+      const tabGetSelection = document.getSelection;
+      document.getSelection = () => null;
+      jest.spyOn(otherDocument, 'getSelection').mockReturnValue({
+        toString: () => 'selected log line',
+        removeAllRanges: () => {},
+        addRange: (range: Range) => {},
+      } as Selection);
+      const { unmount } = render(
+        <LogList {...defaultProps} onClickFilterString={jest.fn()} onClickFilterOutString={jest.fn()} />,
+        { container }
+      );
+
+      try {
+        // user-event drives pointer input through this window's document, so fire the other window's event directly
+        fireEvent.click(within(otherDocument.body).getByText('log message 1'));
+        expect(within(otherDocument.body).getByText('Copy selection')).toBeInTheDocument();
+
+        // Escape pressed in that window closes it
+        fireEvent.keyUp(otherDocument, { key: 'Escape' });
+        expect(within(otherDocument.body).queryByText('Copy selection')).not.toBeInTheDocument();
+
+        // so does a press outside the list there, while the text stays selected
+        fireEvent.click(within(otherDocument.body).getByText('log message 1'));
+        expect(within(otherDocument.body).getByText('Copy selection')).toBeInTheDocument();
+        fireEvent.contextMenu(outside);
+        expect(within(otherDocument.body).queryByText('Copy selection')).not.toBeInTheDocument();
+      } finally {
+        // Unmount before the iframe goes, or React cannot remove the list from it.
+        unmount();
+        iframe.remove();
+        document.getSelection = tabGetSelection;
+      }
     });
     it('Does not appear when disabled', async () => {
       jest.mocked(isPopoverMenuDisabled).mockReturnValue(true);
@@ -624,6 +669,7 @@ describe('LogList', () => {
 
   describe('Log details', () => {
     test('Supports showing log details', async () => {
+      setBooleanFlags({ otelLogsFormatting: true });
       jest.spyOn(store, 'get').mockImplementation((option: string) => {
         if (option === 'storage-key.detailsMode') {
           return 'sidebar';
@@ -667,6 +713,7 @@ describe('LogList', () => {
     });
 
     test('Supports showing inline log details', async () => {
+      setBooleanFlags({ otelLogsFormatting: true });
       jest.spyOn(store, 'get').mockImplementation((option: string) => {
         if (option === 'storage-key.detailsMode') {
           return 'inline';
@@ -730,6 +777,7 @@ describe('LogList', () => {
     });
 
     test('Renders multiple log details', async () => {
+      const user = userEvent.setup();
       const logs = [
         createLogLine({ uid: '1', logLevel: LogLevel.error, timeEpochMs: 1546297200000, entry: 'First log' }),
         createLogLine({ uid: '2', logLevel: LogLevel.error, timeEpochMs: 1546297200000, entry: 'Second log' }),
@@ -739,7 +787,9 @@ describe('LogList', () => {
 
       // Open details of 2 logs
       await userEvent.click(screen.getByText('First log'));
-      await userEvent.click(screen.getByText('Second log'));
+      await user.keyboard('{Control>}');
+      await user.click(screen.getByText('Second log'));
+      await user.keyboard('{/Control}');
 
       // 2 tabs
       expect(screen.queryAllByRole('tab')).toHaveLength(2);
@@ -762,6 +812,7 @@ describe('LogList', () => {
     });
 
     test('Changes details focus when logs are added and removed', async () => {
+      const user = userEvent.setup();
       const logs = [
         createLogLine({ uid: '1', logLevel: LogLevel.error, timeEpochMs: 1546297200000, entry: 'First log' }),
         createLogLine({ uid: '2', logLevel: LogLevel.error, timeEpochMs: 1546297200000, entry: 'Second log' }),
@@ -781,13 +832,17 @@ describe('LogList', () => {
       // No tabs, only one details displayed
       expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
-      await userEvent.click(screen.getByText('Second log'));
+      await user.keyboard('{Control>}');
+      await user.click(screen.getByText('Second log'));
+      await user.keyboard('{/Control}');
 
       // 2 details displayed, Second log is the first tab
       expect(screen.queryAllByRole('tab')).toHaveLength(2);
       expect(screen.queryAllByRole('tab')[0]).toHaveTextContent('Second log');
 
-      await userEvent.click(screen.getByText('Third log'));
+      await user.keyboard('{Control>}');
+      await user.click(screen.getByText('Third log'));
+      await user.keyboard('{/Control}');
 
       // 3 details displayed, Second log is the first tab
       expect(screen.queryAllByRole('tab')).toHaveLength(3);

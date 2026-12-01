@@ -3,75 +3,77 @@ package folder
 import (
 	"fmt"
 
-	"github.com/grafana/authlib/authn"
-	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/util/flowcontrol"
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/trace"
 
-	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-// buildDynamicClient builds a dynamic client for the folder apiserver from
-// [operator] and [grpc_client_authentication] settings:
+// buildSearchClient connects straight to unified storage, since finding a folder's children needs
+// the search index and there is no global search endpoint yet.
 //
-// [operator]
-// folders_server_url =
-// tls_insecure =
+// [unified_storage]
+// allow_insecure =
+// audiences =
 // [grpc_client_authentication]
 // token =
 // token_exchange_url =
-func buildDynamicClient(cfg *setting.Cfg) (dynamic.Interface, error) {
-	operatorSec := cfg.SectionWithEnvOverrides("operator")
-
-	serverURL := operatorSec.Key("folders_server_url").String()
-	if serverURL == "" {
-		return nil, fmt.Errorf("folders_server_url is required in [operator] section")
+// token_namespace =
+func buildSearchClient(cfg *setting.Cfg, logger logging.Logger, tracer trace.Tracer, registry prometheus.Registerer) (resource.ResourceClient, func(), error) {
+	target := searchTarget(cfg, logger)
+	if target.Address == "" {
+		return nil, nil, fmt.Errorf("address is required in the [grafana-apiserver] section")
 	}
 
-	tlsConfig := rest.TLSClientConfig{
-		Insecure: operatorSec.Key("tls_insecure").MustBool(false),
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
+	audiences := sec.Key("audiences").Strings("|")
+	if len(audiences) == 0 {
+		audiences = []string{"resourceStore"}
 	}
-
-	tokenExchangeClient, err := buildTokenExchangeClient(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
-
-	restConfig := &rest.Config{
-		APIPath: "/apis",
-		Host:    serverURL,
-		WrapTransport: clientauth.NewStaticTokenExchangeTransportWrapper(
-			tokenExchangeClient,
-			folderGVR.Group,
-			clientauth.WildcardNamespace,
-		),
-		TLSClientConfig: tlsConfig,
-		RateLimiter:     flowcontrol.NewFakeAlwaysRateLimiter(),
-	}
-
-	dynClient, err := dynamic.NewForConfig(restConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create dynamic client: %w", err)
-	}
-
-	return dynClient, nil
+	gRPCAuth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
+	return unified.NewRemoteResourceClient(target, tracer,
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "storage"}, registry),
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "index"}, registry),
+		resource.RemoteResourceClientConfig{
+			Token:            gRPCAuth.Key("token").String(),
+			TokenExchangeURL: gRPCAuth.Key("token_exchange_url").String(),
+			Namespace:        gRPCAuth.Key("token_namespace").String(),
+			AllowInsecure:    sec.Key("allow_insecure").MustBool(false),
+			Audiences:        audiences,
+		})
 }
 
-func buildTokenExchangeClient(cfg *setting.Cfg) (*authn.TokenExchangeClient, error) {
-	gRPCAuth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
-
-	token := gRPCAuth.Key("token").String()
-	if token == "" {
-		return nil, fmt.Errorf("token is required in [grpc_client_authentication] section")
+// searchTarget reads the storage and search addresses from [grafana-apiserver] like the rest of
+// Grafana. The operator's older [unified_storage] keys still win whenever they're set, so upgrading
+// never moves an operator that set them to another server.
+//
+// [grafana-apiserver]
+// address =
+// search_server_address =
+// grpc_client_keepalive_time =
+// [unified_storage]
+// grpc_address = (deprecated: overrides [grafana-apiserver] address)
+// grpc_index_address = (deprecated: overrides [grafana-apiserver] search_server_address)
+func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourceTarget {
+	target := unified.RemoteResourceTargetFromConfig(cfg)
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
+	legacy := func(key, replacement string) string {
+		value := sec.Key(key).String()
+		if value != "" {
+			logger.Warn("[unified_storage] "+key+" is deprecated; use [grafana-apiserver] "+replacement, "value", value)
+		}
+		return value
 	}
-	tokenExchangeURL := gRPCAuth.Key("token_exchange_url").String()
-	if tokenExchangeURL == "" {
-		return nil, fmt.Errorf("token_exchange_url is required in [grpc_client_authentication] section")
+	if address := legacy("grpc_address", "address"); address != "" {
+		// Without grpc_index_address, search used to share the grpc_address connection; an
+		// inherited search_server_address must not redirect it.
+		target.Address, target.SearchAddress = address, ""
 	}
-
-	return authn.NewTokenExchangeClient(authn.TokenExchangeConfig{
-		TokenExchangeURL: tokenExchangeURL,
-		Token:            token,
-	})
+	if address := legacy("grpc_index_address", "search_server_address"); address != "" {
+		target.SearchAddress = address
+	}
+	return target
 }

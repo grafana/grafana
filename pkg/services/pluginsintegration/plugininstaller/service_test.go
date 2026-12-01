@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/require"
+
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
 	"github.com/grafana/grafana/pkg/plugins/repo"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/managedplugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/provisionedplugins"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/stretchr/testify/require"
 )
 
 func TestService_IsDisabled(t *testing.T) {
@@ -176,7 +176,7 @@ func TestService_Run(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			preg := registry.NewInMemory()
 			for _, plugin := range tt.existingPlugins {
-				err := preg.Add(context.Background(), plugin)
+				err := preg.Add(t.Context(), plugin)
 				require.NoError(t, err)
 			}
 			installed := 0
@@ -219,7 +219,6 @@ func TestService_Run(t *testing.T) {
 					},
 				},
 				pluginchecker.ProvideService(
-					managedplugins.NewNoop(),
 					provisionedplugins.NewNoop(),
 					&pluginchecker.FakePluginPreinstall{},
 				),
@@ -228,7 +227,7 @@ func TestService_Run(t *testing.T) {
 
 			t.Cleanup(func() {
 				s.StopAsync()
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 				defer cancel()
 				err := s.AwaitTerminated(ctx)
 				if tt.shouldThrowError {
@@ -238,9 +237,9 @@ func TestService_Run(t *testing.T) {
 				require.NoError(t, err)
 			})
 
-			err = s.StartAsync(context.Background())
+			err = s.StartAsync(t.Context())
 			require.NoError(t, err)
-			err = s.AwaitRunning(context.Background())
+			err = s.AwaitRunning(t.Context())
 			if tt.shouldThrowError {
 				require.ErrorContains(t, err, "Failed to install plugin")
 				return

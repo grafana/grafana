@@ -1,17 +1,14 @@
 package extsvcaccounts
 
 import (
-	"context"
 	"testing"
 
-	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/components/satokengen"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -24,6 +21,8 @@ import (
 	sa "github.com/grafana/grafana/pkg/services/serviceaccounts"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts/tests"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 var (
@@ -50,12 +49,14 @@ func setupTestEnv(t *testing.T) *TestEnv {
 		SkvStore: kvstore.NewFakeSecretsKVStore(),
 	}
 	logger := log.New("extsvcaccounts.test")
+	acSvc, initErr := acimpl.ProvideOSSService(
+		cfg, env.AcStore, &resourcepermissions.FakeActionSetSvc{},
+		localcache.New(0, 0), fmgt, tracing.InitializeTracerForTest(), nil,
+		permreg.ProvidePermissionRegistry(), nil, iam.Features{}, nil, nil)
+	require.NoError(t, initErr)
 	env.S = &ExtSvcAccountsService{
-		enabled: true,
-		acSvc: acimpl.ProvideOSSService(
-			cfg, env.AcStore, &resourcepermissions.FakeActionSetSvc{},
-			localcache.New(0, 0), fmgt, tracing.InitializeTracerForTest(), nil,
-			permreg.ProvidePermissionRegistry(), nil),
+		enabled:      true,
+		acSvc:        acSvc,
 		defaultOrgID: autoAssignOrgID,
 		logger:       logger,
 		metrics:      newMetrics(nil),
@@ -77,7 +78,7 @@ func TestExtSvcAccountsService_ManageExtSvcAccount(t *testing.T) {
 		Login:      extSvcSlug,
 		OrgId:      extSvcOrgID,
 		IsDisabled: false,
-		Role:       string(identity.RoleNone),
+		Role:       string(authlib.RoleNone),
 	}
 
 	tests := []struct {
@@ -138,7 +139,7 @@ func TestExtSvcAccountsService_ManageExtSvcAccount(t *testing.T) {
 					mock.Anything,
 					extSvcOrgID,
 					mock.MatchedBy(func(cmd *sa.CreateServiceAccountForm) bool {
-						return cmd.Name == sa.ExtSvcPrefix+extSvcSlug && *cmd.Role == identity.RoleNone
+						return cmd.Name == sa.ExtSvcPrefix+extSvcSlug && *cmd.Role == authlib.RoleNone
 					})).
 					Return(extSvcAccount, nil)
 				env.SaSvc.On("EnableServiceAccount", mock.Anything, extSvcOrgID, extSvcAccount.Id, true).Return(nil)
@@ -188,7 +189,7 @@ func TestExtSvcAccountsService_ManageExtSvcAccount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			env := setupTestEnv(t)
 			if tt.init != nil {
@@ -220,7 +221,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 		Login:      extSvcSlug,
 		OrgId:      autoAssignOrgID,
 		IsDisabled: false,
-		Role:       string(identity.RoleNone),
+		Role:       string(authlib.RoleNone),
 	}
 
 	tests := []struct {
@@ -247,7 +248,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 					})).
 					Return(nil)
 				// A token was previously stored in the secret store
-				_ = env.SkvStore.Set(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
+				_ = env.SkvStore.Set(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
 			},
 			cmd: extsvcauth.ExternalServiceRegistration{
 				Name: extSvcSlug,
@@ -257,7 +258,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 				},
 			},
 			checks: func(t *testing.T, env *TestEnv) {
-				_, ok, _ := env.SkvStore.Get(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType)
+				_, ok, _ := env.SkvStore.Get(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType)
 				require.True(t, ok, "secret should have been kept in store")
 			},
 			want: &extsvcauth.ExternalService{
@@ -276,7 +277,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 				env.SaSvc.On("DeleteServiceAccount", mock.Anything, autoAssignOrgID, extSvcAccID).Return(nil)
 				env.AcStore.On("DeleteExternalServiceRole", mock.Anything, extSvcSlug).Return(nil)
 				// A token was previously stored in the secret store
-				_ = env.SkvStore.Set(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
+				_ = env.SkvStore.Set(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
 			},
 			cmd: extsvcauth.ExternalServiceRegistration{
 				Name: extSvcSlug,
@@ -286,7 +287,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 				},
 			},
 			checks: func(t *testing.T, env *TestEnv) {
-				_, ok, _ := env.SkvStore.Get(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType)
+				_, ok, _ := env.SkvStore.Get(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType)
 				require.False(t, ok, "secret should have been removed from store")
 			},
 			want:    nil,
@@ -302,7 +303,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 					mock.Anything,
 					autoAssignOrgID,
 					mock.MatchedBy(func(cmd *sa.CreateServiceAccountForm) bool {
-						return cmd.Name == sa.ExtSvcPrefix+extSvcSlug && *cmd.Role == identity.RoleNone
+						return cmd.Name == sa.ExtSvcPrefix+extSvcSlug && *cmd.Role == authlib.RoleNone
 					})).
 					Return(extSvcAccount, nil)
 				env.SaSvc.On("EnableServiceAccount", mock.Anything, autoAssignOrgID, extSvcAccID, true).Return(nil)
@@ -347,7 +348,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 					Return(nil)
 				env.SaSvc.On("EnableServiceAccount", mock.Anything, autoAssignOrgID, int64(11), true).Return(nil)
 				// This time we don't add a token but rely on the secret store
-				_ = env.SkvStore.Set(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
+				_ = env.SkvStore.Set(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType, validToken.ClientSecret)
 			},
 			cmd: extsvcauth.ExternalServiceRegistration{
 				Name: extSvcSlug,
@@ -380,7 +381,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 				env.SaSvc.On("EnableServiceAccount", mock.Anything, autoAssignOrgID, int64(11), true).Return(nil)
 
 				// This time the token in the secret store is invalid
-				_ = env.SkvStore.Set(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType, "failedTokenEncryption")
+				_ = env.SkvStore.Set(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType, "failedTokenEncryption")
 				// Delete the API key and entry in the skv store
 				env.SaSvc.On("ListTokens", mock.Anything, mock.Anything).
 					Return([]apikey.APIKey{{ID: 3, Name: tokenNamePrefix + "-" + extSvcSlug}}, nil)
@@ -390,7 +391,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 			},
 			checks: func(t *testing.T, env *TestEnv) {
 				// Make sure the secret was updated
-				v, ok, _ := env.SkvStore.Get(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType)
+				v, ok, _ := env.SkvStore.Get(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType)
 				require.True(t, ok, "secret should have been removed from store")
 				require.NotEqual(t, "failedTokenEncryption", v)
 			},
@@ -411,7 +412,7 @@ func TestExtSvcAccountsService_SaveExternalService(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			env := setupTestEnv(t)
 			if tt.init != nil {
@@ -471,11 +472,11 @@ func TestExtSvcAccountsService_RemoveExtSvcAccount(t *testing.T) {
 				env.SaSvc.On("DeleteServiceAccount", mock.Anything, autoAssignOrgID, extSvcAccID).Return(nil)
 				env.AcStore.On("DeleteExternalServiceRole", mock.Anything, extSvcSlug).Return(nil)
 				// A token was previously stored in the secret store
-				_ = env.SkvStore.Set(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType, "ExtSvcSecretToken")
+				_ = env.SkvStore.Set(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType, "ExtSvcSecretToken")
 			},
 			slug: extSvcSlug,
 			checks: func(t *testing.T, env *TestEnv) {
-				_, ok, _ := env.SkvStore.Get(context.Background(), autoAssignOrgID, extSvcSlug, kvStoreType)
+				_, ok, _ := env.SkvStore.Get(t.Context(), autoAssignOrgID, extSvcSlug, kvStoreType)
 				require.False(t, ok, "secret should have been removed from store")
 			},
 			want: nil,
@@ -483,7 +484,7 @@ func TestExtSvcAccountsService_RemoveExtSvcAccount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			env := setupTestEnv(t)
 			if tt.init != nil {
@@ -550,7 +551,7 @@ func TestExtSvcAccountsService_GetExternalServiceNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			env := setupTestEnv(t)
 			if tt.init != nil {

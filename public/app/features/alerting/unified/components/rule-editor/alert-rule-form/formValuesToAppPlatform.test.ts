@@ -1,11 +1,14 @@
-import { config } from '@grafana/runtime';
-
 import { mockDataQuery, mockReduceExpression, mockResampleExpression, mockThresholdExpression } from '../../../mocks';
 import { getDefaultFormValues } from '../../../rule-editor/formDefaults';
 import { RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
-import { buildAlertRuleResource, getNotificationSettings, toExpression } from './formValuesToAppPlatform';
+import {
+  buildAlertRuleResource,
+  buildRecordingRuleResource,
+  getNotificationSettings,
+  toExpression,
+} from './formValuesToAppPlatform';
 
 describe('getNotificationSettings', () => {
   const baseValues: RuleFormValues = {
@@ -97,6 +100,34 @@ describe('getNotificationSettings', () => {
     });
   });
 
+  it('leaves a cleared timing unset instead of sending an empty string', () => {
+    const result = getNotificationSettings({
+      ...baseValues,
+      manualRouting: true,
+      contactPoints: {
+        grafana: {
+          selectedContactPoint: 'team-receiver',
+          muteTimeIntervals: [],
+          activeTimeIntervals: [],
+          overrideGrouping: false,
+          groupBy: [],
+          overrideTimings: true,
+          groupWaitValue: '',
+          groupIntervalValue: '5m',
+          repeatIntervalValue: '',
+        },
+      },
+    });
+
+    expect(result).toStrictEqual({
+      type: 'SimplifiedRouting',
+      receiver: 'team-receiver',
+      muteTimeIntervals: [],
+      activeTimeIntervals: [],
+      groupInterval: '5m',
+    });
+  });
+
   it('returns undefined when manual routing is on but no contact point is selected', () => {
     const result = getNotificationSettings({
       ...baseValues,
@@ -174,25 +205,14 @@ describe('buildAlertRuleResource label stripping', () => {
     ],
   });
 
-  it('strips __grafana_managed_route__ from the resource labels when FF is ON', () => {
-    jest.replaceProperty(config, 'featureToggles', {
-      ...config.featureToggles,
-      alertingPolicyRoutingSettings: true,
-    });
-
+  it('always strips __grafana_managed_route__ from the resource labels', () => {
     const result = buildAlertRuleResource(baseValues());
 
     expect(result.spec.labels).not.toHaveProperty(NAMED_ROOT_LABEL_NAME);
     expect(result.spec.labels).toHaveProperty('env', 'prod');
-    jest.restoreAllMocks();
   });
 
-  it('strips the legacy label when a NamedRoutingTree is selected, even if FF is OFF', () => {
-    jest.replaceProperty(config, 'featureToggles', {
-      ...config.featureToggles,
-      alertingPolicyRoutingSettings: false,
-    });
-
+  it('strips the legacy label when a NamedRoutingTree is selected', () => {
     const result = buildAlertRuleResource({
       ...baseValues(),
       manualRouting: false,
@@ -201,18 +221,29 @@ describe('buildAlertRuleResource label stripping', () => {
 
     expect(result.spec.notificationSettings).toEqual({ type: 'NamedRoutingTree', routingTree: 'OtherPolicy' });
     expect(result.spec.labels).not.toHaveProperty(NAMED_ROOT_LABEL_NAME);
-    jest.restoreAllMocks();
+  });
+});
+
+describe('rule labels stay out of the resource metadata', () => {
+  const values = (type: RuleFormType): RuleFormValues => ({
+    ...getDefaultFormValues(),
+    condition: 'A',
+    type,
+    folder: { title: 'Test folder', uid: 'test-folder-uid' },
+    queries: [mockDataQuery()],
+    labels: [
+      { key: 'team', value: 'alerting' },
+      { key: 'grafana.com/group', value: 'not-a-group' },
+    ],
   });
 
-  it('preserves __grafana_managed_route__ when FF is OFF and no policy is selected', () => {
-    jest.replaceProperty(config, 'featureToggles', {
-      ...config.featureToggles,
-      alertingPolicyRoutingSettings: false,
-    });
+  it.each([
+    ['alert', () => buildAlertRuleResource(values(RuleFormType.grafana))],
+    ['recording', () => buildRecordingRuleResource(values(RuleFormType.grafanaRecording))],
+  ])('sends %s rule labels in the spec and only the folder in metadata labels', (_, build) => {
+    const result = build();
 
-    const result = buildAlertRuleResource(baseValues());
-
-    expect(result.spec.labels).toHaveProperty(NAMED_ROOT_LABEL_NAME, 'TestPolicy');
-    jest.restoreAllMocks();
+    expect(result.spec.labels).toEqual({ team: 'alerting', 'grafana.com/group': 'not-a-group' });
+    expect(result.metadata.labels).toEqual({ 'grafana.app/folder': 'test-folder-uid' });
   });
 });

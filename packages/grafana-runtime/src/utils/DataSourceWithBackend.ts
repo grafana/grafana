@@ -2,6 +2,7 @@ import { defer, lastValueFrom, merge, type Observable, of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 
 import {
+  CoreApp,
   type DataFrame,
   dataFrameToJSON,
   type DataQuery,
@@ -37,10 +38,23 @@ import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
 import { publicDashboardQueryHandler } from './publicDashboardQueryHandler';
-import { areDatasourceTypesAllowed, isQueryServiceCompatible } from './qscheck';
+import { areDatasourceTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
 import { toDataQueryError } from './toDataQueryError';
 import { UserStorage } from './userStorage';
+
+// Callers that render partial results. Anything else (alerting, annotations, variable queries,
+// plugins that take the first or last emission) keeps the one-shot response.
+const STREAMING_APPS: ReadonlySet<string> = new Set([
+  CoreApp.Dashboard,
+  CoreApp.PanelEditor,
+  CoreApp.PanelViewer,
+  CoreApp.Explore,
+]);
+
+function canStreamQueryResponse(app: string | undefined): boolean {
+  return app !== undefined && STREAMING_APPS.has(app);
+}
 
 export class HealthCheckError extends Error {
   details: HealthCheckResultDetails;
@@ -102,7 +116,6 @@ export interface HealthCheckResult {
 
 /**
  * Response shape from the /apis/{group}/v0alpha1/.../datasources/{uid}/health endpoint.
- * Used when datasourcesApiServerEnableHealthEndpointFrontend is enabled.
  *
  * @internal
  */
@@ -252,18 +265,21 @@ class DataSourceWithBackend<
     let useChunkedResponse = false;
 
     // Use the new query service
-    if (config.featureToggles.queryServiceFromUI) {
-      // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
-      const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-allowed-types', {
-        types: [],
-      });
-      if (isQueryServiceCompatible(datasources, allowedTypes)) {
-        let apiGroup = 'query.grafana.app';
-        if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierNewName, false)) {
-          apiGroup = 'datasource.grafana.app';
-        }
-        url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
+    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-allowed-types', {
+      types: [],
+    });
+    if (isQueryServiceCompatible(datasources, allowedTypes)) {
+      let apiGroup = 'query.grafana.app';
+      if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierNewName, false)) {
+        apiGroup = 'datasource.grafana.app';
+      }
+      url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
 
+      // Stream the response only for callers that can render partial results, and only for
+      // datasource types that are explicitly enabled. Everything else keeps the one-shot path,
+      // so consumers that take the first or last emission never see a partial result.
+      if (!hasExpr && canStreamQueryResponse(request.app)) {
         // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
         const chunkedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-chunked-types', {
           types: [],
@@ -339,7 +355,7 @@ class DataSourceWithBackend<
     return defer(() => this.createBackendRequest(request)).pipe(
       switchMap(([req, queries, useChunkedResponse]) => {
         if (useChunkedResponse) {
-          return toChunkedDataQueryResponse(getBackendSrv().chunked(req)).pipe(
+          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries).pipe(
             catchError((err) => {
               const error = toDataQueryError(err);
               return of<DataQueryResponse>({ data: [], error, errors: [error], state: LoadingState.Error });
@@ -448,12 +464,9 @@ class DataSourceWithBackend<
   /**
    * Internal function to build the datasource URL based on the feature toggle
    */
-  buildResourcesDatasourceUrl(path: string): string {
-    const enabledRedirect = getFeatureFlagClient().getBooleanValue(
-      'datasources.apiserver.useNewAPIsForDatasourceResources',
-      false
-    );
-    if (enabledRedirect) {
+  buildResourcesDatasourceUrl(rawPath: string): string {
+    const path = rawPath.replace(/^\/+/, '');
+    if (this.supportsDatasourceApi('resources')) {
       // example:
       // /apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/stacks-1/datasources/local-prometheus/resources/api/v1/labels
       const apiVersion = 'v0alpha1';
@@ -462,14 +475,28 @@ class DataSourceWithBackend<
     return `/api/datasources/uid/${this.uid}/resources/${path}`;
   }
 
+  private supportsDatasourceApi(endpoint: 'resources' | 'health'): boolean {
+    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
+      resources: [],
+      health: [],
+    });
+    if (!allowedTypes || typeof allowedTypes !== 'object' || Array.isArray(allowedTypes)) {
+      return false;
+    }
+    const pluginIds = allowedTypes[endpoint];
+    return (
+      Array.isArray(pluginIds) &&
+      (pluginIds.includes('*') || pluginIds.includes(this.meta?.id ?? this.type)) &&
+      isDatasourceAuthCompatible(this.datasourceInstanceSettings)
+    );
+  }
+
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const useNewApi = getFeatureFlagClient().getBooleanValue(
-      FlagKeys.DatasourcesApiServerEnableHealthEndpointFrontend,
-      false
-    );
+    const useNewApi = this.supportsDatasourceApi('health');
     const healthCheckURL = useNewApi
       ? `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${this.uid}/health`
       : `/api/datasources/uid/${this.uid}/health`;

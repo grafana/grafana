@@ -127,7 +127,7 @@ func TestService_Validate(t *testing.T) {
 				cfg: cfg,
 			}
 
-			ok, err := service.Validate(context.Background(), "test")
+			ok, err := service.Validate(t.Context(), "test")
 			assert.Equal(t, tt.expected, ok)
 			assert.Equal(t, tt.expectedErr, err)
 		})
@@ -137,7 +137,7 @@ func TestService_Validate(t *testing.T) {
 func TestIntegrationUserLoginAttempts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := setting.NewCfg()
 	cfg.DisableBruteForceLoginProtection = false
 	cfg.DisableUsernameLoginProtection = false
@@ -274,7 +274,7 @@ func TestService_ValidateIPAddress(t *testing.T) {
 				cfg: cfg,
 			}
 
-			ok, err := service.ValidateIPAddress(context.Background(), "192.168.1.1")
+			ok, err := service.ValidateIPAddress(t.Context(), "192.168.1.1")
 			assert.Equal(t, tt.expected, ok)
 			assert.Equal(t, tt.expectedErr, err)
 		})
@@ -284,7 +284,7 @@ func TestService_ValidateIPAddress(t *testing.T) {
 func TestIntegrationIPLoginAttempts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := setting.NewCfg()
 	cfg.DisableBruteForceLoginProtection = false
 	cfg.DisableIPAddressLoginProtection = false
@@ -313,7 +313,7 @@ func TestIntegrationIPLoginAttempts(t *testing.T) {
 func TestIntegrationIPv6AddressSupport(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := setting.NewCfg()
 	cfg.DisableBruteForceLoginProtection = false
 	cfg.DisableIPAddressLoginProtection = false
@@ -372,7 +372,7 @@ func TestIntegrationIPv6AddressSupport(t *testing.T) {
 	}
 }
 
-var _ store = new(fakeStore)
+var _ store = (*fakeStore)(nil)
 
 type fakeStore struct {
 	ExpectedErr         error

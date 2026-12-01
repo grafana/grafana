@@ -3,9 +3,13 @@ package validation
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	authlib "github.com/grafana/authlib/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
 // maxGroupLength is set conservatively below the DB column size of 190 (chosen to
@@ -62,7 +66,7 @@ func IsValidGrafanaName(name string) []string {
 
 // reservedNames would collide with the subresource paths mounted next to an
 // object, for example .../folders/trash.
-var reservedNames = []string{"search", "trash", "history", "query"}
+var reservedNames = []string{"search", "trash", "history", "query", utils.ListKeysPathSegment}
 
 // IsReservedName checks if the name is one a new resource may not be saved under.
 //
@@ -76,6 +80,40 @@ func IsReservedName(name string) []string {
 		return []string{"name is reserved"}
 	}
 	return nil
+}
+
+// IsValidNewObjectScope checks a new object's namespace is a Grafana one and a
+// cluster-scoped name is not, so their storage keys can't share a prefix.
+// Only for creates: objects stored before this rule must stay usable.
+func IsValidNewObjectScope(namespace, name string) []string {
+	if namespace == "" {
+		if isGrafanaNamespace(name) || isLegacyStackNamespace(name) {
+			return []string{"cluster-scoped name may not be a namespace"}
+		}
+		return nil
+	}
+	if !isGrafanaNamespace(namespace) {
+		return []string{"namespace must be default, org-<id> or stacks-<id>"}
+	}
+	return nil
+}
+
+// isGrafanaNamespace reports whether ns is default, org-<id> or stacks-<id>.
+// ParseNamespace accepts any other value with an unknown org (-1).
+func isGrafanaNamespace(ns string) bool {
+	info, err := authlib.ParseNamespace(ns)
+	return err == nil && info.OrgID > 0
+}
+
+// isLegacyStackNamespace reports whether ns is stack-<id>, the cloud namespace
+// before Grafana 11.3. Objects stored under it are still there.
+func isLegacyStackNamespace(ns string) bool {
+	id, ok := strings.CutPrefix(ns, "stack-")
+	if !ok {
+		return false
+	}
+	stackID, err := strconv.ParseInt(id, 10, 64)
+	return err == nil && stackID > 0
 }
 
 // If the value is not valid, a list of error strings is returned.

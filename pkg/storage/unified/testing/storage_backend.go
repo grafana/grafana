@@ -3,17 +3,20 @@ package test
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/go-jose/go-jose/v4/jwt"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -25,7 +28,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	sqldb "github.com/grafana/grafana/pkg/storage/unified/sql/db"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -43,16 +45,13 @@ const (
 	TestListTrash                 = "list trash"
 	TestCreateNewResource         = "create new resource"
 	TestGetResourceLastImportTime = "get resource last import time"
-	TestOptimisticLocking         = "optimistic locking on concurrent writes"
+	TestConcurrentWriteConflicts  = "concurrent write conflicts"
 	TestClusterScopedResources    = "cluster scoped resources"
 	TestErrorResponses            = "error responses"
 	TestReadAtRVBeforeDelete      = "read at RV edge cases"
 )
 
 type NewBackendFunc func(ctx context.Context) resource.StorageBackend
-
-// NewBackendWithDBFunc creates a backend with database access for testing
-type NewBackendWithDBFunc func(ctx context.Context) (resource.StorageBackend, sqldb.DB)
 
 // TestOptions configures which tests to run
 type TestOptions struct {
@@ -61,9 +60,18 @@ type TestOptions struct {
 	SearchServerFactory func(t *testing.T, backend resource.StorageBackend) resource.ResourceServer // factory for creating search-enabled servers (optional, needed for search tests)
 }
 
+// testNamespace returns the namespace for suffix in the run isolated by
+// nsPrefix. Storage only creates objects in Grafana namespaces (default,
+// org-<id>, stacks-<id>), so the pair is hashed into a stack ID.
+func testNamespace(nsPrefix, suffix string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(nsPrefix + "/" + suffix))
+	return fmt.Sprintf("stacks-%d", h.Sum64()>>1|1)
+}
+
 // GenerateRandomNSPrefix creates a random namespace prefix for test isolation
 func GenerateRandomNSPrefix() string {
-	uid := uuid.New().String()[:10]
+	uid := uuid.NewV4().String()[:10]
 	return fmt.Sprintf("test-%s", uid)
 }
 
@@ -95,7 +103,7 @@ func RunStorageBackendTest(t *testing.T, newBackend NewBackendFunc, opts *TestOp
 		{TestCreateNewResource, runTestIntegrationBackendCreateNewResource},
 		{TestListModifiedSince, runTestIntegrationBackendListModifiedSince},
 		{TestGetResourceLastImportTime, runTestIntegrationGetResourceLastImportTime},
-		{TestOptimisticLocking, runTestIntegrationBackendOptimisticLocking},
+		{TestConcurrentWriteConflicts, runTestIntegrationBackendConcurrentWriteConflicts},
 		{TestClusterScopedResources, runTestIntegrationBackendClusterScopedResources},
 		{TestErrorResponses, runTestIntegrationBackendErrorResponses},
 		{TestReadAtRVBeforeDelete, runTestIntegrationBackendReadAtRVEdgeCases},
@@ -107,11 +115,11 @@ func RunStorageBackendTest(t *testing.T, newBackend NewBackendFunc, opts *TestOp
 				t.Skip()
 			}
 
-			backend := newBackend(context.Background())
+			backend := newBackend(t.Context())
 			// Stop background goroutines when the case ends so they don't keep
 			// writing to the (SQLite) DB and contend with later cases.
 			if s, ok := backend.(resource.ResourceServerStopper); ok {
-				t.Cleanup(func() { _ = s.Stop(context.Background()) })
+				t.Cleanup(func() { _ = s.Stop(context.WithoutCancel(t.Context())) })
 			}
 
 			tc.fn(t, backend, opts.NSPrefix)
@@ -120,7 +128,7 @@ func RunStorageBackendTest(t *testing.T, newBackend NewBackendFunc, opts *TestOp
 }
 
 func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+	ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{
 			Subject: "testuser",
 		},
@@ -128,8 +136,8 @@ func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBa
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-ns1"
-	stream, err := backend.WatchWriteEvents(context.Background()) // Using a different context to avoid canceling the stream after the DefaultContextTimeout
+	ns := testNamespace(nsPrefix, "ns1")
+	stream, err := backend.WatchWriteEvents(t.Context()) // Using a different context to avoid canceling the stream after the DefaultContextTimeout
 	require.NoError(t, err)
 	var rv1, rv2, rv3, rv4, rv5 int64
 
@@ -200,7 +208,6 @@ func runTestIntegrationBackendHappyPath(t *testing.T, backend resource.StorageBa
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, resp.Error)
 		require.Len(t, resp.Items, 2)
 		require.Contains(t, string(resp.Items[0].Value), "item2 MODIFIED")
 		require.Contains(t, string(resp.Items[1].Value), "item3 ADDED")
@@ -251,38 +258,38 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 	}
 	// Create resources across different namespaces/groups
 	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item3", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns1"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns1")),
 		WithGroup("group"),
 		WithResource("resource2"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item4", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns2"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns2")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	_, err = WriteEvent(ctx, backend, "item5", resourcepb.WatchEvent_ADDED,
-		WithNamespace(nsPrefix+"-stats-ns2"),
+		WithNamespace(testNamespace(nsPrefix, "stats-ns2")),
 		WithGroup("group"),
 		WithResource("resource1"))
 	require.NoError(t, err)
 
 	t.Run("Get stats for ns1", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns1",
+			Namespace: testNamespace(nsPrefix, "stats-ns1"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 0)
 		require.NoError(t, err)
@@ -292,14 +299,14 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 		slices.SortFunc(stats, sortFunc)
 
 		// Check first resource stats
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
 		require.Greater(t, stats[0].ResourceVersion, int64(0))
 
 		// Check second resource stats
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[1].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[1].Namespace)
 		require.Equal(t, "group", stats[1].Group)
 		require.Equal(t, "resource2", stats[1].Resource)
 		require.Equal(t, int64(1), stats[1].Count)
@@ -308,13 +315,13 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 
 	t.Run("Get stats for ns2", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns2",
+			Namespace: testNamespace(nsPrefix, "stats-ns2"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 0)
 		require.NoError(t, err)
 		require.Len(t, stats, 1)
 
-		require.Equal(t, nsPrefix+"-stats-ns2", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns2"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
@@ -323,13 +330,13 @@ func runTestIntegrationBackendGetResourceStats(t *testing.T, backend resource.St
 
 	t.Run("Get stats with minimum count", func(t *testing.T) {
 		nsr := resource.NamespacedResource{
-			Namespace: nsPrefix + "-stats-ns1",
+			Namespace: testNamespace(nsPrefix, "stats-ns1"),
 		}
 		stats, err := backend.GetResourceStats(ctx, nsr, 1)
 		require.NoError(t, err)
 		require.Len(t, stats, 1)
 
-		require.Equal(t, nsPrefix+"-stats-ns1", stats[0].Namespace)
+		require.Equal(t, testNamespace(nsPrefix, "stats-ns1"), stats[0].Namespace)
 		require.Equal(t, "group", stats[0].Group)
 		require.Equal(t, "resource1", stats[0].Resource)
 		require.Equal(t, int64(2), stats[0].Count)
@@ -358,8 +365,8 @@ func runTestIntegrationBackendListStoredResources(t *testing.T, backend resource
 		return strings.Compare(a.Resource, b.Resource)
 	}
 
-	ns1 := nsPrefix + "-stored-ns1"
-	ns2 := nsPrefix + "-stored-ns2"
+	ns1 := testNamespace(nsPrefix, "stored-ns1")
+	ns2 := testNamespace(nsPrefix, "stored-ns2")
 
 	// Two objects of the same group/resource in ns1 must be reported once.
 	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED,
@@ -402,7 +409,7 @@ func runTestIntegrationBackendListStoredResources(t *testing.T, backend resource
 	})
 
 	t.Run("non-existent namespace is empty", func(t *testing.T) {
-		got, err := backend.ListStoredResources(ctx, resource.NamespacedResource{Namespace: nsPrefix + "-stored-missing"})
+		got, err := backend.ListStoredResources(ctx, resource.NamespacedResource{Namespace: testNamespace(nsPrefix, "stored-missing")})
 		require.NoError(t, err)
 		require.Empty(t, got)
 	})
@@ -416,7 +423,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 	ctx := testutil.NewTestContext(t, time.Now().Add(5*time.Second))
 
 	// Create a few resources before initing the watch
-	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(nsPrefix+"-watch-ns"))
+	_, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(testNamespace(nsPrefix, "watch-ns")))
 	require.NoError(t, err)
 
 	// Start the watch
@@ -424,7 +431,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 	require.NoError(t, err)
 
 	// Create one more event
-	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED, WithNamespace(nsPrefix+"-watch-ns"))
+	_, err = WriteEvent(ctx, backend, "item2", resourcepb.WatchEvent_ADDED, WithNamespace(testNamespace(nsPrefix, "watch-ns")))
 	require.NoError(t, err)
 	require.Equal(t, "item2", (<-stream).Key.Name)
 
@@ -438,7 +445,7 @@ func runTestIntegrationBackendWatchWriteEvents(t *testing.T, backend resource.St
 func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(5*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-list-ns"
+	ns := testNamespace(nsPrefix, "list-ns")
 	// Create a few resources before starting the watch
 	rv1, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.NoError(t, err)
@@ -476,7 +483,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 5)
 		// should be sorted by key ASC
 		require.Contains(t, string(res.Items[0].Value), "item1 ADDED")
@@ -500,7 +506,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 5)
 		// should be sorted by key ASC
 		require.Contains(t, string(res.Items[0].Value), "item1 ADDED")
@@ -524,7 +529,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 3)
 		require.Contains(t, string(res.Items[0].Value), "item1 ADDED")
 		require.Contains(t, string(res.Items[1].Value), "item2 MODIFIED")
@@ -543,7 +547,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Contains(t, string(res.Items[0].Value), "item5 ADDED")
 		require.Contains(t, string(res.Items[1].Value), "item6 ADDED")
 		require.Len(t, res.Items, 2)
@@ -562,7 +565,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 4)
 		require.Contains(t, string(res.Items[0].Value), "item1 ADDED")
 		require.Contains(t, string(res.Items[1].Value), "item2 ADDED")
@@ -584,8 +586,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 3)
 		require.Contains(t, string(res.Items[0].Value), "item1 ADDED")
 		require.Contains(t, string(res.Items[1].Value), "item2 MODIFIED")
@@ -605,8 +605,6 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 			},
 		})
 		require.NoError(t, err)
-		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 1)
 		require.Contains(t, string(res.Items[0].Value), "item5 ADDED")
 		require.Empty(t, res.NextPageToken)
@@ -615,7 +613,7 @@ func runTestIntegrationBackendList(t *testing.T, backend resource.StorageBackend
 
 func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
-	ns := nsPrefix + "-ms-ns"
+	ns := testNamespace(nsPrefix, "ms-ns")
 	rvCreated, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.NoError(t, err)
 	require.Greater(t, rvCreated, int64(0))
@@ -771,8 +769,8 @@ func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.S
 		// Two namespaces, each with a resource named "shared". The
 		// cross-namespace scan must yield both rather than collapsing
 		// them through name-based dedup.
-		nsA := nsPrefix + "-cross-a"
-		nsB := nsPrefix + "-cross-b"
+		nsA := testNamespace(nsPrefix, "cross-a")
+		nsB := testNamespace(nsPrefix, "cross-b")
 		startRv, err := WriteEvent(ctx, backend, "shared", resourcepb.WatchEvent_ADDED, WithNamespace(nsA))
 		require.NoError(t, err)
 		rvA, err := WriteEvent(ctx, backend, "shared", resourcepb.WatchEvent_MODIFIED, WithNamespaceAndRV(nsA, startRv))
@@ -825,7 +823,7 @@ func runTestIntegrationBackendListModifiedSince(t *testing.T, backend resource.S
 func runTestIntegrationBackendListHistory(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-history-ns"
+	ns := testNamespace(nsPrefix, "history-ns")
 	rv1, _ := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
 	require.Greater(t, rv1, int64(0))
 
@@ -863,7 +861,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 				Options:         &resourcepb.ListOptions{Key: baseKey},
 			})
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 			require.Len(t, res.Items, 3)
 
 			// Order differs between backends (SQL=ASC, KV=DESC), so check set membership
@@ -884,7 +881,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 				Options:         &resourcepb.ListOptions{Key: baseKey},
 			})
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 			require.Len(t, res.Items, 3)
 
 			// Order differs between backends (SQL=ASC, KV=DESC), so check set membership
@@ -905,7 +901,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 				},
 			})
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 			require.Len(t, res.Items, 3)
 
 			// Both backends return DESC order, check set membership for flexibility
@@ -941,7 +936,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 				Options:         &resourcepb.ListOptions{Key: baseKey},
 			})
 			require.NoError(t, err)
-			require.Nil(t, secondPageRes.Error)
 			require.Len(t, secondPageRes.Items, 3)
 			require.Empty(t, secondPageRes.NextPageToken)
 
@@ -969,7 +963,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 				},
 			})
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 			require.Len(t, res.Items, 6) // Should return all 6 history items (1 ADDED + 5 MODIFIED)
 
 			// Verify all 6 RVs are present (order-agnostic)
@@ -1002,7 +995,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, firstPage.Error)
 		require.Len(t, firstPage.Items, 3)
 		require.NotEmpty(t, firstPage.NextPageToken)
 
@@ -1016,7 +1008,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, secondPage.Error)
 		require.Len(t, secondPage.Items, 3)
 
 		// Verify that first + second page together cover all 6 RVs
@@ -1036,7 +1027,7 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 
 	t.Run("paginated history with NotOlderThan returns items in consistent order", func(t *testing.T) {
 		// Create 10 versions of a resource to test pagination
-		ns2 := nsPrefix + "-ns2"
+		ns2 := testNamespace(nsPrefix, "ns2")
 		resourceKey := &resourcepb.ResourceKey{
 			Namespace: ns2,
 			Group:     "group",
@@ -1094,7 +1085,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 
 			res, err := server.List(ctx, req)
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 
 			// First 3 pages should have exactly pageSize items
 			if i < 3 {
@@ -1160,7 +1150,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 0)
 	})
 
@@ -1193,7 +1182,6 @@ func runTestIntegrationBackendListHistory(t *testing.T, backend resource.Storage
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Len(t, res.Items, 2)
 		// Verify both rv1 and rv2 are present (order-agnostic)
 		rvSet := map[int64]bool{res.Items[0].ResourceVersion: true, res.Items[1].ResourceVersion: true}
@@ -1209,7 +1197,7 @@ func runTestIntegrationBackendListHistoryErrorReporting(t *testing.T, backend re
 	ctx := testutil.NewTestContext(t, time.Now().Add(2*time.Minute))
 	server := newServer(t, backend)
 
-	ns := nsPrefix + "-short"
+	ns := testNamespace(nsPrefix, "short")
 	const (
 		name         = "it1"
 		group        = "group"
@@ -1249,20 +1237,19 @@ func runTestIntegrationBackendListHistoryErrorReporting(t *testing.T, backend re
 	defer cancel()
 
 	res, err := server.List(shortContext, req)
-	// We expect context deadline error, but it may be reported as a res.Error object.
 	t.Log("list error:", err)
 	if res != nil {
-		t.Log("iterator error:", res.Error)
 		t.Log("numItems:", len(res.Items))
 	}
-	require.True(t, err != nil || (res != nil && res.Error != nil))
+	require.Error(t, err)
+	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
 }
 
 func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	server := newServer(t, backend)
 	store, ok := backend.(resource.BlobSupport)
 	require.True(t, ok)
-	ns := nsPrefix + "-ns1"
+	ns := testNamespace(nsPrefix, "ns1")
 	// Blob RPCs gate on namespace match; the default empty-user ctx from
 	// NewTestContext would 403.
 	ctx := identity.WithServiceIdentityForSingleNamespaceContext(
@@ -1278,29 +1265,31 @@ func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend
 			Name:      "nnn",
 		}
 
-		// PutBlob must 404 before the parent exists (see blob.proto).
 		preExisting, err := server.PutBlob(ctx, &resourcepb.PutBlobRequest{
 			Resource:    key,
 			Method:      resourcepb.PutBlobRequest_GRPC,
 			ContentType: "plain/text",
-			Value:       []byte("rejected"),
+			Value:       []byte("before parent"),
+			Folder:      "fff",
 		})
 		require.NoError(t, err)
-		require.NotNil(t, preExisting.Error)
-		require.Equal(t, int32(http.StatusNotFound), preExisting.Error.Code)
 
 		initial := &unstructured.Unstructured{}
 		initialMeta, err := utils.MetaAccessor(initial)
 		require.NoError(t, err)
 		initialMeta.SetName(key.Name)
 		initialMeta.SetNamespace(key.Namespace)
+		initialMeta.SetFolder("fff")
 		initial.SetAPIVersion(key.Group + "/v1")
 		initial.SetKind("Test")
 		initialVal, err := initial.MarshalJSON()
 		require.NoError(t, err)
 		created, err := server.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: initialVal})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
+
+		found, err := store.GetResourceBlob(ctx, key, &utils.BlobInfo{UID: preExisting.Uid}, true)
+		require.NoError(t, err)
+		require.Contains(t, string(found.Value), "before parent")
 
 		b1, err := server.PutBlob(ctx, &resourcepb.PutBlobRequest{
 			Resource:    key,
@@ -1309,7 +1298,6 @@ func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend
 			Value:       []byte("hello 11111"),
 		})
 		require.NoError(t, err)
-		require.Nil(t, b1.Error)
 		require.Equal(t, "c894ae57bd227b8f8c63f38a2ddf458b", b1.Hash)
 
 		b2, err := server.PutBlob(ctx, &resourcepb.PutBlobRequest{
@@ -1319,11 +1307,10 @@ func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend
 			Value:       []byte("hello 22222"), // the most recent
 		})
 		require.NoError(t, err)
-		require.Nil(t, b2.Error)
 		require.Equal(t, "b0da48de4ff92e0ad0d836de4d746937", b2.Hash)
 
 		// Check that we can still access both values
-		found, err := store.GetResourceBlob(ctx, key, &utils.BlobInfo{UID: b1.Uid}, true)
+		found, err = store.GetResourceBlob(ctx, key, &utils.BlobInfo{UID: b1.Uid}, true)
 		require.NoError(t, err)
 		require.Contains(t, string(found.Value), "hello 11111")
 
@@ -1337,26 +1324,82 @@ func runTestIntegrationBlobSupport(t *testing.T, backend resource.StorageBackend
 		meta.SetBlob(&utils.BlobInfo{UID: b2.Uid, Hash: b1.Hash})
 		meta.SetName(key.Name)
 		meta.SetNamespace(key.Namespace)
+		meta.SetFolder("fff")
 		obj.SetAPIVersion(key.Group + "/v1")
 		obj.SetKind("Test")
 		val, err := obj.MarshalJSON()
 		require.NoError(t, err)
 		out, err := server.Update(ctx, &resourcepb.UpdateRequest{Key: key, Value: val, ResourceVersion: created.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, out.Error)
 		require.True(t, out.ResourceVersion > created.ResourceVersion)
 
 		// The server (not store!) will lookup the saved annotation and return the correct payload
 		res, err := server.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: key})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Contains(t, string(res.Value), "hello 22222")
 
 		// But we can still get an older version with an explicit UID
 		res, err = server.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: key, Uid: b1.Uid})
 		require.NoError(t, err)
-		require.Nil(t, res.Error)
 		require.Contains(t, string(res.Value), "hello 11111")
+	})
+
+	t.Run("replace a blob referenced by the blobs field", func(t *testing.T) {
+		key := &resourcepb.ResourceKey{Namespace: ns, Group: "ggg", Resource: "rrr", Name: "replace"}
+		putBlob := func(value string) *resourcepb.PutBlobResponse {
+			rsp, err := server.PutBlob(ctx, &resourcepb.PutBlobRequest{
+				Resource:    key,
+				Method:      resourcepb.PutBlobRequest_GRPC,
+				ContentType: "plain/text",
+				Value:       []byte(value),
+			})
+			require.NoError(t, err)
+			return rsp
+		}
+		withBlob := func(uid string) []byte {
+			obj := &unstructured.Unstructured{}
+			obj.SetAPIVersion(key.Group + "/v1")
+			obj.SetKind("Test")
+			obj.SetName(key.Name)
+			obj.SetNamespace(key.Namespace)
+			obj.Object[resource.BlobsField] = map[string]any{"logo": map[string]any{"uid": uid}}
+			val, err := obj.MarshalJSON()
+			require.NoError(t, err)
+			return val
+		}
+		getBlob := func(uid string, rv int64) *resourcepb.GetBlobResponse {
+			rsp, err := server.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: key, Uid: uid, ResourceVersion: rv})
+			require.NoError(t, err)
+			return rsp
+		}
+
+		v1 := putBlob("logo v1")
+		created, err := server.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: withBlob(v1.Uid)})
+		require.NoError(t, err)
+
+		v2 := putBlob("logo v2")
+		require.NotEqual(t, v1.Uid, v2.Uid)
+		updated, err := server.Update(ctx, &resourcepb.UpdateRequest{Key: key, Value: withBlob(v2.Uid), ResourceVersion: created.ResourceVersion})
+		require.NoError(t, err)
+		require.Greater(t, updated.ResourceVersion, created.ResourceVersion)
+
+		rsp := getBlob(v2.Uid, 0)
+		require.Equal(t, "logo v2", string(rsp.Value))
+
+		_, err = server.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: key, Uid: v1.Uid})
+		require.Equal(t, int32(http.StatusNotFound), requireRPCErrorResult(t, err).Code)
+
+		rsp = getBlob(v1.Uid, created.ResourceVersion)
+		require.Equal(t, "logo v1", string(rsp.Value))
+
+		found, err := store.GetResourceBlob(ctx, key, &utils.BlobInfo{UID: v1.Uid}, true)
+		require.NoError(t, err)
+		require.Equal(t, "logo v1", string(found.Value))
+
+		otherKey := &resourcepb.ResourceKey{Namespace: ns, Group: "ggg", Resource: "rrr", Name: "nnn"}
+		rsp, err = server.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: otherKey, Uid: v2.Uid})
+		require.Nil(t, rsp)
+		require.Equal(t, int32(http.StatusNotFound), requireRPCErrorResult(t, err).Code)
 	})
 }
 
@@ -1369,7 +1412,7 @@ func runTestIntegrationBackendCreateNewResource(t *testing.T, backend resource.S
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-create-rsrce" // create-resource
+	ns := testNamespace(nsPrefix, "create-rsrce") // create-resource
 	ctx = request.WithNamespace(ctx, ns)
 
 	request := &resourcepb.CreateRequest{
@@ -1384,15 +1427,15 @@ func runTestIntegrationBackendCreateNewResource(t *testing.T, backend resource.S
 
 	response, err := server.Create(ctx, request)
 	require.NoError(t, err, "create resource")
-	require.Nil(t, response.Error, "create resource response.Error")
+	require.Positive(t, response.ResourceVersion)
 
 	t.Run("gracefully handles resource already exists error", func(t *testing.T) {
-		response, err := server.Create(ctx, request)
-		require.NoError(t, err, "create resource")
-		require.NotNil(t, response.GetError(), "create resource response.Error")
-		assert.Equal(t, int32(http.StatusConflict), response.GetError().GetCode(), "create resource response.Error.Code")
-		assert.Equal(t, string(metav1.StatusReasonAlreadyExists), response.GetError().GetReason(), "create resource response.Error.Reason")
-		t.Logf("Error: %v", response.GetError()) // only prints on failure, so this is fine
+		_, err := server.Create(ctx, request)
+		responseErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, responseErr, "create resource responseErr")
+		assert.Equal(t, int32(http.StatusConflict), responseErr.GetCode(), "create resource responseErr.Code")
+		assert.Equal(t, string(metav1.StatusReasonAlreadyExists), responseErr.GetReason(), "create resource responseErr.Reason")
+		t.Logf("Error: %v", responseErr) // only prints on failure, so this is fine
 	})
 }
 
@@ -1513,7 +1556,7 @@ func WriteEvent(ctx context.Context, store resource.StorageBackend, name string,
 	event := resource.WriteEvent{
 		Type:  action,
 		Value: options.Value,
-		GUID:  uuid.New().String(),
+		GUID:  uuid.NewV4().String(),
 		Key: &resourcepb.ResourceKey{
 			Namespace: options.Namespace,
 			Group:     options.Group,
@@ -1564,7 +1607,7 @@ func newServer(t *testing.T, b resource.StorageBackend) resource.ResourceServer 
 func runTestIntegrationBackendTrash(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
 	server := newServer(t, backend)
-	ns := nsPrefix + "-ns-trash"
+	ns := testNamespace(nsPrefix, "ns-trash")
 
 	// item1 deleted with multiple history events
 	rv1, err := WriteEvent(ctx, backend, "item1", resourcepb.WatchEvent_ADDED, WithNamespace(ns))
@@ -1632,7 +1675,6 @@ func runTestIntegrationBackendTrash(t *testing.T, backend resource.StorageBacken
 		t.Run(tc.name, func(t *testing.T) {
 			res, err := server.List(ctx, tc.request)
 			require.NoError(t, err)
-			require.Nil(t, res.Error)
 			expectedItemCount := len(tc.expectedVersions)
 			require.Len(t, res.Items, expectedItemCount)
 			for i := range expectedItemCount {
@@ -1654,18 +1696,33 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
 
+	assertListedTimes := func(t *testing.T, expected map[resource.NamespacedResource]time.Time) map[resource.NamespacedResource]time.Time {
+		t.Helper()
+		times, err := backend.ListResourceLastImportTimes(ctx)
+		require.NoError(t, err)
+		for key, single := range expected {
+			require.False(t, single.IsZero())
+			require.Equal(t, single, times[key], "resource %s", key)
+		}
+		return times
+	}
+
 	t.Run("no imported times by default", func(t *testing.T) {
-		lastImportTime, err := backend.GetResourceLastImportTime(ctx, resource.NamespacedResource{
-			Namespace: nsPrefix + "-not-imported",
+		key := resource.NamespacedResource{
+			Namespace: testNamespace(nsPrefix, "not-imported"),
 			Group:     "dashboards",
 			Resource:  "dashboard",
-		})
+		}
+		lastImportTime, err := backend.GetResourceLastImportTime(ctx, key)
 		require.NoError(t, err)
 		require.True(t, lastImportTime.IsZero())
+		times, err := backend.ListResourceLastImportTimes(ctx)
+		require.NoError(t, err)
+		require.NotContains(t, times, key)
 	})
 
 	t.Run("last imported time after bulk import", func(t *testing.T) {
-		ns := nsPrefix + "-import"
+		ns := testNamespace(nsPrefix, "import")
 
 		collections := []*resourcepb.ResourceKey{
 			{Namespace: ns, Group: "dashboards", Resource: "dashboard"},
@@ -1690,12 +1747,13 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 			},
 		}
 
-		resp := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections}, toBulkIterator(bulkRequests))
-		require.Nil(t, resp.Error)
+		resp, err := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections}, toBulkIterator(bulkRequests))
+		require.NoError(t, err)
 		require.Empty(t, resp.Rejected)
 
 		result := collectLastImportedTimes(t, backend, ctx, collections)
 		require.Len(t, result, len(collections))
+		assertListedTimes(t, result)
 
 		now := time.Now()
 
@@ -1708,7 +1766,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 	})
 
 	t.Run("last imported time after multiple bulk imports", func(t *testing.T) {
-		ns1 := nsPrefix + "-import1"
+		ns1 := testNamespace(nsPrefix, "import1")
 		collections1 := []*resourcepb.ResourceKey{
 			{Namespace: ns1, Group: "dashboards", Resource: "dashboard"},
 			{Namespace: ns1, Group: "folders", Resource: "folder"},
@@ -1727,8 +1785,8 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 			Value:  []byte(`{ "kind": "Test" }`),
 		}}
 
-		resp1 := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections1}, toBulkIterator(bulkRequests1))
-		require.Nil(t, resp1.Error)
+		resp1, err := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections1}, toBulkIterator(bulkRequests1))
+		require.NoError(t, err)
 		require.Empty(t, resp1.Rejected)
 
 		firstImport := time.Now()
@@ -1736,16 +1794,18 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 		const delta = 5 * time.Second
 		// Verify that last imported times are combination of both bulk imports
 		result1 := collectLastImportedTimes(t, backend, ctx, collections1)
+		assertListedTimes(t, result1)
 		require.WithinDuration(t, result1[resource.NamespacedResource{Namespace: ns1, Group: "dashboards", Resource: "dashboard"}], firstImport, delta)
 		require.WithinDuration(t, result1[resource.NamespacedResource{Namespace: ns1, Group: "folders", Resource: "folder"}], firstImport, delta)
 
 		// Sleep a bit to make sure that the last import time generated for dashboards in ns1 is different from before.
 		// Since we use DATETIME type in SQL, we need to wait at least one second.
+		t.Log("waiting 1s so the second import has a newer timestamp")
 		time.Sleep(1 * time.Second)
 
 		// Do another bulk import, without overwriting existing resources. We import into ns1-dashboards (same as before),
 		// and new ns2-folders. ns1-folders is unchanged.
-		ns2 := nsPrefix + "-import2"
+		ns2 := testNamespace(nsPrefix, "import2")
 		collections2 := []*resourcepb.ResourceKey{
 			{Namespace: ns1, Group: "dashboards", Resource: "dashboard"}, // Import MORE dashboards into ns1
 			{Namespace: ns2, Group: "folders", Resource: "folder"},
@@ -1760,8 +1820,8 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 			Value:  []byte(`{ "kind": "Test" }`),
 		}}
 
-		resp2 := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections2}, toBulkIterator(bulkRequests2))
-		require.Nil(t, resp2.Error)
+		resp2, err := bulk.ProcessBulk(ctx, resource.BulkSettings{Collection: collections2}, toBulkIterator(bulkRequests2))
+		require.NoError(t, err)
 		require.Empty(t, resp2.Rejected)
 
 		secondImport := time.Now()
@@ -1771,6 +1831,8 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 		allCollections = append(allCollections, collections1...)
 		allCollections = append(allCollections, collections2...)
 		result2 := collectLastImportedTimes(t, backend, ctx, allCollections)
+		times := assertListedTimes(t, result2)
+		require.NotContains(t, times, resource.NamespacedResource{Namespace: ns2, Group: "dashboards", Resource: "dashboard"})
 
 		require.WithinDuration(t, result2[resource.NamespacedResource{Namespace: ns1, Group: "dashboards", Resource: "dashboard"}], secondImport, delta)
 		require.WithinDuration(t, result2[resource.NamespacedResource{Namespace: ns1, Group: "folders", Resource: "folder"}], firstImport, delta)
@@ -1782,7 +1844,7 @@ func runTestIntegrationGetResourceLastImportTime(t *testing.T, backend resource.
 
 		// Last import time for ns1 dashboard has been updated
 		ns1DashboardsKey := resource.NamespacedResource{Namespace: ns1, Group: "dashboards", Resource: "dashboard"}
-		require.NotEqual(t, result1[ns1DashboardsKey], result2[ns1DashboardsKey])
+		require.True(t, result2[ns1DashboardsKey].After(result1[ns1DashboardsKey]))
 	})
 }
 
@@ -1825,9 +1887,9 @@ func (s *sliceBulkRequestIterator) RollbackRequested() bool {
 	return false
 }
 
-func runTestIntegrationBackendOptimisticLocking(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
+func runTestIntegrationBackendConcurrentWriteConflicts(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
 	ctx := testutil.NewTestContext(t, time.Now().Add(30*time.Second))
-	ns := nsPrefix + "-optimis-lock" // optimistic-locking. need to cut down on characters to not exceed namespace character limit (40)
+	ns := testNamespace(nsPrefix, "write-conf") // Keep the suffix short enough not to exceed the 40-character namespace limit.
 
 	t.Run("concurrent updates with same RV - only one succeeds", func(t *testing.T) {
 		// Create initial resource with rv0 (no previous RV)
@@ -2030,11 +2092,11 @@ func runTestIntegrationBackendClusterScopedResources(t *testing.T, backend resou
 // live pre-delete state while reads at and after deleteRV must return not found
 // until the resource is recreated.
 func runTestIntegrationBackendReadAtRVEdgeCases(t *testing.T, backend resource.StorageBackend, nsPrefix string) {
-	ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+	ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: "testuser"},
 		Rest:   authn.AccessTokenClaims{},
 	}))
-	ns := nsPrefix + "-read-rv"
+	ns := testNamespace(nsPrefix, "read-rv")
 	key := &resourcepb.ResourceKey{
 		Name:      "target",
 		Namespace: ns,
@@ -2123,7 +2185,7 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 	}))
 
 	server := newServer(t, backend)
-	ns := nsPrefix + "-err-resp"
+	ns := testNamespace(nsPrefix, "err-resp")
 
 	group := "test.grafana.app"
 	res := "errorresources"
@@ -2132,12 +2194,12 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 	makeValue := func(name string) []byte {
 		return fmt.Appendf(nil,
 			`{"apiVersion":"%s/v0alpha1","kind":"%s","metadata":{"name":"%s","namespace":"%s","uid":"%s"}}`,
-			group, kind, name, ns, uuid.New().String(),
+			group, kind, name, ns, uuid.NewV4().String(),
 		)
 	}
 
 	t.Run("read nonexistent resource returns 404", func(t *testing.T) {
-		resp, err := server.Read(ctx, &resourcepb.ReadRequest{
+		_, err := server.Read(ctx, &resourcepb.ReadRequest{
 			Key: &resourcepb.ResourceKey{
 				Namespace: ns,
 				Group:     group,
@@ -2145,15 +2207,15 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 				Name:      "nonexistent-read",
 			},
 		})
-		require.NoError(t, err)
-		require.NotNil(t, resp.Error, "expected error in response")
-		require.Equal(t, int32(http.StatusNotFound), resp.Error.Code)
+		respErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, respErr, "expected error in response")
+		require.Equal(t, int32(http.StatusNotFound), respErr.Code)
 
-		require.NotNil(t, resp.Error.Details, "missing error details")
+		require.NotNil(t, respErr.Details, "missing error details")
 
-		require.Equal(t, group, resp.Error.Details.Group)
-		require.Equal(t, res, resp.Error.Details.Kind)
-		require.Equal(t, "nonexistent-read", resp.Error.Details.Name)
+		require.Equal(t, group, respErr.Details.Group)
+		require.Equal(t, res, respErr.Details.Kind)
+		require.Equal(t, "nonexistent-read", respErr.Details.Name)
 	})
 
 	t.Run("create duplicate resource returns 409 AlreadyExists", func(t *testing.T) {
@@ -2171,14 +2233,15 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 		// First create should succeed.
 		resp, err := server.Create(ctx, createReq)
 		require.NoError(t, err)
-		require.Nil(t, resp.Error, "first create should succeed")
+		require.NotNil(t, resp)
 
 		// Second create with the same key should fail.
 		resp, err = server.Create(ctx, createReq)
-		require.NoError(t, err)
-		require.NotNil(t, resp.Error, "expected error for duplicate create")
-		require.Equal(t, int32(http.StatusConflict), resp.Error.Code)
-		require.Equal(t, string(metav1.StatusReasonAlreadyExists), resp.Error.Reason)
+		require.Nil(t, resp)
+		respErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, respErr, "expected error for duplicate create")
+		require.Equal(t, int32(http.StatusConflict), respErr.Code)
+		require.Equal(t, string(metav1.StatusReasonAlreadyExists), respErr.Reason)
 	})
 
 	t.Run("update with stale resource version returns 409", func(t *testing.T) {
@@ -2196,7 +2259,6 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value: makeValue(name),
 		})
 		require.NoError(t, err)
-		require.Nil(t, createResp.Error)
 		originalRV := createResp.ResourceVersion
 
 		// Update to advance the RV.
@@ -2206,7 +2268,6 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			ResourceVersion: originalRV,
 		})
 		require.NoError(t, err)
-		require.Nil(t, updateResp.Error, "first update should succeed")
 		require.Greater(t, updateResp.ResourceVersion, originalRV)
 
 		// Attempt a second update with the now-stale original RV.
@@ -2215,14 +2276,15 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value:           makeValue(name),
 			ResourceVersion: originalRV,
 		})
-		require.NoError(t, err)
-		require.NotNil(t, updateResp.Error, "expected error for stale RV update")
-		require.Equal(t, int32(http.StatusConflict), updateResp.Error.Code)
-		require.Equal(t, string(metav1.StatusReasonConflict), updateResp.Error.Reason)
+		require.Nil(t, updateResp)
+		updateRespErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, updateRespErr, "expected error for stale RV update")
+		require.Equal(t, int32(http.StatusConflict), updateRespErr.Code)
+		require.Equal(t, string(metav1.StatusReasonConflict), updateRespErr.Reason)
 	})
 
 	t.Run("delete nonexistent resource returns 404", func(t *testing.T) {
-		resp, err := server.Delete(ctx, &resourcepb.DeleteRequest{
+		_, err := server.Delete(ctx, &resourcepb.DeleteRequest{
 			Key: &resourcepb.ResourceKey{
 				Namespace: ns,
 				Group:     group,
@@ -2230,14 +2292,14 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 				Name:      "nonexistent-delete",
 			},
 		})
-		require.NoError(t, err)
-		require.NotNil(t, resp.Error, "expected error in response")
-		require.Equal(t, int32(http.StatusNotFound), resp.Error.Code)
+		respErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, respErr, "expected error in response")
+		require.Equal(t, int32(http.StatusNotFound), respErr.Code)
 
-		require.NotNil(t, resp.Error.Details)
-		require.Equal(t, group, resp.Error.Details.Group)
-		require.Equal(t, res, resp.Error.Details.Kind)
-		require.Equal(t, "nonexistent-delete", resp.Error.Details.Name)
+		require.NotNil(t, respErr.Details)
+		require.Equal(t, group, respErr.Details.Group)
+		require.Equal(t, res, respErr.Details.Kind)
+		require.Equal(t, "nonexistent-delete", respErr.Details.Name)
 	})
 
 	t.Run("delete with stale resource version returns 409", func(t *testing.T) {
@@ -2255,7 +2317,6 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value: makeValue(name),
 		})
 		require.NoError(t, err)
-		require.Nil(t, createResp.Error)
 		originalRV := createResp.ResourceVersion
 
 		// Update to advance the RV.
@@ -2265,18 +2326,17 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			ResourceVersion: originalRV,
 		})
 		require.NoError(t, err)
-		require.Nil(t, updateResp.Error, "update should succeed")
 		require.Greater(t, updateResp.ResourceVersion, originalRV)
 
 		// Delete with the now-stale original RV.
-		deleteResp, err := server.Delete(ctx, &resourcepb.DeleteRequest{
+		_, err = server.Delete(ctx, &resourcepb.DeleteRequest{
 			Key:             key,
 			ResourceVersion: originalRV,
 		})
-		require.NoError(t, err)
-		require.NotNil(t, deleteResp.Error, "expected error for stale RV delete")
-		require.Equal(t, int32(http.StatusConflict), deleteResp.Error.Code)
-		require.Equal(t, string(metav1.StatusReasonConflict), deleteResp.Error.Reason)
+		deleteRespErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, deleteRespErr, "expected error for stale RV delete")
+		require.Equal(t, int32(http.StatusConflict), deleteRespErr.Code)
+		require.Equal(t, string(metav1.StatusReasonConflict), deleteRespErr.Reason)
 	})
 
 	t.Run("update without resource version returns 400", func(t *testing.T) {
@@ -2293,17 +2353,17 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value: makeValue(name),
 		})
 		require.NoError(t, err)
-		require.Nil(t, createResp.Error)
+		require.NotNil(t, createResp)
 
 		// Attempt to update without sending a resource version.
-		updateResp, err := server.Update(ctx, &resourcepb.UpdateRequest{
+		_, err = server.Update(ctx, &resourcepb.UpdateRequest{
 			Key:   key,
 			Value: makeValue(name),
 		})
-		require.NoError(t, err)
-		require.NotNil(t, updateResp.Error, "expected error for missing RV update")
-		require.Equal(t, int32(http.StatusBadRequest), updateResp.Error.Code)
-		require.Equal(t, string(metav1.StatusReasonBadRequest), updateResp.Error.Reason)
+		updateRespErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, updateRespErr, "expected error for missing RV update")
+		require.Equal(t, int32(http.StatusBadRequest), updateRespErr.Code)
+		require.Equal(t, string(metav1.StatusReasonBadRequest), updateRespErr.Reason)
 	})
 
 	t.Run("delete without resource version returns 400", func(t *testing.T) {
@@ -2321,20 +2381,20 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value: makeValue(name),
 		})
 		require.NoError(t, err)
-		require.Nil(t, createResp.Error)
+		require.NotNil(t, createResp)
 
 		// Attempt to delete without sending a resource version.
-		deleteResp, err := server.Delete(ctx, &resourcepb.DeleteRequest{
+		_, err = server.Delete(ctx, &resourcepb.DeleteRequest{
 			Key: key,
 		})
-		require.NoError(t, err)
-		require.NotNil(t, deleteResp.Error, "expected error for missing RV delete")
-		require.Equal(t, int32(http.StatusBadRequest), deleteResp.Error.Code)
-		require.Equal(t, string(metav1.StatusReasonBadRequest), deleteResp.Error.Reason)
+		deleteRespErr := requireRPCErrorResult(t, err)
+		require.NotNil(t, deleteRespErr, "expected error for missing RV delete")
+		require.Equal(t, int32(http.StatusBadRequest), deleteRespErr.Code)
+		require.Equal(t, string(metav1.StatusReasonBadRequest), deleteRespErr.Reason)
 	})
 
 	t.Run("update nonexistent resource returns 404", func(t *testing.T) {
-		resp, err := server.Update(ctx, &resourcepb.UpdateRequest{
+		_, err := server.Update(ctx, &resourcepb.UpdateRequest{
 			Key: &resourcepb.ResourceKey{
 				Namespace: ns,
 				Group:     group,
@@ -2344,14 +2404,14 @@ func runTestIntegrationBackendErrorResponses(t *testing.T, backend resource.Stor
 			Value:           makeValue("nonexistent-update"),
 			ResourceVersion: 1,
 		})
-		require.NoError(t, err)
+		respErr := requireRPCErrorResult(t, err)
 
-		require.NotNil(t, resp.Error, "expected error in response")
-		require.Equal(t, int32(http.StatusNotFound), resp.Error.Code)
+		require.NotNil(t, respErr, "expected error in response")
+		require.Equal(t, int32(http.StatusNotFound), respErr.Code)
 
-		require.NotNil(t, resp.Error.Details)
-		require.Equal(t, group, resp.Error.Details.Group)
-		require.Equal(t, res, resp.Error.Details.Kind)
-		require.Equal(t, "nonexistent-update", resp.Error.Details.Name)
+		require.NotNil(t, respErr.Details)
+		require.Equal(t, group, respErr.Details.Group)
+		require.Equal(t, res, respErr.Details.Kind)
+		require.Equal(t, "nonexistent-update", respErr.Details.Name)
 	})
 }

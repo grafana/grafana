@@ -1,7 +1,6 @@
 package folderimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -66,13 +65,13 @@ func TestFolderConversions(t *testing.T) {
 
 	fs := ProvideUnifiedStore(nil, fake, tracer, setting.NewCfg())
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 	converted, err := fs.UnstructuredToLegacyFolder(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, 1, len(fake.ListUsersByIdOrUidCalls)) // only one call to the user service
 	require.Equal(t, usertest.ListUsersByIdOrUidCall{Uids: []string{"useruid"}, Ids: []int64{2}}, fake.ListUsersByIdOrUidCalls[0])
 	require.Equal(t, folder.Folder{
-		ID:           234,
+		ID:           234, //nolint:staticcheck // Exercise legacy field compatibility.
 		OrgID:        1,
 		Version:      4,
 		UID:          "be79sztagf20wd",
@@ -273,7 +272,7 @@ func TestFolderListConversions(t *testing.T) {
 
 	fs := ProvideUnifiedStore(nil, fake, tracer, setting.NewCfg())
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 	converted, err := fs.UnstructuredToLegacyFolderList(ctx, input)
 	require.NoError(t, err)
 	require.Equal(t, 1, len(fake.ListUsersByIdOrUidCalls)) // only one call to the user service

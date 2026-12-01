@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 var subscribedEvents = []string{"pull_request", "push"} // same order as slices.Sort()
@@ -533,7 +533,7 @@ func TestWebhookOnUpdate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					WebhookSecret: common.InlineSecureValue{
+					WebhookSecret: resource.InlineSecureValue{
 						Name: "valid-secret",
 					},
 				},
@@ -720,8 +720,31 @@ func TestWebhookOnDelete(t *testing.T) {
 					},
 				},
 			},
-			// We don't return an error if access to the webhook is revoked
-			expectedError: nil,
+			// A 401 is fatal: while the cleanup finalizer is present, a webhook
+			// that cannot be deleted must fail the finalizer rather than orphan
+			// the webhook silently. Forcing deletion is done by removing the
+			// cleanup finalizer, not by swallowing this error.
+			expectedError: fmt.Errorf("delete webhook: %w", repository.ErrUnauthorized),
+		},
+		{
+			name: "permission denied to delete the webhook",
+			setupMock: func(m *repository.MockWebhookClient) {
+				m.EXPECT().DeleteWebhook(mock.Anything, repository.WebhookID{ID: 123}).
+					Return(repository.ErrPermissionDenied)
+			},
+			config: &provisioning.Repository{
+				Status: provisioning.RepositoryStatus{
+					Webhook: &provisioning.WebhookStatus{
+						ID:  123,
+						URL: "https://example.com/webhook",
+					},
+				},
+			},
+			// A 403 is fatal: while the cleanup finalizer is present, a webhook
+			// that cannot be deleted must fail the finalizer rather than orphan
+			// the webhook silently. Forcing deletion is done by removing the
+			// cleanup finalizer, not by swallowing this error.
+			expectedError: fmt.Errorf("delete webhook: %w", repository.ErrPermissionDenied),
 		},
 		{
 			name:      "webhook not found in status",

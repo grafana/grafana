@@ -1,7 +1,6 @@
 package graphite
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -91,7 +90,7 @@ func TestProcessQuery(t *testing.T) {
 
 		service := ProvideService(httpclient.NewProvider(), noop.NewTracerProvider().Tracer("graphite-tests"))
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{
 				DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{
 					ID:  0,
@@ -110,7 +109,7 @@ func TestProcessQuery(t *testing.T) {
 			logger: backend.Logger,
 		}
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{})
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{})
 		assert.Nil(t, rsp)
 		assert.Error(t, err)
 	})
@@ -122,7 +121,7 @@ func TestProcessQuery(t *testing.T) {
 					"target": "target A",
 					"tags": { "fooTag": "fooValue", "barTag": "barValue", "int": 100, "float": 3.14 },
 					"datapoints": [[50, 1], [null, 2], [100, 3]]
-				}	
+				}
 			]`))
 			require.NoError(t, err)
 		}))
@@ -145,7 +144,7 @@ func TestProcessQuery(t *testing.T) {
 			},
 		}
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{
 				DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{
 					ID:  0,
@@ -376,6 +375,8 @@ func TestRunQueryE2E(t *testing.T) {
 		refIdTargetMap  map[string]string
 		expectError     bool
 		errorContains   string
+		expectStatus    backend.Status
+		expectSource    backend.ErrorSource
 		multipleTargets map[string]string
 	}{
 		{
@@ -577,6 +578,58 @@ func TestRunQueryE2E(t *testing.T) {
 			},
 			expectError:   true,
 			errorContains: "request failed with error",
+			expectStatus:  backend.StatusInternal,
+			expectSource:  backend.ErrorSourceDownstream,
+		},
+		{
+			name:         "not implemented response",
+			serverStatus: 501,
+			serverResponse: `{
+						"status": "error",
+						"error": "not implemented"
+					}`,
+			queries: []backend.DataQuery{
+				{
+					RefID: "A",
+					TimeRange: backend.TimeRange{
+						From: time.Unix(1609459200, 0),
+						To:   time.Unix(1609459260, 0),
+					},
+					MaxDataPoints: 1000,
+					JSON: []byte(`{
+								"target": "stats.counters.web.hits"
+							}`),
+				},
+			},
+			expectError:   true,
+			errorContains: "request failed with error",
+			expectStatus:  backend.StatusNotImplemented,
+			expectSource:  backend.ErrorSourcePlugin,
+		},
+		{
+			name:         "authentication error response",
+			serverStatus: 401,
+			serverResponse: `{
+						"status": "error",
+						"error": "authentication error: invalid authentication credentials"
+					}`,
+			queries: []backend.DataQuery{
+				{
+					RefID: "A",
+					TimeRange: backend.TimeRange{
+						From: time.Unix(1609459200, 0),
+						To:   time.Unix(1609459260, 0),
+					},
+					MaxDataPoints: 1000,
+					JSON: []byte(`{
+								"target": "stats.counters.web.hits"
+							}`),
+				},
+			},
+			expectError:   true,
+			errorContains: "request failed with error",
+			expectStatus:  backend.StatusUnauthorized,
+			expectSource:  backend.ErrorSourceDownstream,
 		},
 		{
 			name:         "server error response with HTML content",
@@ -602,6 +655,7 @@ func TestRunQueryE2E(t *testing.T) {
 			},
 			expectError:   true,
 			errorContains: "Error: Target not found", // Should parse HTML and extract the last meaningful line
+			expectSource:  backend.ErrorSourceDownstream,
 		},
 		{
 			name:           "malformed JSON response",
@@ -620,7 +674,8 @@ func TestRunQueryE2E(t *testing.T) {
 							}`),
 				},
 			},
-			expectError: true,
+			expectError:  true,
+			expectSource: backend.ErrorSourcePlugin,
 		},
 		{
 			name:           "invalid query JSON",
@@ -639,6 +694,7 @@ func TestRunQueryE2E(t *testing.T) {
 			},
 			expectError:   true,
 			errorContains: "failed to decode the Graphite query",
+			expectSource:  backend.ErrorSourcePlugin,
 		},
 		{
 			name:         "interval format transformation",
@@ -709,12 +765,12 @@ func TestRunQueryE2E(t *testing.T) {
 						ID:  1,
 						URL: server.URL,
 					},
-					OrgID: 1,
+					OrgID: 1, //nolint:staticcheck // Exercise the legacy plugin context.
 				},
 				Queries: tt.queries,
 			}
 
-			result, err := service.RunQuery(context.Background(), req, dsInfo)
+			result, err := service.RunQuery(t.Context(), req, dsInfo)
 
 			if tt.expectError {
 				if err != nil {
@@ -729,6 +785,12 @@ func TestRunQueryE2E(t *testing.T) {
 							found = true
 							if tt.errorContains != "" {
 								assert.Contains(t, resp.Error.Error(), tt.errorContains)
+							}
+							if tt.expectStatus != 0 {
+								assert.Equal(t, tt.expectStatus, resp.Status)
+							}
+							if tt.expectSource != "" {
+								assert.Equal(t, tt.expectSource, resp.ErrorSource)
 							}
 							break
 						}

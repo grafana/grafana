@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	sdkhttpclient "github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
-
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/db/dbtest"
@@ -31,10 +30,21 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
+type systemStatsQueryRecorder struct {
+	stats.Service
+	query *stats.GetSystemStatsQuery
+}
+
+func (s *systemStatsQueryRecorder) GetSystemStats(ctx context.Context, query *stats.GetSystemStatsQuery) (*stats.SystemStats, error) {
+	s.query = query
+	return s.Service.GetSystemStats(ctx, query)
+}
+
 func TestTotalStatsUpdate(t *testing.T) {
 	sqlStore := dbtest.NewFakeDB()
 	statsService := statstest.NewFakeService()
-	s := createService(t, setting.NewCfg(), sqlStore, statsService)
+	recorder := &systemStatsQueryRecorder{Service: statsService}
+	s := createService(t, setting.NewCfg(), sqlStore, recorder)
 	s.cfg.MetricsEndpointEnabled = true
 	s.cfg.MetricsEndpointDisableTotalStats = false
 
@@ -68,8 +78,6 @@ func TestTotalStatsUpdate(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
-
 		t.Run(fmt.Sprintf(
 			"metricsEnabled(%v) * totalStatsDisabled(%v) = %v",
 			tc.MetricsEndpointEnabled,
@@ -79,7 +87,14 @@ func TestTotalStatsUpdate(t *testing.T) {
 			s.cfg.MetricsEndpointEnabled = tc.MetricsEndpointEnabled
 			s.cfg.MetricsEndpointDisableTotalStats = tc.MetricsEndpointDisableTotalStats
 
-			assert.Equal(t, tc.ExpectedUpdate, s.updateTotalStats(context.Background()))
+			recorder.query = nil
+			assert.Equal(t, tc.ExpectedUpdate, s.updateTotalStats(t.Context()))
+			if tc.ExpectedUpdate {
+				require.NotNil(t, recorder.query)
+				assert.True(t, recorder.query.SkipProvisionedDashboardCount)
+			} else {
+				assert.Nil(t, recorder.query)
+			}
 		})
 	}
 }
@@ -103,7 +118,7 @@ func TestUsageStatsProviders(t *testing.T) {
 	s := createService(t, setting.NewCfg(), store, statsService)
 	s.RegisterProviders([]registry.ProvidesUsageStats{provider})
 
-	report, err := s.usageStats.GetUsageReport(context.Background())
+	report, err := s.usageStats.GetUsageReport(t.Context())
 	require.NoError(t, err, "Expected no error")
 
 	assert.Equal(t, "valx", report.Metrics["my_stat_x"])
@@ -116,7 +131,7 @@ func TestFeatureUsageStats(t *testing.T) {
 	mockSystemStats(statsService)
 	s := createService(t, setting.NewCfg(), store, statsService)
 
-	m, err := s.collectSystemStats(context.Background())
+	m, err := s.collectSystemStats(t.Context())
 	require.NoError(t, err, "Expected no error")
 
 	assert.Equal(t, 1, m["stats.features.feature_1.count"])
@@ -126,6 +141,7 @@ func TestFeatureUsageStats(t *testing.T) {
 func TestCollectingUsageStats(t *testing.T) {
 	sqlStore := dbtest.NewFakeDB()
 	statsService := statstest.NewFakeService()
+	recorder := &systemStatsQueryRecorder{Service: statsService}
 	expectedDataSources := []*datasources.DataSource{
 		{
 			JsonData: simplejson.NewFromAny(map[string]any{}),
@@ -151,7 +167,7 @@ func TestCollectingUsageStats(t *testing.T) {
 			Name: "database",
 		},
 		EnableFrontendSandboxForPlugins: []string{"grafana-worldmap-panel"},
-	}, sqlStore, statsService,
+	}, sqlStore, recorder,
 		withDatasources(mockDatasourceService{datasources: expectedDataSources}))
 
 	s.startTime = time.Now().Add(-1 * time.Minute)
@@ -160,9 +176,12 @@ func TestCollectingUsageStats(t *testing.T) {
 
 	createConcurrentTokens(t, sqlStore)
 
-	metrics, err := s.collectSystemStats(context.Background())
+	metrics, err := s.collectSystemStats(t.Context())
 	require.NoError(t, err)
 
+	require.NotNil(t, recorder.query)
+	assert.False(t, recorder.query.SkipProvisionedDashboardCount)
+	assert.EqualValues(t, 12, metrics["stats.provisioned_dashboards.count"])
 	assert.EqualValues(t, 15, metrics["stats.total_auth_token.count"])
 	assert.EqualValues(t, 2, metrics["stats.api_keys.count"])
 	assert.EqualValues(t, 5, metrics["stats.avg_auth_token_per_user.count"])
@@ -254,7 +273,7 @@ func TestDatasourceStats(t *testing.T) {
 	}
 
 	{
-		db, err := s.collectDatasourceStats(context.Background())
+		db, err := s.collectDatasourceStats(t.Context())
 		require.NoError(t, err)
 
 		assert.EqualValues(t, 9, db["stats.ds."+datasources.DS_ES+".count"])
@@ -263,7 +282,7 @@ func TestDatasourceStats(t *testing.T) {
 	}
 
 	{
-		dba, err := s.collectDatasourceAccess(context.Background())
+		dba, err := s.collectDatasourceAccess(t.Context())
 		require.NoError(t, err)
 
 		assert.EqualValues(t, 1, dba["stats.ds_access."+datasources.DS_ES+".direct.count"])
@@ -290,7 +309,7 @@ func TestAlertNotifiersStats(t *testing.T) {
 		},
 	}
 
-	metrics, err := s.collectAlertNotifierStats(context.Background())
+	metrics, err := s.collectAlertNotifierStats(t.Context())
 	require.NoError(t, err)
 
 	assert.EqualValues(t, 1, metrics["stats.alert_notifiers.slack.count"])

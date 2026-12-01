@@ -121,8 +121,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		expectedKey := "fake"
 		s, done := setFakeAPIServer(t, expectedKey, "7e4d0c6a708866e7")
 		cfg.GrafanaComAPIURL = s.URL + "/api"
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 		v := ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore()))
 		go func() {
 			_ = v.Run(ctx)
@@ -132,7 +131,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		// wait for the lock to be free
 		v.lock.Lock()
 		defer v.lock.Unlock()
-		res, found, err := v.kv.Get(context.Background(), "7e4d0c6a708866e7")
+		res, found, err := v.kv.Get(t.Context(), "7e4d0c6a708866e7")
 		require.NoError(t, err)
 		require.Equal(t, true, found)
 		require.Equal(t, expectedKey, res)
@@ -143,8 +142,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		expectedKey := "fake"
 		s, done := setFakeAPIServer(t, expectedKey, "7e4d0c6a708866e7")
 		cfg.GrafanaComAPIURL = s.URL + "/api"
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 		v := ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore()))
 		go func() {
 			_ = v.Run(ctx)
@@ -154,7 +152,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		// wait for the lock to be free
 		v.lock.Lock()
 		defer v.lock.Unlock()
-		ti, err := v.kv.GetLastUpdated(context.Background())
+		ti, err := v.kv.GetLastUpdated(t.Context())
 		require.NoError(t, err)
 		require.Less(t, time.Time{}, ti)
 	})
@@ -164,8 +162,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		expectedKey := "fake"
 		s, done := setFakeAPIServer(t, expectedKey, "other")
 		cfg.GrafanaComAPIURL = s.URL + "/api"
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 		v := ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore()))
 		go func() {
 			_ = v.Run(ctx)
@@ -175,11 +172,11 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		// wait for the lock to be free
 		v.lock.Lock()
 		defer v.lock.Unlock()
-		_, found, err := v.kv.Get(context.Background(), "7e4d0c6a708866e7")
+		_, found, err := v.kv.Get(t.Context(), "7e4d0c6a708866e7")
 		require.NoError(t, err)
 		require.Equal(t, false, found)
 
-		res, found, err := v.kv.Get(context.Background(), "other")
+		res, found, err := v.kv.Get(t.Context(), "other")
 		require.NoError(t, err)
 		require.Equal(t, true, found)
 		require.Equal(t, expectedKey, res)
@@ -192,11 +189,10 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		expectedKey := "fake"
 		s, done := setFakeAPIServer(t, expectedKey, "7e4d0c6a708866e7")
 		cfg.GrafanaComAPIURL = s.URL + "/api"
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
+		ctx := t.Context()
 		v := ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore()))
 		// Simulate an updated key
-		err := v.kv.SetLastUpdated(context.Background())
+		err := v.kv.SetLastUpdated(t.Context())
 		require.NoError(t, err)
 		go func() {
 			_ = v.Run(ctx)
@@ -206,7 +202,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		// wait for the lock to be free
 		v.lock.Lock()
 		defer v.lock.Unlock()
-		res, found, err := v.kv.Get(context.Background(), "7e4d0c6a708866e7")
+		res, found, err := v.kv.Get(t.Context(), "7e4d0c6a708866e7")
 		require.NoError(t, err)
 		require.Equal(t, true, found)
 		require.Equal(t, expectedKey, res)
@@ -216,7 +212,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		cfg := &setting.Cfg{}
 		s, done := setFakeAPIServer(t, "fake", "7e4d0c6a708866e7")
 		cfg.GrafanaComAPIURL = s.URL + "/api"
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		v := ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore()))
 
 		errCh := make(chan error, 1)
@@ -233,7 +229,7 @@ func Test_PublicKeyUpdate(t *testing.T) {
 		cfg := &setting.Cfg{}
 		storeErr := errors.New("store unavailable")
 		v := ProvideService(cfg, &errKeyStore{getLastUpdatedErr: storeErr})
-		err := v.Run(context.Background())
+		err := v.Run(t.Context())
 		require.ErrorIs(t, err, storeErr)
 	})
 }
@@ -243,7 +239,7 @@ func Test_EnsureKeys(t *testing.T) {
 		cfg := &setting.Cfg{}
 		storeErr := errors.New("list error")
 		v := ProvideService(cfg, &errKeyStore{listKeysErr: storeErr})
-		err := v.ensureKeys(context.Background())
+		err := v.ensureKeys(t.Context())
 		require.ErrorIs(t, err, storeErr)
 	})
 
@@ -252,7 +248,7 @@ func Test_EnsureKeys(t *testing.T) {
 		storeErr := errors.New("set error")
 		// listKeysErr is nil so ListKeys returns empty slice, triggering the Set path
 		v := ProvideService(cfg, &errKeyStore{setErr: storeErr})
-		err := v.ensureKeys(context.Background())
+		err := v.ensureKeys(t.Context())
 		require.ErrorIs(t, err, storeErr)
 	})
 }

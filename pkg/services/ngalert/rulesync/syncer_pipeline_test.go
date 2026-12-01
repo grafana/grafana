@@ -1,7 +1,6 @@
 package rulesync
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -29,6 +28,7 @@ import (
 // stubbing only the datasource HTTP API. The rule service and folder store are
 // in-memory fakes so assertions can inspect what was applied and pruned.
 func newPipelineSyncer(proxy *fakeDatasourceProxy, rs *fakeRuleService, ns fakeNamespaceStore) *ExternalRulerSyncer {
+	cs := newFakeConfigClient()
 	return &ExternalRulerSyncer{
 		settings:          &setting.UnifiedAlertingSettings{DefaultRuleEvaluationInterval: time.Minute, ExternalRulerUID: "ds1"},
 		logger:            log.NewNopLogger(),
@@ -38,7 +38,8 @@ func newPipelineSyncer(proxy *fakeDatasourceProxy, rs *fakeRuleService, ns fakeN
 		ruleService:       rs,
 		namespaceStore:    ns,
 		folderPermissions: &recordingFolderPermissions{},
-		lastSyncHash:      make(map[int64]uint64),
+		state:             make(map[int64]*orgSyncState),
+		cfgStore:          newCfgStore(cs, cs.nsMapper, log.NewNopLogger()),
 	}
 }
 
@@ -52,7 +53,7 @@ func rulerAPIResponse(t *testing.T, cfg RulerConfig) []byte {
 }
 
 func TestSyncOrg_FromRulerAPI(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("rules served by the datasource API are fetched, converted and applied", func(t *testing.T) {
 		cfg := RulerConfig{
@@ -88,6 +89,13 @@ func TestSyncOrg_FromRulerAPI(t *testing.T) {
 		// Each namespace lands in its own subfolder under the sync root.
 		assert.Equal(t, "folder-cpu", folders["cpu-alerts"])
 		assert.Equal(t, "folder-mem", folders["mem-alerts"])
+
+		// The sync has no way to set an error state, so it keeps the converter default.
+		for _, g := range rs.replaced {
+			for _, r := range g.Rules {
+				assert.Equal(t, models.OkErrState, r.ExecErrState, "rule %s", r.Title)
+			}
+		}
 	})
 
 	t.Run("a group dropped upstream is pruned on the next fetch", func(t *testing.T) {

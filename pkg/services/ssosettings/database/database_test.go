@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -49,7 +49,7 @@ func TestIntegrationGetSSOSettings(t *testing.T) {
 			Settings: map[string]any{"enabled": true},
 		}
 
-		actual, err := ssoSettingsStore.Get(context.Background(), "azuread")
+		actual, err := ssoSettingsStore.Get(t.Context(), "azuread")
 		require.NoError(t, err)
 
 		require.EqualValues(t, expected.Settings, actual.Settings)
@@ -58,7 +58,7 @@ func TestIntegrationGetSSOSettings(t *testing.T) {
 	t.Run("returns not found if the SSO setting is missing for the specified provider", func(t *testing.T) {
 		setup()
 
-		_, err := ssoSettingsStore.Get(context.Background(), "okta")
+		_, err := ssoSettingsStore.Get(t.Context(), "okta")
 		require.ErrorAs(t, err, &ssosettings.ErrNotFound)
 	})
 
@@ -73,14 +73,14 @@ func TestIntegrationGetSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, template, provider)
 		require.NoError(t, err)
 
-		_, err = ssoSettingsStore.Get(context.Background(), provider)
+		_, err = ssoSettingsStore.Get(t.Context(), provider)
 		require.ErrorAs(t, err, &ssosettings.ErrNotFound)
 	})
 
 	t.Run("returns not found if the specified provider is empty", func(t *testing.T) {
 		setup()
 
-		_, err := ssoSettingsStore.Get(context.Background(), "")
+		_, err := ssoSettingsStore.Get(t.Context(), "")
 		require.ErrorAs(t, err, &ssosettings.ErrNotFound)
 	})
 }
@@ -107,7 +107,7 @@ func TestIntegrationUpsertSSOSettings(t *testing.T) {
 			},
 		}
 
-		err := ssoSettingsStore.Upsert(context.Background(), &settings)
+		err := ssoSettingsStore.Upsert(t.Context(), &settings)
 		require.NoError(t, err)
 
 		actual, err := getSSOSettingsByProvider(sqlStore, settings.Provider, false)
@@ -145,7 +145,7 @@ func TestIntegrationUpsertSSOSettings(t *testing.T) {
 				"client_secret": "this-is-a-new-secret",
 			},
 		}
-		err = ssoSettingsStore.Upsert(context.Background(), &newSettings)
+		err = ssoSettingsStore.Upsert(t.Context(), &newSettings)
 		require.NoError(t, err)
 
 		actual, err := getSSOSettingsByProvider(sqlStore, provider, false)
@@ -183,7 +183,7 @@ func TestIntegrationUpsertSSOSettings(t *testing.T) {
 			},
 		}
 
-		err = ssoSettingsStore.Upsert(context.Background(), &newSettings)
+		err = ssoSettingsStore.Upsert(t.Context(), &newSettings)
 		require.NoError(t, err)
 
 		actual, err := getSSOSettingsByProvider(sqlStore, provider, false)
@@ -219,7 +219,7 @@ func TestIntegrationUpsertSSOSettings(t *testing.T) {
 				"client_secret": "this-is-my-new-secret",
 			},
 		}
-		err = ssoSettingsStore.Upsert(context.Background(), &newSettings)
+		err = ssoSettingsStore.Upsert(t.Context(), &newSettings)
 		require.NoError(t, err)
 
 		actual, err := getSSOSettingsByProvider(sqlStore, providers[0], false)
@@ -256,7 +256,7 @@ func TestIntegrationUpsertSSOSettings(t *testing.T) {
 			},
 		}
 
-		err = ssoSettingsStore.Upsert(context.Background(), &settings)
+		err = ssoSettingsStore.Upsert(t.Context(), &settings)
 		require.Error(t, err)
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
 	})
@@ -296,7 +296,7 @@ func TestIntegrationListSSOSettings(t *testing.T) {
 		err = populateSSOSettings(sqlStore, deleted, "google", "gitlab", "okta")
 		require.NoError(t, err)
 
-		list, err := ssoSettingsStore.List(context.Background())
+		list, err := ssoSettingsStore.List(t.Context())
 
 		require.NoError(t, err)
 		require.Len(t, list, len(providers))
@@ -319,7 +319,7 @@ func TestIntegrationListSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, deleted, "google", "gitlab", "okta")
 		require.NoError(t, err)
 
-		list, err := ssoSettingsStore.List(context.Background())
+		list, err := ssoSettingsStore.List(t.Context())
 
 		require.NoError(t, err)
 		require.Len(t, list, 0)
@@ -349,7 +349,7 @@ func TestIntegrationDeleteSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, template, providers...)
 		require.NoError(t, err)
 
-		err = ssoSettingsStore.Delete(context.Background(), providers[0])
+		err = ssoSettingsStore.Delete(t.Context(), providers[0])
 		require.NoError(t, err)
 
 		deleted, notDeleted, err := getSSOSettingsCountByDeleted(sqlStore)
@@ -371,7 +371,7 @@ func TestIntegrationDeleteSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, template, providers...)
 		require.NoError(t, err)
 
-		err = ssoSettingsStore.Delete(context.Background(), invalidProvider)
+		err = ssoSettingsStore.Delete(t.Context(), invalidProvider)
 		require.Error(t, err)
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
 
@@ -394,7 +394,7 @@ func TestIntegrationDeleteSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, template, providers...)
 		require.NoError(t, err)
 
-		err = ssoSettingsStore.Delete(context.Background(), providers[0])
+		err = ssoSettingsStore.Delete(t.Context(), providers[0])
 		require.Error(t, err)
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
 
@@ -419,7 +419,7 @@ func TestIntegrationDeleteSSOSettings(t *testing.T) {
 		err = populateSSOSettings(sqlStore, template, provider)
 		require.NoError(t, err)
 
-		err = ssoSettingsStore.Delete(context.Background(), provider)
+		err = ssoSettingsStore.Delete(t.Context(), provider)
 		require.NoError(t, err)
 
 		deleted, notDeleted, err := getSSOSettingsCountByDeleted(sqlStore)
@@ -440,7 +440,7 @@ func TestIntegrationDeleteSSOSettings(t *testing.T) {
 		err := populateSSOSettings(sqlStore, template, providers...)
 		require.NoError(t, err)
 
-		err = ssoSettingsStore.Delete(context.Background(), "")
+		err = ssoSettingsStore.Delete(t.Context(), "")
 		require.Error(t, err)
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
 
@@ -455,7 +455,7 @@ func populateSSOSettings(sqlStore db.DB, template models.SSOSettings, providers 
 	return sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
 		for _, provider := range providers {
 			settings := models.SSOSettings{
-				ID:        uuid.New().String(),
+				ID:        uuid.NewV4().String(),
 				Provider:  provider,
 				Settings:  template.Settings,
 				Created:   time.Now().UTC(),

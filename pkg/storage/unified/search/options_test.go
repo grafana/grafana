@@ -1,20 +1,207 @@
 package search
 
 import (
-	"context"
-	"net/url"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/grafana/grafana/pkg/infra/features"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
+
+func TestNewSearchOptionsDashboardPilot(t *testing.T) {
+	const namespace = "stacks-12332"
+	var enabled, unavailable atomic.Bool
+	var requests atomic.Int64
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var req struct {
+			Context map[string]any `json:"context"`
+		}
+		if !assert.Equal(t, "/ofrep/v1/evaluate/flags/"+featuremgmt.FlagSearchElasticsearchPilot, r.URL.Path) ||
+			!assert.NoError(t, json.NewDecoder(r.Body).Decode(&req)) ||
+			!assert.NotEmpty(t, req.Context["namespace"]) ||
+			!assert.Equal(t, req.Context["namespace"], req.Context["targetingKey"]) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if unavailable.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"key":%q,"value":%t,"reason":"TARGETING_MATCH"}`, featuremgmt.FlagSearchElasticsearchPilot, enabled.Load() && req.Context["namespace"] == namespace)
+	}))
+	t.Cleanup(relay.Close)
+	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
+	provider, err := features.NewOFREPProvider(relay.URL, relay.Client())
+	require.NoError(t, err)
+	require.NoError(t, openfeature.SetProviderAndWait(provider))
+
+	cfg := snapshotOptionsTestCfg(t)
+	cfg.EnableSearch = true
+	cfg.ExternalSearchAdapterAddress = "localhost:1"
+	options, err := NewSearchOptions(cfg, nil, nil, nil, nil)
+	require.NoError(t, err)
+	t.Cleanup(options.Backend.Stop)
+	backend, ok := options.Backend.(*routedSearchBackend)
+	require.True(t, ok)
+	key := resource.NamespacedResource{Namespace: namespace, Group: dashboardGroup, Resource: dashboardResource}
+	selectBackend := func(key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) resource.SearchBackend {
+		t.Helper()
+		remote, err := backend.RemoteBackendForSearch(key, req)
+		require.NoError(t, err)
+		return remote
+	}
+	live := &resourcepb.ResourceSearchRequest{}
+	require.Nil(t, selectBackend(key, live))
+	enabled.Store(true)
+	require.Nil(t, backend.GetIndex(key), "default backend lookup must not create a remote index")
+	other := key
+	other.Namespace = "stacks-456"
+	require.Nil(t, selectBackend(other, live))
+	folder := resource.NamespacedResource{Namespace: namespace, Group: "folder.grafana.app", Resource: "folders"}
+	require.Nil(t, selectBackend(folder, live))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Federated: []*resourcepb.ResourceKey{{Group: folder.Group, Resource: folder.Resource}}}))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{IsDeleted: true}))
+	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Options: &resourcepb.ListOptions{Fields: []*resourcepb.Requirement{{Key: resource.SEARCH_FIELD_FOLDER_TREE}}}}))
+	require.EqualValues(t, 2, requests.Load(), "do not evaluate the pilot flag for unsupported searches")
+	require.Empty(t, backend.remotes)
+	remote := selectBackend(key, live)
+	require.IsType(t, &grpcSearchBackend{}, remote)
+	scope := remote.(*grpcSearchBackend).index.writer.Scope
+	require.Equal(t, namespace, scope.GetNamespace())
+	require.NotEmpty(t, scope.Indexes[0].Generation)
+	require.Same(t, remote, selectBackend(key, live))
+	fresh, err := backend.newRemote(key)
+	require.NoError(t, err)
+	require.NotEqual(t, scope.Indexes[0].Generation, fresh.index.writer.Scope.Indexes[0].Generation)
+	enabled.Store(false)
+	require.Nil(t, selectBackend(key, live))
+	enabled.Store(true)
+	unavailable.Store(true)
+	require.Nil(t, selectBackend(key, live))
+}
+
+func TestNewSearchOptionsExactCountThreshold(t *testing.T) {
+	for _, threshold := range []int{0, 100} {
+		t.Run(fmt.Sprint(threshold), func(t *testing.T) {
+			cfg := snapshotOptionsTestCfg(t)
+			cfg.EnableSearch = true
+			cfg.SearchPostRankAuthzExactCountThreshold = threshold
+			opts, err := NewSearchOptions(cfg, nil, resource.ProvideIndexMetrics(prometheus.NewRegistry()), nil, nil)
+			require.NoError(t, err)
+			t.Cleanup(opts.Backend.Stop)
+			backend := opts.Backend.(*bleveBackend)
+			require.Equal(t, threshold, backend.opts.PostRankAuthz.effective().ExactCountThreshold)
+		})
+	}
+}
+
+func TestNewSearchOptionsIndexCacheTTLIdleOnly(t *testing.T) {
+	for _, idleOnly := range []bool{false, true} {
+		t.Run(fmt.Sprint(idleOnly), func(t *testing.T) {
+			cfg := snapshotOptionsTestCfg(t)
+			cfg.EnableSearch = true
+			cfg.IndexCacheTTL = 4 * time.Hour
+			cfg.IndexCacheTTLIdleOnly = idleOnly
+			opts, err := NewSearchOptions(cfg, nil, resource.ProvideIndexMetrics(prometheus.NewRegistry()), nil, nil)
+			require.NoError(t, err)
+			t.Cleanup(opts.Backend.Stop)
+			backend := opts.Backend.(*bleveBackend)
+			require.Equal(t, idleOnly, backend.opts.IndexCacheTTLIdleOnly)
+			require.Equal(t, 4*time.Hour, backend.opts.IndexCacheTTL)
+		})
+	}
+}
+
+func TestNewSearchOptionsGlobalIndexStartupBuild(t *testing.T) {
+	for _, startupBuild := range []bool{false, true} {
+		t.Run(fmt.Sprint(startupBuild), func(t *testing.T) {
+			cfg := snapshotOptionsTestCfg(t)
+			cfg.EnableSearch = true
+			cfg.GlobalSearchIndexEnabled = true
+			cfg.GlobalSearchIndexStartupBuild = startupBuild
+			opts, err := NewSearchOptions(cfg, nil, resource.ProvideIndexMetrics(prometheus.NewRegistry()), nil, nil)
+			require.NoError(t, err)
+			t.Cleanup(opts.Backend.Stop)
+			require.True(t, opts.GlobalIndexEnabled)
+			require.Equal(t, startupBuild, opts.GlobalIndexStartupBuild)
+		})
+	}
+}
+
+func TestNewSearchOptionsCarriesAllowedReadServices(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			cfg := snapshotOptionsTestCfg(t)
+			cfg.EnableSearch = enabled
+			cfg.VectorAllowedReadServices = map[string][]string{"g/r": {"assistant"}}
+			opts, err := NewSearchOptions(cfg, nil, resource.ProvideIndexMetrics(prometheus.NewRegistry()), nil, nil)
+			require.NoError(t, err)
+			if opts.Backend != nil {
+				t.Cleanup(opts.Backend.Stop)
+			}
+			require.Equal(t, []string{"assistant"}, opts.AllowedReadServices["g/r"])
+		})
+	}
+}
+
+func TestNewSearchOptionsEmbeddingConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		search   bool
+		indexing bool
+	}{
+		{name: "search", search: true},
+		{name: "vector indexing without lexical search", indexing: true},
+		{name: "disabled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := snapshotOptionsTestCfg(t)
+			cfg.EnableSearch = tc.search
+			cfg.VectorIndexingEnabled = tc.indexing
+			opts, err := NewSearchOptions(cfg, nil, resource.ProvideIndexMetrics(prometheus.NewRegistry()), nil, nil)
+			require.NoError(t, err)
+			if opts.Backend != nil {
+				t.Cleanup(opts.Backend.(*bleveBackend).Stop)
+			}
+			if !tc.search && !tc.indexing {
+				require.Nil(t, opts.EmbeddingConfig)
+				return
+			}
+			require.NotNil(t, opts.EmbeddingConfig)
+			for _, manifest := range resource.AppManifests() {
+				for _, version := range manifest.Versions {
+					for _, kind := range version.Kinds {
+						gvr := schema.GroupVersionResource{Group: manifest.Group, Version: version.Name, Resource: kind.Resource}
+						config, ok := opts.EmbeddingConfig.For(gvr)
+						require.Equal(t, kind.Embed != nil, ok, "%s", gvr)
+						if kind.Embed != nil {
+							require.Equal(t, kind.Embed.Fields, config.Fields)
+							require.Equal(t, manifest.Embed[gvr.Resource].ReembedVersion, config.ReembedVersion)
+						}
+					}
+				}
+			}
+		})
+	}
+}
 
 // Anchors what semver.NewVersion accepts for the strings we feed it from
 // cfg.BuildVersion / cfg.MinFileIndexBuildVersion (options.go) and from snapshot
@@ -55,140 +242,55 @@ func TestBuildVersionParsing(t *testing.T) {
 	}
 }
 
-func TestSnapshotLockHeartbeat(t *testing.T) {
-	tests := []struct {
-		name string
-		ttl  time.Duration
-	}{
-		{name: "default TTL", ttl: DefaultSnapshotLockTTL},
-		{name: "one second", ttl: time.Second},
-		{name: "five seconds", ttl: 5 * time.Second},
-		{name: "non-divisible", ttl: 1300 * time.Millisecond},
-		{name: "tiny positive", ttl: 1 * time.Nanosecond},
-		{name: "zero", ttl: 0},
-		{name: "negative", ttl: -1 * time.Second},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			hb := snapshotLockHeartbeat(tc.ttl)
-
-			assert.Greater(t, hb, time.Duration(0), "heartbeat must always be positive")
-
-			if tc.ttl >= 2*time.Second {
-				assert.LessOrEqual(t, 2*hb, tc.ttl, "heartbeat must satisfy lock validation (TTL >= 2x heartbeat)")
-			}
-		})
-	}
-}
-
 func TestBuildSnapshotOptionsGating(t *testing.T) {
-	t.Run("disabled snapshot feature ignores invalid bucket URL", func(t *testing.T) {
+	t.Run("enabled snapshot feature without a store leaves store nil", func(t *testing.T) {
 		cfg := snapshotOptionsTestCfg(t)
-		cfg.IndexSnapshotEnabled = false
-		cfg.IndexSnapshotBucketURL = "://not-a-valid-url"
+		cfg.IndexSnapshotEnabled = true
 
-		snapshot, err := buildSnapshotOptions(cfg, nil, nil)
-		require.NoError(t, err)
+		snapshot := buildSnapshotOptions(cfg, nil, nil)
 		assert.Nil(t, snapshot.Store)
 	})
 
-	t.Run("enabled snapshot feature with empty bucket URL leaves store nil", func(t *testing.T) {
+	t.Run("store is used as-is", func(t *testing.T) {
 		cfg := snapshotOptionsTestCfg(t)
 		cfg.IndexSnapshotEnabled = true
-		cfg.IndexSnapshotBucketURL = ""
-
-		snapshot, err := buildSnapshotOptions(cfg, nil, nil)
-		require.NoError(t, err)
-		assert.Nil(t, snapshot.Store)
-	})
-
-	t.Run("enabled snapshot feature with file bucket URL creates store", func(t *testing.T) {
-		cfg := snapshotOptionsTestCfg(t)
-		cfg.IndexSnapshotEnabled = true
-		cfg.IndexSnapshotBucketURL = fileBucketURL(t, t.TempDir())
-
-		snapshot, err := buildSnapshotOptions(cfg, nil, nil)
-		require.NoError(t, err)
-		require.NotNil(t, snapshot.Store)
-	})
-
-	t.Run("unsupported non-cloud provider fails", func(t *testing.T) {
-		cfg := snapshotOptionsTestCfg(t)
-		cfg.IndexSnapshotEnabled = true
-		cfg.IndexSnapshotBucketURL = "mem://snapshot-test"
-
-		snapshot, err := buildSnapshotOptions(cfg, nil, nil)
-		require.Error(t, err)
-		assert.Nil(t, snapshot.Store)
-		assert.Contains(t, err.Error(), "unsupported blob provider")
-	})
-}
-
-func TestBuildSnapshotOptionsInjectedStore(t *testing.T) {
-	t.Run("injected store overrides bucket URL and is used as-is", func(t *testing.T) {
-		cfg := snapshotOptionsTestCfg(t)
-		cfg.IndexSnapshotEnabled = true
-		// Bucket URL is intentionally set to ensure the injected store takes precedence.
-		cfg.IndexSnapshotBucketURL = fileBucketURL(t, t.TempDir())
 		cfg.IndexSnapshotThreshold = 12345
 		cfg.IndexSnapshotMaxAge = 7 * 24 * time.Hour
 
-		injected := &fakeRemoteIndexStore{}
-		snapshot, err := buildSnapshotOptions(cfg, nil, injected)
-		require.NoError(t, err)
-		assert.Same(t, injected, snapshot.Store)
+		store := &fakeRemoteIndexStore{}
+		snapshot := buildSnapshotOptions(cfg, nil, store)
+		assert.Same(t, store, snapshot.Store)
 		// Non-Store fields still come from cfg.
 		assert.Equal(t, int64(12345), snapshot.MinDocCount)
 		assert.Equal(t, 7*24*time.Hour, snapshot.MaxIndexAge)
 	})
 
-	t.Run("injected store is ignored when snapshots are disabled", func(t *testing.T) {
+	t.Run("store is ignored when snapshots are disabled", func(t *testing.T) {
 		cfg := snapshotOptionsTestCfg(t)
 		cfg.IndexSnapshotEnabled = false
 
-		injected := &fakeRemoteIndexStore{}
-		snapshot, err := buildSnapshotOptions(cfg, nil, injected)
-		require.NoError(t, err)
+		snapshot := buildSnapshotOptions(cfg, nil, &fakeRemoteIndexStore{})
 		assert.Nil(t, snapshot.Store)
 	})
 }
 
 // fakeRemoteIndexStore is a stand-in RemoteIndexStore used to verify that
-// buildSnapshotOptions wires an injected store through as-is. Methods
-// are unimplemented because the test never exercises them.
+// buildSnapshotOptions wires the store through as-is. Methods are
+// unimplemented because the test never exercises them.
 type fakeRemoteIndexStore struct {
 	RemoteIndexStore
 }
 
-func TestBuildSnapshotOptionsFileBucketUsesProcessLocalLocks(t *testing.T) {
-	cfg := snapshotOptionsTestCfg(t)
-	cfg.IndexSnapshotEnabled = true
-	cfg.IndexSnapshotBucketURL = fileBucketURL(t, t.TempDir())
-
-	snapshot, err := buildSnapshotOptions(cfg, nil, nil)
-	require.NoError(t, err)
-
-	ns := resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"}
-	lock1, err := snapshot.Store.LockBuildIndex(context.Background(), ns, "11.0.0")
-	require.NoError(t, err)
-	defer func() { require.NoError(t, lock1.Release()) }()
-
-	lock2, err := snapshot.Store.LockBuildIndex(context.Background(), ns, "11.0.0")
-	require.ErrorIs(t, err, errLockHeld)
-	assert.Nil(t, lock2)
-}
-
-func TestNewSearchOptionsPassesFileSnapshotStoreToBleveBackend(t *testing.T) {
+func TestNewSearchOptionsPassesSnapshotStoreToBleveBackend(t *testing.T) {
 	cfg := snapshotOptionsTestCfg(t)
 	cfg.EnableSearch = true
 	cfg.BuildVersion = "11.0.0"
 	cfg.IndexPath = filepath.Join(t.TempDir(), "bleve")
 	cfg.IndexSnapshotEnabled = true
-	cfg.IndexSnapshotBucketURL = fileBucketURL(t, t.TempDir())
 
+	store := newTestKVRemoteIndexStore(t)
 	metrics := resource.ProvideIndexMetrics(prometheus.NewRegistry())
-	opts, err := NewSearchOptions(cfg, nil, metrics, nil, nil)
+	opts, err := NewSearchOptions(cfg, nil, metrics, nil, store)
 	require.NoError(t, err)
 
 	backend, ok := opts.Backend.(*bleveBackend)
@@ -196,8 +298,7 @@ func TestNewSearchOptionsPassesFileSnapshotStoreToBleveBackend(t *testing.T) {
 	t.Cleanup(backend.Stop)
 
 	assert.True(t, opts.IndexSnapshotEnabled)
-	assert.Equal(t, cfg.IndexSnapshotBucketURL, opts.IndexSnapshotBucketURL)
-	assert.NotNil(t, backend.opts.Snapshot.Store)
+	assert.Same(t, store, backend.opts.Snapshot.Store)
 }
 
 func snapshotOptionsTestCfg(t *testing.T) *setting.Cfg {
@@ -210,12 +311,6 @@ func snapshotOptionsTestCfg(t *testing.T) *setting.Cfg {
 		IndexSnapshotMaxAge:             time.Hour,
 		IndexSnapshotCleanupGracePeriod: time.Minute,
 	}
-}
-
-func fileBucketURL(t *testing.T, dir string) string {
-	t.Helper()
-	u := url.URL{Scheme: "file", Path: dir}
-	return u.String()
 }
 
 // Dry run counts what the collector would remove and deletes nothing, so trash of

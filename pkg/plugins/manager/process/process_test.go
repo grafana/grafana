@@ -2,8 +2,11 @@ package process
 
 import (
 	"context"
+	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -69,7 +72,7 @@ func TestProcessManager_Start(t *testing.T) {
 				})
 
 				m := ProvideService()
-				err := m.Start(context.Background(), p)
+				err := m.Start(t.Context(), p)
 				require.NoError(t, err)
 				require.Equal(t, tc.expectedStartCount, bp.StartCount)
 
@@ -92,7 +95,7 @@ func TestProcessManager_Start(t *testing.T) {
 
 		m := ProvideService()
 		m.keepPluginAliveTickerDuration = 1
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, cancel := context.WithCancel(ctx)
 		err := m.Start(ctx, p)
 		require.NoError(t, err)
@@ -120,7 +123,7 @@ func TestProcessManager_Stop(t *testing.T) {
 		})
 
 		m := ProvideService()
-		err := m.Stop(context.Background(), p)
+		err := m.Stop(t.Context(), p)
 		require.NoError(t, err)
 
 		require.True(t, p.IsDecommissioned())
@@ -141,7 +144,7 @@ func TestProcessManager_ManagedBackendPluginLifecycle(t *testing.T) {
 
 		m := ProvideService()
 
-		err := m.Start(context.Background(), p)
+		err := m.Start(t.Context(), p)
 		require.NoError(t, err)
 		require.Equal(t, 1, bp.StartCount)
 
@@ -158,10 +161,46 @@ func TestProcessManager_ManagedBackendPluginLifecycle(t *testing.T) {
 		require.Equal(t, 0, bp.StopCount)
 
 		t.Cleanup(func() {
-			require.NoError(t, m.Stop(context.Background(), p))
+			require.NoError(t, m.Stop(context.WithoutCancel(t.Context()), p))
 		})
 	})
 }
+
+func TestProcessManager_KeepPluginAliveBacksOff(t *testing.T) {
+	bp := &failingBackendPlugin{FakeBackendPlugin: pluginfakes.NewFakeBackendPlugin(true)}
+	p := createPlugin(t, bp, func(plugin *plugins.Plugin) {
+		plugin.Backend = true
+	})
+	m := ProvideService()
+	m.keepPluginAliveTickerDuration = time.Millisecond
+
+	done := make(chan struct{})
+	go func() {
+		_ = m.keepPluginAlive(p)
+		close(done)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	require.NoError(t, p.Decommission())
+	<-done
+
+	// One attempt per tick would be about 300; doubling waits allow about 9.
+	starts := bp.starts.Load()
+	require.Greater(t, starts, int32(1), "a failed plugin is still retried")
+	require.Less(t, starts, int32(30), "a plugin whose start keeps failing is retried with backoff")
+}
+
+// failingBackendPlugin always fails to start and has no running process.
+type failingBackendPlugin struct {
+	*pluginfakes.FakeBackendPlugin
+	starts atomic.Int32
+}
+
+func (p *failingBackendPlugin) Start(context.Context) error {
+	p.starts.Add(1)
+	return errors.New("plugin protocol version not supported")
+}
+
+func (p *failingBackendPlugin) Exited() bool { return true }
 
 func createPlugin(t *testing.T, bp backendplugin.Plugin, cbs ...func(p *plugins.Plugin)) *plugins.Plugin {
 	t.Helper()

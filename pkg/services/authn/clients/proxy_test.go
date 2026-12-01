@@ -118,7 +118,7 @@ func TestProxy_Authenticate(t *testing.T) {
 			c, err := ProvideProxy(cfg, &fakeCache{expectedErr: errors.New("")}, tracing.InitializeTracerForTest(), proxyClient)
 			require.NoError(t, err)
 
-			_, err = c.Authenticate(context.Background(), tt.req)
+			_, err = c.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.Equal(t, tt.expectedUsername, calledUsername)
 			assert.EqualValues(t, tt.expectedAdditional, calledAdditional)
@@ -206,7 +206,7 @@ func TestProxy_Authenticate_CacheHitExternalGroups(t *testing.T) {
 			c, err := ProvideProxy(cfg, cache, tracing.InitializeTracerForTest(), proxyClient)
 			require.NoError(t, err)
 
-			got, err := c.Authenticate(context.Background(), req)
+			got, err := c.Authenticate(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, tt.expectCacheHit, !clientCalled)
@@ -218,6 +218,15 @@ func TestProxy_Authenticate_CacheHitExternalGroups(t *testing.T) {
 			assert.Equal(t, tt.expectedExtGroups, got.ExternalGroups)
 		})
 	}
+}
+
+func TestGetProxyCacheKey_NoCollision(t *testing.T) {
+	key1, ok1 := getProxyCacheKey("admin", map[string]string{proxyFieldEmail: "admin@corp.com"})
+	key2, ok2 := getProxyCacheKey("admina", map[string]string{proxyFieldEmail: "dmin@corp.com"})
+
+	require.True(t, ok1)
+	require.True(t, ok2)
+	assert.NotEqual(t, key1, key2)
 }
 
 func TestProxy_Test(t *testing.T) {
@@ -266,12 +275,12 @@ func TestProxy_Test(t *testing.T) {
 			cfg.AuthProxy.HeaderName = "Proxy-Header"
 
 			c, _ := ProvideProxy(cfg, nil, tracing.InitializeTracerForTest(), nil)
-			assert.Equal(t, tt.expectedOK, c.Test(context.Background(), tt.req))
+			assert.Equal(t, tt.expectedOK, c.Test(t.Context(), tt.req))
 		})
 	}
 }
 
-var _ proxyCache = new(fakeCache)
+var _ proxyCache = (*fakeCache)(nil)
 
 type fakeCache struct {
 	data        map[string][]byte
@@ -295,6 +304,7 @@ func (f fakeCache) Delete(ctx context.Context, key string) error {
 func TestProxy_Hook(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.AuthProxy.HeaderName = "X-Username"
+	cfg.AuthProxy.SyncTTL = 15
 	cfg.AuthProxy.Headers = map[string]string{
 		proxyFieldRole: "X-Role",
 	}
@@ -321,7 +331,7 @@ func TestProxy_Hook(t *testing.T) {
 					},
 				},
 			}
-			err = c.Hook(context.Background(), userIdentity, userReq)
+			err = c.Hook(t.Context(), userIdentity, userReq)
 			assert.NoError(t, err)
 			expectedCache := map[string][]byte{
 				cacheKey: []byte("1"),
@@ -334,4 +344,33 @@ func TestProxy_Hook(t *testing.T) {
 	t.Run("step 1: new user with role Admin", withRole("Admin"))
 	t.Run("step 2: cached user with new Role Viewer", withRole("Viewer"))
 	t.Run("step 3: cached user get changed back to Admin", withRole("Admin"))
+}
+
+func TestProxy_Hook_SyncTTLDisabled(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.AuthProxy.HeaderName = "X-Username"
+	cfg.AuthProxy.SyncTTL = 0
+	cache := &fakeCache{data: make(map[string][]byte)}
+
+	c, err := ProvideProxy(cfg, cache, tracing.InitializeTracerForTest(), authntest.MockProxyClient{})
+	require.NoError(t, err)
+
+	userIdentity := &authn.Identity{
+		ID:   "1",
+		Type: claims.TypeUser,
+		ClientParams: authn.ClientParams{
+			CacheAuthProxyKey: "users:johndoe-Admin",
+		},
+	}
+	userReq := &authn.Request{
+		HTTPRequest: &http.Request{
+			Header: map[string][]string{
+				"X-Username": {"johndoe"},
+			},
+		},
+	}
+
+	err = c.Hook(t.Context(), userIdentity, userReq)
+	assert.NoError(t, err)
+	assert.Empty(t, cache.data, "no cache entry should be written when sync_ttl is 0")
 }

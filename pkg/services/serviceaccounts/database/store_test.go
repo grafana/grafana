@@ -1,8 +1,8 @@
 package database
 
 import (
-	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,7 +45,7 @@ func TestIntegrationStore_CreateServiceAccountOrgNonExistant(t *testing.T) {
 			IsDisabled: &isDisabled,
 		}
 
-		_, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+		_, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 		require.Error(t, err)
 	})
 }
@@ -57,7 +57,7 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 	t.Run("create service account", func(t *testing.T) {
 		_, store := setupTestDatabase(t)
 		orgQuery := &org.CreateOrgCommand{Name: orgimpl.MainOrgName}
-		orgResult, err := store.orgService.CreateWithMember(context.Background(), orgQuery)
+		orgResult, err := store.orgService.CreateWithMember(t.Context(), orgQuery)
 		require.NoError(t, err)
 		serviceAccountOrgId := orgResult.ID
 		serviceAccountRole := org.RoleAdmin
@@ -68,12 +68,12 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 			IsDisabled: &isDisabled,
 		}
 
-		saDTO, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+		saDTO, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 		require.NoError(t, err)
 		assert.Equal(t, serviceAccountName, saDTO.Name)
 		assert.Equal(t, 0, int(saDTO.Tokens))
 
-		retrieved, err := store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+		retrieved, err := store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 			OrgID: serviceAccountOrgId,
 			ID:    saDTO.Id,
 		})
@@ -83,7 +83,7 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 		assert.Equal(t, string(serviceAccountRole), retrieved.Role)
 		assert.True(t, retrieved.IsDisabled)
 
-		retrievedId, err := store.RetrieveServiceAccountIdByName(context.Background(), serviceAccountOrgId, serviceAccountName)
+		retrievedId, err := store.RetrieveServiceAccountIdByName(t.Context(), serviceAccountOrgId, serviceAccountName)
 		require.NoError(t, err)
 		assert.Equal(t, saDTO.Id, retrievedId)
 	})
@@ -91,7 +91,7 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 	t.Run("create service account twice same org, error", func(t *testing.T) {
 		_, store := setupTestDatabase(t)
 		orgQuery := &org.CreateOrgCommand{Name: orgimpl.MainOrgName}
-		orgResult, err := store.orgService.CreateWithMember(context.Background(), orgQuery)
+		orgResult, err := store.orgService.CreateWithMember(t.Context(), orgQuery)
 		require.NoError(t, err)
 		serviceAccountOrgId := orgResult.ID
 		serviceAccountRole := org.RoleAdmin
@@ -102,12 +102,12 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 			IsDisabled: &isDisabled,
 		}
 
-		saDTO, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+		saDTO, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 		require.NoError(t, err)
 		assert.Equal(t, serviceAccountName, saDTO.Name)
 		assert.Equal(t, 0, int(saDTO.Tokens))
 
-		retrieved, err := store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+		retrieved, err := store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 			OrgID: serviceAccountOrgId,
 			ID:    saDTO.Id,
 		})
@@ -117,19 +117,19 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 		assert.Equal(t, string(serviceAccountRole), retrieved.Role)
 		assert.True(t, retrieved.IsDisabled)
 
-		retrievedId, err := store.RetrieveServiceAccountIdByName(context.Background(), serviceAccountOrgId, serviceAccountName)
+		retrievedId, err := store.RetrieveServiceAccountIdByName(t.Context(), serviceAccountOrgId, serviceAccountName)
 		require.NoError(t, err)
 		assert.Equal(t, saDTO.Id, retrievedId)
 
 		// should not b able to create the same service account twice in the same org
-		_, err = store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+		_, err = store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 		require.Error(t, err)
 	})
 
 	t.Run("create service account twice different orgs should work", func(t *testing.T) {
 		_, store := setupTestDatabase(t)
 		orgQuery := &org.CreateOrgCommand{Name: orgimpl.MainOrgName}
-		orgResult, err := store.orgService.CreateWithMember(context.Background(), orgQuery)
+		orgResult, err := store.orgService.CreateWithMember(t.Context(), orgQuery)
 		require.NoError(t, err)
 		serviceAccountOrgId := orgResult.ID
 		serviceAccountRole := org.RoleAdmin
@@ -140,12 +140,12 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 			IsDisabled: &isDisabled,
 		}
 
-		saDTO, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+		saDTO, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 		require.NoError(t, err)
 		assert.Equal(t, serviceAccountName, saDTO.Name)
 		assert.Equal(t, 0, int(saDTO.Tokens))
 
-		retrieved, err := store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+		retrieved, err := store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 			OrgID: serviceAccountOrgId,
 			ID:    saDTO.Id,
 		})
@@ -155,16 +155,16 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 		assert.Equal(t, string(serviceAccountRole), retrieved.Role)
 		assert.True(t, retrieved.IsDisabled)
 
-		retrievedId, err := store.RetrieveServiceAccountIdByName(context.Background(), serviceAccountOrgId, serviceAccountName)
+		retrievedId, err := store.RetrieveServiceAccountIdByName(t.Context(), serviceAccountOrgId, serviceAccountName)
 		require.NoError(t, err)
 		assert.Equal(t, saDTO.Id, retrievedId)
 
 		orgQuerySecond := &org.CreateOrgCommand{Name: "Second Org name"}
-		orgResultSecond, err := store.orgService.CreateWithMember(context.Background(), orgQuerySecond)
+		orgResultSecond, err := store.orgService.CreateWithMember(t.Context(), orgQuerySecond)
 		require.NoError(t, err)
 		serviceAccountOrgIdSecond := orgResultSecond.ID
 		// should not b able to create the same service account twice in the same org
-		saDTOSecond, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgIdSecond, &saForm)
+		saDTOSecond, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgIdSecond, &saForm)
 		require.NoError(t, err)
 		assert.Equal(t, serviceAccountName, saDTOSecond.Name)
 		assert.Equal(t, 0, int(saDTOSecond.Tokens))
@@ -176,7 +176,7 @@ func TestIntegrationStore_CreateServiceAccountRoleNone(t *testing.T) {
 
 	_, store := setupTestDatabase(t)
 	orgQuery := &org.CreateOrgCommand{Name: orgimpl.MainOrgName}
-	orgResult, err := store.orgService.CreateWithMember(context.Background(), orgQuery)
+	orgResult, err := store.orgService.CreateWithMember(t.Context(), orgQuery)
 	require.NoError(t, err)
 
 	serviceAccountName := "new Service Account"
@@ -188,12 +188,12 @@ func TestIntegrationStore_CreateServiceAccountRoleNone(t *testing.T) {
 		IsDisabled: nil,
 	}
 
-	saDTO, err := store.CreateServiceAccount(context.Background(), serviceAccountOrgId, &saForm)
+	saDTO, err := store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
 	require.NoError(t, err)
 	assert.Equal(t, serviceAccountName, saDTO.Name)
 	assert.Equal(t, 0, int(saDTO.Tokens))
 
-	retrieved, err := store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+	retrieved, err := store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 		OrgID: serviceAccountOrgId,
 		ID:    saDTO.Id,
 	})
@@ -202,7 +202,7 @@ func TestIntegrationStore_CreateServiceAccountRoleNone(t *testing.T) {
 	assert.Equal(t, serviceAccountOrgId, retrieved.OrgId)
 	assert.Equal(t, string(serviceAccountRole), retrieved.Role)
 
-	retrievedId, err := store.RetrieveServiceAccountIdByName(context.Background(), serviceAccountOrgId, serviceAccountName)
+	retrievedId, err := store.RetrieveServiceAccountIdByName(t.Context(), serviceAccountOrgId, serviceAccountName)
 	require.NoError(t, err)
 	assert.Equal(t, saDTO.Id, retrievedId)
 	assert.Equal(t, saDTO.Role, string(org.RoleNone))
@@ -232,7 +232,7 @@ func TestIntegrationStore_DeleteServiceAccount(t *testing.T) {
 		t.Run(c.desc, func(t *testing.T) {
 			db, store := setupTestDatabase(t)
 			user := tests.SetupUserServiceAccount(t, db, store.cfg, c.user)
-			err := store.DeleteServiceAccount(context.Background(), user.OrgID, user.ID)
+			err := store.DeleteServiceAccount(t.Context(), user.OrgID, user.ID)
 			if c.expectedErr != nil {
 				require.ErrorIs(t, err, c.expectedErr)
 			} else {
@@ -257,6 +257,60 @@ func setupTestDatabase(t *testing.T) (db.DB, *ServiceAccountsStoreImpl) {
 	)
 	require.NoError(t, err)
 	return db, ProvideServiceAccountsStore(cfg, db, apiKeyService, kvStore, userSvc, orgService)
+}
+
+func TestIntegrationStore_RetrieveServiceAccountsByUIDs(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const orgID int64 = 1
+	ctx := t.Context()
+	sql, store := setupTestDatabase(t)
+	now := time.Now()
+	serviceAccount := &user.User{
+		UID:              "service-account-uid",
+		Login:            "service-account",
+		Email:            "service-account@example.com",
+		Name:             "Service Account",
+		IsServiceAccount: true,
+		OrgID:            orgID,
+		Created:          now,
+		Updated:          now,
+	}
+	regularUser := &user.User{
+		UID:     "regular-user-uid",
+		Login:   "regular-user",
+		Email:   "regular-user@example.com",
+		OrgID:   orgID,
+		Created: now,
+		Updated: now,
+	}
+	require.NoError(t, sql.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		if _, err := sess.Insert(serviceAccount, regularUser); err != nil {
+			return err
+		}
+		_, err := sess.Insert(
+			&org.OrgUser{OrgID: orgID, UserID: serviceAccount.ID, Role: org.RoleViewer, Created: now, Updated: now},
+			&org.OrgUser{OrgID: orgID, UserID: regularUser.ID, Role: org.RoleViewer, Created: now, Updated: now},
+		)
+		return err
+	}))
+
+	serviceAccounts, err := store.RetrieveServiceAccountsByUIDs(ctx, orgID, []string{
+		serviceAccount.UID,
+		serviceAccount.UID,
+		regularUser.UID,
+		"missing-uid",
+	})
+	require.NoError(t, err)
+	require.Len(t, serviceAccounts, 1)
+	assert.Equal(t, serviceAccount.ID, serviceAccounts[0].Id)
+	assert.Equal(t, serviceAccount.UID, serviceAccounts[0].UID)
+	assert.Equal(t, serviceAccount.Login, serviceAccounts[0].Login)
+	assert.Equal(t, serviceAccount.Name, serviceAccounts[0].Name)
+
+	otherOrg, err := store.RetrieveServiceAccountsByUIDs(ctx, orgID+1, []string{serviceAccount.UID})
+	require.NoError(t, err)
+	assert.Empty(t, otherOrg)
 }
 
 func TestIntegrationStore_RetrieveServiceAccount(t *testing.T) {
@@ -293,12 +347,12 @@ func TestIntegrationStore_RetrieveServiceAccount(t *testing.T) {
 			db, store := setupTestDatabase(t)
 			user := tests.SetupUserServiceAccount(t, db, store.cfg, c.user)
 			if c.retrieveByUID {
-				dto, err = store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+				dto, err = store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 					OrgID: user.OrgID,
 					UID:   user.UID,
 				})
 			} else {
-				dto, err = store.RetrieveServiceAccount(context.Background(), &serviceaccounts.GetServiceAccountQuery{
+				dto, err = store.RetrieveServiceAccount(t.Context(), &serviceaccounts.GetServiceAccountQuery{
 					OrgID: user.OrgID,
 					ID:    user.ID,
 				})
@@ -389,14 +443,14 @@ func TestIntegrationStore_MigrateAllApiKeys(t *testing.T) {
 			store.cfg.AutoAssignOrg = true
 			store.cfg.AutoAssignOrgId = 1
 			store.cfg.AutoAssignOrgRole = "Viewer"
-			_, err := store.orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "main"})
+			_, err := store.orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "main"})
 			require.NoError(t, err)
 
 			for _, key := range c.keys {
 				tests.SetupApiKey(t, db, store.cfg, key)
 			}
 
-			results, err := store.MigrateApiKeysToServiceAccounts(context.Background(), c.orgId)
+			results, err := store.MigrateApiKeysToServiceAccounts(t.Context(), c.orgId)
 			if c.expectedErr != nil {
 				require.ErrorIs(t, err, c.expectedErr)
 			} else {
@@ -417,14 +471,14 @@ func TestIntegrationStore_MigrateAllApiKeys(t *testing.T) {
 						},
 					},
 				}
-				serviceAccounts, err := store.SearchOrgServiceAccounts(context.Background(), &q)
+				serviceAccounts, err := store.SearchOrgServiceAccounts(t.Context(), &q)
 				require.NoError(t, err)
 				require.Equal(t, c.expectedServiceAccounts, serviceAccounts.TotalCount)
 				if c.expectedServiceAccounts > 0 {
 					saMigrated := serviceAccounts.ServiceAccounts[0]
 					require.Equal(t, string(c.keys[0].Role), saMigrated.Role)
 
-					tokens, err := store.ListTokens(context.Background(), &serviceaccounts.GetSATokensQuery{
+					tokens, err := store.ListTokens(t.Context(), &serviceaccounts.GetSATokensQuery{
 						OrgID:            &c.orgId,
 						ServiceAccountID: &saMigrated.Id,
 					})
@@ -612,7 +666,7 @@ func TestIntegrationServiceAccountsStoreImpl_SearchOrgServiceAccounts(t *testing
 	}
 	for _, tc := range tt {
 		t.Run(tc.desc, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			got, err := store.SearchOrgServiceAccounts(ctx, tc.query)
 			if tc.expectedErr != nil {
@@ -632,7 +686,7 @@ func TestIntegrationServiceAccountsStoreImpl_SearchOrgServiceAccounts(t *testing
 func TestIntegrationServiceAccountsStoreImpl_EnableServiceAccounts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	initUsers := []tests.TestUser{
 		{Name: "satest-1", Role: string(org.RoleViewer), Login: "sa-satest-1", IsServiceAccount: true},

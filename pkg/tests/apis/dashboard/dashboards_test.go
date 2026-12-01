@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,7 +42,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 		})
 		t.Cleanup(helper.Shutdown)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvr,
@@ -99,7 +98,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 
 		obj.Object["spec"].(map[string]any)["title"] = "Changed title"
 
-		updated, err := client.Resource.Update(context.Background(),
+		updated, err := client.Resource.Update(t.Context(),
 			obj,
 			metav1.UpdateOptions{},
 		)
@@ -150,7 +149,7 @@ func TestIntegrationDashboardsAppV2beta1(t *testing.T) {
 func TestIntegrationLegacySupport(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 
 	clientV0 := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -577,7 +576,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
@@ -664,7 +663,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
@@ -747,7 +746,7 @@ func TestIntegrationListPagination(t *testing.T) {
 func TestIntegrationSearchTypeFiltering(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -827,7 +826,7 @@ func TestIntegrationSearchTypeFiltering(t *testing.T) {
 		var statusCode int
 		req := restClient.Get().AbsPath("apis", "dashboard.grafana.app", "v0alpha1", "namespaces", ns, "search").
 			Param("limit", "1000")
-		for _, kv := range strings.Split(params, "&") {
+		for kv := range strings.SplitSeq(params, "&") {
 			if kv == "" {
 				continue
 			}
@@ -905,7 +904,7 @@ func TestIntegrationSearchTypeFiltering(t *testing.T) {
 
 func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Step 1: Start Grafana normally so migrations complete
 	env := apis.NewSearchDownTestEnv(t, testinfra.GrafanaOpts{
@@ -948,7 +947,10 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 		require.True(t, errors.IsNotFound(err), "dashboard should be gone after deletion")
 	})
 
-	t.Run("provisioned dashboard is still protected from deletion", func(t *testing.T) {
+	// Deletion of a genuinely provisioned dashboard is covered by
+	// TestIntegrationUpdatingProvisionionedDashboards in pkg/tests/api/dashboards. It cannot
+	// be covered here: the provisioner needs search, so it fails to start in this env.
+	t.Run("user can not forge classic-file-provisioning provenance", func(t *testing.T) {
 		dash := &unstructured.Unstructured{Object: map[string]interface{}{
 			"spec": map[string]interface{}{
 				"title":         "gd-test-provisioned",
@@ -959,26 +961,23 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 		created, err := client.Resource.Create(ctx, dash, metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		// Mark as classic file provisioned
 		meta, err := utils.MetaAccessor(created)
 		require.NoError(t, err)
 		meta.SetManagerProperties(utils.ManagerProperties{
 			Kind:     utils.ManagerKindClassicFP, //nolint:staticcheck
 			Identity: "test-provisioner",
 		})
-		updated, err := client.Resource.Update(ctx, created, metav1.UpdateOptions{})
-		require.NoError(t, err)
 
-		// Verify manager properties are persisted
-		updatedMeta, err := utils.MetaAccessor(updated)
-		require.NoError(t, err)
-		mgr, managed := updatedMeta.GetManagerProperties()
-		require.True(t, managed, "dashboard should be marked as managed after update")
-		require.Equal(t, utils.ManagerKindClassicFP, mgr.Kind) //nolint:staticcheck
-		require.Equal(t, "test-provisioner", mgr.Identity)
+		_, err = client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+		require.Error(t, err, "a user must not be able to assign the classic-file-provisioning manager")
+		require.True(t, errors.IsForbidden(err), "expected forbidden, got %v", err)
 
-		// Delete should be blocked even without search
-		err = client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
-		require.Error(t, err, "provisioned dashboard delete should be blocked")
+		// The forged annotations must not have persisted.
+		fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		fetchedMeta, err := utils.MetaAccessor(fetched)
+		require.NoError(t, err)
+		_, managed := fetchedMeta.GetManagerProperties()
+		require.False(t, managed, "forged manager properties must not persist")
 	})
 }

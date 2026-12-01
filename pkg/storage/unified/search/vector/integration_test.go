@@ -38,7 +38,7 @@ func setupIntegrationTest(t *testing.T) (VectorBackend, *xorm.Engine, context.Co
 		t.Skip("PGVECTOR_TEST_DB not set, skipping pgvector integration test")
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	engine, err := xorm.NewEngine("postgres", connStr)
 	require.NoError(t, err)
@@ -65,7 +65,7 @@ func setupIntegrationTest(t *testing.T) (VectorBackend, *xorm.Engine, context.Co
 // rows, and resets the checkpoint.
 func cleanIntegrationState(t *testing.T, engine *xorm.Engine) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	indexPrefix := fmt.Sprintf("%s_integration_test", testResource)
 	rows, err := engine.DB().QueryContext(ctx, `
@@ -335,7 +335,7 @@ func TestIntegrationDeleteNamespace(t *testing.T) {
 func rawCount(t *testing.T, engine *xorm.Engine, query string, args ...any) int {
 	t.Helper()
 	var n int
-	require.NoError(t, engine.DB().QueryRowContext(context.Background(), query, args...).Scan(&n))
+	require.NoError(t, engine.DB().QueryRowContext(t.Context(), query, args...).Scan(&n))
 	return n
 }
 
@@ -677,6 +677,54 @@ func TestIntegrationVectorUpdateContentVersion(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestIntegrationVectorUpdateFolder(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	rows := []Vector{
+		{Namespace: "integration-test", Resource: testResource, UID: "folder-move", Title: "First",
+			Subresource: "panel/1", Content: "first content", Metadata: json.RawMessage(`{"custom":"first"}`),
+			Embedding: makeEmbedding(0.5, 0.5), Model: testModel, ContentVersion: 1, Folder: "folder-a"},
+		{Namespace: "integration-test", Resource: testResource, UID: "folder-move", Title: "Second",
+			Subresource: "panel/2", Content: "second content", Metadata: json.RawMessage(`{"custom":"second"}`),
+			Embedding: makeEmbedding(0.2, 0.8), Model: testModel, ContentVersion: 2, Folder: "folder-a"},
+		{Namespace: "integration-test", Resource: testResource, UID: "other", Title: "Other",
+			Content: "untouched", Embedding: makeEmbedding(0.5, 0.5), Model: testModel, Folder: "folder-a"},
+		{Namespace: "integration-test-other", Resource: testResource, UID: "folder-move", Title: "Other namespace",
+			Content: "untouched", Embedding: makeEmbedding(0.5, 0.5), Model: testModel, Folder: "folder-a"},
+		{Namespace: "integration-test", Resource: testResource, UID: "folder-move", Title: "Other model",
+			Content: "untouched", Embedding: makeEmbedding(0.5, 0.5), Model: "other-model", Folder: "folder-a"},
+	}
+	require.NoError(t, backend.Upsert(ctx, rows))
+	snapshot := func(v Vector) (string, string) {
+		t.Helper()
+		var payload, folder string
+		err := engine.DB().QueryRowContext(ctx, `SELECT (to_jsonb(e) - 'folder' - 'updated_at')::text, folder
+			FROM embeddings e WHERE namespace=$1 AND model=$2 AND resource=$3 AND uid=$4 AND subresource=$5`,
+			v.Namespace, v.Model, v.Resource, v.UID, v.Subresource).Scan(&payload, &folder)
+		require.NoError(t, err)
+		return payload, folder
+	}
+	before := make([]string, len(rows))
+	for i, v := range rows {
+		before[i], _ = snapshot(v)
+	}
+	for _, folder := range []string{"folder-b", ""} {
+		require.NoError(t, backend.UpdateFolder(ctx, "integration-test", testModel, testResource, "folder-move", folder))
+		for i, v := range rows {
+			payload, actualFolder := snapshot(v)
+			assert.Equal(t, before[i], payload, "all other columns are preserved")
+			if i < 2 {
+				assert.Equal(t, folder, actualFolder)
+			} else {
+				assert.Equal(t, "folder-a", actualFolder, "other entities are untouched")
+			}
+		}
+	}
+	require.NoError(t, backend.UpdateFolder(ctx, "integration-test", testModel, testResource, "missing", "folder-b"))
+	exists, err := backend.Exists(ctx, "integration-test", testModel, testResource, "missing")
+	require.NoError(t, err)
+	assert.False(t, exists, "a folder refresh must not recreate missing rows")
+}
+
 func TestIntegrationVectorGetLatestRV(t *testing.T) {
 	backend, _, ctx := setupIntegrationTest(t)
 
@@ -715,6 +763,7 @@ func TestIntegrationVectorCreateBackfillJob(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, jobs, 1, "exactly one job exists after the conflicting insert")
 	assert.Equal(t, int64(100), jobs[0].StoppingRV, "original stopping_rv preserved")
+	assert.Equal(t, 1, jobs[0].ContentVersion)
 }
 
 func TestIntegrationVectorReopenStaleBackfillJobs(t *testing.T) {
@@ -748,6 +797,7 @@ func TestIntegrationVectorReopenStaleBackfillJobs(t *testing.T) {
 	require.Len(t, jobs, 1)
 	assert.False(t, jobs[0].IsComplete)
 	assert.Equal(t, int64(999), jobs[0].StoppingRV)
+	assert.Equal(t, 2, jobs[0].ContentVersion)
 	assert.Empty(t, jobs[0].LastSeenKey)
 	assert.Empty(t, jobs[0].LastError)
 }
@@ -771,6 +821,58 @@ func TestIntegrationVectorReopenStaleBackfillJobs_CoversCatchAllJob(t *testing.T
 	require.NoError(t, err)
 	require.Len(t, jobs, 1)
 	assert.Equal(t, "", jobs[0].Resource)
+}
+
+func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	const group, resource = "catalog.example.test", "systemschemas"
+	partition, err := InternalPartitionKey(resource)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		ctx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(ctx, `DELETE FROM vector_backfill_jobs WHERE model = $1 AND resource IN ('', $2)`, testModel, partition)
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DROP TABLE IF EXISTS `+subtreeName(partition))
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE group_name = $1 AND resource = $2 AND partition_key = $3 AND scope = $4`,
+			group, resource, partition, ScopeCluster)
+		assert.NoError(t, err)
+	})
+	collection, err := backend.EnsureCollectionWithScope(ctx, group, resource, false, ScopeCluster)
+	require.NoError(t, err)
+	require.Equal(t, partition, collection.PartitionKey)
+
+	version, err := backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Zero(t, version)
+	require.NoError(t, backend.CreateBackfillJob(ctx, testModel, partition, 100, 1))
+	version, err = backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Equal(t, 1, version)
+
+	jobs, err := backend.ListIncompleteBackfillJobs(ctx, testModel)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.NoError(t, backend.CompleteBackfillJob(ctx, jobs[0].ID))
+	_, err = engine.Exec(
+		`INSERT INTO vector_backfill_jobs (model, resource, stopping_rv, is_complete, content_version)
+		 VALUES ($1, '', 100, TRUE, 1)`, testModel)
+	require.NoError(t, err)
+
+	reopened, err := backend.ReopenStaleBackfillJobs(ctx, testModel, partition, 2, 999)
+	require.NoError(t, err)
+	require.True(t, reopened)
+	jobs, err = backend.ListIncompleteBackfillJobs(ctx, testModel)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Equal(t, partition, jobs[0].Resource)
+	assert.Equal(t, int64(999), jobs[0].StoppingRV)
+	version, err = backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Equal(t, 2, version)
+	version, err = backend.BackfillContentVersion(ctx, testModel, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, version)
 }
 
 func TestIntegrationVectorReconcilerLock(t *testing.T) {
@@ -839,10 +941,67 @@ func TestIntegrationPromoterSkipsSmallTenant(t *testing.T) {
 		"small tenant should not be promoted")
 }
 
+func TestIntegrationPromoterConcurrentReplicas(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+
+	namespaces := []string{"integration-test-c1", "integration-test-c2"}
+	for _, ns := range namespaces {
+		upsertTenantRows(ctx, t, backend, ns, 2)
+	}
+
+	database := dbimpl.NewDB(engine.DB().DB, engine.Dialect().DriverName())
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			assert.NoError(t, NewPromoter(database, 1, 0).Promote(ctx))
+		})
+	}
+	wg.Wait()
+
+	for _, ns := range namespaces {
+		assert.True(t, indexExists(t, engine, partialHNSWName(testResource, ns)), "index for %s", ns)
+	}
+}
+
+func TestIntegrationPromoterSkipsWhileLocked(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+
+	const ns = "integration-test-locked"
+	upsertTenantRows(ctx, t, backend, ns, 2)
+
+	conn, err := engine.DB().Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	_, err = conn.ExecContext(ctx, "SELECT pg_advisory_lock(hashtext($1)::bigint)", promoterAdvisoryLockName)
+	require.NoError(t, err)
+
+	database := dbimpl.NewDB(engine.DB().DB, engine.Dialect().DriverName())
+	require.NoError(t, NewPromoter(database, 1, 0).Promote(ctx))
+	require.False(t, indexExists(t, engine, partialHNSWName(testResource, ns)))
+
+	_, err = conn.ExecContext(ctx, "SELECT pg_advisory_unlock(hashtext($1)::bigint)", promoterAdvisoryLockName)
+	require.NoError(t, err)
+	require.NoError(t, NewPromoter(database, 1, 0).Promote(ctx))
+	require.True(t, indexExists(t, engine, partialHNSWName(testResource, ns)))
+}
+
+func upsertTenantRows(ctx context.Context, t *testing.T, backend VectorBackend, ns string, n int) {
+	t.Helper()
+	vectors := make([]Vector, 0, n)
+	for i := range n {
+		vectors = append(vectors, Vector{
+			Namespace: ns, Resource: testResource, UID: "dash", Title: "Dash", Subresource: fmt.Sprintf("panel/%d", i),
+			ResourceVersion: int64(i + 1), Content: fmt.Sprintf("content %d", i),
+			Metadata: json.RawMessage(`{}`), Embedding: makeEmbedding(float32(i+1), 1), Model: testModel,
+		})
+	}
+	require.NoError(t, backend.Upsert(ctx, vectors))
+}
+
 func indexExists(t *testing.T, engine *xorm.Engine, idxName string) bool {
 	t.Helper()
 	var exists bool
-	err := engine.DB().QueryRowContext(context.Background(), `
+	err := engine.DB().QueryRowContext(t.Context(), `
 		SELECT EXISTS (
 			SELECT 1 FROM pg_class c
 			JOIN pg_index i ON i.indexrelid = c.oid
@@ -855,7 +1014,7 @@ func indexExists(t *testing.T, engine *xorm.Engine, idxName string) bool {
 func countRowsIn(t *testing.T, engine *xorm.Engine, table, ns string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, engine.DB().QueryRowContext(context.Background(),
+	require.NoError(t, engine.DB().QueryRowContext(t.Context(),
 		fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE namespace = $1`, table), ns).Scan(&n))
 	return n
 }
@@ -871,7 +1030,7 @@ func makeEmbedding(a, b float32) []float32 {
 func TestEnsureResourcePartition_RejectsUnsafeResource(t *testing.T) {
 	b := &pgvectorBackend{}
 	for _, res := range []string{"", "Dashboards", "dash-boards", "a.b", "drop;table", "with space"} {
-		require.Error(t, b.EnsureResourcePartition(context.Background(), res),
+		require.Error(t, b.EnsureResourcePartition(t.Context(), res),
 			"resource %q must be rejected", res)
 	}
 }
@@ -1154,7 +1313,7 @@ func TestIntegrationVectorTimestamps(t *testing.T) {
 
 func readEmbeddingTimestamps(t *testing.T, engine *xorm.Engine, namespace, model, uid, subresource string) (createdAt, updatedAt time.Time) {
 	t.Helper()
-	row := engine.DB().QueryRowContext(context.Background(),
+	row := engine.DB().QueryRowContext(t.Context(),
 		`SELECT created_at, updated_at FROM embeddings
 			WHERE namespace = $1 AND model = $2 AND uid = $3 AND subresource = $4`,
 		namespace, model, uid, subresource)
@@ -1185,7 +1344,7 @@ func TestIntegrationVectorCollectionCatalog(t *testing.T) {
 		ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(),
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
 			`DELETE FROM embedding_collections WHERE group_name = 'ext.example.com'`)
 	})
 
@@ -1300,9 +1459,9 @@ func TestIntegrationVectorDeleteRows(t *testing.T) {
 func TestIntegrationEnsureCollection(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(),
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
 			`DELETE FROM embedding_collections WHERE group_name = 'prov.example.com'`)
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_prov_things_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_prov_things_external`)
 	})
 
 	// First call provisions: catalog row + partition + GIN index.
@@ -1358,7 +1517,7 @@ func TestIntegrationEnsureCollection(t *testing.T) {
 		`SELECT count(*) FROM embedding_collections WHERE group_name = 'prov.example.com' AND resource = 'prov-race'`).Scan(&n))
 	require.Equal(t, 1, n)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_prov_race_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_prov_race_external`)
 	})
 }
 
@@ -1374,9 +1533,9 @@ func TestIntegrationEnsureCollection_FoundPathEnsuresPartition(t *testing.T) {
 	const group, resource, key = "prov.example.com", "prov-wedged", "prov_wedged_external"
 	leaf := "embeddings_" + key
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(),
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
 			`DELETE FROM embedding_collections WHERE group_name = $1`, group)
-		_, _ = engine.DB().ExecContext(context.Background(), fmt.Sprintf(`DROP TABLE IF EXISTS %s`, leaf))
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), fmt.Sprintf(`DROP TABLE IF EXISTS %s`, leaf))
 	})
 
 	// Simulate the wedge: catalog row present, partition never created.
@@ -1485,9 +1644,9 @@ func TestIntegrationWithEntityLock(t *testing.T) {
 func TestIntegrationEnsureCollection_PartitionKeyConflict(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(),
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
 			`DELETE FROM embedding_collections WHERE partition_key = 'clash_things_external'`)
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_clash_things_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_clash_things_external`)
 	})
 
 	_, err := backend.EnsureCollection(ctx, "one.example.com", "clash-things", true)

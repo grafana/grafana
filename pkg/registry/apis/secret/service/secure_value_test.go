@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -76,6 +77,60 @@ func TestCrud(t *testing.T) {
 		require.Equal(t, name, sv3.Name)
 		require.Equal(t, sv2.Status.Version, sv3.Status.Version)
 		require.Equal(t, "d2", sv3.Spec.Description)
+	})
+
+	t.Run("creating a secure value with a name over the limit fails", func(t *testing.T) {
+		t.Parallel()
+
+		sut := testutils.Setup(t)
+
+		sv := &secretv1beta1.SecureValue{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      strings.Repeat("a", contracts.SecureValueNameMaxLength+1),
+				Namespace: "ns1",
+			},
+			Spec: secretv1beta1.SecureValueSpec{
+				Description: "desc1",
+				Value:       new(secretv1beta1.NewExposedSecureValue("v1")),
+				Decrypters:  []string{"decrypter1"},
+			},
+		}
+
+		_, err := sut.CreateSv(t.Context(), testutils.CreateSvWithSv(sv))
+		var validationErr *contracts.ErrValidateSecureValue
+		require.ErrorAs(t, err, &validationErr)
+	})
+
+	t.Run("updating a secure value with a name over the limit succeeds", func(t *testing.T) {
+		t.Parallel()
+
+		sut := testutils.Setup(t)
+
+		// Secure values created before the name limit existed can't be created through the service anymore,
+		// so the existing version is written straight to the metadata storage.
+		existing := &secretv1beta1.SecureValue{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      strings.Repeat("a", contracts.SecureValueNameMaxLength+7),
+				Namespace: "ns1",
+			},
+			Spec: secretv1beta1.SecureValueSpec{
+				Description: "desc1",
+				Value:       new(secretv1beta1.NewExposedSecureValue("v1")),
+				Decrypters:  []string{"decrypter1"},
+			},
+		}
+		sv1, err := sut.SecureValueMetadataStorage.Create(t.Context(), contracts.SystemKeeperName, existing, "actor-uid")
+		require.NoError(t, err)
+		require.NoError(t, sut.SecureValueMetadataStorage.SetVersionToActive(t.Context(), xkube.Namespace(sv1.Namespace), sv1.Name, sv1.Status.Version, 0))
+
+		input := sv1.DeepCopy()
+		input.Spec.Description = "d2"
+		input.Spec.Value = new(secretv1beta1.NewExposedSecureValue("v2"))
+		sv2, err := sut.UpdateSv(t.Context(), input)
+		require.NoError(t, err)
+		require.Equal(t, sv1.Name, sv2.Name)
+		require.True(t, sv2.Status.Version > sv1.Status.Version)
+		require.Equal(t, "d2", sv2.Spec.Description)
 	})
 
 	t.Run("deleting secure values", func(t *testing.T) {
@@ -278,6 +333,51 @@ func TestCrud(t *testing.T) {
 		require.NotContains(t, names, owned1.Name)
 		require.NotContains(t, names, owned2.Name)
 		require.Contains(t, names, shared.Name)
+	})
+
+	t.Run("reading with an empty namespace", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv, err := sut.SecureValueService.Read(t.Context(), "", "sv1")
+		require.ErrorIs(t, err, contracts.ErrSecureValueNamespaceEmpty)
+		require.Nil(t, sv)
+	})
+
+	t.Run("reading with an empty name", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv, err := sut.SecureValueService.Read(t.Context(), "ns1", "")
+		require.ErrorIs(t, err, contracts.ErrSecureValueNameEmpty)
+		require.Nil(t, sv)
+	})
+
+	t.Run("listing with an empty namespace", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		svList, err := sut.SecureValueService.List(t.Context(), "")
+		require.ErrorIs(t, err, contracts.ErrSecureValueNamespaceEmpty)
+		require.Nil(t, svList)
+	})
+
+	t.Run("deleting with an empty namespace", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv, err := sut.SecureValueService.Delete(t.Context(), "", "sv1")
+		require.ErrorIs(t, err, contracts.ErrSecureValueNamespaceEmpty)
+		require.Nil(t, sv)
+	})
+
+	t.Run("deleting with an empty name", func(t *testing.T) {
+		t.Parallel()
+		sut := testutils.Setup(t)
+
+		sv, err := sut.SecureValueService.Delete(t.Context(), "ns1", "")
+		require.ErrorIs(t, err, contracts.ErrSecureValueNameEmpty)
+		require.Nil(t, sv)
 	})
 }
 

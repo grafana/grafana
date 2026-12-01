@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -13,11 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sync/singleflight"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	types "k8s.io/apimachinery/pkg/types"
 
 	claims "github.com/grafana/authlib/types"
+
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -993,7 +996,7 @@ func TestUserSync_SyncUserHook(t *testing.T) {
 				})
 			}
 			s := ProvideUserSync(tt.fields.userService, userProtection, tt.fields.authInfoService, tt.fields.quotaService, tracing.InitializeTracerForTest(), featuremgmt.WithFeatures(), cfg, nil)
-			err := s.SyncUserHook(context.Background(), tt.args.id, nil)
+			err := s.SyncUserHook(t.Context(), tt.args.id, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -1025,7 +1028,7 @@ func TestUserSync_SyncUserRetryFetch(t *testing.T) {
 
 	email := "test@test.com"
 
-	err := s.SyncUserHook(context.Background(), &authn.Identity{
+	err := s.SyncUserHook(t.Context(), &authn.Identity{
 		ClientParams: authn.ClientParams{
 			SyncUser:    true,
 			AllowSignUp: true,
@@ -1035,6 +1038,47 @@ func TestUserSync_SyncUserRetryFetch(t *testing.T) {
 		},
 	}, nil)
 	require.NoError(t, err)
+}
+
+func TestUserSync_SyncUserHook_EnforcesQuotaForNewUsers(t *testing.T) {
+	createCalled := false
+	userService := &usertest.FakeUserService{
+		ExpectedError: user.ErrUserNotFound,
+		CreateFn: func(_ context.Context, _ *user.CreateUserCommand) (*user.User, error) {
+			createCalled = true
+			return nil, nil
+		},
+	}
+	cfg := setting.NewCfg()
+	cfg.Raw.Section("auth.scim").Key("user_sync_enabled").SetValue("true")
+	cfg.Raw.Section("auth.scim").Key("reject_non_provisioned_users").SetValue("true")
+
+	provider.UsingFlags(t, defaultFeatureFlags)
+	sync := ProvideUserSync(
+		userService,
+		authinfoimpl.ProvideOSSUserProtectionService(),
+		&authinfotest.FakeService{},
+		quotatest.New(true, nil),
+		tracing.NewNoopTracerService(),
+		featuremgmt.WithFeatures(),
+		cfg,
+		nil,
+	)
+
+	email := "new-user@example.com"
+	err := sync.SyncUserHook(t.Context(), &authn.Identity{
+		AuthenticatedBy: "oauth",
+		ClientParams: authn.ClientParams{
+			SyncUser:    true,
+			AllowSignUp: true,
+			LookUpParams: login.UserLookupParams{
+				Email: &email,
+			},
+		},
+	}, nil)
+
+	require.ErrorContains(t, err, errUsersQuotaReached.Error())
+	require.False(t, createCalled)
 }
 
 func TestUserSync_FetchSyncedUserHook(t *testing.T) {
@@ -1063,7 +1107,7 @@ func TestUserSync_FetchSyncedUserHook(t *testing.T) {
 			s := UserSync{
 				tracer: tracing.InitializeTracerForTest(),
 			}
-			err := s.FetchSyncedUserHook(context.Background(), tt.identity, tt.req)
+			err := s.FetchSyncedUserHook(t.Context(), tt.identity, tt.req)
 			require.ErrorIs(t, err, tt.expectedErr)
 		})
 	}
@@ -1147,8 +1191,8 @@ func TestUserSync_CatalogLoginHook(t *testing.T) {
 				req.SetMeta("catalog_version", tt.catalogVersion)
 			}
 
-			s.CatalogLoginHook(context.Background(), tt.identity, &req, nil)
-			usageStats := s.GetUsageStats(context.Background())
+			s.CatalogLoginHook(t.Context(), tt.identity, &req, nil)
+			usageStats := s.GetUsageStats(t.Context())
 			countIndex := fmt.Sprintf("stats.features.saml.catalog_version_%s.count", tt.catalogVersion)
 			countResult := usageStats[countIndex] != nil && usageStats[countIndex].(int) == 1
 			assert.Equal(t, tt.expectFlagSet, countResult)
@@ -1206,7 +1250,7 @@ func TestUserSync_EnableDisabledUserHook(t *testing.T) {
 			}
 
 			s := UserSync{userService: userSvc, tracer: tracing.InitializeTracerForTest()}
-			err := s.EnableUserHook(context.Background(), tt.identity, nil)
+			err := s.EnableUserHook(t.Context(), tt.identity, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tt.enableUser, called)
 		})
@@ -1644,14 +1688,14 @@ func TestUserSync_ValidateUserProvisioningHook(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			provider.UsingFlags(t, defaultFeatureFlags)
 			userSyncService := tt.userSyncServiceSetup()
-			err := userSyncService.ValidateUserProvisioningHook(context.Background(), tt.identity, nil)
+			err := userSyncService.ValidateUserProvisioningHook(t.Context(), tt.identity, nil)
 			require.ErrorIs(t, err, tt.expectedErr)
 		})
 	}
 }
 
 func TestUserSync_SCIMUtilIntegration(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	// Mock SCIM utility for testing
@@ -1888,7 +1932,7 @@ func (m *MockK8sHandler) GetUsersFromMeta(ctx context.Context, userMeta []string
 }
 
 func TestUserSync_NamespaceMappingLogic(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Test the actual namespace mapping logic
 	tests := []struct {
@@ -1989,7 +2033,7 @@ func TestUserSync_GetUsageStats(t *testing.T) {
 	userSync := initUserSyncService()
 
 	// Test that GetUsageStats returns zero initially
-	stats := userSync.GetUsageStats(context.Background())
+	stats := userSync.GetUsageStats(t.Context())
 
 	require.NotNil(t, stats)
 	require.Contains(t, stats, "stats.features.scim.has_successful_login.count")
@@ -1998,7 +2042,7 @@ func TestUserSync_GetUsageStats(t *testing.T) {
 	userSync.scimSuccessfulLogin.Store(true)
 
 	// Test that GetUsageStats returns the updated value
-	stats = userSync.GetUsageStats(context.Background())
+	stats = userSync.GetUsageStats(t.Context())
 	require.Equal(t, int(1), stats["stats.features.scim.has_successful_login.count"])
 }
 
@@ -2023,7 +2067,7 @@ func TestUserSync_SCIMLoginUsageStatSet(t *testing.T) {
 	}
 
 	// Check initial counter value
-	initialStats := userSync.GetUsageStats(context.Background())
+	initialStats := userSync.GetUsageStats(t.Context())
 	require.Equal(t, int(0), initialStats["stats.features.scim.has_successful_login.count"])
 
 	// Create identity for validation with matching ExternalUID
@@ -2035,11 +2079,11 @@ func TestUserSync_SCIMLoginUsageStatSet(t *testing.T) {
 	}
 
 	// Call ValidateUserProvisioningHook - this should set the flag to true
-	err := userSync.ValidateUserProvisioningHook(context.Background(), identity, nil)
+	err := userSync.ValidateUserProvisioningHook(t.Context(), identity, nil)
 	require.NoError(t, err)
 
 	// Check that flag was set to true (count should be 1)
-	finalStats := userSync.GetUsageStats(context.Background())
+	finalStats := userSync.GetUsageStats(t.Context())
 	finalCount := finalStats["stats.features.scim.has_successful_login.count"].(int)
 	require.Equal(t, int(1), finalCount)
 }
@@ -2093,7 +2137,7 @@ func TestUserSync_SyncUserHook_SCIMUserSAMLLoginUpdatesExistingUserAuth(t *testi
 	)
 
 	email := "scim.user@example.com"
-	err := s.SyncUserHook(context.Background(), &authn.Identity{
+	err := s.SyncUserHook(t.Context(), &authn.Identity{
 		AuthID:          "saml-generated-auth-id",
 		AuthenticatedBy: login.SAMLAuthModule,
 		Login:           "scim.user",
@@ -2147,7 +2191,7 @@ func TestUserSync_SyncUserHook_NonProvisionedSAMLUserCreatesNewAuthConnection(t 
 	)
 
 	email := "saml.user@example.com"
-	err := s.SyncUserHook(context.Background(), &authn.Identity{
+	err := s.SyncUserHook(t.Context(), &authn.Identity{
 		AuthID:          "saml-auth-id",
 		AuthenticatedBy: login.SAMLAuthModule,
 		Login:           "saml.user",
@@ -2198,7 +2242,7 @@ func TestUserSync_SyncUserHook_SCIMAuthModuleMismatch(t *testing.T) {
 
 	email := "test@test.com"
 
-	err := s.SyncUserHook(context.Background(), &authn.Identity{
+	err := s.SyncUserHook(t.Context(), &authn.Identity{
 		AuthenticatedBy: "oauth_azuread",
 		ClientParams: authn.ClientParams{
 			SyncUser:    true,
@@ -2251,7 +2295,7 @@ func TestUserSync_SyncUserHook_SCIMUserAllowsGCOMLogin(t *testing.T) {
 
 	email := "test@test.com"
 
-	err := s.SyncUserHook(context.Background(), &authn.Identity{
+	err := s.SyncUserHook(t.Context(), &authn.Identity{
 		AuthenticatedBy: login.GrafanaComAuthModule,
 		AuthID:          "gcom-user-123",
 		ClientParams: authn.ClientParams{
@@ -2336,7 +2380,7 @@ func TestUserSync_createUser_PassesOrgRoleAsDefaultOrgRole(t *testing.T) {
 				nil,
 			)
 
-			_, err := s.createUser(context.Background(), tt.id)
+			_, err := s.createUser(t.Context(), tt.id)
 			require.NoError(t, err)
 			require.NotNil(t, captured)
 			assert.Equal(t, tt.wantOrgRole, captured.DefaultOrgRole, "DefaultOrgRole should match identity role mapping for the active org")
@@ -2434,7 +2478,7 @@ func TestUserSync_SyncUserHook_AlignsOrgIDForK8sRole(t *testing.T) {
 				},
 			}
 
-			err := s.SyncUserHook(context.Background(), id, nil)
+			err := s.SyncUserHook(t.Context(), id, nil)
 			require.NoError(t, err)
 			require.NotNil(t, captured)
 			assert.Equal(t, tt.wantDefaultOrgRole, captured.DefaultOrgRole,
@@ -2442,8 +2486,6 @@ func TestUserSync_SyncUserHook_AlignsOrgIDForK8sRole(t *testing.T) {
 		})
 	}
 }
-
-func strPtr(s string) *string { return &s }
 
 func TestUserSync_updateUserAttributes_SyncsOrgRoleForK8s(t *testing.T) {
 	tests := []struct {
@@ -2462,7 +2504,7 @@ func TestUserSync_updateUserAttributes_SyncsOrgRoleForK8s(t *testing.T) {
 			syncOrgRoles:            true,
 			currentRole:             "Admin",
 			assertedRole:            org.RoleEditor,
-			wantUpdateRole:          strPtr("Editor"),
+			wantUpdateRole:          new("Editor"),
 		},
 		{
 			name:                    "explicit None role is synced (demotion)",
@@ -2471,7 +2513,7 @@ func TestUserSync_updateUserAttributes_SyncsOrgRoleForK8s(t *testing.T) {
 			syncOrgRoles:            true,
 			currentRole:             "Editor",
 			assertedRole:            org.RoleNone,
-			wantUpdateRole:          strPtr("None"),
+			wantUpdateRole:          new("None"),
 		},
 		{
 			name:                    "unchanged role is not synced",
@@ -2550,7 +2592,7 @@ func TestUserSync_updateUserAttributes_SyncsOrgRoleForK8s(t *testing.T) {
 			}
 
 			// userAuth is non-nil so no auth-connection creation is attempted.
-			err := s.updateUserAttributes(context.Background(), usr, id, &login.UserAuth{})
+			err := s.updateUserAttributes(t.Context(), usr, id, &login.UserAuth{})
 			require.NoError(t, err)
 
 			if tt.wantUpdateRole == nil {
@@ -2758,7 +2800,7 @@ func TestUserSync_SyncUserHook_PopulatesExternalAuthInfo(t *testing.T) {
 				nil,
 			)
 
-			err := s.SyncUserHook(context.Background(), newIdentity(), nil)
+			err := s.SyncUserHook(t.Context(), newIdentity(), nil)
 			require.NoError(t, err)
 
 			if tt.existing == nil {
@@ -2813,9 +2855,45 @@ func TestUserSync_SyncUserHook_SkipsAnonymousIdentity(t *testing.T) {
 
 	// Mirrors the anonymous client identity: SyncUser is not set.
 	anon := &authn.Identity{Type: claims.TypeAnonymous, ClientParams: authn.ClientParams{SyncPermissions: true}}
-	err := s.SyncUserHook(context.Background(), anon, nil)
+	err := s.SyncUserHook(t.Context(), anon, nil)
 
 	require.NoError(t, err)
 	assert.False(t, createCalled, "anonymous identity must not create a user")
 	assert.False(t, updateCalled, "anonymous identity must not update a user")
+}
+
+func TestUserSync_SyncLastSeenHook(t *testing.T) {
+	for _, typ := range []claims.IdentityType{claims.TypeUser, claims.TypeServiceAccount} {
+		t.Run(string(typ), func(t *testing.T) {
+			lastSeen := time.Now()
+			svc := usertest.NewMockService(t)
+			svc.On("UpdateLastSeenAt", mock.Anything, &user.UpdateUserLastSeenAtCommand{
+				UserID: 5, OrgID: 2, LastSeenAt: lastSeen,
+			}).Return(user.ErrLastSeenUpToDate).Once()
+			s := &UserSync{
+				userService: svc,
+				tracer:      tracing.InitializeTracerForTest(),
+				log:         log.New("test"),
+				lastSeenSF:  &singleflight.Group{},
+			}
+			id := &authn.Identity{ID: "5", Type: typ, OrgID: 2, LastSeenAt: lastSeen}
+			require.NoError(t, s.SyncLastSeenHook(t.Context(), id, &authn.Request{}))
+		})
+	}
+}
+
+func TestUserSync_FetchSyncedUserHookPassesUID(t *testing.T) {
+	svc := usertest.NewMockService(t)
+	svc.On("GetSignedInUser", mock.Anything, &user.GetSignedInUserQuery{
+		UserID: 5, UserUID: "uid-5", OrgID: 2,
+	}).Return(&user.SignedInUser{UserID: 5, UserUID: "uid-5", OrgID: 2}, nil).Once()
+	s := &UserSync{userService: svc, tracer: tracing.InitializeTracerForTest()}
+	id := &authn.Identity{
+		ID:           "5",
+		UID:          "uid-5",
+		Type:         claims.TypeUser,
+		ClientParams: authn.ClientParams{FetchSyncedUser: true},
+	}
+	require.NoError(t, s.FetchSyncedUserHook(t.Context(), id, &authn.Request{OrgID: 2}))
+	require.Equal(t, "uid-5", id.UID)
 }

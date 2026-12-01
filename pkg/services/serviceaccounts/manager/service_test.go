@@ -40,6 +40,10 @@ func (f *FakeServiceAccountStore) RetrieveServiceAccount(ctx context.Context, qu
 	return f.ExpectedServiceAccountProfileDTO, f.ExpectedError
 }
 
+func (f *FakeServiceAccountStore) RetrieveServiceAccountsByUIDs(context.Context, int64, []string) ([]*serviceaccounts.ServiceAccountProfileDTO, error) {
+	return nil, f.ExpectedError
+}
+
 // RetrieveServiceAccountIdByName is a fake retrieving a service account id by name.
 func (f *FakeServiceAccountStore) RetrieveServiceAccountIdByName(ctx context.Context, orgID int64, name string) (int64, error) {
 	return f.ExpectedServiceAccountID, f.ExpectedError
@@ -149,12 +153,12 @@ func TestIntegrationProvideServiceAccount_DeleteServiceAccount(t *testing.T) {
 			Role:       string(serviceAccountRole),
 			IsDisabled: isDisabled,
 		}
-		_, err := svc.CreateServiceAccount(context.Background(), int64(testOrgId), saForm)
+		_, err := svc.CreateServiceAccount(t.Context(), int64(testOrgId), saForm)
 		require.NoError(t, err)
 	})
 
 	t.Run("should delete service account", func(t *testing.T) {
-		err := svc.DeleteServiceAccount(context.Background(), int64(testOrgId), 1)
+		err := svc.DeleteServiceAccount(t.Context(), int64(testOrgId), 1)
 		require.NoError(t, err)
 	})
 }

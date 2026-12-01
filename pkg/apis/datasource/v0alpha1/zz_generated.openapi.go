@@ -8,6 +8,7 @@
 package v0alpha1
 
 import (
+	resource "github.com/grafana/grafana-app-sdk/resource"
 	backend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	datasourcev0alpha1 "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	commonv0alpha1 "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
@@ -122,8 +123,7 @@ func schema_pkg_apis_datasource_v0alpha1_DataSource(ref common.ReferenceCallback
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(commonv0alpha1.InlineSecureValue{}.OpenAPIModelName()),
+										Ref: ref(resource.InlineSecureValue{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -134,7 +134,7 @@ func schema_pkg_apis_datasource_v0alpha1_DataSource(ref common.ReferenceCallback
 			},
 		},
 		Dependencies: []string{
-			commonv0alpha1.InlineSecureValue{}.OpenAPIModelName(), UnstructuredSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
+			resource.InlineSecureValue{}.OpenAPIModelName(), UnstructuredSpec{}.OpenAPIModelName(), "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"},
 	}
 }
 
@@ -195,9 +195,8 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceApiServer(ref common.Referenc
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: "",
-										Type:    []string{"string"},
-										Format:  "",
+										Type:   []string{"string"},
+										Format: "",
 									},
 								},
 							},
@@ -245,8 +244,7 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceApiServerList(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(DataSourceApiServer{}.OpenAPIModelName()),
+										Ref: ref(DataSourceApiServer{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -291,21 +289,28 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceConnection(ref common.Referen
 							Format:  "",
 						},
 					},
-					"version": {
-						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
-						},
-					},
 					"plugin": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},
 							Format: "",
 						},
 					},
+					"labels": {
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
 				},
-				Required: []string{"title", "name", "group", "version"},
+				Required: []string{"title", "name", "group"},
 			},
 		},
 	}
@@ -344,8 +349,7 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceConnectionList(ref common.Ref
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(DataSourceConnection{}.OpenAPIModelName()),
+										Ref: ref(DataSourceConnection{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -396,13 +400,6 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceConnectionQuery(ref common.Re
 							Format:      "",
 						},
 					},
-					"plugin": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The plugin ID",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
 				},
 				Required: []string{"namespace"},
 			},
@@ -442,8 +439,7 @@ func schema_pkg_apis_datasource_v0alpha1_DataSourceList(ref common.ReferenceCall
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(DataSource{}.OpenAPIModelName()),
+										Ref: ref(DataSource{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -485,9 +481,8 @@ func schema_pkg_apis_datasource_v0alpha1_DatasourceAccessInfo(ref common.Referen
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: false,
-										Type:    []string{"boolean"},
-										Format:  "",
+										Type:   []string{"boolean"},
+										Format: "",
 									},
 								},
 							},
@@ -523,12 +518,6 @@ func schema_pkg_apis_datasource_v0alpha1_GenericDataSourceSpec(ref common.Refere
 						},
 					},
 					"readOnly": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-					"isDefault": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"boolean"},
 							Format: "",
@@ -736,8 +725,7 @@ func schema_pkg_apis_datasource_v0alpha1_QueryDataResponse(ref common.ReferenceC
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(backend.DataResponse{}.OpenAPIModelName()),
+										Ref: ref(backend.DataResponse{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -781,8 +769,7 @@ func schema_pkg_apis_datasource_v0alpha1_QueryResponseSQLSchemas(ref common.Refe
 								Allows: true,
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(SchemaInfo{}.OpenAPIModelName()),
+										Ref: ref(SchemaInfo{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -870,8 +857,7 @@ func schema_pkg_apis_datasource_v0alpha1_QueryTypeDefinitionList(ref common.Refe
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(QueryTypeDefinition{}.OpenAPIModelName()),
+										Ref: ref(QueryTypeDefinition{}.OpenAPIModelName()),
 									},
 								},
 							},
@@ -904,8 +890,7 @@ func schema_pkg_apis_datasource_v0alpha1_SchemaInfo(ref common.ReferenceCallback
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
-										Default: map[string]interface{}{},
-										Ref:     ref(BasicColumn{}.OpenAPIModelName()),
+										Ref: ref(BasicColumn{}.OpenAPIModelName()),
 									},
 								},
 							},

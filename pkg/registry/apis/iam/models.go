@@ -1,13 +1,13 @@
 package iam
 
 import (
-	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	"github.com/grafana/authlib/types"
 
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -26,11 +26,11 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var _ builder.APIGroupBuilder = (*IdentityAccessManagementAPIBuilder)(nil)
@@ -88,8 +88,8 @@ type IdentityAccessManagementAPIBuilder struct {
 
 	dual                              dualwrite.Service
 	unified                           resource.ResourceClient
-	userSearchClient                  resourcepb.ResourceIndexClient
-	teamSearchClient                  resourcepb.ResourceIndexClient
+	userSearchClient                  *dualwrite.Selector[user.SearchBackend]
+	teamSearchClient                  *dualwrite.Selector[team.SearchBackend]
 	userSearchHandler                 *user.SearchHandler
 	teamSearchHandler                 *team.SearchHandler
 	resourcePermissionsSearchHandler  *resourcepermission.ResourcePermissionsSearchHandler
@@ -100,6 +100,10 @@ type IdentityAccessManagementAPIBuilder struct {
 	// non-k8s api route
 	display         *display.DisplayHandler
 	userPermissions *userpermissions.Handler
+	// ssoLoginConfig serves the pre-auth login-config singleton. Constructed in
+	// RegisterAPIService; its route is gated by the resolved IAM features in
+	// GetAPIRoutes. Nil in the standalone NewAPIService path.
+	ssoLoginConfig *sso.LoginConfigHandler
 
 	// ac is used for legacy permission checks in role bindings.
 	// nil where only k8s-mapped permissions are supported.
@@ -110,9 +114,14 @@ type IdentityAccessManagementAPIBuilder struct {
 
 	tracing tracing.Tracer
 
-	// Getters for existence validation during TeamBinding create
-	teamGetter rest.Getter
-	userGetter rest.Getter
+	// Internal reads need the complete roster for membership and access checks.
+	teamStorage grafanarest.Storage
+	userGetter  rest.Getter
+
+	// authInfoStorage is set when the AuthInfo API is registered; the user delete cascades to it.
+	authInfoStorage rest.Storage
+	// userPreferences is nil when there is no dashboard API to call; the user delete cascades to it.
+	userPreferences dashboardpreferences.UserCleaner
 
 	cfgProvider    configprovider.ConfigProvider
 	settingService settingsvc.Service
@@ -121,9 +130,7 @@ type IdentityAccessManagementAPIBuilder struct {
 	// kind's storage mode engages MT-Settings.
 	ssoSettingsClient settingsvc.Service
 
-	// ofClient evaluates the feature flags gating the IAM APIs. The default
-	// client resolves the globally-registered provider at evaluation time.
-	ofClient openfeature.IClient
+	features Features
 
 	apiConfig Config
 }

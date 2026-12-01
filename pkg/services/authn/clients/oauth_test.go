@@ -2,6 +2,7 @@ package clients
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -9,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/oauth2"
-
+	claims "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
-	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/login/social"
+	"github.com/grafana/grafana/pkg/login/social/connectors"
 	"github.com/grafana/grafana/pkg/login/social/socialtest"
 	"github.com/grafana/grafana/pkg/models/usertoken"
 	"github.com/grafana/grafana/pkg/services/auth"
@@ -29,6 +30,16 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 )
+
+func TestFromSocialErrPreservesCause(t *testing.T) {
+	cause := &connectors.SocialError{}
+	err := fromSocialErr(cause)
+
+	require.ErrorIs(t, err, cause)
+	actual, ok := errors.AsType[*connectors.SocialError](err)
+	require.True(t, ok)
+	require.Same(t, cause, actual)
+}
 
 func TestOAuth_Authenticate(t *testing.T) {
 	type testCase struct {
@@ -359,7 +370,7 @@ func TestOAuth_Authenticate(t *testing.T) {
 
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, setting.ProvideProvider(runtimeCfg), featuremgmt.WithFeatures(tt.features...), tracing.InitializeTracerForTest())
 
-			identity, err := c.Authenticate(context.Background(), tt.req)
+			identity, err := c.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
 
 			if tt.expectedIdentity != nil {
@@ -440,7 +451,7 @@ func TestOAuth_RedirectURL(t *testing.T) {
 
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, cfg), nil, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
-			redirect, err := c.RedirectURL(context.Background(), nil)
+			redirect, err := c.RedirectURL(t.Context(), nil)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.Equal(t, tt.authCodeUrlCalled, authCodeUrlCalled)
 
@@ -553,7 +564,7 @@ func TestOAuth_Logout(t *testing.T) {
 			}
 			c := ProvideOAuth(authn.ClientWithPrefix("azuread"), testConfigProvider(t, tt.cfg), mockService, fakeSocialSvc, nil, featuremgmt.WithFeatures(), tracing.InitializeTracerForTest())
 
-			redirect, ok := c.Logout(context.Background(), &authn.Identity{ID: "1", Type: claims.TypeUser}, &usertoken.UserToken{})
+			redirect, ok := c.Logout(t.Context(), &authn.Identity{ID: "1", Type: claims.TypeUser}, &usertoken.UserToken{})
 
 			assert.Equal(t, tt.expectedOK, ok)
 			if tt.expectedOK {
@@ -658,7 +669,7 @@ func (m mockConnector) AuthCodeURL(state string, opts ...oauth2.AuthCodeOption) 
 	return ""
 }
 
-var _ social.SocialConnector = new(fakeConnector)
+var _ social.SocialConnector = (*fakeConnector)(nil)
 
 type fakeConnector struct {
 	ExpectedUserInfo        *social.BasicUserInfo
