@@ -71,6 +71,11 @@ type ManagerKindRegistration interface {
 
 	// CheckAssignment decides who may assign the kind.
 	CheckAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error
+
+	// CheckTransition decides whether one update may move a resource from oldObj's manager kind
+	// to newObj's. changed reports that it allows the move. An error refuses it and says why.
+	// It is asked only when the kinds differ and exactly one of them is registered.
+	CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (changed bool, err error)
 }
 
 var managerKindRegistry = map[utils.ManagerKind]ManagerKindRegistration{}
@@ -109,6 +114,22 @@ func CheckRegisteredKindAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMet
 	}
 
 	return nil
+}
+
+// checkTransition asks the registration when exactly one of the kinds is registered.
+// A move between two registered or two non-registered kinds is refused.
+func checkTransition(oldObj, newObj utils.GrafanaMetaAccessor, from, to utils.ManagerKind) (bool, error) {
+	fromRegistration, fromRegistered := managerKindRegistry[from]
+	toRegistration, toRegistered := managerKindRegistry[to]
+
+	switch {
+	case fromRegistered && !toRegistered:
+		return fromRegistration.CheckTransition(oldObj, newObj)
+	case toRegistered && !fromRegistered:
+		return toRegistration.CheckTransition(oldObj, newObj)
+	}
+
+	return false, nil
 }
 
 func CheckManagerWriteAuthz(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error {
@@ -205,8 +226,19 @@ func CheckManagerOnUpdate(auth authtypes.AuthInfo, obj, old utils.GrafanaMetaAcc
 		return nil
 	}
 
-	if err := utils.CheckManagerPropertiesOnUpdate(managerOld, managerNew, hasOld, hasNew); err != nil {
-		return err
+	transition := false
+	if hasOld {
+		changed, err := checkTransition(old, obj, managerOld.Kind, managerNew.Kind)
+		if err != nil {
+			return err
+		}
+		transition = changed
+	}
+
+	if !transition {
+		if err := utils.CheckManagerPropertiesOnUpdate(managerOld, managerNew, hasOld, hasNew); err != nil {
+			return err
+		}
 	}
 
 	// Adding a manager or updating flags on the same owner. Gate only a *new* classic-FP
@@ -217,7 +249,7 @@ func CheckManagerOnUpdate(auth authtypes.AuthInfo, obj, old utils.GrafanaMetaAcc
 		}
 	}
 
-	if !hasOld {
+	if !hasOld || transition {
 		if err := CheckRegisteredKindAssignment(auth, obj); err != nil {
 			return err
 		}
