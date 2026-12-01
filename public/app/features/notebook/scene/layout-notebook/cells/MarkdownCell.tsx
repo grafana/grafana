@@ -114,7 +114,27 @@ export function MarkdownCell({
       return;
     }
     el.addEventListener('click', handleAnchorClick);
-    return () => el.removeEventListener('click', handleAnchorClick);
+
+    // Keep in-page hash links pointed at the current notebook URL so a modified click (or hover)
+    // opens the notebook with its path and query preserved instead of resolving against the
+    // document's <base href>.
+    const rewriteHashLinks = () => {
+      const { pathname, search } = locationService.getLocation();
+      el.querySelectorAll('a').forEach((anchor) => {
+        const href = anchor.getAttribute('href') ?? '';
+        const hashIndex = href.indexOf('#');
+        if (hashIndex >= 0) {
+          const fragment = href.slice(hashIndex);
+          anchor.setAttribute('href', `${pathname}${search}${fragment}`);
+        }
+      });
+    };
+    rewriteHashLinks();
+    const unlisten = locationService.getHistory().listen(() => rewriteHashLinks());
+    return () => {
+      unlisten();
+      el.removeEventListener('click', handleAnchorClick);
+    };
   }, [html, isEditing]);
 
   useEffect(() => {
@@ -183,8 +203,17 @@ export function MarkdownCell({
  * keeps Grafana's global link interceptor from turning the hash into an instant jump.
  */
 function handleAnchorClick(event: MouseEvent) {
+  // Leave modified clicks to the browser, matching Grafana's global link interceptor, so the
+  // hash URL can be opened in a new tab instead of being swallowed here.
+  if (event.ctrlKey || event.metaKey) {
+    return;
+  }
+
   const anchor = event.target instanceof Element ? event.target.closest('a') : null;
-  const id = headingIdFromHash(anchor?.getAttribute('href') ?? '');
+  const href = anchor?.getAttribute('href') ?? '';
+  const hashIndex = href.indexOf('#');
+  const hash = hashIndex >= 0 ? href.slice(hashIndex) : href;
+  const id = headingIdFromHash(hash);
   if (!id) {
     return;
   }
