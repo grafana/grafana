@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/api/routing"
@@ -443,31 +443,56 @@ func TestIntegrationSearchUsersPermissions_ShadowHTTP(t *testing.T) {
 	require.NoError(t, err)
 	f.service.SetLegacyUserPermissionsSearchShadow(searchShadow)
 
-	synctest.Test(t, func(t *testing.T) {
-		release := make(chan struct{})
-		f.client.beforeSearch = func(ctx context.Context) {
-			if shadow.IsShadow(ctx) {
-				<-release
-			}
+	shadowStarted := make(chan struct{}, 1)
+	release := make(chan struct{})
+	releaseShadow := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseShadow)
+	f.client.beforeSearch = func(ctx context.Context) {
+		if !shadow.IsShadow(ctx) {
+			return
 		}
-		req := f.server.NewGetRequest("/api/access-control/users/permissions/search?action=test:read")
-		webtest.RequestWithSignedInUser(req, f.caller(f.orgID, fmt.Sprintf("users:id:%d", alice.ID)))
-		rec := httptest.NewRecorder()
-		f.server.Mux.ServeHTTP(rec, req)
-		close(release)
+		select {
+		case shadowStarted <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
 
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		var got searchPermissionsResponse
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-		require.Equal(t, searchPermissionsResponse{alice.ID: {"test:read": {"tests:id:*"}}}, got)
-		synctest.Wait()
-		require.EqualValues(t, 1, f.client.calls.Load())
-		const metric = "grafana_accesscontrol_user_permissions_search_shadow_comparisons_total"
-		require.NoError(t, promtest.GatherAndCompare(reg, strings.NewReader(
-			"# HELP "+metric+" Permission search shadow comparisons by outcome.\n"+
-				"# TYPE "+metric+" counter\n"+
-				metric+"{result=\"match\"} 1\n"), metric))
-	})
+	// External SQL drivers can reuse connections whose goroutines belong to
+	// the fixture. Synchronize at the HTTP and RPC boundaries without a bubble.
+	const timeout = 5 * time.Second
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
+	req := f.server.NewGetRequest("/api/access-control/users/permissions/search?action=test:read").WithContext(ctx)
+	webtest.RequestWithSignedInUser(req, f.caller(f.orgID, fmt.Sprintf("users:id:%d", alice.ID)))
+	resp, err := f.server.Send(req)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, resp.Body.Close()) }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
+	var got searchPermissionsResponse
+	require.NoError(t, json.Unmarshal(body, &got))
+	require.Equal(t, searchPermissionsResponse{alice.ID: {"test:read": {"tests:id:*"}}}, got)
+
+	select {
+	case <-shadowStarted:
+	case <-ctx.Done():
+		t.Fatal("shadow RPC did not start")
+	}
+	releaseShadow()
+
+	const metric = "grafana_accesscontrol_user_permissions_search_shadow_comparisons_total"
+	wantMetric := "# HELP " + metric + " Permission search shadow comparisons by outcome.\n" +
+		"# TYPE " + metric + " counter\n" +
+		metric + "{result=\"match\"} 1\n"
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		assert.NoError(c, promtest.GatherAndCompare(reg, strings.NewReader(wantMetric), metric))
+	}, timeout, 10*time.Millisecond)
+	require.EqualValues(t, 1, f.client.calls.Load())
 }
 
 func TestIntegrationSearchUsersPermissions_Validation(t *testing.T) {
