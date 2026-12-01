@@ -178,6 +178,7 @@ export const useGrafanaContactPoints = ({
 
     return {
       ...contactPointsListResponse,
+      isLoading: false,
       contactPoints: enhanced,
     };
   }, [
