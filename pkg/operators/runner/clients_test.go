@@ -244,3 +244,28 @@ func TestRESTConfigPropagatesTraceContext(t *testing.T) {
 	require.Contains(t, traceparent, traceID.String(), "the parent trace must reach the API server")
 	require.NotEmpty(t, accessToken, "the exchanged token must still be sent")
 }
+
+func TestLoopbackClients(t *testing.T) {
+	loopback := &rest.Config{Host: "https://loopback", BearerToken: "loopback-token", TLSClientConfig: rest.TLSClientConfig{Insecure: true}}
+	// No [operator] or [grpc_client_authentication] keys: loopback Clients must not need them.
+	c := NewLoopbackClients(loopback)
+
+	restConfig, err := c.RESTConfig("folders_server_url", "folder.grafana.app")
+	require.NoError(t, err)
+	require.Equal(t, "https://loopback", restConfig.Host)
+	require.Equal(t, "loopback-token", restConfig.BearerToken)
+	require.Equal(t, "/apis", restConfig.APIPath)
+	require.Empty(t, loopback.APIPath, "the server's loopback config must not be mutated")
+
+	_, err = RESTClient(c, "dashboards_server_url", "dashboard.grafana.app")
+	require.NoError(t, err)
+
+	require.True(t, restConfig.Insecure, "the loopback TLS settings must be kept")
+
+	_, err = Remote(c)
+	require.ErrorIs(t, err, ErrNotRemote, "an operator that needs TLS or token exchange directly must not run on loopback")
+
+	remote, err := Remote(NewClients(setting.NewCfg()))
+	require.NoError(t, err)
+	require.NotNil(t, remote)
+}

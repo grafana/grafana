@@ -828,10 +828,10 @@ func TestService_checkPermission(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := setupService()
 
-			s.folderCache.Set(context.Background(), folderCacheKey("default"), newFolderTree(tc.folders))
+			s.folderCache.Set(t.Context(), folderCacheKey("default"), newFolderTree(tc.folders))
 			tc.check.Namespace = types.NamespaceInfo{Value: "default", OrgID: 1}
 			ns := types.NamespaceInfo{Value: "default", OrgID: 1}
-			got, err := s.checkPermission(context.Background(), s.getScopeMap(tc.permissions), nil, &tc.check, s.newFolderTreeGetter(context.Background(), ns, false))
+			got, err := s.checkPermission(t.Context(), s.getScopeMap(tc.permissions), nil, &tc.check, s.newFolderTreeGetter(t.Context(), ns, false))
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, got)
 		})
@@ -857,7 +857,7 @@ func TestService_mapping(t *testing.T) {
 		Namespace:      ns,
 		OrgID:          1,
 	}
-	ctx := types.WithAuthInfo(request.WithNamespace(context.Background(), ns), testUserA)
+	ctx := types.WithAuthInfo(request.WithNamespace(t.Context(), ns), testUserA)
 
 	testCases := []testCase{
 		{
@@ -983,7 +983,7 @@ func TestService_mapping(t *testing.T) {
 
 func TestService_checkPermission_folderCacheMissRecovery(t *testing.T) {
 	s := setupService()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// User has root folder access
 	userPermissions := map[string]bool{
@@ -1021,7 +1021,7 @@ func TestService_checkPermission_folderCacheMissRecovery(t *testing.T) {
 
 func TestService_listPermission_skipCache(t *testing.T) {
 	s := setupService()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// User has root folder access
 	userPermissions := map[string]bool{
@@ -1091,7 +1091,7 @@ func TestService_getUserTeams(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := setupService()
 			ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
 
@@ -1167,7 +1167,7 @@ func TestService_getUserBasicRole(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := setupService()
 			ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
 
@@ -1236,7 +1236,7 @@ func TestService_getUserPermissions(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := setupService()
 			ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
 
@@ -1621,11 +1621,11 @@ func TestService_listPermission(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := setupService()
 			if tc.folders != nil {
-				s.folderCache.Set(context.Background(), folderCacheKey("default"), newFolderTree(tc.folders))
+				s.folderCache.Set(t.Context(), folderCacheKey("default"), newFolderTree(tc.folders))
 			}
 
 			tc.list.Namespace = types.NamespaceInfo{Value: "default", OrgID: 1}
-			got, err := s.listPermission(context.Background(), s.getScopeMap(tc.permissions), &tc.list)
+			got, err := s.listPermission(t.Context(), s.getScopeMap(tc.permissions), &tc.list)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedAll, got.All)
 			assert.ElementsMatch(t, tc.expectedItems, got.Items)
@@ -1720,7 +1720,7 @@ func TestService_listPermissionWithFolderAuthz(t *testing.T) {
 			s.identityStore = &fakeIdentityStore{disableNsCheck: true}
 
 			if tc.folders != nil {
-				s.folderCache.Set(context.Background(), folderCacheKey("default"), newFolderTree(tc.folders))
+				s.folderCache.Set(t.Context(), folderCacheKey("default"), newFolderTree(tc.folders))
 			}
 
 			list := listRequest{
@@ -1734,7 +1734,7 @@ func TestService_listPermissionWithFolderAuthz(t *testing.T) {
 				Options:      &ListRequestOptions{},
 			}
 
-			got, err := s.listPermission(context.Background(), tc.resourceScopeMap, &list)
+			got, err := s.listPermission(t.Context(), tc.resourceScopeMap, &list)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedAll, got.All)
 			assert.ElementsMatch(t, tc.expectedFolders, got.Folders)
@@ -1767,7 +1767,7 @@ func TestService_Check(t *testing.T) {
 
 	t.Run("Require auth info", func(t *testing.T) {
 		s := setupService()
-		ctx := context.Background()
+		ctx := t.Context()
 		_, err := s.Check(ctx, &authzv1.CheckRequest{
 			Namespace: "org-12",
 			Subject:   "user:test-uid",
@@ -1858,7 +1858,7 @@ func TestService_Check(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 				store := &fakeStore{
 					userID:          userID,
@@ -2508,7 +2508,7 @@ func TestService_Check(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 				store := &fakeStore{
 					userID:          userID,
@@ -2578,7 +2578,7 @@ func TestService_Check(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				store := &fakeStore{userPermissions: tc.permissions}
 				s.store = store
 				s.permissionStore = store
@@ -2662,7 +2662,7 @@ func TestService_Check(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 
 				resp, err := s.Check(ctx, tc.req)
 				if tc.expectErr {
@@ -2695,7 +2695,7 @@ func TestService_K8sNativeFallback(t *testing.T) {
 		return s
 	}
 
-	ctx := types.WithAuthInfo(context.Background(), callingService)
+	ctx := types.WithAuthInfo(t.Context(), callingService)
 
 	t.Run("Check: unregistered group denied when no permissions", func(t *testing.T) {
 		s := setup([]accesscontrol.Permission{})
@@ -2840,7 +2840,7 @@ func TestService_checkPermissionWithFolderAuthz(t *testing.T) {
 		},
 		Rest: authn.AccessTokenClaims{Namespace: "org-12"},
 	})
-	ctx := types.WithAuthInfo(context.Background(), callingService)
+	ctx := types.WithAuthInfo(t.Context(), callingService)
 
 	const group = "widget.ext.grafana.app"
 
@@ -3020,7 +3020,7 @@ func TestService_CacheCheck(t *testing.T) {
 		Rest: authn.AccessTokenClaims{Namespace: "org-12"},
 	})
 
-	ctx := types.WithAuthInfo(context.Background(), callingService)
+	ctx := types.WithAuthInfo(t.Context(), callingService)
 	userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 
 	t.Run("Allow based on cached permissions", func(t *testing.T) {
@@ -3136,7 +3136,7 @@ func TestService_List(t *testing.T) {
 
 	t.Run("Require auth info", func(t *testing.T) {
 		s := setupService()
-		ctx := context.Background()
+		ctx := t.Context()
 		_, err := s.List(ctx, &authzv1.ListRequest{
 			Namespace: "org-12",
 			Subject:   "user:test-uid",
@@ -3220,7 +3220,7 @@ func TestService_List(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 				store := &fakeStore{
 					userID:          userID,
@@ -3294,7 +3294,7 @@ func TestService_List(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 				store := &fakeStore{
 					userID:          userID,
@@ -3357,7 +3357,7 @@ func TestService_List(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 				store := &fakeStore{userPermissions: tc.permissions}
 				s.store = store
 				s.permissionStore = store
@@ -3434,7 +3434,7 @@ func TestService_List(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
 				s := setupService()
-				ctx := types.WithAuthInfo(context.Background(), callingService)
+				ctx := types.WithAuthInfo(t.Context(), callingService)
 
 				resp, err := s.List(ctx, tc.req)
 				if tc.expectErr {
@@ -3501,7 +3501,7 @@ func TestService_getAnonymousPermissions(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := setupService()
 			if tc.anonRole != "" {
 				s.settings.AnonOrgRole = tc.anonRole
@@ -3542,7 +3542,7 @@ func TestService_CacheList(t *testing.T) {
 
 	t.Run("List based on cached permissions", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		s.idCache.Set(ctx, userIdentifierCacheKey("org-12", "test-uid"), *userID)
 		s.permCache.Set(ctx,
@@ -3568,7 +3568,7 @@ func TestService_CacheList(t *testing.T) {
 // actionSetsForVerb resolves the action sets a request maps to.
 func actionSetsForVerb(t *testing.T, group, resource, subresource, verb string) []string {
 	t.Helper()
-	_, actionSets, err := setupService().validateAction(context.Background(), group, resource, subresource, verb)
+	_, actionSets, err := setupService().validateAction(t.Context(), group, resource, subresource, verb)
 	require.NoError(t, err)
 	return actionSets
 }
@@ -3593,7 +3593,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("Require auth info", func(t *testing.T) {
 		s := setupService()
-		ctx := context.Background()
+		ctx := t.Context()
 		_, err := s.BatchCheck(ctx, &authzv1.BatchCheckRequest{
 			Namespace: "org-12",
 			Subject:   "user:test-uid",
@@ -3613,7 +3613,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("Empty checks list", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		resp, err := s.BatchCheck(ctx, &authzv1.BatchCheckRequest{
 			Namespace: "org-12",
 			Subject:   "user:test-uid",
@@ -3626,7 +3626,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("Invalid namespace", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		resp, err := s.BatchCheck(ctx, &authzv1.BatchCheckRequest{
 			Namespace: "", // Empty namespace
 			Subject:   "user:test-uid",
@@ -3649,7 +3649,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("Mismatched namespace", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		resp, err := s.BatchCheck(ctx, &authzv1.BatchCheckRequest{
 			Namespace: "org-13", // Different from calling service namespace
 			Subject:   "user:test-uid",
@@ -3672,7 +3672,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("Invalid subject", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		resp, err := s.BatchCheck(ctx, &authzv1.BatchCheckRequest{
 			Namespace: "org-12",
 			Subject:   "", // Empty subject
@@ -4007,7 +4007,7 @@ func TestService_BatchCheck(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := setupService()
-			ctx := types.WithAuthInfo(context.Background(), callingService)
+			ctx := types.WithAuthInfo(t.Context(), callingService)
 			userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 			store := &fakeStore{
 				userID:          userID,
@@ -4048,7 +4048,7 @@ func TestService_BatchCheck(t *testing.T) {
 
 	t.Run("should batch permission lookups efficiently", func(t *testing.T) {
 		s := setupService()
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		fStore := &fakeStore{
 			userID: userID,
@@ -4107,7 +4107,7 @@ func TestService_BatchCheck(t *testing.T) {
 	t.Run("should skip cache when freshness_timestamp is recent", func(t *testing.T) {
 		s := setupService()
 		s.settings.CacheTTL = 30 * time.Second
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		fStore := &fakeStore{
 			userID: userID,
@@ -4164,7 +4164,7 @@ func TestService_BatchCheck(t *testing.T) {
 	t.Run("should use cache when freshness_timestamp is old", func(t *testing.T) {
 		s := setupService()
 		s.settings.CacheTTL = 30 * time.Second
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		fStore := &fakeStore{
 			userID: userID,
@@ -4221,7 +4221,7 @@ func TestService_BatchCheck(t *testing.T) {
 	t.Run("should skip cache for entire group if any item requires fresh data", func(t *testing.T) {
 		s := setupService()
 		s.settings.CacheTTL = 30 * time.Second
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		fStore := &fakeStore{
 			userID: userID,
@@ -4308,7 +4308,7 @@ func TestService_BatchCheck(t *testing.T) {
 		ts := &trackingFolderStore{inner: fStore}
 		s.folderStore = ts
 		s.identityStore = &fakeIdentityStore{disableNsCheck: true}
-		return s, ts, types.WithAuthInfo(context.Background(), callingService)
+		return s, ts, types.WithAuthInfo(t.Context(), callingService)
 	}
 
 	dashCheck := func(id, verb string) *authzv1.BatchCheckItem {
@@ -4403,7 +4403,7 @@ func TestService_BatchCheck(t *testing.T) {
 		s.permissionStore = ts
 		s.folderStore = fStore
 		s.identityStore = &fakeIdentityStore{disableNsCheck: true}
-		return s, ts, types.WithAuthInfo(context.Background(), callingService)
+		return s, ts, types.WithAuthInfo(t.Context(), callingService)
 	}
 
 	t.Run("folder authz batch: mixed allowed and denied items", func(t *testing.T) {
@@ -4510,7 +4510,7 @@ func TestGetScopeMap_Settings(t *testing.T) {
 			},
 			Rest: authn.AccessTokenClaims{Namespace: "org-12"},
 		})
-		ctx := types.WithAuthInfo(context.Background(), callingService)
+		ctx := types.WithAuthInfo(t.Context(), callingService)
 
 		userID := &store.UserIdentifiers{UID: "test-uid", ID: 1}
 		fakeStr := &fakeStore{
@@ -4602,7 +4602,7 @@ func TestService_BatchCheckRebuildsFolderTreeAtMostOnce(t *testing.T) {
 	})
 
 	s := setupService()
-	ctx := types.WithAuthInfo(context.Background(), callingService)
+	ctx := types.WithAuthInfo(t.Context(), callingService)
 
 	// The tree holds one folder, so every check below asks about a folder missing
 	// from it.

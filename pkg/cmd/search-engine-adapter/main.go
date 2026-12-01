@@ -24,7 +24,7 @@ func main() {
 	flag.StringVar(&opts.Key.Namespace, "namespace", "default", "Grafana namespace")
 	flag.StringVar(&opts.Key.Group, "group", "dashboard.grafana.app", "Grafana API group")
 	flag.StringVar(&opts.Key.Resource, "resource", "dashboards", "Grafana resource")
-	flag.StringVar(&opts.Generation, "generation", "local", "logical index generation")
+	flag.StringVar(&opts.Generation, "generation", "", "optional fixed generation; defaults to the generation sent by Grafana")
 	flag.StringVar(&opts.SchemaRevision, "schema-revision", "", "logical field schema revision (defaults to the Grafana field schema hash)")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

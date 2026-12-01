@@ -6,7 +6,7 @@ import { type GrafanaTheme2, type NavModelItem, PluginExtensionPoints } from '@g
 import { t } from '@grafana/i18n';
 import { config, renderLimitedComponents } from '@grafana/runtime';
 import { Dropdown, Menu, MenuItem, ToolbarButton, useStyles2 } from '@grafana/ui';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { clearLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
@@ -55,7 +55,7 @@ export function ProfileButton({ profileNode, onToggleKioskMode }: Props) {
           props: {},
           components,
           limit: 1,
-          pluginId: SETUPGUIDE_PLUGIN_ID,
+          pluginId: SETUPGUIDE_APP_ID,
         })}
         {!config.auth.disableSignoutMenu && (
           <>

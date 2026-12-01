@@ -3028,6 +3028,13 @@ func schema_pkg_apis_provisioning_v0alpha1_RepositoryViewList(ref common.Referen
 							Format:      "",
 						},
 					},
+					"folderCountsEnabled": {
+						SchemaProps: spec.SchemaProps{
+							Description: "FolderCountsEnabled reports whether the migration tool may call the folder /counts API. Not every environment serves that API yet.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 					"maxRepositories": {
 						SchemaProps: spec.SchemaProps{
 							Description: "MaxRepositories is the maximum number of repositories allowed per namespace (0 = unlimited)",
