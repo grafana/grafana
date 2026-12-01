@@ -56,7 +56,8 @@ export function PageCanvasFrame({ canvas, pane, className, renderPage }: Props) 
               <p className={styles.closedText}>
                 {t(
                   'app-chrome.page-canvas.all-closed-hint',
-                  'Press Alt+Shift+T to reopen the last one, or reopen them all.'
+                  'Press {{shortcut}} to reopen the last one, or reopen them all.',
+                  { shortcut: 'Alt+Shift+T' }
                 )}
               </p>
               <Button

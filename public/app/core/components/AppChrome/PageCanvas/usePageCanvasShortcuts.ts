@@ -14,6 +14,9 @@ function isTextEntry(target: EventTarget | null): boolean {
 /**
  * While a canvas shows: Alt+W closes the active tab, Alt+Shift+T reopens the last closed one and Alt+C closes the
  * canvas. Alt, because browsers keep Cmd/Ctrl+W and Cmd/Ctrl+Shift+T; text fields keep the keys for typing.
+ *
+ * A document listener rather than KeybindingSrv: every route change resets Mousetrap's bindings, and the canvas stays
+ * mounted above the routes while its page tabs navigate.
  */
 export function usePageCanvasShortcuts(canvas: PageCanvasModel | null) {
   useEffect(() => {

@@ -287,7 +287,9 @@ export function PageCanvasTabs({ canvas, paneId }: Props) {
         )}
         <IconButton
           name="times"
-          tooltip={t('app-chrome.page-canvas.close-canvas', 'Close canvas (Alt+C)')}
+          tooltip={t('app-chrome.page-canvas.close-canvas-shortcut', 'Close canvas ({{shortcut}})', {
+            shortcut: 'Alt+C',
+          })}
           onClick={() => canvas.onCloseCanvas()}
         />
       </div>

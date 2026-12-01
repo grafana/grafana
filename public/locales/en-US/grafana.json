@@ -4433,8 +4433,8 @@
   "app-chrome": {
     "page-canvas": {
       "all-closed": "All tabs are closed",
-      "all-closed-hint": "Press Alt+Shift+T to reopen the last one, or reopen them all.",
-      "close-canvas": "Close canvas (Alt+C)",
+      "all-closed-hint": "Press {{shortcut}} to reopen the last one, or reopen them all.",
+      "close-canvas-shortcut": "Close canvas ({{shortcut}})",
       "close-named-tab": "Close {{label}}",
       "close-other-tabs": "Close other tabs",
       "close-tab": "Close tab",

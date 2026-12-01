@@ -215,6 +215,7 @@ describe('PageCanvasFrame', () => {
     const canvas = makeCanvas({ tabs: [], closedTabs: [tab('Report'), tab('Sources')] });
     const { user } = renderFrame(canvas);
     expect(screen.getByRole('heading', { name: 'All tabs are closed' })).toBeInTheDocument();
+    expect(screen.getByText('Press Alt+Shift+T to reopen the last one, or reopen them all.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reopen all tabs' }));
     expect(canvas.onReopen).toHaveBeenCalledWith(['Report', 'Sources']);
   });
