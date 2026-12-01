@@ -8982,6 +8982,7 @@
       "plugin-state": "Plugin state"
     },
     "data-source-read-only-message": {
+      "configured-elsewhere": "This data source was added by config, so its settings can’t be changed here. They’re managed in:",
       "title-provisioned-data-source": "Provisioned data source"
     },
     "data-source-settings-reducer": {

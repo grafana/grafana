@@ -233,7 +233,7 @@ export function EditDataSourceView({
   return (
     <form onSubmit={onSubmit}>
       {!hasWriteRights && <DataSourceMissingRightsMessage />}
-      {readOnly && <DataSourceReadOnlyMessage />}
+      {readOnly && <DataSourceReadOnlyMessage dataSource={dataSource} />}
       {dataSourceMeta.state && <DataSourcePluginState state={dataSourceMeta.state} />}
 
       <CloudInfoBox dataSource={dataSource} />
