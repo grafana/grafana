@@ -43,6 +43,21 @@ func TestFolderMoveRule(t *testing.T) {
 				item("destination", utils.VerbCreate, folderResource, "", ""),
 			}, tierProbes("from-", "child", "old")...), tierProbes("to-", "child", "")...),
 		},
+		// Root forms are kept as written in the probes.
+		{
+			name:   "folder move out of the general folder",
+			change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("general"), To: observed("new")},
+			want: append(append([]authlib.BatchCheckItem{
+				item("destination", utils.VerbCreate, folderResource, "", "new"),
+			}, tierProbes("from-", "child", "general")...), tierProbes("to-", "child", "new")...),
+		},
+		{
+			name:   "folder move to the general folder",
+			change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("general")},
+			want: append(append([]authlib.BatchCheckItem{
+				item("destination", utils.VerbCreate, folderResource, "", "general"),
+			}, tierProbes("from-", "child", "old")...), tierProbes("to-", "child", "general")...),
+		},
 		{
 			name:   "folder move out of the root folder",
 			change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: resolved("new")},
@@ -79,10 +94,15 @@ func TestFolderMoveRule(t *testing.T) {
 	}
 }
 
+// validateOnUpdate in pkg/registry/apis/folders/validate.go compares parents
+// with folder.ToLegacyFolderUID, so changing one root form for the other is not
+// a move there.
 func TestFolderMoveRuleDoesNotApply(t *testing.T) {
 	for _, change := range []Change{
 		{Action: ActionCreate, Resource: folderResource, Name: "child", To: observed("parent")},
 		{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("parent"), To: observed("parent")},
+		{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: observed("general")},
+		{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("general"), To: observed("")},
 		{Action: ActionDelete, Resource: folderResource, Name: "child", From: observed("parent")},
 		{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("old"), To: observed("new")},
 	} {
@@ -143,7 +163,7 @@ func TestFolderMoveRuleTier(t *testing.T) {
 		{name: "editor to admin", from: editor, to: admin, allowed: false},
 		{name: "viewer to admin", from: viewer, to: admin, allowed: false},
 		// Any one of create, update and delete is the Editor tier, so swapping
-		// one for another is not an escalation.
+		// one for another keeps the tier.
 		{name: "create alone is editor", from: viewer, to: creator, allowed: false},
 		{name: "update alone is editor", from: viewer, to: updater, allowed: false},
 		{name: "delete alone is editor", from: viewer, to: deleter, allowed: false},

@@ -137,6 +137,24 @@ var storageWriteCases = []struct {
 			item("create", utils.VerbCreate, folderResource, "child", ""),
 		},
 	},
+	// server.isFolderMove compares folders as written, so the two root forms
+	// are different folders to storage.
+	{
+		name:   "folder update from the empty root to general",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: observed("general")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", ""),
+			item("create", utils.VerbCreate, folderResource, "child", "general"),
+		},
+	},
+	{
+		name:   "folder update from general to the empty root",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("general"), To: observed("")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", "general"),
+			item("create", utils.VerbCreate, folderResource, "child", ""),
+		},
+	},
 	{
 		name:   "folder move out of the root folder",
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: resolved("new")},

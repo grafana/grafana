@@ -7,6 +7,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/folder"
 )
 
 // FolderMoveRule repeats the checks the folder API adds to a folder move. It
@@ -67,8 +68,11 @@ func (FolderMoveRule) Allowed(_ authlib.AuthInfo, c Change, results map[string]b
 	return destination && to <= from, nil
 }
 
+// isFolderMove follows the folder API, which treats both root forms as the
+// same parent; storage, and the probes, keep the folders as written.
 func isFolderMove(c Change) bool {
-	return c.Resource == folderResource && c.isMove()
+	return c.Resource == folderResource && c.Action == ActionUpdate &&
+		folder.ToLegacyFolderUID(c.From.Folder) != folder.ToLegacyFolderUID(c.To.Folder)
 }
 
 // tier is the Viewer, Editor or Admin level a requester holds on a folder.

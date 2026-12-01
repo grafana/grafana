@@ -3,6 +3,8 @@ package authz
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -102,13 +104,39 @@ var invalidChanges = []struct {
 	},
 }
 
-func withPrefix(prefix string, checks []authlib.BatchCheckItem) []authlib.BatchCheckItem {
+func withoutIDs(checks []authlib.BatchCheckItem) []authlib.BatchCheckItem {
 	out := make([]authlib.BatchCheckItem, 0, len(checks))
 	for _, check := range checks {
-		check.CorrelationID = prefix + check.CorrelationID
+		check.CorrelationID = ""
 		out = append(out, check)
 	}
 	return out
+}
+
+func allowedResults(checks []authlib.BatchCheckItem) map[string]authlib.BatchCheckResult {
+	results := make(map[string]authlib.BatchCheckResult, len(checks))
+	for _, check := range checks {
+		results[check.CorrelationID] = authlib.BatchCheckResult{Allowed: true}
+	}
+	return results
+}
+
+// idOf returns the CorrelationID the evaluation gave to the check that the rule
+// at ruleIndex named localID.
+func idOf(t *testing.T, e *Evaluation, ruleIndex int, localID string) string {
+	t.Helper()
+	for _, part := range e.parts {
+		if part.index != ruleIndex {
+			continue
+		}
+		for i, id := range part.ids {
+			if id == localID {
+				return e.checks[part.start+i].CorrelationID
+			}
+		}
+	}
+	t.Fatalf("rule %d has no check %q", ruleIndex, localID)
+	return ""
 }
 
 // destinationGetRule needs get on the resource in its destination.
@@ -190,33 +218,36 @@ func TestDefaultRules(t *testing.T) {
 			e, err := DefaultRules().Evaluate(t.Context(), alice, tt.change)
 			require.NoError(t, err)
 
-			want := withPrefix("r0-", tt.want)
+			want := tt.want
 			folderMoveChecks, isFolderMove, err := FolderMoveRule{}.Checks(t.Context(), alice, tt.change)
 			require.NoError(t, err)
-			want = append(want, withPrefix("r1-", folderMoveChecks)...)
+			want = append(want, folderMoveChecks...)
 			dashboardMoveChecks, isDashboardMove, err := DashboardMoveRule{}.Checks(t.Context(), alice, tt.change)
 			require.NoError(t, err)
-			want = append(want, withPrefix("r2-", dashboardMoveChecks)...)
+			want = append(want, dashboardMoveChecks...)
 			checks := e.Checks()
-			require.Equal(t, want, checks)
+			require.Equal(t, withoutIDs(want), withoutIDs(checks))
+			for i, check := range checks {
+				require.Equal(t, fmt.Sprintf("c%d", i), check.CorrelationID)
+			}
 
-			allowed, err := e.Allowed(allAllowed(checks))
+			allowed, err := e.Allowed(allowedResults(checks))
 			require.NoError(t, err)
 			require.True(t, allowed, "every check allowed")
 
 			var required []string
 			for _, check := range tt.want {
-				required = append(required, "r0-"+check.CorrelationID)
+				required = append(required, idOf(t, e, 0, check.CorrelationID))
 			}
 			if isFolderMove {
-				required = append(required, "r1-destination")
+				required = append(required, idOf(t, e, 1, "destination"))
 			}
 			if isDashboardMove {
-				required = append(required, "r2-destination")
+				required = append(required, idOf(t, e, 2, "destination"))
 			}
 			for _, id := range required {
-				results := allAllowed(checks)
-				results[id] = false
+				results := allowedResults(checks)
+				results[id] = authlib.BatchCheckResult{Allowed: false}
 				allowed, err := e.Allowed(results)
 				require.NoError(t, err)
 				require.False(t, allowed, "%s check denied", id)
@@ -225,16 +256,50 @@ func TestDefaultRules(t *testing.T) {
 	}
 }
 
-func TestDefaultRulesFolderMoveEscalation(t *testing.T) {
+func TestDefaultRulesFolderMoveTier(t *testing.T) {
 	move := Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("new")}
 	e, err := DefaultRules().Evaluate(t.Context(), alice, move)
 	require.NoError(t, err)
 
-	results := allAllowed(e.Checks())
-	results["r1-from-"+utils.VerbSetPermissions] = false
+	results := allowedResults(e.Checks())
+	results[idOf(t, e, 1, "from-"+utils.VerbSetPermissions)] = authlib.BatchCheckResult{Allowed: false}
 	allowed, err := e.Allowed(results)
 	require.NoError(t, err)
 	require.False(t, allowed, "admin under the new parent, editor under the old one")
+}
+
+func TestRuleSetResultErrors(t *testing.T) {
+	move := Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("new")}
+	e, err := DefaultRules().Evaluate(t.Context(), alice, move)
+	require.NoError(t, err)
+	lookupErr := errors.New("permission lookup failed")
+
+	for _, tt := range []struct {
+		name   string
+		result authlib.BatchCheckResult
+	}{
+		{name: "failed check reported as denied", result: authlib.BatchCheckResult{Allowed: false, Error: lookupErr}},
+		{name: "failed check reported as allowed", result: authlib.BatchCheckResult{Allowed: true, Error: lookupErr}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// A set_permissions probe under the new parent that reads as denied
+			// would lower that tier, so a failed one must not be read at all.
+			results := allowedResults(e.Checks())
+			results[idOf(t, e, 1, "to-"+utils.VerbSetPermissions)] = tt.result
+			allowed, err := e.Allowed(results)
+			require.ErrorIs(t, err, lookupErr)
+			require.False(t, allowed)
+		})
+	}
+
+	t.Run("a failed check is reported even after a deny", func(t *testing.T) {
+		results := allowedResults(e.Checks())
+		results[idOf(t, e, 0, "update")] = authlib.BatchCheckResult{Allowed: false}
+		results[idOf(t, e, 1, "to-get")] = authlib.BatchCheckResult{Error: lookupErr}
+		allowed, err := e.Allowed(results)
+		require.ErrorIs(t, err, lookupErr)
+		require.False(t, allowed)
+	})
 }
 
 func TestRuleSetWithCustomRule(t *testing.T) {
@@ -245,25 +310,28 @@ func TestRuleSetWithCustomRule(t *testing.T) {
 	e, err := rules.Evaluate(t.Context(), alice, create)
 	require.NoError(t, err)
 	require.Equal(t, []authlib.BatchCheckItem{
-		item("r0-create", utils.VerbCreate, dashboards, "", "team"),
-		item("r3-get", utils.VerbGet, dashboards, "dash", "team"),
+		item("c0", utils.VerbCreate, dashboards, "", "team"),
+		item("c1", utils.VerbGet, dashboards, "dash", "team"),
 	}, e.Checks())
+	result := func(storage, custom bool) map[string]authlib.BatchCheckResult {
+		return map[string]authlib.BatchCheckResult{"c0": {Allowed: storage}, "c1": {Allowed: custom}}
+	}
 
 	t.Run("allowed when every rule allows", func(t *testing.T) {
-		allowed, err := e.Allowed(map[string]bool{"r0-create": true, "r3-get": true})
+		allowed, err := e.Allowed(result(true, true))
 		require.NoError(t, err)
 		require.True(t, allowed)
 		require.Equal(t, map[string]bool{"get": true}, received, "the rule gets only its own results, by its own IDs")
 	})
 
 	t.Run("a custom deny wins over the default rules", func(t *testing.T) {
-		allowed, err := e.Allowed(map[string]bool{"r0-create": true, "r3-get": false})
+		allowed, err := e.Allowed(result(true, false))
 		require.NoError(t, err)
 		require.False(t, allowed)
 	})
 
 	t.Run("a default deny wins over a custom allow", func(t *testing.T) {
-		allowed, err := e.Allowed(map[string]bool{"r0-create": false, "r3-get": true})
+		allowed, err := e.Allowed(result(false, true))
 		require.NoError(t, err)
 		require.False(t, allowed)
 	})
@@ -272,9 +340,9 @@ func TestRuleSetWithCustomRule(t *testing.T) {
 		remove := Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: observed("team")}
 		e, err := rules.Evaluate(t.Context(), alice, remove)
 		require.NoError(t, err)
-		require.Equal(t, []authlib.BatchCheckItem{item("r0-delete", utils.VerbDelete, dashboards, "dash", "team")}, e.Checks())
+		require.Equal(t, []authlib.BatchCheckItem{item("c0", utils.VerbDelete, dashboards, "dash", "team")}, e.Checks())
 
-		allowed, err := e.Allowed(map[string]bool{"r0-delete": true})
+		allowed, err := e.Allowed(map[string]authlib.BatchCheckResult{"c0": {Allowed: true}})
 		require.NoError(t, err)
 		require.True(t, allowed)
 	})
@@ -295,9 +363,9 @@ func TestRuleSetWithRuleWithoutChecks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e, err := rules.Evaluate(t.Context(), tt.requester, update)
 			require.NoError(t, err)
-			require.Equal(t, []authlib.BatchCheckItem{item("r0-update", utils.VerbUpdate, dashboards, "dash", "team")}, e.Checks())
+			require.Equal(t, []authlib.BatchCheckItem{item("c0", utils.VerbUpdate, dashboards, "dash", "team")}, e.Checks())
 
-			allowed, err := e.Allowed(map[string]bool{"r0-update": true})
+			allowed, err := e.Allowed(map[string]authlib.BatchCheckResult{"c0": {Allowed: true}})
 			require.NoError(t, err)
 			require.Equal(t, tt.allowed, allowed)
 		})
@@ -313,7 +381,7 @@ func TestRuleSetWithoutApplicableRules(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, e.Checks())
 
-	allowed, err := e.Allowed(map[string]bool{})
+	allowed, err := e.Allowed(map[string]authlib.BatchCheckResult{})
 	require.NoError(t, err)
 	require.False(t, allowed)
 	require.Equal(t, 1, checksCalls)
@@ -326,11 +394,19 @@ func TestRuleSetCheckIDs(t *testing.T) {
 		return item(id, utils.VerbGet, dashboards, "dash", "team")
 	}
 
-	t.Run("the same ID in two rules stays unique", func(t *testing.T) {
+	t.Run("the same ID in two rules gets two IDs", func(t *testing.T) {
 		rules := RuleSet{staticChecksRule{checks: []authlib.BatchCheckItem{get("a")}}, staticChecksRule{checks: []authlib.BatchCheckItem{get("a")}}}
 		e, err := rules.Evaluate(t.Context(), alice, create)
 		require.NoError(t, err)
-		require.Equal(t, []authlib.BatchCheckItem{get("r0-a"), get("r1-a")}, e.Checks())
+		require.Equal(t, []authlib.BatchCheckItem{get("c0"), get("c1")}, e.Checks())
+	})
+
+	t.Run("rule IDs of any length or form stay out of the check IDs", func(t *testing.T) {
+		long := strings.Repeat("x", 64) + ":/ ."
+		e, err := RuleSet{staticChecksRule{checks: []authlib.BatchCheckItem{get(long)}}}.Evaluate(t.Context(), alice, create)
+		require.NoError(t, err)
+		require.Equal(t, []authlib.BatchCheckItem{get("c0")}, e.Checks())
+		require.Equal(t, "c0", idOf(t, e, 0, long))
 	})
 
 	for _, tt := range []struct {
@@ -339,7 +415,6 @@ func TestRuleSetCheckIDs(t *testing.T) {
 	}{
 		{name: "missing ID", checks: []authlib.BatchCheckItem{get("")}},
 		{name: "duplicate ID within a rule", checks: []authlib.BatchCheckItem{get("a"), get("a")}},
-		{name: "ID with characters OpenFGA rejects", checks: []authlib.BatchCheckItem{get("a:b")}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			e, err := RuleSet{staticChecksRule{checks: tt.checks}}.Evaluate(t.Context(), alice, create)
@@ -354,10 +429,10 @@ func TestRuleSetResultsMustMatchChecks(t *testing.T) {
 	e, err := DefaultRules().Evaluate(t.Context(), alice, create)
 	require.NoError(t, err)
 
-	for name, results := range map[string]map[string]bool{
+	for name, results := range map[string]map[string]authlib.BatchCheckResult{
 		"no results":     {},
-		"unknown result": {"r0-update": true},
-		"extra result":   {"r0-create": true, "r0-update": true},
+		"unknown result": {"c1": {Allowed: true}},
+		"extra result":   {"c0": {Allowed: true}, "c1": {Allowed: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			allowed, err := e.Allowed(results)
