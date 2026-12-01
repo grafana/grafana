@@ -13,7 +13,7 @@ const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
 
 /**
- * Returns the app manifests of the groups the server serves, such as the kinds each app defines.
+ * Returns the app manifests the server lists, with the kinds each app defines.
  * Answers are cached until `invalidateAPIDiscovery()` or a page reload.
  *
  * Resolves `[]` when the answer is unknown: there is no user session (e.g. a public dashboard), or the
