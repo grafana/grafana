@@ -40,10 +40,11 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				"apiVersion":"dashboard.grafana.app/v1beta1","kind":"LibraryPanel",
 				"metadata":{"name":"beta-panel"},
 				"spec":{"title":"Library title","panel":{"type":"text","title":"Display title",
-					"options":{"content":"initial"},"maxDataPoints":100,"futureSetting":false}}
+					"options":{"content":"initial"},"maxDataPoints":100,"futureSetting":false,"maxPerRow":"legacy"}}
 			}`), &fixture))
 			_, err := beta.Resource.Create(t.Context(), &fixture, metav1.CreateOptions{})
-			require.True(t, apierrors.IsInvalid(err), "strict by default: %v", err)
+			require.True(t, apierrors.IsInvalid(err), "invalid known fields are rejected by default: %v", err)
+			require.ErrorContains(t, err, "maxPerRow")
 			created, err := beta.Resource.Create(t.Context(), &fixture, metav1.CreateOptions{FieldValidation: metav1.FieldValidationWarn})
 			require.NoError(t, err)
 			require.Equal(t, fixture.GetName(), created.GetName())
@@ -60,15 +61,17 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, int64(200), spec["maxDataPoints"])
 			require.Equal(t, false, spec["futureSetting"])
+			require.Equal(t, "legacy", spec["maxPerRow"])
 			require.Equal(t, "Display title", spec["title"])
 
 			if mode == grafanarest.Mode5 {
 				_, err = beta.Resource.Patch(t.Context(), fixture.GetName(), types.MergePatchType,
-					[]byte(`{"spec":{"panel":{"futureSetting":null,"options":{"content":"patched"}}}}`), metav1.PatchOptions{})
+					[]byte(`{"spec":{"panel":{"futureSetting":null,"maxPerRow":null,"options":{"content":"patched"}}}}`), metav1.PatchOptions{})
 			} else {
 				// Legacy SQL objects have no Kubernetes UID, which the built-in
 				// merge-patch handler requires. Use the existing update contract.
 				unstructured.RemoveNestedField(got.Object, "spec", "panel", "futureSetting")
+				unstructured.RemoveNestedField(got.Object, "spec", "panel", "maxPerRow")
 				require.NoError(t, unstructured.SetNestedField(got.Object, "patched", "spec", "panel", "options", "content"))
 				_, err = beta.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
 			}
