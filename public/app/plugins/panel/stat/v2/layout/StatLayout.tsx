@@ -1,5 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { memo, type MouseEventHandler, type ReactNode } from 'react';
+import useMeasure from 'react-use/lib/useMeasure';
 
 import { type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
@@ -19,19 +20,38 @@ export interface StatLayoutProps {
   onClick?: MouseEventHandler<HTMLElement>;
   /** Comparison badge, rendered below the stat. */
   comparison?: ReactNode;
-  /** Chart, rendered to the right (wide) or below (tall). */
-  chart?: ReactNode;
+  /**
+   * Renders the chart in the space left next to (wide) or below (tall) the text, so it never overlaps the
+   * label, stat or comparison. It is not called when that space is too small for a chart.
+   */
+  renderChart?: (size: { width: number; height: number }) => ReactNode;
 }
 
+const MIN_CHART_WIDTH = 48;
+const MIN_CHART_HEIGHT = 32;
+
 export const StatLayout = memo(
-  ({ value, size, format, width, height, className, onClick, comparison, chart }: StatLayoutProps) => {
+  ({ value, size, format, width, height, className, onClick, comparison, renderChart }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
     const styles = useStyles2(getStyles, spec, format);
+    const [textRef, textSize] = useMeasure<HTMLDivElement>();
+
+    const padding = theme.spacing.gridSize * 2;
+    const gap = theme.spacing.gridSize;
+    const chartSize =
+      format === 'tall'
+        ? { width: width - 2 * padding, height: height - 2 * padding - textSize.height - gap }
+        : { width: width - 2 * padding - textSize.width - gap, height: height - 2 * padding };
+    const chart =
+      renderChart && chartSize.width >= MIN_CHART_WIDTH && chartSize.height >= MIN_CHART_HEIGHT
+        ? renderChart({ width: Math.floor(chartSize.width), height: Math.floor(chartSize.height) })
+        : null;
 
     const content = (
       <>
         <Stack
+          ref={textRef}
           direction="column"
           alignItems="flex-start"
           justifyContent={format === 'tall' ? 'flex-start' : 'center'}
@@ -81,6 +101,7 @@ const getStyles = (theme: GrafanaTheme2, spec: StatTypeSpec, format: StatLayoutF
     flexDirection: format === 'tall' ? 'column' : 'row',
     gap: theme.spacing(1),
     padding: theme.spacing(2),
+    boxSizing: 'border-box',
     overflow: 'hidden',
     textAlign: 'left',
     color: theme.colors.text.primary,
@@ -111,6 +132,9 @@ const getStyles = (theme: GrafanaTheme2, spec: StatTypeSpec, format: StatLayoutF
   }),
   chart: css({
     flex: 1,
+    display: 'flex',
+    alignItems: format === 'tall' ? 'flex-start' : 'center',
+    justifyContent: 'flex-end',
     minWidth: 0,
     minHeight: 0,
   }),

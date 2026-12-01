@@ -1,0 +1,85 @@
+import { css } from '@emotion/css';
+import { memo, useMemo, useState } from 'react';
+
+import { type FieldSparkline, type GrafanaTheme2, type TimeZone } from '@grafana/data';
+import { Portal, UPlotChart, useStyles2, useTheme2, VizTooltipContainer } from '@grafana/ui';
+import { getStackingGroups, preparePlotData2 } from '@grafana/ui/internal';
+
+import { type ChartHover, prepareChartConfig } from './chartConfig';
+import { prepareChartFrame } from './prepareChart';
+
+export interface StatChartProps {
+  sparkline: FieldSparkline;
+  width: number;
+  height: number;
+  color: string;
+  showArea: boolean;
+  showAxes: boolean;
+  timeZone?: TimeZone;
+}
+
+// A line or area with no box, background or border. It is a fixed size, so it never takes room from the
+// label, stat or comparison.
+export const StatChart = memo(({ sparkline, width, height, color, showArea, showAxes, timeZone }: StatChartProps) => {
+  const theme = useTheme2();
+  const styles = useStyles2(getStyles);
+  const [hover, setHover] = useState<ChartHover | null>(null);
+
+  const chart = useMemo(() => {
+    const frame = prepareChartFrame(sparkline);
+    if (!frame) {
+      return undefined;
+    }
+    return {
+      data: preparePlotData2(frame, getStackingGroups(frame)),
+      config: prepareChartConfig({
+        sparkline,
+        frame,
+        theme,
+        color,
+        showArea,
+        showAxes,
+        timeZone,
+        onHover: setHover,
+      }),
+    };
+  }, [sparkline, theme, color, showArea, showAxes, timeZone]);
+
+  if (!chart || width <= 0 || height <= 0) {
+    return null;
+  }
+
+  return (
+    <div className={styles.chart} data-testid="stat-chart">
+      <UPlotChart data={chart.data} config={chart.config} width={width} height={height} />
+      {hover && (
+        <Portal>
+          <VizTooltipContainer position={{ x: hover.left, y: hover.top }} offset={{ x: 10, y: 10 }}>
+            <div className={styles.tooltipValue}>{hover.display}</div>
+            {hover.time && <div className={styles.tooltipTime}>{hover.time}</div>}
+          </VizTooltipContainer>
+        </Portal>
+      )}
+    </div>
+  );
+});
+StatChart.displayName = 'StatChart';
+
+const getStyles = (theme: GrafanaTheme2) => ({
+  chart: css({
+    // The chart never has a box, background or border.
+    background: 'none',
+    border: 'none',
+    boxShadow: 'none',
+    lineHeight: 0,
+  }),
+  tooltipValue: css({
+    fontWeight: theme.typography.fontWeightMedium,
+    padding: theme.spacing(0.5, 1, 0, 1),
+  }),
+  tooltipTime: css({
+    color: theme.colors.text.secondary,
+    fontSize: theme.typography.bodySmall.fontSize,
+    padding: theme.spacing(0, 1, 0.5, 1),
+  }),
+});
