@@ -55,3 +55,16 @@ type Change struct {
 func (c Change) isMove() bool {
 	return c.Action == ActionUpdate && c.From.Folder != c.To.Folder
 }
+
+// clone copies the locations, so that the copy does not share them with c.
+func (c Change) clone() Change {
+	if c.From != nil {
+		from := *c.From
+		c.From = &from
+	}
+	if c.To != nil {
+		to := *c.To
+		c.To = &to
+	}
+	return c
+}

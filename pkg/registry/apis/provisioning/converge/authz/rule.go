@@ -15,6 +15,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/folder"
 )
 
 // ErrInvalidChange is returned for a change that cannot be checked.
@@ -61,7 +62,10 @@ type evaluationPart struct {
 }
 
 // Evaluate validates c, then collects the checks of every rule that applies.
-// A check other than create must have a name or a folder.
+// A check other than create must have a name or a folder that is not the root.
+// The evaluation keeps its own copy of c, and every rule gets a separate copy,
+// so later changes to the caller's locations, or a rule's changes to its copy,
+// do not change what the rules judge.
 func (s RuleSet) Evaluate(ctx context.Context, requester authlib.AuthInfo, c Change) (*Evaluation, error) {
 	if requester == nil {
 		return nil, errors.New("missing requester")
@@ -70,9 +74,9 @@ func (s RuleSet) Evaluate(ctx context.Context, requester authlib.AuthInfo, c Cha
 		return nil, err
 	}
 
-	e := &Evaluation{requester: requester, change: c}
+	e := &Evaluation{requester: requester, change: c.clone()}
 	for i, rule := range s {
-		checks, applies, err := rule.Checks(ctx, requester, c)
+		checks, applies, err := rule.Checks(ctx, requester, e.change.clone())
 		if err != nil {
 			return nil, err
 		}
@@ -87,8 +91,9 @@ func (s RuleSet) Evaluate(ctx context.Context, requester authlib.AuthInfo, c Cha
 			if id == "" || seen[id] {
 				return nil, fmt.Errorf("rule %d: missing or duplicate check ID %q", i, id)
 			}
-			// Without a name and a folder, any grant on the kind would allow the check.
-			if check.Verb != utils.VerbCreate && check.Name == "" && check.Folder == "" {
+			// Without a name and with no folder, or the root in either form, the
+			// backend may answer from any grant on the kind.
+			if check.Verb != utils.VerbCreate && check.Name == "" && folder.IsRootFolderUID(check.Folder) {
 				return nil, fmt.Errorf("rule %d: %s check without a name or a folder", i, check.Verb)
 			}
 			seen[id] = true
@@ -139,7 +144,7 @@ func (e *Evaluation) Allowed(results map[string]authlib.BatchCheckResult) (bool,
 		for i, id := range part.ids {
 			own[id] = allowed[part.start+i]
 		}
-		ok, err := part.rule.Allowed(e.requester, e.change, own)
+		ok, err := part.rule.Allowed(e.requester, e.change.clone(), own)
 		if err != nil || !ok {
 			return false, err
 		}
