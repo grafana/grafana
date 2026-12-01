@@ -1125,6 +1125,7 @@ github.com/gorilla/handlers v1.5.2/go.mod h1:dX+xVpaxdSw+q0Qek8SSsl3dfMk3jNddUkM
 github.com/gorilla/mux v1.8.0/go.mod h1:DVbg23sWSpFRCP0SfiEN6jmj59UnW/n46BH5rLB71So=
 github.com/gorilla/websocket v1.4.2/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
 github.com/grafana/alerting v0.0.0-20261120142630-6b20a0ecf293/go.mod h1:w6WjlRw178k8vWrLk3L0NXgXasSxr21EaPMBuy4ZuBA=
+github.com/grafana/alerting v0.0.0-20261127163509-742fb7f49c95/go.mod h1:OBTA0aLcxDpJX8ZzO6CCtmMggh8/yKZO1FOpx1NNtcQ=
 github.com/grafana/authlib v0.0.0-20260922202713-e3b571f7135d/go.mod h1:1y/QFuWzHw/S70DfBTA9odWcmqd/r/YuCUylNXohIrI=
 github.com/grafana/authlib/types v0.0.0-20260304161757-e152786a5bb4/go.mod h1:j+YTXmAcD4zCNyl4QSNqYSEe/q9KgrH1btodnhK29hI=
 github.com/grafana/cog v0.2.2/go.mod h1:8kbdBnF7hZhp7nB3zojgiHP4A8urY8hJOQulHcVnwDo=
