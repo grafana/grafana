@@ -23,6 +23,9 @@ import (
 // ProvideHistoryJobCleanup builds the age-based cleanup runner shared by the
 // provisioning API server and the standalone jobs operator. Expiration is
 // both the age threshold and the interval between sweeps.
+//
+// Pass the same ctx to Run. The fallback uses this context for DELETE requests,
+// so cancelling it during shutdown also cancels any in-flight deletes.
 func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration) (app.Runnable, error) {
 	cleaner := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
 	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
