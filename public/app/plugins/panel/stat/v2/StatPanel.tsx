@@ -25,7 +25,6 @@ import { StatLayout } from './layout/StatLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
-
 export const StatPanel = memo(
   ({
     timeRange,
@@ -152,21 +151,18 @@ export const StatPanel = memo(
     }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
 
     return (
-      <>
-        <Global styles={interTightFontStyles} />
-        <VizRepeater
-          getValues={getValues}
-          getAlignmentFactors={getDisplayValueAlignmentFactors}
-          renderValue={renderValue}
-          width={width}
-          height={height}
-          source={data}
-          itemSpacing={3}
-          renderCounter={renderCounter}
-          autoGrid={true}
-          orientation={options.orientation}
-        />
-      </>
+      <VizRepeater
+        getValues={getValues}
+        getAlignmentFactors={getDisplayValueAlignmentFactors}
+        renderValue={renderValue}
+        width={width}
+        height={height}
+        source={data}
+        itemSpacing={3}
+        renderCounter={renderCounter}
+        autoGrid={true}
+        orientation={options.orientation}
+      />
     );
   }
 );

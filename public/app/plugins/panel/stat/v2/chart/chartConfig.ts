@@ -19,10 +19,10 @@ import {
 } from '@grafana/schema';
 import { UPlotConfigBuilder } from '@grafana/ui';
 
-import { getLastValueIndex, getYRange } from './prepareChart';
+import { getMarkedIndex, getYRange } from './prepareChart';
 
-export const LINE_WIDTH = 1.5;
-export const END_DOT_SIZE = 6;
+const LINE_WIDTH = 1.5;
+const END_DOT_SIZE = 6;
 // The area fades out toward the bottom of the chart.
 const AREA_FILL_OPACITY = 35;
 const GRID_LINES = 2;
@@ -37,7 +37,7 @@ export function formatChartTime(timestamp: number, spanMs: number, timeZone?: Ti
   return dateTimeFormat(timestamp, { timeZone, format: spanMs >= 2 * DAY_MS ? 'MMM D' : 'MMM D, HH:mm' });
 }
 
-export function getXRange(sparkline: FieldSparkline): [number, number] {
+function getXRange(sparkline: FieldSparkline): [number, number] {
   if (sparkline.x) {
     if (sparkline.timeRange && sparkline.x.type === FieldType.time) {
       return [sparkline.timeRange.from.valueOf(), sparkline.timeRange.to.valueOf()];
@@ -172,7 +172,7 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     });
   }
 
-  const lastIndex = getLastValueIndex(frame);
+  const markedIndex = getMarkedIndex(sparkline, frame);
   builder.addSeries({
     pxAlign: false,
     scaleKey,
@@ -182,10 +182,10 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     lineWidth: LINE_WIDTH,
     fillOpacity: showArea ? AREA_FILL_OPACITY : 0,
     gradientMode: showArea ? GraphGradientMode.Opacity : GraphGradientMode.None,
-    showPoints: lastIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
+    showPoints: markedIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
     pointSize: END_DOT_SIZE,
     pointColor: color,
-    pointsFilter: lastIndex >= 0 ? [lastIndex] : undefined,
+    pointsFilter: markedIndex >= 0 ? [markedIndex] : undefined,
   });
 
   if (onHover) {
