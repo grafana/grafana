@@ -86,6 +86,12 @@ func ToFolderErrorResponse(err error) response.Response {
 		return response.JSON(http.StatusPreconditionFailed, util.DynMap{"status": "version-mismatch", "message": folder.ErrVersionMismatch.Error()})
 	}
 
+	// Pending external resources aren't contention: a retry fails the same way until they're resolved.
+	if errors.Is(err, folder.ErrFolderHasPendingExternalResources) ||
+		(statusErr != nil && statusErr.ErrStatus.Details != nil && string(statusErr.ErrStatus.Details.UID) == folder.PendingExternalResourcesMessageID) {
+		return response.Error(http.StatusConflict, "folder has pending external resources", err)
+	}
+
 	// A storage conflict can be write contention rather than a confirmed duplicate UID.
 	if statusErr != nil && (statusErr.ErrStatus.Code == http.StatusConflict || k8sErrors.IsConflict(statusErr)) {
 		return response.Error(http.StatusConflict, "the folder operation conflicted with another request; please retry", err)

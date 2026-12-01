@@ -1707,3 +1707,53 @@ func TestDeleteFolderDashboardFailureLetsInFlightDeletesFinish(t *testing.T) {
 		require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
 	})
 }
+
+type folderDeleteClient struct {
+	client.K8sHandler
+	deleted []string
+	options []metav1.DeleteOptions
+}
+
+func (c *folderDeleteClient) Delete(_ context.Context, name string, _ int64, options metav1.DeleteOptions) error {
+	c.deleted = append(c.deleted, name)
+	c.options = append(c.options, options)
+	return nil
+}
+
+func TestDeleteFolderForcedCascade(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		forceDeleteRules   bool
+		cascade, async     bool
+		wantForcedDeletion bool
+	}{
+		{name: "forced with the cascade on goes through the folder API", forceDeleteRules: true, cascade: true, wantForcedDeletion: true},
+		{name: "not forced keeps the legacy path", cascade: true},
+		{name: "cascade off", forceDeleteRules: true},
+		{name: "async cascade", forceDeleteRules: true, cascade: true, async: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			featuremgmt.WithFlagValues(t, map[string]any{
+				featuremgmt.FlagKubernetesFolderCascadeDelete:             tc.cascade,
+				featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: tc.async,
+			})
+			svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+			folders := &folderDeleteClient{}
+			svc.k8sclient = folders
+			cmd.ForceDeleteRules = tc.forceDeleteRules
+
+			require.NoError(t, svc.Delete(ctx, cmd))
+
+			store := svc.unifiedStore.(*dashboardDeleteStore)
+			if !tc.wantForcedDeletion {
+				require.Empty(t, folders.deleted)
+				require.True(t, store.deleted)
+				return
+			}
+			require.Equal(t, []string{"folder"}, folders.deleted)
+			require.NotNil(t, folders.options[0].GracePeriodSeconds)
+			require.Zero(t, *folders.options[0].GracePeriodSeconds)
+			require.False(t, store.deleted, "the subtree is left to the folder API's cascade")
+		})
+	}
+}

@@ -68,7 +68,7 @@ func TestCountMetricsLabelTheCaller(t *testing.T) {
 	require.Equal(t, 200, resp.status)
 
 	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}
-	require.NoError(t, validateOnDelete(t.Context(), folder, m.wrap(search, countCallerDeleteCheck), nil, false, nil))
+	require.NoError(t, validateOnDelete(t.Context(), folder, m.wrap(search, countCallerDeleteCheck), nil, nil, false, nil))
 
 	require.Equal(t, 1.0, testutil.ToFloat64(m.requests.WithLabelValues("counts_endpoint", "ok", "enabled")))
 	require.Equal(t, 1.0, testutil.ToFloat64(m.requests.WithLabelValues("delete_check", "ok", "enabled")))

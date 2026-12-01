@@ -188,6 +188,25 @@ func TestToFolderErrorResponse(t *testing.T) {
 			}),
 		},
 		{
+			name: "pending external resources keep their message across the folder API",
+			input: &k8sErrors.StatusError{
+				ErrStatus: metav1.Status{
+					Code:    http.StatusConflict,
+					Reason:  metav1.StatusReasonConflict,
+					Message: "folder has pending external resources",
+					Details: &metav1.StatusDetails{UID: folder.PendingExternalResourcesMessageID},
+				},
+			},
+			want: response.Error(http.StatusConflict, "folder has pending external resources", &k8sErrors.StatusError{
+				ErrStatus: metav1.Status{
+					Code:    http.StatusConflict,
+					Reason:  metav1.StatusReasonConflict,
+					Message: "folder has pending external resources",
+					Details: &metav1.StatusDetails{UID: folder.PendingExternalResourcesMessageID},
+				},
+			}),
+		},
+		{
 			name: "kubernetes status error with empty message - 403 forbidden",
 			input: &k8sErrors.StatusError{
 				ErrStatus: metav1.Status{

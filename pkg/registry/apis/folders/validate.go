@@ -11,10 +11,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/client-go/dynamic"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -43,6 +47,29 @@ var (
 	ErrAPIUIDTooLong = errutil.BadRequest("folder.uid-too-long", errutil.WithPublicMessage("uid too long, max 40 characters")).
 				Errorf("%w", dashboards.ErrDashboardUidTooLong)
 )
+
+// External resources are served by an app plugin that may not be installed, so a missing group or
+// resource means there is nothing to block or delete.
+var (
+	externalResourceClaimGVR = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresourceclaims"}
+	externalResourceGVR      = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresources"}
+)
+
+// externalResourceFolderLabel is set on claims, which aren't indexed in search, so they can be found
+// by folder with a label selector.
+const externalResourceFolderLabel = "externalresource.grafana.app/folder"
+
+// claimSelectorBatchSize bounds the folder UIDs in one claim label selector.
+const claimSelectorBatchSize = 100
+
+var errFolderHasPendingExternalResources = folder.ErrFolderHasPendingExternalResources.Errorf("folder has pending external resources")
+
+// resourceClientFunc resolves a dynamic client for one resource; a nil client means none is configured.
+type resourceClientFunc func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+
+func isResourceMissing(err error) bool {
+	return apierrors.IsNotFound(err) || meta.IsNoMatchError(err)
+}
 
 var errOwnerRefsOnManagedFolder = fmt.Errorf("cannot set owner references on folders managed by a repository")
 
@@ -593,13 +620,241 @@ func getChildrenBatch(ctx context.Context, searcher resourcepb.ResourceIndexClie
 	return children, hasMore, nil
 }
 
+// newClaimLookup returns a function reporting whether any claim targets one of the given folder UIDs,
+// along with the context to call it with: claims are listed as the service identity. The function is nil
+// when there is no client to ask, which means no claims. A missing group makes the function return an
+// error that isResourceMissing recognizes.
+func newClaimLookup(ctx context.Context, namespace string, claimClient resourceClientFunc) (context.Context, func(uids []string) (bool, error), error) {
+	if claimClient == nil {
+		return ctx, nil, nil
+	}
+	svc, err := claimClient(ctx)
+	if err != nil {
+		return ctx, nil, sanitizedBackendError(ctx, "externalResourceClaimClient", err)
+	}
+	if svc == nil {
+		return ctx, nil, nil
+	}
+	ns, err := authlib.ParseNamespace(namespace)
+	if err != nil {
+		return ctx, nil, err
+	}
+	ctx = identity.WithServiceIdentityContext(ctx, ns.OrgID)
+	client := (*svc).Namespace(namespace)
+
+	return ctx, func(uids []string) (bool, error) {
+		// Folder UIDs may start or end with '-' or '_', which label values can't, so no claim can
+		// target those folders.
+		uids = slices.DeleteFunc(slices.Clone(uids), func(uid string) bool {
+			return len(validation.IsValidLabelValue(uid)) > 0
+		})
+		for batch := range slices.Chunk(uids, claimSelectorBatchSize) {
+			req, err := labels.NewRequirement(externalResourceFolderLabel, selection.In, batch)
+			if err != nil {
+				return false, err
+			}
+			list, err := client.List(ctx, metav1.ListOptions{LabelSelector: labels.NewSelector().Add(*req).String(), Limit: 1})
+			if err != nil {
+				return false, err
+			}
+			if len(list.Items) > 0 {
+				return true, nil
+			}
+		}
+		return false, nil
+	}, nil
+}
+
+// countExternalResources counts the external resource links in the given folders. Without the plugin
+// the index is empty and the count is 0.
+func countExternalResources(ctx context.Context, searcher resourcepb.ResourceIndexClient, namespace string, uids []string) (int64, error) {
+	var count int64
+	for batch := range slices.Chunk(uids, claimSelectorBatchSize) {
+		resp, err := searcher.GetStats(ctx, &resourcepb.ResourceStatsRequest{
+			Namespace: namespace,
+			Kinds:     []string{externalResourceGVR.Group + "/" + externalResourceGVR.Resource},
+			Folder:    batch,
+		})
+		if err != nil {
+			return 0, err
+		}
+		for _, st := range resp.GetStats() {
+			if st.Group == externalResourceGVR.Group && st.Resource == externalResourceGVR.Resource {
+				count += st.Count
+			}
+		}
+	}
+	return count, nil
+}
+
+// CheckExternalResourcesInFolders refuses a folder delete while a claim targets one of the folders, or
+// while one of them holds external resource links, before anything in the folders is deleted. It's for
+// delete paths that remove a folder's contents before the folders themselves, which the folder API's
+// delete checks would otherwise refuse too late. Both are no-ops without the external resource plugin.
+func CheckExternalResourcesInFolders(ctx context.Context, namespace string, folderUIDs []string, searcher resourcepb.ResourceIndexClient, claimClient func(context.Context) (*dynamic.NamespaceableResourceInterface, error)) error {
+	// Counts and claims are read as the service identity: the requester may not see every folder
+	// or link in the subtree.
+	ns, err := authlib.ParseNamespace(namespace)
+	if err != nil {
+		return err
+	}
+	ctx = identity.WithServiceIdentityContext(ctx, ns.OrgID)
+	ctx, hasClaims, err := newClaimLookup(ctx, namespace, claimClient)
+	if err != nil {
+		return err
+	}
+	if hasClaims != nil {
+		found, err := hasClaims(folderUIDs)
+		if err != nil && !isResourceMissing(err) {
+			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
+		}
+		if found {
+			return errFolderHasPendingExternalResources
+		}
+	}
+	if searcher == nil {
+		return nil
+	}
+	count, err := countExternalResources(ctx, searcher, namespace, folderUIDs)
+	if err != nil {
+		return countFailedError(err, true)
+	}
+	if count > 0 {
+		return folder.ErrFolderNotEmpty.Errorf("folder is not empty, contains %d %s", count, externalResourceGVR.Resource)
+	}
+	return nil
+}
+
+// checkPendingExternalResources refuses the delete while a claim targets the folder or any of its
+// descendants: the claim's link would otherwise be activated into a deleted folder. It runs as the
+// service identity, because users can't list claims and may not see every descendant folder.
+func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, claimClient resourceClientFunc) error {
+	ctx, hasClaims, err := newClaimLookup(ctx, f.Namespace, claimClient)
+	if err != nil || hasClaims == nil {
+		return err
+	}
+
+	// Walk the tree a level at a time. The folder itself goes first, so a missing group returns before
+	// any descendant is searched, unless the folder's UID can't be a label value and nothing was listed.
+	return walkFolderSubtree(ctx, searcher, f.Namespace, f.Name, func(level []string) error {
+		found, err := hasClaims(level)
+		if isResourceMissing(err) {
+			return errStopWalk
+		}
+		if err != nil {
+			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
+		}
+		if found {
+			return errFolderHasPendingExternalResources
+		}
+		return nil
+	})
+}
+
+// maxFolderTreeDepth is the deepest folder nesting Grafana allows (the hard ceiling of
+// folder.max_nested_folder_depth), counting levels below the root of a walk.
+const maxFolderTreeDepth = 7
+
+var errStopWalk = errors.New("stop walking the folder tree")
+
+// walkFolderSubtree calls visit with the root and then each level of its descendants, one level at a
+// time. A folder is visited once, so a search index that is briefly stale after moves and shows a
+// folder under its own descendant can't make the walk circle. A tree deeper than the folder nesting
+// limit is an error rather than an endless walk. visit may return errStopWalk to end the walk early
+// without an error; any other error ends it and is returned.
+func walkFolderSubtree(ctx context.Context, searcher resourcepb.ResourceIndexClient, namespace, root string, visit func(level []string) error) error {
+	visited := map[string]struct{}{root: {}}
+	level := []string{root}
+	for depth := 0; len(level) > 0; depth++ {
+		if err := visit(level); err != nil {
+			if errors.Is(err, errStopWalk) {
+				return nil
+			}
+			return err
+		}
+		var next []string
+		for batch := range slices.Chunk(level, claimSelectorBatchSize) {
+			var offset int64
+			for {
+				children, more, err := getChildrenBatch(ctx, searcher, namespace, batch, childFolderPageSize, offset)
+				if err != nil {
+					return err
+				}
+				for _, child := range children {
+					if _, seen := visited[child]; !seen {
+						visited[child] = struct{}{}
+						next = append(next, child)
+					}
+				}
+				if !more {
+					break
+				}
+				offset += int64(len(children))
+			}
+		}
+		if depth >= maxFolderTreeDepth && len(next) > 0 {
+			return sanitizedBackendError(ctx, "folderTreeTooDeep", fmt.Errorf("folder tree below %q is deeper than %d levels", root, maxFolderTreeDepth))
+		}
+		level = next
+	}
+	return nil
+}
+
+// checkNoExternalResourcesInSubtree refuses while the folder or any descendant holds external resource
+// links. Without the plugin the index is empty and the count is 0.
+func checkNoExternalResourcesInSubtree(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, metrics *deleteCheckMetrics) error {
+	var count int64
+	err := walkFolderSubtree(ctx, searcher, f.Namespace, f.Name, func(level []string) error {
+		n, err := countExternalResources(ctx, searcher, f.Namespace, level)
+		count += n
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			return errStopWalk
+		}
+		return nil
+	})
+	if err != nil {
+		_ = tracing.Error(trace.SpanFromContext(ctx), err)
+		logging.FromContext(ctx).Error("Could not count external resources in the folder subtree", "namespace", f.Namespace, "folder", f.Name, "error", err)
+		if isCanceled(err) {
+			metrics.record(deleteCheckRefusedCountCanceled, blockingKindNone)
+		} else {
+			metrics.record(deleteCheckRefusedCountFailed, blockingKindNone)
+		}
+		return countFailedError(err, true)
+	}
+	if count > 0 {
+		metrics.record(deleteCheckRefusedNotEmpty, externalResourceGVR.Resource)
+		return folder.ErrFolderNotEmpty.Errorf("folder is not empty, contains %d %s", count, externalResourceGVR.Resource)
+	}
+	return nil
+}
+
 func validateOnDelete(ctx context.Context,
 	f *folders.Folder,
 	searcher resourcepb.ResourceIndexClient,
+	claimClient resourceClientFunc,
 	deleteOptions *metav1.DeleteOptions,
 	cascadeDeleteEnabled bool,
 	metrics *deleteCheckMetrics,
 ) error {
+	// Checked before the force bypass: a forced delete would cascade the folder away while a claim's
+	// link is still waiting to be created in it.
+	if err := checkPendingExternalResources(ctx, f, searcher, claimClient); err != nil {
+		switch {
+		case errors.Is(err, errFolderHasPendingExternalResources):
+			metrics.record(deleteCheckRefusedNotEmpty, externalResourceClaimGVR.Resource)
+		case isCanceled(err):
+			metrics.record(deleteCheckRefusedCountCanceled, blockingKindNone)
+		default:
+			_ = tracing.Error(trace.SpanFromContext(ctx), err)
+			metrics.record(deleteCheckRefusedCountFailed, blockingKindNone)
+		}
+		return err
+	}
+
 	// Non-empty folder delete is opt-in via gracePeriodSeconds=0 when kubernetesFolderCascadeDelete
 	// is enabled (same pattern as dashboard delete validation). This only bypasses the empty-folder
 	// check; the cascade in Delete then removes the subtree. A folder carrying the cascade finalizer
@@ -608,6 +863,13 @@ func validateOnDelete(ctx context.Context,
 	// around their contents.
 	finalizer := hasCascadeFinalizerOnDelete(ctx, f)
 	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) {
+		// The cascade controller doesn't delete links, so handing it a subtree that holds some would
+		// orphan them. The synchronous cascade deletes them itself.
+		if finalizer {
+			if err := checkNoExternalResourcesInSubtree(ctx, f, searcher, metrics); err != nil {
+				return err
+			}
+		}
 		msg := "folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)"
 		if finalizer {
 			// Delete hands these folders to the cascade controller, which removes only child folders and
@@ -636,7 +898,7 @@ func validateOnDelete(ctx context.Context,
 		return publicErr
 	}
 
-	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables"}
+	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables", externalResourceGVR.Resource}
 
 	// Sorted so the refusal and its blocking_kind label don't depend on the response order.
 	stats := slices.Clone(resp.GetStats())

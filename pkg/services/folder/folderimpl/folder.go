@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -12,6 +13,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/trace"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashboardv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
@@ -31,9 +34,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 const FULLPATH_SEPARATOR = '/'
+
+// externalResourceClaimGVR is the claim kind served by the external resource app plugin.
+var externalResourceClaimGVR = schema.GroupVersionResource{Group: "externalresource.ext.grafana.app", Version: "v1alpha1", Resource: "externalresourceclaims"}
 
 var (
 	_ folder.Service = (*Service)(nil)
@@ -50,6 +57,11 @@ type Service struct {
 	dashboardK8sClient     client.K8sHandler
 	publicDashboardService publicdashboards.ServiceWrapper
 	variableK8sClient      client.K8sHandler
+
+	// externalResourceSearcher counts external resource links, and externalResourceClaims lists their
+	// claims. Both are served by an app plugin that may not be installed.
+	externalResourceSearcher resourcepb.ResourceIndexClient
+	externalResourceClaims   func(context.Context) (*dynamic.NamespaceableResourceInterface, error)
 
 	mutex    sync.RWMutex
 	registry map[string]folder.RegistryService
@@ -115,6 +127,20 @@ func ProvideService(
 		resourceClient,
 	)
 	srv.variableK8sClient = variableHandler
+
+	srv.externalResourceSearcher = resourceClient
+	srv.externalResourceClaims = func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+		cfg, err := restConfig.GetRestConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get rest config: %w", err)
+		}
+		dyn, err := dynamic.NewForConfig(cfg)
+		if err != nil {
+			return nil, fmt.Errorf("create dynamic client: %w", err)
+		}
+		claims := dyn.Resource(externalResourceClaimGVR)
+		return &claims, nil
+	}
 
 	return srv
 }

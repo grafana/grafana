@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apiserver/pkg/admission"
+	"k8s.io/client-go/dynamic"
 
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -19,7 +20,9 @@ import (
 
 func TestValidateOnDeleteRecordsOutcome(t *testing.T) {
 	zero := int64(0)
-	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}
+	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn", Namespace: "default"}}
+	pendingClaim, _ := newClaimClient(unstructuredClaim("synthetic-monitoring-1", "nnn"))
+	failingClaims := func(context.Context) (*dynamic.NamespaceableResourceInterface, error) { return nil, errors.New("boom") }
 	stats := func(resource string, count int64) *mockSearchClient {
 		return &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{
 			Stats: []*resourcepb.ResourceStatsResponse_Stats{{Resource: resource, Count: count}},
@@ -29,6 +32,7 @@ func TestValidateOnDeleteRecordsOutcome(t *testing.T) {
 	tests := []struct {
 		name         string
 		searcher     *mockSearchClient
+		claims       resourceClientFunc
 		options      *metav1.DeleteOptions
 		cascade      bool
 		legacyJoin   bool
@@ -43,6 +47,8 @@ func TestValidateOnDeleteRecordsOutcome(t *testing.T) {
 		{name: "count failed", searcher: &mockSearchClient{statsErr: errors.New("boom")}, legacyJoin: true, wantOutcome: "refused_count_failed", wantJoin: "enabled", wantBlocking: "none"},
 		{name: "count canceled by the caller", searcher: &mockSearchClient{statsErr: context.Canceled}, legacyJoin: true, wantOutcome: "refused_count_canceled", wantJoin: "enabled", wantBlocking: "none"},
 		{name: "count timed out is still a failure", searcher: &mockSearchClient{statsErr: context.DeadlineExceeded}, legacyJoin: true, wantOutcome: "refused_count_failed", wantJoin: "enabled", wantBlocking: "none"},
+		{name: "blocked by a pending claim", searcher: stats("alertrules", 0), claims: pendingClaim, legacyJoin: true, wantOutcome: "refused_not_empty", wantJoin: "enabled", wantBlocking: "externalresourceclaims"},
+		{name: "claim lookup failed", searcher: stats("alertrules", 0), claims: failingClaims, legacyJoin: true, wantOutcome: "refused_count_failed", wantJoin: "enabled", wantBlocking: "none"},
 		{name: "forced cascade delete", searcher: stats("alertrules", 3), options: &metav1.DeleteOptions{GracePeriodSeconds: &zero}, cascade: true, legacyJoin: true, wantOutcome: "bypassed_force_delete", wantJoin: "enabled", wantBlocking: "none"},
 	}
 	for _, tt := range tests {
@@ -50,7 +56,7 @@ func TestValidateOnDeleteRecordsOutcome(t *testing.T) {
 			reg := prometheus.NewRegistry()
 			m := newDeleteCheckMetrics(reg, tt.legacyJoin)
 
-			_ = validateOnDelete(t.Context(), folder, tt.searcher, tt.options, tt.cascade, m)
+			_ = validateOnDelete(t.Context(), folder, tt.searcher, tt.claims, tt.options, tt.cascade, m)
 
 			require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues(tt.wantOutcome, tt.wantJoin, tt.wantBlocking, "false")))
 			require.Equal(t, 1, recordedSeries(t, m.checks), "only one series should have been recorded")
@@ -72,7 +78,7 @@ func TestValidateOnDeleteBlockingKindIgnoresStatsOrder(t *testing.T) {
 			m := newDeleteCheckMetrics(prometheus.NewRegistry(), true)
 			searcher := &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{Stats: order}}
 
-			err := validateOnDelete(t.Context(), folder, searcher, nil, false, m)
+			err := validateOnDelete(t.Context(), folder, searcher, nil, nil, false, m)
 
 			require.ErrorContains(t, err, "contains 3 alertrules")
 			require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues("refused_not_empty", "enabled", "alertrules", "false")))
@@ -111,7 +117,7 @@ func TestDryRunCountFailureIsStillRecorded(t *testing.T) {
 	m := newDeleteCheckMetrics(prometheus.NewRegistry(), true).withDryRun(true)
 	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}
 
-	_ = validateOnDelete(t.Context(), folder, &mockSearchClient{statsErr: errors.New("boom")}, nil, false, m)
+	_ = validateOnDelete(t.Context(), folder, &mockSearchClient{statsErr: errors.New("boom")}, nil, nil, false, m)
 
 	require.Equal(t, 1.0, testutil.ToFloat64(m.checks.WithLabelValues("refused_count_failed", "enabled", "none", "true")))
 }

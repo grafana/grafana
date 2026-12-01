@@ -34,6 +34,8 @@ var countedKinds = []string{
 	"dashboard.grafana.app/librarypanels",
 	"rules.alerting.grafana.app/alertrules",
 	"rules.alerting.grafana.app/recordingrules",
+	// Served by an app plugin; without it the index is empty and counts 0.
+	"externalresource.ext.grafana.app/externalresources",
 }
 
 // countStatsErrors resolves the outcome of a GetStats call made by the folder count callers.
