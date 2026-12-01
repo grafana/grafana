@@ -9,7 +9,8 @@ import { useSelector } from 'app/types/store';
 import { getPageName } from '../../Page/usePageTitle';
 import { type AppChromeState, getPageTitle } from '../AppChromeService';
 
-import { type PageCanvasModel, type PageCanvasProps, parsePageCanvasModel } from './types';
+import { parsePageCanvasModel } from './parsePageCanvasModel';
+import { type PageCanvasModel, type PageCanvasProps } from './types';
 
 export interface PageCanvasState {
   /** The canvas to show above the page, or `null` when there is none. */

@@ -1,5 +1,4 @@
-import { moveTabId } from './navigation';
-import { parsePageCanvasModel } from './types';
+import { parsePageCanvasModel } from './parsePageCanvasModel';
 
 const callbacks = () => ({
   onSelect: jest.fn(),
@@ -103,13 +102,5 @@ describe('parsePageCanvasModel', () => {
     expect(plugin.onClose).toHaveBeenCalledWith(['a']);
     expect(plugin.onCloseCanvas).toHaveBeenCalled();
     expect(model?.onOpenAsPage).toBeUndefined();
-  });
-});
-
-describe('moveTabId', () => {
-  it('places a tab before or after another', () => {
-    expect(moveTabId(['a', 'b', 'c'], 'a', 'c', true)).toEqual(['b', 'c', 'a']);
-    expect(moveTabId(['a', 'b', 'c'], 'c', 'a', false)).toEqual(['c', 'a', 'b']);
-    expect(moveTabId(['a', 'b', 'c'], 'b', 'b', true)).toEqual(['a', 'b', 'c']);
   });
 });
