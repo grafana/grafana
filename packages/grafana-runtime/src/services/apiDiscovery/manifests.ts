@@ -11,7 +11,7 @@ import { type AppManifest, type AppManifestKind, type AppManifestList, type AppM
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
-const UI_STRING_FIELDS = ['icon', 'route', 'createRoute', 'label', 'labelPlural'] as const;
+const UI_STRING_FIELDS = ['icon', 'route', 'label', 'labelPlural'] as const;
 
 /**
  * Returns the app manifests of the groups the server serves, such as the kinds each app defines.

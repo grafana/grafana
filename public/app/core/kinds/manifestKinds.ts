@@ -45,7 +45,6 @@ export function kindsFromManifests(manifests: AppManifest[], installedPluginIds:
             route?.includes('{name}') && isOwnRoute(route)
               ? (name: string) => route.replace('{name}', encodeURIComponent(name))
               : undefined,
-          createRoute: isOwnRoute(ui.createRoute) ? ui.createRoute : undefined,
         },
       ];
     });

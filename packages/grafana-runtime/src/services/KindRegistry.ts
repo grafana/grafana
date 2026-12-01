@@ -55,8 +55,6 @@ export interface KindInfo {
    * Absent when the kind has no page for a single object.
    */
   readonly getRoute?: (name: string, title?: string) => string;
-  /** Path of the page where a user creates an object of the kind, without the app sub path. */
-  readonly createRoute?: string;
 }
 
 /** The key each of Grafana's own kinds has in {@link KindRegistry.coreKinds}. */

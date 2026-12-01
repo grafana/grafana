@@ -21,7 +21,6 @@ const widget: AppManifestKind = {
     ui: {
       icon: 'apps',
       route: '/a/my-app/widgets/{name}',
-      createRoute: '/a/my-app/widgets/new',
       label: 'widget',
       labelPlural: 'widgets',
     },
@@ -38,7 +37,6 @@ describe('kindsFromManifests', () => {
       resource: 'widgets',
       folderScoped: true,
       icon: 'apps',
-      createRoute: '/a/my-app/widgets/new',
     });
     expect(kind.getLabel()).toBe('Widget');
     expect(kind.getPluralLabel({ upperFirst: false })).toBe('widgets');
@@ -56,7 +54,6 @@ describe('kindsFromManifests', () => {
     expect(kind.icon).toBe('cube');
     expect(kind.folderScoped).toBe(false);
     expect(kind.getRoute).toBeUndefined();
-    expect(kind.createRoute).toBeUndefined();
   });
 
   it('reads the preferred version, or the last one without a preference', () => {
@@ -92,21 +89,9 @@ describe('kindsFromManifests', () => {
     ['a path that leaves the app', '/a/my-app/../admin/{name}'],
     ['a route without the name', '/a/my-app/widgets'],
   ])('ignores a route to %s', (_, route) => {
-    const [kind] = kindsFromManifests(
-      [manifest([{ ...widget, extensions: { ui: { route, createRoute: route } } }])],
-      installed
-    );
+    const [kind] = kindsFromManifests([manifest([{ ...widget, extensions: { ui: { route } } }])], installed);
 
     expect(kind.getRoute).toBeUndefined();
-  });
-
-  it('ignores a create route outside the app', () => {
-    const [kind] = kindsFromManifests(
-      [manifest([{ ...widget, extensions: { ui: { createRoute: '/a/other-app/widgets/new' } } }])],
-      installed
-    );
-
-    expect(kind.createRoute).toBeUndefined();
   });
 });
 
