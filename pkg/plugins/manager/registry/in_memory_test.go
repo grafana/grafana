@@ -23,7 +23,7 @@ const (
 func TestInMemory(t *testing.T) {
 	t.Run("Test mix of registry operations", func(t *testing.T) {
 		i := NewInMemory()
-		ctx := context.Background()
+		ctx := t.Context()
 
 		p, exists := i.Plugin(ctx, pluginID, v1)
 		require.False(t, exists)
@@ -130,7 +130,7 @@ func TestInMemory_Add(t *testing.T) {
 			i := &InMemory{
 				store: tt.mocks.store,
 			}
-			err := i.Add(context.Background(), tt.args.p)
+			err := i.Add(t.Context(), tt.args.p)
 			require.Equal(t, tt.err, err)
 		})
 	}
@@ -188,7 +188,7 @@ func TestInMemory_Plugin(t *testing.T) {
 			i := &InMemory{
 				store: tt.mocks.store,
 			}
-			p, exists := i.Plugin(context.Background(), tt.args.pluginID, "")
+			p, exists := i.Plugin(t.Context(), tt.args.pluginID, "")
 			if exists != tt.exists {
 				t.Errorf("Plugin() got1 = %v, expected %v", exists, tt.exists)
 			}
@@ -248,7 +248,7 @@ func TestInMemory_Plugins(t *testing.T) {
 			i := &InMemory{
 				store: tt.mocks.store,
 			}
-			result := i.Plugins(context.Background())
+			result := i.Plugins(t.Context())
 
 			// to ensure we can compare with expected
 			sort.SliceStable(result, func(i, j int) bool {
@@ -302,7 +302,7 @@ func TestInMemory_Remove(t *testing.T) {
 			i := &InMemory{
 				store: tt.mocks.store,
 			}
-			err := i.Remove(context.Background(), tt.args.pluginID, "")
+			err := i.Remove(t.Context(), tt.args.pluginID, "")
 			require.Equal(t, tt.err, err)
 		})
 	}
@@ -428,7 +428,7 @@ func subscriberCount(i *InMemory) int {
 func TestAliasSupport(t *testing.T) {
 	t.Run("Test alias operations", func(t *testing.T) {
 		i := NewInMemory()
-		ctx := context.Background()
+		ctx := t.Context()
 
 		pluginIdNew := "plugin-new"
 		pluginIdOld := "plugin-old"

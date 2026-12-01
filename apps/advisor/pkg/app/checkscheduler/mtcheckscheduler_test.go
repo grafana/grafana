@@ -138,7 +138,7 @@ func TestDiscoverNamespaces_Pagination(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(context.Background(), &logging.NoOpLogger{})
+	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-1", "stacks-2"}, ns)
 	assert.Len(t, last, 2)
@@ -177,7 +177,7 @@ func TestDiscoverNamespaces_LatestCreationAcrossPages(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(context.Background(), &logging.NoOpLogger{})
+	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-1", "stacks-2"}, ns)
 	assert.Equal(t, newer.Time, last["stacks-1"])
@@ -205,7 +205,7 @@ func TestDiscoverNamespaces_PageErrorFailsDiscovery(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(context.Background(), &logging.NoOpLogger{})
+	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.Error(t, err)
 	assert.Nil(t, ns)
 	assert.Nil(t, last)
@@ -260,7 +260,7 @@ func TestDiscoverNamespaces_IgnoresNonStacksNamespaces(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(context.Background(), &logging.NoOpLogger{})
+	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-42"}, ns)
 	assert.Len(t, last, 1)
@@ -378,7 +378,7 @@ func TestRunTickParallelMT_TicksAllStaleNamespaces(t *testing.T) {
 		lastCreated[ns] = stale
 	}
 
-	runner.runTickParallelMT(context.Background(), &logging.NoOpLogger{}, namespaces, lastCreated)
+	runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, lastCreated)
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -427,7 +427,7 @@ func TestTickNamespace_SkipsWhenNotStale(t *testing.T) {
 		log:                 &logging.NoOpLogger{},
 	}
 	recent := time.Now().Add(-1 * time.Minute)
-	newLast, err := r.tickNamespace(context.Background(), &logging.NoOpLogger{}, "stacks-1", recent)
+	newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", recent)
 	assert.NoError(t, err)
 	assert.Equal(t, recent, newLast)
 	assert.False(t, createCalled.Load(), "tickNamespace must not create checks when not stale")
@@ -468,7 +468,7 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 		log:                 &logging.NoOpLogger{},
 	}
 	stale := time.Now().Add(-2 * time.Hour)
-	_, err := r.tickNamespace(context.Background(), &logging.NoOpLogger{}, "stacks-1", stale)
+	_, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
 	assert.NoError(t, err)
 	mu.Lock()
 	defer mu.Unlock()
@@ -500,7 +500,7 @@ func TestTickNamespace_SyncFailureAbortsCheckCreation(t *testing.T) {
 		log:                 &logging.NoOpLogger{},
 	}
 	stale := time.Now().Add(-2 * time.Hour)
-	newLast, err := r.tickNamespace(context.Background(), &logging.NoOpLogger{}, "stacks-1", stale)
+	newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
 	assert.ErrorIs(t, err, syncErr)
 	assert.Equal(t, stale, newLast)
 	assert.False(t, createCalled.Load(), "tickNamespace must not create checks when CheckType sync fails")
@@ -551,7 +551,7 @@ func TestTickNamespace_NamespaceSkipper(t *testing.T) {
 			}
 			before := testutil.ToFloat64(metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues(tt.wantResult))
 			stale := time.Now().Add(-2 * time.Hour)
-			newLast, err := r.tickNamespace(context.Background(), &logging.NoOpLogger{}, "stacks-1", stale)
+			newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
 			assert.NoError(t, err)
 			assert.Equal(t, "stacks-1", lookedUp)
 			assert.Equal(t, tt.wantCreate, createCalled.Load())

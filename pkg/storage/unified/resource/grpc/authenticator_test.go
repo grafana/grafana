@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -20,7 +19,7 @@ func TestBasicEncodeDecode(t *testing.T) {
 		Login:   "test",
 		Type:    claims.TypeUser,
 		OrgID:   456,
-		OrgRole: identity.RoleAdmin,
+		OrgRole: claims.RoleAdmin,
 	}
 
 	auth := &Authenticator{Tracer: noop.NewTracerProvider().Tracer("")}
@@ -40,7 +39,7 @@ func TestBasicEncodeDecode(t *testing.T) {
 func TestWrapContext(t *testing.T) {
 	const key = "some-random-metadata"
 
-	ctx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs(key, "random-metadata"))
+	ctx := metadata.NewOutgoingContext(t.Context(), metadata.Pairs(key, "random-metadata"))
 	ctx, _ = identity.WithServiceIdentity(ctx, 12345)
 	var err error
 	ctx, err = wrapContext(ctx)
@@ -53,7 +52,7 @@ func TestWrapContext(t *testing.T) {
 }
 
 func TestWrapContextWithNoPreviousMetadata(t *testing.T) {
-	ctx, _ := identity.WithServiceIdentity(context.Background(), 12345)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), 12345)
 	ctx, err := wrapContext(ctx)
 	require.NoError(t, err)
 
