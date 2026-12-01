@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/responsesize"
 )
 
@@ -310,6 +311,25 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
 
 				assert.Equal(t, []string{"A:chunked", "A:error:bad query"}, w.written())
+			})
+
+			t.Run("classifies Unavailable and ResourceExhausted on stream Recv", func(t *testing.T) {
+				for _, errCase := range []struct {
+					name     string
+					code     codes.Code
+					expected error
+				}{
+					{name: "unavailable", code: codes.Unavailable, expected: plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context())},
+					{name: "resource exhausted", code: codes.ResourceExhausted, expected: plugins.ErrPluginGrpcResourceExhaustedBase},
+				} {
+					t.Run(errCase.name, func(t *testing.T) {
+						plugin := &sdkPlugin{chunked: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+							return status.Error(errCase.code, errCase.name)
+						}}
+						err := plugin.client(t).QueryChunkedData(t.Context(), req, tc.writer())
+						require.ErrorIs(t, err, errCase.expected)
+					})
+				}
 			})
 		})
 	}
