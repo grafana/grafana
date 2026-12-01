@@ -547,12 +547,15 @@
     {
       "metadata": {
         "name": "alertingImportAlertmanagerAPI",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2025-06-10T08:32:50Z"
+        "resourceVersion": "1796132486521",
+        "creationTimestamp": "2025-06-10T08:32:50Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-01 13:41:26.521635 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the API to import Alertmanager configuration",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/alerting-squad",
         "expression": "false"
       }
