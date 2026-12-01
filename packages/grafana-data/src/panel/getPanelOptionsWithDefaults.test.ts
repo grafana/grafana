@@ -264,6 +264,32 @@ describe('getPanelOptionsWithDefaults', () => {
       expect(result.fieldConfig.defaults.color).toEqual({ mode: FieldColorModeId.PaletteCategoricalNext });
     });
 
+    it.each([
+      { name: 'does not support by value colors', settings: { byValueSupport: false } },
+      { name: 'colors by series', settings: { byValueSupport: true, bySeriesSupport: true } },
+    ])('drops the value assignment from color overrides when the panel $name', ({ settings }) => {
+      const result = runScenario({
+        defaults: { color: { mode: FieldColorModeId.PaletteClassic } },
+        overrides: [
+          {
+            matcher: { id: 'byName', options: 'a' },
+            properties: [
+              {
+                id: FieldConfigProperty.Color,
+                value: { mode: FieldColorModeId.PaletteCategoricalNext, assignment: 'value' },
+              },
+            ],
+          },
+        ],
+        standardOptions: { [FieldConfigProperty.Color]: { settings } },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.overrides[0].properties[0].value).toEqual({
+        mode: FieldColorModeId.PaletteCategoricalNext,
+      });
+    });
+
     it('keeps the value assignment when the panel prefers thresholds', () => {
       const result = runScenario({
         defaults,

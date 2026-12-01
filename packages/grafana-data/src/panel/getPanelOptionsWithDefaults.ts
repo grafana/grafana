@@ -171,6 +171,20 @@ function adaptFieldColorMode(
     const colorSettings: FieldColorConfigSettings = color.settings;
     let mode = fieldColorModeRegistry.getIfExists(fieldConfig.defaults.color?.mode);
 
+    if (!colorSettings.byValueSupport || colorSettings.bySeriesSupport) {
+      // Overrides keep their palette too, but must not keep assigning by value on panels that exclude it
+      fieldConfig.overrides = fieldConfig.overrides.map((rule) => ({
+        ...rule,
+        properties: rule.properties.map((prop) => {
+          if (prop.id !== FieldConfigProperty.Color || prop.value?.assignment !== 'value') {
+            return prop;
+          }
+          const { assignment, ...value } = prop.value;
+          return { ...prop, value };
+        }),
+      }));
+    }
+
     if (fieldConfig.defaults.color?.assignment === 'value' && mode) {
       if (!colorSettings.byValueSupport || colorSettings.bySeriesSupport) {
         // Keep the palette but drop assigning by value, the same panels reset the by value schemes below
