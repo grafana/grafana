@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -161,7 +162,11 @@ func (l boundedRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID 
 		ctx, cancel = context.WithTimeout(ctx, l.timeout)
 		defer cancel()
 	}
-	return l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+	uids, err := l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+	if errors.Is(err, ErrLegacyDBNotConfigured) {
+		return nil, nil
+	}
+	return uids, err
 }
 
 type boundedContentsDeleter struct {

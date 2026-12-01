@@ -80,6 +80,30 @@ func TestLegacyHandlers_FactoryErrorStopsStartup(t *testing.T) {
 	closeDB()
 }
 
+func TestLegacyHandlers_UnconfiguredNamespaceDoesNotBlockOtherKinds(t *testing.T) {
+	unavailable := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name                 string
+		providerErr, wantErr error
+	}{
+		{"not configured", ErrLegacyDBNotConfigured, nil},
+		{"temporarily unavailable", unavailable, unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+				return func(context.Context) (*legacysql.LegacyDatabaseHelper, error) { return nil, tc.providerErr }, nil, nil
+			})
+			handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
+			require.NoError(t, err)
+			defer closeDB()
+			children, total, err := handlers[0].Lister.ListChildren(t.Context(), "stacks-123", "folder", cascadedelete.ChildAlertRule, 0, 10)
+			require.ErrorIs(t, err, tc.wantErr)
+			require.Empty(t, children)
+			require.Zero(t, total)
+		})
+	}
+}
+
 // A factory that opens nothing to close must not panic the operator at shutdown.
 func TestLegacyHandlers_NilCloserIsReplaced(t *testing.T) {
 	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
