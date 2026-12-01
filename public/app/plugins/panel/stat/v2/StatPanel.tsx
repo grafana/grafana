@@ -16,6 +16,7 @@ import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
+import { StatChart } from './chart/StatChart';
 import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
@@ -47,6 +48,10 @@ export const StatPanel = memo(
         const { openMenu, targetClassName } = menuProps;
         const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
+        const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
+        const chartColor = value.display.color
+          ? theme.visualization.getColorByName(value.display.color)
+          : theme.colors.text.primary;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
 
         return (
@@ -58,6 +63,20 @@ export const StatPanel = memo(
             height={height}
             onClick={openMenu}
             className={targetClassName}
+            renderChart={
+              sparkline &&
+              ((chartSize) => (
+                <StatChart
+                  sparkline={sparkline}
+                  width={chartSize.width}
+                  height={chartSize.height}
+                  color={chartColor}
+                  showArea={options.graphMode === BigValueGraphMode.Area}
+                  showAxes={size === 'large'}
+                  timeZone={timeZone}
+                />
+              ))
+            }
             comparison={
               input && (
                 <ComparisonBadge
@@ -135,18 +154,21 @@ export const StatPanel = memo(
     }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
 
     return (
-      <VizRepeater
-        getValues={getValues}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
-        renderValue={renderValue}
-        width={width}
-        height={height}
-        source={data}
-        itemSpacing={3}
-        renderCounter={renderCounter}
-        autoGrid={true}
-        orientation={options.orientation}
-      />
+      <>
+        <Global styles={interTightFontStyles} />
+        <VizRepeater
+          getValues={getValues}
+          getAlignmentFactors={getDisplayValueAlignmentFactors}
+          renderValue={renderValue}
+          width={width}
+          height={height}
+          source={data}
+          itemSpacing={3}
+          renderCounter={renderCounter}
+          autoGrid={true}
+          orientation={options.orientation}
+        />
+      </>
     );
   }
 );
