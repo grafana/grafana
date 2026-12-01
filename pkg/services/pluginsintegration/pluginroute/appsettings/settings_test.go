@@ -30,7 +30,7 @@ func newTestStorage(plugins map[string]*pluginsettings.DTO) *settingsStorage {
 func TestSettingsGet_InvalidName(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.Get(ctx, "not-current", nil)
 	require.Nil(t, obj)
 	require.Error(t, err)
@@ -40,7 +40,7 @@ func TestSettingsGet_InvalidName(t *testing.T) {
 func TestSettingsGet_NoPersistedSettings(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 
@@ -66,7 +66,7 @@ func TestSettingsGet_WithPersistedSettings(t *testing.T) {
 		},
 	})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 
@@ -188,7 +188,7 @@ func TestSettingsList(t *testing.T) {
 		},
 	})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.List(ctx, nil)
 	require.NoError(t, err)
 
@@ -264,7 +264,7 @@ func TestSettingsListRejectsUnsupportedOptionsBeforeReading(t *testing.T) {
 func TestSettingsCreate(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	input := &apppluginV0.Settings{
 		ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "default"},
 		Spec: apppluginV0.SettingsSpec{
@@ -285,7 +285,7 @@ func TestSettingsCreate_JSONDataTooLarge(t *testing.T) {
 		UpdateErr: pluginsettings.ErrPluginSettingDataTooLarge.Errorf("too large"),
 	}
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	input := &apppluginV0.Settings{ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "default"}}
 
 	_, err := storage.Create(ctx, input, nil, nil)
@@ -309,7 +309,7 @@ func TestSettingsCreate_DryRunDoesNotPersist(t *testing.T) {
 	plugins := map[string]*pluginsettings.DTO{}
 	storage := newTestStorage(plugins)
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	input := &apppluginV0.Settings{
 		ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "default"},
 		Spec: apppluginV0.SettingsSpec{
@@ -328,7 +328,7 @@ func TestSettingsCreate_DryRunDoesNotPersist(t *testing.T) {
 func TestSettingsCreate_WithValidation(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	input := &apppluginV0.Settings{
 		ObjectMeta: metav1.ObjectMeta{Name: "instance", Namespace: "default"},
 	}
@@ -352,7 +352,7 @@ func TestSettingsUpdate(t *testing.T) {
 		},
 	})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	updater := rest.DefaultUpdatedObjectInfo(
 		&apppluginV0.Settings{
@@ -381,7 +381,7 @@ func TestSettingsUpdate_DryRunDoesNotPersist(t *testing.T) {
 	}
 	storage := newTestStorage(plugins)
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	updater := rest.DefaultUpdatedObjectInfo(
 		&apppluginV0.Settings{
@@ -404,7 +404,7 @@ func TestSettingsUpdate_DryRunDoesNotPersist(t *testing.T) {
 func TestSettingsDelete_Noop(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, deleted, err := storage.Delete(ctx, "instance", nil, nil)
 	require.True(t, apierrors.IsMethodNotSupported(err), err)
 	require.Nil(t, obj)
@@ -414,7 +414,7 @@ func TestSettingsDelete_Noop(t *testing.T) {
 func TestSettingsDeleteCollection_Noop(t *testing.T) {
 	storage := newTestStorage(map[string]*pluginsettings.DTO{})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.DeleteCollection(ctx, nil, nil, nil)
 	require.True(t, apierrors.IsMethodNotSupported(err), err)
 	require.Nil(t, obj)
@@ -429,7 +429,7 @@ func TestSettingsConvertToTable(t *testing.T) {
 		},
 	})
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	obj, err := storage.Get(ctx, "instance", nil)
 	require.NoError(t, err)
 
@@ -461,7 +461,7 @@ func TestReadOnlyLegacySettingsStore(t *testing.T) {
 	// A reader with a write method stays read-only.
 	writable := NewReadOnlyLegacySettingsStore("test-app", &pluginsettings.FakePluginSettings{Plugins: plugins})
 	readWrite := newTestStorage(plugins)
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	// Reads match the read-write store exactly.
 	want, err := readWrite.Get(ctx, "instance", nil)
@@ -488,7 +488,7 @@ func (f failingSettings) GetPluginSettingByPluginID(context.Context, *pluginsett
 func (failingSettings) DecryptedValues(*pluginsettings.DTO) map[string]string { return nil }
 
 func TestLegacySettingsStoreKeepsReaderStatus(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	forbidden := apierrors.NewForbidden(apppluginV0.SettingsResourceInfo.GroupResource(), "instance", errors.New("no"))
 	_, err := NewReadOnlyLegacySettingsStore("test-app", failingSettings{forbidden}).Get(ctx, "instance", nil)
 	require.Same(t, forbidden, err, "status errors must stay unwrapped")

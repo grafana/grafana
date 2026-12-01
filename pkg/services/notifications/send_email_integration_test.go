@@ -1,7 +1,6 @@
 package notifications
 
 import (
-	"context"
 	"os"
 	"testing"
 
@@ -56,7 +55,7 @@ func TestEmailIntegrationTest(t *testing.T) {
 				Template: "alert_notification",
 			}
 
-			err := ns.SendEmailCommandHandler(context.Background(), cmd)
+			err := ns.SendEmailCommandHandler(t.Context(), cmd)
 			require.NoError(t, err)
 
 			sentMsg := <-ns.mailQueue

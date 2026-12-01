@@ -5,10 +5,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	clientrest "k8s.io/client-go/rest"
 
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -26,7 +28,7 @@ const RepositoryControllerServiceName = "provisioning-repository-controller"
 // RepositoryControllerService runs the repository controller in the Grafana
 // process once the provisioning API is served.
 type RepositoryControllerService struct {
-	*loopbackService
+	*inprocessService
 
 	informer                      controllerInformer
 	webhookSecretRotationInterval time.Duration
@@ -53,11 +55,22 @@ func ProvideRepositoryControllerService(
 		informer:                      newControllerInformer(cfg, unified, informerMetrics),
 		webhookSecretRotationInterval: webhookSecretRotationInterval,
 	}
-	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
-	s.loopbackService = newControllerService(RepositoryControllerServiceName, builder, cfg.DisableControllers, common, s.runController)
 	// A changed or cleared bootstrap_path must be applied before the
 	// controller syncs the repository it replaces.
-	s.waitFor = bootstrap.Done()
+	awaitStart := func(ctx context.Context) (*clientrest.Config, error) {
+		restConfig, err := builder.awaitLoopbackConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case <-bootstrap.Done():
+			return restConfig, nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	}
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(RepositoryControllerServiceName, builder, cfg, registry, awaitStart, opts, s.runController)
 	return s
 }
 

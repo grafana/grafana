@@ -50,7 +50,7 @@ func TestIntegrationRemotePreservesRequesterNamespace(t *testing.T) {
 		return legacysql.NewDatabaseProvider(sql)(ctx)
 	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), resolver, nil)
 	server := legacypermissions.NewRemoteServer(loader, nil, tracing.InitializeTracerForTest())
-	ctx := types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "default", Permissions: []string{"authz.grafana.app/userpermissions:get"}}}))
+	ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "default", Permissions: []string{"authz.grafana.app/userpermissions:get"}}}))
 	for _, tc := range []struct {
 		namespace     string
 		global, noOrg bool

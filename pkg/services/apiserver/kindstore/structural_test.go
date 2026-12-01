@@ -1,7 +1,6 @@
 package kindstore
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -68,7 +67,7 @@ func TestPruneAndDefault(t *testing.T) {
 	obj.SetName("thing")
 	obj.SetLabels(map[string]string{"a": "b"})
 
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 
 	require.Equal(t, map[string]any{
 		"declared": "yes",
@@ -95,7 +94,7 @@ func TestPruneKeepsAdditionalProperties(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"spec": map[string]any{"declared": "yes", "unknown": "kept"},
 	}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 
 	// Kept here, and then rejected by validation, which is what the same schema
 	// does in a CRD.
@@ -116,7 +115,7 @@ func TestStructuralSchemaRejectsUnstructural(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"spec": map[string]any{"declared": "yes", "unknown": "kept"},
 	}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 	require.Equal(t, map[string]any{"declared": "yes", "unknown": "kept"}, obj.Object["spec"])
 }
 
@@ -158,7 +157,7 @@ func TestStructuralSchemaLiftsAllOfRef(t *testing.T) {
 			"openai": map[string]any{"name": "existing", "unknown": "dropped"},
 		},
 	}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 	require.Equal(t, map[string]any{"openai": map[string]any{"name": "existing"}}, obj.Object["secure"])
 }
 
@@ -174,7 +173,7 @@ func TestStructuralSchemaDefaultsBesideRef(t *testing.T) {
 	require.NoError(t, err)
 
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{}}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 	require.Equal(t, map[string]any{"tier": "standard"}, obj.Object["spec"])
 }
 

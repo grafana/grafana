@@ -18,6 +18,15 @@ var (
 	// Register each toggle here
 	standardFeatureFlags = []FeatureFlag{
 		{
+			Name:         "dataviz.statRefresh",
+			Description:  "Enables the new stat panel",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			Generate:     Generate{React: true},
+			HideFromDocs: true,
+			Expression:   "false",
+		},
+		{
 			Name:        "grafana.responsiveTimePickerTabs",
 			Description: "Enable tabs and an inline calendar in the compact time range picker",
 			Stage:       FeatureStageExperimental,

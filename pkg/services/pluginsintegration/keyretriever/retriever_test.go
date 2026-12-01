@@ -1,7 +1,6 @@
 package keyretriever
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/infra/kvstore"
@@ -16,7 +15,7 @@ func Test_GetPublicKey(t *testing.T) {
 	t.Run("it should return a static key", func(t *testing.T) {
 		cfg := &setting.Cfg{}
 		kr := ProvideService(dynamic.ProvideService(cfg, keystore.ProvideService(kvstore.NewFakeKVStore())))
-		key, err := kr.GetPublicKey(context.Background(), statickey.GetDefaultKeyID())
+		key, err := kr.GetPublicKey(t.Context(), statickey.GetDefaultKeyID())
 		require.NoError(t, err)
 		require.Equal(t, statickey.GetDefaultKey(), key)
 	})

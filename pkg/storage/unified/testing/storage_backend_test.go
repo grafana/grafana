@@ -354,8 +354,8 @@ func newRemoteClient(t *testing.T, backend resource.KVBackend) resource.Resource
 
 	t.Cleanup(func() {
 		_ = conn.Close()
-		_ = services.StopAndAwaitTerminated(context.Background(), grpcService)
-		_ = services.StopAndAwaitTerminated(context.Background(), svc)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), grpcService)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)
 	})
 
 	return resource.NewLegacyResourceClient(conn, conn)
@@ -381,7 +381,7 @@ func runConcurrentCreateClientConflicts(t *testing.T, client resource.ResourceCl
 		Name:      name,
 	}
 
-	clientCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	clientCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:           types.TypeUser,
 		UserID:         1,
 		UserUID:        "user-uid-1",

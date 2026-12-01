@@ -141,7 +141,7 @@ func newSecretsTestDB(t *testing.T) (db.DB, *contracts.SecretDBMigrated) {
 		}))
 	}
 	deleteCredential(t.Context())
-	t.Cleanup(func() { deleteCredential(context.Background()) })
+	t.Cleanup(func() { deleteCredential(context.WithoutCancel(t.Context())) })
 	return sqlStore, migrated
 }
 
