@@ -3,7 +3,6 @@ import { get } from 'lodash';
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
-import { getAppPluginMetas } from '../pluginMeta/apps';
 import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
@@ -12,7 +11,6 @@ import { type AppManifest, type AppManifestList } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
-const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
 /**
  * Returns the app manifests of the groups the server serves, such as the kinds each app defines.
@@ -24,8 +22,9 @@ const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
  *
  * It never rejects or shows an error.
  *
- * Important! It isn't filtered by RBAC, license or feature toggles, so a manifest can describe a
- * group that is unusable for the current user or instance. Later versions may add these filters.
+ * Important! It isn't filtered by RBAC, license, feature toggles or installed plugins, so a manifest
+ * can describe a group that is unusable for the current user or instance. Later versions may add
+ * these filters.
  *
  * @alpha
  */
@@ -70,21 +69,7 @@ async function fetchAppManifests(): Promise<AppManifest[]> {
     throw logRequestFailure(MANIFESTS_URL, error);
   }
 
-  const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
-  return items.filter(isValidManifest).filter((manifest) => isInstalled(manifest, installed));
-}
-
-// Temporary: the manifests API doesn't filter by namespace yet, so it also lists plugins this
-// instance hasn't installed. Remove this once it does.
-function isInstalled({ spec }: AppManifest, installedPluginIds: Set<string>): boolean {
-  if (spec.group.endsWith(PLUGIN_GROUP_SUFFIX)) {
-    const prefix = spec.group.slice(0, -PLUGIN_GROUP_SUFFIX.length);
-    return installedPluginIds.has(prefix) || installedPluginIds.has(spec.appName);
-  }
-  if (!spec.group.includes('.')) {
-    return installedPluginIds.has(spec.group);
-  }
-  return true;
+  return items.filter(isValidManifest);
 }
 
 function isValidManifest(value: unknown): value is AppManifest {
