@@ -11,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	claims "github.com/grafana/authlib/types"
@@ -19,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/user"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/builders"
@@ -42,6 +44,11 @@ func TestRulesForSubjectRESTDoesNotListNamespaceTeams(t *testing.T) {
 			require.Equal(t, map[string][]string{"team-a": {`foo="a"`}, "42": {`legacy="yes"`}}, responder.obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
 		})
 	}
+}
+
+func unifiedMembershipSelector(backend user.UserTeamsBackend) *dualwrite.Selector[MembershipBackend] {
+	return dualwrite.NewSelector(subjectModeFunc(func(context.Context, schema.GroupResource) (bool, error) { return true, nil }),
+		iamv0.TeamResourceInfo.GroupResource(), MembershipBackend{}, MembershipBackend{UserTeamsBackend: backend})
 }
 
 func TestRulesForSubjectRESTUnifiedMembershipsVerifyCurrentRoster(t *testing.T) {
@@ -79,7 +86,7 @@ func TestRulesForSubjectRESTUnifiedMembershipsVerifyCurrentRoster(t *testing.T) 
 			backend := user.NewUnifiedUserTeamsBackend(index, getter)
 			handler := NewRulesForSubjectREST(policyGetter(map[string][]string{
 				"team-a": {`foo="a"`}, "removed-membership": {`foo="removed"`}, "unrelated-team": {`foo="unrelated"`},
-			}), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
+			}), unifiedMembershipSelector(backend), tracing.NewNoopTracerService(), nil)
 			responder := serveSubject(t, handler, namespace, "user-a")
 			require.NoError(t, responder.err)
 			require.Equal(t, map[string][]string{"team-a": {`foo="a"`}}, responder.obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)

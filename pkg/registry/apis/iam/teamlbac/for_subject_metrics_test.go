@@ -75,7 +75,7 @@ func TestForSubjectMetricsExportsRequestTelemetryOnly(t *testing.T) {
 	metrics.observeTeamEvaluation("prometheus.ds", time.Now())
 	families, err := reg.Gather()
 	require.NoError(t, err)
-	var names []string
+	names := make([]string, 0, len(families))
 	for _, family := range families {
 		names = append(names, family.GetName())
 	}

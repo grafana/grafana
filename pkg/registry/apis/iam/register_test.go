@@ -12,12 +12,14 @@ import (
 
 	badger "github.com/dgraph-io/badger/v4"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
@@ -30,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	legacyiamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	iamauthorizer "github.com/grafana/grafana/pkg/registry/apis/iam/authorizer"
@@ -42,14 +45,17 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/appinstaller"
 	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences/dashboardpreferencestest"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type noopUserPermissionsClient struct{}
@@ -120,6 +126,65 @@ func TestNewAPIService_WiresLegacyTeamStore(t *testing.T) {
 	require.NotNil(t, b.legacyTeamStore)
 	require.Equal(t, features, b.features)
 }
+
+func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
+	b := NewAPIService(nil, nil, legacysql.NewDatabaseProvider(nil),
+		ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
+		ProvideNoopGlobalRoleApiInstaller(), standaloneSubjectRuleInstaller{ProvideNoopTeamLBACApiInstaller()},
+		nil, prometheus.NewRegistry(), nil, nil, tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(), nil, Features{TeamLBACRulesAPI: true},
+	)
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+	group := &genericapiserver.APIGroupInfo{VersionedResourcesStorageMap: map[string]map[string]rest.Storage{}}
+	storageOptions := &options.StorageOptions{UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+		iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
+	}}
+	dw := dualwrite.ProvideServiceForTests(&setting.Cfg{UnifiedStorage: storageOptions.UnifiedStorageConfig})
+	index := resource.NewMockResourceClient(t)
+	index.On("Search", mock.Anything, mock.MatchedBy(func(req *resourcepb.ResourceSearchRequest) bool {
+		return req.GetOptions().GetKey().GetNamespace() == "stacks-123"
+	})).Return(&resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}, nil).Once()
+	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{}, nil, nil)
+	require.NoError(t, b.UpdateAPIGroupInfo(group, builder.APIGroupOptions{
+		Scheme: scheme, OptsGetter: getter,
+		DualWriteBuilder:    builder.NewDualWriteBuilder(scheme, storageOptions, dw, nil),
+		DualWriteService:    dw,
+		StorageOptsRegister: getter.RegisterOptions,
+	}))
+	storage := group.VersionedResourcesStorageMap[legacyiamv0.VERSION]
+	require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
+	endpoint, ok := storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")].(rest.Connecter)
+	require.True(t, ok)
+	responder := &standaloneSubjectResponder{t: t}
+	handler, err := endpoint.Connect(t.Context(), "prometheus.ds", nil, responder)
+	require.NoError(t, err)
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-123"})
+	ctx = k8srequest.WithRequestInfo(ctx, &k8srequest.RequestInfo{Parts: []string{"teamlbacrules", "prometheus.ds", "for-subject", "user", "user-a"}})
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
+	require.True(t, responder.responded)
+}
+
+type standaloneSubjectRuleInstaller struct{ TeamLBACApiInstaller }
+
+func (s standaloneSubjectRuleInstaller) GetRulesForSubjectGetter() rest.Getter { return s }
+
+func (standaloneSubjectRuleInstaller) Get(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
+	return &iamv0.TeamLBACRule{Spec: iamv0.TeamLBACRuleSpec{TeamFilters: map[string][]string{"team-a": {`foo="bar"`}}}}, nil
+}
+
+type standaloneSubjectResponder struct {
+	t         *testing.T
+	responded bool
+}
+
+func (r *standaloneSubjectResponder) Object(status int, obj runtime.Object) {
+	require.Equal(r.t, http.StatusOK, status)
+	require.Empty(r.t, obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
+	r.responded = true
+}
+
+func (r *standaloneSubjectResponder) Error(err error) { r.t.Fatal(err) }
 
 func TestNewAPIService_WiresResourcePermissionsSearch(t *testing.T) {
 	b := NewAPIService(

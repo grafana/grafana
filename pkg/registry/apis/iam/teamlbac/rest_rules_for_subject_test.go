@@ -43,8 +43,9 @@ func (f membershipsFunc) ListUserTeams(ctx context.Context, query user.UserTeams
 	return f(ctx, query)
 }
 
-func membershipSelector(backend user.UserTeamsBackend) *dualwrite.Selector[user.UserTeamsBackend] {
-	return dualwrite.NewSelector(dualwrite.ProvideTestService(), iamv0.TeamResourceInfo.GroupResource(), backend, backend)
+func membershipSelector(backend user.UserTeamsBackend) *dualwrite.Selector[MembershipBackend] {
+	return dualwrite.NewSelector(dualwrite.ProvideTestService(), iamv0.TeamResourceInfo.GroupResource(),
+		MembershipBackend{UserTeamsBackend: backend, AllowNumericTeamKeys: true}, MembershipBackend{UserTeamsBackend: backend})
 }
 
 type testResponder struct {
@@ -83,8 +84,7 @@ func TestRulesForSubjectRESTGetRulesForUser(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, requester.IsIdentityType(claims.TypeAccessPolicy))
 		return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{
-			{User: "user-a", Team: "team-a"}, {User: "user-a", Team: "unrelated-team"},
-			{User: "user-a", Team: "team-old", TeamInternalId: ptr.To(int64(42))},
+			{Team: "team-a"}, {Team: "unrelated-team"}, {Team: "team-old", TeamInternalId: ptr.To(int64(42))},
 		}}, nil
 	})
 	handler := NewRulesForSubjectREST(policyGetter(filters), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
@@ -129,7 +129,7 @@ func TestRulesForSubjectRESTLargePolicy(t *testing.T) {
 func TestRulesForSubjectRESTPaginatesMemberships(t *testing.T) {
 	for _, namespace := range []string{"org-1", "stacks-27821"} {
 		t.Run(namespace, func(t *testing.T) {
-			filters := map[string][]string{"team-a": {`a="1"`}, "team-b": {`b="2"`}, "42": {`legacy="yes"`}}
+			filters := map[string][]string{"team-a": {`a="1"`}, "team-b": {`b="2"`}}
 			calls := 0
 			backend := membershipsFunc(func(ctx context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
 				require.Equal(t, namespace, k8srequest.NamespaceValue(ctx))
@@ -148,7 +148,7 @@ func TestRulesForSubjectRESTPaginatesMemberships(t *testing.T) {
 					return &user.UserTeamsPage{Next: []string{"team-deleted"}}, nil
 				case 3:
 					require.Equal(t, []string{"team-deleted"}, query.After)
-					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b", TeamInternalId: ptr.To(int64(42))}}}, nil
+					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b"}}}, nil
 				default:
 					t.Fatal("unexpected extra page")
 					return nil, nil
@@ -199,19 +199,22 @@ func TestRulesForSubjectRESTMembershipErrorsReturnNoPartialPolicy(t *testing.T) 
 	}
 }
 
-func TestRulesForSubjectRESTRejectsAmbiguousLegacyTeamIDsAcrossPages(t *testing.T) {
-	calls := 0
+func TestRulesForSubjectRESTRejectsNumericKeysForUnifiedMemberships(t *testing.T) {
 	backend := membershipsFunc(func(context.Context, user.UserTeamsQuery) (*user.UserTeamsPage, error) {
-		calls++
-		page := &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: fmt.Sprintf("team-%d", calls), TeamInternalId: ptr.To(int64(42))}}}
-		if calls == 1 {
-			page.Next = []string{"next"}
-		}
-		return page, nil
+		t.Fatal("must reject numeric policies before reading Unified memberships")
+		return nil, nil
 	})
-	handler := NewRulesForSubjectREST(policyGetter(map[string][]string{"42": {`foo="bar"`}}), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
+	selector := dualwrite.NewSelector[MembershipBackend](
+		subjectModeFunc(func(context.Context, schema.GroupResource) (bool, error) { return true, nil }),
+		iamv0.TeamResourceInfo.GroupResource(),
+		MembershipBackend{UserTeamsBackend: backend, AllowNumericTeamKeys: true},
+		MembershipBackend{UserTeamsBackend: backend},
+	)
+	handler := NewRulesForSubjectREST(policyGetter(map[string][]string{
+		"team-a": {`foo="uid"`}, "0042": {`foo="numeric"`},
+	}), selector, tracing.NewNoopTracerService(), nil)
 	responder := serveSubject(t, handler, "org-1", "user-a")
-	require.ErrorContains(t, responder.err, "resolved to more than one team")
+	require.ErrorContains(t, responder.err, "numeric Team keys must be normalized to UIDs")
 	require.Nil(t, responder.obj)
 }
 
@@ -231,7 +234,7 @@ func TestRulesForSubjectRESTNumericKeysUseLegacyID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			backend := membershipsFunc(func(context.Context, user.UserTeamsQuery) (*user.UserTeamsPage, error) {
 				// A numeric-looking UID must not match a numeric legacy rule key.
-				return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: tt.key, TeamInternalId: tt.id}}}, nil
+				return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{Team: tt.key, TeamInternalId: tt.id}}}, nil
 			})
 			handler := NewRulesForSubjectREST(policyGetter(map[string][]string{tt.key: {`foo="bar"`}}), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
 			responder := serveSubject(t, handler, "org-1", "user-a")
@@ -321,7 +324,9 @@ func TestRulesForSubjectRESTMembershipModeChanges(t *testing.T) {
 			return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: team}}}, nil
 		}
 	}
-	selector := dualwrite.NewSelector[user.UserTeamsBackend](dualwrite.ProvideServiceForTests(cfg), gr, backend("legacy"), backend("unified"))
+	selector := dualwrite.NewSelector(dualwrite.ProvideServiceForTests(cfg), gr,
+		MembershipBackend{UserTeamsBackend: backend("legacy"), AllowNumericTeamKeys: true},
+		MembershipBackend{UserTeamsBackend: backend("unified")})
 	filters := map[string][]string{"legacy": {`store="legacy"`}, "unified": {`store="unified"`}}
 	handler := NewRulesForSubjectREST(policyGetter(filters), selector, tracing.NewNoopTracerService(), nil)
 	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode2, grafanarest.Mode3, grafanarest.Mode4, grafanarest.Mode5, grafanarest.Mode0} {
@@ -342,7 +347,8 @@ func TestRulesForSubjectRESTModeErrorDoesNotFallback(t *testing.T) {
 		t.Fatal("a failed mode lookup must not select either backend")
 		return nil, nil
 	})
-	selector := dualwrite.NewSelector[user.UserTeamsBackend](subjectModeFunc(func(context.Context, schema.GroupResource) (bool, error) { return false, wantErr }), iamv0.TeamResourceInfo.GroupResource(), backend, backend)
+	selector := dualwrite.NewSelector(subjectModeFunc(func(context.Context, schema.GroupResource) (bool, error) { return false, wantErr }),
+		iamv0.TeamResourceInfo.GroupResource(), MembershipBackend{UserTeamsBackend: backend}, MembershipBackend{UserTeamsBackend: backend})
 	handler := NewRulesForSubjectREST(policyGetter(map[string][]string{"team-a": {`foo="bar"`}}), selector, tracing.NewNoopTracerService(), nil)
 	responder := serveSubject(t, handler, "org-1", "user-a")
 	require.ErrorIs(t, responder.err, wantErr)

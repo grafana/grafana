@@ -75,6 +75,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql/legacywatch"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 const MaxConcurrentZanzanaWrites = 20
@@ -618,7 +619,7 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamLBACRulesAPIGroup(
 		return fmt.Errorf("TeamLBACRule for-subject subresource requires rule getter storage")
 	}
 
-	userTeams, err := b.newUserTeamsBackends(opts)
+	userTeams, err := b.newSubjectMemberships(opts)
 	if err != nil {
 		return err
 	}
@@ -640,24 +641,45 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamLBACRulesAPIGroup(
 	return nil
 }
 
-func (b *IdentityAccessManagementAPIBuilder) newUserTeamsBackends(opts builder.APIGroupOptions) (*dualwrite.Selector[user.UserTeamsBackend], error) {
-	if b.dual == nil {
-		return nil, fmt.Errorf("user membership reads require storage-mode selection")
+func (b *IdentityAccessManagementAPIBuilder) newSubjectMemberships(opts builder.APIGroupOptions) (*dualwrite.Selector[teamlbacapi.MembershipBackend], error) {
+	mode := b.dual
+	if mode == nil {
+		mode = opts.DualWriteService
 	}
-	// TeamLBAC can be enabled without serving the public Users or Teams APIs.
-	// Membership validation must use the internal Team store so directory
-	// redaction cannot hide applicable rules. Build a read-only dependency here
-	// when no Team API has registered the store, without exposing its routes.
-	var teamGetter rest.Getter = b.teamStorage
-	if teamGetter == nil && b.unified != nil {
+	if mode == nil {
+		return nil, fmt.Errorf("storage-mode selection is required for Team LBAC membership reads")
+	}
+	// Standalone IAM gets its storage dependencies from the API installer.
+	var index resourcepb.ResourceIndexClient = b.unified
+	if index == nil {
+		if getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter); ok {
+			index = getter.ResourceIndexClient()
+		}
+	}
+	unified, err := b.newUnifiedUserTeamsBackend(opts, index)
+	if err != nil {
+		return nil, err
+	}
+	return dualwrite.NewSelector(mode, iamv0.TeamResourceInfo.GroupResource(),
+		teamlbacapi.MembershipBackend{UserTeamsBackend: user.NewLegacyUserTeamsBackend(b.store, b.tracing), AllowNumericTeamKeys: true},
+		teamlbacapi.MembershipBackend{UserTeamsBackend: unified}), nil
+}
+
+func (b *IdentityAccessManagementAPIBuilder) newUnifiedUserTeamsBackend(opts builder.APIGroupOptions, index resourcepb.ResourceIndexClient) (user.UserTeamsBackend, error) {
+	if index == nil {
+		return nil, nil
+	}
+	// Use the internal getter so directory redaction can't hide memberships.
+	// LBAC can be enabled without publishing the Team API.
+	var getter rest.Getter = b.teamStorage
+	if getter == nil {
 		var err error
-		teamGetter, err = grafanaregistry.NewRegistryStore(opts.Scheme, iamv0.TeamResourceInfo, opts.OptsGetter)
+		getter, err = grafanaregistry.NewRegistryStore(opts.Scheme, iamv0.TeamResourceInfo, opts.OptsGetter)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return dualwrite.NewSelector[user.UserTeamsBackend](b.dual, iamv0.TeamResourceInfo.GroupResource(),
-		user.NewLegacyUserTeamsBackend(b.store, b.tracing), user.NewUnifiedUserTeamsBackend(b.unified, teamGetter)), nil
+	return user.NewUnifiedUserTeamsBackend(index, getter), nil
 }
 
 func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.APIGroupOptions, storage map[string]rest.Storage, enableZanzanaSync bool) error {
@@ -840,10 +862,12 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateUsersAPIGroup(opts builder.AP
 			}
 		}
 		if enableTeamsAPI {
-			backends, err := b.newUserTeamsBackends(opts)
+			unified, err := b.newUnifiedUserTeamsBackend(opts, b.unified)
 			if err != nil {
 				return err
 			}
+			backends := dualwrite.NewSelector(b.dual, iamv0.TeamResourceInfo.GroupResource(),
+				user.UserTeamsBackend(user.NewLegacyUserTeamsBackend(b.store, b.tracing)), unified)
 			storage[userResource.StoragePath("teams")] = user.NewUserTeamREST(backends, b.tracing)
 		}
 	}

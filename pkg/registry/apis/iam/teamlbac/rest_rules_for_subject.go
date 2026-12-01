@@ -38,12 +38,18 @@ var (
 // representation.
 type RulesForSubjectREST struct {
 	ruleGetter rest.Getter
-	userTeams  *dualwrite.Selector[user.UserTeamsBackend]
+	userTeams  *dualwrite.Selector[MembershipBackend]
 	tracer     trace.Tracer
 	metrics    *forSubjectMetrics
 }
 
-func NewRulesForSubjectREST(ruleGetter rest.Getter, userTeams *dualwrite.Selector[user.UserTeamsBackend], tracer trace.Tracer, reg prometheus.Registerer) *RulesForSubjectREST {
+type MembershipBackend struct {
+	user.UserTeamsBackend
+	// Only legacy SQL guarantees numeric Team IDs are unique.
+	AllowNumericTeamKeys bool
+}
+
+func NewRulesForSubjectREST(ruleGetter rest.Getter, userTeams *dualwrite.Selector[MembershipBackend], tracer trace.Tracer, reg prometheus.Registerer) *RulesForSubjectREST {
 	return &RulesForSubjectREST{
 		ruleGetter: ruleGetter,
 		userTeams:  userTeams,
@@ -146,48 +152,14 @@ func (s *RulesForSubjectREST) getRulesForUser(ctx context.Context, datasourceNam
 	// Record one observation for the entire Team evaluation, not each Team/page.
 	// No-rule requests stay out of this timer; no-membership results and errors do not.
 	defer s.metrics.observeTeamEvaluation(datasourceName, time.Now())
-	backend, err := s.userTeams.Resolve(storageCtx)
-	if err != nil {
-		return nil, "", err
-	}
 	evaluation := newSubjectRuleEvaluation(allRules.Spec.TeamFilters)
-
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(attribute.Int("rule_team_count", len(allRules.Spec.TeamFilters)))
-	listedMemberships, listPages := 0, 0
-	defer func() {
-		span.SetAttributes(attribute.Int("listed_membership_count", listedMemberships), attribute.Int("membership_list_page_count", listPages))
-	}()
-	seenCursors := make(map[string]struct{})
-	query := user.UserTeamsQuery{Namespace: namespace, UserUID: userUID, Limit: common.MaxListLimit}
-	for {
-		page, err := backend.ListUserTeams(storageCtx, query)
-		if err != nil {
-			return nil, "", err
-		}
-		if page == nil {
-			return nil, "", apierrors.NewInternalError(fmt.Errorf("nil user membership page"))
-		}
-		listPages++
-		listedMemberships += len(page.Items)
-		if err := evaluation.processMembershipPage(page.Items); err != nil {
-			return nil, "", err
-		}
-		if len(page.Next) == 0 {
-			break
-		}
-		cursor, err := json.Marshal(page.Next)
-		if err != nil {
-			return nil, "", err
-		}
-		if _, ok := seenCursors[string(cursor)]; ok {
-			return nil, "", apierrors.NewInternalError(fmt.Errorf("user membership list returned a repeated continue token"))
-		}
-		seenCursors[string(cursor)] = struct{}{}
-		query.After = page.Next
+
+	if err := s.evaluateMemberships(storageCtx, namespace, userUID, evaluation); err != nil {
+		return nil, "", err
 	}
-	// A policy Team absent from the user's memberships may still exist. Do not
-	// scan the namespace to distinguish non-membership from a deleted Team.
+
 	response.TeamFilters = evaluation.subjectRulesByTeamKey
 	if !evaluation.subjectBelongsToAnyRuleTeam {
 		return response, forSubjectOutcomeNoTeamMembership, nil
@@ -198,17 +170,67 @@ func (s *RulesForSubjectREST) getRulesForUser(ctx context.Context, datasourceNam
 	return response, forSubjectOutcomeFiltersReturned, nil
 }
 
+func (s *RulesForSubjectREST) evaluateMemberships(ctx context.Context, namespace, userUID string, evaluation *subjectRuleEvaluation) error {
+	backend, err := s.userTeams.Resolve(ctx)
+	if err != nil {
+		return err
+	}
+	// Unified membership results cannot prove an ID is unique outside the
+	// user's Teams. Migration must normalize policy keys before cutover.
+	if !backend.AllowNumericTeamKeys && len(evaluation.ruleTeamKeysByLegacyID) > 0 {
+		return apierrors.NewInternalError(fmt.Errorf("numeric Team keys must be normalized to UIDs before reading memberships from Unified Storage"))
+	}
+	if backend.UserTeamsBackend == nil {
+		return apierrors.NewInternalError(fmt.Errorf("no Team membership backend is available"))
+	}
+	span := trace.SpanFromContext(ctx)
+	listedMemberships, listPages := 0, 0
+	defer func() {
+		span.SetAttributes(attribute.Int("listed_membership_count", listedMemberships), attribute.Int("membership_list_page_count", listPages))
+	}()
+	seenCursors := make(map[string]struct{})
+	query := user.UserTeamsQuery{Namespace: namespace, UserUID: userUID, Limit: common.MaxListLimit}
+	for {
+		page, err := backend.ListUserTeams(ctx, query)
+		if err != nil {
+			return err
+		}
+		if page == nil {
+			return apierrors.NewInternalError(fmt.Errorf("nil user membership page"))
+		}
+		listPages++
+		listedMemberships += len(page.Items)
+		for _, membership := range page.Items {
+			if _, ok := evaluation.ruleTeamKeysByUID[membership.Team]; ok {
+				evaluation.collectRulesForSubject(membership.Team)
+			}
+			if id := membership.TeamInternalId; backend.AllowNumericTeamKeys && id != nil && *id > 0 {
+				evaluation.collectRulesForSubject(evaluation.ruleTeamKeysByLegacyID[*id]...)
+			}
+		}
+		if len(page.Next) == 0 {
+			return nil
+		}
+		cursor, err := json.Marshal(page.Next)
+		if err != nil {
+			return err
+		}
+		if _, ok := seenCursors[string(cursor)]; ok {
+			return apierrors.NewInternalError(fmt.Errorf("user membership list returned a repeated continue token"))
+		}
+		seenCursors[string(cursor)] = struct{}{}
+		query.After = page.Next
+	}
+}
+
 // subjectRuleEvaluation intersects a user's memberships with a datasource's
-// policy. Listing only this user's memberships avoids loading every Team and
-// its full member roster on each datasource request. Both UID and legacy numeric
-// rule keys must match, including when both refer to the same membership.
+// policy. It retains both UID and legacy numeric rule keys, including when
+// both refer to the same Team.
 type subjectRuleEvaluation struct {
 	datasourceRulesByTeamKey    map[string][]string
 	subjectRulesByTeamKey       map[string][]string
 	ruleTeamKeysByUID           map[string]struct{}
 	ruleTeamKeysByLegacyID      map[int64][]string
-	hasNumericRuleTeamKeys      bool
-	teamUIDByLegacyID           map[int64]string
 	subjectBelongsToAnyRuleTeam bool
 	subjectHasNonEmptyRules     bool
 }
@@ -221,7 +243,6 @@ func newSubjectRuleEvaluation(datasourceRulesByTeamKey map[string][]string) *sub
 		subjectRulesByTeamKey:    make(map[string][]string),
 		ruleTeamKeysByUID:        make(map[string]struct{}),
 		ruleTeamKeysByLegacyID:   make(map[int64][]string),
-		teamUIDByLegacyID:        make(map[int64]string),
 	}
 	for ruleTeamKey := range datasourceRulesByTeamKey {
 		if legacyTeamID, err := strconv.ParseInt(ruleTeamKey, 10, 64); err == nil {
@@ -230,24 +251,12 @@ func newSubjectRuleEvaluation(datasourceRulesByTeamKey map[string][]string) *sub
 			evaluation.ruleTeamKeysByUID[ruleTeamKey] = struct{}{}
 		}
 	}
-	evaluation.hasNumericRuleTeamKeys = len(evaluation.ruleTeamKeysByLegacyID) > 0
 	return evaluation
-}
-
-func (e *subjectRuleEvaluation) processMembershipPage(memberships []iamv0.GetUserTeamsUserTeam) error {
-	for _, membership := range memberships {
-		matchingRuleTeamKeys, err := e.matchingRuleTeamKeys(membership)
-		if err != nil {
-			return err
-		}
-		e.collectRulesForSubject(matchingRuleTeamKeys)
-	}
-	return nil
 }
 
 // collectRulesForSubject adds a Team's rules to the result if the user belongs
 // to it. A matching Team with no rules is reported separately from no membership.
-func (e *subjectRuleEvaluation) collectRulesForSubject(ruleTeamKeys []string) {
+func (e *subjectRuleEvaluation) collectRulesForSubject(ruleTeamKeys ...string) {
 	if len(ruleTeamKeys) == 0 {
 		return
 	}
@@ -260,32 +269,4 @@ func (e *subjectRuleEvaluation) collectRulesForSubject(ruleTeamKeys []string) {
 		// Changing a returned rule must not change the in-memory source policy.
 		e.subjectRulesByTeamKey[ruleTeamKey] = append([]string(nil), teamRules...)
 	}
-}
-
-// matchingRuleTeamKeys finds the stored policy keys (UIDs or legacy numeric IDs)
-// that identify this Team. Returning the original keys lets the caller retrieve
-// their rules from the policy map and preserve the response's Team identifiers.
-func (e *subjectRuleEvaluation) matchingRuleTeamKeys(membership iamv0.GetUserTeamsUserTeam) ([]string, error) {
-	var matchingRuleTeamKeys []string
-	if _, ok := e.ruleTeamKeysByUID[membership.Team]; ok {
-		matchingRuleTeamKeys = append(matchingRuleTeamKeys, membership.Team)
-	}
-	if !e.hasNumericRuleTeamKeys || membership.TeamInternalId == nil {
-		return matchingRuleTeamKeys, nil
-	}
-	legacyTeamID := *membership.TeamInternalId
-	legacyRuleTeamKeys := e.ruleTeamKeysByLegacyID[legacyTeamID]
-	if legacyTeamID <= 0 || len(legacyRuleTeamKeys) == 0 {
-		return matchingRuleTeamKeys, nil
-	}
-	// Unified Storage checks legacy-ID uniqueness through an eventually
-	// consistent index, so reject ambiguity observed across memberships/pages
-	// to avoid applying another team's policy. User-scoped reads cannot detect
-	// collisions with Teams outside these memberships.
-	if previousTeamUID, ok := e.teamUIDByLegacyID[legacyTeamID]; ok && previousTeamUID != membership.Team {
-		return nil, apierrors.NewInternalError(fmt.Errorf("legacy team ID %d resolved to more than one team", legacyTeamID))
-	}
-	// Retain this mapping for the duplicate-ID check on subsequent Teams/pages.
-	e.teamUIDByLegacyID[legacyTeamID] = membership.Team
-	return append(matchingRuleTeamKeys, legacyRuleTeamKeys...), nil
 }
