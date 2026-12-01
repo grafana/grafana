@@ -4812,9 +4812,11 @@
   },
   "bookmarks-page": {
     "empty": {
-      "message": "It looks like you haven’t created any bookmarks yet",
-      "tip": "Hover over any item in the nav menu and click on the bookmark icon to add it here."
-    }
+      "message": "It looks like you haven’t bookmarked or starred anything yet",
+      "tip": "Hover over any item in the nav menu and click on the bookmark icon, or star a dashboard or folder, to add it here."
+    },
+    "starred-dashboard": "Starred dashboard",
+    "starred-folder": "Starred folder"
   },
   "browse-dashboards": {
     "action": {
@@ -13477,7 +13479,7 @@
       "title": "Bookmarks"
     },
     "bookmarks-empty": {
-      "title": "Bookmark pages for them to appear here"
+      "title": "Bookmark pages or star dashboards for them to appear here"
     },
     "collector": {
       "title": "Collector"
