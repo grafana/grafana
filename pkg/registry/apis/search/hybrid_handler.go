@@ -87,7 +87,7 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, prepare func(context.Conte
 		delete(outgoing, callerIDKey)
 		if values := r.Header.Values("X-Grafana-Caller-Id"); len(values) == 1 {
 			switch values[0] {
-			case "assistant", "gcx", "cmdk":
+			case resource.HybridSearchSourceAssistant, resource.HybridSearchSourceGCX, resource.HybridSearchSourceCmdK:
 				outgoing[callerIDKey] = []string{values[0]}
 			}
 		}
