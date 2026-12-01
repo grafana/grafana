@@ -10,6 +10,7 @@ import "@openfeature/core";
 
 declare module "@openfeature/core" {
   export type BooleanFlagKey =
+    | "dataviz.statRefresh"
     | "grafana.responsiveTimePickerTabs"
     | "panelTitleSearch"
     | "publicDashboardsEmailSharing"
@@ -96,6 +97,7 @@ declare module "@openfeature/core" {
     | "alerting.manualAssistantInvestigation"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
+    | "alerting.ruleQualityTeamPolicies"
     | "alerting.ruleQualityFix"
     | "alerting.ruleQualityFixAll"
     | "datasourceConnectionsTab"
@@ -217,6 +219,7 @@ declare module "@openfeature/core" {
     | "grafana.dashboardSidebarExplicitOpen"
     | "grafana.panelQuickEdits"
     | "grafana.folderPickerFolderEditAccess"
+    | "grafana.folderPickerSearchFullPath"
     | "grafana.panelOptionInterpolation"
     | "datasources.gatewayRateLimits"
     | "plugins.disableMTPluginsFallback"

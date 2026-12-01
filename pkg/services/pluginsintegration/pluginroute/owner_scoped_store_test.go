@@ -156,7 +156,7 @@ func TestOwnedListStoreList(t *testing.T) {
 
 	t.Run("a list without a requester fails", func(t *testing.T) {
 		store, _ := newTestOwnerScopedStore(t, "preferences")
-		_, err := store.List(context.Background(), nil)
+		_, err := store.List(t.Context(), nil)
 		require.Error(t, err)
 	})
 }
@@ -179,7 +179,7 @@ func TestWithStoredResourceVersion(t *testing.T) {
 	}
 	update := func(t *testing.T, requested *unstructured.Unstructured, current *unstructured.Unstructured) string {
 		t.Helper()
-		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(requested)}.UpdatedObject(context.Background(), current)
+		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(requested)}.UpdatedObject(t.Context(), current)
 		require.NoError(t, err)
 		return got.(*unstructured.Unstructured).GetResourceVersion()
 	}
@@ -189,10 +189,10 @@ func TestWithStoredResourceVersion(t *testing.T) {
 	})
 
 	t.Run("version 0 asks for a create, so it conflicts with a stored object", func(t *testing.T) {
-		_, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(context.Background(), withRV("7"))
+		_, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(t.Context(), withRV("7"))
 		require.True(t, apierrors.IsConflict(err))
 
-		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(context.Background(), withRV(""))
+		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(t.Context(), withRV(""))
 		require.NoError(t, err)
 		require.Equal(t, "", got.(*unstructured.Unstructured).GetResourceVersion())
 	})
@@ -203,7 +203,7 @@ func TestWithStoredResourceVersion(t *testing.T) {
 
 	t.Run("the update's own failure is returned", func(t *testing.T) {
 		boom := errors.New("boom")
-		_, err := withStoredResourceVersion{UpdatedObjectInfo: failingUpdate{boom}}.UpdatedObject(context.Background(), withRV("7"))
+		_, err := withStoredResourceVersion{UpdatedObjectInfo: failingUpdate{boom}}.UpdatedObject(t.Context(), withRV("7"))
 		require.ErrorIs(t, err, boom)
 	})
 }
@@ -294,11 +294,11 @@ func TestOwnerScopedStoreReadAll(t *testing.T) {
 		"update": authorizer.DecisionDeny, // ...but only the owner's written
 		"delete": authorizer.DecisionDeny,
 	} {
-		got, _, err := owned.authorize(context.Background(), user, authorizer.AttributesRecord{Verb: verb, Name: "svc:other", ResourceRequest: true}, nil)
+		got, _, err := owned.authorize(t.Context(), user, authorizer.AttributesRecord{Verb: verb, Name: "svc:other", ResourceRequest: true}, nil)
 		require.NoError(t, err)
 		require.Equal(t, want, got, verb)
 	}
-	got, _, err := owned.authorize(context.Background(), user, authorizer.AttributesRecord{Verb: "update", Name: "svc:abc", ResourceRequest: true}, nil)
+	got, _, err := owned.authorize(t.Context(), user, authorizer.AttributesRecord{Verb: "update", Name: "svc:abc", ResourceRequest: true}, nil)
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, got)
 }
