@@ -2901,7 +2901,7 @@ var (
 		{
 			Name:            "alerting.syncExternalAlertmanager",
 			Description:     "Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source",
-			Stage:           FeatureStagePrivatePreview,
+			Stage:           FeatureStageGeneralAvailability,
 			Generate:        Generate{Go: true, React: true, LegacyFrontend: true},
 			Owner:           grafanaAlertingSquad,
 			RequiresRestart: true,

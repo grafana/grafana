@@ -328,15 +328,15 @@
     {
       "metadata": {
         "name": "alerting.syncExternalAlertmanager",
-        "resourceVersion": "1790102317847",
+        "resourceVersion": "1796031255787",
         "creationTimestamp": "2026-05-12T08:17:08Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-09-22 18:38:37.847569524 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-11-30 09:34:15.787082 +0000 UTC"
         }
       },
       "spec": {
         "description": "Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source",
-        "stage": "privatePreview",
+        "stage": "GA",
         "codeowner": "@grafana/alerting-squad",
         "requiresRestart": true,
         "expression": "false"

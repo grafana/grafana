@@ -111,7 +111,7 @@ If a configuration is already staged, the **Import notification configuration** 
 Auto-sync keeps a staged notification configuration up to date with a Mimir or Cortex Alertmanager data source. Grafana periodically reads the source configuration and applies changes to the staged resources without writing back to the source. Auto-sync doesn't import or synchronize alert rules.
 
 {{< admonition type="note" >}}
-Auto-sync is in [private preview](https://grafana.com/docs/release-life-cycle/#private-preview). The `alerting.syncExternalAlertmanager` feature toggle is disabled by default and requires a Grafana restart when enabled. To access **Settings** > **Import**, also enable `alertingMigrationWizardUI` and `alertingImportAlertmanagerAPI`. In Grafana Cloud, contact Support to request access.
+The `alerting.syncExternalAlertmanager` feature toggle is disabled by default and requires a Grafana restart when enabled. To access **Settings** > **Import**, also enable `alertingMigrationWizardUI` and `alertingImportAlertmanagerAPI`.
 {{< /admonition >}}
 
 ### Enable auto-sync
