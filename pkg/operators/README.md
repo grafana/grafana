@@ -56,7 +56,7 @@ Both hosts end in `runner.Run`, which:
 - Standalone (`runner.NewClients`): reads the URL from `[operator]`, applies the TLS settings and exchanges the `[grpc_client_authentication]` token for one scoped to the audience.
 - In-process (`runner.NewLoopbackClients`): returns a copy of the loopback config for every call.
 
-`runner.Remote(rt.Clients)` gives standalone-only operators direct access to TLS and token exchange. In-process, it returns `runner.ErrNotRemote`.
+`runner.Remote(rt.Clients)` gives direct access to TLS and token exchange. In-process, it returns `runner.ErrNotRemote`, so use it only as the standalone fallback for a dependency the server injects in-process. An operator that needs it on the in-process path is standalone-only.
 
 ## Standalone
 
@@ -121,4 +121,4 @@ Enterprise repository and connection types work in both modes, built in differen
    2. Next to the operator, add a Wire provider that returns a named type wrapping `inprocess.New`. Read its settings from the feature's config section. Share common dependencies through one host type, as `ServerHost` does.
    3. Register the provider in `pkg/registry/apis/wireset.go` and add the type to `ProvideOperators`.
    4. Run `make gen-go`. If Enterprise Wire output changes, open a matching `grafana-enterprise` PR and merge both together.
-4. **Test it.** Test `Build` with the `Clients` of each host the operator supports. For in-process operators, run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_test.go`) and extend the `ProvideOperators` test. A standalone-only operator should test that `Build` rejects loopback clients.
+4. **Test it.** Test `Build` with the `Clients` of each host the operator supports. For in-process operators, run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_test.go`) and extend the `ProvideOperators` test. If it supports both hosts, test the loopback path with the server's injected options. A standalone-only operator should test that `Build` rejects loopback clients.

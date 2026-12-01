@@ -30,7 +30,7 @@ var Operator = runner.Operator{
 ## Runtime
 
 - Get apiserver configs only from `rt.Clients.RESTConfig(serverURLKey, audience)` or `runner.RESTClient(rt.Clients, serverURLKey, audience)`. Pass the real `[operator]` key and the API group as the audience.
-- Never build TLS settings or token exchange yourself, or read `[operator]` URLs or `[grpc_client_authentication]` directly. If you truly need them, use `runner.Remote(rt.Clients)`, which makes the operator standalone-only.
+- Never build TLS settings or token exchange yourself, or read `[operator]` URLs or `[grpc_client_authentication]` directly. If you truly need them, use `runner.Remote(rt.Clients)` only as the standalone fallback, and let the server inject the dependency in-process, as provisioning's `ResourceClients` does with `WithResourceClients`. Calling `runner.Remote` on the in-process path makes the operator standalone-only.
 - Read `rt.Options` instead of parsing `worker_count`, `resync_interval` or `drain_timeout`.
 - For operator-specific settings, use a struct with a getter that returns what the host passed, or reads `[operator]` otherwise. See `provisioning/settings.go`.
 - `rt.Subscriber` can be nil. Check `nats.Enabled(rt.Subscriber)` and fall back to a watch.
@@ -38,7 +38,7 @@ var Operator = runner.Operator{
 
 ## Tests
 
-- Test `Build` with the `Clients` of each host the operator supports: `runner.NewClients(cfg)` for standalone, `runner.NewLoopbackClients(&rest.Config{...})` for in-process. A standalone-only operator (one that calls `runner.Remote`) should test that `Build` fails with `runner.ErrNotRemote` on loopback clients.
+- Test `Build` with the `Clients` of each host the operator supports: `runner.NewClients(cfg)` for standalone, `runner.NewLoopbackClients(&rest.Config{...})` for in-process. If the operator supports both hosts, test the loopback path with the server's injected options. A standalone-only operator (one that needs `runner.Remote` in-process too) should test that `Build` fails with `runner.ErrNotRemote` on loopback clients.
 - Run in-process operators through `inprocess.New` against a fake API. See `provisioning/inprocess_test.go`.
 - Cover no NATS, host-supplied options and settings, and `ctx` cancelled before the caches sync.
 - Extend the `ProvideOperators` test when you add an in-process operator.

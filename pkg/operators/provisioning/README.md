@@ -7,12 +7,13 @@ Git sync runs four operators. Each runs standalone (`GF_OPERATOR_NAME=<name>`) o
 | `provisioning-repo`       | Watches repositories: health checks and queueing sync jobs.                              |
 | `provisioning-connection` | Watches connections.                                                                     |
 | `provisioning-jobqueue`   | Claims and runs jobs.                                                                    |
-| `provisioning-jobs`       | Requeues or fails jobs whose claim expired, and optionally deletes old `HistoricJobs`.   |
+| `provisioning-jobs`       | Fails jobs whose claim expired, and optionally deletes old `HistoricJobs`.               |
 
 ## How jobs run
 
 - Creating a `Job` queues work. `provisioning-jobqueue` drivers claim one job at a time under a lease, so only one worker processes it.
-- The worker renews the lease while it runs. If renewal fails, processing stops. If a driver crashes or loses its lease, `provisioning-jobs` makes the job claimable again, so each job runs at least once.
+- The worker renews the lease while it runs. It retries transient renewal errors, up to three in a row, and aborts the job as soon as it loses the lease or the job is gone.
+- If a claim isn't renewed in time, for example because the driver crashed, `provisioning-jobs` marks the job failed, removes it from the queue and writes it to `HistoricJobs`. The job isn't retried, so resubmit it.
 - New-job notifications cut latency. A periodic resync (`job_interval`) picks up jobs that were missed.
 - When a job finishes, it's marked complete and a copy is written to `HistoricJobs`. History can instead live in Loki. In that case, leave `history_expiration` at `0`.
 
@@ -21,7 +22,8 @@ Git sync runs four operators. Each runs standalone (`GF_OPERATOR_NAME=<name>`) o
 Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalone operators read:
 
 - `[operator] provisioning_server_url`: the provisioning API server, for example `https://localhost:6446`.
-- `[operator] dashboards_server_url`, `folders_server_url`, and optionally `aggregated_server_url`: the apiservers for the resources that repositories sync. Required by `provisioning-repo` and `provisioning-jobqueue`.
+- `[operator] dashboards_server_url` and `folders_server_url`: the apiservers for the resources that repositories sync. Required by `provisioning-repo` and `provisioning-jobqueue`.
+- `[operator] aggregated_server_url`: the apiserver for every other resource group. Required by the same operators when `[provisioning] router_client` is enabled, or when an active resource group has no dedicated server URL.
 - `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for API access tokens.
 - `[secrets_manager] grpc_server_address` and its TLS keys: decrypts repository and connection secrets.
 
@@ -29,10 +31,15 @@ Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalo
 
 `provisioning-jobs` also reads, from `[operator]`:
 
-- `cleanup_interval`: how long a claim lasts without renewal before the job is requeued or failed.
+- `cleanup_interval` (default `60s`): how long a claim lasts without renewal before the job is marked failed.
 - `history_expiration` (default `0`): if greater than zero, deletes `HistoricJobs` older than this.
 
-In-process, the server reads these from `[provisioning]` and passes them in, so the `[operator]` keys don't apply. `config.go` and `settings.go` list every key each reader expects.
+In-process, the `[operator]` keys don't apply. The server passes in its own settings instead:
+
+- From `[provisioning]`: `job_poll_interval` (instead of `job_interval`), `history_expiration` (used unless job history is stored in Loki), `max_file_size`, `sync_resource_timeout`, `allow_image_rendering`, `max_incremental_changes`, `min_sync_interval` and `webhook_secret_rotation_interval`.
+- Fixed in code: 3 drivers, a 20 minute job timeout, 10 sync workers, 10 parallel operations, a 60 second claim expiry and lease renewal every 20 seconds.
+
+`config.go` and `settings.go` list every standalone key; `inprocess.go` shows the in-process settings.
 
 ## Run a job locally
 
@@ -62,12 +69,12 @@ grpc_server_address = <secrets-service-address>
 4. Start the job queue operator:
 
 ```sh
-GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobqueue ./bin/grafana server target --config=conf/operator.ini
+GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobqueue GF_SERVER_HTTP_PORT=3101 ./bin/grafana server target --config=conf/operator.ini
 ```
 
-Start `provisioning-repo` and `provisioning-jobs` the same way, with their own `GF_OPERATOR_NAME`.
+Start `provisioning-repo` and `provisioning-jobs` the same way, each with its own `GF_OPERATOR_NAME` and a different `GF_SERVER_HTTP_PORT`, such as `3102` and `3103`. Each process serves its health endpoint on that port.
 
-5. Get an access token and queue a job. The repository must be healthy.
+5. Get an access token and queue a job. Set `REPO_NAME` to an existing, healthy repository.
 
 ```sh
 export ACCESS_TOKEN=$(curl -X POST http://localhost:6481/sign/access-token \
@@ -77,7 +84,8 @@ export ACCESS_TOKEN=$(curl -X POST http://localhost:6481/sign/access-token \
   -H "Authorization: Bearer ProvisioningAdminToken" \
   -d '{"namespace": "*", "audiences": ["provisioning.grafana.app"]}' | jq -r '.data.token')
 
-curl -X POST https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/<repo>/jobs \
+REPO_NAME=my-repo
+curl -X POST "https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/${REPO_NAME}/jobs" \
   -H "Content-Type: application/json" --insecure \
   -H "X-Access-Token: Bearer $ACCESS_TOKEN" \
   -d '{"action": "pull", "pull": {"incremental": false}}'
