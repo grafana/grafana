@@ -5,6 +5,7 @@ import useMeasure from 'react-use/lib/useMeasure';
 import { type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
 import { getTypeSpec, type StatTypeSpec } from './typeSpec';
@@ -16,6 +17,8 @@ export interface StatLayoutProps {
   width: number;
   height: number;
   className?: string;
+  /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
+  colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
   onClick?: MouseEventHandler<HTMLElement>;
   /** Comparison badge: top right on small, below the stat on medium and large. */
@@ -83,13 +86,13 @@ function getChartBox(
 }
 
 export const StatLayout = memo(
-  ({ value, size, format, width, height, className, onClick, comparison, renderChart }: StatLayoutProps) => {
+  ({ value, size, format, width, height, className, colors, onClick, comparison, renderChart }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
     const placement = getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
-    const styles = useStyles2(getStyles, spec, format, placement, padding);
+    const styles = useStyles2(getStyles, spec, format, placement, padding, colors);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
 
     const box = getChartBox(placement, size, { width, height }, textSize, padding, gap);
@@ -158,7 +161,8 @@ const getStyles = (
   spec: StatTypeSpec,
   format: StatLayoutFormat,
   placement: ChartPlacement,
-  padding: number
+  padding: number,
+  colors?: Pick<StatColors, 'background' | 'text' | 'label'>
 ) => ({
   panel: css({
     position: 'relative',
@@ -170,7 +174,8 @@ const getStyles = (
     boxSizing: 'border-box',
     overflow: 'hidden',
     textAlign: 'left',
-    color: theme.colors.text.primary,
+    color: colors?.text ?? theme.colors.text.primary,
+    background: colors?.background,
   }),
   header: css({
     display: 'flex',
@@ -184,7 +189,7 @@ const getStyles = (
     fontFamily: theme.typography.fontFamily,
     fontSize: spec.labelFontSize,
     lineHeight: `${spec.labelLineHeight}px`,
-    color: theme.colors.text.secondary,
+    color: colors?.label ?? theme.colors.text.secondary,
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',

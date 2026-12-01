@@ -2,6 +2,8 @@ import { type Options } from '../panelcfg.gen';
 
 export type StatSize = 'small' | 'medium' | 'large';
 export type StatLayoutFormat = 'wide' | 'tall';
+export type StatColorStyle = 'default' | 'solid' | 'gradient' | 'wash' | 'fixed';
+export type StatColorPalette = 'standard' | 'categoricalNext';
 export type StatComparison = 'off' | 'short' | 'full';
 export type StatComparisonValue = 'percent' | 'absolute' | 'both';
 
@@ -10,6 +12,9 @@ export type StatComparisonValue = 'percent' | 'absolute' | 'both';
 export interface StatV2Options extends Options {
   size?: StatSize;
   layout?: StatLayoutFormat;
+  colorStyle?: StatColorStyle;
+  colorPalette?: StatColorPalette;
+  fixedColor?: string;
   comparison?: StatComparison;
   comparisonValue?: StatComparisonValue;
 }
