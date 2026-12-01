@@ -31,8 +31,8 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
     kind,
     resource: manifestKind.resource ?? plural.toLowerCase(),
     folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
-    getLabel: translatedLabel(spec, kind, 1, label ?? kind.toLowerCase()),
-    getPluralLabel: translatedLabel(spec, kind, 2, labelPlural ?? plural),
+    getLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 1, label ?? kind.toLowerCase()),
+    getPluralLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
     getRoute:
       route && isOwnRoute(pluginId, route)
@@ -41,10 +41,10 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
   };
 }
 
-function translatedLabel({ appName, group }: AppManifestSpec, kind: string, count: number, fallback: string) {
+function translatedLabel(pluginId: string, key: string, count: number, fallback: string) {
   return kindLabel(() =>
-    getI18nInstance().t(`${group}/${kind}`, {
-      ns: appName,
+    getI18nInstance().t(key, {
+      ns: pluginId,
       count,
       defaultValue: fallback,
       keySeparator: false,

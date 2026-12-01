@@ -1,4 +1,5 @@
 import { type AppPluginConfig } from '@grafana/data';
+import { addResourceBundle, changeLanguage, getI18nInstance } from '@grafana/i18n/internal';
 import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
 import { setAppManifestsForTesting, setAppPluginMetas } from '@grafana/runtime/internal';
 
@@ -98,6 +99,17 @@ describe('kindsFromManifests', () => {
 
     expect(kind.getRoute).toBeUndefined();
     expect(kind.resource).toBe('widgets');
+  });
+
+  it('translates the labels in the namespace of the installed plugin', async () => {
+    addResourceBundle('fr-FR', 'myapp', { [`${group}/Widget_one`]: 'gadget', [`${group}/Widget_other`]: 'gadgets' });
+    await changeLanguage('fr-FR');
+    const [kind] = kindsFromManifests([manifest([widget], { appName: 'other-name' })], new Set(['myapp']));
+    const labels = [kind.getLabel(), kind.getPluralLabel()];
+    getI18nInstance().removeResourceBundle('fr-FR', 'myapp');
+    await changeLanguage('en-US');
+
+    expect(labels).toEqual(['Gadget', 'Gadgets']);
   });
 
   it.each([
