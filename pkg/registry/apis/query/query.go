@@ -144,7 +144,10 @@ func (b *QueryAPIBuilder) QueryDatasources(w http.ResponseWriter, httpreq *http.
 		return
 	}
 
-	qdr, err := handleQuery(ctx, *raw, *b, httpreq, responder, connectLogger)
+	qdr, streamed, err := handleQueryOrStream(ctx, *raw, *b, httpreq, w, responder, connectLogger)
+	if streamed {
+		return // the response was already written to w, record by record
+	}
 
 	if err != nil {
 		connectLogger.Error("execute error", "http code", query.GetResponseCode(qdr), "err", err, "err_type", fmt.Sprintf("%T", err))
