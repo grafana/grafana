@@ -7,7 +7,6 @@ import { commonOptionsBuilder } from '@grafana/ui';
 import { statPanelChangedHandler } from '../StatMigrations';
 import { addStandardDataReduceOptions } from '../common';
 import { defaultOptions } from '../panelcfg.gen';
-import { statPresetsSupplier } from '../presets';
 import { getStatQuickEdits } from '../quickEdits';
 import { statSuggestionsSupplier } from '../suggestions';
 
@@ -16,6 +15,7 @@ import { DEFAULT_COLOR_PALETTE, DEFAULT_COLOR_STYLE, DEFAULT_FIXED_COLOR } from 
 import { DEFAULT_SHOW_LABEL } from './label';
 import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
 import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
+import { statV2PresetsSupplier } from './presets';
 import { type StatV2Options } from './types';
 
 function hasComparison(config: StatV2Options) {
@@ -186,6 +186,6 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
   .setNoPadding()
   .setPanelChangeHandler(statPanelChangedHandler)
   .setSuggestionsSupplier(statSuggestionsSupplier)
-  .setPresetsSupplier(statPresetsSupplier)
+  .setPresetsSupplier(statV2PresetsSupplier)
   .setQuickEdits(getStatQuickEdits)
   .setMigrationHandler(statV2MigrationHandler, shouldMigrateStatV2);
