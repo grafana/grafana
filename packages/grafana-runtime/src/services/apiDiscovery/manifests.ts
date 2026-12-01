@@ -7,11 +7,22 @@ import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
 import { getWithTimeout, logRequestFailure } from './request';
-import { type AppManifest, type AppManifestKind, type AppManifestList, type AppManifestVersion } from './types';
+import {
+  type AppManifest,
+  type AppManifestKind,
+  type AppManifestKindUI,
+  type AppManifestList,
+  type AppManifestVersion,
+} from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
-const UI_STRING_FIELDS = ['icon', 'route', 'label', 'labelPlural'] as const;
+const UI_STRING_FIELDS: Record<keyof AppManifestKindUI, true> = {
+  icon: true,
+  route: true,
+  label: true,
+  labelPlural: true,
+};
 
 /**
  * Returns the app manifests the server lists, with the kinds each app defines.
@@ -120,8 +131,8 @@ function isKindExtensions(value: unknown): boolean {
   return isObject(value) && (!('ui' in value) || isKindUI(value.ui));
 }
 
-function isKindUI(value: unknown): boolean {
-  return isObject(value) && UI_STRING_FIELDS.every((key) => isOptionalString(value, key));
+function isKindUI(value: unknown): value is AppManifestKindUI {
+  return isObject(value) && Object.keys(UI_STRING_FIELDS).every((key) => isOptionalString(value, key));
 }
 
 function isOptionalString(value: object, key: string): boolean {
