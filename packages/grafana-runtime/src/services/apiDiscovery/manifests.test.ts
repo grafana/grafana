@@ -7,7 +7,7 @@ import { config } from '../../config';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv } from '../backendSrv';
 
-import { invalidateAPIDiscovery } from './discovery';
+import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
 import { getAppManifests, setAppManifestsForTesting } from './manifests';
 import { API_DISCOVERY_TIMEOUT_MS } from './request';
 import { type AppManifest } from './types';
@@ -231,6 +231,14 @@ describe('setAppManifestsForTesting', () => {
     (manifests[0].spec as { group: string }).group = 'changed.grafana.app';
 
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+  });
+
+  it('is kept by setAPIDiscoveryForTesting()', async () => {
+    setAppManifestsForTesting([dashboardManifest]);
+    setAPIDiscoveryForTesting([]);
+
+    await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+    expect(backendFetch).not.toHaveBeenCalled();
   });
 
   it('is cleared by invalidateAPIDiscovery()', async () => {

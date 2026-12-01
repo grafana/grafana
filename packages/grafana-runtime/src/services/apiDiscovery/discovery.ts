@@ -69,12 +69,16 @@ async function findAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
  * @alpha
  */
 export function invalidateAPIDiscovery(): void {
+  invalidateAPIGroups();
+  invalidateAppManifests();
+}
+
+function invalidateAPIGroups(): void {
   invalidateCachedPromise(ROOT_CACHE_KEY);
   for (const group of groupsFromFallback.keys()) {
     invalidateCachedPromise(groupCacheKey(group));
   }
   groupsFromFallback.clear();
-  invalidateAppManifests();
 }
 
 /**
@@ -87,7 +91,7 @@ export function setAPIDiscoveryForTesting(groups: readonly APIGroupInfo[]): void
     throw new Error('setAPIDiscoveryForTesting function can only be called from tests.');
   }
 
-  invalidateAPIDiscovery();
+  invalidateAPIGroups();
   // A copy, so changing `groups` afterwards doesn't change the answers.
   replaceCachedPromise(ROOT_CACHE_KEY, new Map(structuredClone(groups).map((info) => [info.group, info])));
 }
