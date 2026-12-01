@@ -94,11 +94,21 @@ func (h *Handler) TrashRoute(group, version, resourceName, kindName string) Rout
 // HybridSearchRoute returns the namespaced route to mount at
 // .../namespaces/{namespace}/{resource}/search/hybrid.
 func (h *HybridHandler) HybridSearchRoute(group, version, resourceName, kindName string) Route {
+	return h.hybridSearchRoute(group, version, resourceName, kindName, false)
+}
+
+// ClusterHybridSearchRoute returns the route for a cluster kind. The server
+// must authorize the parent LIST before calling it with a service client.
+func (h *HybridHandler) ClusterHybridSearchRoute(group, version, resourceName, kindName string) Route {
+	return h.hybridSearchRoute(group, version, resourceName, kindName, true)
+}
+
+func (h *HybridHandler) hybridSearchRoute(group, version, resourceName, kindName string, clusterScoped bool) Route {
 	kind := kindRef{group: group, version: version, resource: resourceName, kind: kindName}
 	return Route{
 		Path:    resourceName + "/" + searchPathSegment + "/" + searchv0.HybridSearchPathSegment,
-		Spec:    hybridSearchRouteSpec(kindName, version),
-		Handler: h.HybridSearchFor(kind),
+		Spec:    hybridSearchRouteSpec(kindName, version, clusterScoped),
+		Handler: h.resourceHybridSearchFor(kind, clusterScoped),
 		Schemas: envelopeSchemas(hybridSearchQueryGoName, hybridSearchResultsGoName),
 	}
 }
@@ -236,10 +246,14 @@ func trashRouteSpec(kindName, version string) *spec3.PathProps {
 	})
 }
 
-func hybridSearchRouteSpec(kindName, version string) *spec3.PathProps {
+func hybridSearchRouteSpec(kindName, version string, clusterScoped bool) *spec3.PathProps {
+	scope := " in a namespace."
+	if clusterScoped {
+		scope = " at cluster scope. The only supported filter is uid."
+	}
 	s := routeSpec(routeSpecArgs{
 		operationID:  hybridSearchOperationID(kindName, version),
-		description:  "Hybrid lexical and semantic search for " + kindName + " resources in a namespace. Returns top-k results with opaque scores meaningful only for ordering within this response. No pagination, totals, sorting or facets.",
+		description:  "Hybrid lexical and semantic search for " + kindName + " resources" + scope + " Returns top-k results with opaque scores meaningful only for ordering within this response. No pagination, totals, sorting or facets.",
 		requestKind:  searchv0.KindHybridSearchQuery,
 		requestGo:    hybridSearchQueryGoName,
 		responseKind: searchv0.KindHybridSearchResults,

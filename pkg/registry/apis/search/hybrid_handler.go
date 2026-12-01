@@ -43,8 +43,12 @@ var (
 
 // HybridSearchFor returns the POST handler for one resource's hybrid search.
 func (h *HybridHandler) HybridSearchFor(kind kindRef) http.HandlerFunc {
-	return h.hybridSearchFor(kind, func(_ context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
-		req, errs := TranslateHybridSearchQuery(q, kind.gvr(), namespace)
+	return h.resourceHybridSearchFor(kind, false)
+}
+
+func (h *HybridHandler) resourceHybridSearchFor(kind kindRef, clusterScoped bool) http.HandlerFunc {
+	return h.hybridSearchFor(kind, clusterScoped, func(_ context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
+		req, errs := translateResourceHybridSearchQuery(q, kind.gvr(), namespace, clusterScoped)
 		if len(errs) > 0 {
 			return nil, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs)
 		}
@@ -52,7 +56,7 @@ func (h *HybridHandler) HybridSearchFor(kind kindRef) http.HandlerFunc {
 	})
 }
 
-func (h *HybridHandler) hybridSearchFor(kind kindRef, prepare func(context.Context, *searchv0.HybridSearchQuery, string) (*resourcepb.HybridSearchRequest, error)) http.HandlerFunc {
+func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, prepare func(context.Context, *searchv0.HybridSearchQuery, string) (*resourcepb.HybridSearchRequest, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := h.tracer.Start(r.Context(), "search.v1.hybrid", trace.WithAttributes(
 			attribute.String("search.group", kind.group),
@@ -61,10 +65,14 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, prepare func(context.Conte
 		))
 		defer span.End()
 
-		namespace, err := requestNamespace(r)
-		if err != nil {
-			errhttp.Write(ctx, err, w)
-			return
+		var namespace string
+		if !clusterScoped {
+			var err error
+			namespace, err = requestNamespace(r)
+			if err != nil {
+				errhttp.Write(ctx, err, w)
+				return
+			}
 		}
 		var q searchv0.HybridSearchQuery
 		if err := decodeBody(r, &q); err != nil {
