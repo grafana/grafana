@@ -398,7 +398,7 @@ describe('SaveProvisionedResourceDrawer', () => {
     expect(requireCapturedRequest(capturedRequest).url.searchParams.get('message')).toBe('Save thing: My thing');
   });
 
-  it('renders nothing and warns in dev when the resource is not a registered provisioning kind', () => {
+  it('renders nothing and warns in dev when the resource kind is not in the kind registry', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     // The resource's apiVersion/kind don't resolve to a registry entry, so the resolver bails out.
     setup({
