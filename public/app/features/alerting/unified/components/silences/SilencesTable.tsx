@@ -103,7 +103,7 @@ const SilencesTable = () => {
     return partition(items, ({ data }) => data.status.state === SilenceState.Expired);
   }, [filteredSilences, alertManagerAlerts, canPreview]);
 
-  if (isLoading || (amAlertsIsLoading && !amAlertsError)) {
+  if ((isLoading && !error) || (amAlertsIsLoading && !amAlertsError)) {
     return <LoadingPlaceholder text={t('alerting.silences-table.text-loading-silences', 'Loading silences...')} />;
   }
 

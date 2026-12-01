@@ -228,12 +228,12 @@ export function useRuleLocation(ruleIdentifier: RuleIdentifier): RequestState<Ru
     }
 
     if (isGrafanaRuleIdentifier(ruleIdentifier)) {
-      if (isLoading || isUninitialized) {
-        return { loading: true };
-      }
-
       if (error) {
         return { loading: false, error };
+      }
+
+      if (isLoading || isUninitialized) {
+        return { loading: true };
       }
       if (currentData) {
         return {
@@ -282,10 +282,7 @@ export function useRuleWithLocation({
 }): RequestState<RuleWithLocation> {
   const ruleSource = getRulesSourceFromIdentifier(ruleIdentifier);
 
-  const { data: dsFeatures, isLoading: isLoadingDsFeatures } =
-    featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({
-      rulesSourceName: ruleIdentifier.ruleSourceName,
-    });
+  const { dsFeatures, isLoadingDsFeatures } = useDataSourceFeatures(ruleIdentifier.ruleSourceName);
 
   const {
     loading: isLoadingRuleLocation,

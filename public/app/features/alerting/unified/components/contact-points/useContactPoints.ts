@@ -153,7 +153,7 @@ export const useGrafanaContactPoints = ({
     const isLoading =
       (onCallResponse.isLoading && !onCallResponse.error) ||
       (alertNotifiers.isLoading && !alertNotifiers.error) ||
-      contactPointsListResponse.isLoading;
+      (contactPointsListResponse.isLoading && !contactPointsListResponse.error);
 
     if (isLoading) {
       return {
