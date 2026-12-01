@@ -27,25 +27,20 @@ No component-specific guidance documented yet.
 ## Usage
 
 ```tsx
+import { CodeMirrorInlineInput } from '@grafana/ui';
+
 <CodeMirrorInlineInput
   value={url}
   onChange={setUrl}
   placeholder="http://your-grafana.com/d/000000010/annotations"
   completionSources={[myVariableCompletionSource]}
-/>
+/>;
 ```
 
 ### Suggesting variables
 
-This input is internal to `@grafana/ui`. When composing it inside the package,
-pass variable sources through `completionSources`. Build those sources inside
-the lazy input implementation so importing the root package does not load
-CodeMirror.
-
-Public consumers pass suggestions through `CodeMirrorEditor`'s
-`variableSuggestions` and `variableCompletionOptions` props. Refer to the
-CodeMirrorEditor documentation for examples. The source builders are package
-internals.
+Pass custom variable suggestions through `completionSources`. If you supply
+`extensions`, create them with the same CodeMirror runtime as the input.
 
 ## Accessibility
 

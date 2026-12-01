@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 
 import { createTheme } from '@grafana/data';
 
+import { CodeMirrorInlineInput as PublicCodeMirrorInlineInput } from '../../../index';
+
 import { CodeMirrorInlineInput, singleLineFilter, stripNewlinesOnPaste } from './InlineInput';
 
 describe('singleLineFilter', () => {
@@ -96,9 +98,9 @@ describe('stripNewlinesOnPaste', () => {
 describe('CodeMirrorInlineInput', () => {
   const theme = createTheme();
 
-  it('renders an editable textbox', async () => {
-    render(<CodeMirrorInlineInput value="" onChange={jest.fn()} />);
-    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  it('renders the supplied value and accessible name through the public export', async () => {
+    render(<PublicCodeMirrorInlineInput value="https://example.com" onChange={jest.fn()} aria-label="URL" />);
+    expect(await screen.findByRole('textbox', { name: 'URL' })).toHaveTextContent('https://example.com');
   });
 
   it('applies the placeholder as aria-placeholder', async () => {
