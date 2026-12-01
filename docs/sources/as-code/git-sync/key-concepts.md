@@ -103,6 +103,8 @@ Git Sync is bidirectional, and syncs a repository resource with your Grafana ins
 
 You can find the provisioned dashboards organized in folders under **Dashboards**.
 
+Git Sync doesn't only _provision_ resources, that is, create them in Grafana from a source. It also _manages_ them, because it keeps the resources in Grafana and the files in the repository in sync afterward. The Grafana UI and the Git Sync documentation call these resources provisioned. Refer to [Provisioned and managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#provisioned-and-managed-resources) for more information.
+
 ### How Grafana identifies provisioned resources
 
 Grafana marks every resource that Git Sync creates with `grafana.app/managedBy` set to `repo`, the repository name in `grafana.app/managerId`, and the file it came from in `grafana.app/sourcePath`.
