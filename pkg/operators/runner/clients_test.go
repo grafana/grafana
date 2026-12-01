@@ -257,7 +257,7 @@ func TestLoopbackClients(t *testing.T) {
 	require.Equal(t, "/apis", restConfig.APIPath)
 	require.Empty(t, loopback.APIPath, "the server's loopback config must not be mutated")
 
-	_, err = c.RESTClient("dashboards_server_url", "dashboard.grafana.app")
+	_, err = RESTClient(c, "dashboards_server_url", "dashboard.grafana.app")
 	require.NoError(t, err)
 
 	require.True(t, restConfig.Insecure, "the loopback TLS settings must be kept")

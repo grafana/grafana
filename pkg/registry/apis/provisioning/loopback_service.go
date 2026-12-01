@@ -41,7 +41,7 @@ func (s *loopbackService) Run(ctx context.Context) error {
 }
 
 func (s *loopbackService) running(ctx context.Context) error {
-	restConfig, err := s.builder.awaitLoopbackConfig(ctx)
+	restConfig, err := s.builder.AwaitLoopbackConfig(ctx)
 	if err == nil {
 		logging.FromContext(ctx).Info("starting provisioning service", "service", s.ServiceName())
 		err = s.run(ctx, restConfig)

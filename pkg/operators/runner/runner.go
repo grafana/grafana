@@ -67,7 +67,7 @@ type Parts struct {
 	Run func(ctx context.Context, ready func()) error
 	// ShutdownTimeout bounds how long Run may take to return once ctx is
 	// done, so a stuck controller cannot block the process from exiting.
-	// Zero waits for Run.
+	// Zero waits for Run. In-process hosts always wait for Run.
 	ShutdownTimeout time.Duration
 }
 

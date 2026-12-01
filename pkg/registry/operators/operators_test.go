@@ -5,25 +5,23 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/registry"
-	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 )
 
 func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
-	connectionController := &provisioningapis.ConnectionControllerService{}
-	historyJobCleanup := &provisioningapis.HistoryJobCleanupService{}
-	repositoryController := &provisioningapis.RepositoryControllerService{}
-	jobQueue := &provisioningapis.JobQueueService{}
-	jobCleanup := &provisioningapis.JobCleanupService{}
+	connectionController := &provisioningoperators.ConnectionControllerService{}
+	repositoryController := &provisioningoperators.RepositoryControllerService{}
+	jobQueue := &provisioningoperators.JobQueueService{}
+	jobs := &provisioningoperators.JobsService{}
 
-	got := ProvideOperators(connectionController, historyJobCleanup, repositoryController, jobQueue, jobCleanup)
+	got := ProvideOperators(connectionController, repositoryController, jobQueue, jobs)
 
 	require.Equal(t, Operators{
 		connectionController,
-		historyJobCleanup,
 		repositoryController,
 		jobQueue,
-		jobCleanup,
+		jobs,
 	}, got)
 	for _, op := range got {
 		_, ok := op.(registry.CanBeDisabled)

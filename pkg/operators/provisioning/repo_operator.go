@@ -3,37 +3,43 @@ package provisioning
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 
-	"github.com/grafana/dskit/services"
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var RepoOperator = runner.Operator{
-	Name:        "provisioning-repo",
-	Description: "Watch provisioning repositories",
-	Logger:      "provisioning-repo-controller",
-	Defaults:    operatorDefaults,
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-		r, err := newProvisioningRunner(rt)
-		if err != nil {
-			return nil, err
-		}
-		manifestWatcher, err := r.ManifestWatcher()
-		if err != nil {
-			return nil, err
-		}
-		return &runner.Parts{
-			Services: []services.Service{manifestWatcher},
-			Run: func(ctx context.Context, ready func()) error {
-				return runRepoController(ctx, r, ready)
-			},
-		}, nil
-	},
+var RepoOperator = NewRepoOperator(withRegisteredRunnerOptions())
+
+// NewRepoOperator declares the repository operator with services its host
+// supplies. In the Grafana server it needs [WithRepositoryFactory],
+// [WithConnectionFactory], [WithResourceClients] and [WithResourceLister],
+// which loopback clients cannot build.
+func NewRepoOperator(opts ...Option) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-repo",
+		Description: "Watch provisioning repositories",
+		Logger:      "provisioning-repo-controller",
+		Defaults:    operatorDefaults,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, opts...)
+			if err != nil {
+				return nil, err
+			}
+			manifestServices, err := r.manifestServices()
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{
+				Services: manifestServices,
+				Run: func(ctx context.Context, ready func()) error {
+					return runRepoController(ctx, r, ready)
+				},
+			}, nil
+		},
+	}
 }
 
 func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
@@ -62,12 +68,14 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 		return fmt.Errorf("failed to get repository factory: %w", err)
 	}
 
-	provisioningSec := r.Cfg.SectionWithEnvOverrides("provisioning")
-	allowImageRendering := provisioningSec.Key("allow_image_rendering").MustBool(false)
-
 	connectionFactory, err := r.ConnectionFactory()
 	if err != nil {
 		return fmt.Errorf("failed to get connection factory: %w", err)
+	}
+
+	validator, err := r.RepositoryValidator()
+	if err != nil {
+		return err
 	}
 
 	quotaGetter, err := r.QuotaGetter()
@@ -75,21 +83,20 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 		return fmt.Errorf("failed to get quota getter: %w", err)
 	}
 
+	settings := r.RepositorySettings()
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
-		Deps:              common,
-		Informer:          repoInformer,
-		RepoFactory:       repoFactory,
-		ConnectionFactory: connectionFactory,
-		ResourceLister:    resourceLister,
-		Clients:           clients,
-		// TODO: Consider adding ExistingRepositoriesValidator for reconciliation to detect conflicts
-		// that may arise from manual edits or migrations (e.g., duplicate paths, instance sync conflicts).
-		Validator:                     repository.NewValidator(allowImageRendering, repoFactory),
+		Deps:                          common,
+		Informer:                      repoInformer,
+		RepoFactory:                   repoFactory,
+		ConnectionFactory:             connectionFactory,
+		ResourceLister:                resourceLister,
+		Clients:                       clients,
+		Validator:                     validator,
 		QuotaGetter:                   quotaGetter,
-		IncrementalPolicy:             repository.NewIncrementalSyncPolicy(provisioningSec.Key("max_incremental_changes").MustInt(100)),
-		ParallelOperations:            r.Cfg.SectionWithEnvOverrides("operator").Key("parallel_operations").MustInt(10),
-		MinSyncInterval:               provisioningSec.Key("min_sync_interval").MustDuration(1 * time.Minute),
-		WebhookSecretRotationInterval: provisioningSec.Key("webhook_secret_rotation_interval").MustDuration(30 * 24 * time.Hour),
+		IncrementalPolicy:             repository.NewIncrementalSyncPolicy(settings.MaxIncrementalChanges),
+		ParallelOperations:            settings.ParallelOperations,
+		MinSyncInterval:               settings.MinSyncInterval,
+		WebhookSecretRotationInterval: settings.WebhookSecretRotationInterval,
 	})
 	if err != nil {
 		return err

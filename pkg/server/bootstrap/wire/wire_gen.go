@@ -35,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/login/social/socialimpl"
 	"github.com/grafana/grafana/pkg/middleware/csrf"
 	"github.com/grafana/grafana/pkg/middleware/loggermw"
+	provisioning4 "github.com/grafana/grafana/pkg/operators/provisioning"
 	manager4 "github.com/grafana/grafana/pkg/plugins/manager"
 	"github.com/grafana/grafana/pkg/plugins/manager/filestore"
 	"github.com/grafana/grafana/pkg/plugins/manager/process"
@@ -995,12 +996,12 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
-	connectionControllerService := provisioning3.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
-	historyJobCleanupService := provisioning3.ProvideHistoryJobCleanupService(cfg, apiBuilder, subscriberService, registerer)
-	repositoryControllerService := provisioning3.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
-	jobQueueService := provisioning3.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, renderingService, v5)
-	jobCleanupService := provisioning3.ProvideJobCleanupService(cfg, apiBuilder, registerer)
-	operatorsOperators := operators.ProvideOperators(connectionControllerService, historyJobCleanupService, repositoryControllerService, jobQueueService, jobCleanupService)
+	serverHost := provisioning4.ProvideServerHost(cfg, apiBuilder, registerer, v5, informerMetrics)
+	connectionControllerService := provisioning4.ProvideConnectionControllerService(serverHost, subscriberService, tracingService)
+	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(serverHost, bootstrapService, subscriberService, tracingService)
+	jobQueueService := provisioning4.ProvideJobQueueService(serverHost, subscriberService, tracingService, renderingService, v5)
+	jobsService := provisioning4.ProvideJobsService(serverHost, tracingService)
+	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)
 	if err != nil {
@@ -1811,12 +1812,12 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
-	connectionControllerService := provisioning3.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
-	historyJobCleanupService := provisioning3.ProvideHistoryJobCleanupService(cfg, apiBuilder, subscriberService, registerer)
-	repositoryControllerService := provisioning3.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
-	jobQueueService := provisioning3.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, renderingService, v5)
-	jobCleanupService := provisioning3.ProvideJobCleanupService(cfg, apiBuilder, registerer)
-	operatorsOperators := operators.ProvideOperators(connectionControllerService, historyJobCleanupService, repositoryControllerService, jobQueueService, jobCleanupService)
+	serverHost := provisioning4.ProvideServerHost(cfg, apiBuilder, registerer, v5, informerMetrics)
+	connectionControllerService := provisioning4.ProvideConnectionControllerService(serverHost, subscriberService, tracingService)
+	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(serverHost, bootstrapService, subscriberService, tracingService)
+	jobQueueService := provisioning4.ProvideJobQueueService(serverHost, subscriberService, tracingService, renderingService, v5)
+	jobsService := provisioning4.ProvideJobsService(serverHost, tracingService)
+	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)
 	if err != nil {
