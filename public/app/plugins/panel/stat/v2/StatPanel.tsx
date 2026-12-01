@@ -74,6 +74,7 @@ export const StatPanel = memo(
                   color={chartColor}
                   showArea={options.graphMode === BigValueGraphMode.Area}
                   showAxes={size === 'large'}
+                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
                   timeZone={timeZone}
                 />
               ))
