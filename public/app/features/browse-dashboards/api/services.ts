@@ -6,7 +6,12 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID, isRootFolderUID } from 'app/features/search/constants';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { type NestedFolderDTO } from 'app/features/search/service/types';
-import { extractManagerId, extractManagerKind, queryResultToViewItem } from 'app/features/search/service/utils';
+import {
+  extractManagerAllowsEdits,
+  extractManagerId,
+  extractManagerKind,
+  queryResultToViewItem,
+} from 'app/features/search/service/utils';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { AccessControlAction } from 'app/types/accessControl';
 import { dispatch } from 'app/types/store';
@@ -72,6 +77,7 @@ export async function listFolders(
       parentUID,
       managedBy: extractManagerKind(managedBy),
       managerId: extractManagerId(managedBy),
+      managerAllowsEdits: extractManagerAllowsEdits(managedBy),
       url: noUrl
         ? undefined
         : // URLs from the backend come with subUrlPrefix already included, so match that behaviour here

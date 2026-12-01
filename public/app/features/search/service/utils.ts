@@ -114,6 +114,10 @@ export function extractManagerId(managedBy?: ManagedBy | ManagerKind): string | 
   return typeof managedBy === 'object' ? managedBy?.id : undefined;
 }
 
+export function extractManagerAllowsEdits(managedBy?: ManagedBy | ManagerKind): boolean | undefined {
+  return typeof managedBy === 'object' ? managedBy?.allowEdits : undefined;
+}
+
 export function queryResultToViewItem(
   item: DashboardQueryResult,
   view?: DataFrameView<DashboardQueryResult>
@@ -130,6 +134,7 @@ export function queryResultToViewItem(
     tags: item.tags ?? [],
     managedBy: extractManagerKind(item.managedBy),
     managerId: extractManagerId(item.managedBy),
+    managerAllowsEdits: extractManagerAllowsEdits(item.managedBy),
   };
 
   // Set enterprise sort value property

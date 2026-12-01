@@ -274,7 +274,14 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
               tooltip={t('folder-picker.read-only-folder-tooltip', "You can't create dashboards in this folder")}
             />
           )}
-          {!inheritsRepoBadge && <FolderRepo folder={item} parent={parentManager} canEdit={canEdit && !readOnly} />}
+          {!inheritsRepoBadge && (
+            <FolderRepo
+              // As on the trigger, a plugin's managerAllowsEdits doesn't restrict saving into its folders.
+              folder={{ kind: item.kind, managedBy: item.managedBy, managerId: item.managerId }}
+              parent={parentManager}
+              canEdit={canEdit && !readOnly}
+            />
+          )}
         </label>
         {teamOwner && (
           <div className={styles.teamOwner}>
