@@ -1,4 +1,4 @@
-package provisioning
+package librarypanels
 
 import (
 	"bytes"
@@ -25,7 +25,14 @@ import (
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
+
+// These tests start their own Mode 5 servers. Keep them separate from the
+// long-lived provisioning test server because SQL test servers share a database.
+func TestMain(m *testing.M) {
+	testsuite.Run(m)
+}
 
 func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	if testing.Short() {
