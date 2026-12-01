@@ -4,11 +4,11 @@ go 1.27.4
 
 require (
 	github.com/bwmarrin/snowflake v0.3.0
-	github.com/grafana/authlib v0.0.0-20261120113603-423cd15e9545
-	github.com/grafana/authlib/types v0.0.0-20261120113603-423cd15e9545
+	github.com/grafana/authlib v0.0.0-20261123164828-55facb65d32c
+	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600
-	github.com/grafana/grafana-app-sdk v0.63.3
-	github.com/grafana/grafana-app-sdk/logging v0.63.3
+	github.com/grafana/grafana-app-sdk v0.63.5
+	github.com/grafana/grafana-app-sdk/logging v0.63.5
 	github.com/grafana/grafana/apps/alerting/alertrulequality v0.0.0-20260930150852-c73965d1f90d
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20260930150852-c73965d1f90d
 	github.com/grafana/grafana/apps/folder v0.0.0-20260930143952-2d0116f02123
@@ -75,7 +75,7 @@ require (
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grafana/grafana-plugin-sdk-go v0.303.0 // indirect
+	github.com/grafana/grafana-plugin-sdk-go v0.303.1 // indirect
 	github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
@@ -150,7 +150,7 @@ require (
 	golang.org/x/term v0.48.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261118221215-c8830f628b3f // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect

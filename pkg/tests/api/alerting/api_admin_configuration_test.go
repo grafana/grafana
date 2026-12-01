@@ -2,7 +2,6 @@ package alerting
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -58,7 +57,7 @@ func TestIntegrationAdminConfiguration_SendingToExternalAlertmanagers(t *testing
 	apiClient := newAlertingApiClient(grafanaListedAddr, "grafana", "password")
 
 	// create another organisation
-	newOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "another org", UserID: userID})
+	newOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "another org", UserID: userID})
 	require.NoError(t, err)
 	orgID := newOrg.ID
 

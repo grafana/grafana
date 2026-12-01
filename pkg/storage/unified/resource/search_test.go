@@ -1713,7 +1713,7 @@ func TestSearchGetOrCreateIndex(t *testing.T) {
 	for range concurrency {
 		wg.Go(func() {
 			<-start
-			_, _ = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "test")
+			_, _ = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "test")
 		})
 	}
 
@@ -1762,17 +1762,17 @@ func TestSearchGetOrCreateIndexWithIndexUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, support)
 
-	idx, err := support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "initial call")
+	idx, err := support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "initial call")
 	require.NoError(t, err)
 	require.NotNil(t, idx)
 	checkMockIndexUpdateCalls(t, idx, 1)
 
-	idx, err = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "second call")
+	idx, err = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}, "second call")
 	require.NoError(t, err)
 	require.NotNil(t, idx)
 	checkMockIndexUpdateCalls(t, idx, 2)
 
-	idx, err = support.getOrCreateIndex(context.Background(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "bad"}, "call to bad index")
+	idx, err = support.getOrCreateIndex(t.Context(), nil, NamespacedResource{Namespace: "ns", Group: "group", Resource: "bad"}, "call to bad index")
 	require.ErrorIs(t, err, failedErr)
 	require.Nil(t, idx)
 }
@@ -1812,7 +1812,7 @@ func TestSearchGetOrCreateIndexWithCancellation(t *testing.T) {
 
 	key := NamespacedResource{Namespace: "ns", Group: "group", Resource: "resource"}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 1*time.Millisecond)
 	defer cancel()
 
 	_, err = support.getOrCreateIndex(ctx, nil, key, "test")
@@ -2707,7 +2707,7 @@ func TestRebuildIndexes(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, support)
 
-		err = support.init(context.Background())
+		err = support.init(t.Context())
 		require.NoError(t, err)
 		defer support.stop()
 
@@ -2739,7 +2739,7 @@ func TestRebuildIndexes(t *testing.T) {
 			},
 		}
 
-		rsp, err := support.RebuildIndexes(context.Background(), rebuildReq)
+		rsp, err := support.RebuildIndexes(t.Context(), rebuildReq)
 		require.NoError(t, err)
 		require.Equal(t, int64(0), rsp.RebuildCount, "no rebuilds should be triggered")
 		require.Zero(t, search.getIndexCalls, "collecting build metadata must not refresh index idle timestamps")
@@ -2765,7 +2765,7 @@ func TestRebuildIndexes(t *testing.T) {
 }
 
 func checkRebuildIndex(t *testing.T, support *searchServer, req rebuildRequest, indexExists, expectedRebuild bool) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	idxBefore := support.search.GetIndex(req.NamespacedResource)
 	if indexExists {
@@ -3215,7 +3215,7 @@ func TestSearchValidatesNegativeLimitAndOffset(t *testing.T) {
 			Limit:        -100,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		}
-		_, err := support.Search(context.Background(), req)
+		_, err := support.Search(t.Context(), req)
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 		require.Equal(t, "limit cannot be negative", rspErr.Message)
@@ -3234,7 +3234,7 @@ func TestSearchValidatesNegativeLimitAndOffset(t *testing.T) {
 			Offset:       -50,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		}
-		_, err := support.Search(context.Background(), req)
+		_, err := support.Search(t.Context(), req)
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 		require.Equal(t, "offset cannot be negative", rspErr.Message)
@@ -3279,7 +3279,7 @@ func TestSearchRejectsFederatedTrashQueries(t *testing.T) {
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}
 
-	_, err = support.Search(context.Background(), req)
+	_, err = support.Search(t.Context(), req)
 	rspErr := rpcErrorResult(t, err)
 	require.Equal(t, http.StatusBadRequest, int(rspErr.Code))
 	require.Equal(t, "searching deleted resources does not support federated queries", rspErr.Message)
@@ -3620,7 +3620,7 @@ func TestSearchServer_VectorSearch_ObservesDuration(t *testing.T) {
 		indexMetrics:  ProvideIndexMetrics(nil),
 	}
 
-	_, err := s.VectorSearch(context.Background(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{
 		Key: &resourcepb.ResourceKey{
 			Namespace: "stack-1",
 			Group:     "dashboard.grafana.app",
@@ -3645,7 +3645,7 @@ func TestSearchServer_HybridSearch_ObservesDuration(t *testing.T) {
 		indexMetrics:  ProvideIndexMetrics(nil),
 	}
 
-	_, err := s.HybridSearch(context.Background(), &resourcepb.HybridSearchRequest{
+	_, err := s.HybridSearch(t.Context(), &resourcepb.HybridSearchRequest{
 		Key: &resourcepb.ResourceKey{
 			Namespace: "stack-1",
 			Group:     "dashboard.grafana.app",

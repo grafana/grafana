@@ -186,7 +186,7 @@ func TestIntegrationCopyReceiverPermissionsRefreshAfterCommit(t *testing.T) {
 func TestReceiverPermissionsCopiedRefreshFailure(t *testing.T) {
 	spans := tracetest.NewSpanRecorder()
 	provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(spans))
-	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 	ctx, parent := provider.Tracer("test").Start(t.Context(), "receiver update")
 	errRefresh := errors.New("AuthZ unavailable")
 	recorder := &permissionRefreshRecorder{t: t, err: errRefresh}
@@ -224,7 +224,7 @@ func TestReceiverPermissionsRefresh(t *testing.T) {
 			type requestKey struct{}
 			spans := tracetest.NewSpanRecorder()
 			provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(spans))
-			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 			ctx, parent := provider.Tracer("test").Start(t.Context(), "receiver update")
 			defer parent.End()
 			ctx = context.WithValue(ctx, requestKey{}, "request metadata")

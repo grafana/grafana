@@ -21,13 +21,9 @@ import (
 func testRepositoryControllerDeps(objects ...runtime.Object) RepositoryControllerDeps {
 	reg := prometheus.NewRegistry()
 	return RepositoryControllerDeps{
-		ProvisioningClient: fake.NewClientset(objects...),
-		HealthMetrics:      NewHealthMetricsRecorder(reg),
-		Registry:           reg,
-		Tracer:             tracing.NewNoopTracerService(),
+		Deps:               Deps{Client: fake.NewClientset(objects...), Registry: reg, Tracer: tracing.NewNoopTracerService()},
+		Informer:           Informer{ResyncInterval: time.Minute, DrainTimeout: time.Second},
 		ParallelOperations: 1,
-		ResyncInterval:     time.Minute,
-		DrainTimeout:       time.Second,
 	}
 }
 

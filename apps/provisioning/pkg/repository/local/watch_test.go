@@ -22,7 +22,7 @@ func TestWatch_TempFiles(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	events := make(chan string, 10)
 	go func() {
 		watcher.Watch(ctx, events)

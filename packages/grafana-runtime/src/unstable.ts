@@ -21,6 +21,12 @@ export {
   type KindLabelOptions,
   type KindRegistry,
 } from './services/KindRegistry';
+export {
+  getPageHistoryService,
+  type PageHistoryItem,
+  type PageHistoryItemKind,
+  type PageHistoryService,
+} from './services/PageHistoryService';
 export { getStarsSrv, type StarredResourceRef, type StarsSrv } from './services/StarsSrv';
 // Plugins bundling @grafana/plugin-compat < 0.5.0 only look for these here.
 export {

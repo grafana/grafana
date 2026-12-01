@@ -53,24 +53,22 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
 	*runner.Runtime
-	provisioningClient    *client.Clientset
-	provisioningRESTCfg   *rest.Config
-	clients               resources.ClientFactory
-	manifestWatcher       services.Service
-	decryptService        decrypt.DecryptService
-	relistProjection      *informer.RelistProjectionMetrics
-	freshness             *informer.FreshnessMetrics
-	repositoryFactory     repository.Factory
-	repositoryExtras      []repository.Extra
-	RepositoryExtrasFunc  func() ([]repository.Extra, error)
-	connectionFactory     connection.Factory
-	connectionExtras      []connection.Extra
-	ConnectionExtrasFunc  func() ([]connection.Extra, error)
-	healthMetricsRecorder controller.HealthMetricsRecorder
-	quotaGetter           quotas.QuotaGetter
-	QuotaGetterFunc       func() (quotas.QuotaGetter, error)
-	urlProvider           func(ctx context.Context, namespace string) string
-	URLProviderFunc       func() (func(ctx context.Context, namespace string) string, error)
+	provisioningClient   *client.Clientset
+	provisioningRESTCfg  *rest.Config
+	clients              resources.ClientFactory
+	manifestWatcher      services.Service
+	decryptService       decrypt.DecryptService
+	informerMetrics      *informer.ControllerMetrics
+	repositoryFactory    repository.Factory
+	repositoryExtras     []repository.Extra
+	RepositoryExtrasFunc func() ([]repository.Extra, error)
+	connectionFactory    connection.Factory
+	connectionExtras     []connection.Extra
+	ConnectionExtrasFunc func() ([]connection.Extra, error)
+	quotaGetter          quotas.QuotaGetter
+	QuotaGetterFunc      func() (quotas.QuotaGetter, error)
+	urlProvider          func(ctx context.Context, namespace string) string
+	URLProviderFunc      func() (func(ctx context.Context, namespace string) string, error)
 }
 
 // expects:
@@ -165,13 +163,17 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 		return c.clients, nil
 	}
 
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
 	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
-	tlsConfig, err := c.Clients.TLSConfig()
+	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
 	}
 
-	tokenExchangeClient, err := c.Clients.TokenExchangeClient()
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
@@ -287,6 +289,36 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	return clients, nil
 }
 
+// ControllerDeps returns what every provisioning controller of the operator is
+// built from.
+func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
+	provisioningClient, err := c.ProvisioningClient()
+	if err != nil {
+		return controller.Deps{}, fmt.Errorf("failed to create provisioning client: %w", err)
+	}
+	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
+}
+
+// ControllerInformer returns the delta source and queue settings of the
+// controller for gvr.
+func (c *ProvisioningRunner) ControllerInformer(gvr schema.GroupVersionResource) (controller.Informer, error) {
+	keys, err := c.ProvisioningKeysLister(gvr)
+	if err != nil {
+		return controller.Informer{}, err
+	}
+	if c.informerMetrics == nil {
+		c.informerMetrics = informer.NewControllerMetrics(c.Registerer)
+	}
+	relist, freshness := c.informerMetrics.Get()
+	return controller.Informer{
+		Keys:             keys,
+		RelistMetrics:    relist,
+		FreshnessMetrics: freshness,
+		ResyncInterval:   c.Options.Resync,
+		DrainTimeout:     c.Options.DrainTimeout,
+	}, nil
+}
+
 func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 	if c.provisioningClient != nil {
 		return c.provisioningClient, nil
@@ -329,7 +361,11 @@ func (c *ProvisioningRunner) DecryptService() (decrypt.DecryptService, error) {
 		return c.decryptService, nil
 	}
 
-	tokenExchangeClient, err := c.Clients.TokenExchangeClient()
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
@@ -366,27 +402,6 @@ func (c *ProvisioningRunner) QuotaGetter() (quotas.QuotaGetter, error) {
 	c.quotaGetter = quotas.NewFixedQuotaGetter(quotaStatus)
 
 	return c.quotaGetter, nil
-}
-
-// RelistProjectionMetrics returns the process's re-list projection metrics.
-// Memoized because the collectors register on first call; building them twice
-// would panic on the duplicate.
-func (c *ProvisioningRunner) RelistProjectionMetrics() *informer.RelistProjectionMetrics {
-	if c.relistProjection == nil {
-		c.relistProjection = informer.NewRelistProjectionMetrics(c.Registerer)
-	}
-
-	return c.relistProjection
-}
-
-// FreshnessMetrics returns the process's reconcile read-freshness metrics.
-// Memoized for the same reason as RelistProjectionMetrics.
-func (c *ProvisioningRunner) FreshnessMetrics() *informer.FreshnessMetrics {
-	if c.freshness == nil {
-		c.freshness = informer.NewFreshnessMetrics(c.Registerer)
-	}
-
-	return c.freshness
 }
 
 // ProvisioningKeysLister returns the keys lister the informer re-list reads one
@@ -453,16 +468,6 @@ func (c *ProvisioningRunner) ConnectionFactory() (connection.Factory, error) {
 	c.connectionFactory = connectionFactory
 
 	return connectionFactory, nil
-}
-
-func (c *ProvisioningRunner) HealthMetricsRecorder() (controller.HealthMetricsRecorder, error) {
-	if c.healthMetricsRecorder != nil {
-		return c.healthMetricsRecorder, nil
-	}
-
-	c.healthMetricsRecorder = controller.NewHealthMetricsRecorder(c.Registerer)
-
-	return c.healthMetricsRecorder, nil
 }
 
 func (c *ProvisioningRunner) URLProvider() (func(ctx context.Context, namespace string) string, error) {

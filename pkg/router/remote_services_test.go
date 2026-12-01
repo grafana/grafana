@@ -38,7 +38,7 @@ func TestRemoteServiceTargets(t *testing.T) {
 	}
 	optedIn := func(_ context.Context, g string) bool { return g != "off.grafana.app" }
 	o := remoteServiceOptions{audience: "aud", tokenNamespace: "stacks-1", caFile: "ca.pem", insecure: true}
-	got := remoteServiceTargets(context.Background(), svcs, optedIn, o)
+	got := remoteServiceTargets(t.Context(), svcs, optedIn, o)
 	require.Equal(t, []aggregateTargetConfig{
 		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
 			GroupPatterns: []string{"secret.grafana.app", "folder.grafana.app"}, CAFile: "ca.pem", InsecureSkipVerify: true},
@@ -48,7 +48,7 @@ func TestRemoteServiceTargets(t *testing.T) {
 }
 
 func TestRemoteServiceOptedIn(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	// No flag provider is set, so grafana.app groups default to off.
 	require.False(t, remoteServiceOptedIn(ctx, "secret.grafana.app"))
 	require.False(t, remoteServiceOptedIn(ctx, "foo.ext.grafana.app"))
@@ -71,11 +71,11 @@ func TestOverlayLoaderServesBaseUntilRemotesPoll(t *testing.T) {
 	require.NoError(t, err)
 	l := newOverlayLoader(fakeBackendLoader{}, remote)
 
-	got, err := l.Load(context.Background())
+	got, err := l.Load(t.Context())
 	require.NoError(t, err, "a remote that has not polled must not fail the base groups")
 	require.Empty(t, got)
 
-	_, err = newOverlayLoader(fakeBackendLoader{err: errors.New("boom")}, remote).Load(context.Background())
+	_, err = newOverlayLoader(fakeBackendLoader{err: errors.New("boom")}, remote).Load(t.Context())
 	require.Error(t, err, "a base failure still fails the load")
 }
 

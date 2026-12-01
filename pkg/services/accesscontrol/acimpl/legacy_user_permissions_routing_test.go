@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -37,7 +36,7 @@ func TestIntegrationLegacyPermissionRouting(t *testing.T) {
 			} else {
 				s.legacyClient = nil
 			}
-			permissions, err := s.GetUserPermissions(context.Background(), &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: org.RoleViewer, TeamIDs: []int64{10}}, ac.Options{}) //nolint:staticcheck // Verify legacy numeric RBAC membership survives transport.
+			permissions, err := s.GetUserPermissions(t.Context(), &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: org.RoleViewer, TeamIDs: []int64{10}}, ac.Options{}) //nolint:staticcheck // Verify legacy numeric RBAC membership survives transport.
 			require.NoError(t, err)
 			require.ElementsMatch(t, []ac.Permission{
 				{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
@@ -49,7 +48,7 @@ func TestIntegrationLegacyPermissionRouting(t *testing.T) {
 				// With the old store unavailable, a missing client must fail rather
 				// than silently falling back to the legacy implementation.
 				s.legacyClient = nil
-				permissions, err = s.GetUserPermissions(context.Background(), &user.SignedInUser{UserID: 7, OrgID: 1}, ac.Options{})
+				permissions, err = s.GetUserPermissions(t.Context(), &user.SignedInUser{UserID: 7, OrgID: 1}, ac.Options{})
 				require.ErrorContains(t, err, "embedded legacy AuthZ client is not configured")
 				require.Empty(t, permissions)
 			}

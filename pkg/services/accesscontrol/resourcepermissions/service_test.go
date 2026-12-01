@@ -77,7 +77,7 @@ func TestIntegrationService_SetUserPermission(t *testing.T) {
 			})
 
 			// seed user
-			user, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			user, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
 
 			var hookCalled bool
@@ -88,7 +88,7 @@ func TestIntegrationService_SetUserPermission(t *testing.T) {
 				}
 			}
 
-			_, err = service.SetUserPermission(context.Background(), user.OrgID, accesscontrol.User{ID: user.ID}, "1", "")
+			_, err = service.SetUserPermission(t.Context(), user.OrgID, accesscontrol.User{ID: user.ID}, "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -128,7 +128,7 @@ func TestIntegrationService_SetTeamPermission(t *testing.T) {
 				Email: "test@test.com",
 				OrgID: 1,
 			}
-			team, err := teamSvc.CreateTeam(context.Background(), &teamCmd)
+			team, err := teamSvc.CreateTeam(t.Context(), &teamCmd)
 			require.NoError(t, err)
 
 			var hookCalled bool
@@ -139,7 +139,7 @@ func TestIntegrationService_SetTeamPermission(t *testing.T) {
 				}
 			}
 
-			_, err = service.SetTeamPermission(context.Background(), team.OrgID, team.ID, "1", "")
+			_, err = service.SetTeamPermission(t.Context(), team.OrgID, team.ID, "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -181,7 +181,7 @@ func TestIntegrationService_SetBuiltInRolePermission(t *testing.T) {
 				}
 			}
 
-			_, err := service.SetBuiltInRolePermission(context.Background(), 1, "Viewer", "1", "")
+			_, err := service.SetBuiltInRolePermission(t.Context(), 1, "Viewer", "1", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.callHook, hookCalled)
 		})
@@ -245,17 +245,17 @@ func TestIntegrationService_SetPermissions(t *testing.T) {
 			service, usrSvc, teamSvc := setupTestEnvironment(t, tt.options)
 
 			// seed user
-			_, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "user", OrgID: 1})
+			_, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "user", OrgID: 1})
 			require.NoError(t, err)
 
 			teamCmd := team.CreateTeamCommand{
 				Name:  "test",
 				OrgID: 1,
 			}
-			_, err = teamSvc.CreateTeam(context.Background(), &teamCmd)
+			_, err = teamSvc.CreateTeam(t.Context(), &teamCmd)
 			require.NoError(t, err)
 
-			permissions, err := service.SetPermissions(context.Background(), 1, "1", tt.commands...)
+			permissions, err := service.SetPermissions(t.Context(), 1, "1", tt.commands...)
 			if tt.expectErr {
 				assert.Error(t, err)
 			} else {
@@ -278,7 +278,7 @@ func TestIntegrationService_SetPermissions_ValidatesUsersInBulk(t *testing.T) {
 	seedUsers := func(t *testing.T, usrSvc user.Service, n int) []accesscontrol.SetResourcePermissionCommand {
 		commands := make([]accesscontrol.SetResourcePermissionCommand, 0, n)
 		for i := range n {
-			u, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: fmt.Sprintf("user-%d", i), OrgID: 1})
+			u, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: fmt.Sprintf("user-%d", i), OrgID: 1})
 			require.NoError(t, err)
 			commands = append(commands, accesscontrol.SetResourcePermissionCommand{UserID: u.ID, Permission: "View"})
 		}
@@ -293,7 +293,7 @@ func TestIntegrationService_SetPermissions_ValidatesUsersInBulk(t *testing.T) {
 				service, usrSvc, _ := setupTestEnvironment(t, options)
 				commands := seedUsers(t, usrSvc, 3)
 
-				permissions, err := service.SetPermissions(context.Background(), 1, "1", commands...)
+				permissions, err := service.SetPermissions(t.Context(), 1, "1", commands...)
 				require.NoError(t, err)
 				assert.Len(t, permissions, len(commands))
 			})
@@ -303,10 +303,10 @@ func TestIntegrationService_SetPermissions_ValidatesUsersInBulk(t *testing.T) {
 				commands := seedUsers(t, usrSvc, 2)
 				commands = append(commands, accesscontrol.SetResourcePermissionCommand{UserID: 9999, Permission: "View"})
 
-				_, err := service.SetPermissions(context.Background(), 1, "1", commands...)
+				_, err := service.SetPermissions(t.Context(), 1, "1", commands...)
 				require.ErrorIs(t, err, accesscontrol.ErrAssignmentEntityNotFound)
 
-				permissions, err := service.GetPermissions(context.Background(), &user.SignedInUser{
+				permissions, err := service.GetPermissions(t.Context(), &user.SignedInUser{
 					OrgID:       1,
 					Permissions: map[int64]map[string][]string{1: {"dashboards.permissions:read": {"dashboards:*"}}},
 				}, "1")
@@ -549,7 +549,7 @@ func TestStore_RegisterActionSet(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			asService := NewActionSetService()
 
-			err := asService.RegisterActionSets(context.Background(), tt.pluginID, tt.pluginActions)
+			err := asService.RegisterActionSets(t.Context(), tt.pluginID, tt.pluginActions)
 			if tt.expectedErr {
 				require.Error(t, err)
 				return
@@ -716,7 +716,7 @@ func TestResourcePermissionRedirectKeepsAPIAtStartupAndRedirectPerStack(t *testi
 
 	contextForStack := func(stack string) context.Context {
 		return openfeature.WithTransactionContext(
-			context.Background(),
+			t.Context(),
 			openfeature.NewEvaluationContext(stack, nil),
 		)
 	}
@@ -1046,16 +1046,16 @@ func TestIntegrationService_SetUserPermissionForTeams_Redirect(t *testing.T) {
 				return nil
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			// The redirect builds its K8s client from the ReqContext the contexthandler
 			// middleware stores on ctx (as an in-process request carries). No rest config
 			// provider is wired in the test, so the K8s write fails with
 			// ErrRestConfigNotAvailable — which is exactly what distinguishes the two modes.
-			ctx := ctxkey.Set(context.Background(), makeReqCtx())
+			ctx := ctxkey.Set(t.Context(), makeReqCtx())
 
 			_, err = service.SetUserPermission(ctx, 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), "Member")
 			if tt.expectErr {
@@ -1099,12 +1099,12 @@ func TestIntegrationService_SetPermissionsForTeams_Redirect(t *testing.T) {
 				return nil
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
-			ctx := ctxkey.Set(context.Background(), makeReqCtx())
+			ctx := ctxkey.Set(t.Context(), makeReqCtx())
 
 			_, err = service.SetPermissions(ctx, 1, strconv.FormatInt(createdTeam.ID, 10), accesscontrol.SetResourcePermissionCommand{
 				UserID:     createdUser.ID,
@@ -1225,9 +1225,9 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectWrites(t *testing.
 				return tt.hookErr
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			members := make([]iamv0.TeamTeamMember, 0, len(tt.initialMembers))
@@ -1255,7 +1255,7 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectWrites(t *testing.
 				return &fakeDynamicClient{resourceInterface: fr}, nil
 			}
 
-			_, err = service.SetUserPermission(context.Background(), 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), tt.permission)
+			_, err = service.SetUserPermission(t.Context(), 1, accesscontrol.User{ID: createdUser.ID}, strconv.FormatInt(createdTeam.ID, 10), tt.permission)
 			if tt.expectErr != nil {
 				require.ErrorIs(t, err, tt.expectErr)
 			} else {
@@ -1311,9 +1311,9 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectExternal(t *testin
 				iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
 			}
 
-			createdUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test", OrgID: 1})
+			createdUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			var members []iamv0.TeamTeamMember
@@ -1338,7 +1338,7 @@ func TestIntegrationService_SetUserPermissionForTeams_RedirectExternal(t *testin
 			}
 
 			// IsExternal marks the caller as team-sync.
-			_, err = service.SetUserPermission(context.Background(), 1,
+			_, err = service.SetUserPermission(t.Context(), 1,
 				accesscontrol.User{ID: createdUser.ID, IsExternal: true},
 				strconv.FormatInt(createdTeam.ID, 10), tt.permission)
 			require.NoError(t, err)
@@ -1461,11 +1461,11 @@ func TestIntegrationService_SetPermissionsForTeams_RedirectWrites(t *testing.T) 
 				return tt.hookErr
 			}
 
-			firstUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test1", OrgID: 1})
+			firstUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test1", OrgID: 1})
 			require.NoError(t, err)
-			secondUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "test2", OrgID: 1})
+			secondUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "test2", OrgID: 1})
 			require.NoError(t, err)
-			createdTeam, err := teamSvc.CreateTeam(context.Background(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
+			createdTeam, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "test", Email: "test@test.com", OrgID: 1})
 			require.NoError(t, err)
 
 			var (
@@ -1504,7 +1504,7 @@ func TestIntegrationService_SetPermissionsForTeams_RedirectWrites(t *testing.T) 
 				return &fakeDynamicClient{resourceInterface: fr}, nil
 			}
 
-			_, err = service.SetPermissions(context.Background(), 1, strconv.FormatInt(createdTeam.ID, 10), commands...)
+			_, err = service.SetPermissions(t.Context(), 1, strconv.FormatInt(createdTeam.ID, 10), commands...)
 			if tt.expectErr != nil {
 				require.ErrorIs(t, err, tt.expectErr)
 			} else {
