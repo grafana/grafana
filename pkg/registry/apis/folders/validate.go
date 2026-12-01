@@ -620,28 +620,29 @@ func getChildrenBatch(ctx context.Context, searcher resourcepb.ResourceIndexClie
 	return children, hasMore, nil
 }
 
-// checkPendingExternalResources refuses the delete while a claim targets the folder or any of its
-// descendants: the claim's link would otherwise be activated into a deleted folder. It runs as the
-// service identity, because users can't list claims and may not see every descendant folder.
-func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, claimClient resourceClientFunc) error {
+// newClaimLookup returns a function reporting whether any claim targets one of the given folder UIDs,
+// along with the context to call it with: claims are listed as the service identity. The function is nil
+// when there is no client to ask, which means no claims. A missing group makes the function return an
+// error that isResourceMissing recognizes.
+func newClaimLookup(ctx context.Context, namespace string, claimClient resourceClientFunc) (context.Context, func(uids []string) (bool, error), error) {
 	if claimClient == nil {
-		return nil
+		return ctx, nil, nil
 	}
 	svc, err := claimClient(ctx)
 	if err != nil {
-		return sanitizedBackendError(ctx, "externalResourceClaimClient", err)
+		return ctx, nil, sanitizedBackendError(ctx, "externalResourceClaimClient", err)
 	}
 	if svc == nil {
-		return nil
+		return ctx, nil, nil
 	}
-	ns, err := authlib.ParseNamespace(f.Namespace)
+	ns, err := authlib.ParseNamespace(namespace)
 	if err != nil {
-		return err
+		return ctx, nil, err
 	}
 	ctx = identity.WithServiceIdentityContext(ctx, ns.OrgID)
-	client := (*svc).Namespace(f.Namespace)
+	client := (*svc).Namespace(namespace)
 
-	hasClaims := func(uids []string) (bool, error) {
+	return ctx, func(uids []string) (bool, error) {
 		// Folder UIDs may start or end with '-' or '_', which label values can't, so no claim can
 		// target those folders.
 		uids = slices.DeleteFunc(slices.Clone(uids), func(uid string) bool {
@@ -661,6 +662,76 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 			}
 		}
 		return false, nil
+	}, nil
+}
+
+// countExternalResources counts the external resource links in the given folders. Without the plugin
+// the index is empty and the count is 0.
+func countExternalResources(ctx context.Context, searcher resourcepb.ResourceIndexClient, namespace string, uids []string) (int64, error) {
+	var count int64
+	for batch := range slices.Chunk(uids, claimSelectorBatchSize) {
+		resp, err := searcher.GetStats(ctx, &resourcepb.ResourceStatsRequest{
+			Namespace: namespace,
+			Kinds:     []string{externalResourceGVR.Group + "/" + externalResourceGVR.Resource},
+			Folder:    batch,
+		})
+		if err != nil {
+			return 0, err
+		}
+		for _, st := range resp.GetStats() {
+			if st.Group == externalResourceGVR.Group && st.Resource == externalResourceGVR.Resource {
+				count += st.Count
+			}
+		}
+	}
+	return count, nil
+}
+
+// CheckExternalResourcesInFolders refuses a folder delete while a claim targets one of the folders, or
+// while one of them holds external resource links, before anything in the folders is deleted. It's for
+// delete paths that remove a folder's contents before the folders themselves, which the folder API's
+// delete checks would otherwise refuse too late. Both are no-ops without the external resource plugin.
+func CheckExternalResourcesInFolders(ctx context.Context, namespace string, folderUIDs []string, searcher resourcepb.ResourceIndexClient, claimClient func(context.Context) (*dynamic.NamespaceableResourceInterface, error)) error {
+	// Counts and claims are read as the service identity: the requester may not see every folder
+	// or link in the subtree.
+	ns, err := authlib.ParseNamespace(namespace)
+	if err != nil {
+		return err
+	}
+	ctx = identity.WithServiceIdentityContext(ctx, ns.OrgID)
+	ctx, hasClaims, err := newClaimLookup(ctx, namespace, claimClient)
+	if err != nil {
+		return err
+	}
+	if hasClaims != nil {
+		found, err := hasClaims(folderUIDs)
+		if err != nil && !isResourceMissing(err) {
+			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
+		}
+		if found {
+			return errFolderHasPendingExternalResources
+		}
+	}
+	if searcher == nil {
+		return nil
+	}
+	count, err := countExternalResources(ctx, searcher, namespace, folderUIDs)
+	if err != nil {
+		return countFailedError(err, true)
+	}
+	if count > 0 {
+		return folder.ErrFolderNotEmpty.Errorf("folder is not empty, contains %d %s", count, externalResourceGVR.Resource)
+	}
+	return nil
+}
+
+// checkPendingExternalResources refuses the delete while a claim targets the folder or any of its
+// descendants: the claim's link would otherwise be activated into a deleted folder. It runs as the
+// service identity, because users can't list claims and may not see every descendant folder.
+func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, claimClient resourceClientFunc) error {
+	ctx, hasClaims, err := newClaimLookup(ctx, f.Namespace, claimClient)
+	if err != nil || hasClaims == nil {
+		return err
 	}
 
 	// Walk the tree a level at a time. The folder itself goes first, so a missing group returns before
@@ -732,19 +803,12 @@ func walkFolderSubtree(ctx context.Context, searcher resourcepb.ResourceIndexCli
 // checkNoExternalResourcesInSubtree refuses while the folder or any descendant holds external resource
 // links. Without the plugin the index is empty and the count is 0.
 func checkNoExternalResourcesInSubtree(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, metrics *deleteCheckMetrics) error {
-	kind := externalResourceGVR.GroupVersion().Group + "/" + externalResourceGVR.Resource
 	var count int64
 	err := walkFolderSubtree(ctx, searcher, f.Namespace, f.Name, func(level []string) error {
-		for batch := range slices.Chunk(level, claimSelectorBatchSize) {
-			resp, err := searcher.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: f.Namespace, Kinds: []string{kind}, Folder: batch})
-			if err != nil {
-				return err
-			}
-			for _, st := range resp.GetStats() {
-				if st.Group == externalResourceGVR.Group && st.Resource == externalResourceGVR.Resource {
-					count += st.Count
-				}
-			}
+		n, err := countExternalResources(ctx, searcher, f.Namespace, level)
+		count += n
+		if err != nil {
+			return err
 		}
 		if count > 0 {
 			return errStopWalk
