@@ -120,7 +120,7 @@ A team owns a folder when the team is set as the folder's team owner.
 Ownership is inherited by subfolders.
 A rule in a subfolder is covered by the policies of the teams that own the subfolder and of the teams that own any of its ancestor folders.
 
-A folder can have several owning teams.
+A folder can have several owning teams if it was created through the API with multiple owning teams.
 A write into such a folder must pass the policies of all of them, so the most restrictive result wins.
 One team's lenient policy can't relax another owning team's requirements.
 
