@@ -2,10 +2,10 @@
 // Nx to bump the versions from the conventional commits since those tags and to write the changelog entries.
 // Both steps change files in the working tree, and the next step commits them to the version PR branch.
 //
-// Usage: node scripts/release/prepare-release-pr.mts <output-file>
+// Usage: node scripts/release/prepare-release-pr.mts <output-file> <versions-file>
 // Needs the git tags fetched. Run from the repo root. Writes changed=true to the output file when Nx wrote the
 // version and the changelog, and changed=false when there was nothing to write, so the next step runs only when
-// there are changes.
+// there are changes. The versions file lists the new version of each package as markdown, for the pull request body.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -38,6 +38,20 @@ export function hasNewVersion(
   return packages.some((pkg) => projectsVersionData[pkg.name]?.newVersion);
 }
 
+export function formatNewVersions(
+  packages: IndependentPackage[],
+  projectsVersionData: Record<string, { currentVersion: string; newVersion: string | null }>
+): string {
+  const lines = packages.flatMap((pkg) => {
+    const data = projectsVersionData[pkg.name];
+    if (!data?.newVersion) {
+      return [];
+    }
+    return [`- \`${pkg.name}\`: ${data.currentVersion} → ${data.newVersion}`];
+  });
+  return `${lines.join('\n')}\n`;
+}
+
 function tagExists(tag: string): boolean {
   try {
     execFileSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`], { stdio: 'ignore' });
@@ -52,6 +66,10 @@ if (import.meta.main) {
     const outputPath = process.argv[2];
     if (!outputPath) {
       throw new Error('Pass the path of the file to write the step outputs to.');
+    }
+    const versionsPath = process.argv[3];
+    if (!versionsPath) {
+      throw new Error('Pass the path of the file to write the new versions to.');
     }
 
     const packages = await getIndependentPackages();
@@ -97,6 +115,7 @@ if (import.meta.main) {
       versionData: versionResult.projectsVersionData,
       releaseGraph: versionResult.releaseGraph,
     });
+    writeFileSync(versionsPath, formatNewVersions(packages, versionResult.projectsVersionData));
     writeFileSync(outputPath, JSON.stringify({ changed: true }));
   } catch (error) {
     console.error(`::error::${error instanceof Error ? error.message : String(error)}`);

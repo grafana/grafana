@@ -31,6 +31,7 @@ import (
 	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/router/routertest"
 	"github.com/grafana/grafana/pkg/server"
@@ -224,9 +225,9 @@ func TestControllersOwnNATSSubscriber(t *testing.T) {
 		// Controllers that read managed resources keep their kinds current.
 		watchesManifests bool
 	}{
-		{"repository", RepoOperator.Run, true},
-		{"connection", ConnectionOperator.Run, false},
-		{"job queue", JobQueueOperator.Run, true},
+		{"repository", standalone.ServerOperator(RepoOperator).RunFunc, true},
+		{"connection", standalone.ServerOperator(ConnectionOperator).RunFunc, false},
+		{"job queue", standalone.ServerOperator(JobQueueOperator).RunFunc, true},
 	} {
 		t.Run(controller.name, func(t *testing.T) {
 			srv, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true})
@@ -302,16 +303,6 @@ func TestControllersOwnNATSSubscriber(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The collectors register on first call, so a second call that rebuilt them
-// would panic on the duplicate.
-func TestRelistProjectionMetricsIsMemoized(t *testing.T) {
-	cfg := &ProvisioningRunner{Runtime: testRuntime(setting.NewCfg())}
-
-	first := cfg.RelistProjectionMetrics()
-	require.NotNil(t, first)
-	require.Same(t, first, cfg.RelistProjectionMetrics())
 }
 
 // Building the REST client fails rather than returning a nil lister, which
@@ -411,7 +402,7 @@ func TestRunPassesSuppliedDependenciesToProvisioningRunner(t *testing.T) {
 		require.NoError(t, err)
 		return nil, context.Canceled
 	}}
-	err := op.Run(t.Context(), server.OperatorDependencies{Config: setting.NewCfg(), Tracer: tracer, Registerer: registerer, HealthNotifier: server.NewHealthNotifier()})
+	err := standalone.Run(t.Context(), op, server.OperatorDependencies{Config: setting.NewCfg(), Tracer: tracer, Registerer: registerer, HealthNotifier: server.NewHealthNotifier()})
 	require.ErrorIs(t, err, context.Canceled)
 
 	require.Same(t, tracer, r.Tracer)

@@ -3297,8 +3297,10 @@
         "inline_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
         "inline_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
         "inline-action": "View",
+        "inline-unknown-count": "Data sources are managed by the Prometheus Alerting plugin",
         "title_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
-        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin"
+        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
+        "title-unknown-count": "Data sources are managed by the Prometheus Alerting plugin"
       },
       "ds-error": {
         "title": "Cannot load rules for this datasource"
@@ -3345,6 +3347,10 @@
       "recording-rules": "Recording rules",
       "return-button": {
         "title": "Alert rules"
+      },
+      "rules-sources-error": {
+        "body": "Data source-managed rules are missing from the results.",
+        "title": "Could not load the data source list"
       },
       "toggle": {
         "use-new-experience": "Use new experience",
@@ -4971,6 +4977,10 @@
       "cancel-label": "Cancel",
       "create-label": "Create",
       "name-label": "Folder name"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
     },
     "new-provisioned-folder-form": {
       "button-create": "Create",
@@ -15494,6 +15504,7 @@
       "actions": "Managed resource actions",
       "classic-file-provisioning": "Managed by: File provisioning",
       "file-provisioning": "Managed by: Grafana configuration",
+      "grafana-cloud": "Managed by: Grafana Cloud",
       "kubectl": "Managed by: Kubectl",
       "manage-repository": "Manage repository",
       "plugin": "Managed by: Plugin {{id}}",

@@ -12,48 +12,26 @@ import (
 )
 
 func TestLoopbackService_Run(t *testing.T) {
-	t.Run("a controller failure fails the service", func(t *testing.T) {
+	t.Run("a run failure fails the service", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
-			errController := errors.New("controller failed")
-			svc := newLoopbackService("test", builder, false, func(context.Context, *clientrest.Config) error {
-				return errController
+			errRun := errors.New("run failed")
+			svc := newLoopbackService("test", builder, func(context.Context, *clientrest.Config) error {
+				return errRun
 			})
 
-			require.ErrorIs(t, svc.Run(t.Context()), errController)
+			require.ErrorIs(t, svc.Run(t.Context()), errRun)
 			require.Equal(t, services.Failed, svc.State())
-		})
-	})
-
-	t.Run("waits for waitFor before running", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			builder := &APIBuilder{loopbackReady: make(chan struct{})}
-			builder.publishLoopbackConfig(&clientrest.Config{})
-			ran := make(chan struct{})
-			svc := newLoopbackService("test", builder, false, func(context.Context, *clientrest.Config) error {
-				close(ran)
-				return nil
-			})
-			waitFor := make(chan struct{})
-			svc.waitFor = waitFor
-
-			runErr := make(chan error, 1)
-			go func() { runErr <- svc.Run(t.Context()) }()
-			synctest.Wait()
-			require.False(t, isClosed(ran))
-
-			close(waitFor)
-			require.NoError(t, <-runErr)
-			require.True(t, isClosed(ran))
 		})
 	})
 
 	t.Run("calls onStop when stopped before the API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
-			svc := newLoopbackService("test", builder, false, func(context.Context, *clientrest.Config) error {
-				t.Error("run must not be called before the API is served")
+			ran := false
+			svc := newLoopbackService("test", builder, func(context.Context, *clientrest.Config) error {
+				ran = true
 				return nil
 			})
 			stopped := make(chan struct{})
@@ -66,6 +44,7 @@ func TestLoopbackService_Run(t *testing.T) {
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
 			require.True(t, isClosed(stopped))
+			require.False(t, ran, "run must not be called before the API is served")
 		})
 	})
 
@@ -73,7 +52,7 @@ func TestLoopbackService_Run(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			builder := &APIBuilder{loopbackReady: make(chan struct{})}
 			builder.publishLoopbackConfig(&clientrest.Config{})
-			svc := newLoopbackService("test", builder, false, func(context.Context, *clientrest.Config) error {
+			svc := newLoopbackService("test", builder, func(context.Context, *clientrest.Config) error {
 				return context.Canceled
 			})
 
