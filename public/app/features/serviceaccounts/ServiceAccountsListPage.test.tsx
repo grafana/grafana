@@ -4,9 +4,16 @@ import type { JSX } from 'react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import { OrgRole } from '@grafana/data';
+import { useAppPluginInstalled } from '@grafana/runtime';
+import { AUTH_APP_ID } from 'app/core/appPluginIds';
 import { ServiceAccountStateFilter, type ServiceAccountDTO } from 'app/types/serviceaccount';
 
 import { type Props, ServiceAccountsListPageUnconnected } from './ServiceAccountsListPage';
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  useAppPluginInstalled: jest.fn(() => ({ loading: false, value: false })),
+}));
 
 jest.mock('app/core/services/context_srv', () => ({
   contextSrv: {
@@ -160,5 +167,24 @@ describe('ServiceAccountsListPage tests', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(deleteServiceAccountMock).toHaveBeenCalledWith('aaaaa');
+  });
+});
+
+describe('ServiceAccountsListPage pointer to Cloud access policies', () => {
+  it('points to Cloud access policies for telemetry where that app is installed', () => {
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: true });
+    setup({});
+
+    expect(screen.getByRole('link', { name: 'Cloud access policies' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(`/a/${AUTH_APP_ID}`)
+    );
+  });
+
+  it('leaves it out where Cloud access policies is not installed', () => {
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: false });
+    setup({});
+
+    expect(screen.queryByRole('link', { name: 'Cloud access policies' })).not.toBeInTheDocument();
   });
 });
