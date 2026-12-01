@@ -1453,6 +1453,70 @@ func TestSocialAzureAD_Reload_ExtraFields(t *testing.T) {
 	}
 }
 
+func TestSocialAzureAD_Exchange_WorkloadIdentity(t *testing.T) {
+	info := &social.OAuthInfo{
+		ClientId:                    "some-client-id",
+		ClientAuthentication:        social.WorkloadIdentity,
+		FederatedCredentialAudience: "api://AzureADTokenExchange",
+		TokenUrl:                    "https://login.microsoftonline.com/token",
+	}
+
+	t.Run("sends the projected token as the client assertion", func(t *testing.T) {
+		workloadFile := path.Join(t.TempDir(), "workload.json")
+		// The webhook writes the token with a trailing newline.
+		err := os.WriteFile(workloadFile, []byte("mock-client-assertion\n"), 0600)
+		require.NoError(t, err)
+
+		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
+		s.info.WorkloadIdentityTokenFile = workloadFile
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := r.ParseForm(); err != nil {
+				t.Error(err)
+			}
+			if r.FormValue("grant_type") != "authorization_code" {
+				t.Errorf("expected grant_type to be 'authorization_code', got '%s'", r.FormValue("grant_type"))
+			}
+			if r.FormValue("code") != "some-auth-code" {
+				t.Errorf("expected code to be 'some-auth-code', got '%s'", r.FormValue("code"))
+			}
+			if r.FormValue("client_assertion") != "mock-client-assertion" {
+				t.Errorf("expected client_assertion to be 'mock-client-assertion', got '%s'", r.FormValue("client_assertion"))
+			}
+			if r.FormValue("client_assertion_type") != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" {
+				t.Errorf("expected client_assertion_type to be 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', got '%s'", r.FormValue("client_assertion_type"))
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			err := json.NewEncoder(w).Encode(map[string]interface{}{
+				"access_token":  "new-access-token",
+				"token_type":    "Bearer",
+				"refresh_token": "new-refresh-token",
+				"expires_in":    3600,
+			})
+			require.NoError(t, err)
+		}))
+		defer server.Close()
+
+		s.Endpoint.TokenURL = server.URL
+
+		ctx := context.WithValue(t.Context(), oauth2.HTTPClient, server.Client())
+		token, err := s.Exchange(ctx, "some-auth-code")
+		require.NoError(t, err)
+		assert.Equal(t, "new-access-token", token.AccessToken)
+		assert.Equal(t, "new-refresh-token", token.RefreshToken)
+	})
+
+	t.Run("error when workload token file does not exist", func(t *testing.T) {
+		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
+		s.info.WorkloadIdentityTokenFile = "/non/existent/file"
+
+		_, err := s.Exchange(t.Context(), "some-auth-code")
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "failed to read workload identity token file")
+	})
+}
+
 func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 	info := &social.OAuthInfo{
 		ClientId:                    "some-client-id",
