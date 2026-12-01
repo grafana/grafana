@@ -141,7 +141,12 @@ export function MarkdownCell({
           return;
         }
         const fragment = href.slice(hashIndex);
-        anchor.setAttribute('href', `${pathname}${search}${fragment}`);
+        // Use createHref so the app subpath (basename) and orgId are applied, matching other
+        // notebook links; a bare pathname/search string omits them.
+        const rewritten = locationService
+          .getHistory()
+          .createHref({ pathname, search, hash: fragment });
+        anchor.setAttribute('href', rewritten);
       });
     };
     rewriteHashLinks();
