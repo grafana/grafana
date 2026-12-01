@@ -79,12 +79,18 @@ describe('kindsFromManifests', () => {
     expect(last.kind).toBe('Widget');
   });
 
-  it('skips core groups, plugins this instance has not installed and kinds without a resource', () => {
+  it('fills in the plural and the resource the way the app-sdk does', () => {
+    const [kind] = kindsFromManifests([manifest([{ kind: 'Gadget', scope: 'Namespaced' }])], installed);
+
+    expect(kind.resource).toBe('gadgets');
+    expect(kind.getPluralLabel()).toBe('Gadgets');
+  });
+
+  it('skips core groups and plugins this instance has not installed', () => {
     const core = manifest([widget], { group: 'dashboard.grafana.app' });
     const notInstalled = manifest([widget], { appName: 'other-app', group: 'otherapp.ext.grafana.app' });
-    const noResource = manifest([{ ...widget, resource: undefined }]);
 
-    expect(kindsFromManifests([core, notInstalled, noResource], installed)).toEqual([]);
+    expect(kindsFromManifests([core, notInstalled], installed)).toEqual([]);
   });
 
   it('finds the installed plugin by the name of its group', () => {

@@ -18,10 +18,9 @@ export function kindsFromManifests(manifests: AppManifest[], installedPluginIds:
       path !== undefined && path.startsWith(`/a/${pluginId}/`) && !path.split('/').includes('..');
     const version = spec.versions.find((v) => v.name === spec.preferredVersion) ?? spec.versions.at(-1);
 
-    return (version?.kinds ?? []).flatMap(({ kind, plural = kind, resource, scope, folderScoped, extensions }) => {
-      if (!resource) {
-        return [];
-      }
+    return (version?.kinds ?? []).flatMap((manifestKind) => {
+      const { kind, plural = `${kind}s`, scope, folderScoped, extensions } = manifestKind;
+      const resource = manifestKind.resource ?? plural.toLowerCase();
       const ui = extensions?.ui ?? {};
       const translate = (count: number, fallback: string) => () =>
         getI18nInstance().t(`${spec.group}/${kind}`, {
