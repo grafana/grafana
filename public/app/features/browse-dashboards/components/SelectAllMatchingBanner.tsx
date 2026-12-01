@@ -6,7 +6,7 @@ import { useAppNotification } from 'app/core/copy/appNotification';
 import { type SearchState } from 'app/features/search/types';
 import { useDispatch } from 'app/types/store';
 
-import { MAX_SELECT_ALL_ITEMS } from '../constants';
+import { MAX_SELECT_ALL_ITEMS, SELECT_ALL_PAGE_SIZE } from '../constants';
 import { useCheckboxSelectionState } from '../state/hooks';
 import { setItemsSelectionState } from '../state/slice';
 import { type BrowseDashboardsPermissions } from '../types';
@@ -51,7 +51,7 @@ export function SelectAllMatchingBanner({ searchState, permissions }: Props) {
     const startedAt = generation.current;
     setIsLoading(true);
     try {
-      await result.loadMoreItems(target - 1);
+      await result.loadMoreItems(target - 1, SELECT_ALL_PAGE_SIZE);
 
       // The query or filters changed (or we unmounted) while loading, so these rows are stale
       if (generation.current === startedAt) {

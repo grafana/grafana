@@ -6,7 +6,7 @@ import { initialState } from 'app/features/search/state/SearchStateManager';
 import { type SearchState } from 'app/features/search/types';
 import { configureStore } from 'app/store/configureStore';
 
-import { MAX_SELECT_ALL_ITEMS } from '../constants';
+import { MAX_SELECT_ALL_ITEMS, SELECT_ALL_PAGE_SIZE } from '../constants';
 import { type BrowseDashboardsPermissions } from '../types';
 
 import { SelectAllMatchingBanner } from './SelectAllMatchingBanner';
@@ -129,7 +129,7 @@ describe('SelectAllMatchingBanner', () => {
 
     await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
 
-    expect(loadMoreItems).toHaveBeenCalledWith(119);
+    expect(loadMoreItems).toHaveBeenCalledWith(119, SELECT_ALL_PAGE_SIZE);
     expect(await screen.findByText('120 items selected')).toBeInTheDocument();
     expect(selected(store, 'dashboard')).toBe(120);
   });
@@ -144,7 +144,7 @@ describe('SelectAllMatchingBanner', () => {
       })
     );
 
-    expect(loadMoreItems).toHaveBeenCalledWith(MAX_SELECT_ALL_ITEMS - 1);
+    expect(loadMoreItems).toHaveBeenCalledWith(MAX_SELECT_ALL_ITEMS - 1, SELECT_ALL_PAGE_SIZE);
     expect(await screen.findByText('Only the first 500 of 580 items are selected.')).toBeInTheDocument();
     expect(selected(store, 'dashboard')).toBe(MAX_SELECT_ALL_ITEMS);
   });
