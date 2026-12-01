@@ -27,7 +27,8 @@ type EvaluationCoordinator interface {
 // In HA deployments with single-node evaluation enabled, only the primary node (position 0)
 // evaluates alert rules. The EvaluationCoordinator monitors cluster position and signals
 // when this node should start or stop evaluation:
-//   - When a node becomes primary, its state cache is warmed from DB, then scheduler starts.
+//   - When a node becomes primary, the scheduler starts and warms each rule's state from DB
+//     when it starts the rule's routine.
 //   - When a node becomes secondary, evaluation stops and state cache is cleared.
 //
 // The scheduler is recreated on each promotion to primary.
@@ -44,9 +45,6 @@ func (r *evaluationRunner) startEvaluation(ctx context.Context) {
 		return
 	}
 
-	// Warm the state manager cache from the store before starting evaluation
-	// to ensure we have the latest alert rule state in memory.
-	r.ng.stateManager.Warm(ctx, r.ng.store, r.ng.ruleService, r.ng.StartupInstanceReader)
 	if r.ng.schedule == nil {
 		r.ng.schedule = schedule.NewScheduler(r.ng.schedCfg, r.ng.stateManager)
 	}

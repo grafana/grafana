@@ -409,6 +409,13 @@ func (c *cache) getStatesForRuleUIDs(orgID int64, alertRuleUIDs []string) []*Sta
 	return result
 }
 
+func (c *cache) hasRuleStates(ruleKey ngModels.AlertRuleKey) bool {
+	c.mtxStates.RLock()
+	defer c.mtxStates.RUnlock()
+	rs, ok := c.states[ruleKey.OrgID][ruleKey.UID]
+	return ok && len(rs.states) > 0
+}
+
 // removeByRuleUID deletes all entries in the state cache that match the given UID. Returns removed states
 func (c *cache) removeByRuleUID(orgID int64, uid string) []*State {
 	c.mtxStates.Lock()

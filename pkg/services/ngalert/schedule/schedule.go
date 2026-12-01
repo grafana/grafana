@@ -314,6 +314,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	readyToRun := make([]readyToRunItem, 0)
 	updatedRules := make([]ngmodels.AlertRuleKeyWithVersion, 0, len(updated)) // this is needed for tests only
 	restartedRules := make([]Rule, 0)
+	startedRules := make([]ngmodels.AlertRuleKey, 0)
 	missingFolder := make(map[string][]string)
 
 	ruleFactory := newRuleFactory(
@@ -362,6 +363,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		}
 
 		if newRoutine && !invalidInterval {
+			startedRules = append(startedRules, key)
 			dispatcherGroup.Go(func() error {
 				return ruleRoutine.Run()
 			})
@@ -407,6 +409,11 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 	if len(missingFolder) > 0 { // if this happens then there can be problems with fetching folders from the database.
 		sch.log.Warn("Unable to obtain folder titles for some rules", "missingFolderUIDToRuleUID", missingFolder)
+	}
+
+	// The new routines' state must be in the cache before their first evaluation is dispatched below.
+	if len(startedRules) > 0 {
+		sch.stateManager.WarmRules(ctx, startedRules)
 	}
 
 	sequences := sch.buildSequences(readyToRun, sch.runJobFn)
