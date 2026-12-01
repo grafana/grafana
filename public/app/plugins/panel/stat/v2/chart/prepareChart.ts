@@ -55,6 +55,25 @@ export function getLastValueIndex(frame: DataFrame): number {
   return -1;
 }
 
+/**
+ * Index in the prepared frame of the point to mark with the dot. It is the point the stat's calculation
+ * picked (for example the max or the first value), or the last real value for calculations that do not
+ * pick a single point, such as the mean.
+ */
+export function getMarkedIndex(sparkline: FieldSparkline, frame: DataFrame): number {
+  const highlight = sparkline.highlightIndex;
+  if (typeof highlight === 'number') {
+    // The frame can be sorted or gain null points, so find the point again by its time.
+    const time = sparkline.x?.values[highlight];
+    const index = time != null ? frame.fields[0].values.indexOf(time) : highlight;
+    const value = frame.fields[1].values[index];
+    if (index >= 0 && typeof value === 'number' && Number.isFinite(value)) {
+      return index;
+    }
+  }
+  return getLastValueIndex(frame);
+}
+
 /** The y range, never two equal values, honoring the field's min and max. */
 export function getYRange(field: Field): Range.MinMax {
   const reduced = reduceField({ field, reducers: [ReducerID.min, ReducerID.max] });

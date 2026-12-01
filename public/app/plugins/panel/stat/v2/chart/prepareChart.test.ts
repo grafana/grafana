@@ -1,6 +1,6 @@
-import { type FieldSparkline, FieldType } from '@grafana/data';
+import { createTheme, type FieldSparkline, FieldType, getFieldDisplayValues, toDataFrame } from '@grafana/data';
 
-import { getLastValueIndex, getYRange, prepareChartFrame } from './prepareChart';
+import { getLastValueIndex, getMarkedIndex, getYRange, prepareChartFrame } from './prepareChart';
 
 function sparkline(y: Array<number | null>, x?: number[]): FieldSparkline {
   return {
@@ -65,5 +65,70 @@ describe('getYRange', () => {
     y.config = { min: 0, max: 100 };
 
     expect(getYRange(y)).toEqual([0, 100]);
+  });
+});
+
+describe('getMarkedIndex', () => {
+  it('marks the point the calculation picked', () => {
+    const s = { ...sparkline([5, 40, 2, 18]), highlightIndex: 1 };
+
+    expect(getMarkedIndex(s, prepareChartFrame(s)!)).toBe(1);
+  });
+
+  it('marks the last value for calculations that pick no point', () => {
+    const s = sparkline([5, 40, 2, 18]);
+
+    expect(getMarkedIndex(s, prepareChartFrame(s)!)).toBe(3);
+  });
+
+  it('finds the point again when the frame is sorted', () => {
+    // The max (40, at original index 0) ends up at index 2 after sorting by time.
+    const s = { ...sparkline([40, 5, 18], [3000, 1000, 2000]), highlightIndex: 0 };
+
+    expect(getMarkedIndex(s, prepareChartFrame(s)!)).toBe(2);
+  });
+
+  it('falls back to the last value when the marked point has no value', () => {
+    const s = { ...sparkline([5, null, 18]), highlightIndex: 1 };
+
+    expect(getMarkedIndex(s, prepareChartFrame(s)!)).toBe(2);
+  });
+});
+
+describe('getMarkedIndex with the calculation from the panel', () => {
+  const values = [12, 40, 8, 25, 31, 6, 18];
+
+  function marked(calc: string) {
+    const [value] = getFieldDisplayValues({
+      data: [
+        toDataFrame({
+          fields: [
+            { name: 'time', type: FieldType.time, values: values.map((_, i) => (i + 1) * 1000) },
+            { name: 'value', type: FieldType.number, values },
+          ],
+        }),
+      ],
+      reduceOptions: { calcs: [calc], values: false },
+      fieldConfig: { defaults: {}, overrides: [] },
+      replaceVariables: (v: string) => v,
+      sparkline: true,
+      theme: createTheme(),
+    });
+    return getMarkedIndex(value.sparkline!, prepareChartFrame(value.sparkline!)!);
+  }
+
+  it.each([
+    ['max', 1],
+    ['min', 5],
+    ['first', 0],
+    ['last', 6],
+    ['lastNotNull', 6],
+    ['firstNotNull', 0],
+  ])('%s marks index %s', (calc, index) => {
+    expect(marked(calc)).toBe(index);
+  });
+
+  it.each(['mean', 'median', 'sum'])('%s marks the last value', (calc) => {
+    expect(marked(calc)).toBe(values.length - 1);
   });
 });
