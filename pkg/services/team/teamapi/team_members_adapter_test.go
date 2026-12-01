@@ -450,7 +450,8 @@ func TestAddCreatorAsAdminViaK8s(t *testing.T) {
 func isServiceIdentityCtx(namespace string) func(context.Context) bool {
 	return func(ctx context.Context) bool {
 		r, err := identity.GetRequester(ctx)
-		return err == nil && identity.IsServiceIdentity(ctx) && r.GetNamespace() == namespace
+		uid, _ := identity.MetadataIdentityUIDFrom(ctx)
+		return err == nil && identity.IsServiceIdentity(ctx) && r.GetNamespace() == namespace && uid == "user:caller-uid"
 	}
 }
 
@@ -482,7 +483,7 @@ func setupTest(t *testing.T) *testSetup {
 	reqContext := &contextmodel.ReqContext{
 		Context: &web.Context{Req: &http.Request{}},
 		SignedInUser: &user.SignedInUser{
-			UserID: 1, OrgID: orgID, Namespace: namespace,
+			UserID: 1, UserUID: "caller-uid", OrgID: orgID, Namespace: namespace,
 		},
 	}
 	reqContext.Req = reqContext.Req.WithContext(ctx)
