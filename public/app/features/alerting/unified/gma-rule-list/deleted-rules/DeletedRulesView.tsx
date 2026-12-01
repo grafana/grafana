@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Button } from '@grafana/ui';
 import { useGetDisplayMappingQuery } from 'app/api/clients/iam/v0alpha1';
+import { AnnoKeyUpdatedBy } from 'app/features/apiserver/types';
 
 import { RuleListSkeleton } from '../rule-row/RuleListSkeleton';
 import { type RuleKind } from '../shared/ruleKind';
@@ -19,7 +20,7 @@ function useDeletedByNames(rules: DeletedRule[]): Record<string, string> {
   const userUids = useMemo(() => {
     const uids = new Set<string>();
     for (const rule of rules) {
-      const uid = rule.metadata?.annotations?.['grafana.app/updatedBy'];
+      const uid = rule.metadata?.annotations?.[AnnoKeyUpdatedBy];
       if (uid) {
         uids.add(uid);
       }
@@ -95,7 +96,7 @@ export function DeletedRulesView<Rule extends DeletedRule>({ kind, list }: Delet
       {reviewing && (
         <ReviewDrawer
           rule={reviewing}
-          deletedByName={userNames[reviewing.metadata?.annotations?.['grafana.app/updatedBy'] ?? '']}
+          deletedByName={userNames[reviewing.metadata?.annotations?.[AnnoKeyUpdatedBy] ?? '']}
           onClose={() => setReviewing(null)}
           onJsonOpen={() => trackJsonOpened(kind)}
         />
