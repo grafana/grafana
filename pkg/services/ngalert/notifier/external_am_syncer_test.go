@@ -51,6 +51,7 @@ type fakeConfigClient struct {
 	getErr   map[string]error                        // namespace -> error returned by Get
 	writeErr map[string]error                        // namespace -> error returned by Create/Update
 	getCalls map[string]int                          // namespace -> Get call count
+	updates  int                                     // Update/UpdateStatus call count
 }
 
 func newFakeConfigClient() *fakeConfigClient {
@@ -92,6 +93,13 @@ func (f *fakeConfigClient) setWriteErr(orgID int64, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writeErr[f.nsMapper(orgID)] = err
+}
+
+// updateCalls reports how many Update/UpdateStatus calls the worker made.
+func (f *fakeConfigClient) updateCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.updates
 }
 
 // totalGetCalls reports how many Get calls the worker made across all orgs.
@@ -184,6 +192,9 @@ func (f *fakeConfigClient) CreateInto(ctx context.Context, id resource.Identifie
 }
 
 func (f *fakeConfigClient) Update(_ context.Context, _ resource.Identifier, obj resource.Object, _ resource.UpdateOptions) (resource.Object, error) {
+	f.mu.Lock()
+	f.updates++
+	f.mu.Unlock()
 	if err := f.writeErrFor(obj); err != nil {
 		return nil, err
 	}
@@ -1128,4 +1139,25 @@ func TestSyncExternalAMs_StopsAfterMergeCommitted(t *testing.T) {
 	require.NotNil(t, synced, "expected an ExternalAlertmanagerSynced condition")
 	assert.Equal(t, alertingnotifv1beta1.ConfigConditionStatusTrue, synced.Status)
 	assert.Equal(t, conditionReasonMergeCommitted, synced.Reason)
+}
+
+func TestExternalAMSyncer_WriteStatusSkipsNoopUpdate(t *testing.T) {
+	adminCfg := newFakeConfigClient()
+	adminCfg.setUID(1, "")
+	moa, _ := buildSyncTestMOA(t, adminCfg, &dsfakes.FakeDataSourceService{}, true, "", []int64{1}, newFakeDatasourceProxy())
+	syncer := moa.externalAMSyncer
+	ctx := t.Context()
+
+	// First write changes the status (seeds Unknown/NotConfigured).
+	syncer.recordNotConfigured(ctx, 1)
+	base := adminCfg.updateCalls()
+
+	// Identical status, even with a later "now": no UpdateStatus.
+	syncer.recordNotConfigured(ctx, 1)
+	syncer.recordNotConfigured(ctx, 1)
+	require.Equal(t, base, adminCfg.updateCalls(), "unchanged status must not be written")
+
+	// A different status still writes.
+	syncer.recordSyncResult(ctx, 1, "mimir-uid", externalSyncOrigin(""), nil)
+	require.Equal(t, base+1, adminCfg.updateCalls())
 }
