@@ -3732,6 +3732,15 @@ var (
 			Expression:  "false",
 			Generate:    Generate{React: true},
 		},
+		{
+			Name:         "alerting.prometheusConversionRuleSequences",
+			Description:  "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!
 		//
