@@ -1,68 +1,70 @@
 # Operators
 
-An operator is a set of controllers that watch Grafana resources through the apiserver and act on them. Examples are the provisioning operators in `provisioning/` and the folder operator in `folder/`.
+An operator is a set of controllers that watch Grafana resources through the apiserver and act on them. The provisioning operators in `provisioning/` and the folder operator in `folder/` are examples.
 
-You declare an operator once, as a `runner.Operator`. It can then run in two ways:
+You write an operator once, as a `runner.Operator`. A host then runs it in one of two ways:
 
-- **Standalone**: as its own Grafana process (`target = operator`), talking to the apiserver over the network.
-- **In-process**: as a background service inside the Grafana server, on the server's loopback apiserver config.
+|               | Standalone                                     | In-process                                         |
+| ------------- | ---------------------------------------------- | -------------------------------------------------- |
+| Runs as       | Its own Grafana process (`target = operator`)  | A background service in the Grafana server         |
+| Apiserver     | Over the network, with TLS and token exchange  | The server's loopback config                       |
+| Settings from | `[operator]`                                   | The feature's own section, such as `[provisioning]` |
+| NATS          | External NATS only, optional                   | The server's subscriber, optional                  |
+| Health        | Its own health endpoint                        | The server's readiness                             |
+| Shutdown      | Waits up to `Parts.ShutdownTimeout`            | Always waits for `Run` to return                   |
+| Registered in | `register.go`                                  | `ProvideOperators` in `pkg/registry/operators`     |
 
-The operator code is the same in both cases. Only the host changes. The host gives the operator its apiserver config, NATS subscriber, settings, logger and metrics.
+Use standalone when the operator must scale, deploy or fail separately from the server. Use in-process when it only needs the API groups the same server serves, for example in a single on-prem instance. Most operators should support both.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    op["runner.Operator<br/>(Build)"]
+    subgraph standalone["Standalone process"]
+        reg["register.go"] --> sa["standalone.Run<br/>remote clients, [operator]"]
+    end
+    subgraph server["Grafana server"]
+        prov["Wire provider<br/>inprocess.New"] --> list["ProvideOperators"]
+        list --> ip["inprocess.Service<br/>loopback clients, Options.Settings"]
+    end
+    op --> reg
+    op --> prov
+    sa --> run["runner.Run"]
+    ip --> run
+```
+
+Both hosts end in `runner.Run`, which:
+
+1. Calls `op.Build(rt)` to create clients and controllers.
+2. Starts `Parts.Services` in order. If one fails, the operator stops with that error.
+3. Runs `Parts.Run(ctx, ready)` until shutdown.
+4. Waits for `Run` to return, then stops the services in reverse order.
 
 ## Packages
 
-| Package       | What it does                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| `runner`      | Declares an operator (`Operator`, `Runtime`, `Parts`), gives it apiserver configs (`Clients`) and runs it. |
-| `standalone`  | Runs an operator as its own process. Only this package imports `pkg/server`.                              |
-| `inprocess`   | Wraps an operator in a background service for the Grafana server.                                         |
-| `supervision` | Starts an operator's services in order and stops them in reverse order.                                   |
-| `register.go` | Registers the built-in operators with `standalone`.                                                       |
+- `runner`: the operator types (`Operator`, `Runtime`, `Parts`, `Options`), apiserver configs (`Clients`) and `Run`.
+- `standalone`: runs an operator as its own process. It is the only package that imports `pkg/server`.
+- `inprocess`: wraps an operator in a background service for the server.
+- `supervision`: starts and stops an operator's services.
+- `register.go`: registers the built-in operators with `standalone`.
 
-In-process operators are listed in `ProvideOperators` in `pkg/registry/operators`.
+## Apiserver clients
 
-## How an operator runs
+`rt.Clients` is a `runner.Clients` with one method, `RESTConfig(serverURLKey, audience)`. Pass the operator's `[operator]` URL key for the API group, such as `provisioning_server_url`, and the API group as the audience. For an untyped client, use `runner.RESTClient(rt.Clients, serverURLKey, audience)`.
 
-```mermaid
-flowchart TD
-    subgraph standalone["Standalone process"]
-        S1["register.go: standalone.Register(op)"] --> S2["GF_OPERATOR_NAME picks the operator"]
-        S2 --> S3["Remote clients from [operator] URLs and token exchange,<br/>settings from [operator], external NATS"]
-    end
-    subgraph inprocess["Grafana server"]
-        I1["Wire provider: inprocess.New(op, ..., Options)"] --> I2["Listed in ProvideOperators"]
-        I2 --> I3["Waits for the loopback config"]
-        I3 --> I4["Loopback clients,<br/>settings from the feature's own section, server NATS"]
-    end
-    S3 --> R["runner.Run"]
-    I4 --> R
-    R --> B["op.Build(rt) returns Parts"]
-    B --> SV["Start Parts.Services"]
-    SV --> RUN["Parts.Run(ctx, ready)"]
-```
+- Standalone (`runner.NewClients`): reads the URL from `[operator]`, applies the TLS settings and exchanges the `[grpc_client_authentication]` token for one scoped to the audience.
+- In-process (`runner.NewLoopbackClients`): returns a copy of the loopback config for every call.
 
-`runner.Run` works the same way for both hosts:
-
-1. It calls `op.Build(rt)`. `Build` only reads settings and creates clients and controllers.
-2. It starts `Parts.Services` in order. If one fails, the operator stops with that error.
-3. It runs `Parts.Run(ctx, ready)` until shutdown. `ready()` marks the operator as ready.
-4. On shutdown, it waits for `Parts.Run` to return, then stops the services in reverse order. Standalone stops waiting after `Parts.ShutdownTimeout`, if set. In-process always waits, because the server may stop the apiserver as soon as the operator returns.
+`runner.Remote(rt.Clients)` gives standalone-only operators direct access to TLS and token exchange. In-process, it returns `runner.ErrNotRemote`.
 
 ## Standalone
 
-Start an operator with:
+Run an operator by name:
 
 ```sh
 GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/<os>-<arch>/grafana server target --config=conf/operator.ini
 ```
-
-A standalone operator reads everything from the process config:
-
-- **Apiserver**: `[operator] <group>_server_url`, for example `provisioning_server_url`. Each API group can live on its own apiserver.
-- **TLS**: `[operator] tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`.
-- **Token exchange**: `[grpc_client_authentication] token` and `token_exchange_url`. Each request swaps the token for one scoped to the API group.
-- **Settings**: `[operator] worker_count`, `resync_interval`, `drain_timeout` and `log_level`.
-- **NATS**: only external NATS (`[nats] mode = external` and `client_urls`). Without it, the operator falls back to re-listing, or fails at startup if it sets `RequireExternalNATS`.
 
 A minimal `conf/operator.ini`:
 
@@ -78,46 +80,40 @@ token = <token>
 token_exchange_url = http://localhost:6481/sign/access-token
 ```
 
-Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
+The shared `[operator]` keys are `worker_count`, `resync_interval`, `drain_timeout`, `log_level` and the TLS keys (`tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`). NATS needs `[nats] mode = external` and `client_urls`. Without them, the operator re-lists periodically, or fails at startup if it sets `RequireExternalNATS`. Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
 
 ## In-process
 
-`inprocess.New(op, cfg, registerer, awaitStart, opts)` returns a background service for the Grafana server:
+`inprocess.New(op, cfg, registerer, awaitStart, opts)` returns a background service:
 
 - `awaitStart` waits until the operator may start and returns the loopback config. It runs when the service starts, never in a Wire provider.
-- `opts.Settings` replaces the operator's `Defaults`. The server doesn't read `[operator]`, so the feature that owns the operator reads its settings from its own section, for example `[provisioning]`.
-- `opts.Subscriber` is the server's NATS subscriber. Leave it unset if the operator must not use NATS.
+- `opts.Settings` overrides the operator's `Defaults`. The server doesn't read `[operator]`.
+- `opts.Subscriber` is the server's NATS subscriber. Leave it unset to run without NATS.
+- `opts.Tracer` is the server's tracer.
 - `opts.Disabled` keeps the service from starting.
 
-Some things work differently in-process:
-
-- Every `Clients.RESTConfig` call returns the loopback config, whatever the URL key. TLS and token exchange settings aren't read.
-- `runner.Remote(rt.Clients)` fails with `runner.ErrNotRemote`, so an operator that needs TLS or token exchange directly can only run standalone.
-- Some services can't be built from the loopback config, such as secret decryption or routed resource clients. The host passes the server's own services to the operator instead.
-- There is no health endpoint. The server reports its own readiness.
+Some services can't be built from a loopback config, such as secret decryption or routed resource clients. The host passes the server's own instances to the operator as options.
 
 ### Example: provisioning
 
-`provisioning/inprocess.go` runs the four provisioning operators (repository, connection, job queue and jobs) in the server. Wire builds one `ServerHost` (`ProvideServerHost`) with what the four share. Each `Provide*Service` takes it and the standalone definition (for example `NewRepoOperator`), and passes the operator:
+`provisioning/inprocess.go` runs the four provisioning operators in the server: repository, connection, job queue and jobs.
 
-- the provisioning API's services as `Option`s, such as `WithRepositoryFactory`, `WithResourceClients` and `WithHistoryWriter`;
-- settings read from `[provisioning]`, such as `WithRepositorySettings`, `WithJobQueueConfig`, `WithJobsSettings` and `inprocess.Options.Settings`.
+- `ProvideServerHost` builds one `ServerHost` with what the four share: the provisioning API builder, settings, metrics registry and informer metrics.
+- Each `Provide*Service` takes the `ServerHost`, calls the standalone constructor (for example `NewRepoOperator`) and passes:
+  - the provisioning API's services as `Option`s, such as `WithRepositoryFactory`, `WithResourceClients` and `WithHistoryWriter`;
+  - settings from `[provisioning]`, through `WithRepositorySettings`, `WithJobQueueConfig`, `WithJobsSettings` and `inprocess.Options.Settings`.
+- The repository controller also waits for the bootstrap repository before starting.
+- `ProvideOperators` lists the four services, and the server runs them as background services.
 
-The exported standalone definitions (`RepoOperator`, `JobsOperator` and so on) take no options. They build everything from `[operator]`, plus any hooks registered with `RegisterRunnerOptions`, which Grafana Enterprise uses. Those hooks don't apply in-process.
-
-The repository controller also waits for the bootstrap repository before it starts. Bootstrap and usage stats are plain background services, not operators.
-
-## When to use which
-
-Use **standalone** when the operator must scale, deploy or fail separately from the server, or when it talks to apiservers on other hosts.
-
-Use **in-process** when the operator only needs the API groups the same server serves, and should start and stop with it, for example in a single on-prem instance.
-
-Write the operator so it can run both ways. Get configs only from `rt.Clients`, keep NATS optional, and let the host pass in services that the loopback config can't build.
+The exported standalone values (`RepoOperator`, `JobsOperator` and so on) take no options. They also apply hooks registered with `RegisterRunnerOptions`, which Grafana Enterprise uses. Those hooks don't apply in-process.
 
 ## Add a new operator
 
-1. Create `pkg/operators/<name>/` with a `runner.Operator`. See [`AGENTS.md`](AGENTS.md).
-2. To run it standalone, add `standalone.Register(<name>.Operator)` to [`register.go`](register.go).
-3. To run it in-process, add a Wire provider that calls `inprocess.New` next to the operator (see `provisioning/inprocess.go`). Register the provider in `pkg/registry/apis/wireset.go`, add the service to `ProvideOperators`, and run `make gen-go`.
-4. Add a README that lists the operator's settings and the permissions it needs.
+1. **Write it.** Create `pkg/operators/<name>/` and export a `runner.Operator` with a `Build` function. Follow the rules in [`AGENTS.md`](AGENTS.md).
+2. **Run it standalone.** Add `standalone.Register(<name>.Operator)` to [`register.go`](register.go). Document its `[operator]` keys and permissions in a README next to it.
+3. **Run it in-process** (optional):
+   1. If the server must pass its own services, export a constructor that takes options, like `provisioning.NewRepoOperator(opts ...Option)`.
+   2. Next to the operator, add a Wire provider that returns a named type wrapping `inprocess.New`. Read its settings from the feature's config section. Share common dependencies through one host type, as `ServerHost` does.
+   3. Register the provider in `pkg/registry/apis/wireset.go` and add the type to `ProvideOperators`.
+   4. Run `make gen-go`. If Enterprise Wire output changes, open a matching `grafana-enterprise` PR and merge both together.
+4. **Test it.** Test `Build` on both kinds of `Clients`, and run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_host_test.go`). Extend the `ProvideOperators` test.
