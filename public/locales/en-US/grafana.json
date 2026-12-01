@@ -4978,6 +4978,10 @@
       "create-label": "Create",
       "name-label": "Folder name"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
+    },
     "new-provisioned-folder-form": {
       "button-create": "Create",
       "button-creating": "Creating...",
