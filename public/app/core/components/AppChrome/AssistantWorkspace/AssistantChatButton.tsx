@@ -243,6 +243,8 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     show();
   };
   const preset = getArrangePreset(isOpen, megaMenuDocked && megaMenuOpen);
+  // A layout reads as current only while the Assistant shows in it; closed, or in its own window, none does.
+  const isLayoutShown = isOpen && !poppedOut;
 
   /** Whether the shortcut does anything, so a key it ignores keeps its own meaning. */
   const onShortcut = ({ digit, shift }: LayoutShortcut): boolean => {
@@ -271,7 +273,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
       return false;
     }
     // In its own window the Assistant is in none of the page's layouts, so its layout's shortcut brings it back.
-    if (isOpen && !poppedOut && layout === shortcutLayout.value) {
+    if (isLayoutShown && layout === shortcutLayout.value) {
       hide();
     } else {
       moveTo(shortcutLayout.value, 'shortcut');
@@ -397,11 +399,11 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       ariaLabel={option.label}
                       icon={option.icon}
                       role="menuitemradio"
-                      ariaChecked={!poppedOut && layout === option.value}
+                      ariaChecked={isLayoutShown && layout === option.value}
                       className={cx(
                         styles.item,
                         option.iconTurned && styles.itemIconTurned,
-                        !poppedOut && layout === option.value && styles.itemSelected
+                        isLayoutShown && layout === option.value && styles.itemSelected
                       )}
                       component={getShortcutHint(LAYOUT_SHORTCUT_DIGITS[option.value])}
                       onClick={() => moveTo(option.value, 'chat_menu')}
@@ -684,10 +686,16 @@ const getStyles = (theme: GrafanaTheme2) => ({
   item: css({
     paddingRight: theme.spacing(7),
   }),
-  // The current layout, as the nav marks the current page; it stays marked under the pointer.
+  // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours,
+  // and a medium label. It stays marked under the pointer.
   itemSelected: css({
     '&, &:hover, &:focus-visible': {
-      background: theme.flags.visualDesignRefresh ? theme.colors.accent.subtleBackground : theme.colors.action.selected,
+      background: theme.components.navmenu.activeItemBackground,
+      color: theme.components.navmenu.activeItemText,
+      fontWeight: theme.typography.fontWeightMedium,
+      svg: {
+        color: theme.components.navmenu.activeItemText,
+      },
     },
     '@media (forced-colors: active)': {
       outline: '1px solid Highlight',
