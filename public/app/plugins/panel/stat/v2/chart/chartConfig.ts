@@ -89,7 +89,7 @@ export interface ChartConfigOptions {
   showArea: boolean;
   /** Large charts show a light grid and axis labels. */
   showAxes: boolean;
-  /** The chart runs to the edge of the panel, so only the top and right keep room for the end dot. */
+  /** The chart sits on the bottom edge of the panel, so it keeps no bottom or left room; the end dot still gets the right. */
   bleed?: boolean;
   timeZone?: TimeZone;
   onHover?: (hover: ChartHover | null) => void;

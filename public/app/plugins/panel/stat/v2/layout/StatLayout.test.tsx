@@ -91,12 +91,19 @@ describe('StatLayout', () => {
   });
 
   describe('chart', () => {
-    it('runs along the bottom, behind the text, on small and medium wide', () => {
+    it('is inset by the smaller small-size padding', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'small', width: 256, height: 88, renderChart });
+
+      expect(renderChart).toHaveBeenCalledWith(expect.objectContaining({ width: 256 - 24 }));
+    });
+
+    it('runs along the bottom, behind the text, inset by the padding, on small and medium wide', () => {
       const renderChart = jest.fn(() => <span>chart</span>);
       setup({ size: 'medium', format: 'wide', width: 256, height: 128, renderChart });
 
       expect(screen.getByText('chart')).toBeInTheDocument();
-      expect(renderChart).toHaveBeenCalledWith({ placement: 'backdrop', width: 256, height: 64 });
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'backdrop', width: 256 - 32, height: 64 });
     });
 
     it('gets the space beside the text on large wide', () => {
@@ -107,11 +114,11 @@ describe('StatLayout', () => {
       expect(renderChart).toHaveBeenCalledWith({ placement: 'beside', width: 528 - 32 - 8, height: 176 - 32 });
     });
 
-    it('runs edge to edge below the stat on medium tall', () => {
+    it('runs along the bottom, inset by the padding, on medium tall', () => {
       const renderChart = jest.fn(() => <span>chart</span>);
       setup({ size: 'medium', format: 'tall', width: 256, height: 260, renderChart });
 
-      expect(renderChart).toHaveBeenCalledWith({ placement: 'below-bleed', width: 256, height: 260 - 16 - 8 });
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'below-bleed', width: 256 - 32, height: 260 - 16 - 8 });
     });
 
     it('is padded below the stat on large tall', () => {

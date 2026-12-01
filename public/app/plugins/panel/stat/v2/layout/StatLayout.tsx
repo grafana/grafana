@@ -34,10 +34,10 @@ export interface ChartBox {
 }
 
 /**
- * - backdrop: small and medium wide. The chart runs along the bottom, behind the stat.
+ * - backdrop: small and medium wide. The chart runs along the bottom, behind the stat, inset by the text padding.
  * - beside: large wide. A separate chart to the right of the text.
  * - below: large tall. A separate chart below the text.
- * - below-bleed: medium tall. The chart runs edge to edge below the stat.
+ * - below-bleed: medium tall. The chart runs along the bottom, below the stat, inset by the text padding.
  */
 export type ChartPlacement = 'backdrop' | 'beside' | 'below' | 'below-bleed';
 
@@ -64,7 +64,7 @@ function getChartBox(
 ): ChartBox {
   switch (placement) {
     case 'backdrop':
-      return { placement, width: panel.width, height: panel.height * BACKDROP_HEIGHT[size] };
+      return { placement, width: panel.width - 2 * padding, height: panel.height * BACKDROP_HEIGHT[size] };
     case 'beside':
       return {
         placement,
@@ -78,7 +78,7 @@ function getChartBox(
         height: panel.height - 2 * padding - text.height - gap,
       };
     case 'below-bleed':
-      return { placement, width: panel.width, height: panel.height - padding - text.height - gap };
+      return { placement, width: panel.width - 2 * padding, height: panel.height - padding - text.height - gap };
   }
 }
 
@@ -208,7 +208,8 @@ const getStyles = (
     placement === 'backdrop' || placement === 'below-bleed'
       ? {
           position: 'absolute',
-          left: 0,
+          // Lines up with the text, and sits on the bottom edge of the panel.
+          left: padding,
           bottom: 0,
           zIndex: 0,
         }
