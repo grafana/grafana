@@ -68,7 +68,7 @@ func TestIntegrationStoreIsolatesTenants(t *testing.T) {
 			for i, label := range []string{"a", "b"} {
 				tt := testTenant{stackID: int64(i + 1), slug: fmt.Sprintf("tenant_%s_%s", label, name)}
 				createSecretsTable(t, sqlStore, tt.slug+"_"+secretsTable)
-				ctxs = append(ctxs, context.WithValue(context.Background(), tenantCtxKey{}, tt))
+				ctxs = append(ctxs, context.WithValue(t.Context(), tenantCtxKey{}, tt))
 			}
 			ctxA, ctxB := ctxs[0], ctxs[1]
 			kv := newStore()
@@ -149,12 +149,12 @@ func createSecretsTable(t *testing.T, sqlStore db.DB, name string) {
 		PrimaryKeys: []string{"id"},
 	}
 	dialect := sqlStore.GetDialect()
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec(dialect.CreateTableSQL(&table))
 		return err
 	}))
 	t.Cleanup(func() {
-		_ = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		_ = sqlStore.WithDbSession(context.WithoutCancel(t.Context()), func(sess *db.Session) error {
 			_, err := sess.Exec(dialect.DropTable(name))
 			return err
 		})

@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useMemo } from 'react';
 
 import {
@@ -137,6 +137,10 @@ function createPillColorResolver(field: Field, theme: GrafanaTheme2): PillColorR
   const mappingColors = hasMappings ? new Map<unknown, string | undefined>() : undefined;
 
   const resolveBaseColor = (rawValue: unknown, display: DisplayValue, value: string) => {
+    if (schemeScale && mode?.assignment === 'value') {
+      return onBackground(schemeScale(NaN, rawValue).color);
+    }
+
     if (schemeScale && isNumeric(rawValue)) {
       return onBackground(schemeScale(Number(rawValue)).color);
     }
@@ -235,5 +239,5 @@ export const getStyles: TableCellStyles = memoize(
         },
       }),
     }),
-  { isMatchingKey: isTableCellStylesKeyEqual }
+  { isKeyEqual: isTableCellStylesKeyEqual }
 );

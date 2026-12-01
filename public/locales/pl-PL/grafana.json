@@ -893,7 +893,8 @@
       "label-disabled": "Źródło danych",
       "message": {
         "please-select-a-data-source": "Wybierz źródło danych"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Okres, w którym musi zostać spełniony warunek progowy, aby uruchomić alert. Wybranie opcji „Brak” uruchamia alert natychmiast po spełnieniu warunku.",
@@ -1561,6 +1562,9 @@
         "recording-rules_many": "{{formatted}} reguł rejestrowania",
         "recording-rules_other": "{{formatted}} reguły rejestrowania"
       },
+      "saved-searches": {
+        "applied-default": ""
+      },
       "search": {
         "default-policy-unavailable": "Filtrowanie według zasad domyślnych nie jest jeszcze dostępne.",
         "folders-disabled": "Wyczyść filtry, aby przeglądać wg folderu",
@@ -1954,7 +1958,8 @@
           "title": "Źródło danych"
         },
         "label": "Źródło danych",
-        "required-message": "Wybierz źródło danych"
+        "required-message": "Wybierz źródło danych",
+        "rules-sources-error": ""
       },
       "error": "Nie udało się zaimportować reguł alertów: {{error}}",
       "group": {
@@ -2013,7 +2018,6 @@
         "preview-config-aria": "Podgląd konfiguracji",
         "preview-rules-aria": "Podgląd reguł alertów",
         "routing": "Przekierowywanie powiadomień",
-        "routing-none": "Nie wybrano drzewa zasad",
         "routing-tree": "Drzewo zasad: {{name}}",
         "rules-error": "",
         "rules-skipped": "Reguły alertów nie zostaną zaimportowane.",
@@ -3075,12 +3079,12 @@
       },
       "empty": "",
       "error": "",
-      "load-more": "",
       "restore": {
         "body": "",
         "confirm": "",
         "conflict": "",
         "error": "",
+        "recording-title": "",
         "restoring": "",
         "title": ""
       },
@@ -3235,10 +3239,6 @@
         "group-name": "Nazwa grupy oceny",
         "group-text": "Wszystkie reguły w wybranej grupie są oceniane co {{evaluateEvery}}.",
         "interval-label": "Odstęp czasu oceny",
-        "mode": {
-          "legacy": "Użyj grup (starsza wersja)",
-          "new": "Ustaw odstęp czasu"
-        },
         "new-group": "Nowa grupa oceny",
         "pause": {
           "alerting": "Włącz, aby wstrzymać ocenę tej reguły alertu.",
@@ -3341,6 +3341,8 @@
         "action": "Wyświetl reguły w Prometheus Alerting",
         "body": "Ich reguły alertów i rejestrowania nie są już tutaj wyświetlane.",
         "inline-action": "Wyświetl",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} źródło danych jest zarządzane przez wtyczkę Prometheus Alerting",
         "inline_few": "{{count}} źródła danych są zarządzane przez wtyczkę Prometheus Alerting",
         "inline_many": "{{count}} źródeł danych jest zarządzanych przez wtyczkę Prometheus Alerting",
@@ -3394,6 +3396,10 @@
       "return-button": {
         "title": "Reguły alertu"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Użyj nowego interfejsu",
         "view-previous-experience-deprecated": "Przywróć poprzedni interfejs (przestarzały)"
@@ -3410,6 +3416,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Błędy wczytywania reguł",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Nie udało się wczytać konfiguracji reguł Grafany:",
       "failed-to-load-grafana-rules-state": "Nie udało się wczytać stanu reguł Grafany:",
       "failed-to-load-rules-config": "Nie udało się wczytać konfiguracji reguł ze źródła <2>{{dataSource}}</2>",
@@ -4421,7 +4428,8 @@
     },
     "unified-alert-list": {
       "clear": "Wyczyść",
-      "text-loading": "Ładowanie…"
+      "text-loading": "Ładowanie…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Nie masz wymaganych uprawnień do odczytu reguł alertów.",
@@ -6714,6 +6722,10 @@
       "paused": "Ten pulpit został wstrzymany przez administratora",
       "try-again-later": "Spróbuj ponownie później"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Czy na pewno chcesz usunąć ten panel?"
@@ -6840,6 +6852,10 @@
           "description": "Kliknij lub przeciągnij, aby wkleić panel",
           "title": "Wklej panel"
         },
+        "question": {
+          "label": "",
+          "tooltip": ""
+        },
         "row": {
           "add-label": "Dodaj wiersz",
           "group-label": "Grupuj w wierszach"
@@ -6963,6 +6979,7 @@
         "objects": "Obiekty",
         "panel": "Panel",
         "panels": "Panele",
+        "question": "",
         "row": "Wiersz",
         "rows": "Wiersze",
         "section-filters-set": "Filtry",
@@ -7015,6 +7032,40 @@
           "empty": "(puste)",
           "no-title": "<bez tytułu>"
         }
+      },
+      "questions": {
+        "add-question": "",
+        "description-dashboard": "",
+        "description-row": "",
+        "description-tab": "",
+        "new-question": "",
+        "placeholder": "",
+        "question": "",
+        "question-title": "",
+        "question-title-description": "",
+        "question-title-placeholder": "",
+        "sources": {
+          "collapse": "",
+          "description-dashboard": "",
+          "description-row": "",
+          "description-tab": "",
+          "entire-dashboard": "",
+          "expand": "",
+          "label": "",
+          "no-panels": "",
+          "unavailable-panel": "",
+          "untitled-row": "",
+          "untitled-tab": "",
+          "panel-count_one": "",
+          "panel-count_few": "",
+          "panel-count_many": "",
+          "panel-count_other": "",
+          "picked-count_one": "",
+          "picked-count_few": "",
+          "picked-count_many": "",
+          "picked-count_other": ""
+        },
+        "title": ""
       },
       "row": {
         "header": {
@@ -7276,6 +7327,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Pamiętaj, że usunięcie jednej transformacji może spowodować uszkodzenie innych. Jeśli istnieje tylko jedna transformacja, powrócisz do głównego ekranu wyboru.",
+      "expander-close": "",
+      "expander-open": "",
       "render-actions": {
         "confirmText-delete": "Usuń",
         "title-debug": "Debugowanie",
@@ -8143,6 +8196,9 @@
       "title-delete-all-transformations": "Usunąć wszystkie transformacje?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -8258,6 +8314,20 @@
       },
       "selection-options": "Opcje wyboru",
       "static-options-legend": "Opcje statyczne"
+    },
+    "question-actions": {
+      "add": "",
+      "remove": "",
+      "reorder": "",
+      "update": ""
+    },
+    "question-edit": {
+      "delete-confirm": "",
+      "delete-text": "",
+      "delete-title": ""
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": ""
     },
     "refresh-select": {
       "options": {
@@ -10063,10 +10133,6 @@
       "to": "DO",
       "when": "KIEDY"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Uruchom zapytanie SQL w dialekcie MySQL na tabelach zwróconych ze źródeł danych. Zapytania do źródeł danych (tj. „A”, „B”) są dostępne jako tabele i odnosi się do nich nazwa zapytania. Pola są dostępne jako kolumny zwracane ze źródła danych.",
-      "label-operation": "Operacja"
-    },
     "math": {
       "available-math-functions": "Dostępne funkcje matematyczne",
       "run-math-operations": "Wykonywanie operacji matematycznych na jednym zapytaniu lub większej ich liczbie. Do zapytania należy się odwołać za pomocą {{refExample}}, czyli {{ref1}}, {{ref2}}, {{ref3}} itd.<br/>Przykład: <12>{{example}}</12>.",
@@ -10634,6 +10700,27 @@
         "otherGroup": "Inne"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_few": "",
+        "with-decimals_many": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -11154,6 +11241,13 @@
         "placement-options": {
           "label-bottom": "Na dole",
           "label-right": "Po prawej"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_few": "",
+          "values_many": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11249,6 +11343,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Jedno kliknięcie"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Dodaj link",
@@ -13949,16 +14046,16 @@
       "open": "Menu główne",
       "pin-error": "Nie udało się zaktualizować przypiętych elementów menu",
       "pinned-list-label": "Przypięte elementy",
+      "section-resize": "",
       "undock": "Odepnij menu z dokowania"
     },
     "megamenu-item": {
       "children-error": "Nie udało się wczytać elementów",
+      "children-partial-error": "",
       "collapse-aria-label": "Zwiń sekcję: {{sectionName}}",
       "expand-aria-label": "Rozwiń sekcję: {{sectionName}}",
       "loading-aria-label": "Wczytywanie: {{sectionName}}",
-      "reorder-aria-label": "Zmień kolejność: {{itemName}}",
-      "starred-dashboard-icon": "Pulpit",
-      "starred-folder-icon": "Folder"
+      "reorder-aria-label": "Zmień kolejność: {{itemName}}"
     },
     "org-switcher": {
       "aria-label": "Zmień organizację"
@@ -14158,12 +14255,32 @@
         "undo-label": "Edycja za pomocą Asystenta"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Anuluj",
       "confirm-discard": "Odrzuć",
       "confirm-keep": "Zachowaj",
       "confirm-text": "Chcesz zachować zmiany wprowadzone podczas przeglądania tego notatnika?",
       "confirm-title": "Niezapisane zmiany w panelu"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -14426,32 +14543,6 @@
     },
     "units": {
       "clear-tooltip": "Wyczyść wybór jednostki"
-    },
-    "var-mapping-checks": {
-      "data-macro": "",
-      "not-allowed": "",
-      "not-found": "",
-      "not-number": "",
-      "not-one-value": "",
-      "out-of-range": "",
-      "resolves": "",
-      "values": ""
-    },
-    "var-mapping-toggle": {
-      "aria-label-picker": "",
-      "fallback-off": "",
-      "fallback-on": "",
-      "group-matching": "",
-      "group-other": "",
-      "hint-boolean": "",
-      "hint-number": "",
-      "hint-option": "",
-      "hint-option-no-fallback": "",
-      "new-variable": "",
-      "option-current": "",
-      "placeholder": "",
-      "use-fixed-value": "",
-      "use-variable": ""
     }
   },
   "org": {
@@ -14548,7 +14639,8 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "Wszystkie zmienne"
+        "all-variables": "Wszystkie zmienne",
+        "current-dashboard-tabs": ""
       }
     },
     "header-menu": {
@@ -15465,7 +15557,6 @@
     "finish-step": {
       "description-enable-previews": "Dodaje podgląd obrazu zmian pulpitu w żądaniach pull. Obrazy pulpitów Grafany zostaną udostępnione w repozytorium Git i będą widoczne dla każdego, kto ma do niego dostęp.",
       "description-image-rendering": "Wymaga renderowania obrazów. <2>Skonfiguruj renderowanie obrazów</2>",
-      "description-read-only": "Zasobów nie można modyfikować za pośrednictwem usługi Grafana.",
       "description-sync-interval": "Jak często synchronizować zmiany z repozytorium",
       "error-sync-interval-required": "Odstęp czasu synchronizacji jest wymagany",
       "label-enable-previews": "Włącz podglądy pulpitu w żądaniach pull",
@@ -15647,6 +15738,7 @@
       "actions": "",
       "classic-file-provisioning": "Zarządzane przez aprowizację plików",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Zarządzane przez Kubectl",
       "manage-repository": "Zarządzaj repozytorium",
       "plugin": "Zarządzane przez wtyczkę {{id}}",
@@ -16272,6 +16364,17 @@
       "button-submitting": "Zgłaszanie…",
       "error-instance-repository-exists": "Repozytorium instancji już istnieje",
       "error-save-repository-setting": "Nie udało się zapisać ustawienia repozytorium"
+    },
+    "workflow": {
+      "direct-push": "",
+      "direct-push-description": "",
+      "direct-push-description-no-branch": "",
+      "merge-request": "",
+      "merge-request-description": "",
+      "merge-request-description-no-branch": "",
+      "pull-request": "",
+      "pull-request-description": "",
+      "pull-request-description-no-branch": ""
     }
   },
   "public-dashboard": {
@@ -17545,6 +17648,13 @@
       "wide-list": "Szeroka lista",
       "wide-list-desc": "Poziomo, nazwa i wartość, miniwykres obszarowy, jeden kolor"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Statystyka",
       "stat-color-background": "Statystyka – kolor tła",
@@ -17750,6 +17860,7 @@
     "description-page-size": "Liczba wierszy na stronie. Gdy pole jest puste, rozmiar strony jest oparty na wysokości panelu.",
     "description-show-columns-sidebar": "Otwórz pasek boczny zarządzania kolumnami za pomocą panelu, a nie z menu kolumny",
     "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "Pole zawierające obiekty JSON z właściwościami CSS",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "Naprzemiennie zmieniaj kolor tła co drugi wiersz",
@@ -17794,6 +17905,7 @@
     "name-show-columns-sidebar": "Pokaż pasek boczny kolumn",
     "name-show-row-numbers": "",
     "name-show-table-header": "Pokaż nagłówek tabeli",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "Pokaż podpowiedź po najechaniu kursorem",
     "name-styling-from-field": "Styl z pola",
     "name-tooltip-from-field": "",
@@ -18094,6 +18206,10 @@
       "time-zone-option": "Strefa czasowa",
       "time-zone-selection": "Wybór strefy czasowej"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Zastosuj zakres czasu",
       "default-error": "Wprowadź datę ({{dateExample}}) lub czas względny ({{relativeTimeExample1}},{{relativeTimeExample2}})",
@@ -18111,6 +18227,12 @@
       "to": "do",
       "zoom-out-button": "Oddal zakres czasu",
       "zoom-out-tooltip-new": "Oddal zakres czasu <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Zastosuj zakres czasu",
@@ -18340,6 +18462,7 @@
           "binary-operation": "Działanie dwuargumentowe",
           "reduce-row": "Zredukuj wiersz",
           "row-index": "Indeks wiersza",
+          "template": "",
           "unary-operation": "Działanie jednoargumentowe"
         }
       },
@@ -19042,6 +19165,18 @@
         "prepare-spatial-field": "Przygotuj pole przestrzenne",
         "transform": "Przekształć"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {
