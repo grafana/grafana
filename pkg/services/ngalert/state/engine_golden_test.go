@@ -1,7 +1,6 @@
 package state_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -131,7 +130,7 @@ func TestGoldenCacheIDsAndLabels(t *testing.T) {
 				}, state.NewNoopPersister())
 
 				extra := state.GetRuleExtraLabels(log.NewNopLogger(), rule, folderTitle, v.includeFolder, features)
-				transitions, err := st.ProcessEvalResults(context.Background(), evaluatedAt, rule, s.results(), extra, nil)
+				transitions, err := st.ProcessEvalResults(t.Context(), evaluatedAt, rule, s.results(), extra, nil)
 				require.NoError(t, err)
 
 				got := make([]string, 0, len(transitions))
