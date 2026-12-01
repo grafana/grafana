@@ -276,7 +276,7 @@ func TestDistributorHybridSearchForwardsNamespaceAndCredentials(t *testing.T) {
 	}
 }
 
-func TestDistributorClusterHybridSearchRetriesAcrossHealthyInstances(t *testing.T) {
+func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 	const group, resource = "catalog.example.test", "systemschemas"
 	for _, tc := range []struct {
 		name    string
@@ -294,11 +294,22 @@ func TestDistributorClusterHybridSearchRetriesAcrossHealthyInstances(t *testing.
 				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
 			},
 		},
+		{
+			name: "tenant quota attribution",
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want := &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{{Title: "Database"}}}
 			mockClient := NewMockResourceClient(t)
 			attempts := 0
+			wantAttempts := 2
+			if tc.request.GetQuotaTenantNamespace() != "" {
+				wantAttempts = 1
+			}
 			mockClient.EXPECT().HybridSearch(mock.Anything, tc.request).RunAndReturn(
 				func(ctx context.Context, _ *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 					namespace, err := userutils.ExtractOrgID(ctx)
@@ -311,7 +322,7 @@ func TestDistributorClusterHybridSearchRetriesAcrossHealthyInstances(t *testing.
 						return nil, status.Error(codes.Unavailable, "search instance unavailable")
 					}
 					return want, nil
-				}).Twice()
+				}).Times(wantAttempts)
 
 			// Tenant routing uses one owner at this replication factor. A
 			// cluster retry can reach both ACTIVE instances and skips JOINING.
@@ -332,6 +343,12 @@ func TestDistributorClusterHybridSearchRetriesAcrossHealthyInstances(t *testing.
 			ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
 			ctx = userutils.InjectOrgID(ctx, "stacks-11794")
 			response, err := ds.HybridSearch(ctx, tc.request)
+			if wantAttempts == 1 {
+				require.Equal(t, codes.Unavailable, status.Code(err))
+				require.Nil(t, response)
+				require.Len(t, instances, 1)
+				return
+			}
 			require.NoError(t, err)
 			require.Same(t, want, response)
 			require.ElementsMatch(t, []string{"instance-b", "instance-c"}, instances)
