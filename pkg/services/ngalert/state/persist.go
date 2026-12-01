@@ -55,15 +55,6 @@ type RecordingSeriesProvider interface {
 	GetRecordingSeries() map[models.AlertRuleKey][]models.RecordingSeries
 }
 
-type OrgReader interface {
-	FetchOrgIds(ctx context.Context) ([]int64, error)
-}
-
-// RuleReader represents the ability to fetch alert rules.
-type RuleReader interface {
-	ListAlertRules(ctx context.Context, query *models.ListAlertRulesQuery) (models.RulesGroup, error)
-}
-
 // Historian maintains an audit log of alert state history.
 type Historian interface {
 	// RecordStates writes a number of state transitions for a given rule to state history. It returns a channel that

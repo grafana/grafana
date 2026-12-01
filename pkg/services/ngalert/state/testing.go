@@ -86,12 +86,6 @@ func (f *FakeInstanceStore) FullSync(ctx context.Context, instances []models.Ale
 	return nil
 }
 
-type FakeRuleReader struct{}
-
-func (f *FakeRuleReader) ListAlertRules(_ context.Context, q *models.ListAlertRulesQuery) (models.RulesGroup, error) {
-	return nil, nil
-}
-
 type FakeHistorian struct {
 	StateTransitions []StateTransition
 }
