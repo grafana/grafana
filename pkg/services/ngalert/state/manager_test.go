@@ -264,7 +264,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		EvaluationDuration: 6 * time.Second,
 	})
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
 	require.NoError(t, err)
 
 	cfg := state.ManagerCfg{
@@ -2027,7 +2027,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2286,7 +2286,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2433,7 +2433,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
