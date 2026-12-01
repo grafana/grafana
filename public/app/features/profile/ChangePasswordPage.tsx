@@ -1,4 +1,5 @@
 import { connect, type ConnectedProps } from 'react-redux';
+import { t } from '@grafana/i18n';
 import { useMount } from 'react-use';
 
 import { Page } from 'app/core/components/Page/Page';
@@ -15,6 +16,8 @@ function mapStateToProps(state: StoreState) {
   return {
     isUpdating,
     user,
+    // Stacks that manage passwords elsewhere (Grafana Cloud) have no Change password menu entry.
+    hasNavEntry: Boolean(state.navIndex['profile/password']),
   };
 }
 
@@ -27,11 +30,17 @@ const connector = connect(mapStateToProps, mapDispatchToProps);
 
 export type Props = OwnProps & ConnectedProps<typeof connector>;
 
-export function ChangePasswordPage({ loadUser, isUpdating, user, changePassword }: Props) {
+export function ChangePasswordPage({ loadUser, isUpdating, user, changePassword, hasNavEntry }: Props) {
   useMount(() => loadUser());
 
+  // Without its own menu entry the page would be titled Page not found above its own content, so
+  // title it under Profile instead.
+  const nav = hasNavEntry
+    ? { navId: 'profile/password' }
+    : { navId: 'profile', pageNav: { text: t('nav.profile/password.title', 'Change password') } };
+
   return (
-    <Page navId="profile/password">
+    <Page {...nav}>
       <Page.Contents isLoading={!Boolean(user)}>
         {user ? (
           <>

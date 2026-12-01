@@ -231,7 +231,8 @@
       "year-round-support": "24 × 7 × 365 support via"
     },
     "settings": {
-      "info-description": "These system settings are defined in grafana.ini or custom.ini (or overridden in ENV variables). To change these you currently need to restart Grafana."
+      "info-description": "These system settings are defined in grafana.ini or custom.ini (or overridden in ENV variables). To change these you currently need to restart Grafana.",
+      "title": "Settings"
     },
     "un-themed-org-row": {
       "confirmText-confirm-removal": "Confirm removal"
@@ -14406,6 +14407,11 @@
       "save-tooltip": "Save"
     }
   },
+  "page-access-denied": {
+    "alert-title": "Access denied",
+    "permission": "You do not have permission to see this page.",
+    "title": "Access denied"
+  },
   "page-fallback-loader": {
     "aria-label": "Page loading progress",
     "step": {
@@ -14679,6 +14685,11 @@
     }
   },
   "plugins": {
+    "app-not-in-catalog": {
+      "body": "It's installed on this stack, but the catalog has no details page for it.",
+      "open": "Open {{appName}}",
+      "title": "{{appName}} isn't listed in the plugin catalog"
+    },
     "app-root-page": {
       "access-denied": {
         "permission": "You do not have permission to see this page.",
