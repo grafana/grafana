@@ -15,54 +15,58 @@ export interface StatChartProps {
   color: string;
   showArea: boolean;
   showAxes: boolean;
+  bleed?: boolean;
   timeZone?: TimeZone;
 }
 
 // A line or area with no box, background or border. It is a fixed size, so it never takes room from the
 // label, stat or comparison.
-export const StatChart = memo(({ sparkline, width, height, color, showArea, showAxes, timeZone }: StatChartProps) => {
-  const theme = useTheme2();
-  const styles = useStyles2(getStyles);
-  const [hover, setHover] = useState<ChartHover | null>(null);
+export const StatChart = memo(
+  ({ sparkline, width, height, color, showArea, showAxes, bleed, timeZone }: StatChartProps) => {
+    const theme = useTheme2();
+    const styles = useStyles2(getStyles);
+    const [hover, setHover] = useState<ChartHover | null>(null);
 
-  const chart = useMemo(() => {
-    const frame = prepareChartFrame(sparkline);
-    if (!frame) {
-      return undefined;
+    const chart = useMemo(() => {
+      const frame = prepareChartFrame(sparkline);
+      if (!frame) {
+        return undefined;
+      }
+      return {
+        data: preparePlotData2(frame, getStackingGroups(frame)),
+        config: prepareChartConfig({
+          sparkline,
+          frame,
+          theme,
+          color,
+          showArea,
+          showAxes,
+          bleed,
+          timeZone,
+          onHover: setHover,
+        }),
+      };
+    }, [sparkline, theme, color, showArea, showAxes, bleed, timeZone]);
+
+    if (!chart || width <= 0 || height <= 0) {
+      return null;
     }
-    return {
-      data: preparePlotData2(frame, getStackingGroups(frame)),
-      config: prepareChartConfig({
-        sparkline,
-        frame,
-        theme,
-        color,
-        showArea,
-        showAxes,
-        timeZone,
-        onHover: setHover,
-      }),
-    };
-  }, [sparkline, theme, color, showArea, showAxes, timeZone]);
 
-  if (!chart || width <= 0 || height <= 0) {
-    return null;
+    return (
+      <div className={styles.chart} data-testid="stat-chart">
+        <UPlotChart data={chart.data} config={chart.config} width={width} height={height} />
+        {hover && (
+          <Portal>
+            <VizTooltipContainer position={{ x: hover.left, y: hover.top }} offset={{ x: 10, y: 10 }}>
+              <div className={styles.tooltipValue}>{hover.display}</div>
+              {hover.time && <div className={styles.tooltipTime}>{hover.time}</div>}
+            </VizTooltipContainer>
+          </Portal>
+        )}
+      </div>
+    );
   }
-
-  return (
-    <div className={styles.chart} data-testid="stat-chart">
-      <UPlotChart data={chart.data} config={chart.config} width={width} height={height} />
-      {hover && (
-        <Portal>
-          <VizTooltipContainer position={{ x: hover.left, y: hover.top }} offset={{ x: 10, y: 10 }}>
-            <div className={styles.tooltipValue}>{hover.display}</div>
-            {hover.time && <div className={styles.tooltipTime}>{hover.time}</div>}
-          </VizTooltipContainer>
-        </Portal>
-      )}
-    </div>
-  );
-});
+);
 StatChart.displayName = 'StatChart';
 
 const getStyles = (theme: GrafanaTheme2) => ({

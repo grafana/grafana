@@ -89,6 +89,10 @@ describe('prepareChartConfig', () => {
     expect(setup().config.padding).toEqual([3, 3, 3, 3]);
   });
 
+  it('runs to the left and bottom edges when it bleeds, keeping room for the end dot', () => {
+    expect(setup({ bleed: true }).config.padding).toEqual([3, 3, 0, 0]);
+  });
+
   it('has no cursor without a hover handler', () => {
     expect(setup().config.cursor?.show).toBe(false);
   });
