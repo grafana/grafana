@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from 'test/test-utils';
 
 import { locationService } from '@grafana/runtime';
@@ -218,6 +219,45 @@ describe('PageCanvasFrame', () => {
     expect(screen.getByText('Press Alt+Shift+T to reopen the last one, or reopen them all.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reopen all tabs' }));
     expect(canvas.onReopen).toHaveBeenCalledWith(['Report', 'Sources']);
+  });
+
+  it('keeps the plugin mounted but hidden while every tab is closed', () => {
+    const { rerender } = renderFrame(makeCanvas());
+    const content = screen.getByText('Pane content');
+    expect(content).toBeVisible();
+
+    rerender(
+      <PageCanvasFrame
+        canvas={makeCanvas({ tabs: [], closedTabs: [tab('Report')] })}
+        pane={<div>Pane content</div>}
+        renderPage={(covered) => <main id="pageContent" inert={covered} />}
+      />
+    );
+    expect(screen.getByText('Pane content')).toBe(content);
+    expect(content).not.toBeVisible();
+  });
+
+  it('moves focus to Reopen all tabs when the last tab closes from the keyboard', async () => {
+    function ClosingCanvas() {
+      const [tabs, setTabs] = useState([tab('Report')]);
+      const canvas = makeCanvas({
+        tabs,
+        activeTabId: tabs[0]?.id ?? '',
+        closedTabs: tabs.length === 0 ? [tab('Report')] : [],
+        onClose: (ids) => setTabs((open) => open.filter((openTab) => !ids.includes(openTab.id))),
+      });
+      return (
+        <PageCanvasFrame
+          canvas={canvas}
+          pane={<div>Pane content</div>}
+          renderPage={(covered) => <main id="pageContent" inert={covered} />}
+        />
+      );
+    }
+    const { user } = render(<ClosingCanvas />);
+    screen.getByRole('tab', { name: 'Report' }).focus();
+    await user.keyboard('{Delete}');
+    expect(screen.getByRole('button', { name: 'Reopen all tabs' })).toHaveFocus();
   });
 
   it('handles Alt+W, Alt+Shift+T and Alt+C, but not while typing', async () => {

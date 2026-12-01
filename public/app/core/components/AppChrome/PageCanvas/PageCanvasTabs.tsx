@@ -33,6 +33,9 @@ const LONG_LABEL = 32;
 
 export const pageCanvasTabElementId = (tabId: string) => `page-canvas-tab-${tabId}`;
 
+/** The empty state's reopen button, which takes the focus when the last tab closes. */
+export const PAGE_CANVAS_REOPEN_ALL_ID = 'page-canvas-reopen-all';
+
 type IndicatorComponent = ComponentType<{ className?: string }>;
 
 const WorkingIndicator: IndicatorComponent = ({ className }) => (
@@ -51,7 +54,8 @@ export function PageCanvasTabs({ canvas, paneId }: Props) {
   const styles = useStyles2(getStyles);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  // The tab to focus after the next render: the moved tab, or the active one once a focused tab closes.
+  // The tab to focus after the next render: the moved tab, or the active one once a focused tab closes. With no tab
+  // left, the empty state's reopen button takes the focus instead.
   const refocus = useRef<string | 'active' | null>(null);
   const { tabs, activeTabId } = canvas;
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
@@ -63,7 +67,11 @@ export function PageCanvasTabs({ canvas, paneId }: Props) {
     }
     const id = refocus.current === 'active' ? canvas.activeTabId : refocus.current;
     refocus.current = null;
-    document.getElementById(pageCanvasTabElementId(id))?.focus();
+    const target =
+      canvas.tabs.length === 0
+        ? document.getElementById(PAGE_CANVAS_REOPEN_ALL_ID)
+        : document.getElementById(pageCanvasTabElementId(id));
+    target?.focus();
   });
 
   const close = (tabIds: string[], keepFocus = false) => {

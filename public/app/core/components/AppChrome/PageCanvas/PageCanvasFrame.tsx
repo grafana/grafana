@@ -5,7 +5,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, useStyles2 } from '@grafana/ui';
 
-import { PageCanvasTabs, pageCanvasTabElementId } from './PageCanvasTabs';
+import { PAGE_CANVAS_REOPEN_ALL_ID, PageCanvasTabs, pageCanvasTabElementId } from './PageCanvasTabs';
 import { type PageCanvasModel } from './types';
 import { usePageCanvasShortcuts } from './usePageCanvasShortcuts';
 
@@ -61,6 +61,7 @@ export function PageCanvasFrame({ canvas, pane, className, renderPage }: Props) 
                 )}
               </p>
               <Button
+                id={PAGE_CANVAS_REOPEN_ALL_ID}
                 variant="secondary"
                 size="sm"
                 onClick={() => canvas.onReopen(canvas.closedTabs.map((tab) => tab.id))}
@@ -69,7 +70,8 @@ export function PageCanvasFrame({ canvas, pane, className, renderPage }: Props) 
               </Button>
             </div>
           )}
-          {pane}
+          {/* With every tab closed, the plugin's last content stays mounted but out of sight behind the empty state. */}
+          <div className={allClosed ? styles.paneContentHidden : styles.paneContent}>{pane}</div>
         </div>
         {renderPage(covered)}
       </div>
@@ -98,6 +100,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
   }),
   pane: css({
+    display: 'none',
+  }),
+  // The plugin's content lays out as if it were the pane's own child.
+  paneContent: css({
+    display: 'contents',
+  }),
+  paneContentHidden: css({
     display: 'none',
   }),
   paneCovering: css(
