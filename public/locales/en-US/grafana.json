@@ -4044,6 +4044,10 @@
       "save": "Save time interval",
       "saving": "Saving time interval"
     },
+    "time-interval-alternatives": {
+      "silence": "Need something else? A <1>silence</1> mutes notifications for a set time.",
+      "with-maintenance-windows": "Need something else? A <1>silence</1> mutes notifications for a set time, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
+    },
     "time-interval-form": {
       "description-unique-time-interval": "A unique name for the time interval",
       "error-save-time-interval": "Failed to save time interval",
