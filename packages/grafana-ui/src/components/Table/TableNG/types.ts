@@ -235,9 +235,9 @@ export interface TableCellRendererProps {
 
 export type InspectCellProps = {
   rowIdx?: number;
+  /** may be string, object, array, etc - the different inspect tabs will format as needed */
   value: unknown;
   mode?: TableCellInspectorMode.code | TableCellInspectorMode.text;
-  preformatted?: boolean;
 };
 
 interface TableCellActionsBaseProps {

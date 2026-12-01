@@ -56,14 +56,6 @@ describe('TableCellInspector', () => {
     expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "region": "eu" }');
   });
 
-  it('keeps the layout of values that are already formatted', () => {
-    const sparkline = '[\n  [1, 2],\n  [3, 4]\n]';
-    render(
-      <TableCellInspector value={sparkline} preformatted onDismiss={() => {}} mode={TableCellInspectorMode.code} />
-    );
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('[ [1, 2], [3, 4] ]');
-  });
-
   it('shows a JSON null in the code editor', () => {
     render(<TableCellInspector value={null} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
     expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('null');

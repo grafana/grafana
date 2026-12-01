@@ -7,7 +7,6 @@ import { Dropdown } from '../../../Dropdown/Dropdown';
 import { IconButton } from '../../../IconButton/IconButton';
 import { Menu } from '../../../Menu/Menu';
 import { type MenuItemProps } from '../../../Menu/MenuItem';
-import { useOpenLayersContext } from '../../geo';
 import { type CellOption } from '../cellMenuOptions';
 import { FILTER_FOR_OPERATOR, FILTER_OUT_OPERATOR, type TableCellActionsProps } from '../types';
 import { buildInspectValue } from '../utils';
@@ -62,8 +61,6 @@ export const TableCellActions = memo(
     onAddToAssistant,
     groups,
   }: TableCellActionsProps) => {
-    const { formatGeometry } = useOpenLayersContext();
-
     if (tableRefreshEnabled) {
       const availableGroups = groups
         .map((group) =>
@@ -83,13 +80,8 @@ export const TableCellActions = memo(
           icon: 'eye',
           testId: selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton,
           onClick: () => {
-            const [inspectValue, mode, preformatted] = buildInspectValue(
-              value,
-              field,
-              formatGeometry,
-              autoDetectJsonEnabled
-            );
-            setInspectCell({ value: inspectValue, mode, preformatted });
+            const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
+            setInspectCell({ value: inspectValue, mode });
           },
         },
         filterFor: {
@@ -163,13 +155,8 @@ export const TableCellActions = memo(
             data-testid={selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton}
             aria-label={t('grafana-ui.table.cell-inspect-tooltip', 'Inspect value')}
             onClick={() => {
-              const [inspectValue, mode, preformatted] = buildInspectValue(
-                value,
-                field,
-                formatGeometry,
-                autoDetectJsonEnabled
-              );
-              setInspectCell({ value: inspectValue, mode, preformatted });
+              const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
+              setInspectCell({ value: inspectValue, mode });
             }}
           />
         )}

@@ -34,7 +34,7 @@ import {
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { type OpenLayersContextValue, isGeometry } from '../geo';
+import { isGeometry } from '../geo';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -1909,43 +1909,21 @@ function isPlainObject(value: unknown): value is object {
 export function buildInspectValue(
   value: unknown,
   field: Field,
-  formatGeometry?: OpenLayersContextValue['formatGeometry'],
   autoDetectJson = false
-): [unknown, TableCellInspectorMode, boolean] {
+): [unknown, TableCellInspectorMode] {
   const cellOptions = getCellOptions(field);
 
   // The raw cell value travels untouched; the inspector formats it for the code view when it
   // is JSON, so the plain text tab always shows what the data source returned.
-  let inspectValue: unknown = value;
   let mode = TableCellInspectorMode.text;
-  // Values built here for display (geo, sparklines) must not be reformatted by the inspector.
-  let preformatted = false;
 
   if (field.type === FieldType.geo && isGeometry(value)) {
-    inspectValue = formatGeometry ? formatGeometry(value) : JSON.stringify(value, null, '  ');
     mode = TableCellInspectorMode.code;
-    preformatted = true;
   } else if (
     cellOptions.type === TableCellDisplayMode.Sparkline ||
     getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
   ) {
-    // rather than JSON.stringify this, manually format it to make the coordinate tuples more legible to the user.
-    const fieldSparkline = prepareSparklineValue(value, field);
-    let sparklineText = '[';
-    if (fieldSparkline != null) {
-      // if an x value exists, render as a tuple [x,y], otherwise just y
-      const buildValString: (idx: number) => string =
-        fieldSparkline.x != null
-          ? (idx) => `[${fieldSparkline.x!.values[idx] ?? 'null'}, ${fieldSparkline.y.values[idx] ?? 'null'}]`
-          : (idx) => `${fieldSparkline.y.values[idx] ?? 'null'}`;
-      for (let i = 0; i < fieldSparkline.y.values.length; i++) {
-        sparklineText += `\n  ${buildValString(i)}${i === fieldSparkline.y.values.length - 1 ? '\n' : ','}`;
-      }
-    }
-    sparklineText += ']';
-    inspectValue = sparklineText;
     mode = TableCellInspectorMode.code;
-    preformatted = true;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;
   } else if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
@@ -1960,7 +1938,7 @@ export function buildInspectValue(
     }
   }
 
-  return [inspectValue, mode, preformatted];
+  return [value, mode];
 }
 
 export function getSummaryCellTextAlign(textAlign: TextAlign, cellType: TableCellDisplayMode): TextAlign {
