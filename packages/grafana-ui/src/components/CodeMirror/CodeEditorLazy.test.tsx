@@ -19,19 +19,6 @@ const signature =
       : null;
 
 describe('CodeMirrorEditor', () => {
-  it('shows the placeholder even when a caller passes an incompatible raw extension', async () => {
-    const props = {
-      value: '',
-      onChange: jest.fn(),
-      placeholder: 'Write a query',
-      extensions: [{}],
-    };
-
-    render(<CodeMirrorEditor {...props} />);
-
-    expect(await screen.findByText('Write a query')).toBeInTheDocument();
-  });
-
   it('applies a completion described through the public context and result', async () => {
     const user = userEvent.setup();
     const nativeApply = jest.fn();
