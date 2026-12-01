@@ -1,6 +1,7 @@
 import {
   type DataFrame,
   dateTimeFormat,
+  type FieldConfig,
   type FieldSparkline,
   FieldType,
   formattedValueToString,
@@ -24,13 +25,48 @@ export const LINE_WIDTH = 1.5;
 export const END_DOT_SIZE = 6;
 // The area fades out toward the bottom of the chart.
 const AREA_FILL_OPACITY = 35;
-const GRID_LINES = 3;
+const GRID_LINES = 2;
+// Share of the y range left empty above and below the line so it is not clipped at the plot edge.
+const Y_HEADROOM = 0.1;
+const Y_HEADROOM_BLEED = 0.05;
 const GRID_DASH = [4, 4];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Day-level labels for ranges of two days or more, with the time added for shorter ones.
 export function formatChartTime(timestamp: number, spanMs: number, timeZone?: TimeZone): string {
   return dateTimeFormat(timestamp, { timeZone, format: spanMs >= 2 * DAY_MS ? 'MMM D' : 'MMM D, HH:mm' });
+}
+
+export function getXRange(sparkline: FieldSparkline): [number, number] {
+  if (sparkline.x) {
+    if (sparkline.timeRange && sparkline.x.type === FieldType.time) {
+      return [sparkline.timeRange.from.valueOf(), sparkline.timeRange.to.valueOf()];
+    }
+    const values = sparkline.x.values;
+    return [values[0], values[values.length - 1]];
+  }
+  return [0, sparkline.y.values.length - 1];
+}
+
+/** The labels under a large chart: its first and last time. Undefined when the x values are not times. */
+export function getXLabels(sparkline: FieldSparkline, timeZone?: TimeZone): [string, string] | undefined {
+  if (sparkline.x?.type !== FieldType.time) {
+    return undefined;
+  }
+  const [start, end] = getXRange(sparkline);
+  return [formatChartTime(start, end - start, timeZone), formatChartTime(end, end - start, timeZone)];
+}
+
+/** Adds empty space above and below the range, except where the field sets a min or max itself. */
+export function padRange(
+  [rangeMin, rangeMax]: [number | null, number | null],
+  field: FieldConfig,
+  ratio: number
+): [number, number] {
+  const min = rangeMin ?? 0;
+  const max = rangeMax ?? 1;
+  const pad = (max - min) * ratio;
+  return [field.min == null ? min - pad : min, field.max == null ? max + pad : max];
 }
 
 export interface ChartHover {
@@ -81,39 +117,24 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     points: { size: END_DOT_SIZE, stroke: color, fill: color },
   });
 
-  const getXRange = (): [number, number] => {
-    if (sparkline.x) {
-      if (sparkline.timeRange && isTimeX) {
-        return [sparkline.timeRange.from.valueOf(), sparkline.timeRange.to.valueOf()];
-      }
-      const values = sparkline.x.values;
-      return [values[0], values[values.length - 1]];
-    }
-    return [0, sparkline.y.values.length - 1];
-  };
-
   builder.addScale({
     scaleKey: 'x',
     orientation: ScaleOrientation.Horizontal,
     direction: ScaleDirection.Right,
     isTime: false,
-    range: getXRange,
+    range: () => getXRange(sparkline),
   });
 
-  const [xMin, xMax] = getXRange();
+  const [xMin, xMax] = getXRange(sparkline);
   const spanMs = isTimeX ? xMax - xMin : 0;
   const grid = { show: showAxes };
 
-  // Only the first and last point are labeled, so the axis stays quiet.
+  // The first and last time are drawn under the chart by StatChart, where they cannot be clipped.
   builder.addAxis({
     scaleKey: 'x',
     theme,
-    placement: showAxes ? AxisPlacement.Bottom : AxisPlacement.Hidden,
-    show: showAxes,
-    grid: { show: false },
-    ticks: { show: false },
-    splits: () => [xMin, xMax],
-    values: (_u, splits) => splits.map((v) => (isTimeX ? formatChartTime(v, spanMs, timeZone) : String(Math.round(v)))),
+    placement: AxisPlacement.Hidden,
+    show: false,
   });
 
   // The y axis draws only dashed grid lines, with no labels.
@@ -122,7 +143,7 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     scaleKey,
     orientation: ScaleOrientation.Vertical,
     direction: ScaleDirection.Up,
-    range: () => getYRange(yField),
+    range: () => padRange(getYRange(yField), yField.config, bleed ? Y_HEADROOM_BLEED : Y_HEADROOM),
   });
   builder.addAxis({
     scaleKey,
@@ -159,7 +180,6 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     drawStyle: GraphDrawStyle.Line,
     lineColor: color,
     lineWidth: LINE_WIDTH,
-    fillColor: showArea ? color : undefined,
     fillOpacity: showArea ? AREA_FILL_OPACITY : 0,
     gradientMode: showArea ? GraphGradientMode.Opacity : GraphGradientMode.None,
     showPoints: lastIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
