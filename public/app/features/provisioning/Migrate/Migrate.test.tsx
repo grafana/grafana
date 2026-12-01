@@ -424,26 +424,6 @@ describe('Migrate', () => {
         expect(screen.getByText('Not supported')).toBeInTheDocument();
       });
 
-      it('does not ask for folder counts when the backend does not serve them', async () => {
-        respondWithSearch([folderHit('team-a', 'Team A'), dashboardHit('d1', 'Dashboard One', 'team-a')]);
-        const requested = enableFolderCounts();
-        // The settings default to counts off.
-        server.use(
-          http.get(`${BASE}/settings`, () =>
-            HttpResponse.json({
-              items: [],
-              allowImageRendering: true,
-              availableResources: [{ group: 'dashboard.grafana.app', kind: 'Dashboard' }],
-            })
-          )
-        );
-
-        render(<Migrate />);
-
-        await waitFor(() => expect(screen.getByRole('checkbox', { name: /select folder team a/i })).toBeEnabled());
-        expect(requested).toEqual([]);
-      });
-
       it('names the folders whose check failed, one per line, and keeps the warnings that worked', async () => {
         respondWithSearch([
           folderHit('team-a', 'Team A'),

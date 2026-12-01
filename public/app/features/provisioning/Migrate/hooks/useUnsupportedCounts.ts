@@ -83,7 +83,9 @@ export function useUnsupportedCounts(
     let cancelled = false;
     (async () => {
       const counts = new Map<string, UnsupportedCounts>();
-      const failedFolders: FailedFolder[] = [];
+      // One slot per folder. Requests finish in any order, so a failure goes in its folder's slot
+      // to keep the failures in the order the folders were given.
+      const failureSlots: Array<FailedFolder | undefined> = new Array(folderUids.length);
       let next = 0;
 
       const worker = async () => {
@@ -102,15 +104,14 @@ export function useUnsupportedCounts(
               counts.set(name, unsupported);
             }
           } catch (err) {
-            failedFolders.push({ uid: name, message: describeError(err) });
+            failureSlots[index] = { uid: name, message: describeError(err) };
           }
         }
       };
       await Promise.all(Array.from({ length: Math.min(COUNTS_CONCURRENCY, folderUids.length) }, worker));
 
       if (!cancelled) {
-        // Requests finish in any order; keep the failures in the order the folders were given.
-        failedFolders.sort((a, b) => folderUids.indexOf(a.uid) - folderUids.indexOf(b.uid));
+        const failedFolders = failureSlots.filter((failure): failure is FailedFolder => failure !== undefined);
         setSettled({ key: requestKey, counts, failedFolders });
       }
     })();

@@ -166,7 +166,12 @@ export function computeWarnings(
   const roots: string[] = [];
   for (const { uid, parentUid } of folders) {
     if (parentUid && parentUid !== uid && known.has(parentUid)) {
-      childrenOf.set(parentUid, [...(childrenOf.get(parentUid) ?? []), uid]);
+      const siblings = childrenOf.get(parentUid);
+      if (siblings) {
+        siblings.push(uid);
+      } else {
+        childrenOf.set(parentUid, [uid]);
+      }
     } else {
       roots.push(uid);
     }

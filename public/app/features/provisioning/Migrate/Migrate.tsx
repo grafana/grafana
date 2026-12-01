@@ -18,9 +18,11 @@ import { useMigrationData } from './hooks/useMigrationData';
 import { useUnsupportedCounts } from './hooks/useUnsupportedCounts';
 import { resolveSelection } from './selection';
 import { computeFolderCounts, computeKindTotals } from './stats';
-import { attachUnsupported, computeWarnings, folderPathLabels } from './unsupported';
+import { type FolderWarning, attachUnsupported, computeWarnings, folderPathLabels } from './unsupported';
 
 type DrawerScope = 'all' | 'selected';
+
+const NO_WARNINGS: ReadonlyMap<string, FolderWarning> = new Map();
 
 export function Migrate() {
   const { data, isLoading, isError, error, refetch } = useGetResourceStatsQuery();
@@ -55,7 +57,13 @@ export function Migrate() {
     counts: unsupportedCounts,
     isLoading: isCountsLoading,
     failedFolders,
-  } = useUnsupportedCounts(folderUids, folderCountsEnabled && !isFoldersLoading, migratableResources);
+  } = useUnsupportedCounts(
+    folderUids,
+    // When the resource list failed, the page shows its error and no tree, so the results would
+    // never reach the user.
+    folderCountsEnabled && !isFoldersLoading && !isFoldersError,
+    migratableResources
+  );
   // Folders can be selected while the check runs, but migrating waits for it: until it finishes, a
   // folder with unsupported resources looks the same as any other.
   const isCheckingFolders = folderCountsEnabled && isCountsLoading;
@@ -68,7 +76,11 @@ export function Migrate() {
     return failedFolders.map(({ uid, message }, index) => ({ uid, label: labels[index], message }));
   }, [failedFolders, allFolders]);
   // Each row carries its own warning, so the tree needs no separate lookup.
-  const warnings = useMemo(() => computeWarnings(allFolders, unsupportedCounts), [allFolders, unsupportedCounts]);
+  // With the setting off there are no counts, so there is nothing to walk.
+  const warnings = useMemo(
+    () => (folderCountsEnabled ? computeWarnings(allFolders, unsupportedCounts) : NO_WARNINGS),
+    [folderCountsEnabled, allFolders, unsupportedCounts]
+  );
   const warnedFolders = useMemo(
     () => attachUnsupported(folders, warnings, unsupportedCounts),
     [folders, warnings, unsupportedCounts]

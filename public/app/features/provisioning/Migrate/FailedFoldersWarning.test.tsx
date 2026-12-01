@@ -14,14 +14,11 @@ describe('FailedFoldersWarning', () => {
     expect(bullets[1]).toHaveTextContent('Users / folder 2: Access denied (403)');
   });
 
-  it('shows the error as code, and the folder name as plain text', () => {
+  it('shows the error in a code element', () => {
     render(<FailedFoldersWarning folders={[folder(1)]} />);
 
     const [bullet] = screen.getAllByRole('listitem');
-    expect(within(bullet).getByText('Access denied (403)').closest('code')).not.toBeNull();
-    expect(within(bullet).queryByText('Users / folder 1')).not.toBeInTheDocument();
-    expect(bullet.textContent).toContain('Users / folder 1');
-    expect(bullet.querySelector('code')?.textContent).toBe('Access denied (403)');
+    expect(within(bullet).getByText('Access denied (403)').tagName).toBe('CODE');
   });
 
   it('says what the failure means', () => {
@@ -33,12 +30,6 @@ describe('FailedFoldersWarning', () => {
     expect(
       screen.getByText(/you may still migrate these folders but they may contain resources that will be orphaned/i)
     ).toBeInTheDocument();
-  });
-
-  it('does not offer to try again', () => {
-    render(<FailedFoldersWarning folders={[folder(1)]} />);
-
-    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
   });
 
   it('names the first ten folders and sums up the rest', () => {

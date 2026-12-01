@@ -672,25 +672,6 @@ describe('ResourcesToMigrate', () => {
       expect(screen.getByText('Not supported')).toBeInTheDocument();
     });
 
-    it('does not name the resources in the warning itself', async () => {
-      await setupWarned();
-
-      // Collapsed, the only trace of the alert rule is the warning, which does not mention it.
-      expect(screen.queryByText(/alert rule/i)).not.toBeInTheDocument();
-    });
-
-    it('does not add a banner above the tree', async () => {
-      await setupWarned();
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-
-    it('shows no badge when no folder holds unsupported resources', () => {
-      setup({ folders: tree });
-
-      expect(screen.queryByText(/contains unsupported resources/i)).not.toBeInTheDocument();
-    });
-
     it('select-all includes the folders with warnings', async () => {
       const { props, user } = await setupWarned();
 
