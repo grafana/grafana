@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import { t } from '@grafana/i18n';
 import { Badge, Box, Icon, IconButton, Stack, Text } from '@grafana/ui';
 import { type GrafanaPromRuleGroupDTO, PromRuleType } from 'app/types/unified-alerting-dto';
@@ -14,10 +12,11 @@ import { LegacyGroupRuleRow } from './LegacyGroupRuleRow';
 
 interface LegacyGroupRowProps {
   group: GrafanaPromRuleGroupDTO;
+  showRules: boolean;
+  onToggle: () => void;
 }
 
-export function LegacyGroupRow({ group }: LegacyGroupRowProps) {
-  const [showRules, setShowRules] = useState(false);
+export function LegacyGroupRow({ group, showRules, onToggle }: LegacyGroupRowProps) {
   const recordingCount = group.rules.filter((rule) => rule.type === PromRuleType.Recording).length;
   const alertCount = group.rules.length - recordingCount;
   const allRules = group.rules.length;
@@ -46,7 +45,7 @@ export function LegacyGroupRow({ group }: LegacyGroupRowProps) {
                     interpolation: { escapeValue: false },
                   })
             }
-            onClick={() => setShowRules(!showRules)}
+            onClick={onToggle}
           />
         }
         title={
