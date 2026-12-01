@@ -551,11 +551,11 @@ require (
 require github.com/urfave/cli/v3 v3.3.8 // @grafana/grafana-backend-group
 
 require (
-	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.50.1 // @grafana/aws-datasources
+	github.com/aws/aws-sdk-go-v2/service/cloudwatch v1.52.8 // @grafana/aws-datasources
 	github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs v1.73.0 // @grafana/aws-datasources
 	github.com/aws/aws-sdk-go-v2/service/ec2 v1.252.0 // @grafana/aws-datasources
-	github.com/aws/aws-sdk-go-v2/service/oam v1.22.3 // @grafana/aws-datasources
-	github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.30.4 // @grafana/aws-datasources
+	github.com/aws/aws-sdk-go-v2/service/oam v1.23.17 // @grafana/aws-datasources
+	github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.30.13 // @grafana/aws-datasources
 )
 
 require (
