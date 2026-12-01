@@ -31,10 +31,6 @@ describe('Git Sync kinds', () => {
     expect(await listKind(CORE_KINDS.connection, { dispatch: jest.fn() })).toEqual([]);
   });
 
-  it('fails to list a kind provisioning does not manage', async () => {
-    await expect(listKind(pluginKind, { dispatch: jest.fn() })).rejects.toThrow();
-  });
-
   it('finds the details of a copy of a kind', () => {
     expect(findGitSyncKind({ ...CORE_KINDS.playlist })).toBe(findGitSyncKind(CORE_KINDS.playlist));
   });
@@ -251,6 +247,25 @@ describe('listing a collection kind', () => {
 
     await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([]);
   });
+
+  it('lists a kind without Git Sync details through the version discovery serves', async () => {
+    server.use(
+      discovery([{ name: pluginKind.group, version: 'v1', resource: pluginKind.resource }]),
+      http.get(`/apis/${pluginKind.group}/v1/namespaces/:namespace/${pluginKind.resource}`, () =>
+        HttpResponse.json({ items: [{ metadata: { name: 'thing-1' }, spec: { title: 'Thing 1' } }] })
+      )
+    );
+
+    await expect(listKind(pluginKind, { dispatch: jest.fn() })).resolves.toEqual([
+      { uid: 'thing-1', title: 'Thing 1', managed: false },
+    ]);
+  });
+
+  it('fails to list a kind without Git Sync details that discovery does not serve', async () => {
+    server.use(discovery([{ name: 'dashboard.grafana.app', version: 'v1beta1', resource: 'dashboards' }]));
+
+    await expect(listKind(pluginKind, { dispatch: jest.fn() })).rejects.toThrow();
+  });
 });
 
 describe('plugin kinds', () => {
@@ -266,11 +281,12 @@ describe('plugin kinds', () => {
     expect(thing && isResourceKindAvailable(thing, [{ group, kind: 'Thing' }])).toBe(true);
   });
 
-  it('does not offer a plugin kind for migration', () => {
+  it('offers a plugin kind for migration once the backend enables it', () => {
     const available = [
       { group, kind: 'Thing' },
       { group: 'dashboard.grafana.app', kind: 'Dashboard' },
     ];
-    expect(getMigratableKinds(available).map((info) => info.kind)).toEqual(['Dashboard']);
+    expect(getMigratableKinds(available).map((info) => info.kind)).toEqual(['Dashboard', 'Thing']);
+    expect(getMigratableKinds([{ group, kind: 'Thing', disabled: true }])).toEqual([]);
   });
 });

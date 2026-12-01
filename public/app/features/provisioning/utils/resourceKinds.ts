@@ -5,7 +5,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
-import { CORE_KINDS, findKind, isSameKind } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, findKind, getKinds, isSameKind } from 'app/core/kinds/coreKinds';
 import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
@@ -125,10 +125,10 @@ export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
   return row && gitSyncKinds.get(row);
 }
 
-/** Every resource of a kind that provisioning manages. Rejects for any other kind. */
+/** Every resource of a kind. A kind without Git Sync details lists through its apiserver. */
 export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<ListedResource[]> {
   const gitSyncKind = findGitSyncKind(kind);
-  return gitSyncKind ? gitSyncKind.list(deps) : Promise.reject(new Error(`Provisioning cannot list ${kind.kind}`));
+  return gitSyncKind ? gitSyncKind.list(deps) : listViaDiscovery(kind);
 }
 
 /**
@@ -143,8 +143,8 @@ export function isResourceKindAvailable(info: KindInfo, availableResources: Supp
 }
 
 /**
- * The kinds offered for migration on this instance: every kind provisioning manages
- * except folders (the container others nest under).
+ * The kinds offered for migration on this instance: every registered kind except folders (the
+ * container others nest under).
  *
  * Once `availableResources` is loaded the backend is authoritative for every
  * kind: only kinds it reports active are returned, so an overridden
@@ -154,13 +154,13 @@ export function isResourceKindAvailable(info: KindInfo, availableResources: Supp
  * common case isn't blank during the initial render. {@link listKind} lists each returned kind.
  */
 export function getMigratableKinds(availableResources?: SupportedResource[]): KindInfo[] {
-  return Array.from(gitSyncKinds)
-    .filter(
-      ([kind, { alwaysAvailable }]) =>
-        kind !== CORE_KINDS.folder &&
-        (availableResources ? isResourceKindAvailable(kind, availableResources) : alwaysAvailable)
-    )
-    .map(([kind]) => kind);
+  return getKinds().filter(
+    (kind) =>
+      kind !== CORE_KINDS.folder &&
+      (availableResources
+        ? isResourceKindAvailable(kind, availableResources)
+        : Boolean(findGitSyncKind(kind)?.alwaysAvailable))
+  );
 }
 
 // --- Resource enumeration -------------------------------------------------
@@ -273,6 +273,18 @@ async function listViaApiserver(group: string, version: string, resource: string
   const url = `${getAPIBaseURL(group, version)}/${resource}`;
   const response = await getBackendSrv().get<{ items?: ApiserverListItem[] }>(url);
   return toListedResources(response.items);
+}
+
+/** Lists a kind through the preferred version that discovery reports for its group and resource. */
+async function listViaDiscovery({ group, kind, resource }: KindInfo): Promise<ListedResource[]> {
+  const apis = await getAPIGroupDiscoveryList();
+  const version = apis.items
+    .find((api) => api.metadata.name === group)
+    ?.versions.find((v) => v.resources?.some((r) => r.resource === resource));
+  if (!version) {
+    throw new Error(`Provisioning cannot list ${kind}`);
+  }
+  return listViaApiserver(group, version.version, resource);
 }
 
 /**

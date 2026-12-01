@@ -8,25 +8,31 @@ import {
   type ManagerStats,
   type RepositoryView,
   type ResourceCount,
+  type SupportedResource,
+  useGetFrontendSettingsQuery,
   useGetRepositoryFilesQuery,
   useGetResourceStatsQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
 import { findKindByResource } from 'app/core/kinds/coreKinds';
 import { ManagerKind } from 'app/features/apiserver/types';
 
-import { findGitSyncKind } from '../../utils/resourceKinds';
+import { findGitSyncKind, isResourceKindAvailable } from '../../utils/resourceKinds';
 
 export type UseResourceStatsOptions = {
   isHealthy?: boolean; // true only when healthy AND reconciled
   healthStatusNotReady?: boolean; // true when waiting for reconciliation
 };
 
-function isProvisioningKind(stat: ResourceCount) {
+function isProvisioningKind(stat: ResourceCount, availableResources?: SupportedResource[]) {
   const kind = findKindByResource(stat.group, stat.resource);
-  return kind !== undefined && findGitSyncKind(kind) !== undefined;
+  return (
+    kind !== undefined &&
+    (findGitSyncKind(kind) !== undefined ||
+      (availableResources !== undefined && isResourceKindAvailable(kind, availableResources)))
+  );
 }
 
-function getManagedCount(managed?: ManagerStats[]) {
+function getManagedCount(managed?: ManagerStats[], availableResources?: SupportedResource[]) {
   let totalCount = 0;
 
   // Loop through each managed repository
@@ -34,7 +40,7 @@ function getManagedCount(managed?: ManagerStats[]) {
     if (manager.kind === ManagerKind.Repo) {
       // Loop through stats inside each manager and sum up the counts for known kinds
       manager.stats.forEach((stat) => {
-        if (isProvisioningKind(stat)) {
+        if (isProvisioningKind(stat, availableResources)) {
           totalCount += stat.count;
         }
       });
@@ -44,12 +50,16 @@ function getManagedCount(managed?: ManagerStats[]) {
   return totalCount;
 }
 
-function getResourceCount(stats?: ResourceCount[], managed?: ManagerStats[]) {
+function getResourceCount(
+  stats?: ResourceCount[],
+  managed?: ManagerStats[],
+  availableResources?: SupportedResource[]
+) {
   let resourceCount = 0;
 
   const addStat = (stat: ResourceCount) => {
     // Only count kinds provisioning manages (folders, dashboards, ...).
-    if (isProvisioningKind(stat)) {
+    if (isProvisioningKind(stat, availableResources)) {
       resourceCount += stat.count;
     }
   };
@@ -68,7 +78,11 @@ function getResourceCount(stats?: ResourceCount[], managed?: ManagerStats[]) {
 /**
  * Calculates resource statistics from API responses
  */
-function getResourceStats(files?: GetRepositoryFilesApiResponse, stats?: GetResourceStatsApiResponse) {
+function getResourceStats(
+  files?: GetRepositoryFilesApiResponse,
+  stats?: GetResourceStatsApiResponse,
+  availableResources?: SupportedResource[]
+) {
   const isSupportedFile = (path: string) => path.endsWith('.json') || path.endsWith('.yaml');
 
   const items = files?.items ?? [];
@@ -78,7 +92,7 @@ function getResourceStats(files?: GetRepositoryFilesApiResponse, stats?: GetReso
     return isSupportedFile(path);
   }).length;
 
-  const resourceCount = getResourceCount(stats?.instance);
+  const resourceCount = getResourceCount(stats?.instance, undefined, availableResources);
 
   return {
     fileCount,
@@ -105,21 +119,27 @@ export function useResourceStats(
     refetchOnMountOrArgChange: true,
   });
 
+  const availableResources = useGetFrontendSettingsQuery().data?.availableResources;
+
   const isLoading = resourceStatsQuery.isFetching || filesQuery.isFetching || Boolean(healthStatusNotReady);
 
   const { resourceCount, fileCount } = useMemo(
-    () => getResourceStats(filesQuery.data, resourceStatsQuery.data),
-    [filesQuery.data, resourceStatsQuery.data]
+    () => getResourceStats(filesQuery.data, resourceStatsQuery.data, availableResources),
+    [filesQuery.data, resourceStatsQuery.data, availableResources]
   );
 
   const { managedCount, unmanagedCount } = useMemo(() => {
     return {
       // managed does not exist in response when first time connecting to a repo
-      managedCount: getManagedCount(resourceStatsQuery.data?.managed),
+      managedCount: getManagedCount(resourceStatsQuery.data?.managed, availableResources),
       // "unmanaged" means unmanaged by git sync. it may still be managed by other means, like terraform, plugins, file provisioning, etc.
-      unmanagedCount: getResourceCount(resourceStatsQuery.data?.unmanaged, resourceStatsQuery.data?.managed),
+      unmanagedCount: getResourceCount(
+        resourceStatsQuery.data?.unmanaged,
+        resourceStatsQuery.data?.managed,
+        availableResources
+      ),
     };
-  }, [resourceStatsQuery.data]);
+  }, [resourceStatsQuery.data, availableResources]);
 
   // Calculate requiresMigration based on sync target and user selection
   // For instance sync: migrate if there are resources (checkbox is disabled and always true)

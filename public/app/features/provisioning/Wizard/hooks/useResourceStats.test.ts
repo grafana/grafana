@@ -3,16 +3,26 @@ import { renderHook } from '@testing-library/react';
 import {
   type GetRepositoryFilesApiResponse,
   type GetResourceStatsApiResponse,
+  type SupportedResource,
+  useGetFrontendSettingsQuery,
   useGetRepositoryFilesQuery,
   useGetResourceStatsQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
+
+import { pluginKind } from '../../mocks/factories';
 
 import { useResourceStats } from './useResourceStats';
 
 jest.mock('app/api/clients/provisioning/v0alpha1', () => ({
+  useGetFrontendSettingsQuery: jest.fn(),
   useGetRepositoryFilesQuery: jest.fn(),
   useGetResourceStatsQuery: jest.fn(),
 }));
+
+const mockUseGetFrontendSettingsQuery = useGetFrontendSettingsQuery as jest.MockedFunction<
+  typeof useGetFrontendSettingsQuery
+>;
 
 const mockUseGetResourceStatsQuery = useGetResourceStatsQuery as jest.MockedFunction<typeof useGetResourceStatsQuery>;
 const mockUseGetRepositoryFilesQuery = useGetRepositoryFilesQuery as jest.MockedFunction<
@@ -32,10 +42,17 @@ function mockFiles(data?: GetRepositoryFilesApiResponse, isFetching = false) {
   >);
 }
 
+function mockAvailableResources(availableResources?: SupportedResource[]) {
+  mockUseGetFrontendSettingsQuery.mockReturnValue({
+    data: availableResources && { availableResources },
+  } as ReturnType<typeof useGetFrontendSettingsQuery>);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockStats(undefined);
   mockFiles(undefined);
+  mockAvailableResources(undefined);
 });
 
 describe('useResourceStats', () => {
@@ -64,6 +81,19 @@ describe('useResourceStats', () => {
 
     expect(result.current.resourceCount).toBe(5);
     expect(result.current.resourceCountString).toBe('5 resources');
+  });
+
+  it('counts a plugin kind once the backend enables it', () => {
+    addKinds([pluginKind]);
+    mockStats({ instance: [{ group: pluginKind.group, resource: pluginKind.resource, count: 3 }] });
+
+    const before = renderHook(() => useResourceStats('repo', 'instance', false, { isHealthy: true }));
+    expect(before.result.current.resourceCount).toBe(0);
+
+    mockAvailableResources([{ group: pluginKind.group, kind: pluginKind.kind }]);
+    const after = renderHook(() => useResourceStats('repo', 'instance', false, { isHealthy: true }));
+    expect(after.result.current.resourceCount).toBe(3);
+    expect(after.result.current.requiresMigration).toBe(true);
   });
 
   it('uses the singular label for a single resource', () => {
