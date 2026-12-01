@@ -298,7 +298,8 @@ type ruleWithFolder struct {
 }
 
 // Fingerprint calculates a fingerprint of the fields that determine the rule state (such as the state cache ID).
-// Changing any other field keeps the fingerprint, so the state of the rule is not reset.
+// Changing any other field keeps the fingerprint, so the state of the rule is not reset. Alerting and recording
+// rules hash different fields.
 func (r ruleWithFolder) Fingerprint() fingerprint {
 	rule := r.rule
 
@@ -349,14 +350,16 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 			writeString(lbls[name])
 		}
 	}
-	writeQuery := func() {
+	// writeQuery hashes the queries. thresholdCondition is the RefID of a condition whose threshold model is
+	// not hashed (see below), or empty to hash every model.
+	writeQuery := func(thresholdCondition string) {
 		// The order of queries is not important as they represent an expression tree.
 		// Therefore, the order of elements should not change the hash. Sort by RefID because it is the unique key.
 		var thresholdRef string
 		isThreshold := false
 		for i, q := range rule.Data {
 			keys[i] = q.RefID
-			if q.RefID == rule.Condition {
+			if thresholdCondition != "" && q.RefID == thresholdCondition {
 				cq := q
 				thresholdRef, isThreshold, _ = cq.ThresholdReferenceVar()
 			}
@@ -375,7 +378,7 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 					// through unchanged. So nothing about a threshold condition's own model can change the state
 					// cache ID, except which upstream query it reads from (its "expression" field), which is hashed
 					// instead of the model in that case.
-					if q.RefID == rule.Condition && isThreshold {
+					if isThreshold && q.RefID == thresholdCondition {
 						writeString(thresholdRef)
 					} else {
 						writeBytes(q.Model)
@@ -386,17 +389,34 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		}
 	}
 
-	// fields that determine the rule state
 	writeString(rule.UID)
 	writeString(rule.Title)
 	writeString(rule.NamespaceUID)
 	writeString(r.folderTitle)
 	writeLabels(rule.Labels)
+
+	if rule.Record != nil {
+		// A recording rule has no alert state: what it writes is decided by its output and target. It has no
+		// condition, no-data or error mapping, panel link or notification settings. Its output is the value of
+		// the From node, so every query model counts, a threshold's included.
+		writeString(rule.Record.Metric)
+		writeString(rule.Record.From)
+		writeString(rule.Record.TargetDatasourceUID)
+		writeQuery("")
+		if rule.IsPaused {
+			writeInt(1)
+		} else {
+			writeInt(0)
+		}
+		return fingerprint(sum.Sum64())
+	}
+
+	// fields that determine the alert rule state
 	writeString(rule.Condition)
 	// they decide which cache IDs states get: the Error result adds labels and NoData/Error mapping changes how states are created
 	writeString(string(rule.NoDataState))
 	writeString(string(rule.ExecErrState))
-	writeQuery()
+	writeQuery(rule.Condition)
 	// They mirror the __dashboardUid__/__panelId__ rule annotations, which end up in state annotations
 	// and are reused from the cached state where rule annotations are not re-expanded (NoData/Error
 	// mapping, missing series, patch). A link change must reset the state to avoid stale links.
