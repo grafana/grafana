@@ -14,16 +14,14 @@ type Operators []registry.BackgroundService
 // registry; a background service that is not an operator is not.
 func ProvideOperators(
 	connectionController *ConnectionControllerService,
-	historyJobCleanup *HistoryJobCleanupService,
 	repositoryController *RepositoryControllerService,
 	jobQueue *JobQueueService,
-	jobCleanup *JobCleanupService,
+	jobs *JobsService,
 ) Operators {
 	return Operators{
 		connectionController,
-		historyJobCleanup,
 		repositoryController,
 		jobQueue,
-		jobCleanup,
+		jobs,
 	}
 }

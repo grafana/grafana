@@ -7,6 +7,5 @@ const (
 	RepositoryControllerServiceName = "provisioning-repository-controller"
 	ConnectionControllerServiceName = "provisioning-connection-controller"
 	JobQueueServiceName             = "provisioning-job-queue"
-	JobCleanupServiceName           = "provisioning-job-cleanup"
-	HistoryJobCleanupServiceName    = "provisioning-history-job-cleanup"
+	JobsServiceName                 = "provisioning-jobs"
 )

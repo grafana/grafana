@@ -231,7 +231,13 @@ func (f *fakeProvisioningAPI) GetResourceClients() resources.ClientFactory { ret
 func (f *fakeProvisioningAPI) GetResourceLister() resources.ResourceLister { return f.lister }
 func (f *fakeProvisioningAPI) GetRepoValidator() repository.Validator      { return f.validator }
 func (f *fakeProvisioningAPI) GetQuotaGetter() quotas.QuotaGetter          { return f.quotas }
-func (f *fakeProvisioningAPI) HistoryWriter() jobs.HistoryWriter           { return f.history }
+
+func (f *fakeProvisioningAPI) HistoryWriter() jobs.HistoryWriter {
+	if f.history == nil {
+		return nil
+	}
+	return f.history
+}
 
 type fakeValidator struct{}
 

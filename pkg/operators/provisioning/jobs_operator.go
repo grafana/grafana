@@ -9,35 +9,17 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-// JobsOperator runs the expired-job and historic-job cleanup in one process;
-// [NewJobCleanupOperator] and [NewHistoryCleanupOperator] run them apart.
-var JobsOperator = runner.Operator{
-	Name:        "provisioning-jobs",
-	Description: "Manage provisioning job and history cleanup",
-	Logger:      "provisioning-job-controller",
-	Defaults:    operatorDefaults,
-	NoNATS:      true,
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-		r, err := newProvisioningRunner(rt, withRegisteredRunnerOptions())
-		if err != nil {
-			return nil, err
-		}
-		return &runner.Parts{
-			Run: func(ctx context.Context, ready func()) error {
-				return runJobController(ctx, rt.Logger, r, ready)
-			},
-			ShutdownTimeout: 30 * time.Second,
-		}, nil
-	},
-}
+// JobsOperator runs the expired-job and historic-job cleanup.
+var JobsOperator = NewJobsOperator(withRegisteredRunnerOptions())
 
-// NewJobCleanupOperator declares the operator that requeues or fails jobs
-// whose claim expired.
-func NewJobCleanupOperator(opts ...Option) runner.Operator {
+// NewJobsOperator declares the jobs operator with services its host supplies.
+// Historic-job cleanup is off when [JobsSettings.HistoryExpiration] is not
+// positive.
+func NewJobsOperator(opts ...Option) runner.Operator {
 	return runner.Operator{
-		Name:        "provisioning-job-cleanup",
-		Description: "Requeue or fail provisioning jobs whose claim expired",
-		Logger:      "provisioning-job-cleanup-controller",
+		Name:        "provisioning-jobs",
+		Description: "Manage provisioning job and history cleanup",
+		Logger:      "provisioning-job-controller",
 		Defaults:    operatorDefaults,
 		NoNATS:      true,
 		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
@@ -47,40 +29,9 @@ func NewJobCleanupOperator(opts ...Option) runner.Operator {
 			}
 			return &runner.Parts{
 				Run: func(ctx context.Context, ready func()) error {
-					return runJobCleanup(ctx, r, ready)
+					return runJobController(ctx, rt.Logger, r, ready)
 				},
 				ShutdownTimeout: 30 * time.Second,
-			}, nil
-		},
-	}
-}
-
-// NewHistoryCleanupOperator declares the operator that deletes historic jobs
-// older than [JobsSettings.HistoryExpiration]. Without an expiration it idles
-// until shutdown.
-func NewHistoryCleanupOperator(opts ...Option) runner.Operator {
-	return runner.Operator{
-		Name:        "provisioning-history-cleanup",
-		Description: "Delete expired provisioning historic jobs",
-		Logger:      "provisioning-history-cleanup-controller",
-		Defaults:    operatorDefaults,
-		NoNATS:      true,
-		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-			r, err := newProvisioningRunner(rt, opts...)
-			if err != nil {
-				return nil, err
-			}
-			return &runner.Parts{
-				Run: func(ctx context.Context, ready func()) error {
-					run, err := historyCleanup(ctx, rt.Logger, r)
-					if err != nil {
-						return err
-					}
-					ready()
-					run()
-					<-ctx.Done()
-					return nil
-				},
 			}, nil
 		},
 	}

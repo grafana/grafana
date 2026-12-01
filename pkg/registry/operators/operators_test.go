@@ -10,19 +10,17 @@ import (
 
 func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
 	connectionController := &ConnectionControllerService{}
-	historyJobCleanup := &HistoryJobCleanupService{}
 	repositoryController := &RepositoryControllerService{}
 	jobQueue := &JobQueueService{}
-	jobCleanup := &JobCleanupService{}
+	jobs := &JobsService{}
 
-	got := ProvideOperators(connectionController, historyJobCleanup, repositoryController, jobQueue, jobCleanup)
+	got := ProvideOperators(connectionController, repositoryController, jobQueue, jobs)
 
 	require.Equal(t, Operators{
 		connectionController,
-		historyJobCleanup,
 		repositoryController,
 		jobQueue,
-		jobCleanup,
+		jobs,
 	}, got)
 	for _, op := range got {
 		_, ok := op.(registry.CanBeDisabled)

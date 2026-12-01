@@ -2,7 +2,6 @@ package operators
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -51,13 +50,9 @@ func TestProvisioningServices(t *testing.T) {
 			reg := prometheus.NewRegistry()
 			return ProvideJobQueueService(cfg, builder, nil, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg), nil)
 		},
-		provisioningapis.JobCleanupServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
+		provisioningapis.JobsServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
 			reg := prometheus.NewRegistry()
-			return ProvideJobCleanupService(cfg, builder, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
-		},
-		provisioningapis.HistoryJobCleanupServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
-			reg := prometheus.NewRegistry()
-			return ProvideHistoryJobCleanupService(cfg, builder, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
+			return ProvideJobsService(cfg, builder, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
 		},
 	}
 
@@ -104,6 +99,19 @@ func TestProvisioningSettingsComeFromTheServerConfig(t *testing.T) {
 		require.Equal(t, time.Minute, got.JobInterval)
 		require.True(t, got.AllowImageRendering)
 		require.Equal(t, jobs.ClaimExpiry/3, got.LeaseRenewalInterval)
+	})
+
+	t.Run("jobs clean history only when it is recorded through the API", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		cfg.ProvisioningHistoryExpiration = time.Hour
+		api := newFakeProvisioningAPI(t, nil)
+		api.history = nil
+		h := newTestProvisioningHost(api)
+		h.cfg = cfg
+		require.Equal(t, provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry, HistoryExpiration: time.Hour}, h.jobsSettings())
+
+		h.api = newFakeProvisioningAPI(t, nil)
+		require.Equal(t, provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}, h.jobsSettings(), "Loki-backed history stores no HistoricJobs to clean")
 	})
 
 	t.Run("history expiration", func(t *testing.T) {
@@ -207,52 +215,26 @@ func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error
 	}, nil
 }
 
-func TestJobCleanupService_Run(t *testing.T) {
-	t.Run("lists expired jobs on the loopback config once the provisioning API is served", func(t *testing.T) {
-		selectors := make(chan string, 1)
-		mux := http.NewServeMux()
-		mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/jobs", func(w http.ResponseWriter, r *http.Request) {
-			assert.Equal(t, "Bearer loopback-token", r.Header.Get("Authorization"))
-			select {
-			case selectors <- r.URL.Query().Get("labelSelector"):
-			default:
-			}
-			w.Header().Set("Content-Type", "application/json")
-			assert.NoError(t, json.NewEncoder(w).Encode(provisioning.JobList{
-				TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "JobList"},
-			}))
-		})
-		server := startFakeAPI(t, mux)
-
-		op := provisioningoperators.NewJobCleanupOperator(provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}))
-		awaitStart, publish := loopbackGate()
-		done := runService(t, runInProcess(setting.NewCfg(), prometheus.NewPedanticRegistry(), provisioningapis.JobCleanupServiceName, op, awaitStart, inprocess.Options{}))
-
-		publish(&clientrest.Config{Host: server.URL, BearerToken: "loopback-token"})
-		assert.Contains(t, receive(t, selectors, done), jobs.LabelJobClaim+"<")
-	})
-}
-
-func TestHistoryJobCleanupService_Run(t *testing.T) {
-	t.Run("deletes expired historic jobs once the provisioning API is served", func(t *testing.T) {
+func TestJobsService_Run(t *testing.T) {
+	t.Run("cleans expired jobs and historic jobs once the provisioning API is served", func(t *testing.T) {
 		deleted := make(chan string, 1)
-		server := startFakeHistoricJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		api := startFakeJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
 			deleted <- r.PathValue("name")
-			w.Header().Set("Content-Type", "application/json")
-			assert.NoError(t, json.NewEncoder(w).Encode(metav1.Status{Status: metav1.StatusSuccess}))
+			writeJSON(t, w, metav1.Status{Status: metav1.StatusSuccess})
 		})
 
 		awaitStart, publish := loopbackGate()
-		done := runService(t, newTestHistoryCleanupService(awaitStart))
+		done := runService(t, newTestJobsService(awaitStart))
 
-		publish(&clientrest.Config{Host: server.URL})
+		publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
+		assert.Contains(t, receive(t, api.selectors, done), jobs.LabelJobClaim+"<")
 		assert.Equal(t, "expired", receive(t, deleted, done))
 	})
 
 	t.Run("shutdown cancels an in-flight delete", func(t *testing.T) {
 		inFlight := make(chan struct{})
 		aborted := make(chan struct{})
-		server := startFakeHistoricJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		api := startFakeJobsAPI(t, func(w http.ResponseWriter, r *http.Request) {
 			// The server only notices the client going away once the body is consumed.
 			_, err := io.Copy(io.Discard, r.Body)
 			assert.NoError(t, err)
@@ -265,9 +247,9 @@ func TestHistoryJobCleanupService_Run(t *testing.T) {
 		})
 
 		awaitStart, publish := loopbackGate()
-		svc := newTestHistoryCleanupService(awaitStart)
+		svc := newTestJobsService(awaitStart)
 		done := runService(t, svc)
-		publish(&clientrest.Config{Host: server.URL})
+		publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
 
 		receive(t, inFlight, done)
 		svc.StopAsync()
@@ -278,7 +260,7 @@ func TestHistoryJobCleanupService_Run(t *testing.T) {
 	t.Run("stops cleanly before the provisioning API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			awaitStart, _ := loopbackGate()
-			svc := newTestHistoryCleanupService(awaitStart)
+			svc := newTestJobsService(awaitStart)
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 			synctest.Wait()
@@ -290,9 +272,12 @@ func TestHistoryJobCleanupService_Run(t *testing.T) {
 	})
 }
 
-func newTestHistoryCleanupService(awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
-	op := provisioningoperators.NewHistoryCleanupOperator(provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{HistoryExpiration: time.Hour}))
-	return runInProcess(setting.NewCfg(), prometheus.NewRegistry(), provisioningapis.HistoryJobCleanupServiceName, op, awaitStart, inprocess.Options{})
+func newTestJobsService(awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
+	op := provisioningoperators.NewJobsOperator(provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{
+		ClaimExpiry:       jobs.ClaimExpiry,
+		HistoryExpiration: time.Hour,
+	}))
+	return runInProcess(setting.NewCfg(), prometheus.NewPedanticRegistry(), provisioningapis.JobsServiceName, op, awaitStart, inprocess.Options{})
 }
 
 // loopbackGate stands in for the provisioning API's post-start hook: the
@@ -335,10 +320,17 @@ func startFakeAPI(t *testing.T, mux *http.ServeMux) *httptest.Server {
 	return server
 }
 
-// startFakeHistoricJobsAPI serves one expired and one fresh HistoricJob, holds
-// watches open, and hands deletes to onDelete. Blocking handlers must also
-// return on t.Context() so that closing the server cannot hang.
-func startFakeHistoricJobsAPI(t *testing.T, onDelete http.HandlerFunc) *httptest.Server {
+type fakeJobsAPI struct {
+	*httptest.Server
+	// selectors receives the label selector of the first expired-job list.
+	selectors chan string
+}
+
+// startFakeJobsAPI serves no jobs and one expired and one fresh HistoricJob,
+// holds watches open, and hands historic-job deletes to onDelete. Blocking
+// handlers must also return on t.Context() so that closing the server cannot
+// hang.
+func startFakeJobsAPI(t *testing.T, onDelete http.HandlerFunc) fakeJobsAPI {
 	historicJob := func(name string, age time.Duration) provisioning.HistoricJob {
 		return provisioning.HistoricJob{ObjectMeta: metav1.ObjectMeta{
 			Namespace:         "ns",
@@ -346,33 +338,27 @@ func startFakeHistoricJobsAPI(t *testing.T, onDelete http.HandlerFunc) *httptest
 			CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
 		}}
 	}
-	list := provisioning.HistoricJobList{
+
+	api := fakeJobsAPI{selectors: make(chan string, 1)}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/jobs", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer loopback-token", r.Header.Get("Authorization"))
+		select {
+		case api.selectors <- r.URL.Query().Get("labelSelector"):
+		default:
+		}
+		writeJSON(t, w, provisioning.JobList{
+			TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "JobList"},
+		})
+	})
+	serveList(t, mux, "historicjobs", provisioning.HistoricJobList{
 		TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "HistoricJobList"},
 		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
 		Items:    []provisioning.HistoricJob{historicJob("expired", 2*time.Hour), historicJob("fresh", time.Minute)},
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/historicjobs", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		query := r.URL.Query()
-		switch {
-		case query.Get("sendInitialEvents") == "true":
-			// Rejecting streaming lists makes the informer fall back to list+watch.
-			w.WriteHeader(http.StatusBadRequest)
-			assert.NoError(t, json.NewEncoder(w).Encode(metav1.Status{Status: metav1.StatusFailure, Reason: metav1.StatusReasonBadRequest, Code: http.StatusBadRequest}))
-		case query.Get("watch") == "true":
-			w.WriteHeader(http.StatusOK)
-			select {
-			case <-r.Context().Done():
-			case <-t.Context().Done():
-			}
-		default:
-			assert.NoError(t, json.NewEncoder(w).Encode(list))
-		}
 	})
 	mux.HandleFunc("DELETE /apis/provisioning.grafana.app/v0alpha1/namespaces/ns/historicjobs/{name}", onDelete)
-	return startFakeAPI(t, mux)
+	api.Server = startFakeAPI(t, mux)
+	return api
 }
 
 // receive waits for a value on ch. It fails if Run returns first (when done is

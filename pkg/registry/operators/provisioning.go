@@ -41,9 +41,7 @@ type ConnectionControllerService struct{ *inprocess.Service }
 
 type JobQueueService struct{ *inprocess.Service }
 
-type JobCleanupService struct{ *inprocess.Service }
-
-type HistoryJobCleanupService struct{ *inprocess.Service }
+type JobsService struct{ *inprocess.Service }
 
 // provisioningAPI is what the operators take from the provisioning API builder.
 type provisioningAPI interface {
@@ -211,43 +209,32 @@ func (h provisioningHost) jobQueue(screenshots pullrequest.ScreenshotRenderer, o
 	)}
 }
 
-// ProvideJobCleanupService is called by Wire.
-func ProvideJobCleanupService(
+// ProvideJobsService is called by Wire.
+func ProvideJobsService(
 	cfg *setting.Cfg,
 	builder *provisioningapis.APIBuilder,
 	registry prometheus.Registerer,
 	tracer tracing.Tracer,
 	unified resource.ResourceClient,
 	informerMetrics *provisioningapis.InformerMetrics,
-) *JobCleanupService {
-	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).jobCleanup(inprocess.Options{Tracer: tracer})
+) *JobsService {
+	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).jobs(inprocess.Options{Tracer: tracer})
 }
 
-func (h provisioningHost) jobCleanup(opts inprocess.Options) *JobCleanupService {
-	return &JobCleanupService{h.start(provisioningapis.JobCleanupServiceName, provisioningoperators.NewJobCleanupOperator, nil, opts,
-		provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}),
+func (h provisioningHost) jobs(opts inprocess.Options) *JobsService {
+	return &JobsService{h.start(provisioningapis.JobsServiceName, provisioningoperators.NewJobsOperator, nil, opts,
+		provisioningoperators.WithJobsSettings(h.jobsSettings()),
 	)}
 }
 
-// ProvideHistoryJobCleanupService is called by Wire.
-func ProvideHistoryJobCleanupService(
-	cfg *setting.Cfg,
-	builder *provisioningapis.APIBuilder,
-	registry prometheus.Registerer,
-	tracer tracing.Tracer,
-	unified resource.ResourceClient,
-	informerMetrics *provisioningapis.InformerMetrics,
-) *HistoryJobCleanupService {
-	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).historyJobCleanup(inprocess.Options{Tracer: tracer})
-}
-
-// historyJobCleanup is disabled when job history is not recorded through the
-// provisioning API, as with Loki: then there are no HistoricJobs to clean.
-func (h provisioningHost) historyJobCleanup(opts inprocess.Options) *HistoryJobCleanupService {
-	opts.Disabled = h.api != nil && h.api.HistoryWriter() != nil
-	return &HistoryJobCleanupService{h.start(provisioningapis.HistoryJobCleanupServiceName, provisioningoperators.NewHistoryCleanupOperator, nil, opts,
-		provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{HistoryExpiration: historyExpiration(h.cfg)}),
-	)}
+// jobsSettings turns historic-job cleanup off when job history is not recorded
+// through the provisioning API, as with Loki: then there are no HistoricJobs.
+func (h provisioningHost) jobsSettings() provisioningoperators.JobsSettings {
+	settings := provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}
+	if h.api == nil || h.api.HistoryWriter() == nil {
+		settings.HistoryExpiration = historyExpiration(h.cfg)
+	}
+	return settings
 }
 
 // repositorySettings reads the repository controller settings from
