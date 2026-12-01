@@ -340,6 +340,17 @@ type StorageBackend interface {
 	ListResourceLastImportTimes(ctx context.Context) (map[NamespacedResource]time.Time, error)
 }
 
+// FetchLatestRV returns the revision a current list would use for the collection.
+func FetchLatestRV(ctx context.Context, storage StorageBackend, group, resource string) (int64, error) {
+	reader, ok := storage.(interface {
+		FetchLatestRV(context.Context, string, string) (int64, error)
+	})
+	if !ok {
+		return 0, fmt.Errorf("storage backend does not support resource revision lookups")
+	}
+	return reader.FetchLatestRV(ctx, group, resource)
+}
+
 type ModifiedResource struct {
 	Action          resourcepb.WatchEvent_Type
 	Key             resourcepb.ResourceKey

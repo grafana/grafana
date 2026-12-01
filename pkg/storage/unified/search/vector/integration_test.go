@@ -823,6 +823,58 @@ func TestIntegrationVectorReopenStaleBackfillJobs_CoversCatchAllJob(t *testing.T
 	assert.Equal(t, "", jobs[0].Resource)
 }
 
+func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	const group, resource = "catalog.example.test", "systemschemas"
+	partition, err := InternalPartitionKey(resource)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		ctx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(ctx, `DELETE FROM vector_backfill_jobs WHERE model = $1 AND resource IN ('', $2)`, testModel, partition)
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DROP TABLE IF EXISTS `+subtreeName(partition))
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE group_name = $1 AND resource = $2 AND partition_key = $3 AND scope = $4`,
+			group, resource, partition, ScopeCluster)
+		assert.NoError(t, err)
+	})
+	collection, err := backend.EnsureCollectionWithScope(ctx, group, resource, false, ScopeCluster)
+	require.NoError(t, err)
+	require.Equal(t, partition, collection.PartitionKey)
+
+	version, err := backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Zero(t, version)
+	require.NoError(t, backend.CreateBackfillJob(ctx, testModel, partition, 100, 1))
+	version, err = backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Equal(t, 1, version)
+
+	jobs, err := backend.ListIncompleteBackfillJobs(ctx, testModel)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.NoError(t, backend.CompleteBackfillJob(ctx, jobs[0].ID))
+	_, err = engine.Exec(
+		`INSERT INTO vector_backfill_jobs (model, resource, stopping_rv, is_complete, content_version)
+		 VALUES ($1, '', 100, TRUE, 1)`, testModel)
+	require.NoError(t, err)
+
+	reopened, err := backend.ReopenStaleBackfillJobs(ctx, testModel, partition, 2, 999)
+	require.NoError(t, err)
+	require.True(t, reopened)
+	jobs, err = backend.ListIncompleteBackfillJobs(ctx, testModel)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Equal(t, partition, jobs[0].Resource)
+	assert.Equal(t, int64(999), jobs[0].StoppingRV)
+	version, err = backend.BackfillContentVersion(ctx, testModel, partition)
+	require.NoError(t, err)
+	assert.Equal(t, 2, version)
+	version, err = backend.BackfillContentVersion(ctx, testModel, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, version)
+}
+
 func TestIntegrationVectorReconcilerLock(t *testing.T) {
 	backend, _, ctx := setupIntegrationTest(t)
 
