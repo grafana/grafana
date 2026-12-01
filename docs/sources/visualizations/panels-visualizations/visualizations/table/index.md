@@ -277,6 +277,10 @@ You can sort multiple columns by holding the `Cmd` or `Ctrl` key and clicking th
 To control the display of fields inside a nested table&mdash;for example, to apply thresholds, units, or a different cell type&mdash;use [field overrides](#field-overrides) with the **Target fields** option set to **Nested**.
 For more information, refer to [Apply overrides to nested table fields](#apply-overrides-to-nested-table-fields).
 
+## Auto fit panels to content
+
+{{< docs/shared lookup="visualizations/auto-fit-panels.md" source="grafana" version="<GRAFANA_VERSION>" >}}
+
 ## Configuration options
 
 ### Panel options
