@@ -1,7 +1,7 @@
 name: Meticulous fork PRs
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted uploader validates the source build and never executes fork code
     workflows: ['PR build Docker image']
     types: [completed]
 
