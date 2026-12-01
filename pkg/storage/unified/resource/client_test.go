@@ -107,7 +107,7 @@ func (*missingReadBackend) ReadResource(context.Context, *resourcepb.ReadRequest
 func TestResourceClientNativeErrors(t *testing.T) {
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	client := NewLocalResourceClient(srv)
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 	for _, tc := range []struct {
