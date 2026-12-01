@@ -7,7 +7,8 @@ import { type DashboardViewItem } from 'app/features/search/types';
 import { type RepoWorkflows } from '../types';
 
 import { isItemManagedByRepository } from './managedResource';
-import { findKindByStat, getResourceFilterKey } from './resourceKinds';
+import { findKindByStat } from './resourceKinds';
+import { getResourceFilterKey } from './treeUtils';
 
 export function getRepositoryResourcesUrl(name: string, stat: ResourceCount): string {
   const key = getResourceFilterKey(findKindByStat(stat), stat.group, stat.resource);

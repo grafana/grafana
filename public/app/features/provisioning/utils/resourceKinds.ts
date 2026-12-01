@@ -155,10 +155,6 @@ export function findKindByStat({ group, resource }: Pick<ResourceCount, 'group' 
   return findKindByResource(isLegacyFolder ? folder.group : group, resource);
 }
 
-export function getResourceFilterKey(kind: KindInfo | undefined, group: string, resource: string): string {
-  return `${kind?.group ?? group}/${resource}`;
-}
-
 /**
  * Whether a given kind is currently enabled for provisioning per the settings endpoint's
  * `availableResources`. Disabled kinds (declared but not acted on) are excluded.

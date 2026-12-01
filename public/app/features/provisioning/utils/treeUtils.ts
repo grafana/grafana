@@ -7,7 +7,6 @@ import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 import { type FileDetails, type FlatTreeItem, type SyncStatus, type TreeItem } from '../types';
 
 import { getFolderMetadataPath, getParentFolderResourceHash, isFolderMetadataPath } from './folderMetadata';
-import { getResourceFilterKey } from './resourceKinds';
 
 const collator = new Intl.Collator();
 
@@ -86,6 +85,14 @@ export function getIconName({ kind }: Pick<TreeItem, 'kind'>): IconName {
   return kind?.icon ?? 'file-alt';
 }
 
+/**
+ * The value of the resource filter for a resource. A collection kind such as data sources takes the kind's group, so
+ * that one key covers all its member groups.
+ */
+export function getResourceFilterKey(kind: KindInfo | undefined, group: string, resource: string): string {
+  return `${kind?.group ?? group}/${resource}`;
+}
+
 /** The text of the Type column: the item's Kubernetes kind, or `File` for a plain file. */
 export function getTypeLabel({ kind }: Pick<TreeItem, 'kind'>): string {
   return kind?.getLabel() ?? t('provisioning.resource-tree.type-file', 'File');
@@ -141,8 +148,7 @@ export function buildTree(mergedItems: MergedItem[]): TreeItem[] {
       level: 0,
       children: [],
       resourceName: item.resource?.name,
-      group: item.resource?.group,
-      resource: item.resource?.resource,
+      resourceKey: item.resource && getResourceFilterKey(kind, item.resource.group, item.resource.resource),
       hash: item.file?.hash ?? item.resource?.hash,
       status: !item.path ? 'synced' : showStatus ? getStatus(item.file?.hash, resourceHash) : undefined,
       hasFile: !!item.file,
@@ -310,10 +316,7 @@ export function filterByStatusAndResources(
     const category = getStatusCategory(node);
     const matchesStatus = selectedCategories.size === 0 || (category !== undefined && selectedCategories.has(category));
     const matchesResource =
-      selectedResources.size === 0 ||
-      (node.group !== undefined &&
-        node.resource !== undefined &&
-        selectedResources.has(getResourceFilterKey(node.kind, node.group, node.resource)));
+      selectedResources.size === 0 || (node.resourceKey !== undefined && selectedResources.has(node.resourceKey));
     return matchesStatus && matchesResource;
   };
 

@@ -29,13 +29,13 @@ import { findKindByResource } from 'app/core/kinds/coreKinds';
 
 import { type FlatTreeItem, type TreeItem } from '../types';
 import { getRepoFileUrl, getRepoHrefForProvider } from '../utils/git';
-import { getResourceFilterKey } from '../utils/resourceKinds';
 import {
   buildTree,
   filterByStatusAndResources,
   filterTree,
   flattenTree,
   getIconName,
+  getResourceFilterKey,
   getStatusCategory,
   getTypeLabel,
   type StatusCategory,

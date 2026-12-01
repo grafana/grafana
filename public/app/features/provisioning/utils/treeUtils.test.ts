@@ -289,6 +289,23 @@ describe('getStatus', () => {
 });
 
 describe('buildTree', () => {
+  it('should key the resources of a collection kind by its collection group', () => {
+    const mergedItems = ['prometheus', 'loki'].map((plugin) => ({
+      path: `${plugin}.json`,
+      resource: {
+        ...mockResource,
+        path: `${plugin}.json`,
+        group: `${plugin}.datasource.grafana.app`,
+        resource: 'datasources',
+      },
+    }));
+
+    expect(buildTree(mergedItems).map((item) => item.resourceKey)).toEqual([
+      'datasource.grafana.app/datasources',
+      'datasource.grafana.app/datasources',
+    ]);
+  });
+
   it('should build tree with folder hierarchy', () => {
     const mergedItems = [
       { path: 'folder', file: { path: 'folder', hash: '' } },
@@ -1407,32 +1424,22 @@ describe('filterByStatusAndResources by resource', () => {
       path: 'folder',
       title: 'Folder',
       kind: CORE_KINDS.folder,
-      group: 'folder.grafana.app',
-      resource: 'folders',
+      resourceKey: 'folder.grafana.app/folders',
       level: 0,
       children: [
         {
           path: 'folder/a.json',
           title: 'a',
           kind: CORE_KINDS.dashboard,
-          group: 'dashboard.grafana.app',
-          resource: 'dashboards',
+          resourceKey: 'dashboard.grafana.app/dashboards',
           level: 0,
           children: [],
         },
-        {
-          path: 'folder/b.json',
-          title: 'b',
-          group: 'example.grafana.app',
-          resource: 'widgets',
-          level: 0,
-          children: [],
-        },
+        { path: 'folder/b.json', title: 'b', resourceKey: 'example.grafana.app/widgets', level: 0, children: [] },
         {
           path: 'folder/d.json',
           title: 'd',
-          group: 'example.ext.grafana.app',
-          resource: 'dashboards',
+          resourceKey: 'example.ext.grafana.app/dashboards',
           level: 0,
           children: [],
         },
@@ -1461,32 +1468,6 @@ describe('filterByStatusAndResources by resource', () => {
 
     expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
   });
-
-  it('should match every member group of a collection kind by its collection group', () => {
-    const dataSources: TreeItem[] = [
-      {
-        path: 'prom.json',
-        title: 'prom',
-        kind: CORE_KINDS.datasource,
-        group: 'prometheus.datasource.grafana.app',
-        resource: 'datasources',
-        level: 0,
-        children: [],
-      },
-      {
-        path: 'loki.json',
-        title: 'loki',
-        kind: CORE_KINDS.datasource,
-        group: 'loki.datasource.grafana.app',
-        resource: 'datasources',
-        level: 0,
-        children: [],
-      },
-    ];
-    expect(
-      filterByStatusAndResources(dataSources, [], ['datasource.grafana.app/datasources']).map((item) => item.path)
-    ).toEqual(['prom.json', 'loki.json']);
-  });
 });
 
 describe('filterByStatusAndResources by status and resource', () => {
@@ -1495,8 +1476,7 @@ describe('filterByStatusAndResources by status and resource', () => {
       path: 'folder',
       title: 'Folder',
       kind: CORE_KINDS.folder,
-      group: 'folder.grafana.app',
-      resource: 'folders',
+      resourceKey: 'folder.grafana.app/folders',
       status: 'pending',
       level: 0,
       children: [
@@ -1504,8 +1484,7 @@ describe('filterByStatusAndResources by status and resource', () => {
           path: 'folder/a.json',
           title: 'a',
           kind: CORE_KINDS.dashboard,
-          group: 'dashboard.grafana.app',
-          resource: 'dashboards',
+          resourceKey: 'dashboard.grafana.app/dashboards',
           status: 'synced',
           level: 0,
           children: [],
