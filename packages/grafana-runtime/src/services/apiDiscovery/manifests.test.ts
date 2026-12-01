@@ -122,6 +122,19 @@ describe('getAppManifests', () => {
     });
   });
 
+  it.each([
+    ['a version without a name', { kinds: [] }],
+    ['a kind without a scope', { name: 'v1alpha1', kinds: [{ kind: 'Widget' }] }],
+    [
+      'a plural that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
+    ],
+  ])('skips a manifest with %s', async (_, version) => {
+    respondWith([{ spec: { ...pluginManifest.spec, versions: [version] } }, dashboardManifest]);
+
+    await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+  });
+
   describe('when discovery cannot answer', () => {
     it.each([
       ['a server error', 500],

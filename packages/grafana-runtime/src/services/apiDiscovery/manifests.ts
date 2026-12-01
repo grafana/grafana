@@ -7,7 +7,7 @@ import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
 import { getWithTimeout, logRequestFailure } from './request';
-import { type AppManifest, type AppManifestList } from './types';
+import { type AppManifest, type AppManifestKind, type AppManifestList, type AppManifestVersion } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
@@ -82,13 +82,38 @@ function isValidManifest(value: unknown): value is AppManifest {
     'appName' in value.spec &&
     typeof value.spec.appName === 'string' &&
     'versions' in value.spec &&
-    Array.isArray(value.spec.versions);
+    Array.isArray(value.spec.versions) &&
+    value.spec.versions.every(isManifestVersion);
   if (!valid) {
     logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
       group: String(get(value, 'spec.group')),
     });
   }
   return valid;
+}
+
+function isManifestVersion(value: unknown): value is AppManifestVersion {
+  return (
+    isObject(value) &&
+    'name' in value &&
+    typeof value.name === 'string' &&
+    (!('kinds' in value) || (Array.isArray(value.kinds) && value.kinds.every(isManifestKind)))
+  );
+}
+
+function isManifestKind(value: unknown): value is AppManifestKind {
+  return (
+    isObject(value) &&
+    'kind' in value &&
+    typeof value.kind === 'string' &&
+    'scope' in value &&
+    typeof value.scope === 'string' &&
+    isOptionalString(value, 'plural')
+  );
+}
+
+function isOptionalString(value: object, key: string): boolean {
+  return !(key in value) || typeof get(value, key) === 'string';
 }
 
 function isAppManifestList(value: unknown): value is AppManifestList {
