@@ -41,7 +41,7 @@ type ElasticsearchAdapterOptions struct {
 	Endpoint         string
 	Index            string
 	Key              resource.NamespacedResource
-	Generation       string
+	Generation       string // Optional; when set, only accept this generation.
 	SchemaRevision   string
 	Fields           resource.SearchFieldsProvider
 	SelectableFields []string
@@ -57,8 +57,8 @@ func newElasticsearchAdapter(opts ElasticsearchAdapterOptions) (*elasticsearchAd
 	if !elasticsearchIndexName.MatchString(opts.Index) {
 		return nil, fmt.Errorf("expected one Elasticsearch index name")
 	}
-	if opts.Key.Namespace == "" || opts.Key.Group == "" || opts.Key.Resource == "" || opts.Key.IsGlobal() || opts.Generation == "" || opts.SchemaRevision == "" {
-		return nil, fmt.Errorf("expected one namespaced resource kind, generation and schema revision")
+	if opts.Key.Namespace == "" || opts.Key.Group == "" || opts.Key.Resource == "" || opts.Key.IsGlobal() || opts.SchemaRevision == "" {
+		return nil, fmt.Errorf("expected one namespaced resource kind and schema revision")
 	}
 	builder, err := newElasticsearchQueryBuilder(opts.Fields, opts.Key, opts.SelectableFields)
 	if err != nil {
@@ -115,24 +115,31 @@ func elasticsearchRPCError(err error) error {
 	return status.Error(codes.Unavailable, "Elasticsearch did not return complete results")
 }
 
-func (s *elasticsearchAdapter) checkScope(scope *enginepb.IndexScope) error {
+func (s *elasticsearchAdapter) checkScope(scope *enginepb.IndexScope) (string, error) {
 	if scope.GetNamespace() != s.scope.Namespace {
-		return status.Error(codes.PermissionDenied, "namespace outside configured index scope")
+		return "", status.Error(codes.PermissionDenied, "namespace outside configured index scope")
 	}
-	if !proto.Equal(s.scope, scope) {
-		return status.Error(codes.FailedPrecondition, "unsupported index scope or required feature")
+	if len(scope.GetIndexes()) != 1 || len(scope.GetRequiredFeatures()) != 0 {
+		return "", status.Error(codes.FailedPrecondition, "unsupported index scope or required feature")
 	}
-	return nil
+	ref, want := scope.GetIndexes()[0], s.scope.Indexes[0]
+	generation := ref.GetGeneration()
+	if ref.GetGroup() != want.Group || ref.GetResource() != want.Resource || ref.GetSchemaRevision() != want.SchemaRevision ||
+		generation == "" || (want.Generation != "" && generation != want.Generation) {
+		return "", status.Error(codes.FailedPrecondition, "unsupported index scope")
+	}
+	return generation, nil
 }
 
 func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *enginepb.SearchCandidatesRequest) (*enginepb.SearchCandidatesResponse, error) {
-	if err := s.checkScope(req.IndexScope); err != nil {
+	generation, err := s.checkScope(req.IndexScope)
+	if err != nil {
 		return nil, err
 	}
 	if req.WindowSize == 0 || req.WindowSize > 10000 {
 		return nil, status.Error(codes.InvalidArgument, "candidate window must contain between 1 and 10000 hits")
 	}
-	binding, err := s.cursorBinding(req.Query)
+	binding, err := cursorBinding(req.IndexScope, req.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +159,7 @@ func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *engine
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireIndex(ctx); err != nil {
+	if err := s.requireIndex(ctx, generation); err != nil {
 		return nil, err
 	}
 	result, err := backend.Search(ctx, enginequery.Request{
@@ -169,7 +176,8 @@ func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *engine
 }
 
 func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.ReadDocumentsRequest) (*enginepb.ReadDocumentsResponse, error) {
-	if err := s.checkScope(req.IndexScope); err != nil {
+	generation, err := s.checkScope(req.IndexScope)
+	if err != nil {
 		return nil, err
 	}
 	if len(req.Keys) > 10000 {
@@ -194,7 +202,7 @@ func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.
 			return nil, err
 		}
 	}
-	if err := s.requireIndex(ctx); err != nil {
+	if err := s.requireIndex(ctx, generation); err != nil {
 		return nil, err
 	}
 	var result enginequery.Result
@@ -213,9 +221,9 @@ func (s *elasticsearchAdapter) ReadDocuments(ctx context.Context, req *enginepb.
 	return &enginepb.ReadDocumentsResponse{Hits: hits, Took: durationpb.New(result.Took), Fields: fields.columns}, nil
 }
 
-func (s *elasticsearchAdapter) cursorBinding(query *enginepb.QuerySpec) (string, error) {
+func cursorBinding(scope *enginepb.IndexScope, query *enginepb.QuerySpec) (string, error) {
 	opts := proto.MarshalOptions{Deterministic: true}
-	scopeBytes, err := opts.Marshal(s.scope)
+	scopeBytes, err := opts.Marshal(scope)
 	if err != nil {
 		return "", status.Error(codes.Internal, "could not encode index scope")
 	}
