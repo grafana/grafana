@@ -198,6 +198,40 @@ describe('QueryOptionsBar', () => {
       expect(onDocumentKeyDown).not.toHaveBeenCalled();
     });
 
+    it('returns focus to the opener when Escape closes the sidebar from a field info icon', async () => {
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByLabelText('Min interval'));
+      // Shift+Tab lands on the field's info icon, a tooltip trigger that is not an input.
+      await user.tab({ shift: true });
+      expect(screen.getByRole('region', { name: 'Query options' })).toContainElement(
+        document.activeElement as HTMLElement
+      );
+      expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
+
+      // The first Escape dismisses the icon's tooltip, the second closes the sidebar.
+      await user.keyboard('{Escape}{Escape}');
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+    });
+
+    it('closes on Escape from the "Query options" button without reaching the global keybindings', async () => {
+      const onDocumentKeyDown = jest.fn();
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      document.addEventListener('keydown', onDocumentKeyDown);
+
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onDocumentKeyDown);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+      expect(onDocumentKeyDown).not.toHaveBeenCalled();
+    });
+
     it('closes the sidebar on a click outside it', async () => {
       const { user, toggle } = renderWithSidebar();
       toggle.focus();

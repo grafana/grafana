@@ -109,8 +109,14 @@ export function QueryOptionsBar() {
   useEffect(() => {
     const wasOpen = wasOpenRef.current;
     wasOpenRef.current = isQueryOptionsOpen;
-    // Closing from inside the sidebar (e.g. Escape) blurs its field, which would strand focus on the body.
-    if (wasOpen && !isQueryOptionsOpen && (!document.activeElement || document.activeElement === document.body)) {
+    if (!wasOpen || isQueryOptionsOpen) {
+      return;
+    }
+    // Closing from inside the sidebar (e.g. Escape) leaves focus on the body, or on a sidebar element
+    // that unmounts once the exit transition ends; either way focus would be lost.
+    const active = document.activeElement;
+    const sidebar = document.getElementById(QUERY_OPTIONS_SIDEBAR_ID);
+    if (!active || active === document.body || sidebar?.contains(active)) {
       lastTriggerRef.current?.focus();
     }
   }, [isQueryOptionsOpen]);
@@ -133,8 +139,17 @@ export function QueryOptionsBar() {
     }
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && isQueryOptionsOpen) {
+      // Focus is still on a trigger here, so the global Escape binding would exit panel edit instead.
+      event.stopPropagation();
+      closeSidebar();
+    }
+  };
+
   return (
-    <div className={styles.container}>
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches Escape bubbling up from the triggers
+    <div className={styles.container} onKeyDown={handleKeyDown}>
       <div className={styles.queryOptionsWrapper}>
         <Button
           fill="text"
