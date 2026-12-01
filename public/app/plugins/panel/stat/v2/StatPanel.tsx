@@ -156,21 +156,18 @@ export const StatPanel = memo(
     }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
 
     return (
-      <>
-        <Global styles={interTightFontStyles} />
-        <VizRepeater
-          getValues={getValues}
-          getAlignmentFactors={getDisplayValueAlignmentFactors}
-          renderValue={renderValue}
-          width={width}
-          height={height}
-          source={data}
-          itemSpacing={3}
-          renderCounter={renderCounter}
-          autoGrid={true}
-          orientation={options.orientation}
-        />
-      </>
+      <VizRepeater
+        getValues={getValues}
+        getAlignmentFactors={getDisplayValueAlignmentFactors}
+        renderValue={renderValue}
+        width={width}
+        height={height}
+        source={data}
+        itemSpacing={3}
+        renderCounter={renderCounter}
+        autoGrid={true}
+        orientation={options.orientation}
+      />
     );
   }
 );

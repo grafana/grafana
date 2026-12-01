@@ -9,8 +9,10 @@ const theme = createTheme();
 // A realistic series with spikes and dips, not a line that only trends upward.
 const VALUES = [12, 40, 8, 25, 31, 6, 18];
 
-function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> = {}) {
+function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> & { highlightIndex?: number } = {}) {
+  const { highlightIndex, ...configOverrides } = overrides;
   const sparkline: FieldSparkline = {
+    highlightIndex,
     x: { name: 'time', type: FieldType.time, values: VALUES.map((_, i) => (i + 1) * 60000), config: {} },
     y: { name: 'value', type: FieldType.number, values: VALUES, config: {} },
   };
@@ -23,7 +25,7 @@ function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> = {}
     showArea: true,
     showAxes: false,
     timeZone: 'utc',
-    ...overrides,
+    ...configOverrides,
   });
   return { builder, frame, config: builder.getConfig() };
 }
@@ -40,6 +42,13 @@ describe('prepareChartConfig', () => {
 
   it('omits the fill for a line chart', () => {
     expect(setup({ showArea: false }).config.series[1].fill).toBeUndefined();
+  });
+
+  it('marks the point the calculation picked, such as the max, with the dot', () => {
+    const max = VALUES.indexOf(Math.max(...VALUES));
+    const { config } = setup({ highlightIndex: max });
+
+    expect(config.series[1].points!.filter).toEqual([max]);
   });
 
   it('marks only the end point with a dot', () => {
