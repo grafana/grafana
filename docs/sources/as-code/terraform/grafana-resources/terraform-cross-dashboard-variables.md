@@ -38,10 +38,10 @@ The Grafana Terraform provider is updated frequently. For the latest provider ve
 
 Before you begin, ensure you have the following:
 
-- **Grafana instance:** A Grafana instance or Grafana Cloud stack.
-- **Permissions:** The **Admin** role to create global variables, or the **Editor** role with **Edit** permission on the folder to create folder-scoped variables.
-- **Terraform:** Terraform 1.9 or later installed on your machine. For more information, refer to the [Terraform install documentation](https://developer.hashicorp.com/terraform/install).
-- **Grafana Terraform provider:** Version 4.30.0 or later of `grafana/grafana`, which adds the `grafana_apps_generic_resource` resource that this guide uses.
+- **Grafana instance**: A Grafana instance or Grafana Cloud stack.
+- **Permissions**: The **Admin** role to create global variables, or the **Editor** role with **Edit** permission on the folder to create folder-scoped variables.
+- **Terraform**: Terraform 1.9 or later installed on your machine. For more information, refer to the [Terraform install documentation](https://developer.hashicorp.com/terraform/install).
+- **Grafana Terraform provider**: Version 4.30.0 or later of `grafana/grafana`, which adds the `grafana_apps_generic_resource` resource that this guide uses.
 
 {{< admonition type="note" >}}
 Save all the Terraform configuration files in the same directory.
