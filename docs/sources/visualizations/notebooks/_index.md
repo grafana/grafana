@@ -88,7 +88,7 @@ To create a notebook from the **Notebooks** page, follow these steps:
    - **Heading**: Adds an H1 heading.
    - **Paragraph**: Adds a text block that you can format with Markdown.
    - **Code**: Adds a code block. Select a language, like Go, SQL, or plain text.
-   - **Visualization**: Adds an empty visualization with its query editor below it. For more details on configuring visualizations in notebooks, refer to the [Visualization blocks](#visualization-blocks) section of this page.
+   - **Visualization**: Adds an empty visualization with its query editor below it. For more details on configuring visualizations in notebooks, refer to the [Visualization blocks](#visualization-blocks) section of this page. To start from a saved query instead, refer to [Add a visualization from a saved query](#add-a-visualization-from-a-saved-query).
 
    You can also type a forward slash (`/`) to open a list of block types from which to select.
 
@@ -183,6 +183,32 @@ Visualization blocks have the following controls:
 <!-- prettier-ignore-end -->
 
 Title, query, and visualization editing aren't available for linked library panels in a notebook.
+
+### Add a visualization from a saved query
+
+You can create a visualization block from a [saved query](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries) instead of writing the query yourself.
+Grafana adds the query to the block and suggests a visualization type based on the query results.
+
+{{< admonition type="note" >}}
+Saved queries is only available on Grafana Enterprise and Grafana Cloud.
+The **New from Saved Queries** option only displays when you have permission to read saved queries.
+{{< /admonition >}}
+
+To add a visualization from a saved query, follow these steps:
+
+1. In edit mode, select **New from Saved Queries** in one of the following ways:
+   - Type a forward slash (`/`) in an empty text block, hover your cursor over **Visualization**, and select **New from Saved Queries**. The text block becomes the visualization block.
+   - Click the plus icon at the top-left corner of a block, hover your cursor over **Visualization**, and select **New from Saved Queries**. Grafana adds the visualization block above the current block.
+   - At the bottom of the notebook, click the drop-down arrow next to **Visualization** and select **New from Saved Queries**. Grafana adds the visualization block at the end of the notebook.
+
+1. In the [**Saved queries** dialog box](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries-dialog-box), select the query you want to use.
+
+The new block uses the saved query title as its panel title.
+Grafana suggests a visualization type based on the query results for the notebook's time range.
+If the query doesn't return enough data for a suggestion, a **No visualization found** warning displays and the block uses the default visualization.
+To choose a different type, use **Change visualization**.
+
+If you close the **Saved queries** dialog box without selecting a query, Grafana doesn't add a block.
 
 ### Panel time range
 
