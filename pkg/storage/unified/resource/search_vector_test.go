@@ -168,6 +168,10 @@ func (f *fakeVectorBackend) SetLatestRV(context.Context, int64) error   { return
 func (f *fakeVectorBackend) TryAcquireReconcilerLock(context.Context) (func(), bool, error) {
 	return func() {}, true, nil
 }
+func (f *fakeVectorBackend) BackfillContentVersion(context.Context, string, string) (int, error) {
+	return 0, nil
+}
+
 func (f *fakeVectorBackend) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
@@ -524,7 +528,7 @@ func TestVectorSearch_NoUserInContextReturnsUnauthenticated(t *testing.T) {
 	}
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 
-	// context.Background() has no auth info — requireUserNamespace rejects
+	// t.Context() has no auth info — requireUserNamespace rejects
 	// with a 401 ErrorResult before any work happens (same shape as the
 	// other delegated-only RPCs).
 	resp, err := s.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{

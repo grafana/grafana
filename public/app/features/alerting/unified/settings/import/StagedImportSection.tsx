@@ -70,7 +70,7 @@ interface StagedConfigurationSectionProps {
 
 function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProps) {
   const { canPromote, canRevert } = getStagedConfigPermissions();
-  const { stagedConfig, liveConfig, isLoading, isError, error, refetch } = useStagedConfig();
+  const { stagedConfig, liveConfig, isLoading, isFetching, isError, error, refetch } = useStagedConfig();
 
   const isSyncManaged = stagedConfig?.managed_by === 'auto-sync';
   const syncUid = autoSync && hasAutoSyncSource(autoSync.state) ? autoSync.state.uid : '';
@@ -119,7 +119,13 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
             <Trans i18nKey="alerting.settings.import.error-body">
               The request to the Alerting API failed. Check your connection and try again.
             </Trans>
-            <Button variant="secondary" fill="outline" icon="sync" onClick={() => refetch()}>
+            <Button
+              variant="secondary"
+              fill="outline"
+              icon={isFetching ? 'spinner' : 'sync'}
+              disabled={isFetching}
+              onClick={() => refetch()}
+            >
               <Trans i18nKey="alerting.settings.import.error-retry">Retry</Trans>
             </Button>
           </Stack>

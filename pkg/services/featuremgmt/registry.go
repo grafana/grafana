@@ -18,6 +18,15 @@ var (
 	// Register each toggle here
 	standardFeatureFlags = []FeatureFlag{
 		{
+			Name:         "dataviz.statRefresh",
+			Description:  "Enables the new stat panel",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			Generate:     Generate{React: true},
+			HideFromDocs: true,
+			Expression:   "false",
+		},
+		{
 			Name:        "grafana.responsiveTimePickerTabs",
 			Description: "Enable tabs and an inline calendar in the compact time range picker",
 			Stage:       FeatureStageExperimental,
@@ -733,6 +742,14 @@ var (
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{Go: true, React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookAnnotations",
+			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
 			Expression:  "false",
 		},
@@ -1508,7 +1525,7 @@ var (
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: true,
 			Expression:   "false",
-			Generate:     Generate{Go: true},
+			Generate:     Generate{Go: true, React: true},
 		},
 		{
 			Name:         "alerting.ruleQualityFix",
@@ -1937,7 +1954,7 @@ var (
 		{
 			Name:         "alertingImportAlertmanagerAPI",
 			Description:  "Enables the API to import Alertmanager configuration",
-			Stage:        FeatureStagePublicPreview,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: false,
 			Expression:   "false",
@@ -2108,6 +2125,14 @@ var (
 		{
 			Name:        "dataviz.reverseColorScheme",
 			Description: "Enable the option to reverse by value color schemes",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDatavizSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dataviz.colorByValue",
+			Description: "Enable the option to color categorical palettes by value",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
@@ -2892,7 +2917,7 @@ var (
 		{
 			Name:            "alerting.syncExternalAlertmanager",
 			Description:     "Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source",
-			Stage:           FeatureStagePrivatePreview,
+			Stage:           FeatureStageGeneralAvailability,
 			Generate:        Generate{Go: true, React: true, LegacyFrontend: true},
 			Owner:           grafanaAlertingSquad,
 			RequiresRestart: true,
@@ -2998,6 +3023,15 @@ var (
 		{
 			Name:         "search.perResourceFolderTree",
 			Description:  "Allow recursive folder filters in per-resource search APIs",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaSearchAndStorageSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
+			Name:         "search.elasticsearchPilot",
+			Description:  "Use the configured Elasticsearch search adapter for the pilot dashboard namespace",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaSearchAndStorageSquad,
 			HideFromDocs: true,
@@ -3474,6 +3508,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "alerting.remoteSmtpDisabled",
+			Description:  "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "grafana.pluginExtensionReactElementProps",
 			Description:  "Pass React elements in plugin extension props by reference",
 			Stage:        FeatureStageExperimental,
@@ -3615,6 +3658,15 @@ var (
 		{
 			Name:         "grafana.folderPickerFolderEditAccess",
 			Description:  "Shows folders the user cannot edit as read only in the folder picker, instead of hiding them",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
+			Name:         "grafana.folderPickerSearchFullPath",
+			Description:  "Shows the full path of each folder in the folder picker search results, instead of only its immediate parent",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaFrontendNavigation,
 			HideFromDocs: true,
