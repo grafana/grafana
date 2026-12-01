@@ -619,6 +619,7 @@ import (
 	_ "github.com/grafana/saml"
 	_ "github.com/grafana/tempo/pkg/traceql"
 	_ "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
+	_ "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	_ "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
 	_ "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
 	_ "github.com/hashicorp/go-hclog"
