@@ -44,6 +44,33 @@ describe('StatLayout', () => {
     expect(getComputedStyle(container.firstElementChild!).textAlign).toBe('left');
   });
 
+  it('lets the text fill the panel width when the chart is a backdrop, so the small badge sits at the right', () => {
+    const { container } = setup({ size: 'small', comparison: <span>badge</span> });
+    const text = container.firstElementChild!.firstElementChild!;
+
+    expect(getComputedStyle(text).flexGrow).toBe('1');
+    expect(getComputedStyle(screen.getByText('Requests')).marginRight).toBe('auto');
+  });
+
+  it('pushes the small badge to the right even without a label', () => {
+    setup({ size: 'small', value: { text: '4.82', numeric: 4.82 }, comparison: <span>badge</span> });
+
+    expect(getComputedStyle(screen.getByText('badge').parentElement!).justifyContent).toBe('flex-end');
+  });
+
+  it('keeps the label at the left when there is no badge', () => {
+    setup({ size: 'small' });
+
+    expect(getComputedStyle(screen.getByText('Requests')).marginRight).toBe('auto');
+    expect(getComputedStyle(screen.getByText('Requests')).marginLeft).not.toBe('auto');
+  });
+
+  it('keeps the text block as wide as its content beside a chart', () => {
+    const { container } = setup({ size: 'large', width: 528, height: 176 });
+
+    expect(getComputedStyle(container.firstElementChild!.firstElementChild!).flexGrow).not.toBe('1');
+  });
+
   it('exposes the layout format', () => {
     const { container } = setup({ size: 'medium', format: 'tall' });
 
