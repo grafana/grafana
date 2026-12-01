@@ -66,6 +66,24 @@ func TestProvisioningHostOptions(t *testing.T) {
 	require.Nil(t, watcher, "the API server keeps the supplied clients in sync")
 }
 
+func TestJobQueueHostOptions(t *testing.T) {
+	h := newTestServerHost(newFakeProvisioningAPI(t, nil))
+	h.cfg.AppURL = "https://grafana.internal/"
+	h.cfg.ProvisioningPublicRootURL = "https://grafana.example.com/"
+	screenshots := pullrequest.NewNoOpRenderer()
+
+	r := &ProvisioningRunner{Runtime: &runner.Runtime{Cfg: setting.NewCfg()}}
+	for _, opt := range h.jobQueueOptions(screenshots) {
+		opt(r)
+	}
+
+	require.Same(t, screenshots, r.screenshotRenderer)
+	urls, err := r.PullRequestURLs()
+	require.NoError(t, err)
+	assert.Equal(t, "https://grafana.internal/", urls.Internal(t.Context(), "default"), "links keep the app URL")
+	assert.Equal(t, "https://grafana.example.com/", urls.Public(t.Context(), "default"), "images use the public root URL")
+}
+
 func TestAwaitBootstrap(t *testing.T) {
 	t.Run("waits for both the provisioning API and the bootstrap repository", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {

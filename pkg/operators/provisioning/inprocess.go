@@ -201,11 +201,15 @@ func ProvideJobQueueService(
 }
 
 func (h serverHost) jobQueue(screenshots pullrequest.ScreenshotRenderer, opts inprocess.Options) *JobQueueService {
-	return &JobQueueService{h.start(provisioningapis.JobQueueServiceName, NewJobQueueOperator, nil, opts,
+	return &JobQueueService{h.start(provisioningapis.JobQueueServiceName, NewJobQueueOperator, nil, opts, h.jobQueueOptions(screenshots)...)}
+}
+
+func (h serverHost) jobQueueOptions(screenshots pullrequest.ScreenshotRenderer) []Option {
+	return []Option{
 		WithJobQueueConfig(serverJobQueueConfig(h.cfg)),
 		WithScreenshotRenderer(screenshots),
 		WithPullRequestURLs(pullrequest.URLsFromConfig(h.cfg)),
-	)}
+	}
 }
 
 // ProvideJobsService is called by Wire.
