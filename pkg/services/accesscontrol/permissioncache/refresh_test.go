@@ -37,7 +37,7 @@ func TestRefreshCreator(t *testing.T) {
 			ctx := context.WithValue(t.Context(), requestKey{}, "metadata")
 			spans := tracetest.NewSpanRecorder()
 			provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(spans))
-			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 			ctx, parent := provider.Tracer("test").Start(ctx, "create")
 			defer parent.End()
 			var deadline time.Time

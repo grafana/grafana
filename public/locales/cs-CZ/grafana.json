@@ -893,7 +893,8 @@
       "label-disabled": "Zdroj dat",
       "message": {
         "please-select-a-data-source": "Vyberte zdroj dat"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Období, během kterého musí být splněna podmínka prahové hodnoty pro spuštění výstrahy. Výběrem možnosti „Žádné“ se spustí výstraha okamžitě po splnění podmínky.",
@@ -1957,7 +1958,8 @@
           "title": "Zdroj dat"
         },
         "label": "Zdroj dat",
-        "required-message": "Vyberte zdroj dat"
+        "required-message": "Vyberte zdroj dat",
+        "rules-sources-error": ""
       },
       "error": "Nepodařilo se importovat pravidla výstrah: {{error}}",
       "group": {
@@ -2016,7 +2018,6 @@
         "preview-config-aria": "Zobrazit náhled konfigurace",
         "preview-rules-aria": "Náhled pravidel výstrah",
         "routing": "Směrování oznámení",
-        "routing-none": "Není vybrán žádný strom zásad",
         "routing-tree": "Strom zásad: {{name}}",
         "rules-error": "",
         "rules-skipped": "Pravidla výstrah nebudou importována.",
@@ -3340,6 +3341,8 @@
         "action": "Zobrazit pravidla v Prometheus Alerting",
         "body": "Jejich pravidla pro výstrahy a záznamy se zde již nezobrazují.",
         "inline-action": "Zobrazit",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} zdroj dat spravuje plugin Prometheus Alerting",
         "inline_few": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
         "inline_many": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
@@ -3393,6 +3396,10 @@
       "return-button": {
         "title": "Pravidla výstrah"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Použít nové prostředí",
         "view-previous-experience-deprecated": "Vrátit se k předchozímu prostředí (zastaralé)"
@@ -3409,6 +3416,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Chyby při načítání pravidel",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Konfiguraci pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-grafana-rules-state": "Stav pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-rules-config": "Konfiguraci pravidel se nepodařilo načíst z <2>{{dataSource}}</2>",
@@ -4420,7 +4428,8 @@
     },
     "unified-alert-list": {
       "clear": "Vymazat",
-      "text-loading": "Načítání…"
+      "text-loading": "Načítání…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Je nám líto, ale nemáte potřebná oprávnění k čtení pravidel výstrah.",
@@ -6713,6 +6722,10 @@
       "paused": "Tato nástěnka byla pozastavena správcem",
       "try-again-later": "Zkuste to později znovu"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Opravdu chcete odebrat tento panel?"
@@ -8183,6 +8196,9 @@
       "title-delete-all-transformations": "Odstranit všechny transformace?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -10684,6 +10700,27 @@
         "otherGroup": "Ostatní"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_few": "",
+        "with-decimals_many": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -11204,6 +11241,13 @@
         "placement-options": {
           "label-bottom": "Dolní",
           "label-right": "Vpravo"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_few": "",
+          "values_many": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11299,6 +11343,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Jedno kliknutí"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Přidat odkaz",
@@ -13999,6 +14046,7 @@
       "open": "Hlavní nabídka",
       "pin-error": "Aktualizace připnutých položek nabídky se nezdařila",
       "pinned-list-label": "Připnuté položky",
+      "section-resize": "",
       "undock": "Odpojit nabídku"
     },
     "megamenu-item": {
@@ -14207,12 +14255,32 @@
         "undo-label": "Úprava asistenta"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Zrušit",
       "confirm-discard": "Zahodit",
       "confirm-keep": "Ponechat",
       "confirm-text": "Chcete zachovat změny provedené při prohlížení tohoto zápisníku?",
       "confirm-title": "Neuložené změny panelu"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15670,6 +15738,7 @@
       "actions": "",
       "classic-file-provisioning": "Spravuje: Zajišťování souborů",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Spravuje: Kubectl",
       "manage-repository": "Spravovat úložiště",
       "plugin": "Spravováno pluginem {{id}}",
@@ -17579,6 +17648,13 @@
       "wide-list": "Široký seznam",
       "wide-list-desc": "Horizontální, název a hodnota, plošný minigraf, jedna barva"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Statistika",
       "stat-color-background": "Statistika – barevné pozadí",
@@ -18130,6 +18206,10 @@
       "time-zone-option": "Časové pásmo",
       "time-zone-selection": "Volba časového pásma"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Použít časový rozsah",
       "default-error": "Zadejte datum ({{dateExample}}) nebo relativní čas ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -18147,6 +18227,12 @@
       "to": "do",
       "zoom-out-button": "Oddálit časový rozsah",
       "zoom-out-tooltip-new": "Oddálení časového rozsahu <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Použít časový rozsah",
@@ -18376,6 +18462,7 @@
           "binary-operation": "Binární operace",
           "reduce-row": "Zmenšit řádek",
           "row-index": "Index řádku",
+          "template": "",
           "unary-operation": "Unární operace"
         }
       },
@@ -19078,6 +19165,18 @@
         "prepare-spatial-field": "Připravit prostorové pole",
         "transform": "Transformovat"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

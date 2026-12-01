@@ -883,7 +883,8 @@
       "label-disabled": "Datenquelle",
       "message": {
         "please-select-a-data-source": "Bitte wählen Sie eine Datenquelle aus"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Zeitraum, in dem die Schwellenwertbedingung erfüllt sein muss, damit eine Warnung ausgelöst wird. Wenn Sie „Keine“ auswählen, wird die Warnung sofort ausgelöst, sobald die Bedingung erfüllt ist.",
@@ -1937,7 +1938,8 @@
           "title": "Datenquelle"
         },
         "label": "Datenquelle",
-        "required-message": "Bitte wählen Sie eine Datenquelle aus"
+        "required-message": "Bitte wählen Sie eine Datenquelle aus",
+        "rules-sources-error": ""
       },
       "error": "Import der Warnregeln fehlgeschlagen: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Vorschau der Konfiguration ansehen",
         "preview-rules-aria": "Vorschau der Warnregeln ansehen",
         "routing": "Benachrichtigungs-Routing",
-        "routing-none": "Keine Richtlinienstruktur ausgewählt",
         "routing-tree": "Richtlinienstruktur: {{name}}",
         "rules-error": "",
         "rules-skipped": "Warnregeln werden nicht importiert.",
@@ -3292,6 +3293,8 @@
         "action": "Regeln in Prometheus Alerting anzeigen",
         "body": "Ihre Warn- und Aufnahmeregeln werden hier nicht mehr angezeigt.",
         "inline-action": "Anzeigen",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} Datenquelle wird vom Plugin von Prometheus Alerting verwaltet",
         "inline_other": "{{count}} Datenquellen werden vom Plugin von Prometheus Alerting verwaltet",
         "title_one": "{{count}} Datenquelle wird vom Plugin von Prometheus Alerting verwaltet",
@@ -3341,6 +3344,10 @@
       "return-button": {
         "title": "Warnregeln"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Neue Benutzeroberfläche verwenden",
         "view-previous-experience-deprecated": "Zurück zur vorherigen Oberfläche (veraltet)"
@@ -3353,6 +3360,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Fehler beim Laden der Regeln",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Fehler beim Laden der Regelkonfiguration in Grafana:",
       "failed-to-load-grafana-rules-state": "Fehler beim Laden des Regelstatus in Grafana:",
       "failed-to-load-rules-config": "Fehler beim Laden der Regelkonfiguration von <2>{{dataSource}}</2>",
@@ -4342,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Löschen",
-      "text-loading": "Wird geladen ..."
+      "text-loading": "Wird geladen ...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Leider haben Sie nicht die erforderlichen Berechtigungen, um Warnregeln zu lesen.",
@@ -6613,6 +6622,10 @@
       "paused": "Dieses Dashboard wurde vom Administrator pausiert",
       "try-again-later": "Versuchen Sie es später erneut"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Sind Sie sicher, dass Sie dieses Panel entfernen möchten?"
@@ -8069,6 +8082,9 @@
       "title-delete-all-transformations": "Alle Transformationen löschen?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -10516,6 +10532,25 @@
         "otherGroup": "Sonstiges"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -11034,6 +11069,11 @@
         "placement-options": {
           "label-bottom": "Unten",
           "label-right": "Rechts"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11129,6 +11169,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Ein-Klick-Modus"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Link hinzufügen",
@@ -13785,6 +13828,7 @@
       "open": "Hauptmenü",
       "pin-error": "Die angehefteten Menüelemente konnten nicht aktualisiert werden",
       "pinned-list-label": "Fixierte Elemente",
+      "section-resize": "",
       "undock": "Menü abdocken"
     },
     "megamenu-item": {
@@ -13983,12 +14027,32 @@
         "undo-label": "Bearbeitung in Assistant"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Abbrechen",
       "confirm-discard": "Verwerfen",
       "confirm-keep": "Behalten",
       "confirm-text": "Möchten Sie die Änderungen beibehalten, die Sie beim Anzeigen dieses Notizbuchs vorgenommen haben?",
       "confirm-title": "Nicht gespeicherte Änderungen am Panel"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15434,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Verwaltet von: Dateibereitstellung",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Verwaltet von: Kubectl",
       "manage-repository": "Repository verwalten",
       "plugin": "Verwaltet von: Plugin {{id}}",
@@ -17295,6 +17360,13 @@
       "wide-list": "Breite Liste",
       "wide-list-desc": "Horizontal, Name und Wert, Bereichs-Sparkline, einfarbig"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Stat.",
       "stat-color-background": "Stat. – Farbhintergrund",
@@ -17842,6 +17914,10 @@
       "time-zone-option": "Zeitzone",
       "time-zone-selection": "Zeitzonenauswahl"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Zeitbereich anwenden",
       "default-error": "Geben Sie ein Datum ({{dateExample}}) oder eine relative Zeit ein ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17859,6 +17935,12 @@
       "to": "bis",
       "zoom-out-button": "Zeitbereich verkleinern",
       "zoom-out-tooltip-new": "Zeitbereich verkleinern <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Zeitbereich anwenden",
@@ -18088,6 +18170,7 @@
           "binary-operation": "Binäre Operation",
           "reduce-row": "Zeile reduzieren",
           "row-index": "Zeilenindex",
+          "template": "",
           "unary-operation": "Unäre Operation"
         }
       },
@@ -18790,6 +18873,18 @@
         "prepare-spatial-field": "Räumliches Feld vorbereiten",
         "transform": "Transformieren"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

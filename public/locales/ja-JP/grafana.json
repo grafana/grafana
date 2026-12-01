@@ -878,7 +878,8 @@
       "label-disabled": "データソース",
       "message": {
         "please-select-a-data-source": "データソースを選択してください"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "アラートをトリガーするために、しきい値の条件を満たす必要がある期間。「なし」を選択すると、条件が満たされた時点ですぐにアラートが発生します。",
@@ -1927,7 +1928,8 @@
           "title": "データソース"
         },
         "label": "データソース",
-        "required-message": "データソースを選択してください"
+        "required-message": "データソースを選択してください",
+        "rules-sources-error": ""
       },
       "error": "アラートルールのインポートに失敗しました：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "設定をプレビュー",
         "preview-rules-aria": "アラートルールをプレビューする",
         "routing": "通知ルーティング",
-        "routing-none": "ポリシーツリーが選択されていません",
         "routing-tree": "ポリシーツリー：{{name}}",
         "rules-error": "",
         "rules-skipped": "アラートルールはインポートされません。",
@@ -3268,6 +3269,8 @@
         "action": "Prometheus Alertingでルールを表示",
         "body": "これらのアラートルールとレコーディングルールは、ここには表示されなくなりました。",
         "inline-action": "表示",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています",
         "title_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "アラートルール"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "新しいエクスペリエンスを使用",
         "view-previous-experience-deprecated": "以前の表示に戻す（非推奨）"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "ルールの読み込みエラー",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Grafanaルール設定の読み込みに失敗しました：",
       "failed-to-load-grafana-rules-state": "Grafanaルールの状態の読み込みに失敗しました：",
       "failed-to-load-rules-config": "<2>{{dataSource}}</2>からのルール設定の読み込みに失敗しました",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "消去",
-      "text-loading": "読み込み中..."
+      "text-loading": "読み込み中...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "申し訳ありませんが、アラートルールの読み取りに必要な権限がありません。",
@@ -6563,6 +6572,10 @@
       "paused": "このダッシュボードは管理者によって一時停止されています",
       "try-again-later": "後でやり直してください"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "このパネルを削除してもよろしいですか？"
@@ -8012,6 +8025,9 @@
       "title-delete-all-transformations": "すべての変換を削除しますか？"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -10432,6 +10448,24 @@
         "otherGroup": "その他"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10949,6 +10983,10 @@
         "placement-options": {
           "label-bottom": "下",
           "label-right": "右"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11044,6 +11082,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "ワンクリック"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "リンクの追加",
@@ -13678,6 +13719,7 @@
       "open": "メインメニュー",
       "pin-error": "ピン留めしたメニュー項目の更新に失敗しました",
       "pinned-list-label": "ピン留めした項目",
+      "section-resize": "",
       "undock": "メニューの固定を解除"
     },
     "megamenu-item": {
@@ -13871,12 +13913,32 @@
         "undo-label": "Assistantによる編集"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "キャンセル",
       "confirm-discard": "破棄",
       "confirm-keep": "保持する",
       "confirm-text": "このノートブックの表示中に加えた変更を保持しますか？",
       "confirm-title": "未保存のパネルの変更"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15316,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "管理元：ファイルプロビジョニング",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理元：Kubectl",
       "manage-repository": "リポジトリを管理",
       "plugin": "管理元：プラグイン{{id}}",
@@ -17153,6 +17216,13 @@
       "wide-list": "ワイドリスト",
       "wide-list-desc": "水平、名前と値、面スパークライン、単色"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "統計",
       "stat-color-background": "統計 - 背景色",
@@ -17698,6 +17768,10 @@
       "time-zone-option": "タイムゾーン",
       "time-zone-selection": "タイムゾーンの選択"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "時間範囲を適用",
       "default-error": "日付（{{dateExample}}）または相対時間（{{relativeTimeExample1}}、{{relativeTimeExample2}}）を入力してください",
@@ -17715,6 +17789,12 @@
       "to": "へ",
       "zoom-out-button": "時間範囲をズームアウト",
       "zoom-out-tooltip-new": "時間範囲ズームアウト <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "時間範囲を適用",
@@ -17944,6 +18024,7 @@
           "binary-operation": "二項演算",
           "reduce-row": "行の削減",
           "row-index": "行インデックス",
+          "template": "",
           "unary-operation": "単項演算"
         }
       },
@@ -18646,6 +18727,18 @@
         "prepare-spatial-field": "空間フィールドを準備",
         "transform": "変換"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

@@ -878,7 +878,8 @@
       "label-disabled": "資料來源",
       "message": {
         "please-select-a-data-source": "請選擇一個資料來源"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "必須滿足閾值條件才能觸發警報的期間。選擇「無」表示條件一旦符合，即可觸發警報。",
@@ -1927,7 +1928,8 @@
           "title": "資料來源"
         },
         "label": "資料來源",
-        "required-message": "請選擇一個資料來源"
+        "required-message": "請選擇一個資料來源",
+        "rules-sources-error": ""
       },
       "error": "無法匯入警報規則：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "預覽設定",
         "preview-rules-aria": "預覽警示規則",
         "routing": "通知路由",
-        "routing-none": "未選取政策樹",
         "routing-tree": "政策樹：{{name}}",
         "rules-error": "",
         "rules-skipped": "警示規則不會匯入。",
@@ -3268,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中檢視規則",
         "body": "這裡不再顯示其警示和錄製規則。",
         "inline-action": "檢視",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理",
         "title_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "警報規則"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "使用新體驗",
         "view-previous-experience-deprecated": "還原為之前的體驗（已停用）"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "載入規則時發生錯誤",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "無法載入 Grafana 規則設定：",
       "failed-to-load-grafana-rules-state": "無法載入 Grafana 規則狀態：",
       "failed-to-load-rules-config": "無法從 <2>{{dataSource}}</2> 載入規則設定",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "清除",
-      "text-loading": "正在載入…"
+      "text-loading": "正在載入…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "抱歉，您沒有讀取警示規則的權限。",
@@ -6563,6 +6572,10 @@
       "paused": "管理員已暫停此儀表板",
       "try-again-later": "稍後再試"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "確定要刪除這個面板嗎？"
@@ -8012,6 +8025,9 @@
       "title-delete-all-transformations": "是否要刪除所有轉換？"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -10432,6 +10448,24 @@
         "otherGroup": "其他"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10949,6 +10983,10 @@
         "placement-options": {
           "label-bottom": "底部",
           "label-right": "靠右"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11044,6 +11082,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "一鍵"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "新增連結",
@@ -13678,6 +13719,7 @@
       "open": "主選單",
       "pin-error": "無法更新已釘選的選單項目",
       "pinned-list-label": "釘選項目",
+      "section-resize": "",
       "undock": "取消快速存取功能表"
     },
     "megamenu-item": {
@@ -13871,12 +13913,32 @@
         "undo-label": "助理編輯"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "取消",
       "confirm-discard": "捨棄",
       "confirm-keep": "保留",
       "confirm-text": "要保留您在檢視此筆記本時所做的變更嗎？",
       "confirm-title": "未儲存的面板變更"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15316,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：檔案佈建",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理儲存庫",
       "plugin": "管理者：外掛程式 {{id}}",
@@ -17153,6 +17216,13 @@
       "wide-list": "寬版清單",
       "wide-list-desc": "水平，名稱和數值，區域迷你圖，單色"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "統計資料",
       "stat-color-background": "統計資料 - 顏色背景",
@@ -17698,6 +17768,10 @@
       "time-zone-option": "時區",
       "time-zone-selection": "時區選擇"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "套用時間範圍",
       "default-error": "輸入日期 ({{dateExample}}) 或相對時間（{{relativeTimeExample1}}，{{relativeTimeExample2}}）",
@@ -17715,6 +17789,12 @@
       "to": "至",
       "zoom-out-button": "縮小時間範圍",
       "zoom-out-tooltip-new": "時間範圍縮小 <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "套用時間範圍",
@@ -17944,6 +18024,7 @@
           "binary-operation": "二元運算",
           "reduce-row": "減少列",
           "row-index": "列索引",
+          "template": "",
           "unary-operation": "一元運算"
         }
       },
@@ -18646,6 +18727,18 @@
         "prepare-spatial-field": "準備空間欄位",
         "transform": "轉變"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

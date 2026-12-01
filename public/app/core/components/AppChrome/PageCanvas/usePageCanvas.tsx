@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
-import { ASSISTANT_PLUGIN_ID } from 'app/core/constants';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
 import { useSelector } from 'app/types/store';
 
@@ -36,7 +36,7 @@ export function usePageCanvas(enabled: boolean, chromeState: AppChromeState): Pa
   const { components } = usePluginComponents<PageCanvasProps>({
     extensionPointId: PluginExtensionPoints.PageCanvas,
   });
-  const pane = enabled ? renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_PLUGIN_ID }) : null;
+  const pane = enabled ? renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_APP_ID }) : null;
   // The model's callbacks belong to the mounted component: a remount starts with no canvas until it sets one.
   if (pane === null && model !== null) {
     setModel(null);

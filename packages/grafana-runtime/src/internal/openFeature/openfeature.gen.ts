@@ -14,6 +14,8 @@ import {
 
 // Flag key constants for programmatic access
 export const FlagKeys = {
+  /** Enables multiple points of integration for Adaptive Logs Time Machine. */
+  AdaptivelogsEnableTimeMachine: "adaptivelogs.enableTimeMachine",
   /** Enable configuration of alert enrichments in Grafana Cloud. */
   AlertEnrichment: "alertEnrichment",
   /** Enables the alert rule restore feature */
@@ -22,6 +24,8 @@ export const FlagKeys = {
   AlertingDataSourceManagedRouteProxy: "alerting.dataSourceManagedRouteProxy",
   /** Enables the separate Grafana-managed Alert rules and Recording rules list pages, replacing the combined rule list */
   AlertingGmaOnlyListView: "alerting.gmaOnlyListView",
+  /** Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView */
+  AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
@@ -30,6 +34,8 @@ export const FlagKeys = {
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
   AlertingRuleQualityFixAll: "alerting.ruleQualityFixAll",
+  /** Enable team-scoped alert rule quality policies, one per team, alongside the org policy. */
+  AlertingRuleQualityTeamPolicies: "alerting.ruleQualityTeamPolicies",
   /** Enable assistant reviews on the alert quality page. */
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
@@ -156,6 +162,8 @@ export const FlagKeys = {
   DatavizExperimentalColorSchemes: "dataviz.experimentalColorSchemes",
   /** Enable the option to reverse by value color schemes */
   DatavizReverseColorScheme: "dataviz.reverseColorScheme",
+  /** Enables the new stat panel */
+  DatavizStatRefresh: "dataviz.statRefresh",
   /** Enables tabular numerals for visualization legend values */
   DatavizTabularNums: "dataviz.tabularNums",
   /** Disables legacy scripted dashboards, which are deprecated and will be removed in Grafana 14. Set to false to temporarily restore them. */
@@ -180,6 +188,8 @@ export const FlagKeys = {
   GrafanaAnnouncementBannerDismissible: "grafana.announcementBannerDismissible",
   /** Lets Grafana Assistant show a conversation's canvas as tabs above the page */
   GrafanaAssistantPageCanvas: "grafana.assistantPageCanvas",
+  /** Enable tracking of bootdata property access */
+  GrafanaBootdataAnalytics: "grafana.bootdataAnalytics",
   /** Shows dashboard tags in the command palette */
   GrafanaCmdkDashboardTags: "grafana.cmdkDashboardTags",
   /** Uses the hybrid (lexical + semantic) search endpoint as the dashboard search backend in the command palette */
@@ -228,6 +238,8 @@ export const FlagKeys = {
   GrafanaFilterablePanels: "grafana.filterablePanels",
   /** Shows folders the user cannot edit as read only in the folder picker, instead of hiding them */
   GrafanaFolderPickerFolderEditAccess: "grafana.folderPickerFolderEditAccess",
+  /** Shows the full path of each folder in the folder picker search results, instead of only its immediate parent */
+  GrafanaFolderPickerSearchFullPath: "grafana.folderPickerSearchFullPath",
   /** Adds an experimental Protomaps vector basemap to the geomap panel */
   GrafanaGeomapProtomapsBasemap: "grafana.geomapProtomapsBasemap",
   /** Enables usage of the new annotations API client */
@@ -280,6 +292,8 @@ export const FlagKeys = {
   GrafanaPreserveLoginTabTitle: "grafana.preserveLoginTabTitle",
   /** Disables creating new recorded queries while preserving access to existing queries */
   GrafanaRecordedQueriesDisableCreate: "grafana.recordedQueriesDisableCreate",
+  /** Enable tabs and an inline calendar in the compact time range picker */
+  GrafanaResponsiveTimePickerTabs: "grafana.responsiveTimePickerTabs",
   /** Enables Saved Dashboard Views: per-dashboard saved variable, filter and time range state */
   GrafanaSavedDashboardViews: "grafana.savedDashboardViews",
   /** Enables the dedicated Saved queries page and its navigation entry */
@@ -306,6 +320,8 @@ export const FlagKeys = {
   GraphiteBackendMode: "graphiteBackendMode",
   /** Render native histogram (exponential and NHCB) zero and negative heatmap buckets on a symlog y-axis */
   HeatmapNegativeLogBuckets: "heatmapNegativeLogBuckets",
+  /** Routes read-only user requests in the frontend from /api to the /apis endpoint. Depends on kubernetesUsersReadApi */
+  IamUseKubernetesUsersReadApi: "iam.useKubernetesUsersReadApi",
   /** Enables an inline version of Log Details that creates no new scrolls */
   InlineLogDetailsNoScrolls: "inlineLogDetailsNoScrolls",
   /** Adds support for Kubernetes correlations */
@@ -435,6 +451,17 @@ export const FlagKeys = {
 } as const;
 
 /**
+ * Enables multiple points of integration for Adaptive Logs Time Machine.
+ *
+ * **Details:**
+ * - flag key: `adaptivelogs.enableTimeMachine`
+ * - default value: `false`
+ */
+export const useFlagAdaptivelogsEnableTimeMachine = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("adaptivelogs.enableTimeMachine", false, options).value;
+};
+
+/**
  * Enable configuration of alert enrichments in Grafana Cloud.
  *
  * **Details:**
@@ -479,6 +506,17 @@ export const useFlagAlertingGmaOnlyListView = (options?: ReactFlagEvaluationOpti
 };
 
 /**
+ * Adds a Legacy groups tab to the Grafana-managed rule list pages, for converting evaluation groups into subfolders. Needs alerting.gmaOnlyListView
+ *
+ * **Details:**
+ * - flag key: `alerting.legacyGroupsMigration`
+ * - default value: `false`
+ */
+export const useFlagAlertingLegacyGroupsMigration = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.legacyGroupsMigration", false, options).value;
+};
+
+/**
  * Enable manually starting an Assistant investigation from the alert instance drawer.
  *
  * **Details:**
@@ -520,6 +558,17 @@ export const useFlagAlertingRuleQualityFix = (options?: ReactFlagEvaluationOptio
  */
 export const useFlagAlertingRuleQualityFixAll = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQualityFixAll", false, options).value;
+};
+
+/**
+ * Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
+ *
+ * **Details:**
+ * - flag key: `alerting.ruleQualityTeamPolicies`
+ * - default value: `false`
+ */
+export const useFlagAlertingRuleQualityTeamPolicies = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.ruleQualityTeamPolicies", false, options).value;
 };
 
 /**
@@ -1216,6 +1265,17 @@ export const useFlagDatavizReverseColorScheme = (options?: ReactFlagEvaluationOp
 };
 
 /**
+ * Enables the new stat panel
+ *
+ * **Details:**
+ * - flag key: `dataviz.statRefresh`
+ * - default value: `false`
+ */
+export const useFlagDatavizStatRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dataviz.statRefresh", false, options).value;
+};
+
+/**
  * Enables tabular numerals for visualization legend values
  *
  * **Details:**
@@ -1345,6 +1405,17 @@ export const useFlagGrafanaAnnouncementBannerDismissible = (options?: ReactFlagE
  */
 export const useFlagGrafanaAssistantPageCanvas = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.assistantPageCanvas", false, options).value;
+};
+
+/**
+ * Enable tracking of bootdata property access
+ *
+ * **Details:**
+ * - flag key: `grafana.bootdataAnalytics`
+ * - default value: `false`
+ */
+export const useFlagGrafanaBootdataAnalytics = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.bootdataAnalytics", false, options).value;
 };
 
 /**
@@ -1609,6 +1680,17 @@ export const useFlagGrafanaFilterablePanels = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagGrafanaFolderPickerFolderEditAccess = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.folderPickerFolderEditAccess", false, options).value;
+};
+
+/**
+ * Shows the full path of each folder in the folder picker search results, instead of only its immediate parent
+ *
+ * **Details:**
+ * - flag key: `grafana.folderPickerSearchFullPath`
+ * - default value: `false`
+ */
+export const useFlagGrafanaFolderPickerSearchFullPath = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.folderPickerSearchFullPath", false, options).value;
 };
 
 /**
@@ -1898,6 +1980,17 @@ export const useFlagGrafanaRecordedQueriesDisableCreate = (options?: ReactFlagEv
 };
 
 /**
+ * Enable tabs and an inline calendar in the compact time range picker
+ *
+ * **Details:**
+ * - flag key: `grafana.responsiveTimePickerTabs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaResponsiveTimePickerTabs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.responsiveTimePickerTabs", false, options).value;
+};
+
+/**
  * Enables Saved Dashboard Views: per-dashboard saved variable, filter and time range state
  *
  * **Details:**
@@ -2038,6 +2131,17 @@ export const useFlagGraphiteBackendMode = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagHeatmapNegativeLogBuckets = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("heatmapNegativeLogBuckets", false, options).value;
+};
+
+/**
+ * Routes read-only user requests in the frontend from /api to the /apis endpoint. Depends on kubernetesUsersReadApi
+ *
+ * **Details:**
+ * - flag key: `iam.useKubernetesUsersReadApi`
+ * - default value: `false`
+ */
+export const useFlagIamUseKubernetesUsersReadApi = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("iam.useKubernetesUsersReadApi", false, options).value;
 };
 
 /**

@@ -2,7 +2,6 @@ package queryhistory
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -101,7 +100,7 @@ func testScenario(t *testing.T, desc string, isViewer bool, hasDatasourceExplore
 			Permissions: permissions,
 		}
 
-		_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Email: "signed.in.user@test.com",
 			Name:  "Signed In User",
 			Login: "signed_in_user",

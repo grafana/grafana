@@ -1,14 +1,15 @@
 package identity_test
 
 import (
-	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/grafana/authlib/authn"
 	authtypes "github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -36,7 +37,7 @@ type callers struct {
 
 func identities(t *testing.T) callers {
 	t.Helper()
-	_, provisioner, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	_, provisioner, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	return callers{
 		user:        &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"},
@@ -45,6 +46,15 @@ func identities(t *testing.T) callers {
 		orgAdmin:    &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "org-admin", OrgRole: authtypes.RoleAdmin},
 		serverAdmin: &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "server-admin", IsGrafanaAdmin: true},
 	}
+}
+
+const classicFPAssignerServiceIdentity = "test-classic-fp-assigner"
+
+// A registration lasts for the whole test binary, so the tests share this one.
+func init() {
+	identity.RegisterClassicFPAssigner(func(auth authtypes.AuthInfo) bool {
+		return auth != nil && slices.Equal(auth.GetExtra()[authn.ServiceIdentityKey], []string{classicFPAssignerServiceIdentity})
+	})
 }
 
 func TestCheckWriteAuthz(t *testing.T) {
@@ -114,6 +124,28 @@ func TestCheckClassicFPAssignment(t *testing.T) {
 	t.Run("only the file who.provisioner may assign it", func(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(who.user, managedBy(t, classicFP))))
 		require.NoError(t, identity.CheckClassicFPAssignment(who.service, managedBy(t, classicFP)))
+	})
+
+	t.Run("a registered assigner may assign it", func(t *testing.T) {
+		withClaim := func(typ authtypes.IdentityType, serviceIdentity string) authtypes.AuthInfo {
+			return &identity.StaticRequester{
+				Type:    typ,
+				UserUID: "8042171d-6044-424f-962c-ded606c0670b",
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
+					Rest: authn.AccessTokenClaims{ServiceIdentity: serviceIdentity},
+				},
+			}
+		}
+
+		require.NoError(t, identity.CheckClassicFPAssignment(withClaim(authtypes.TypeAccessPolicy, classicFPAssignerServiceIdentity), managedBy(t, classicFP)))
+		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(withClaim(authtypes.TypeAccessPolicy, "another-service"), managedBy(t, classicFP))))
+		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(withClaim(authtypes.TypeAccessPolicy, ""), managedBy(t, classicFP))))
+	})
+
+	t.Run("a second assigner or a nil one panics", func(t *testing.T) {
+		require.Panics(t, func() { identity.RegisterClassicFPAssigner(func(authtypes.AuthInfo) bool { return true }) })
+		require.Panics(t, func() { identity.RegisterClassicFPAssigner(nil) })
+		require.True(t, apierrors.IsForbidden(identity.CheckClassicFPAssignment(who.user, managedBy(t, classicFP))))
 	})
 
 	t.Run("other kinds are not its business", func(t *testing.T) {
@@ -295,6 +327,13 @@ func TestRegisteredManagerKind(t *testing.T) {
 		require.NoError(t, identity.CheckManagerOnCreate(who.user, unmanaged(t)))
 	})
 
+	t.Run("only a registered kind counts as registered", func(t *testing.T) {
+		require.True(t, identity.IsRegisteredManagerKind(kindAssignedByProvisioner))
+		require.False(t, identity.IsRegisteredManagerKind(utils.ManagerKindRepo))
+		require.False(t, identity.IsRegisteredManagerKind(utils.ManagerKindClassicFP)) //nolint:staticcheck
+		require.False(t, identity.IsRegisteredManagerKind("test-never-registered"))
+	})
+
 	t.Run("a kind nobody registered is not managed", func(t *testing.T) {
 		obj := managedBy(t, utils.ManagerProperties{Kind: "test-never-registered", Identity: "the-manager"})
 		require.NoError(t, identity.CheckManagerOnCreate(who.user, obj))
@@ -319,5 +358,11 @@ func TestRegisteredManagerKind(t *testing.T) {
 			})
 		})
 		require.ErrorIs(t, identity.CheckManagerOnCreate(who.user, repo), identity.ErrResourceIsManagedInRepository)
+	})
+
+	t.Run("an empty kind is refused", func(t *testing.T) {
+		require.Panics(t, func() {
+			identity.RegisterManagerKind(testManagerKind{mayAssign: anyone})
+		})
 	})
 }
