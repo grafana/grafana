@@ -308,7 +308,7 @@ The following example shows the field definitions for a node graph data frame, w
 }
 ```
 
-Common field properties used by the node graph panel:
+Common field properties used by the node graph visualization:
 
 | Property                  | Description                                                                                                 |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
