@@ -33,3 +33,39 @@ export interface K8sAPIGroup {
 export interface K8sAPIGroupList {
   groups: K8sAPIGroup[];
 }
+
+/**
+ * An app-sdk `apps.grafana.app/v1alpha2` AppManifest, as returned by {@link getAppManifests}. Only the
+ * fields callers read.
+ *
+ * @alpha
+ */
+export interface AppManifest {
+  readonly spec: AppManifestSpec;
+}
+
+/** @alpha */
+export interface AppManifestSpec {
+  readonly appName: string;
+  readonly group: string;
+  readonly versions: readonly AppManifestVersion[];
+  readonly preferredVersion?: string;
+}
+
+/** @alpha */
+export interface AppManifestVersion {
+  readonly name: string;
+  readonly kinds?: readonly AppManifestKind[];
+}
+
+/** @alpha */
+export interface AppManifestKind {
+  readonly kind: string;
+  readonly plural?: string;
+  readonly scope: string;
+}
+
+/** The list served by `GET /apis/discovery/v1alpha2/manifests`. */
+export interface AppManifestList {
+  items: AppManifest[];
+}

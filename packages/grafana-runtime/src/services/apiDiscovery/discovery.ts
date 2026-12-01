@@ -1,23 +1,17 @@
-import { lastValueFrom, timeout, TimeoutError } from 'rxjs';
-
 import { isObject } from '@grafana/data';
 
-import {
-  getCachedPromise,
-  getFetchErrorContext,
-  invalidateCachedPromise,
-  replaceCachedPromise,
-} from '../../utils/getCachedPromise';
-import { getBackendSrv, isFetchError } from '../backendSrv';
+import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
+import { isFetchError } from '../backendSrv';
 import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
-import { logAPIDiscoveryError, logAPIDiscoveryWarning } from './logging';
+import { logAPIDiscoveryWarning } from './logging';
+import { invalidateAppManifests } from './manifests';
+import { getWithTimeout, logRequestFailure } from './request';
 import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
-/** A discovery request that takes longer counts as unknown, so callers are never held up for long. */
-export const API_DISCOVERY_TIMEOUT_MS = 5_000;
+export { API_DISCOVERY_TIMEOUT_MS } from './request';
 
 const ROOT_URL = '/apis';
 const ROOT_CACHE_KEY = 'grafana-runtime:api-discovery:root';
@@ -28,19 +22,6 @@ const GROUP_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*
 // them skip `/apis`, so a broken root endpoint isn't retried on every call, and invalidation uses them
 // to find their cache entries.
 const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
-
-/**
- * Rejects the cached request after the failure is logged with its URL and reason. The rejection keeps
- * the unknown answer out of the cache, and `isHandled` stops `getCachedPromise` from logging it again.
- */
-class DiscoveryRequestError extends Error {
-  readonly isHandled = true;
-
-  constructor(url: string, cause: unknown) {
-    super(`API discovery: request to ${url} failed`, { cause });
-    this.name = 'DiscoveryRequestError';
-  }
-}
 
 /**
  * Returns the versions the server serves for an `/apis` group, such as `dashboard.grafana.app`.
@@ -84,7 +65,7 @@ async function findAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
 }
 
 /**
- * Forgets every cached discovery answer, so the next call asks the server again. Call it after
+ * Forgets every cached discovery answer, app manifests included, so the next call asks the server again. Call it after
  * something changes which groups the server serves, such as installing or removing an app plugin.
  *
  * @alpha
@@ -95,6 +76,7 @@ export function invalidateAPIDiscovery(): void {
     invalidateCachedPromise(groupCacheKey(group));
   }
   groupsFromFallback.clear();
+  invalidateAppManifests();
 }
 
 /**
@@ -167,26 +149,6 @@ async function fetchAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
     }
     throw logRequestFailure(url, error);
   }
-}
-
-async function getWithTimeout(url: string): Promise<unknown> {
-  // On the deadline, `timeout` errors and unsubscribes, which cancels the request.
-  const { data } = await lastValueFrom(
-    getBackendSrv()
-      .fetch<unknown>({ url, method: 'GET', showErrorAlert: false, validatePath: true })
-      .pipe(timeout(API_DISCOVERY_TIMEOUT_MS))
-  );
-  return data;
-}
-
-function logRequestFailure(url: string, error: unknown): DiscoveryRequestError {
-  const timedOut = error instanceof TimeoutError;
-  logAPIDiscoveryError('API discovery: request failed', error, {
-    ...getFetchErrorContext(error),
-    url,
-    reason: timedOut ? 'timeout' : 'error',
-  });
-  return new DiscoveryRequestError(url, error);
 }
 
 // Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.
