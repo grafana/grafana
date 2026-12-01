@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/cgi"
+	"net/http/cgi" // #nosec G504 -- Test-only Git CGI on loopback; the supported Go toolchain includes the Httpoxy fix.
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
@@ -138,7 +138,7 @@ func runLibraryPanelGitServer(t *testing.T) (string, func(...string) []byte) {
 	}
 	run := func(args ...string) []byte {
 		t.Helper()
-		out, err := exec.CommandContext(t.Context(), git, args...).CombinedOutput()
+		out, err := exec.CommandContext(t.Context(), git, args...).CombinedOutput() // #nosec G204 -- Only the test supplies Git commands and arguments.
 		require.NoError(t, err, "%v: %s", args, out)
 		return out
 	}

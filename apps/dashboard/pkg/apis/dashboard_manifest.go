@@ -539,7 +539,11 @@ var appManifestData = app.ManifestData{
 					Resource:   "librarypanels",
 					Scope:      "Namespaced",
 					Conversion: false,
-					Schema:     &versionSchemaLibraryPanelv1beta1,
+					Search: &app.ManifestVersionKindSearch{
+						Endpoint: new(false),
+						Trash:    new(false),
+					},
+					Schema: &versionSchemaLibraryPanelv1beta1,
 				},
 			},
 		},
