@@ -284,9 +284,9 @@ func (b fakeBootstrap) Done() <-chan struct{} { return b }
 
 // newTestServerHost lists informer keys over HTTP, as the standalone
 // operator does, because the tests have no unified storage.
-func newTestServerHost(api apiServices) serverHost {
+func newTestServerHost(api apiServices) ServerHost {
 	reg := prometheus.NewPedanticRegistry()
-	return serverHost{
+	return ServerHost{
 		cfg:      setting.NewCfg(),
 		api:      api,
 		registry: reg,

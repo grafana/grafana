@@ -38,22 +38,22 @@ func TestProvisioningServices(t *testing.T) {
 		IsDisabled() bool
 		ServiceName() string
 	}
+	host := func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) ServerHost {
+		reg := prometheus.NewRegistry()
+		return ProvideServerHost(cfg, builder, reg, nil, provisioningapis.ProvideInformerMetrics(reg))
+	}
 	provide := map[string]func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service{
 		provisioningapis.RepositoryControllerServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
-			reg := prometheus.NewRegistry()
-			return ProvideRepositoryControllerService(cfg, builder, nil, nil, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
+			return ProvideRepositoryControllerService(host(cfg, builder), nil, nil, tracing.NewNoopTracerService())
 		},
 		provisioningapis.ConnectionControllerServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
-			reg := prometheus.NewRegistry()
-			return ProvideConnectionControllerService(cfg, builder, nil, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
+			return ProvideConnectionControllerService(host(cfg, builder), nil, tracing.NewNoopTracerService())
 		},
 		provisioningapis.JobQueueServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
-			reg := prometheus.NewRegistry()
-			return ProvideJobQueueService(cfg, builder, nil, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg), nil)
+			return ProvideJobQueueService(host(cfg, builder), nil, tracing.NewNoopTracerService(), nil, nil)
 		},
 		provisioningapis.JobsServiceName: func(cfg *setting.Cfg, builder *provisioningapis.APIBuilder) service {
-			reg := prometheus.NewRegistry()
-			return ProvideJobsService(cfg, builder, reg, tracing.NewNoopTracerService(), nil, provisioningapis.ProvideInformerMetrics(reg))
+			return ProvideJobsService(host(cfg, builder), tracing.NewNoopTracerService())
 		},
 	}
 

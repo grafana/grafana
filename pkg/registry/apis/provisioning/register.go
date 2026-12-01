@@ -94,7 +94,6 @@ type APIBuilder struct {
 	repoStore           grafanarest.Storage
 	repoLister          repository.RepositoryByConnectionLister
 	repoValidator       repository.Validator
-	repoValidatorOpts   []repository.ValidatorOption
 	urlValidator        *repository.URLValidator
 	connectionStore     grafanarest.Storage
 	parsers             resources.ParserFactory
@@ -284,7 +283,6 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		accessWithAdmin:           accessChecker.WithFallbackRole(authlib.RoleAdmin),
 		accessWithEditor:          accessChecker.WithFallbackRole(authlib.RoleEditor),
 		accessWithViewer:          accessChecker.WithFallbackRole(authlib.RoleViewer),
-		repoValidatorOpts:         deps.RepoValidatorOptions,
 		urlValidator:              deps.URLValidator,
 		jobHistoryConfig:          deps.JobHistoryConfig,
 		allowedTargets:            deps.AllowedTargets,
@@ -299,9 +297,9 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 	}
 
 	b.setResourceLister(resources.NewResourceLister(deps.ResourceClient, clients, deps.SupportedResourceProvider.Get()))
-	// Built here rather than with the API group because the in-process
-	// operators take them as options when Wire constructs them.
-	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
+	// The API group and the in-process operators share these, so they are built
+	// before Wire hands the builder to the operators.
+	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, deps.RepoValidatorOptions...)
 	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
 		b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
 	}
@@ -351,7 +349,6 @@ func (b *APIBuilder) GetReadyzChecks() []healthz.HealthChecker {
 // Deprecated: set [APIServerDeps.RepoValidatorOptions]. HACK: kept for callers
 // of [NewAPIBuilder], which has no way to pass them.
 func (b *APIBuilder) SetRepoValidatorOptions(opts ...repository.ValidatorOption) {
-	b.repoValidatorOpts = opts
 	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, opts...)
 }
 
@@ -979,10 +976,6 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	b.admissionHandler = appadmission.NewHandler()
 
 	// Repository mutator and validator
-	if b.repoValidator == nil {
-		b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, b.repoValidatorOpts...)
-	}
-
 	existingReposValidator := repository.NewVerifyAgainstExistingRepositoriesValidator(b.repoLister, b.quotaGetter)
 	connWebhookValidator := repogithub.NewConnectionWebhookValidator(b)
 	repoAdmissionValidator := repository.NewAdmissionValidator(b.allowedTargets, b.repoValidator, existingReposValidator, connWebhookValidator)
@@ -1016,10 +1009,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// Create job history based on configuration
 	// Default to unified storage if no config provided
 	var jobHistory jobs.HistoryReader
-	if b.jobHistoryConfig != nil && b.jobHistoryConfig.Loki != nil {
-		if b.jobHistoryLoki == nil {
-			b.jobHistoryLoki = jobs.NewLokiJobHistory(*b.jobHistoryConfig.Loki)
-		}
+	if b.jobHistoryLoki != nil {
 		jobHistory = b.jobHistoryLoki
 	} else {
 		historicJobStore, err := grafanaregistry.NewCompleteRegistryStore(opts.Scheme, provisioning.HistoricJobResourceInfo, opts.OptsGetter)
