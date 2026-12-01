@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/selection"
@@ -23,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardaccess"
 	dashboardsearch "github.com/grafana/grafana/pkg/services/dashboards/service/search"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/services/store/entity"
@@ -558,6 +560,12 @@ func (s *Service) deleteVariablesInFolders(ctx context.Context, orgID int64, fol
 	return nil
 }
 
+func forcedCascadeDeleteEnabled(ctx context.Context) bool {
+	flags := openfeature.NewDefaultClient()
+	return flags.Boolean(ctx, featuremgmt.FlagKubernetesFolderCascadeDelete, false, openfeature.TransactionContext(ctx)) &&
+		!flags.Boolean(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
+}
+
 func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) error {
 	ctx, span := s.tracer.Start(ctx, "folder.Delete")
 	defer span.End()
@@ -570,6 +578,14 @@ func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) e
 	}
 	if cmd.OrgID < 1 {
 		return folder.ErrBadRequest.Errorf("invalid orgID")
+	}
+
+	// A forced delete goes through the folder API's cascade when it runs synchronously: it removes the
+	// whole subtree, including contents this path doesn't know about (external resources). The async
+	// cascade doesn't remove those yet, so it keeps this path.
+	if cmd.ForceDeleteRules && forcedCascadeDeleteEnabled(ctx) {
+		zero := int64(0)
+		return s.k8sclient.Delete(ctx, cmd.UID, cmd.OrgID, metav1.DeleteOptions{GracePeriodSeconds: &zero})
 	}
 
 	descFolders, err := s.unifiedStore.GetDescendants(ctx, cmd.OrgID, cmd.UID)
