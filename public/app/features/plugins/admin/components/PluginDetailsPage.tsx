@@ -5,7 +5,7 @@ import { useAsync, useMedia } from 'react-use';
 
 import { type GrafanaTheme2, type NavModelItem, type PluginMeta } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, getBackendSrv } from '@grafana/runtime';
+import { getBackendSrv, useAppPluginInstalled } from '@grafana/runtime';
 import { Alert, Box, LinkButton, Stack, TabContent, TextLink, useStyles2 } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import { AppNotificationSeverity } from 'app/types/appNotifications';
@@ -58,8 +58,6 @@ export function PluginDetailsPage({
   const { actions, info, subtitle } = usePluginPageExtensions(plugin);
   const { isLoading: isFetchLoading } = useFetchStatus();
   const { isLoading: isFetchDetailsLoading } = useFetchDetailsStatus();
-  const isAppNotInCatalog = !isFetchLoading && !plugin && !notFoundNavModel && Boolean(config.apps[pluginId]);
-  const appName = useInstalledAppName(pluginId, isAppNotInCatalog);
   const styles = useStyles2(getStyles);
 
   // Gate on `!plugin?.details` so post-action refetches (e.g. fetchDetails after install) keep
@@ -80,19 +78,15 @@ export function PluginDetailsPage({
   }
 
   if (!plugin) {
-    // A stack can keep an installed app out of its catalog (plugin_catalog_hidden_plugins), as Grafana
-    // Cloud does with its own apps: say so and open the app, instead of saying the plugin doesn't exist.
-    if (isAppNotInCatalog) {
-      return (
-        <Page navId={navId} pageNav={{ text: appName, active: true }}>
-          <AppNotInCatalog pluginId={pluginId} appName={appName} />
-        </Page>
-      );
-    }
-    return (
+    const notFound = (
       <Page navId={navId} pageNav={notFoundModel}>
         {notFoundComponent}
       </Page>
+    );
+    return notFoundNavModel ? (
+      notFound
+    ) : (
+      <InstalledAppOrNotFound pluginId={pluginId} navId={navId} notFound={notFound} />
     );
   }
 
@@ -152,6 +146,38 @@ function useInstalledAppName(pluginId: string, enabled: boolean): string {
     return settings.name;
   }, [pluginId, enabled, navText]);
   return navText ?? settingsName ?? pluginId;
+}
+
+// The catalog has no entry for this plugin. A stack can keep an installed app out of its catalog
+// (plugin_catalog_hidden_plugins), as Grafana Cloud does with its own apps: then say so and open the
+// app, instead of saying the plugin doesn't exist. Asked only here, so a listed plugin's page doesn't
+// wait on it.
+function InstalledAppOrNotFound({
+  pluginId,
+  navId,
+  notFound,
+}: {
+  pluginId: string;
+  navId: string | undefined;
+  notFound: React.ReactNode;
+}) {
+  const { loading, value: isInstalled } = useAppPluginInstalled(pluginId);
+  const appName = useInstalledAppName(pluginId, isInstalled === true);
+  if (loading) {
+    return (
+      <Page navId={navId} pageNav={{ text: '', active: true }}>
+        <Loader />
+      </Page>
+    );
+  }
+  if (!isInstalled) {
+    return notFound;
+  }
+  return (
+    <Page navId={navId} pageNav={{ text: appName, active: true }}>
+      <AppNotInCatalog pluginId={pluginId} appName={appName} />
+    </Page>
+  );
 }
 
 function AppNotInCatalog({ pluginId, appName }: { pluginId: string; appName: string }) {
