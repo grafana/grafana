@@ -50,4 +50,22 @@ describe('TransformationTypePicker', () => {
 
     await waitFor(() => expect(within(list).getAllByRole('listitem').length).toBeLessThan(initialCount));
   });
+
+  it('toggles transformation illustrations with the labelled "Show images" switch', async () => {
+    const { user } = renderWithQueryEditorProvider(<TransformationTypePicker />);
+
+    const showImages = screen.getByRole('switch', { name: 'Show images' });
+    expect(showImages).toBeChecked();
+    expect(screen.getByRole('img', { name: 'Reduce' })).toBeInTheDocument();
+
+    await user.click(showImages);
+
+    expect(showImages).not.toBeChecked();
+    expect(screen.queryByRole('img', { name: 'Reduce' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('Show images'));
+
+    expect(showImages).toBeChecked();
+    expect(screen.getByRole('img', { name: 'Reduce' })).toBeInTheDocument();
+  });
 });
