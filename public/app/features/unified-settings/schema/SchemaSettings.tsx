@@ -206,7 +206,7 @@ function SchemaEditor({ model, pluginId, initial, item }: EditorProps) {
             variant="secondary"
             aria-expanded={previewing}
             disabled={!previewing && (editor.dirty || editor.saving)}
-            onClick={() => setPreviewing(!previewing)}
+            onClick={() => setPreviewing((previous) => !previous)}
           >
             {previewing
               ? t('unified-settings.preview.close', 'Back to settings')
