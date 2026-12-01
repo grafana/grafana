@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,11 +14,13 @@ import (
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/httpclient/httpclientprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/setting"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/dynamic"
@@ -94,10 +97,9 @@ func (s *annotationAPIClient) Create(ctx context.Context, orgID int64, anno *ann
 		return nil, fmt.Errorf("encode annotation: %w", err)
 	}
 
-	raw, err := s.collection(http.MethodPost, orgID).
+	raw, err := do(ctx, s.collection(http.MethodPost, orgID).
 		SetHeader("Content-Type", runtime.ContentTypeJSON).
-		Body(body).
-		DoRaw(ctx)
+		Body(body))
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +113,9 @@ func (s *annotationAPIClient) Update(ctx context.Context, orgID int64, anno *ann
 		return nil, fmt.Errorf("encode annotation: %w", err)
 	}
 
-	raw, err := s.named(http.MethodPut, orgID, anno.GetName()).
+	raw, err := do(ctx, s.named(http.MethodPut, orgID, anno.GetName()).
 		SetHeader("Content-Type", runtime.ContentTypeJSON).
-		Body(body).
-		DoRaw(ctx)
+		Body(body))
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +124,8 @@ func (s *annotationAPIClient) Update(ctx context.Context, orgID int64, anno *ann
 }
 
 func (s *annotationAPIClient) Delete(ctx context.Context, orgID int64, name string) error {
-	return s.named(http.MethodDelete, orgID, name).Do(ctx).Error()
+	_, err := do(ctx, s.named(http.MethodDelete, orgID, name))
+	return err
 }
 
 // GetByLegacyID fetches an annotation by its legacy ID, including the tombstone if it has
@@ -215,7 +217,7 @@ func (s *annotationAPIClient) ListTags(ctx context.Context, orgID int64, query *
 		req = req.Param("limit", strconv.FormatInt(query.Limit, 10))
 	}
 
-	raw, err := req.DoRaw(ctx)
+	raw, err := do(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +243,7 @@ func (s *annotationAPIClient) named(verb string, orgID int64, name string) *rest
 
 // doSearch runs a request against the /search custom route and decodes the matching annotations.
 func doSearch(ctx context.Context, req *rest.Request) ([]annotationV0.Annotation, error) {
-	raw, err := req.DoRaw(ctx)
+	raw, err := do(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +253,41 @@ func doSearch(ctx context.Context, req *rest.Request) ([]annotationV0.Annotation
 		return nil, fmt.Errorf("decode search response: %w", err)
 	}
 	return list.Items, nil
+}
+
+// do executes the request and returns the raw response body, converting caller rejections into errutil.Error.
+func do(ctx context.Context, req *rest.Request) ([]byte, error) {
+	result := req.Do(ctx)
+	if err := result.Error(); err != nil {
+		return nil, toCallerError(err)
+	}
+	return result.Raw()
+}
+
+// callerStatuses are the new API's 4XX responses mapped to errutil.CoreStatus.
+var callerStatuses = map[int32]errutil.CoreStatus{
+	http.StatusBadRequest:          errutil.StatusBadRequest,
+	http.StatusForbidden:           errutil.StatusForbidden,
+	http.StatusNotFound:            errutil.StatusNotFound,
+	http.StatusConflict:            errutil.StatusConflict,
+	http.StatusUnprocessableEntity: errutil.StatusUnprocessableEntity,
+	http.StatusTooManyRequests:     errutil.StatusTooManyRequests,
+}
+
+// toCallerError turns a rejection of the caller's request into an errutil.Error.
+func toCallerError(err error) error {
+	var apiStatus apierrors.APIStatus
+	if !errors.As(err, &apiStatus) {
+		return err
+	}
+	status := apiStatus.Status()
+	reason, ok := callerStatuses[status.Code]
+	if !ok {
+		return err
+	}
+	callerErr := errutil.NewBase(reason, "annotations.request-rejected").Errorf("annotation api: %w", err)
+	callerErr.PublicMessage = status.Message
+	return callerErr
 }
 
 func decodeAnnotation(raw []byte) (*annotationV0.Annotation, error) {
