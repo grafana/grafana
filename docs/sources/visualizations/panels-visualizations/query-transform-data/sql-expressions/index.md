@@ -112,6 +112,10 @@ The **RefID** is a unique identifier assigned to each query within a Grafana pan
 
 ![Query editor showing query A with the Edit query name option for its RefID](/media/docs/grafana/panels-visualizations/screenshot-using-refid-2-v13.3.png)
 
+SQL expressions use MySQL-style syntax, so a column name that works in your data source can still be a keyword in the [SQL expression parser](https://github.com/grafana/vitess/blob/v0.0.0-grafana-2/go/vt/sqlparser/keywords.go).
+For example, if query A returns a column named `plan`, the expression `SELECT plan FROM A` fails with a syntax error near `plan`.
+Rename the column in the source query (for example, to `plan_value`), then use `SELECT plan_value FROM A` in the expression.
+
 ## Workflow to build SQL expressions
 
 Use the following workflow to create a SQL expression:
