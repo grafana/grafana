@@ -110,10 +110,6 @@ type Clients interface {
 	// serverURLKey, authenticated for audience. Each API group can live on its
 	// own apiserver, so each gets its own config.
 	RESTConfig(serverURLKey, audience string) (*rest.Config, error)
-	// RESTClient returns an untyped client like RESTConfig. It serves dynamic
-	// clients and keys listers; an API group's apiserver usually expects the
-	// group as audience.
-	RESTClient(serverURLKey, audience string) (rest.Interface, error)
 }
 
 // ErrNotRemote is returned by [Remote] for an operator hosted in the Grafana
@@ -198,10 +194,6 @@ func (c *RemoteClients) RESTConfig(serverURLKey, audience string) (*rest.Config,
 	return config, nil
 }
 
-func (c *RemoteClients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
-	return restClient(c, serverURLKey, audience)
-}
-
 // NewLoopbackClients serves every apiserver from the Grafana server's loopback
 // config, for operators hosted in the server. The [operator] server URLs, TLS
 // keys and [grpc_client_authentication] are not read.
@@ -223,11 +215,10 @@ func (c loopbackClients) RESTConfig(_, _ string) (*rest.Config, error) {
 	return config, nil
 }
 
-func (c loopbackClients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
-	return restClient(c, serverURLKey, audience)
-}
-
-func restClient(c Clients, serverURLKey, audience string) (rest.Interface, error) {
+// RESTClient returns an untyped client for the apiserver c configures at
+// [operator] serverURLKey. It serves dynamic clients and keys listers; an API
+// group's apiserver usually expects the group as audience.
+func RESTClient(c Clients, serverURLKey, audience string) (rest.Interface, error) {
 	restConfig, err := c.RESTConfig(serverURLKey, audience)
 	if err != nil {
 		return nil, err
