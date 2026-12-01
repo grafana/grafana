@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/runtime/serializer"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -136,6 +137,13 @@ func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
 	)
 	scheme := runtime.NewScheme()
 	require.NoError(t, b.InstallSchema(scheme))
+	codec := serializer.NewCodecFactory(scheme).LegacyCodec(iamv0.SchemeGroupVersion)
+	teamKey := &resourcepb.ResourceKey{Group: iamv0.GROUP, Resource: "teams", Namespace: "stacks-123", Name: "team-a"}
+	teamJSON, err := runtime.Encode(codec, &iamv0.Team{
+		ObjectMeta: metav1.ObjectMeta{Name: teamKey.Name, Namespace: teamKey.Namespace},
+		Spec:       iamv0.TeamSpec{Members: []iamv0.TeamTeamMember{{Name: "user-a"}}},
+	})
+	require.NoError(t, err)
 	group := &genericapiserver.APIGroupInfo{VersionedResourcesStorageMap: map[string]map[string]rest.Storage{}}
 	storageOptions := &options.StorageOptions{UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
 		iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
@@ -144,8 +152,15 @@ func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
 	index := resource.NewMockResourceClient(t)
 	index.On("Search", mock.Anything, mock.MatchedBy(func(req *resourcepb.ResourceSearchRequest) bool {
 		return req.GetOptions().GetKey().GetNamespace() == "stacks-123"
-	})).Return(&resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}, nil).Once()
-	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{}, nil, nil)
+	})).Return(&resourcepb.ResourceSearchResponse{
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Rows:         []*resourcepb.ResourceSearchRow{{Key: teamKey}},
+	}, nil).Once()
+	index.EXPECT().Read(mock.Anything, &resourcepb.ReadRequest{Key: teamKey}).Return(&resourcepb.ReadResponse{
+		ResourceVersion: 42,
+		Value:           teamJSON,
+	}, nil).Once()
+	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{Codec: codec}, nil, nil)
 	require.NoError(t, b.UpdateAPIGroupInfo(group, builder.APIGroupOptions{
 		Scheme: scheme, OptsGetter: getter,
 		DualWriteBuilder:    builder.NewDualWriteBuilder(scheme, storageOptions, dw, nil),
@@ -170,7 +185,9 @@ type standaloneSubjectRuleInstaller struct{ TeamLBACApiInstaller }
 func (s standaloneSubjectRuleInstaller) GetRulesForSubjectGetter() rest.Getter { return s }
 
 func (standaloneSubjectRuleInstaller) Get(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
-	return &iamv0.TeamLBACRule{Spec: iamv0.TeamLBACRuleSpec{TeamFilters: map[string][]string{"team-a": {`foo="bar"`}}}}, nil
+	return &iamv0.TeamLBACRule{Spec: iamv0.TeamLBACRuleSpec{TeamFilters: map[string][]string{
+		"team-a": {`foo="bar"`}, "team-b": {`foo="other"`},
+	}}}, nil
 }
 
 type standaloneSubjectResponder struct {
@@ -180,7 +197,7 @@ type standaloneSubjectResponder struct {
 
 func (r *standaloneSubjectResponder) Object(status int, obj runtime.Object) {
 	require.Equal(r.t, http.StatusOK, status)
-	require.Empty(r.t, obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
+	require.Equal(r.t, map[string][]string{"team-a": {`foo="bar"`}}, obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
 	r.responded = true
 }
 
