@@ -3293,6 +3293,8 @@
         "action": "Visualizar regras no Prometheus Alerting",
         "body": "As regras de alerta e registro delas não são mais exibidas aqui.",
         "inline-action": "Visualizar",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} fonte de dados é gerenciada pelo plug-in de alertas do Prometheus",
         "inline_other": "{{count}} fontes de dados são gerenciadas pelo plug-in de alertas do Prometheus",
         "title_one": "{{count}} fonte de dados é gerenciada pelo plug-in de alertas do Prometheus",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Regras de registro",
       "return-button": {
         "title": "Regras de alerta"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Usar nova experiência",
@@ -15492,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Gerenciado por: provisionamento de arquivos",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Gerenciado por: Kubectl",
       "manage-repository": "Gerenciar repositório",
       "plugin": "Gerenciado por: Plug-in {{id}}",

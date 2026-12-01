@@ -3293,6 +3293,8 @@
         "action": "Kuralları Prometheus Alerting'de göster",
         "body": "Bunlara ait uyarı ve kayıt kuralları artık burada gösterilmiyor.",
         "inline-action": "Göster",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
         "inline_other": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
         "title_one": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Kayıt kuralları",
       "return-button": {
         "title": "Uyarı kuralları"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Yeni deneyimi kullan",
@@ -15492,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Yöneten: Dosya sağlama",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Yöneten: Kubectl",
       "manage-repository": "Depoyu yönet",
       "plugin": "Yöneten: {{id}} eklentisi",

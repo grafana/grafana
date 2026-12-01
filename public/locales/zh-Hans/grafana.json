@@ -3269,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中查看规则",
         "body": "此处不再显示它们的警报和录制规则。",
         "inline-action": "查看",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 数据源由 Prometheus Alerting 插件管理",
         "title_other": "{{count}} 数据源由 Prometheus Alerting 插件管理"
       },
@@ -3315,6 +3317,10 @@
       "recording-rules": "录制规则",
       "return-button": {
         "title": "警报规则"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "使用新体验",
@@ -15372,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：文件预置",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理存储库",
       "plugin": "管理者：插件 {{id}}",

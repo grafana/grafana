@@ -3341,6 +3341,8 @@
         "action": "Просмотр правил в Prometheus Alerting",
         "body": "Их правила оповещения и записи больше здесь не отображаются.",
         "inline-action": "Просмотр",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} источник данных управляется плагином Prometheus Alerting",
         "inline_few": "{{count}} источника данных управляются плагином Prometheus Alerting",
         "inline_many": "{{count}} источников данных управляются плагином Prometheus Alerting",
@@ -3393,6 +3395,10 @@
       "recording-rules": "Правила записи",
       "return-button": {
         "title": "Правила оповещения"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Использовать новый интерфейс",
@@ -15732,6 +15738,7 @@
       "actions": "",
       "classic-file-provisioning": "Управляется через подготовку файлов",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Управляется Kubectl",
       "manage-repository": "Управление репозиторием",
       "plugin": "Управляется плагином {{id}}",
