@@ -185,10 +185,13 @@ func validate(c Change) error {
 		return fmt.Errorf("%w: unknown action %q", ErrInvalidChange, c.Action)
 	}
 
-	for _, loc := range []*Location{c.From, c.To} {
-		if loc != nil && !loc.Provenance.trusted() {
-			return fmt.Errorf("%w: location is not trusted", ErrInvalidChange)
-		}
+	// The current location is the stored folder, as storage checks it; only a
+	// destination may come from another trusted source.
+	if c.From != nil && c.From.Provenance != ProvenanceObserved {
+		return fmt.Errorf("%w: current location is not read from storage", ErrInvalidChange)
+	}
+	if c.To != nil && !c.To.Provenance.trusted() {
+		return fmt.Errorf("%w: destination is not trusted", ErrInvalidChange)
 	}
 	return nil
 }

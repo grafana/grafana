@@ -88,6 +88,24 @@ var invalidChanges = []struct {
 		name:   "current location without provenance",
 		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: &Location{Folder: "team"}},
 	},
+	// The current location is the stored folder, as storage and the folder
+	// API read it, so it must be observed.
+	{
+		name:   "delete from a resolved location",
+		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: resolved("team")},
+	},
+	{
+		name:   "update in place from a resolved location",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: resolved("team"), To: resolved("team")},
+	},
+	{
+		name:   "move from a resolved location",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: resolved("team"), To: observed("other")},
+	},
+	{
+		name:   "folder move from a resolved location",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: resolved("old"), To: observed("new")},
+	},
 	{
 		name: "move with an untrusted destination",
 		change: Change{

@@ -14,13 +14,14 @@ const (
 )
 
 // Provenance is where a location was read from. Only a trusted provenance is
-// checked against; the zero value is not trusted.
+// checked against, and a current location must be observed; the zero value is
+// not trusted.
 type Provenance string
 
 const (
 	// ProvenanceObserved is a location read from Grafana storage.
 	ProvenanceObserved Provenance = "observed"
-	// ProvenanceResolved is a location resolved from another trusted source.
+	// ProvenanceResolved is a destination resolved from another trusted source.
 	ProvenanceResolved Provenance = "resolved"
 )
 
@@ -45,7 +46,8 @@ type Change struct {
 	Name     string
 	// Path is optional and not used by the default rules.
 	Path string
-	// From is the current location. Nil for a create.
+	// From is the current location, read from storage (ProvenanceObserved). Nil
+	// for a create.
 	From *Location
 	// To is the location after the change. Nil for a delete.
 	To *Location
