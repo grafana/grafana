@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"net/url"
 	"sort"
@@ -492,7 +493,9 @@ func TestProcessTicks(t *testing.T) {
 		assertScheduledContains(t, scheduled, recordingRule1)
 	})
 
-	// Convert an alerting rule to a recording rule.
+	// Convert an alerting rule to a recording rule. Work on a copy: the scheduler
+	// and the rule routines still hold the previous pointer.
+	alertRule3 = models.CopyRule(alertRule3)
 	models.ConvertToRecordingRule(alertRule3)
 	alertRule3.Version++
 	ruleStore.PutRule(ctx, alertRule3)
@@ -571,6 +574,7 @@ func TestProcessTicks(t *testing.T) {
 
 		// Create tracking for evaluation order by group
 		evalOrderByGroup := make(map[string][]string)
+		evaluatedCount := 0
 		mutex := sync.Mutex{}
 
 		// Replace evalAppliedFunc to track order by group
@@ -589,6 +593,7 @@ func TestProcessTicks(t *testing.T) {
 				groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
 				mutex.Lock()
 				evalOrderByGroup[groupKey] = append(evalOrderByGroup[groupKey], rule.UID)
+				evaluatedCount++
 				mutex.Unlock()
 			}
 
@@ -602,8 +607,16 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, _, _ := sched.processTick(ctx, dispatcherGroup, tick)
 		require.NotEmpty(t, scheduled)
 
-		// Wait for all evaluations to complete
-		time.Sleep(100 * time.Millisecond)
+		// Wait for all evaluations to complete, then take a snapshot: the
+		// evaluation routines keep appending under the mutex.
+		require.Eventually(t, func() bool {
+			mutex.Lock()
+			defer mutex.Unlock()
+			return evaluatedCount == len(scheduled)
+		}, 5*time.Second, 10*time.Millisecond)
+		mutex.Lock()
+		actualOrderByGroup := maps.Clone(evalOrderByGroup)
+		mutex.Unlock()
 
 		// Group rules by their group for expected order
 		expectedOrderByGroup := make(map[string][]string)
@@ -626,7 +639,7 @@ func TestProcessTicks(t *testing.T) {
 
 		// Verify that rules within each group were evaluated in correct order
 		for groupKey, expectedUIDs := range expectedOrderByGroup {
-			actualUIDs, evaluated := evalOrderByGroup[groupKey]
+			actualUIDs, evaluated := actualOrderByGroup[groupKey]
 			if !evaluated {
 				// Some groups might not be evaluated during the test
 				continue
