@@ -6,10 +6,11 @@ import { type ReactElement, StrictMode, useLayoutEffect, useState } from 'react'
 
 import { createTheme, ThemeContext } from '@grafana/data';
 
-import { DiffEditor } from './DiffEditor';
-import * as languageLoader from './languageLoader';
+import * as languageLoader from '../languageLoader';
 
-jest.mock('./languageLoader', () => makeSpyable('./languageLoader'));
+import { DiffEditor } from './DiffEditor';
+
+jest.mock('../languageLoader', () => makeSpyable('../languageLoader'));
 
 function DiffWithParentInput({ lineSeparator }: { lineSeparator: string }): ReactElement {
   const [value, setValue] = useState('');
