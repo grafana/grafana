@@ -623,6 +623,8 @@ func (c client) storedAPIVersions(t *testing.T, name string, source resourcepb.L
 // trashRow looks up the dashboard through the recently deleted page's search endpoint.
 func (c client) trashRow(t *testing.T, name string) *searchv0.ResultItem {
 	t.Helper()
+	// Match the maximum page count in the Recently Deleted client.
+	const maxTrashPages = 8
 	query := searchv0.TrashQuery{
 		TypeMeta: metav1.TypeMeta{APIVersion: searchv0.APIVERSION, Kind: searchv0.KindTrashQuery},
 		Fields:   []string{"title", "folder", "tags", "deleted_by", "deletion_time"},
@@ -630,7 +632,7 @@ func (c client) trashRow(t *testing.T, name string) *searchv0.ResultItem {
 	}
 	uid := c.fixture(name)
 	seen := map[string]struct{}{}
-	for {
+	for range maxTrashPages {
 		body, err := json.Marshal(query)
 		require.NoError(t, err)
 		raw := c.post(t, v1Family.version, body, http.StatusOK, "trash")
@@ -649,6 +651,8 @@ func (c client) trashRow(t *testing.T, name string) *searchv0.ResultItem {
 		require.NotContains(t, seen, query.Continue, "trash pagination repeated a continuation token while looking for %s", uid)
 		seen[query.Continue] = struct{}{}
 	}
+	t.Fatalf("trash search for %s still has a continuation token after %d pages", uid, maxTrashPages)
+	return nil
 }
 
 func (c client) post(t *testing.T, version string, body []byte, wantStatus int, subresources ...string) []byte {
