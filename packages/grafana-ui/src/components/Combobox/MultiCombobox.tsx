@@ -26,7 +26,7 @@ import { useComboboxFloat } from './useComboboxFloat';
 import { MAX_SHOWN_ITEMS, useMeasureMulti } from './useMeasureMulti';
 import { useMultiInputAutoSize } from './useMultiInputAutoSize';
 import { useOptions } from './useOptions';
-import { isKeyboardEvent } from './utils';
+import { getComboboxOptionId, isKeyboardEvent } from './utils';
 
 interface MultiComboboxBaseProps<T extends string | number>
   extends Omit<ComboboxBaseProps<T>, 'value' | 'onChange' | 'isClearable'> {
@@ -203,6 +203,7 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
     setHighlightedIndex,
   } = useCombobox({
     items: options,
+    getItemId: (index) => getComboboxOptionId(options[index]),
     itemToString,
     inputId: id,
     inputValue,
