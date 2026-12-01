@@ -1,18 +1,18 @@
 name: Meticulous fork PRs
 
 on:
-  workflow_dispatch:
-    inputs:
-      build-run-id:
-        description: 'Completed PR build Docker image run ID for the fork PR'
-        required: true
-        type: string
+  workflow_run:
+    workflows: ['PR build Docker image']
+    types: [completed]
 
 permissions: {}
 
 jobs:
   run-meticulous-tests:
-    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main'
+    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.fork == true
     runs-on: ubuntu-x64
     continue-on-error: true
     permissions:
@@ -27,7 +27,7 @@ jobs:
         id: eligibility
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
-          BUILD_RUN_ID: ${{ inputs.build-run-id }}
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
         with:
           script: |
             const runId = process.env.BUILD_RUN_ID;
@@ -42,15 +42,15 @@ jobs:
             });
             if (run.workflow_id !== workflow.id || run.event !== 'pull_request' ||
                 run.status !== 'completed' || run.conclusion !== 'success') {
-              throw new Error('Select a successful, completed PR build Docker image run.');
+              throw new Error('Expected a successful, completed PR build Docker image run.');
             }
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
               ...context.repo, run_id: run.id, filter: 'latest',
             });
             if (!jobs.some(job => job.name === 'Meticulous fork eligibility' && job.conclusion === 'success')) {
-              throw new Error('Build is not eligible for fork frontend testing.');
+              return;
             }
-            // Resolve the current PR through the API rather than trusting dispatch inputs.
+            // Resolve the current PR through the API rather than trusting artifact metadata.
             const pulls = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
               ...context.repo, commit_sha: run.head_sha,
             });
@@ -58,9 +58,9 @@ jobs:
               pr.base.repo.full_name === context.payload.repository.full_name && pr.base.ref === 'main' &&
               pr.head.repo?.fork && pr.head.repo.full_name === run.head_repository.full_name &&
               pr.head.sha === run.head_sha);
-            if (!pr) throw new Error('No current, open, non-draft fork PR targeting main matches this build.');
+            if (!pr) return;
             if (pr.user.login === 'renovate-sh-app[bot]' && !pr.labels.some(label => label.name === 'ci/meticulous')) return;
-            // Supply PR context so Meticulous resolves the PR base rather than the dispatch branch.
+            // Supply PR context so Meticulous resolves the PR base rather than the default branch.
             // Only API-derived metadata is passed; no fork files are executed.
             const fs = require('fs');
             const path = require('path').join(process.env.RUNNER_TEMP, 'meticulous-pull-request.json');
