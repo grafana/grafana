@@ -64,7 +64,12 @@ function translatedLabel(pluginId: string, key: string, count: number, fallback:
 }
 
 function isOwnRoute(pluginId: string, route: string): boolean {
-  return route.startsWith(`/a/${pluginId}/`) && route.includes('{name}') && !route.split('/').includes('..');
+  const pages = `/a/${pluginId}/`;
+  return (
+    route.startsWith(pages) &&
+    route.includes('{name}') &&
+    new URL(route.replace('{name}', 'name'), 'http://grafana.invalid').pathname.startsWith(pages)
+  );
 }
 
 export async function loadManifestKinds(): Promise<void> {

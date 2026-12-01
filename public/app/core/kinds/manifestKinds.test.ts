@@ -116,6 +116,8 @@ describe('kindsFromManifests', () => {
   it.each([
     ['another app', '/a/other-app/widgets/{name}'],
     ['a path that leaves the app', '/a/my-app/../admin/{name}'],
+    ['an encoded path that leaves the app', '/a/my-app/%2e%2e/admin/{name}'],
+    ['a backslash path that leaves the app', '/a/my-app/..\\admin/{name}'],
     ['a route without the name', '/a/my-app/widgets'],
   ])('ignores a route to %s', (_, route) => {
     const [kind] = kindsFromManifests([manifest([{ ...widget, extensions: { ui: { route } } }])], installed, preferred);
