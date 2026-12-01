@@ -444,21 +444,82 @@ func TestRuleSetResultsMustMatchChecks(t *testing.T) {
 
 func TestRuleSetCheckWithoutNameOrFolder(t *testing.T) {
 	create := Change{Action: ActionCreate, Resource: dashboards, Name: "dash", To: resolved("team")}
+	evaluate := func(verb, folder string) (*Evaluation, error) {
+		rule := staticChecksRule{checks: []authlib.BatchCheckItem{item("kind", verb, dashboards, "", folder)}}
+		return append(DefaultRules(), rule).Evaluate(t.Context(), alice, create)
+	}
 
-	t.Run("rejected for verbs other than create", func(t *testing.T) {
+	// For kinds outside the RBAC mapper, both root forms without a name are
+	// answered from the stack role alone (checkPermissionWithFolderAuthz in
+	// pkg/services/authz/rbac/service.go).
+	t.Run("rejected for verbs other than create at the root", func(t *testing.T) {
 		for _, verb := range []string{utils.VerbGet, utils.VerbUpdate, utils.VerbDelete} {
-			rule := staticChecksRule{checks: []authlib.BatchCheckItem{item("kind", verb, dashboards, "", "")}}
-			e, err := append(DefaultRules(), rule).Evaluate(t.Context(), alice, create)
-			require.Error(t, err, verb)
-			require.Nil(t, e)
+			for _, root := range []string{"", "general"} {
+				e, err := evaluate(verb, root)
+				require.Error(t, err, "%s in %q", verb, root)
+				require.Nil(t, e)
+			}
 		}
 	})
 
-	t.Run("accepted for create", func(t *testing.T) {
-		rule := staticChecksRule{checks: []authlib.BatchCheckItem{item("kind", utils.VerbCreate, dashboards, "", "")}}
-		e, err := append(DefaultRules(), rule).Evaluate(t.Context(), alice, create)
+	t.Run("accepted in a folder that is not the root", func(t *testing.T) {
+		e, err := evaluate(utils.VerbGet, "team")
 		require.NoError(t, err)
 		require.Len(t, e.Checks(), 2)
+	})
+
+	t.Run("accepted for create", func(t *testing.T) {
+		for _, root := range []string{"", "general"} {
+			e, err := evaluate(utils.VerbCreate, root)
+			require.NoError(t, err, root)
+			require.Len(t, e.Checks(), 2)
+		}
+	})
+}
+
+// mutatingRule changes the locations of the change it gets and has no say on
+// any change.
+type mutatingRule struct{}
+
+func (mutatingRule) Checks(_ context.Context, _ authlib.AuthInfo, c Change) ([]authlib.BatchCheckItem, bool, error) {
+	if c.From != nil {
+		c.From.Folder = "elsewhere"
+	}
+	if c.To != nil {
+		c.To.Folder = "elsewhere"
+	}
+	return nil, false, nil
+}
+
+func (mutatingRule) Allowed(authlib.AuthInfo, Change, map[string]bool) (bool, error) {
+	return true, nil
+}
+
+func TestRuleSetKeepsItsOwnChange(t *testing.T) {
+	t.Run("changes to the caller's locations after Evaluate", func(t *testing.T) {
+		move := Change{Action: ActionUpdate, Resource: libraryPanels, Name: "panel", From: observed("a"), To: observed("b")}
+		e, err := DefaultRules().Evaluate(t.Context(), alice, move)
+		require.NoError(t, err)
+
+		move.From.Folder = "b"
+		results := allowedResults(e.Checks())
+		results[idOf(t, e, 0, "create")] = authlib.BatchCheckResult{Allowed: false}
+		allowed, err := e.Allowed(results)
+		require.NoError(t, err)
+		require.False(t, allowed, "the evaluated move still needs create in the destination")
+	})
+
+	t.Run("changes a rule makes to its copy", func(t *testing.T) {
+		move := Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("other")}
+		e, err := append(RuleSet{mutatingRule{}}, DefaultRules()...).Evaluate(t.Context(), alice, move)
+		require.NoError(t, err)
+		require.Equal(t, []authlib.BatchCheckItem{
+			item("", utils.VerbUpdate, dashboards, "dash", "team"),
+			item("", utils.VerbCreate, dashboards, "dash", "other"),
+			item("", utils.VerbCreate, dashboards, "", "other"),
+		}, withoutIDs(e.Checks()))
+		require.Equal(t, "team", move.From.Folder)
+		require.Equal(t, "other", move.To.Folder)
 	})
 }
 
