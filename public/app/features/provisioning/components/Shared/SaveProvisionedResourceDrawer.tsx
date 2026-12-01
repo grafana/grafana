@@ -48,6 +48,7 @@ type ProvisionedResource = ManagedResource & {
   metadata?: { name?: string };
   /** Committed verbatim as the file body. */
   spec?: Record<string, unknown>;
+  status?: unknown;
 };
 
 // New resources need a stable k8s name in the committed file (the provisioning write validates the
@@ -324,10 +325,10 @@ function ResourceDrawerContent({
       }
     : resource;
 
-  // Delete removes the file, so it commits no body; create/update commit the standard resource shape.
-  const body = isDelete
-    ? undefined
-    : { apiVersion: resource.apiVersion, kind: resource.kind, metadata: { name: resourceName }, spec: resource.spec };
+  // Delete removes the file, so it commits no body; create/update commit the resource without its status and with
+  // only its name as metadata.
+  const { status: _status, ...fields } = resource;
+  const body = isDelete ? undefined : { ...fields, metadata: { name: resourceName } };
 
   // Branch names can't contain spaces, so prefix from the stable kind key, not the display noun.
   const prefix = branchPrefix ?? getKindKey(kind);

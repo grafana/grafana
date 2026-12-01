@@ -374,28 +374,36 @@ describe('SaveProvisionedResourceDrawer', () => {
       })
     );
 
-    const { user } = setup({
-      title: 'My thing',
-      resource: {
-        apiVersion: 'example.ext.grafana.app/v1alpha1',
-        kind: 'Thing',
-        metadata: {
-          name: 'thing-1',
-          annotations: {
-            'grafana.app/managedBy': 'repo',
-            'grafana.app/managerId': 'test-repo',
-            'grafana.app/sourcePath': 'things/my-thing.json',
-          },
+    const thing = {
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: {
+        name: 'thing-1',
+        annotations: {
+          'grafana.app/managedBy': 'repo',
+          'grafana.app/managerId': 'test-repo',
+          'grafana.app/sourcePath': 'things/my-thing.json',
         },
-        spec: { title: 'My thing' },
       },
-    });
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+      status: { ready: true },
+    };
+    const { user } = setup({ title: 'My thing', resource: thing });
 
     expect(await screen.findByRole('heading', { name: /save provisioned plugin thing/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(capturedRequest).not.toBeNull());
-    expect(requireCapturedRequest(capturedRequest).url.searchParams.get('message')).toBe('Save thing: My thing');
+    const { url, body } = requireCapturedRequest(capturedRequest);
+    expect(url.searchParams.get('message')).toBe('Save thing: My thing');
+    expect(body).toEqual({
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: { name: 'thing-1' },
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+    });
   });
 
   it('renders nothing and warns in dev when the resource kind is not in the kind registry', () => {
