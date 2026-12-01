@@ -765,6 +765,21 @@ func NewMapperRegistry() MapperRegistry {
 				},
 				folderSupport: true,
 			},
+			"notebooks/comments": translation{
+				resource:  "notebooks",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:              "notebooks.comments:read",
+					utils.VerbList:             "notebooks.comments:read",
+					utils.VerbWatch:            "notebooks.comments:read",
+					utils.VerbCreate:           "notebooks.comments:write",
+					utils.VerbUpdate:           "notebooks.comments:write",
+					utils.VerbPatch:            "notebooks.comments:write",
+					utils.VerbDelete:           "notebooks.comments:write",
+					utils.VerbDeleteCollection: "notebooks.comments:write",
+				},
+				folderSupport: true,
+			},
 		},
 		"folder.grafana.app": {
 			"folders": newFolderTranslation(),
