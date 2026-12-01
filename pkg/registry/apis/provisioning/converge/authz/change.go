@@ -1,0 +1,57 @@
+package authz
+
+import (
+	"k8s.io/apimachinery/pkg/runtime/schema"
+)
+
+// Action is what a change does to a resource.
+type Action string
+
+const (
+	ActionCreate Action = "create"
+	ActionUpdate Action = "update"
+	ActionDelete Action = "delete"
+)
+
+// Provenance is where a location was read from. Only a trusted provenance is
+// checked against; the zero value is not trusted.
+type Provenance string
+
+const (
+	// ProvenanceObserved is a location read from Grafana storage.
+	ProvenanceObserved Provenance = "observed"
+	// ProvenanceResolved is a location resolved from another trusted source.
+	ProvenanceResolved Provenance = "resolved"
+)
+
+func (p Provenance) trusted() bool {
+	return p == ProvenanceObserved || p == ProvenanceResolved
+}
+
+// Location is the folder a resource is in, or will be in.
+type Location struct {
+	// Folder is the folder UID. Empty means the root folder, or a kind that is
+	// not folder-scoped.
+	Folder     string
+	Provenance Provenance
+}
+
+// Change is one change to one resource. A move is an update whose From and To
+// folders differ.
+type Change struct {
+	ID       string
+	Action   Action
+	Resource schema.GroupResource
+	Name     string
+	// Path is optional and not used by the default rules.
+	Path string
+	// From is the current location. Nil for a create.
+	From *Location
+	// To is the location after the change. Nil for a delete.
+	To *Location
+}
+
+// isMove must only be called on a valid change.
+func (c Change) isMove() bool {
+	return c.Action == ActionUpdate && c.From.Folder != c.To.Folder
+}

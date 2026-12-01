@@ -1,0 +1,213 @@
+package authz
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+)
+
+var (
+	dashboards = schema.GroupResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+	playlists  = schema.GroupResource{Group: "playlist.grafana.app", Resource: "playlists"}
+)
+
+func observed(folder string) *Location {
+	return &Location{Folder: folder, Provenance: ProvenanceObserved}
+}
+
+func resolved(folder string) *Location {
+	return &Location{Folder: folder, Provenance: ProvenanceResolved}
+}
+
+func item(id, verb string, gr schema.GroupResource, name, folder string) authlib.BatchCheckItem {
+	return authlib.BatchCheckItem{CorrelationID: id, Verb: verb, Group: gr.Group, Resource: gr.Resource, Name: name, Folder: folder}
+}
+
+func allAllowed(checks []authlib.BatchCheckItem) map[string]bool {
+	results := make(map[string]bool, len(checks))
+	for _, check := range checks {
+		results[check.CorrelationID] = true
+	}
+	return results
+}
+
+// Each case restates what unified storage checks for the same direct write:
+// server.newEvent, server.checkFolderMovePermissions and server.delete in
+// pkg/storage/unified/resource/server.go. A change there needs a matching
+// change here.
+var storageWriteCases = []struct {
+	name   string
+	change Change
+	want   []authlib.BatchCheckItem
+}{
+	// server.newEvent: a create checks the kind without a name, in the new
+	// object's folder.
+	{
+		name:   "create in a folder",
+		change: Change{Action: ActionCreate, Resource: dashboards, Name: "dash", To: resolved("team")},
+		want:   []authlib.BatchCheckItem{item("create", utils.VerbCreate, dashboards, "", "team")},
+	},
+	{
+		name:   "create in the root folder",
+		change: Change{Action: ActionCreate, Resource: dashboards, Name: "dash", To: observed("")},
+		want:   []authlib.BatchCheckItem{item("create", utils.VerbCreate, dashboards, "", "")},
+	},
+	// server.newEvent: an update that keeps the folder checks update on the
+	// resource, in its folder.
+	{
+		name:   "update in place",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("team")},
+		want:   []authlib.BatchCheckItem{item("update", utils.VerbUpdate, dashboards, "dash", "team")},
+	},
+	{
+		name:   "update in place with locations of different provenance",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: resolved("team")},
+		want:   []authlib.BatchCheckItem{item("update", utils.VerbUpdate, dashboards, "dash", "team")},
+	},
+	// server.checkFolderMovePermissions: update on the resource in the old
+	// folder, then create on the resource, with its name, in the new folder.
+	{
+		name:   "move between folders",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: resolved("other")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
+			item("create", utils.VerbCreate, dashboards, "dash", "other"),
+		},
+	},
+	{
+		name:   "move to the root folder",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
+			item("create", utils.VerbCreate, dashboards, "dash", ""),
+		},
+	},
+	{
+		name:   "move out of the root folder",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed(""), To: observed("team")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, dashboards, "dash", ""),
+			item("create", utils.VerbCreate, dashboards, "dash", "team"),
+		},
+	},
+	// server.delete: delete on the resource, in its stored folder.
+	{
+		name:   "delete",
+		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: observed("team")},
+		want:   []authlib.BatchCheckItem{item("delete", utils.VerbDelete, dashboards, "dash", "team")},
+	},
+	{
+		name:   "delete in the root folder",
+		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: observed("")},
+		want:   []authlib.BatchCheckItem{item("delete", utils.VerbDelete, dashboards, "dash", "")},
+	},
+	// Folders are stored like any other kind: their folder is their parent.
+	{
+		name:   "folder create",
+		change: Change{Action: ActionCreate, Resource: folderResource, Name: "child", To: resolved("parent")},
+		want:   []authlib.BatchCheckItem{item("create", utils.VerbCreate, folderResource, "", "parent")},
+	},
+	{
+		name:   "folder create in the root folder",
+		change: Change{Action: ActionCreate, Resource: folderResource, Name: "child", To: observed("")},
+		want:   []authlib.BatchCheckItem{item("create", utils.VerbCreate, folderResource, "", "")},
+	},
+	{
+		name:   "folder update in place",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("parent"), To: observed("parent")},
+		want:   []authlib.BatchCheckItem{item("update", utils.VerbUpdate, folderResource, "child", "parent")},
+	},
+	{
+		name:   "folder move",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("new")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", "old"),
+			item("create", utils.VerbCreate, folderResource, "child", "new"),
+		},
+	},
+	{
+		name:   "folder move to the root folder",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", "old"),
+			item("create", utils.VerbCreate, folderResource, "child", ""),
+		},
+	},
+	{
+		name:   "folder move out of the root folder",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: resolved("new")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", ""),
+			item("create", utils.VerbCreate, folderResource, "child", "new"),
+		},
+	},
+	// The folder API's delete validation checks nothing beyond storage's
+	// delete on the folder itself.
+	{
+		name:   "folder delete",
+		change: Change{Action: ActionDelete, Resource: folderResource, Name: "child", From: observed("parent")},
+		want:   []authlib.BatchCheckItem{item("delete", utils.VerbDelete, folderResource, "child", "parent")},
+	},
+	// A kind that is not folder-scoped has the same verbs, with no folder.
+	{
+		name:   "create of a kind that is not folder-scoped",
+		change: Change{Action: ActionCreate, Resource: playlists, Name: "list", To: observed("")},
+		want:   []authlib.BatchCheckItem{item("create", utils.VerbCreate, playlists, "", "")},
+	},
+	{
+		name:   "update of a kind that is not folder-scoped",
+		change: Change{Action: ActionUpdate, Resource: playlists, Name: "list", From: observed(""), To: observed("")},
+		want:   []authlib.BatchCheckItem{item("update", utils.VerbUpdate, playlists, "list", "")},
+	},
+	{
+		name:   "delete of a kind that is not folder-scoped",
+		change: Change{Action: ActionDelete, Resource: playlists, Name: "list", From: observed("")},
+		want:   []authlib.BatchCheckItem{item("delete", utils.VerbDelete, playlists, "list", "")},
+	},
+}
+
+func TestStorageWriteRule(t *testing.T) {
+	for _, tt := range storageWriteCases {
+		t.Run(tt.name, func(t *testing.T) {
+			checks, applies, err := StorageWriteRule{}.Checks(t.Context(), alice, tt.change)
+			require.NoError(t, err)
+			require.True(t, applies)
+			require.Equal(t, tt.want, checks)
+
+			allowed, err := StorageWriteRule{}.Allowed(alice, tt.change, allAllowed(checks))
+			require.NoError(t, err)
+			require.True(t, allowed, "every check allowed")
+
+			for _, check := range checks {
+				results := allAllowed(checks)
+				results[check.CorrelationID] = false
+				allowed, err := StorageWriteRule{}.Allowed(alice, tt.change, results)
+				require.NoError(t, err)
+				require.False(t, allowed, "%s check denied", check.CorrelationID)
+
+				delete(results, check.CorrelationID)
+				_, err = StorageWriteRule{}.Allowed(alice, tt.change, results)
+				require.Error(t, err, "%s result missing", check.CorrelationID)
+			}
+		})
+	}
+}
+
+func TestStorageWriteRuleInvalidChange(t *testing.T) {
+	for _, tt := range invalidChanges {
+		t.Run(tt.name, func(t *testing.T) {
+			checks, applies, err := StorageWriteRule{}.Checks(t.Context(), alice, tt.change)
+			require.ErrorIs(t, err, ErrInvalidChange)
+			require.False(t, applies)
+			require.Empty(t, checks)
+
+			allowed, err := StorageWriteRule{}.Allowed(alice, tt.change, map[string]bool{"create": true, "update": true, "delete": true})
+			require.ErrorIs(t, err, ErrInvalidChange)
+			require.False(t, allowed)
+		})
+	}
+}
