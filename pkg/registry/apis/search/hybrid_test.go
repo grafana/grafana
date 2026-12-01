@@ -392,6 +392,11 @@ func TestHybridSearchRoute(t *testing.T) {
 	require.NotNil(t, r.Spec.Post)
 	assert.Nil(t, r.Spec.Get)
 	assert.Equal(t, "listFolderHybridSearchV1", r.Spec.Post.OperationId)
+	require.Len(t, r.Spec.Post.Parameters, 1)
+	param := r.Spec.Post.Parameters[0]
+	assert.Equal(t, "namespace", param.Name)
+	assert.Equal(t, "path", param.In)
+	assert.True(t, param.Required)
 	w := doHybridRequest(r.Handler, requestExample(t, r), "default", "default")
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, "folders", client.request.Key.Resource)
@@ -409,4 +414,12 @@ func TestHybridSearchRoute(t *testing.T) {
 			assert.Contains(t, r.Schemas, ref, "%s references unpublished schema %s", name, ref)
 		}
 	}
+}
+
+func TestClusterHybridSearchRouteOpenAPI(t *testing.T) {
+	h := NewHybridHandler(&fakeHybridIndexClient{}, noop.NewTracerProvider().Tracer(""))
+	r := h.ClusterHybridSearchRoute("example.grafana.app", "v1", "widgets", "Widget")
+	assert.Equal(t, "widgets/search/hybrid", r.Path)
+	require.NotNil(t, r.Spec.Post)
+	assert.Empty(t, r.Spec.Post.Parameters)
 }

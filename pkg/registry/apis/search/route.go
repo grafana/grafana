@@ -263,6 +263,7 @@ func hybridSearchRouteSpec(kindName, version string, clusterScoped bool) *spec3.
 			Query:    "production",
 			Limit:    10,
 		},
+		clusterScoped: clusterScoped,
 	})
 	s.Post.RequestBody.Description = "A " + searchv0.KindHybridSearchQuery + " describing what to match and return."
 	return s
@@ -301,29 +302,32 @@ type routeSpecArgs struct {
 	responseKind string
 	responseGo   string
 	example      any
+
+	clusterScoped bool
 }
 
-// routeSpec builds what the endpoints have in common: a namespaced POST taking a
-// query envelope and returning a results envelope.
+// routeSpec builds a POST taking a query envelope and returning a results envelope.
 func routeSpec(a routeSpecArgs) *spec3.PathProps {
+	var parameters []*spec3.Parameter
+	if !a.clusterScoped {
+		parameters = []*spec3.Parameter{{
+			ParameterProps: spec3.ParameterProps{
+				Name:        "namespace",
+				In:          "path",
+				Required:    true,
+				Example:     "default",
+				Description: "workspace",
+				Schema:      spec.StringProperty(),
+			},
+		}}
+	}
 	return &spec3.PathProps{
 		Post: &spec3.Operation{
 			OperationProps: spec3.OperationProps{
 				Tags:        []string{"Search"},
 				OperationId: a.operationID,
 				Description: a.description,
-				Parameters: []*spec3.Parameter{
-					{
-						ParameterProps: spec3.ParameterProps{
-							Name:        "namespace",
-							In:          "path",
-							Required:    true,
-							Example:     "default",
-							Description: "workspace",
-							Schema:      spec.StringProperty(),
-						},
-					},
-				},
+				Parameters:  parameters,
 				RequestBody: &spec3.RequestBody{
 					RequestBodyProps: spec3.RequestBodyProps{
 						Required:    true,
