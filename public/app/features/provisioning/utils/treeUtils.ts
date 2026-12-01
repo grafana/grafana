@@ -93,7 +93,7 @@ export function getResourceFilterKey(kind: KindInfo | undefined, group: string, 
   return `${kind?.group ?? group}/${resource}`;
 }
 
-/** The text of the Type column: the item's Kubernetes kind, or `File` for a plain file. */
+/** The text of the Type column: the kind's label, or `File` for a plain file. */
 export function getTypeLabel({ kind }: Pick<TreeItem, 'kind'>): string {
   return kind?.getLabel() ?? t('provisioning.resource-tree.type-file', 'File');
 }
