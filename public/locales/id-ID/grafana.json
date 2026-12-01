@@ -878,7 +878,8 @@
       "label-disabled": "Sumber data",
       "message": {
         "please-select-a-data-source": "Pilih sumber data"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Periode ketika syarat ambang batas harus dipenuhi untuk memicu peringatan. Memilih \"Tidak Ada\" akan segera memicu peringatan setelah syarat terpenuhi.",
@@ -1927,7 +1928,8 @@
           "title": "Sumber data"
         },
         "label": "Sumber data",
-        "required-message": "Pilih sumber data"
+        "required-message": "Pilih sumber data",
+        "rules-sources-error": ""
       },
       "error": "Gagal mengimpor aturan peringatan: {{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "Pratinjau konfigurasi",
         "preview-rules-aria": "Pratinjau aturan peringatan",
         "routing": "Perutean notifikasi",
-        "routing-none": "Tidak ada pohon kebijakan yang dipilih",
         "routing-tree": "Pohon kebijakan: {{name}}",
         "rules-error": "",
         "rules-skipped": "Aturan peringatan tidak akan diimpor.",
@@ -3268,6 +3269,8 @@
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "Aturan peringatan"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
         "view-previous-experience-deprecated": "Kembali ke pengalaman sebelumnya (tidak digunakan lagi)"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Kesalahan saat memuat aturan",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Gagal memuat konfigurasi aturan Grafana:",
       "failed-to-load-grafana-rules-state": "Gagal memuat status aturan Grafana:",
       "failed-to-load-rules-config": "Gagal memuat konfigurasi aturan dari <2>{{dataSource}}</2>",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "Hapus",
-      "text-loading": "Memuat..."
+      "text-loading": "Memuat...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Maaf, Anda tidak memiliki izin yang diperlukan untuk membaca aturan peringatan.",
@@ -6563,6 +6572,10 @@
       "paused": "Dasbor ini telah dijeda oleh administrator",
       "try-again-later": "Coba lagi nanti"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Anda yakin ingin menghapus panel ini?"
@@ -8012,6 +8025,9 @@
       "title-delete-all-transformations": "Hapus semua transformasi?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -10432,6 +10448,24 @@
         "otherGroup": "Lainnya"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10949,6 +10983,10 @@
         "placement-options": {
           "label-bottom": "Bawah",
           "label-right": "Kanan"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11044,6 +11082,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Satu klik"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Tambahkan tautan",
@@ -13678,6 +13719,7 @@
       "open": "Menu utama",
       "pin-error": "Gagal memperbarui item menu yang disematkan",
       "pinned-list-label": "Item yang disematkan",
+      "section-resize": "",
       "undock": "Lepas gandengan menu"
     },
     "megamenu-item": {
@@ -13871,12 +13913,32 @@
         "undo-label": "Pengeditan Assistant"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Batalkan",
       "confirm-discard": "Buang",
       "confirm-keep": "Simpan",
       "confirm-text": "Ingin menyimpan perubahan yang Anda buat saat melihat notebook ini?",
       "confirm-title": "Perubahan panel belum disimpan"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15316,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",
@@ -17153,6 +17216,13 @@
       "wide-list": "Daftar format lebar",
       "wide-list-desc": "Horizontal, nama dan nilai, sparkline area, satu warna"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Stat",
       "stat-color-background": "Stat - warna latar belakang",
@@ -17698,6 +17768,10 @@
       "time-zone-option": "Zona waktu",
       "time-zone-selection": "Pemilihan zona waktu"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Gunakan rentang waktu",
       "default-error": "Masukkan tanggal ({{dateExample}}) atau waktu relatif ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17715,6 +17789,12 @@
       "to": "ke",
       "zoom-out-button": "Perkecil rentang waktu",
       "zoom-out-tooltip-new": "Perkecil rentang waktu <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Gunakan rentang waktu",
@@ -17944,6 +18024,7 @@
           "binary-operation": "Operasi biner",
           "reduce-row": "Kurangi baris",
           "row-index": "Indeks baris",
+          "template": "",
           "unary-operation": "Operasi unary"
         }
       },
@@ -18646,6 +18727,18 @@
         "prepare-spatial-field": "Siapkan bidang spasial",
         "transform": "Ubah"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

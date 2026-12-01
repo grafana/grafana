@@ -31,9 +31,9 @@ func TestLocalTokenExchangerIsShared(t *testing.T) {
 
 	jwks, err := LocalSigningKeys()
 	require.NoError(t, err)
-	rsp, err := first.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
+	rsp, err := first.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
 	require.NoError(t, err)
-	_, err = jwksVerifier(t, jwks, "example-app").Verify(context.Background(), rsp.Token)
+	_, err = jwksVerifier(t, jwks, "example-app").Verify(t.Context(), rsp.Token)
 	require.NoError(t, err, "the shared signing keys verify the shared exchanger's tokens")
 }
 
@@ -61,15 +61,15 @@ func TestLocalSigningKeys(t *testing.T) {
 	require.Equal(t, LocalKeyID, key.KeyID)
 	require.Equal(t, "sig", key.Use)
 
-	rsp, err := exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
+	rsp, err := exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
 	require.NoError(t, err)
-	_, err = jwksVerifier(t, exchanger.jwks, "other-app").Verify(context.Background(), rsp.Token)
+	_, err = jwksVerifier(t, exchanger.jwks, "other-app").Verify(t.Context(), rsp.Token)
 	require.Error(t, err, "tokens are bound to their audience")
 
 	// Another Grafana process has another key.
 	other, err := newLocalExchanger()
 	require.NoError(t, err)
-	_, err = jwksVerifier(t, other.jwks, "example-app").Verify(context.Background(), rsp.Token)
+	_, err = jwksVerifier(t, other.jwks, "example-app").Verify(t.Context(), rsp.Token)
 	require.Error(t, err)
 }
 
@@ -78,10 +78,10 @@ func TestLocalExchangerCarriesTheCaller(t *testing.T) {
 	require.NoError(t, err)
 	verified := authnlib.NewAccessTokenAuthenticator(jwksVerifier(t, exchanger.jwks, "example-app"))
 	authenticate := func(token string) (types.AuthInfo, error) {
-		return verified.Authenticate(context.Background(), authnlib.NewGRPCTokenProvider(metadata.Pairs("x-access-token", token)))
+		return verified.Authenticate(t.Context(), authnlib.NewGRPCTokenProvider(metadata.Pairs("x-access-token", token)))
 	}
 	exchange := func(subject string) string {
-		rsp, err := exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: subject})
+		rsp, err := exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: subject})
 		require.NoError(t, err)
 		return rsp.Token
 	}
@@ -105,9 +105,9 @@ func TestLocalExchangerCarriesTheCaller(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "access-policy:grafana", info.GetSubject())
 
-	_, err = exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{Audiences: []string{"example-app"}})
+	_, err = exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{Audiences: []string{"example-app"}})
 	require.ErrorContains(t, err, "namespace and audiences are required")
-	_, err = exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: "not-a-token"})
+	_, err = exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: "not-a-token"})
 	require.Error(t, err)
 }
 
@@ -154,7 +154,7 @@ func TestLocalExchangerReusesTokens(t *testing.T) {
 		exchanger, err := newLocalExchanger()
 		require.NoError(t, err)
 		exchange := func(req authnlib.TokenExchangeRequest) string {
-			rsp, err := exchanger.Exchange(context.Background(), req)
+			rsp, err := exchanger.Exchange(t.Context(), req)
 			require.NoError(t, err)
 			return rsp.Token
 		}
@@ -222,7 +222,7 @@ func BenchmarkLocalExchanger(b *testing.B) {
 	b.Run("reused", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, err := exchanger.Exchange(context.Background(), req); err != nil {
+			if _, err := exchanger.Exchange(b.Context(), req); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -233,7 +233,7 @@ func BenchmarkLocalExchanger(b *testing.B) {
 		fresh.ExpiresIn = &limits // not cached
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, err := exchanger.Exchange(context.Background(), fresh); err != nil {
+			if _, err := exchanger.Exchange(b.Context(), fresh); err != nil {
 				b.Fatal(err)
 			}
 		}

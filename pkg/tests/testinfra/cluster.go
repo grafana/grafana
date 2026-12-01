@@ -104,7 +104,7 @@ func EmbeddedNATSServer(t *testing.T, env *server.TestEnv) *natsserver.Server {
 	defer cancel()
 	sub := infranats.ProvideSubscriber(env.NATSConfig, prometheus.NewRegistry())
 	require.NoError(t, services.StartAndAwaitRunning(ctx, sub), "embedded NATS server did not start")
-	require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
+	require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
 
 	var o natsclient.Options
 	for _, opt := range env.NATSConfig.DialOptions() {

@@ -878,7 +878,8 @@
       "label-disabled": "数据源",
       "message": {
         "please-select-a-data-source": "请选择数据源"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "必须满足阈值条件才能触发警报的时间段。选择“无”将在条件满足后立即触发警报。",
@@ -1927,7 +1928,8 @@
           "title": "数据源"
         },
         "label": "数据源",
-        "required-message": "请选择数据源"
+        "required-message": "请选择数据源",
+        "rules-sources-error": ""
       },
       "error": "导入警报规则失败：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "预览配置",
         "preview-rules-aria": "预览警报规则",
         "routing": "通知路由",
-        "routing-none": "未选择策略树",
         "routing-tree": "策略树：{{name}}",
         "rules-error": "",
         "rules-skipped": "警报规则将不会被导入。",
@@ -3268,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中查看规则",
         "body": "此处不再显示它们的警报和录制规则。",
         "inline-action": "查看",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 数据源由 Prometheus Alerting 插件管理",
         "title_other": "{{count}} 数据源由 Prometheus Alerting 插件管理"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "警报规则"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "使用新体验",
         "view-previous-experience-deprecated": "恢复为以前的体验（已弃用）"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "加载规则时出错",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "加载 Grafana 规则配置失败：",
       "failed-to-load-grafana-rules-state": "加载 Grafana 规则状态失败",
       "failed-to-load-rules-config": "加载来自 <2>{{dataSource}}</2> 的规则配置失败",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "清除",
-      "text-loading": "加载中..."
+      "text-loading": "加载中...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "抱歉，您没有读取警报规则所需的权限。",
@@ -6563,6 +6572,10 @@
       "paused": "此数据面板已被管理员暂停",
       "try-again-later": "请稍后再试"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "您确定要移除此面板吗？"
@@ -8012,6 +8025,9 @@
       "title-delete-all-transformations": "删除所有转换？"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -10432,6 +10448,24 @@
         "otherGroup": "其他"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10949,6 +10983,10 @@
         "placement-options": {
           "label-bottom": "底部",
           "label-right": "右侧"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11044,6 +11082,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "一次点击"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "添加链接",
@@ -13678,6 +13719,7 @@
       "open": "主菜单",
       "pin-error": "更新固定菜单项失败",
       "pinned-list-label": "已固定的项目",
+      "section-resize": "",
       "undock": "取消停靠菜单"
     },
     "megamenu-item": {
@@ -13871,12 +13913,32 @@
         "undo-label": "助手编辑"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "取消",
       "confirm-discard": "丢弃",
       "confirm-keep": "保留",
       "confirm-text": "您想保留在查看此笔记本时所做的更改吗？",
       "confirm-title": "未保存的面板更改"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -15316,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：文件预置",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理存储库",
       "plugin": "管理者：插件 {{id}}",
@@ -17153,6 +17216,13 @@
       "wide-list": "宽列表",
       "wide-list-desc": "水平，名称和值，区域迷你图，单色"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "统计",
       "stat-color-background": "统计 - 颜色背景",
@@ -17698,6 +17768,10 @@
       "time-zone-option": "时区",
       "time-zone-selection": "时区选择"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "应用时间范围",
       "default-error": "输入日期 ({{dateExample}}) 或相对时间 ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17715,6 +17789,12 @@
       "to": "至",
       "zoom-out-button": "缩放时间范围",
       "zoom-out-tooltip-new": "时间范围拉宽 <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "应用时间范围",
@@ -17944,6 +18024,7 @@
           "binary-operation": "二元运算",
           "reduce-row": "减少行",
           "row-index": "行索引",
+          "template": "",
           "unary-operation": "一元运算"
         }
       },
@@ -18646,6 +18727,18 @@
         "prepare-spatial-field": "准备空间字段",
         "transform": "转换"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

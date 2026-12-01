@@ -1,7 +1,6 @@
 package folderimpl_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -64,7 +63,7 @@ func TestMoveIntoFolderCreatedByUserIsNotEscalation(t *testing.T) {
 			}
 			svc := folderimpl.NewServiceForMoveTest(acimpl.ProvideAccessControl(featuremgmt.WithFeatures()), folder.NewFakeStore())
 
-			ok, err := svc.CanMove(context.Background(), &folder.MoveFolderCommand{
+			ok, err := svc.CanMove(t.Context(), &folder.MoveFolderCommand{
 				UID: source, NewParentUID: dest, OrgID: 1, SignedInUser: u,
 			})
 			require.NoError(t, err)
