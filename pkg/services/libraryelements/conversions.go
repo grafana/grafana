@@ -80,8 +80,14 @@ func toRawMessage(raw runtime.Object) (json.RawMessage, error) {
 // k8s <-> legacy round trip.
 func LibraryPanelToLegacyModel(panel *v0alpha1.LibraryPanel) (json.RawMessage, error) {
 	legacyModel := map[string]any{}
-	if panel.Status != nil {
+	if panel.Status != nil && panel.Status.Missing.Object != nil {
+		// Existing alpha clients still edit these settings through status.
 		maps.Copy(legacyModel, panel.Status.Missing.Object)
+	} else if panel.Spec.AdditionalProperties != nil {
+		maps.Copy(legacyModel, panel.Spec.AdditionalProperties.Object)
+	}
+	for _, key := range libraryPanelSpecKeys {
+		delete(legacyModel, key)
 	}
 
 	spec := panel.Spec

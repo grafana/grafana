@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
@@ -14,6 +15,8 @@ import (
 	requestcontext "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -117,6 +120,7 @@ func (s *libraryPanelAccessStorage) Create(ctx context.Context, obj runtime.Obje
 	if err := s.validateFolder(ctx, obj); err != nil {
 		return nil, err
 	}
+	syncLibraryPanelSettings(obj, nil)
 	return s.store.Create(ctx, obj, createValidation, options)
 }
 
@@ -142,6 +146,7 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		if updateErr = s.validateFolder(ctx, newObj); updateErr != nil {
 			return nil, false, updateErr
 		}
+		syncLibraryPanelSettings(newObj, nil)
 		// If another request creates the panel after our lookup, make the caller
 		// retry so the next attempt uses update authorization for that object.
 		createInfo := rest.DefaultUpdatedObjectInfo(newObj, func(_ context.Context, obj, actualOld runtime.Object) (runtime.Object, error) {
@@ -179,6 +184,7 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		}
 	}
 
+	syncLibraryPanelSettings(newObj, oldObj)
 	return s.store.Update(
 		ctx,
 		name,
@@ -188,6 +194,32 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		forceAllowCreate,
 		options,
 	)
+}
+
+func syncLibraryPanelSettings(obj, previous runtime.Object) {
+	panel, ok := obj.(*dashv0.LibraryPanel)
+	if !ok || panel.Spec.AdditionalProperties == nil {
+		return
+	}
+	old, ok := previous.(*dashv0.LibraryPanel)
+	if ok && apiequality.Semantic.DeepEqual(panel.Spec.AdditionalProperties, old.Spec.AdditionalProperties) {
+		// An alpha client can update or clear status without knowing about the
+		// mirrored spec field. Honor that change instead of reviving stale settings.
+		missing := func(panel *dashv0.LibraryPanel) *common.Unstructured {
+			if panel.Status == nil {
+				return nil
+			}
+			return &panel.Status.Missing
+		}
+		if current := missing(panel); !apiequality.Semantic.DeepEqual(current, missing(old)) {
+			panel.Spec.AdditionalProperties = current.DeepCopy()
+			return
+		}
+	}
+	if panel.Status == nil {
+		panel.Status = &dashv0.LibraryPanelStatus{}
+	}
+	panel.Status.Missing = *panel.Spec.AdditionalProperties.DeepCopy()
 }
 
 func (s *libraryPanelAccessStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {

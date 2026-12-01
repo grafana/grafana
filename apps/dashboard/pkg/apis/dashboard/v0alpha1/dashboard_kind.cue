@@ -15,6 +15,12 @@ description: "A Grafana dashboard."
 
 crd: dummySchema: true
 
+// A library panel has its own title and shares the dashboard panel schema.
+#LibraryPanelSpec: {
+	title: string
+	panel: lineage.schemas[0].schema.#Panel
+}
+
 lineage: schemas: [{
 	version: [0, 0]
 	schema: {

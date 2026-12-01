@@ -79,6 +79,9 @@ type LibraryPanelSpec struct {
 	// The datasource queries
 	// +listType=atomic
 	Targets []data.DataQuery `json:"targets,omitempty"`
+
+	// Panel settings not represented by the typed fields above.
+	AdditionalProperties *common.Unstructured `json:"additionalProperties,omitempty"`
 }
 
 func (LibraryPanelSpec) OpenAPIModelName() string {

@@ -28,3 +28,14 @@ func (v *Validator) Validate(data []byte) error {
 	compiledSchema := cueCtx.CompileString(v.schemaSource).LookupPath(v.schemaPath)
 	return cuejson.Validate(data, compiledSchema)
 }
+
+// ValidateConcrete also rejects required fields missing from the payload.
+func (v *Validator) ValidateConcrete(data []byte) error {
+	expr, err := cuejson.Extract("spec.json", data)
+	if err != nil {
+		return err
+	}
+	cueCtx := cuecontext.New()
+	schema := cueCtx.CompileString(v.schemaSource).LookupPath(v.schemaPath)
+	return schema.Unify(cueCtx.BuildExpr(expr)).Validate(cue.Concrete(true))
+}
