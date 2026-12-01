@@ -8,16 +8,22 @@ keywords:
   - Knowledge Graph
   - Suppressed Assertions
   - Alert Suppression
-canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/terraform-knowledge-graph/suppressed-assertions/
+canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/cloud-products/terraform-knowledge-graph/suppressed-assertions/
 aliases:
   - ../../infrastructure-as-code/terraform/terraform-knowledge-graph/suppressed-assertions/
+  - ../../terraform-knowledge-graph/suppressed-assertions/
+  - ../../../infrastructure-as-code/terraform/terraform-knowledge-graph/suppressed-assertions/
 ---
 
 # Configure suppressed assertions using Terraform
 
-Suppressed assertions configurations allow you to disable specific alerts or assertions based on label matching in [Knowledge Graph](/docs/grafana-cloud/knowledge-graph/). This is useful for maintenance windows, test environments, or when you want to temporarily suppress certain types of alerts.
+Suppressed assertions configurations allow you to disable specific alerts or assertions based on label matching in [Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/). This is useful for maintenance windows, test environments, or when you want to temporarily suppress certain types of alerts.
 
-For information about suppressing insights in the Knowledge Graph UI, refer to [Suppress insights](/docs/grafana-cloud/knowledge-graph/troubleshoot-infra-apps/suppress-insights/).
+{{< admonition type="note" >}}
+The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
+{{< /admonition >}}
+
+For information about suppressing insights in the Knowledge Graph UI, refer to [Suppress insights](https://grafana.com/docs/grafana-cloud/knowledge-graph/troubleshoot-infra-apps/suppress-insights/).
 
 ## Basic suppressed assertions configuration
 
@@ -307,6 +313,6 @@ After applying the Terraform configuration, verify that:
 
 ## Related documentation
 
-- [Suppress insights in Knowledge Graph](/docs/grafana-cloud/knowledge-graph/troubleshoot-infra-apps/suppress-insights/)
-- [Get started with Terraform for Knowledge Graph](../getting-started/)
-- [Configure notifications](/docs/grafana-cloud/knowledge-graph/configure/notifications/)
+- [Suppress insights in Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/troubleshoot-infra-apps/suppress-insights/)
+- [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
+- [Configure notifications](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/notifications/)
