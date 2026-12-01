@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useCallback, useEffect, useMemo } from 'react';
 import * as React from 'react';
 import { FixedSizeList as List, type ListChildComponentProps } from 'react-window';
@@ -77,7 +77,11 @@ export const FilterList = ({
       0
     );
   }, [onWidthChange, options, theme.typography.size.md]);
-  const selectedItems = useMemo(() => items.filter((item) => values.includes(item)), [items, values]);
+  // Selection bookkeeping runs over every visible option, so use Sets to keep
+  // select-all / deselect-all linear instead of quadratic.
+  const selectedValues = useMemo(() => new Set(values), [values]);
+  const selectedItems = useMemo(() => items.filter((item) => selectedValues.has(item)), [items, selectedValues]);
+  const visibleItems = useMemo(() => new Set(items), [items]);
 
   const selectCheckValue = useMemo(() => items.length === selectedItems.length, [items, selectedItems]);
   const selectCheckIndeterminate = useMemo(
@@ -129,13 +133,13 @@ export const FilterList = ({
 
   const onSelectChanged = useCallback(() => {
     if (items.length === selectedItems.length) {
-      const newValues = values.filter((item) => !items.includes(item));
+      const newValues = values.filter((item) => !visibleItems.has(item));
       onChange(newValues);
     } else {
       const newValues = [...new Set([...values, ...items])];
       onChange(newValues);
     }
-  }, [onChange, values, items, selectedItems]);
+  }, [onChange, values, items, selectedItems, visibleItems]);
 
   return (
     <Stack direction="column">
