@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
@@ -12,7 +13,12 @@ import (
 	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
+
+// inProcessResyncPeriod is how often an in-process controller re-lists folders, since the server
+// serves no folder watch. Without NATS it is how long a delete waits to be seen.
+const inProcessResyncPeriod = 10 * time.Second
 
 var folderGVR = schema.GroupVersionResource{
 	Group:    "folder.grafana.app",
@@ -37,10 +43,26 @@ var dashboardGVR = schema.GroupVersionResource{
 var Operator = runner.Operator{
 	Name:        "folder-controller",
 	Description: "Delete the contents of folders being cascade-deleted",
-	Build:       build,
+	Build:       func(rt *runner.Runtime) (*runner.Parts, error) { return build(rt, nil) },
 }
 
-func build(rt *runner.Runtime) (*runner.Parts, error) {
+// InProcessDeps are the clients the Grafana server gives a controller it hosts.
+type InProcessDeps struct {
+	// Search finds a folder's children. The caller makes it authorize its calls.
+	Search resourcepb.ResourceIndexClient
+	// Keys lists the folders' keys, which the controller re-lists in place of a watch.
+	Keys keysapi.Lister
+}
+
+// NewInProcess returns the operator for a Grafana server that hosts it. The server owns deps.
+func NewInProcess(deps InProcessDeps) runner.Operator {
+	op := Operator
+	op.Build = func(rt *runner.Runtime) (*runner.Parts, error) { return build(rt, &deps) }
+	return op
+}
+
+// build wires the controller. in is nil for a standalone operator.
+func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
@@ -59,12 +81,23 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 		)
 	}
 
+	if in != nil {
+		// Without a watch, a subfolder just deleted would wait for the next re-list.
+		controllerOptions = append(controllerOptions, cascadedelete.WithSubfolderWake())
+	}
+
 	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
-		if err != nil {
-			return err
+		var searchClient resourcepb.ResourceIndexClient
+		if in != nil {
+			searchClient = in.Search
+		} else {
+			client, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
+			if err != nil {
+				return err
+			}
+			defer closeSearchClient()
+			searchClient = client
 		}
-		defer closeSearchClient()
 		controller := cascadedelete.NewDefaultControllerWithOptions(groupRouter{
 			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
 			fallback: folders,
@@ -74,8 +107,12 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 		handler := controller.Handler()
 
 		var reg cache.ResourceEventHandlerRegistration
-		if nats.Enabled(rt.Subscriber) {
-			inf := newFolderInformer(rt.Subscriber, keysapi.NewHTTPLister(restClient, folderGVR))
+		if in != nil || nats.Enabled(rt.Subscriber) {
+			keys, resync := keysapi.NewHTTPLister(restClient, folderGVR), cascadedelete.ResyncPeriod
+			if in != nil {
+				keys, resync = in.Keys, inProcessResyncPeriod
+			}
+			inf := newFolderInformer(rt.Subscriber, keys, resync)
 			reg, err = inf.AddEventHandler(handler)
 			if err != nil {
 				return err

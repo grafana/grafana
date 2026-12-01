@@ -83,6 +83,7 @@ var WireSet = wire.NewSet(
 	cleaner.ProvideFolderContentsDeleter,
 	wire.Bind(new(folders.FolderContentsDeleter), new(*cleaner.ContentsCleaner)),
 	folders.RegisterAPIService,
+	folders.ProvideFolderControllerService,
 	iam.RegisterAPIService,
 	provisioning.RegisterAPIServer,
 	provisioning.ProvideConnectionControllerService,

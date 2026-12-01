@@ -258,6 +258,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		ExtJWTJWKSURL:        jwks.URL,
+		// The test runs its own controller.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)

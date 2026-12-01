@@ -6,19 +6,22 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/registry"
+	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 )
 
-func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
+func TestProvideOperatorsRunsEveryInProcessOperator(t *testing.T) {
+	folderController := &folders.FolderControllerService{}
 	connectionController := &provisioningapis.ConnectionControllerService{}
 	historyJobCleanup := &provisioningapis.HistoryJobCleanupService{}
 	repositoryController := &provisioningapis.RepositoryControllerService{}
 	jobQueue := &provisioningapis.JobQueueService{}
 	jobCleanup := &provisioningapis.JobCleanupService{}
 
-	got := ProvideOperators(connectionController, historyJobCleanup, repositoryController, jobQueue, jobCleanup)
+	got := ProvideOperators(folderController, connectionController, historyJobCleanup, repositoryController, jobQueue, jobCleanup)
 
 	require.Equal(t, Operators{
+		folderController,
 		connectionController,
 		historyJobCleanup,
 		repositoryController,
