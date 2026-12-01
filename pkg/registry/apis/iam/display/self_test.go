@@ -192,6 +192,7 @@ func TestDisplayHandler_handleSelf(t *testing.T) {
 			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{
 				Type: authlib.TypeUser, Identifier: "u1", Namespace: "stacks-123",
 				Email: "alice@example.com", AuthenticatedBy: "oauth_github", DisplayName: "Alice",
+				Username: "alice",
 			}})
 		_, isRequester := any(caller).(identity.Requester)
 		require.False(t, isRequester)
@@ -207,6 +208,7 @@ func TestDisplayHandler_handleSelf(t *testing.T) {
 		want.Namespace = "stacks-123"
 		want.Email = "alice@example.com"
 		want.AuthenticatedBy = "oauth_github"
+		want.Username = "alice"
 		var got iam.CurrentUserInfo
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 		require.Equal(t, want, got)
