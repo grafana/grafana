@@ -1425,15 +1425,7 @@ func (e *SearchDownTestEnv) RestartWithSearchDown(t *testing.T) *K8sTestHelper {
 	helper.Shutdown()
 
 	// Preserve DB data across restart
-	oldSkipTruncate := os.Getenv("SKIP_DB_TRUNCATE")
-	require.NoError(t, os.Setenv("SKIP_DB_TRUNCATE", "true"))
-	t.Cleanup(func() {
-		if oldSkipTruncate == "" {
-			_ = os.Unsetenv("SKIP_DB_TRUNCATE")
-		} else {
-			_ = os.Setenv("SKIP_DB_TRUNCATE", oldSkipTruncate)
-		}
-	})
+	t.Setenv("SKIP_DB_TRUNCATE", "true")
 
 	// Step 2: Start with search failures, reusing orgs/users from step 1
 	step2Opts := e.baseOpts
@@ -1456,15 +1448,7 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 	if db.IsTestDbSQLite() {
 		tmpDir := t.TempDir()
 		dbPath := tmpDir + "/no-search-graceful-degradation-test.db"
-		oldVal := os.Getenv("SQLITE_TEST_DB")
-		require.NoError(t, os.Setenv("SQLITE_TEST_DB", dbPath))
-		t.Cleanup(func() {
-			if oldVal == "" {
-				_ = os.Unsetenv("SQLITE_TEST_DB")
-			} else {
-				_ = os.Setenv("SQLITE_TEST_DB", oldVal)
-			}
-		})
+		t.Setenv("SQLITE_TEST_DB", dbPath)
 	}
 
 	// Step 1: Start normally (search working) with DB cleanup disabled

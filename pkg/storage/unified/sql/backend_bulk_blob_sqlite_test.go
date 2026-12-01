@@ -25,13 +25,9 @@ import (
 )
 
 func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
-	testDB, hadTestDB := os.LookupEnv("GRAFANA_TEST_DB")
+	// t.Setenv restores the original value after the test; the variable must be unset, not empty.
+	t.Setenv("GRAFANA_TEST_DB", "")
 	require.NoError(t, os.Unsetenv("GRAFANA_TEST_DB"))
-	t.Cleanup(func() {
-		if hadTestDB {
-			require.NoError(t, os.Setenv("GRAFANA_TEST_DB", testDB))
-		}
-	})
 	ctx := t.Context()
 	dbstore := db.NewTestStore(t)
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)

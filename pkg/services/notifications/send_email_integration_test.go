@@ -64,11 +64,7 @@ func TestEmailIntegrationTest(t *testing.T) {
 			require.Equal(t, "[CRITICAL] Imaginary timeseries alert", sentMsg.Subject)
 			require.Contains(t, sentMsg.Body["text/html"], "<title>[CRITICAL] Imaginary timeseries alert</title>")
 
-			path, err := os.MkdirTemp("../../..", "tmp")
-			require.NoError(t, err)
-			t.Cleanup(func() {
-				_ = os.RemoveAll(path)
-			})
+			path := t.TempDir()
 			err = os.WriteFile(path+"/test_email.html", []byte(sentMsg.Body["text/html"]), 0777)
 			require.NoError(t, err)
 			err = os.WriteFile(path+"/test_email.txt", []byte(sentMsg.Body["text/plain"]), 0777)
