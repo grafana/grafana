@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/operator"
@@ -26,10 +24,10 @@ import (
 //
 // Pass the same ctx to Run. The fallback uses this context for DELETE requests,
 // so cancelling it during shutdown also cancels any in-flight deletes.
-func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration) (app.Runnable, error) {
+func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration, sdkConfig simple.AppConfig) (app.Runnable, error) {
 	cleaner := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
 	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
-		return newHistoryJobApp(client, cleaner.Watcher(), expiration)
+		return newHistoryJobApp(sdkConfig, cleaner.Watcher(), expiration)
 	}
 
 	source := informer.NewHistoricJobDeltaSource(natsEnabled, client, expiration)
@@ -39,43 +37,31 @@ func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client vers
 	return historyJobDeltaRunner{source: source}, nil
 }
 
-func newHistoryJobApp(client versioned.Interface, watcher operator.ResourceWatcher, expiration time.Duration) (app.Runnable, error) {
+func newHistoryJobApp(config simple.AppConfig, watcher operator.ResourceWatcher, expiration time.Duration) (app.Runnable, error) {
 	info := provisioning.HistoricJobResourceInfo
 	gvk := info.GroupVersionKind()
-	kind := resource.Kind{Schema: resource.NewSimpleSchema(
-		gvk.Group, gvk.Version, &resource.UntypedObject{}, &resource.UntypedList{},
-		resource.WithKind(gvk.Kind), resource.WithPlural(info.GroupVersionResource().Resource),
-	)}
-	cleanup, err := simple.NewApp(simple.AppConfig{
-		Name: "provisioning-history-job-cleanup",
-		UnmanagedKinds: []simple.AppUnmanagedKind{{
-			Kind:    kind,
-			Watcher: watcher,
-			ReconcileOptions: simple.UnmanagedKindReconcileOptions{
-				WatchNeeds: operator.WatchOptions{Resync: &operator.WatchResyncOptions{
-					Detail:   operator.WatchDetailIdentity,
-					Interval: expiration,
-				}},
-			},
-		}},
-		InformerConfig: simple.AppInformerConfig{
-			InformerSupplier: func(kind resource.Kind, _ resource.ClientGenerator, opts operator.InformerOptions) (operator.Informer, error) {
-				// Use the existing provisioning client and a regular LIST for creation timestamps.
-				jobs := client.ProvisioningV0alpha1().HistoricJobs(metav1.NamespaceAll)
-				lister, err := operator.NewPagedIdentityLister(kind, func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
-					return jobs.List(ctx, opts)
-				}, opts.ResyncOptions().ListPageSize)
-				if err != nil {
-					return nil, err
-				}
-				return operator.NewIdentityPeriodicInformer(kind, lister, operator.PeriodicInformerOptions{
-					ResyncInterval: opts.ResyncOptions().Interval,
-					EventTimeout:   opts.EventTimeout,
-					ErrorHandler:   opts.ErrorHandler,
-				})
-			},
+	kind := resource.Kind{
+		Schema: resource.NewSimpleSchema(
+			gvk.Group, gvk.Version, resource.NewWrappedObject(&provisioning.HistoricJob{}), &resource.UntypedList{},
+			resource.WithKind(gvk.Kind), resource.WithPlural(info.GroupVersionResource().Resource),
+		),
+		Codecs: map[resource.KindEncoding]resource.Codec{
+			resource.KindEncodingJSON: resource.NewPassthroughJSONCodec(),
 		},
-	})
+	}
+	config.Name = "provisioning-history-job-cleanup"
+	config.UnmanagedKinds = []simple.AppUnmanagedKind{{
+		Kind:    kind,
+		Watcher: watcher,
+		ReconcileOptions: simple.UnmanagedKindReconcileOptions{
+			WatchNeeds: operator.WatchOptions{Resync: &operator.WatchResyncOptions{
+				// The cleaner needs the creation timestamp to decide when a job expires.
+				Detail:   operator.WatchDetailMetadata,
+				Interval: expiration,
+			}},
+		},
+	}}
+	cleanup, err := simple.NewApp(config)
 	if err != nil {
 		return nil, fmt.Errorf("create history job cleanup app: %w", err)
 	}

@@ -1,7 +1,11 @@
 package controller
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -10,8 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
+	fakerest "k8s.io/client-go/rest/fake"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/simple"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned/fake"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -51,7 +59,34 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				cleanup, err := ProvideHistoryJobCleanup(ctx, tc.natsEnabled, client, expiration)
+				config := simple.AppConfig{
+					KubeConfig: rest.Config{
+						Host:    "https://provisioning",
+						APIPath: "/apis",
+						Transport: fakerest.CreateHTTPClient(func(req *http.Request) (*http.Response, error) {
+							assert.Equal(t, http.MethodGet, req.Method)
+							assert.Equal(t, "/apis/provisioning.grafana.app/v0alpha1/historicjobs", req.URL.Path)
+							assert.Equal(t, "500", req.URL.Query().Get("limit"))
+							list, err := client.ProvisioningV0alpha1().HistoricJobs(metav1.NamespaceAll).List(req.Context(), metav1.ListOptions{})
+							if err != nil {
+								return nil, err
+							}
+							data, err := json.Marshal(list)
+							if err != nil {
+								return nil, err
+							}
+							return &http.Response{
+								StatusCode: http.StatusOK,
+								Header:     http.Header{"Content-Type": []string{"application/json"}},
+								Body:       io.NopCloser(bytes.NewReader(data)),
+							}, nil
+						}).Transport,
+					},
+					InformerConfig: simple.AppInformerConfig{InformerSupplier: operator.NewSelectingInformerSupplier(nil,
+						operator.NewPeriodicList(operator.PeriodicListOptions{}),
+					)},
+				}
+				cleanup, err := ProvideHistoryJobCleanup(ctx, tc.natsEnabled, client, expiration, config)
 				require.NoError(t, err)
 				if tc.sdkEnabled {
 					require.IsType(t, &app.MultiRunner{}, cleanup)

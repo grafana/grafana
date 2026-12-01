@@ -85,7 +85,7 @@ func historyCleanup(ctx context.Context, logger logging.Logger, r *ProvisioningR
 	if err != nil {
 		return nil, err
 	}
-	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration)
+	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration, r.sdkAppConfig())
 	if err != nil {
 		return nil, err
 	}
