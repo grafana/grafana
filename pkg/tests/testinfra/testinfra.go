@@ -284,7 +284,7 @@ func CreateGrafDir(t *testing.T, opts GrafanaOpts) (string, string) {
 // responsible for removing the returned directory.
 func CreateGrafDirShared(t *testing.T, opts GrafanaOpts) (string, string) {
 	t.Helper()
-	tmpDir, err := os.MkdirTemp("", "grafana-shared-*")
+	tmpDir, err := os.MkdirTemp("", "grafana-shared-*") //nolint:usetesting // must outlive the initializing test
 	require.NoError(t, err)
 	return createGrafDir(t, tmpDir, opts)
 }

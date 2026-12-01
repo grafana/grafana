@@ -91,7 +91,7 @@ func TestDatabaseConfigOverridenByEnvVariable(t *testing.T) {
 		for _, e := range prevEnv {
 			sp := strings.SplitN(e, "=", 2)
 			if len(sp) == 2 {
-				assert.NoError(t, os.Setenv(sp[0], sp[1]))
+				assert.NoError(t, os.Setenv(sp[0], sp[1])) //nolint:usetesting // restores the whole environment, which t.Setenv cannot do
 			}
 		}
 	})
@@ -113,7 +113,7 @@ password = password
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "conf/custom.ini"), []byte(dbConfig), 0644))
 
 	// Override database URL
-	require.NoError(t, os.Setenv("GF_DATABASE_URL", "mysql://gf:pwd@overthere:3306/grafana"))
+	t.Setenv("GF_DATABASE_URL", "mysql://gf:pwd@overthere:3306/grafana")
 
 	cfg := setting.NewCfg()
 	require.NoError(t, cfg.Load(setting.CommandLineArgs{HomePath: tmpDir}))
