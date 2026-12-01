@@ -18,34 +18,84 @@ export interface StatLayoutProps {
   className?: string;
   /** Makes the panel a button, used as the data links menu target. */
   onClick?: MouseEventHandler<HTMLElement>;
-  /** Comparison badge, rendered below the stat. */
+  /** Comparison badge: top right on small, below the stat on medium and large. */
   comparison?: ReactNode;
   /**
-   * Renders the chart in the space left next to (wide) or below (tall) the text, so it never overlaps the
-   * label, stat or comparison. It is not called when that space is too small for a chart.
+   * Renders the chart in the space the layout gives it. It is not called when that space is too small for
+   * a chart.
    */
-  renderChart?: (size: { width: number; height: number }) => ReactNode;
+  renderChart?: (size: ChartBox) => ReactNode;
 }
 
+export interface ChartBox {
+  width: number;
+  height: number;
+  placement: ChartPlacement;
+}
+
+/**
+ * - backdrop: small and medium wide. The chart runs along the bottom, behind the stat.
+ * - beside: large wide. A separate chart to the right of the text.
+ * - below: large tall. A separate chart below the text.
+ * - below-bleed: medium tall. The chart runs edge to edge below the stat.
+ */
+export type ChartPlacement = 'backdrop' | 'beside' | 'below' | 'below-bleed';
+
+export function getChartPlacement(size: StatSize, format: StatLayoutFormat): ChartPlacement {
+  if (format === 'tall') {
+    return size === 'large' ? 'below' : 'below-bleed';
+  }
+  return size === 'large' ? 'beside' : 'backdrop';
+}
+
+// Share of the panel height the backdrop chart covers.
+const BACKDROP_HEIGHT: Record<StatSize, number> = { small: 0.55, medium: 0.5, large: 0.5 };
+
 const MIN_CHART_WIDTH = 48;
-const MIN_CHART_HEIGHT = 32;
+const MIN_CHART_HEIGHT = 24;
+
+function getChartBox(
+  placement: ChartPlacement,
+  size: StatSize,
+  panel: { width: number; height: number },
+  text: { width: number; height: number },
+  padding: number,
+  gap: number
+): ChartBox {
+  switch (placement) {
+    case 'backdrop':
+      return { placement, width: panel.width, height: panel.height * BACKDROP_HEIGHT[size] };
+    case 'beside':
+      return {
+        placement,
+        width: panel.width - 2 * padding - text.width - gap,
+        height: panel.height - 2 * padding,
+      };
+    case 'below':
+      return {
+        placement,
+        width: panel.width - 2 * padding,
+        height: panel.height - 2 * padding - text.height - gap,
+      };
+    case 'below-bleed':
+      return { placement, width: panel.width, height: panel.height - padding - text.height - gap };
+  }
+}
 
 export const StatLayout = memo(
   ({ value, size, format, width, height, className, onClick, comparison, renderChart }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
-    const styles = useStyles2(getStyles, spec, format);
+    const placement = getChartPlacement(size, format);
+    const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
+    const gap = theme.spacing.gridSize;
+    const styles = useStyles2(getStyles, spec, format, placement, padding);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
 
-    const padding = theme.spacing.gridSize * 2;
-    const gap = theme.spacing.gridSize;
-    const chartSize =
-      format === 'tall'
-        ? { width: width - 2 * padding, height: height - 2 * padding - textSize.height - gap }
-        : { width: width - 2 * padding - textSize.width - gap, height: height - 2 * padding };
+    const box = getChartBox(placement, size, { width, height }, textSize, padding, gap);
     const chart =
-      renderChart && chartSize.width >= MIN_CHART_WIDTH && chartSize.height >= MIN_CHART_HEIGHT
-        ? renderChart({ width: Math.floor(chartSize.width), height: Math.floor(chartSize.height) })
+      renderChart && box.width >= MIN_CHART_WIDTH && box.height >= MIN_CHART_HEIGHT
+        ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
 
     const content = (
@@ -54,11 +104,19 @@ export const StatLayout = memo(
           ref={textRef}
           direction="column"
           alignItems="flex-start"
-          justifyContent={format === 'tall' ? 'flex-start' : 'center'}
+          justifyContent={placement === 'backdrop' || format === 'tall' ? 'flex-start' : 'center'}
           gap={0}
           minWidth={0}
+          maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
-          {value.title && <div className={styles.label}>{value.title}</div>}
+          {size === 'small' ? (
+            <div className={styles.header}>
+              {value.title && <div className={styles.label}>{value.title}</div>}
+              {comparison}
+            </div>
+          ) : (
+            value.title && <div className={styles.label}>{value.title}</div>
+          )}
           <div className={styles.stat}>
             <span>
               {value.prefix}
@@ -66,7 +124,7 @@ export const StatLayout = memo(
             </span>
             {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
           </div>
-          {comparison}
+          {size !== 'small' && comparison}
         </Stack>
         {chart && <div className={styles.chart}>{chart}</div>}
       </>
@@ -95,23 +153,39 @@ export const StatLayout = memo(
 );
 StatLayout.displayName = 'StatLayout';
 
-const getStyles = (theme: GrafanaTheme2, spec: StatTypeSpec, format: StatLayoutFormat) => ({
+const getStyles = (
+  theme: GrafanaTheme2,
+  spec: StatTypeSpec,
+  format: StatLayoutFormat,
+  placement: ChartPlacement,
+  padding: number
+) => ({
   panel: css({
+    position: 'relative',
+    isolation: 'isolate',
     display: 'flex',
     flexDirection: format === 'tall' ? 'column' : 'row',
     gap: theme.spacing(1),
-    padding: theme.spacing(2),
+    padding,
     boxSizing: 'border-box',
     overflow: 'hidden',
     textAlign: 'left',
     color: theme.colors.text.primary,
+  }),
+  header: css({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1),
+    alignSelf: 'stretch',
+    minWidth: 0,
   }),
   label: css({
     fontFamily: theme.typography.fontFamily,
     fontSize: spec.labelFontSize,
     lineHeight: `${spec.labelLineHeight}px`,
     color: theme.colors.text.secondary,
-    maxWidth: '100%',
+    minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -130,12 +204,21 @@ const getStyles = (theme: GrafanaTheme2, spec: StatTypeSpec, format: StatLayoutF
   unit: css({
     fontSize: spec.unitFontSize,
   }),
-  chart: css({
-    flex: 1,
-    display: 'flex',
-    alignItems: format === 'tall' ? 'flex-start' : 'center',
-    justifyContent: 'flex-end',
-    minWidth: 0,
-    minHeight: 0,
-  }),
+  chart: css(
+    placement === 'backdrop' || placement === 'below-bleed'
+      ? {
+          position: 'absolute',
+          left: 0,
+          bottom: 0,
+          zIndex: 0,
+        }
+      : {
+          flex: 1,
+          display: 'flex',
+          alignItems: format === 'tall' ? 'flex-start' : 'center',
+          justifyContent: 'flex-end',
+          minWidth: 0,
+          minHeight: 0,
+        }
+  ),
 });

@@ -17,10 +17,12 @@ export interface ComparisonBadgeProps {
   size: StatSize;
   /** Show the basis text beside the badge. */
   showBasis: boolean;
+  /** Drops the top margin, for the small size where the badge sits beside the label. */
+  inline?: boolean;
 }
 
-export const ComparisonBadge = memo(({ content, color, size, showBasis }: ComparisonBadgeProps) => {
-  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight);
+export const ComparisonBadge = memo(({ content, color, size, showBasis, inline }: ComparisonBadgeProps) => {
+  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight, Boolean(inline));
 
   return (
     <div className={styles.container}>
@@ -70,12 +72,12 @@ export function getBadgeBackground(theme: GrafanaTheme2, color: string): string 
   return `rgb(${mixed.join(', ')})`;
 }
 
-const getStyles = (theme: GrafanaTheme2, color: string, height: number) => ({
+const getStyles = (theme: GrafanaTheme2, color: string, height: number, inline: boolean) => ({
   container: css({
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(1),
-    marginTop: theme.spacing(0.5),
+    marginTop: inline ? 0 : theme.spacing(0.5),
     minWidth: 0,
   }),
   badge: css({
