@@ -2,6 +2,7 @@ package folder
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
@@ -76,4 +77,19 @@ func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourc
 		target.SearchAddress = address
 	}
 	return target
+}
+
+// legacyDBTimeouts bounds a single legacy-database call, so one stalled shard cannot hold a cascade
+// worker: with DefaultWorkers of them, that many stalled folders block deletes on healthy stacks.
+// A pass lists before it deletes, so the list budget catches an unreachable shard first. Deleting
+// is unbounded by default because a folder's rules go in one transaction, and a deadline shorter
+// than that would retry forever instead of finishing.
+//
+// [operator]
+// legacy_db_list_timeout =
+// legacy_db_delete_timeout = (0 disables)
+func legacyDBTimeouts(cfg *setting.Cfg) (list, del time.Duration) {
+	sec := cfg.SectionWithEnvOverrides("operator")
+	return sec.Key("legacy_db_list_timeout").MustDuration(10 * time.Second),
+		sec.Key("legacy_db_delete_timeout").MustDuration(0)
 }

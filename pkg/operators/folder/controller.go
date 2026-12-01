@@ -3,12 +3,14 @@ package folder
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
@@ -138,8 +140,42 @@ func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.Ki
 	store := newRuleStore(rt, provider)
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
-	handler := cascadedelete.NewAlertRuleHandler(store, cleaner.NewUncheckedContentsCleaner(store))
+	list, del := legacyDBTimeouts(rt.Cfg)
+	handler := cascadedelete.NewAlertRuleHandler(
+		boundedRuleLister{store, list},
+		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
+	)
 	return []cascadedelete.KindHandler{handler}, closeDB, nil
+}
+
+// boundedRuleLister and boundedContentsDeleter give one legacy-database call its own deadline. A
+// zero timeout leaves the call unbounded; see [legacyDBTimeouts].
+type boundedRuleLister struct {
+	inner   cascadedelete.RuleUIDLister
+	timeout time.Duration
+}
+
+func (l boundedRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
+	if l.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, l.timeout)
+		defer cancel()
+	}
+	return l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+}
+
+type boundedContentsDeleter struct {
+	inner   cascadedelete.FolderContentsDeleter
+	timeout time.Duration
+}
+
+func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, d.timeout)
+		defer cancel()
+	}
+	return d.inner.DeleteInFolder(ctx, namespace, folderUID, user)
 }
 
 // newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
