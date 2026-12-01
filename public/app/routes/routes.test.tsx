@@ -14,6 +14,13 @@ jest.mock('app/features/plugins/routes', () => ({
   getAppPluginRoutes: () => [],
 }));
 
+// The menu entries the backend sent; routes whose access the browser can't check require theirs.
+const mockNavIndex: Record<string, { id: string; text: string }> = {};
+jest.mock('app/store/store', () => ({
+  ...jest.requireActual('app/store/store'),
+  getState: () => ({ navIndex: mockNavIndex }),
+}));
+
 jest.mock('../features/notebook/pages/NotebookRenderPage', () => ({
   __esModule: true,
   default: () => <div data-testid="notebook-render-page" />,
@@ -22,8 +29,16 @@ jest.mock('../features/notebook/pages/NotebookRenderPage', () => ({
 describe('admin route guards', () => {
   const previousPermissions = contextSrv.user.permissions;
 
+  beforeEach(() => {
+    mockNavIndex['global-orgs'] = { id: 'global-orgs', text: 'Organizations' };
+    mockNavIndex.upgrading = { id: 'upgrading', text: 'Stats and license' };
+  });
+
   afterEach(() => {
     contextSrv.user.permissions = previousPermissions;
+    for (const id of Object.keys(mockNavIndex)) {
+      delete mockNavIndex[id];
+    }
   });
 
   function getRouteRolesGuard(path: string) {
@@ -56,6 +71,24 @@ describe('admin route guards', () => {
     contextSrv.user.permissions = { [action]: true };
 
     expect(getRouteRolesGuard(path)()).toEqual([]);
+  });
+
+  it.each(['/admin/orgs', '/admin/orgs/edit/:id'])(
+    'rejects %s when the backend left out the Organizations menu entry',
+    (path) => {
+      contextSrv.user.permissions = { [AccessControlAction.OrgsRead]: true };
+      delete mockNavIndex['global-orgs'];
+
+      expect(getRouteRolesGuard(path)()).toEqual(['Reject']);
+    }
+  );
+
+  it('allows /admin/upgrading only with its menu entry', () => {
+    expect(getRouteRolesGuard('/admin/upgrading')()).toEqual([]);
+
+    delete mockNavIndex.upgrading;
+
+    expect(getRouteRolesGuard('/admin/upgrading')()).toEqual(['Reject']);
   });
 
   it('allows /admin/users with org users read permission only', () => {
