@@ -50,11 +50,36 @@ describe('StatLayout', () => {
     expect(container.firstElementChild).toHaveAttribute('data-layout', 'tall');
   });
 
-  it('renders the comparison and chart slots', () => {
-    setup({ comparison: <span>comparison</span>, chart: <span>chart</span> });
+  it('renders the comparison slot', () => {
+    setup({ comparison: <span>comparison</span> });
 
     expect(screen.getByText('comparison')).toBeInTheDocument();
-    expect(screen.getByText('chart')).toBeInTheDocument();
+  });
+
+  describe('chart', () => {
+    it('gets the space beside the text in the wide format', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'medium', format: 'wide', width: 528, height: 128, renderChart });
+
+      expect(screen.getByText('chart')).toBeInTheDocument();
+      // 16px padding on each side, then the gap to the text. The text measures 0 in jsdom.
+      expect(renderChart).toHaveBeenCalledWith({ width: 528 - 32 - 8, height: 128 - 32 });
+    });
+
+    it('gets the space below the text in the tall format', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'medium', format: 'tall', width: 256, height: 260, renderChart });
+
+      expect(renderChart).toHaveBeenCalledWith({ width: 256 - 32, height: 260 - 32 - 8 });
+    });
+
+    it('is not rendered when there is too little room', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ width: 60, height: 88, renderChart });
+
+      expect(renderChart).not.toHaveBeenCalled();
+      expect(screen.queryByText('chart')).not.toBeInTheDocument();
+    });
   });
 
   it('renders as a button and forwards clicks when onClick is set', async () => {

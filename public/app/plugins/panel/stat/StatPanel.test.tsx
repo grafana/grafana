@@ -43,7 +43,7 @@ describe.each([
   ['v1', StatPanelV1],
   ['v2', StatPanelV2],
 ] as const)('StatPanel %s', (version, StatPanel) => {
-  // The v2 layout shell has no text mode, chart or comparison yet. Those return in later steps of the
+  // The v2 layout shell has no text mode yet. Those return in later steps of the
   // v2 stack, which should turn these back into regular tests.
   const itUntilV2Parity = version === 'v2' ? it.skip : it;
 
@@ -121,7 +121,7 @@ describe.each([
     expect(screen.queryByText('30')).not.toBeInTheDocument();
   });
 
-  itUntilV2Parity('renders a sparkline chart alongside the value when graphMode is Area', () => {
+  it('renders a sparkline chart alongside the value when graphMode is Area', () => {
     // A time + number frame produces a sparkline, exercising the sparkline.timeRange branch.
     const frame = createTimeSeriesFrame();
 
