@@ -31,7 +31,7 @@ func (s *seriesRecordingStore) FullSyncWithSeries(_ context.Context, _ []models.
 	return nil
 }
 
-func (s *seriesRecordingStore) SaveRecordingSeriesForRule(context.Context, models.AlertRuleKeyWithGroup, []models.RecordingSeries) error {
+func (s *seriesRecordingStore) SaveRecordingSeriesForRule(context.Context, models.AlertRuleKey, []models.RecordingSeries) error {
 	return nil
 }
 
@@ -39,7 +39,7 @@ func (s *seriesRecordingStore) ListRecordingSeries(context.Context, int64) (map[
 	return nil, nil
 }
 
-func (s *seriesRecordingStore) DeleteRecordingSeriesForRule(context.Context, models.AlertRuleKeyWithGroup) error {
+func (s *seriesRecordingStore) DeleteRecordingSeriesForRule(context.Context, models.AlertRuleKey) error {
 	return nil
 }
 

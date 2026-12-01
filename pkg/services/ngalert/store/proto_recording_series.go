@@ -18,7 +18,7 @@ var _ state.RecordingSeriesStore = ProtoInstanceDBStore{}
 
 // SaveRecordingSeriesForRule overwrites the row of the rule with its series.
 // An empty set is saved as an empty row. A full sync does not keep rows for empty sets.
-func (st ProtoInstanceDBStore) SaveRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, series []models.RecordingSeries) error {
+func (st ProtoInstanceDBStore) SaveRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKey, series []models.RecordingSeries) error {
 	compressed, err := convertAndCompressRuleState(nil, series)
 	if err != nil {
 		return fmt.Errorf("failed to compress recording series: %w", err)
@@ -55,7 +55,7 @@ func (st ProtoInstanceDBStore) ListRecordingSeries(ctx context.Context, orgID in
 
 // DeleteRecordingSeriesForRule drops only the series from the row. A rule that changed type
 // keeps the alert state its new routine saved, even if the old routine deletes late.
-func (st ProtoInstanceDBStore) DeleteRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error {
+func (st ProtoInstanceDBStore) DeleteRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKey) error {
 	return st.SQLStore.WithTransactionalDbSession(ctx, func(sess *sqlstore.DBSession) error {
 		// The lock keeps a concurrent save of the same row from being overwritten by this read-modify-write.
 		rows := make([]compressedRuleStateRow, 0, 1)

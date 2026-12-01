@@ -82,7 +82,7 @@ func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, rule
 
 	start := time.Now()
 	logger.Debug("Saving alert states", "count", len(instancesToSave))
-	err := a.store.SaveAlertInstancesForRule(ctx, ruleKey, instancesToSave)
+	err := a.store.SaveAlertInstancesForRule(ctx, ruleKey.AlertRuleKey, instancesToSave)
 	if err != nil {
 		logger.Error("Failed to save alert rule state", "error", err, "duration", time.Since(start))
 		return

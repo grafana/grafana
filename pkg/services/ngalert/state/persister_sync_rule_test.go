@@ -88,7 +88,7 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 				switch q := op.(type) {
 				case FakeInstanceStoreOp:
 					require.Equal(t, "SaveAlertInstancesForRule", q.Name)
-					require.Equal(t, tc.ruleKey, q.Args[1])
+					require.Equal(t, tc.ruleKey.AlertRuleKey, q.Args[1])
 					require.Equal(t, instances, q.Args[2])
 				default:
 					require.Fail(t, "unexpected call", "op: %v", op)
