@@ -3190,6 +3190,7 @@
         },
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
+        "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Turn on to pause evaluation for this recording rule."
         },
         "select-folder-first-tooltip": "Select a folder first",
-        "ungroup-warning": "This action is irreversible. After you save, you will not be able to add it back to a group.",
-        "ungroup-warning-title": "This will remove the alert rule from its group"
+        "ungrouped-rule-description": "This rule has its own evaluation interval. Older rules may still be in an evaluation group, where the group sets the interval."
       },
       "evaluation-behaviour": {
         "description": {
@@ -14556,7 +14556,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "Interval for {{itemValue}}",
       "aria-label-playlist-item": "Playlist item, {{itemType}}, {{itemValue}}",
+      "interval-help": "Dashboard interval, e.g. 30s, 5m or 1h. Blank uses the playlist interval.",
+      "interval-placeholder": "Default ({{interval}})",
+      "invalid-interval": "Invalid interval. Use a duration such as 30s, 5m or 1h.",
       "multiple-dashboards-found": "Multiple items found: {{items}}",
       "no-dashboards-found": "No dashboards found",
       "not-found": "Not found: {{items}}"
@@ -14592,6 +14596,7 @@
       "add-title-label": "Add by title",
       "cancel": "Cancel",
       "heading": "Add dashboards",
+      "interval-invalid": "Invalid interval, e.g. 30s, 5m or 1h",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval is required",

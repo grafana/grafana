@@ -3,6 +3,10 @@ aliases:
   - ../infrastructure-as-code/terraform/terraform-knowledge-graph/
   - ../infrastructure-as-code/terraform/knowledge-graph-slo/
   - ./knowledge-graph-slo/
+  - ../terraform-knowledge-graph/
+  - ../../infrastructure-as-code/terraform/terraform-knowledge-graph/
+  - ../../infrastructure-as-code/terraform/knowledge-graph-slo/
+  - ../knowledge-graph-slo/
 cards:
   items:
     - description: Learn how to set up Terraform provider and configure your environment for managing Knowledge Graph resources.
@@ -51,9 +55,9 @@ hero:
   description: Use Terraform to manage Grafana Cloud Knowledge Graph resources as code. Configure the Knowledge Graph stack, notification alerts, suppressed assertions, custom model rules, log configurations, and threshold configurations using infrastructure as code best practices.
   level: 1
   title: Manage Knowledge Graph using Terraform
-menuTitle: Manage Knowledge Graph in Grafana Cloud using Terraform
+menuTitle: Manage Knowledge Graph
 title: Manage Knowledge Graph in Grafana Cloud using Terraform
-weight: 130
+weight: 500
 keywords:
   - Infrastructure as Code
   - Quickstart
@@ -70,7 +74,7 @@ keywords:
   - Knowledge Graph Stack
   - Stack Onboarding
   - Datasets
-canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/terraform-knowledge-graph/
+canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/cloud-products/terraform-knowledge-graph/
 ---
 
 {{< docs/hero-simple key="hero" >}}
@@ -79,7 +83,7 @@ canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/terraform-k
 
 ## Overview
 
-Terraform enables you to manage [Grafana Cloud Knowledge Graph](/docs/grafana-cloud/knowledge-graph/) resources using infrastructure as code. With Terraform, you can define, version control, and deploy Knowledge Graph configurations including stack onboarding, alert rules, suppression policies, entity models, log, trace, and profile correlations, and thresholds.
+Terraform enables you to manage [Grafana Cloud Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/) resources using infrastructure as code. With Terraform, you can define, version control, and deploy Knowledge Graph configurations including stack onboarding, alert rules, suppression policies, entity models, log, trace, and profile correlations, and thresholds.
 
 ## Explore
 
@@ -90,5 +94,5 @@ Terraform enables you to manage [Grafana Cloud Knowledge Graph](/docs/grafana-cl
 ## Related resources
 
 - [Grafana Terraform Provider Documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs)
-- [Knowledge Graph Documentation](/docs/grafana-cloud/knowledge-graph/)
+- [Knowledge Graph Documentation](https://grafana.com/docs/grafana-cloud/knowledge-graph/)
 - [Terraform Best Practices](https://www.terraform.io/docs/cloud/guides/recommended-practices/index.html)
