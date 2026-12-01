@@ -138,7 +138,7 @@ export function coversGroup(kind: KindInfo, group: string): boolean {
   return kind.group === group || (kind.collectionGroup === true && group.endsWith(`.${kind.group}`));
 }
 
-/** Every kind: the ones Grafana serves itself, then the ones app plugins add. */
+/** Every kind: the ones Grafana serves itself, then the app kinds. */
 export function getKinds(): KindInfo[] {
   return [...kinds, ...appKinds.values()];
 }
@@ -169,7 +169,7 @@ export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo
   return a.group === b.group && a.kind === b.kind;
 }
 
-/** The kinds that app plugins add. */
+/** The kinds of app plugins, from their manifests and their modules. */
 export function getAppKinds(): KindInfo[] {
   return [...appKinds.values()];
 }
