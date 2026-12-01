@@ -1,152 +1,88 @@
-# Provisioning Controllers
+# Provisioning operators
 
-Git sync has two different controllers: the jobs controller and the repo controller.
+Git sync runs four operators. Each runs standalone (`GF_OPERATOR_NAME=<name>`) or in-process in the Grafana server. See [`../README.md`](../README.md) for how hosting works.
 
-## Jobs Controller
+| Name                      | What it does                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `provisioning-repo`       | Watches repositories: health checks and queueing sync jobs.                              |
+| `provisioning-connection` | Watches connections.                                                                     |
+| `provisioning-jobqueue`   | Claims and runs jobs.                                                                    |
+| `provisioning-jobs`       | Requeues or fails jobs whose claim expired, and optionally deletes old `HistoricJobs`.   |
 
-### Behavior
+## How jobs run
 
-- Watches provisioning `Jobs` and emits notifications on job creation.
-- Optionally cleans up `HistoricJobs` after a configurable expiration. Disable when job history is stored in Loki.
+- Creating a `Job` queues work. `provisioning-jobqueue` drivers claim one job at a time under a lease, so only one worker processes it.
+- The worker renews the lease while it runs. If renewal fails, processing stops. If a driver crashes or loses its lease, `provisioning-jobs` makes the job claimable again, so each job runs at least once.
+- New-job notifications cut latency. A periodic resync (`job_interval`) picks up jobs that were missed.
+- When a job finishes, it's marked complete and a copy is written to `HistoricJobs`. History can instead live in Loki. In that case, leave `history_expiration` at `0`.
 
-- Queueing and claiming:
-  - Creating a `Job` enqueues work. Drivers “claim” one job at a time under a time-bound lease so only one worker processes it at once.
-  - If a driver crashes or loses its lease, cleanup makes the job eligible to be claimed again. This yields at-least-once processing.
-  - New job notifications reduce latency; periodic ticks ensure progress even without notifications.
+## Configuration
 
-- Processing and status:
-  - A supporting worker processes the job, renewing the lease in the background. If lease renewal fails or expires, processing aborts.
-  - Status updates are persisted with conflict-aware retries. Progress is throttled to avoid excessive writes while still providing timely feedback.
-  - When processing finishes, the job is marked complete and a copy is written to history.
+Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalone operators read:
 
-- Historic jobs role:
-  - Historic jobs are a read-only audit trail and UX surface for recent job outcomes, progress summaries, errors, and reference URLs.
-- Retention is implementation-dependent: this controller can prune old history objects periodically, or history can be stored in Loki; when using Loki, leave `[operator] history_expiration` at `0`.
+- `[operator] provisioning_server_url`: the provisioning API server, for example `https://localhost:6446`.
+- `[operator] dashboards_server_url`, `folders_server_url`, and optionally `aggregated_server_url`: the apiservers for the resources that repositories sync. Required by `provisioning-repo` and `provisioning-jobqueue`.
+- `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for API access tokens.
+- `[secrets_manager] grpc_server_address` and its TLS keys: decrypts repository and connection secrets.
 
-This binary currently wires informers and emits job-create notifications. In the full setup, concurrent drivers consume notifications and execute workers to process jobs using the behavior above.
+`provisioning-jobqueue` also reads `concurrent_drivers` (default `3`), `max_sync_workers` (`10`), `max_job_timeout` (`20m`), `job_interval` (`30s`) and `lease_renewal_interval` from `[operator]`.
 
-### Configuration
+`provisioning-jobs` also reads, from `[operator]`:
 
-The jobs operator reads these keys (see `../README.md` for the shared `[operator]` and TLS keys):
+- `cleanup_interval`: how long a claim lasts without renewal before the job is requeued or failed.
+- `history_expiration` (default `0`): if greater than zero, deletes `HistoricJobs` older than this.
 
-- `[operator] provisioning_server_url`: base URL of the provisioning API server, for example `https://localhost:6446`.
-- `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for an access token to the provisioning API.
-- `[operator] history_expiration` (duration, default `0`): if greater than zero, deletes `HistoricJobs` older than this. Leave it at `0` when job history is stored in Loki.
-- `[operator] cleanup_interval` (duration): how long a job claim lasts without renewal before cleanup requeues or fails the job.
+In-process, the server reads these from `[provisioning]` and passes them in, so the `[operator]` keys don't apply. `config.go` and `settings.go` list every key each reader expects.
 
-### How to run
+## Run a job locally
 
-1. Build grafana:
-   - `make build`
-2. Ensure the following services are running locally: provisioning API server, secrets service API server, repository controller, unified storage, and auth.
-3. Create a operator.ini file:
+1. Build Grafana with `make build`.
+2. Start the provisioning API server, the secrets service, unified storage and auth.
+3. Create `conf/operator.ini`:
 
-```
+```ini
 [database]
 ensure_default_org_and_user = false
 skip_migrations = true
+
 [operator]
 provisioning_server_url = https://localhost:6446
+dashboards_server_url = https://localhost:6446
+folders_server_url = https://localhost:6446
 tls_insecure = true
 
 [grpc_client_authentication]
 token = ProvisioningAdminToken
 token_exchange_url = http://localhost:6481/sign/access-token
+
+[secrets_manager]
+grpc_server_address = <secrets-service-address>
 ```
 
-To delete old `HistoricJobs`, add `history_expiration = 24h` under `[operator]`. Skip it when job history is stored in Loki.
+4. Start the job queue operator:
 
-3. Start the controller:
-
-- `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/grafana server target --config=conf/operator.ini`
-
-#### TLS Configuration Examples
-
-- **Production with proper TLS verification**:
-
-```
-[operator]
-provisioning_server_url = https://localhost:6446
-tls_insecure = false
-tls_ca_file = /path/to/ca-cert.pem
-
-[grpc_client_authentication]
-token = ProvisioningAdminToken
-token_exchange_url = http://localhost:6481/sign/access-token
+```sh
+GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobqueue ./bin/grafana server target --config=conf/operator.ini
 ```
 
-- **Mutual TLS authentication**:
+Start `provisioning-repo` and `provisioning-jobs` the same way, with their own `GF_OPERATOR_NAME`.
 
-```
-[operator]
-provisioning_server_url = https://localhost:6446
-tls_insecure = false
-tls_ca_file = /path/to/ca-cert.pem
-tls_cert_file = /path/to/client-cert.pem 
-tls_key_file = /path/to/client-key.pem
+5. Get an access token and queue a job. The repository must be healthy.
 
-[grpc_client_authentication]
-token = ProvisioningAdminToken
-token_exchange_url = http://localhost:6481/sign/access-token
-```
-
-- **Development with self-signed certificates (insecure)**:
-
-```
-[operator]
-provisioning_server_url = https://localhost:6446
-tls_insecure = true
-
-[grpc_client_authentication]
-token = ProvisioningAdminToken
-token_exchange_url = http://localhost:6481/sign/access-token
-```
-
-### Expected behavior
-
-1. Create a repository and enqueue a job (note that the repository must be marked as healthy):
-
-```curl
-
+```sh
 export ACCESS_TOKEN=$(curl -X POST http://localhost:6481/sign/access-token \
   -H "X-Realms: [{\"type\":\"system\",\"identifier\":\"system\"}]" \
   -H "X-Org-ID: 0" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer ProvisioningAdminToken" \
-  -d '{
-    "namespace": "*",
-    "audiences": ["provisioning.grafana.app"]
-  }' | jq -r '.data.token')
-```
+  -d '{"namespace": "*", "audiences": ["provisioning.grafana.app"]}' | jq -r '.data.token')
 
-```curl
-
-curl -X POST https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/test6/jobs \
+curl -X POST https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/<repo>/jobs \
   -H "Content-Type: application/json" --insecure \
   -H "X-Access-Token: Bearer $ACCESS_TOKEN" \
-  -d '{
-    "action": "pull",
-    "pull": {
-      "incremental": false
-    }
-  }'
+  -d '{"action": "pull", "pull": {"incremental": false}}'
 ```
 
-2. The controller emits a notification on job creation.
+6. `provisioning-jobqueue` claims the job, updates its status and writes it to `HistoricJobs` when it finishes.
 
-```
-{"time":"2025-08-21T14:27:03.789337+02:00","level":"INFO","msg":"job create notification received","logger":"provisioning-job-controller"}
-```
-
-```
-
-```
-
-3. In a full setup with the concurrent driver, workers claim and process jobs, updating status and writing history.
-4. Entries move to `HistoricJobs`; if cleanup is enabled, older entries are pruned based on `[operator] history_expiration`.
-
-## [WIP] Repository Controller
-
-This controller is responsible for watching repositories. It will eventually do health checks, queue sync jobs, and create/delete github hooks.
-
-To run locally, run `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-repo ./bin/grafana server target --config=conf/operator.ini`
+For TLS against a real server, set `tls_insecure = false` and `tls_ca_file`. Add `tls_cert_file` and `tls_key_file` for mutual TLS.

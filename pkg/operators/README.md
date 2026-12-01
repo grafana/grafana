@@ -11,7 +11,7 @@ You write an operator once, as a `runner.Operator`. A host then runs it in one o
 | Settings from | `[operator]`                                   | The feature's own section, such as `[provisioning]` |
 | NATS          | External NATS only, optional                   | The server's subscriber, optional                  |
 | Health        | Its own health endpoint                        | None: the operator's readiness isn't reported      |
-| Shutdown      | Waits up to `Parts.ShutdownTimeout`            | Always waits for `Run` to return                   |
+| Shutdown      | Waits for `Run` up to `Parts.ShutdownTimeout`  | Always waits for `Run` to return                   |
 | Registered in | `register.go`                                  | `ProvideOperators` in `pkg/registry/operators`     |
 
 Use standalone when the operator must scale, deploy or fail separately from the server. Use in-process when it only needs the API groups the same server serves, for example in a single on-prem instance. Most operators should support both.
@@ -80,7 +80,9 @@ token = <token>
 token_exchange_url = http://localhost:6481/sign/access-token
 ```
 
-The shared `[operator]` keys are `worker_count`, `resync_interval`, `drain_timeout`, `log_level` and the TLS keys (`tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`). NATS is off by default for the operator target. To use it, set `[nats] enabled = true`, `mode = external` and `client_urls`. If NATS is enabled without an external server, the operator re-lists periodically instead, or fails at startup if it sets `RequireExternalNATS`. Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
+The shared `[operator]` keys are `worker_count`, `resync_interval`, `drain_timeout`, `log_level` and the TLS keys (`tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`). NATS is off by default for the operator target. To use it, set `[nats] enabled = true`, `mode = external` and `client_urls`. Without NATS, controllers that support it list and watch through the apiserver instead. If NATS is enabled without an external server, an operator that sets `RequireExternalNATS` fails at startup. Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
+
+On shutdown, the standalone host waits for `Parts.Run` to return for up to `Parts.ShutdownTimeout`, or forever when it's zero. It then stops the operator's services with no deadline. To bound total shutdown time, set a deadline in the deployment, such as a termination grace period.
 
 ## In-process
 

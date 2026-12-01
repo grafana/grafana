@@ -17,14 +17,14 @@ var Operator = runner.Operator{
 
 - Set `NoNATS: true` if the operator never uses NATS.
 - Set `RequireExternalNATS: true` only if a standalone operator can't work without NATS.
-- If the server must pass in its own services, export `New<Name>Operator(opts ...Option)` and keep the exported standalone value option-free.
+- If the server must pass in its own services, export `New<Name>Operator(opts ...Option)` and build the exported standalone value without server-supplied options. It can still apply standalone registration hooks, as provisioning does with `withRegisteredRunnerOptions()`, so keep those.
 
 ## Build and Run
 
 - `Build(rt)` only reads settings and creates clients, informers and controllers. No goroutines, no blocking. Return config errors from it.
 - `Parts.Run(ctx, ready)` runs until `ctx` is done. Call `ready()` once the controllers serve. Wait for every goroutine you start before returning, because in-process the server may stop the apiserver right after.
 - For a single informer-backed controller, end `Run` with `runner.SyncThenRun(ctx, ready, run, informer.HasSynced)`. It waits for the caches, calls `ready`, then runs the controller. See `folder/controller.go`. An operator with several controllers or goroutines must decide itself when to call `ready` and how to stop them, as the provisioning job queue and jobs operators do.
-- `Parts.ShutdownTimeout` only applies standalone.
+- `Parts.ShutdownTimeout` only applies standalone, and only limits the wait for `Run` to return after cancellation. Zero waits forever. The runner then stops the supervised services with no deadline, so deployments that need a bound on total shutdown must set their own.
 - Return `ctx` errors from `Run` unchanged.
 
 ## Runtime
