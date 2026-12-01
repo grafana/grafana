@@ -180,7 +180,7 @@ func (h *Handler) GlobalSearchFor(kinds map[schema.GroupResource]string) http.Ha
 					h.log.Warn("external resource search failed, returning the other results", "error", linksErr)
 				}
 			}
-			return externalTypeResults(nativeQ, linksQ, kind, types, req.GetLimit(), composite)
+			return externalTypeResults(nativeQ, linksQ, kind, types, req.GetLimit(), composite, req.GetSearchAfter())
 		},
 	)
 }

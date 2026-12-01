@@ -15,7 +15,8 @@ import (
 )
 
 // externalCursorMarker starts the continue cursor of a search that ran two
-// queries. Backend cursors are sort values, which never start with it.
+// queries. A backend cursor is sort values, which are not expected to start
+// with it; one that does is rejected as malformed.
 const externalCursorMarker = "external-types/v1"
 
 // externalCursor is where each of the two queries of a global search resumes.
@@ -82,10 +83,12 @@ type externalSide struct {
 // applies to the merged list. The continue token then holds one cursor per
 // query, and each query resumes where the page stopped taking from it.
 func externalTypeResults(
-	nativeQ, linksQ externalQuery, kind kindRef, types *externalTypes, limit int64, composite bool,
+	nativeQ, linksQ externalQuery, kind kindRef, types *externalTypes, limit int64, composite bool, incomingAfter []string,
 ) (*searchv0.GlobalSearchResults, error) {
 	out := &searchv0.GlobalSearchResults{TypeMeta: metaForKind(searchv0.KindGlobalSearchResults)}
 	exact := true
+	// Repeats are dropped within a page only. A migrated object found by both
+	// queries on different pages is shown twice, which is accepted.
 	seen := map[string]bool{}
 	keep := func(side *externalSide, item searchv0.GlobalResultItem, row *resourcepb.ResourceSearchRow) {
 		key := item.Resource.Group + "/" + item.Resource.Resource + "/" + item.Resource.Name
@@ -176,6 +179,10 @@ func externalTypeResults(
 
 	if composite {
 		out.Metadata.Continue = externalContinue(native, links, fromNative, len(merged)-fromNative)
+		// A token that sends the client back where it already is would never end.
+		if out.Metadata.Continue == encodeContinue(incomingAfter) {
+			out.Metadata.Continue = ""
+		}
 	} else if only := nativeQ; only.req != nil || linksQ.req != nil {
 		if only.req == nil {
 			only = linksQ
@@ -188,17 +195,28 @@ func externalTypeResults(
 		out.Metadata.Continue = continueToken(len(rows), last, limit, only.res.GetTotalHitsExact())
 	}
 
-	if nativeQ.req.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE] != nil || linksQ.req.GetFacet()[externalTypeField] != nil {
-		if out.Facets == nil {
-			out.Facets = map[string][]searchv0.FacetTerm{}
-		}
-		facetLimit := nativeQ.req.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE].GetLimit()
-		if facetLimit <= 0 {
-			facetLimit = linksQ.req.GetFacet()[externalTypeField].GetLimit()
-		}
-		out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE] = typeFacet(out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE], linkTypeCounts, requested, types, resolveFacetLimit(facetLimit))
-	}
+	setExternalTypeFacet(out, nativeQ, linksQ, linkTypeCounts, requested, types)
 	return out, nil
+}
+
+// setExternalTypeFacet sets the merged groupResource facet when one was asked for.
+func setExternalTypeFacet(out *searchv0.GlobalSearchResults, nativeQ, linksQ externalQuery, linkTypeCounts []searchv0.FacetTerm, requested []string, types *externalTypes) {
+	if nativeQ.req.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE] == nil && linksQ.req.GetFacet()[externalTypeField] == nil {
+		return
+	}
+	if out.Facets == nil {
+		out.Facets = map[string][]searchv0.FacetTerm{}
+	}
+	// Types that were not searched are not listed, as withEmptyTypes does.
+	searched := requested
+	if linksQ.failed() {
+		searched = nil
+	}
+	facetLimit := nativeQ.req.GetFacet()[resource.SEARCH_FIELD_GROUP_RESOURCE].GetLimit()
+	if facetLimit <= 0 {
+		facetLimit = linksQ.req.GetFacet()[externalTypeField].GetLimit()
+	}
+	out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE] = typeFacet(out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE], linkTypeCounts, searched, types, resolveFacetLimit(facetLimit))
 }
 
 // requestedExternalTypes are the type names the links query searches.
@@ -317,7 +335,10 @@ func externalSideCursor(s externalSide, taken int) (cursor []string, done, ok bo
 		if rows := s.query.res.GetRows(); len(rows) > 0 {
 			cursor, derived = rows[len(rows)-1].GetSortFields(), true
 		}
-		done = int64(len(s.query.res.GetRows())) < s.query.req.GetLimit() && s.query.res.GetTotalHitsExact()
+		// A query that gave nothing is used up whatever its total says: the
+		// backend reports inexact totals on every page that has a cursor.
+		rows := int64(len(s.query.res.GetRows()))
+		done = rows == 0 || (rows < s.query.req.GetLimit() && s.query.res.GetTotalHitsExact())
 	}
 	return cursor, done, done || !derived || len(cursor) > 0
 }

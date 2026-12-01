@@ -126,7 +126,7 @@ type typesListing struct {
 }
 
 // externalTypesListTimeout bounds one listing, which no caller's context does.
-const externalTypesListTimeout = 10 * time.Second
+const externalTypesListTimeout = 5 * time.Second
 
 func newCachedExternalTypes(next ExternalTypeLister, ttl time.Duration) *cachedExternalTypes {
 	return &cachedExternalTypes{next: next, ttl: ttl, now: time.Now}
@@ -201,7 +201,7 @@ func (k *kubernetesExternalTypes) ExternalTypes(ctx context.Context, namespace s
 	// Types are readable by every user, so reading them as the service shows
 	// nothing a caller could not read, and lets one listing serve every caller.
 	svcCtx := identity.WithServiceIdentityContext(context.WithoutCancel(ctx), nsInfo.OrgID)
-	svcCtx, cancel := context.WithTimeout(svcCtx, 5*time.Second)
+	svcCtx, cancel := context.WithTimeout(svcCtx, externalTypesListTimeout)
 	defer cancel()
 	gvr := schema.GroupVersionResource{Group: externalResourceGroup, Version: externalResourceVersion, Resource: externalResourceTypesResource}
 	list, err := dyn.Resource(gvr).List(svcCtx, metav1.ListOptions{})

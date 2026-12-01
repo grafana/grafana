@@ -204,6 +204,9 @@ func TestGlobalHandler_ExternalTypes_LimitAppliesToTheMergedList(t *testing.T) {
 // the cursor like the search backend does.
 type pagedIndex struct {
 	rows map[string][]testRow // by resource, already in descending order
+	// inexactAfterFirst reports the total as inexact on pages with a cursor, as
+	// the backend does when it authorizes after ranking.
+	inexactAfterFirst bool
 }
 
 func (p *pagedIndex) Search(_ context.Context, in *resourcepb.ResourceSearchRequest, _ ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
@@ -220,7 +223,8 @@ func (p *pagedIndex) Search(_ context.Context, in *resourcepb.ResourceSearchRequ
 			page = append(page, r)
 		}
 	}
-	return rowsResponse(in.GetOptions().GetKey().GetResource() == externalResourceResource, int64(len(rows)), true, page...), nil
+	exact := !p.inexactAfterFirst || len(in.SearchAfter) == 0
+	return rowsResponse(in.GetOptions().GetKey().GetResource() == externalResourceResource, int64(len(rows)), exact, page...), nil
 }
 
 func TestGlobalHandler_ExternalTypes_PagesAcrossTheMergedResults(t *testing.T) {
@@ -254,6 +258,44 @@ func TestGlobalHandler_ExternalTypes_PagesAcrossTheMergedResults(t *testing.T) {
 			break
 		}
 	}
+
+	assert.Equal(t, want, got, "every hit once, in the merged order")
+}
+
+func TestGlobalHandler_ExternalTypes_PagesToTheEndWithInexactTotals(t *testing.T) {
+	var native, links []testRow
+	var want []string
+	for i := 12; i >= 1; i-- {
+		v := strconv.Itoa(i)
+		// The two indexes interleave unevenly, so a page takes a different number
+		// of hits from each.
+		if i%3 == 0 {
+			name := "synthetic-monitoring-" + v
+			links = append(links, testRow{key: linkKey(name), title: name, extType: "synthetic-monitoring", sort: []string{v}})
+			want = append(want, "synthetic-monitoring/checks/"+name)
+		} else {
+			native = append(native, testRow{key: dashboardKey("d" + v), title: "d" + v, sort: []string{v}})
+			want = append(want, "dashboard.grafana.app/dashboards/d"+v)
+		}
+	}
+	h := externalHandler(&pagedIndex{rows: map[string][]testRow{resource.GlobalSearchResource: native, externalResourceResource: links}, inexactAfterFirst: true}, smType)
+
+	var got []string
+	token := ""
+	for page := 0; page < 20; page++ {
+		members := []string{sortUpdatedDesc}
+		if token != "" {
+			members = append(members, `"continue": "`+token+`"`)
+		}
+		out := globalResults(t, doGlobalRequest(t, h, globalBody(5, members...)))
+		got = append(got, itemRefs(out)...)
+		next := out.Metadata.Continue
+		require.NotEqual(t, token, next, "a token that repeats the last one never ends the walk")
+		if token = next; token == "" {
+			break
+		}
+	}
+	require.Empty(t, token, "the walk ends")
 
 	assert.Equal(t, want, got, "every hit once, in the merged order")
 }
@@ -402,4 +444,23 @@ func TestGlobalHandler_ExternalTypes_ARawTokenAcrossTwoQueriesIsRejected(t *test
 	w := doGlobalRequest(t, h, globalBody(10, `"continue": "`+encodeContinue([]string{"x"})+`"`))
 
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+}
+
+func TestGlobalHandler_ExternalTypes_AFailedLinkQueryLeavesItsTypesOutOfTheFacet(t *testing.T) {
+	native := rowsResponse(false, 2, true)
+	native.Facet = map[string]*resourcepb.ResourceSearchResponse_Facet{
+		resource.SEARCH_FIELD_GROUP_RESOURCE: {Field: resource.SEARCH_FIELD_GROUP_RESOURCE, Terms: []*resourcepb.ResourceSearchResponse_TermFacet{
+			{Term: "dashboard.grafana.app/dashboards", Count: 2},
+		}},
+	}
+	client := &fakeSearchPerIndex{
+		resps: map[string]*resourcepb.ResourceSearchResponse{resource.GlobalSearchResource: native},
+		errs:  map[string]error{externalResourceResource: errors.New("index is building")},
+	}
+	h := externalHandler(client, smType)
+
+	out := globalResults(t, doGlobalRequest(t, h, globalBody(10, `"facets": ["groupResource"]`)))
+
+	assert.Equal(t, []searchv0.FacetTerm{{Value: "dashboard.grafana.app/dashboards", Count: 2}}, out.Facets[resource.SEARCH_FIELD_GROUP_RESOURCE])
+	assert.Equal(t, []string{"synthetic-monitoring/checks"}, out.Metadata.SkippedTypes)
 }
