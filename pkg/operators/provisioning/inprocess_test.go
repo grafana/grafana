@@ -268,7 +268,8 @@ func TestJobsService_Run(t *testing.T) {
 			synctest.Wait()
 
 			svc.StopAsync()
-			synctest.Wait()
+			// Past the standalone shutdown timeout, which must not apply in-process.
+			time.Sleep(time.Minute)
 			select {
 			case err := <-runErr:
 				t.Fatalf("stopped while history cleanup was still running: %v", err)

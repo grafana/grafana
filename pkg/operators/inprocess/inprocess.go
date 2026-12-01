@@ -95,7 +95,21 @@ func (s *Service) run(ctx context.Context) error {
 	rt.Logger.Info("starting in-process operator", "operator", s.op.Name)
 	// The server reports its own readiness; an in-process operator has no
 	// health endpoint.
-	return runner.Run(ctx, s.op, rt, nil)
+	return runner.Run(ctx, withoutShutdownTimeout(s.op), rt, nil)
+}
+
+// withoutShutdownTimeout makes op wait for its controllers when it stops: the
+// server may stop the apiserver they use as soon as this service returns.
+func withoutShutdownTimeout(op runner.Operator) runner.Operator {
+	build := op.Build
+	op.Build = func(rt *runner.Runtime) (*runner.Parts, error) {
+		parts, err := build(rt)
+		if parts != nil {
+			parts.ShutdownTimeout = 0
+		}
+		return parts, err
+	}
+	return op
 }
 
 func (s *Service) options() runner.Options {

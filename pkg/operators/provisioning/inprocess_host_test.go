@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
+	"sync"
 	"testing"
 	"testing/synctest"
 
@@ -177,20 +177,29 @@ func TestJobQueueService_Run(t *testing.T) {
 		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
 		Items:    []apisprovisioning.Job{job},
 	})
+	// The queue only deletes a finished job it still holds the claim on, so the
+	// fake keeps the claim it last stored.
+	var (
+		mu      sync.Mutex
+		stored  = job
+		deleted = make(chan struct{})
+	)
 	mux.HandleFunc("/apis/provisioning.grafana.app/v0alpha1/namespaces/ns/jobs/job", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodDelete {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(t, w, stored)
+		case http.MethodPut:
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&stored))
+			writeJSON(t, w, stored)
+		case http.MethodDelete:
+			close(deleted)
 			writeJSON(t, w, metav1.Status{Status: metav1.StatusSuccess})
-			return
+		default:
+			t.Errorf("unexpected %s on the job", r.Method)
+			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
-		body, err := io.ReadAll(r.Body)
-		assert.NoError(t, err)
-		if len(body) == 0 {
-			writeJSON(t, w, job)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, err = w.Write(body)
-		assert.NoError(t, err)
 	})
 	mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/namespaces/ns/repositories/missing", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -211,6 +220,7 @@ func TestJobQueueService_Run(t *testing.T) {
 	got := receive(t, written, done)
 	assert.Equal(t, "job", got.Name, "finished jobs must be recorded by the API's history writer")
 	assert.Equal(t, apisprovisioning.JobStateError, got.Status.State)
+	receive(t, deleted, done)
 }
 
 // fakeProvisioningAPI hands out mocks, so tests can tell whether the operator

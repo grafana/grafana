@@ -96,6 +96,38 @@ func TestService(t *testing.T) {
 		require.Equal(t, services.Failed, svc.State())
 	})
 
+	t.Run("waits for the operator to stop past its shutdown timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			op := runner.Operator{Name: "test", Build: func(*runner.Runtime) (*runner.Parts, error) {
+				return &runner.Parts{
+					Run: func(ctx context.Context, ready func()) error {
+						ready()
+						<-ctx.Done()
+						<-release
+						return nil
+					},
+					ShutdownTimeout: time.Second,
+				}, nil
+			}}
+			svc := New(op, setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{})
+
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			synctest.Wait()
+			svc.StopAsync()
+			time.Sleep(time.Minute)
+			select {
+			case err := <-runErr:
+				t.Fatalf("stopped before the operator returned: %v", err)
+			default:
+			}
+
+			close(release)
+			require.NoError(t, <-runErr)
+		})
+	})
+
 	t.Run("stops cleanly before it may start", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			svc := New(runOperator(func(context.Context, *runner.Runtime) error {
