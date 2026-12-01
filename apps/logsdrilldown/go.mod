@@ -3,8 +3,8 @@ module github.com/grafana/grafana/apps/logsdrilldown
 go 1.27.4
 
 require (
-	github.com/grafana/grafana-app-sdk v0.63.5
-	github.com/grafana/grafana-app-sdk/logging v0.63.5
+	github.com/grafana/grafana-app-sdk v0.63.6
+	github.com/grafana/grafana-app-sdk/logging v0.63.6
 	k8s.io/apimachinery v0.37.2
 )
 
