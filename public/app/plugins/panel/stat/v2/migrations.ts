@@ -1,6 +1,7 @@
 import { type PanelModel } from '@grafana/data';
 import { sharedSingleStatMigrationHandler } from '@grafana/ui';
 
+import { mapLegacyColorMode } from './color/colorStyle';
 import { LEGACY_SIZE } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
@@ -16,11 +17,20 @@ export function needsSizeMigration(options: Partial<StatV2Options> | undefined):
   return options !== undefined && Object.keys(options).length > 0 && options.size === undefined;
 }
 
+// A saved panel's v1 color mode becomes the matching v2 style, so the options show what the panel looks like.
+function needsColorMigration(options: Partial<StatV2Options> | undefined): boolean {
+  return options !== undefined && Object.keys(options).length > 0 && options.colorStyle === undefined;
+}
+
 export function statV2MigrationHandler(panel: PanelModel<StatV2Options>): StatV2Options {
   let options: StatV2Options = { ...panel.options, ...sharedSingleStatMigrationHandler(panel) };
 
   if (needsSizeMigration(panel.options)) {
     options = { ...options, size: LEGACY_SIZE };
+  }
+
+  if (needsColorMigration(panel.options)) {
+    options = { ...options, colorStyle: mapLegacyColorMode(options.colorMode) };
   }
 
   if (needsComparisonMigration(options)) {
@@ -31,5 +41,7 @@ export function statV2MigrationHandler(panel: PanelModel<StatV2Options>): StatV2
 }
 
 export function shouldMigrateStatV2(panel: PanelModel<StatV2Options>): boolean {
-  return needsSizeMigration(panel.options) || needsComparisonMigration(panel.options);
+  return (
+    needsSizeMigration(panel.options) || needsColorMigration(panel.options) || needsComparisonMigration(panel.options)
+  );
 }
