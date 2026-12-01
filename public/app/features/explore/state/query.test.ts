@@ -11,6 +11,7 @@ import {
   type DataSourcePluginMeta,
   type DataSourceWithSupplementaryQueriesSupport,
   LoadingState,
+  type LogRowModel,
   MutableDataFrame,
   type RawTimeRange,
   SupplementaryQueryType,
@@ -464,24 +465,17 @@ describe('includeAdditionalLogs', () => {
     } as unknown as Partial<StoreState>);
   }
 
-  it('merges externally-sourced frames into the existing series', async () => {
-    const { dispatch, getState } = setup();
-    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
-
-    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [newFrame] }));
-
-    expect(getState().explore.panes.left!.queryResponse.series).toEqual([newFrame]);
-    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
-  });
-
   // dataFrameToLogsModel is auto-mocked file-wide; these tests control its return value directly.
   const stubLogsFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
+  // The merge delta is computed by uid, so fixtures need distinct uids (not interchangeable blank rows).
+  const mockRow = (uid: string): LogRowModel => ({ uid }) as unknown as LogRowModel;
+  const baselineRows = [mockRow('baseline-0'), mockRow('baseline-1')];
 
   function setupWithBaseline() {
     // Shared by reference between the pane's top-level field and queryResponse, matching a real dispatch.
     const logsResult = {
       hasUniqueLabels: false,
-      rows: new Array(2).fill({}),
+      rows: baselineRows,
       queries: [{ refId: 'A', expr: '{job="varlogs"}' }],
       visibleRange: { from: 100_000, to: 400_000 },
       bucketSize: 1000,
@@ -512,13 +506,32 @@ describe('includeAdditionalLogs', () => {
     jest.mocked(dataFrameToLogsModel).mockReset();
   });
 
+  it('merges externally-sourced frames into the existing series', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: [...baselineRows, mockRow('new-1')],
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+
+    // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation).
+    const { logsResult, logsResultChangeSource, includedAdditionalLogsCount } = getState().explore.panes.left!;
+    expect(logsResultChangeSource).toBe('includeAdditionalLogs');
+    expect(includedAdditionalLogsCount).toBe(1);
+    expect(logsResult!.rows.length).toBe(3);
+  });
+
   it('freezes visibleRange/bucketSize from before the merge, regardless of what the merged result recomputes', async () => {
     const { dispatch, getState } = setupWithBaseline();
 
     // Deliberately different from the baseline - proves this recompute gets overridden by the pre-merge values.
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(4).fill({}),
+      rows: [...baselineRows, mockRow('new-1'), mockRow('new-2')],
       meta: [],
       series: [],
       queries: [],
@@ -543,7 +556,7 @@ describe('includeAdditionalLogs', () => {
     // Simulates the merge's own dedup dropping every row in the included frame as a duplicate.
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(2).fill({}),
+      rows: baselineRows,
       meta: [],
       series: [],
       queries: [],
@@ -560,9 +573,10 @@ describe('includeAdditionalLogs', () => {
 
   it('accumulates includedAdditionalLogsCount correctly across two sequential includes', async () => {
     const { dispatch, getState } = setupWithBaseline();
+    const firstMergeRows = [...baselineRows, mockRow('a-1'), mockRow('a-2'), mockRow('a-3')];
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(5).fill({}),
+      rows: firstMergeRows,
       meta: [],
       series: [],
       queries: [],
@@ -573,7 +587,7 @@ describe('includeAdditionalLogs', () => {
     // A second include, now merging on top of the first merge's own (already-larger) result.
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(9).fill({}),
+      rows: [...firstMergeRows, mockRow('b-1'), mockRow('b-2'), mockRow('b-3'), mockRow('b-4')],
       meta: [],
       series: [],
       queries: [],
@@ -589,9 +603,10 @@ describe('includeAdditionalLogs', () => {
     const { dispatch, getState } = setupWithBaseline();
 
     // Call A: baseline 2 rows -> 5 (3 new unique).
+    const callARows = [...baselineRows, mockRow('a-1'), mockRow('a-2'), mockRow('a-3')];
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(5).fill({}),
+      rows: callARows,
       meta: [],
       series: [],
       queries: [],
@@ -599,7 +614,7 @@ describe('includeAdditionalLogs', () => {
     // Call B: only runs once A has fully dispatched, so this merges on top of A's 5 rows, not the original 2.
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(9).fill({}),
+      rows: [...callARows, mockRow('b-1'), mockRow('b-2'), mockRow('b-3'), mockRow('b-4')],
       meta: [],
       series: [],
       queries: [],
@@ -656,7 +671,7 @@ describe('includeAdditionalLogs', () => {
     const { dispatch } = setupWithBaseline();
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
       hasUniqueLabels: false,
-      rows: new Array(3).fill({}),
+      rows: [...baselineRows, mockRow('new-1')],
       meta: [],
       series: [],
       queries: [],

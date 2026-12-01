@@ -1,15 +1,23 @@
 import { act, render } from '@testing-library/react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
-import { dateTime, EventBusSrv, LoadingState, SupplementaryQueryType, type TimeRange } from '@grafana/data';
+import {
+  dateTime,
+  EventBusSrv,
+  FieldType,
+  LoadingState,
+  SupplementaryQueryType,
+  toDataFrame,
+  type TimeRange,
+} from '@grafana/data';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
-import { type ExploreItemState } from 'app/types/explore';
+import { type ExploreItemState, type ExplorePanelData } from 'app/types/explore';
 
 import { setSupplementaryQueryEnabled } from '../state/query';
 import { changeRangeAction } from '../state/time';
-import { makeExplorePaneState } from '../state/utils';
+import { createEmptyQueryResponse, makeExplorePaneState } from '../state/utils';
 
 import { type Logs } from './Logs';
 import LogsContainer from './LogsContainer';
@@ -122,12 +130,24 @@ describe('LogsContainer', () => {
     expect(getLastLogsProps().includeAdditionalLogs).toBeUndefined();
   });
 
-  it('wires includeAdditionalLogs through to the real thunk and returns its resolved promise', async () => {
+  it('wires includeAdditionalLogs through to the real thunk and dispatches the merged result', async () => {
     setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
-    const { store } = setup();
+    // request is required for processQueryResponse's reducer to apply the dispatch at all.
+    const { store } = setup({
+      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
+    });
     // getCorrelations only emits once `correlations` is truthy, or the returned promise never resolves.
     store.getState().explore.panes.left!.correlations = [];
-    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
+    // A real row (not an empty frame) so the thunk actually has something new to dispatch.
+    const newFrame = toDataFrame({
+      refId: 'A',
+      meta: { preferredVisualisationType: 'logs' },
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [100] },
+        { name: 'Line', type: FieldType.string, values: ['included log line'] },
+        { name: 'labels', type: FieldType.other, values: [{}] },
+      ],
+    });
 
     let callResult: unknown;
     act(() => {
@@ -140,7 +160,11 @@ describe('LogsContainer', () => {
       await callResult;
     });
 
-    // Confirms it dispatched with the right exploreId - the frame landed in the 'left' pane's queryResponse.
-    expect(store.getState().explore.panes.left!.queryResponse.series).toEqual([newFrame]);
+    // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation) and
+    // landed on the right exploreId's pane.
+    const pane = store.getState().explore.panes.left!;
+    expect(pane.logsResultChangeSource).toBe('includeAdditionalLogs');
+    expect(pane.includedAdditionalLogsCount).toBe(1);
+    expect(pane.logsResult?.rows).toHaveLength(1);
   });
 });
