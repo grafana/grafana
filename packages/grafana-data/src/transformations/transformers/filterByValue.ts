@@ -98,16 +98,41 @@ export const filterByValueTransformer: SynchronousDataTransformerInfo<FilterByVa
   },
 };
 
+/**
+ * The index of the one field `filter` refers to, or -1. A field identity (name and labels) that
+ * several fields share is told apart by the display name the filter was written with; a
+ * reference that still names none or several of them is unresolved, never the first.
+ */
+export function resolveFilterField(
+  fields: readonly Field[],
+  filter: Pick<FilterByValueFilter, 'fieldName' | 'field'>,
+  displayName: (field: Field) => string
+): number {
+  const identity = filter.field;
+  if (!identity) {
+    // By display name alone the last field with it wins, as it always has.
+    let last = -1;
+    fields.forEach((field, index) => {
+      if (displayName(field) === filter.fieldName) {
+        last = index;
+      }
+    });
+    return last;
+  }
+  const candidates = fields.flatMap((field, index) =>
+    field.name === identity.name && isEqual(field.labels, identity.labels) ? [index] : []
+  );
+  if (candidates.length < 2) {
+    return candidates[0] ?? -1;
+  }
+  const named = candidates.filter((index) => displayName(fields[index]) === filter.fieldName);
+  return named.length === 1 ? named[0] : -1;
+}
+
 function filterFrame(frame: DataFrame, options: FilterByValueTransformerOptions, data: DataFrame[]): DataFrame {
-  const fieldIndexByName: Record<string, number> = {};
-  frame.fields.forEach((field, index) => {
-    fieldIndexByName[getFieldDisplayName(field, frame, data)] = index;
-  });
+  const displayName = (field: Field) => getFieldDisplayName(field, frame, data);
   const matchers = options.filters.flatMap((filter) => {
-    const identity = filter.field;
-    const fieldIndex = identity
-      ? frame.fields.findIndex((field) => field.name === identity.name && isEqual(field.labels, identity.labels))
-      : (fieldIndexByName[filter.fieldName] ?? -1);
+    const fieldIndex = resolveFilterField(frame.fields, filter, displayName);
     if (fieldIndex < 0) {
       if (options.missingField === 'ignore') {
         return [];

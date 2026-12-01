@@ -120,6 +120,7 @@ export {
   FilterByValueMatch,
   FilterByValueType,
   type FilterByValueFilter,
+  resolveFilterField,
 } from '../transformations/transformers/filterByValue';
 export { getMatcherConfig } from '../transformations/transformers/filterByName';
 export { mockTransformationsRegistry } from '../utils/tests/mockTransformationsRegistry';
