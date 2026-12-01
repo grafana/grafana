@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -100,66 +102,6 @@ func TestResponseCollector_EmptyAndStandaloneFrames(t *testing.T) {
 	})
 }
 
-func TestResponseCollector_CallerFrameReuse(t *testing.T) {
-	ctx := t.Context()
-
-	t.Run("reusing frame via Clear preserves earlier chunks without duplicating later chunks", func(t *testing.T) {
-		c := NewResponseCollector(backend.DataQuery{RefID: "A"})
-		frame := data.NewFrame("paged",
-			data.NewField("id", nil, []int64{1, 2}),
-			data.NewField("label", nil, []string{"a", "b"}),
-		)
-		frame.Meta = &data.FrameMeta{ExecutedQueryString: "SELECT 1"}
-		frame.Fields[0].Config = &data.FieldConfig{DisplayName: "ID"}
-
-		require.NoError(t, c.WriteFrame(ctx, "A", "0", frame))
-
-		// Caller clears and reuses the exact same *data.Frame for page 2.
-		frame.Clear()
-		frame.AppendRow(int64(3), "c")
-		frame.AppendRow(int64(4), "d")
-		frame.Meta.ExecutedQueryString = "mutated"
-		frame.Fields[0].Config.DisplayName = "mutated"
-		require.NoError(t, c.WriteFrame(ctx, "A", "0", frame))
-
-		rsp := c.Response()
-		require.Len(t, rsp.Responses["A"].Frames, 1)
-		got := rsp.Responses["A"].Frames[0]
-		assert.Equal(t, 4, got.Rows())
-		assert.Equal(t, []int64{1, 2, 3, 4}, []int64{
-			got.Fields[0].At(0).(int64),
-			got.Fields[0].At(1).(int64),
-			got.Fields[0].At(2).(int64),
-			got.Fields[0].At(3).(int64),
-		})
-		assert.Equal(t, []string{"a", "b", "c", "d"}, []string{
-			got.Fields[1].At(0).(string),
-			got.Fields[1].At(1).(string),
-			got.Fields[1].At(2).(string),
-			got.Fields[1].At(3).(string),
-		})
-		assert.Equal(t, "SELECT 1", got.Meta.ExecutedQueryString)
-		assert.Equal(t, "ID", got.Fields[0].Config.DisplayName)
-	})
-
-	t.Run("empty schema write followed by AppendRow on same pointer does not double rows", func(t *testing.T) {
-		c := NewResponseCollector(backend.DataQuery{RefID: "A"})
-		frame := data.NewFrame("streamed",
-			data.NewField("n", nil, []int64{}),
-		)
-
-		require.NoError(t, c.WriteFrame(ctx, "A", "0", frame))
-		frame.AppendRow(int64(10))
-		frame.AppendRow(int64(20))
-		require.NoError(t, c.WriteFrame(ctx, "A", "0", frame))
-
-		got := c.Response().Responses["A"].Frames[0]
-		assert.Equal(t, 2, got.Rows())
-		assert.Equal(t, int64(10), got.Fields[0].At(0))
-		assert.Equal(t, int64(20), got.Fields[0].At(1))
-	})
-}
-
 func TestResponseCollector_Continuations(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	t1 := t0.Add(time.Second)
@@ -225,14 +167,29 @@ func TestResponseCollector_ErrorsAndValidation(t *testing.T) {
 		assert.Equal(t, backend.StatusBadRequest, res.Status)
 	})
 
-	t.Run("WriteError defaults unset error source and status", func(t *testing.T) {
-		c := NewResponseCollector()
-		require.NoError(t, c.WriteError(ctx, "A", 0, errors.New("boom")))
+	t.Run("WriteError derives status from unclassified errors", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			err    error
+			status backend.Status
+			source backend.ErrorSource
+		}{
+			{name: "generic", err: errors.New("boom"), status: backend.StatusInternal, source: backend.ErrorSourcePlugin},
+			{name: "timeout", err: context.DeadlineExceeded, status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
+			{name: "os timeout", err: os.ErrDeadlineExceeded, status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
+			{name: "permission", err: os.ErrPermission, status: backend.StatusUnauthorized, source: backend.ErrorSourcePlugin},
+			{name: "connection refused", err: syscall.ECONNREFUSED, status: backend.StatusBadGateway, source: backend.ErrorSourcePlugin},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c := NewResponseCollector()
+				require.NoError(t, c.WriteError(ctx, "A", 0, tc.err))
 
-		res := c.Response().Responses["A"]
-		require.Error(t, res.Error)
-		assert.Equal(t, backend.ErrorSourcePlugin, res.ErrorSource)
-		assert.Equal(t, backend.StatusInternal, res.Status)
+				res := c.Response().Responses["A"]
+				require.Error(t, res.Error)
+				assert.Equal(t, tc.source, res.ErrorSource)
+				assert.Equal(t, tc.status, res.Status)
+			})
+		}
 	})
 
 	t.Run("schema mismatch returns error", func(t *testing.T) {

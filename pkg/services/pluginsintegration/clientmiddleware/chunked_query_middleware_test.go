@@ -475,6 +475,36 @@ func TestChunkedQueryMiddleware_TestDataParity(t *testing.T) {
 			assert.JSONEq(t, string(jsonOff), string(jsonOn))
 		})
 	}
+
+	// Client-side testdata scenarios (such as no_data_points) omit refID entries in
+	// QueryData, whereas the chunked path intentionally seeds an OK entry for every
+	// requested refID so downstream callers (expressions, recording rules) do not
+	// treat empty results as missing refIDs.
+	t.Run("no_data_points seeds empty refID entry on chunked path", func(t *testing.T) {
+		req := &backend.QueryDataRequest{
+			PluginContext: pluginCtx,
+			Queries: []backend.DataQuery{{
+				RefID:     "A",
+				QueryType: "no_data_points",
+				TimeRange: backend.TimeRange{From: from, To: to},
+				JSON:      []byte(`{"scenarioId":"no_data_points"}`),
+			}},
+		}
+
+		featuremgmt.WithFlags(t, nil, featuremgmt.Disabled(featuremgmt.FlagDatasourcesChunkedQueries))
+		respOff, err := mw.QueryData(t.Context(), req)
+		require.NoError(t, err)
+		jsonOff, err := json.Marshal(respOff)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"results":{}}`, string(jsonOff))
+
+		featuremgmt.WithFlags(t, featuremgmt.Enabled(featuremgmt.FlagDatasourcesChunkedQueries), nil)
+		respOn, err := mw.QueryData(t.Context(), req)
+		require.NoError(t, err)
+		jsonOn, err := json.Marshal(respOn)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"results":{"A":{"status":200,"frames":[]}}}`, string(jsonOn))
+	})
 }
 
 type fakeChunkedPluginBackend struct {

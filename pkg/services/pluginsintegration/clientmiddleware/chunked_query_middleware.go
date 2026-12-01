@@ -53,6 +53,8 @@ func (m *ChunkedQueryMiddleware) QueryData(ctx context.Context, req *backend.Que
 	return collector.Response(), nil
 }
 
+// QueryChunkedData passes chunked requests straight through. It is declared
+// explicitly to satisfy TestQueryDataQueryChunkedDataParity.
 func (m *ChunkedQueryMiddleware) QueryChunkedData(ctx context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
 	return m.BaseHandler.QueryChunkedData(ctx, req, w)
 }

@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
 	"sync"
+	"syscall"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -18,6 +22,11 @@ var _ backend.ChunkedDataWriter = (*ResponseCollector)(nil)
 //
 // It deliberately does not implement RawChunkReceiver so that gRPC plugin clients
 // negotiate Arrow frames and core plugins deliver typed *data.Frame values directly.
+// ResponseCollector retains ownership of the *data.Frame pointers passed to
+// WriteFrame and appends subsequent chunks into them in place; callers that reuse a
+// frame across WriteFrame calls (such as in-process native handlers) must clone it
+// before passing it to WriteFrame.
+//
 // All methods are safe for concurrent use (for example when SDK QueryTypeMux
 // dispatches multiple queries concurrently).
 type ResponseCollector struct {
@@ -53,9 +62,8 @@ func NewResponseCollector(queries ...backend.DataQuery) *ResponseCollector {
 // rows to the existing frame, while a new frameID whose Meta.Continues references an
 // earlier frameID joins into that earlier frame via data.JoinContinuation.
 //
-// Initial and standalone frames are detached from the caller's *data.Frame so
-// in-process plugins that reuse a frame across pages (for example via frame.Clear()
-// or AppendRow) cannot corrupt previously written rows.
+// WriteFrame retains the *data.Frame pointer for initial and standalone frames
+// without copying.
 func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameID string, frame *data.Frame) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -74,6 +82,10 @@ func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameI
 	if !ok {
 		rsp.Status = backend.StatusOK
 		rsp.Frames = data.Frames{}
+	}
+
+	if frame.RefID == "" {
+		frame.RefID = refID
 	}
 
 	key := frameKey{refID: refID, frameID: frameID}
@@ -108,13 +120,9 @@ func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameI
 		c.continued[earlierKey] = frameID
 		c.frames[key] = earlier
 	} else {
-		stored := cloneFrame(frame)
-		if stored.RefID == "" {
-			stored.RefID = refID
-		}
-		rsp.Frames = append(rsp.Frames, stored)
+		rsp.Frames = append(rsp.Frames, frame)
 		if frameID != "" {
-			c.frames[key] = stored
+			c.frames[key] = frame
 		}
 	}
 
@@ -157,7 +165,7 @@ func (c *ResponseCollector) WriteError(ctx context.Context, refID string, status
 		rsp.ErrorSource = errorSource
 		rsp.Status = status
 		if !status.IsValid() {
-			rsp.Status = backend.StatusInternal
+			rsp.Status = statusFromError(err)
 		}
 		if len(rsp.Frames) == 0 {
 			rsp.Frames = nil
@@ -181,29 +189,24 @@ func (c *ResponseCollector) Response() *backend.QueryDataResponse {
 	}
 }
 
-// cloneFrame returns a detached copy of src with fresh field vectors and copied
-// metadata and field configs so caller mutations after WriteFrame cannot affect
-// previously collected data.
-func cloneFrame(src *data.Frame) *data.Frame {
-	dst := src.EmptyCopy()
-	if src.Meta != nil {
-		metaCopy := *src.Meta
-		if src.Meta.Notices != nil {
-			metaCopy.Notices = append([]data.Notice(nil), src.Meta.Notices...)
-		}
-		dst.Meta = &metaCopy
+// statusFromError derives a backend.Status for errors that arrive without an explicit
+// status code, mirroring the SDK's ErrorSourceMiddleware classification and falling
+// back to StatusInternal.
+func statusFromError(err error) backend.Status {
+	if os.IsTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
+		return backend.StatusTimeout
 	}
-	for i, field := range src.Fields {
-		if field.Labels == nil {
-			dst.Fields[i].Labels = nil
-		}
-		if field.Config != nil {
-			cfgCopy := *field.Config
-			dst.Fields[i].Config = &cfgCopy
-		}
-		dst.Fields[i].AppendAll(field)
+	if os.IsPermission(err) {
+		return backend.StatusUnauthorized
 	}
-	return dst
+	var (
+		urlErr *url.Error
+		netErr *net.OpError
+	)
+	if errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, syscall.ECONNREFUSED) {
+		return backend.StatusBadGateway
+	}
+	return backend.StatusInternal
 }
 
 // appendFrameRows appends the rows of chunk to target. Name and Meta of subsequent

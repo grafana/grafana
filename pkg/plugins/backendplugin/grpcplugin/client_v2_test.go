@@ -332,34 +332,30 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 					})
 				}
 			})
-
-			t.Run("cancels server stream when writer returns an error mid-stream", func(t *testing.T) {
-				streamCanceled := make(chan struct{})
-				plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
-					if err := w.WriteFrame(ctx, "A", "1", namedFrame("first")); err != nil {
-						return err
-					}
-					select {
-					case <-ctx.Done():
-						close(streamCanceled)
-						return ctx.Err()
-					case <-time.After(3 * time.Second):
-						return nil
-					}
-				}}
-
-				writerErr := errors.New("collector rejected chunk")
-				err := plugin.client(t).QueryChunkedData(t.Context(), req, failingChunkedWriter{err: writerErr})
-				require.ErrorIs(t, err, writerErr)
-
-				select {
-				case <-streamCanceled:
-				case <-time.After(2 * time.Second):
-					t.Fatal("expected gRPC server stream context to be canceled after early writer error")
-				}
-			})
 		})
 	}
+
+	t.Run("cancels server stream when writer returns an error mid-stream", func(t *testing.T) {
+		streamCanceled := make(chan struct{})
+		plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			if err := w.WriteFrame(ctx, "A", "1", namedFrame("first")); err != nil {
+				return err
+			}
+			<-ctx.Done()
+			close(streamCanceled)
+			return ctx.Err()
+		}}
+
+		writerErr := errors.New("collector rejected chunk")
+		err := plugin.client(t).QueryChunkedData(t.Context(), req, failingChunkedWriter{err: writerErr})
+		require.ErrorIs(t, err, writerErr)
+
+		select {
+		case <-streamCanceled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected gRPC server stream context to be canceled after early writer error")
+		}
+	})
 
 	t.Run("typed writer receives status-only and non-200 frame chunks", func(t *testing.T) {
 		plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {

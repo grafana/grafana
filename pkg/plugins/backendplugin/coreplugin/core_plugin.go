@@ -7,6 +7,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
@@ -99,11 +100,18 @@ func (cp *corePlugin) QueryData(ctx context.Context, req *backend.QueryDataReque
 
 func (cp *corePlugin) QueryChunkedData(ctx context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
 	ctx = config.WithGrafanaConfig(ctx, req.PluginContext.GrafanaConfig)
-	if raw, isRaw := w.(chunked.RawChunkReceiver); isRaw {
+	raw, isRaw := w.(chunked.RawChunkReceiver)
+	if isRaw {
 		w = backend.NewChunkedDataWriter(req.Format, raw.OnChunk) // keeps the raw bytes
 	}
 
 	if cp.QueryChunkedDataHandler != nil {
+		// In-process native handlers may reuse a *data.Frame across pages (for example via
+		// frame.Clear() or AppendRow). Raw writers already serialize each frame synchronously,
+		// so only detach frames for typed writers.
+		if !isRaw {
+			w = &cloningChunkedWriter{next: w}
+		}
 		return cp.QueryChunkedDataHandler.QueryChunkedData(ctx, req, w)
 	}
 	if cp.QueryDataHandler == nil {
@@ -121,6 +129,50 @@ func (cp *corePlugin) QueryChunkedData(ctx context.Context, req *backend.QueryCh
 		return err
 	}
 	return chunked.ProcessTypedResponse(ctx, resp, w)
+}
+
+type cloningChunkedWriter struct {
+	next backend.ChunkedDataWriter
+}
+
+func (c *cloningChunkedWriter) WriteFrame(ctx context.Context, refID, frameID string, frame *data.Frame) error {
+	if frame != nil {
+		frame = cloneFrame(frame)
+	}
+	return c.next.WriteFrame(ctx, refID, frameID, frame)
+}
+
+func (c *cloningChunkedWriter) WriteError(ctx context.Context, refID string, status backend.Status, err error) error {
+	return c.next.WriteError(ctx, refID, status, err)
+}
+
+func cloneFrame(src *data.Frame) *data.Frame {
+	dst := src.EmptyCopy()
+	if src.Meta != nil {
+		metaCopy := *src.Meta
+		if src.Meta.Notices != nil {
+			metaCopy.Notices = append([]data.Notice(nil), src.Meta.Notices...)
+		}
+		if src.Meta.Continues != nil {
+			contCopy := *src.Meta.Continues
+			if src.Meta.Continues.Fields != nil {
+				contCopy.Fields = append([]int(nil), src.Meta.Continues.Fields...)
+			}
+			metaCopy.Continues = &contCopy
+		}
+		dst.Meta = &metaCopy
+	}
+	for i, field := range src.Fields {
+		if field.Labels == nil {
+			dst.Fields[i].Labels = nil
+		}
+		if field.Config != nil {
+			cfgCopy := *field.Config
+			dst.Fields[i].Config = &cfgCopy
+		}
+		dst.Fields[i].AppendAll(field)
+	}
+	return dst
 }
 
 func (cp *corePlugin) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
