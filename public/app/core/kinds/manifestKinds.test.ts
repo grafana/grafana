@@ -56,6 +56,16 @@ describe('kindsFromManifests', () => {
     expect(kind.getRoute).toBeUndefined();
   });
 
+  it.each([
+    ['Namespaced', undefined, true],
+    ['Namespaced', false, false],
+    ['Cluster', true, false],
+  ])('gives a %s kind with folderScoped %s a folderScoped of %s', (scope, folderScoped, expected) => {
+    const [kind] = kindsFromManifests([manifest([{ ...widget, scope, folderScoped }])], installed);
+
+    expect(kind.folderScoped).toBe(expected);
+  });
+
   it('reads the preferred version, or the last one without a preference', () => {
     const versions = [
       { name: 'v1', kinds: [{ ...widget, kind: 'Old' }] },

@@ -37,7 +37,7 @@ export function kindsFromManifests(manifests: AppManifest[], installedPluginIds:
           group: spec.group,
           kind,
           resource,
-          folderScoped: folderScoped ?? scope === 'Namespaced',
+          folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
           getLabel: kindLabel(translate(1, ui.label ?? kind.toLowerCase())),
           getPluralLabel: kindLabel(translate(2, ui.labelPlural ?? plural)),
           icon: isIconName(ui.icon) ? ui.icon : 'cube',
