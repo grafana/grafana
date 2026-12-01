@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
+	provisioningapi "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -148,6 +150,70 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.Empty(t, git("ls-tree", "-r", "--name-only", "main"))
 	_, err = beta.Resource.Get(t.Context(), "git-panel", metav1.GetOptions{})
 	require.True(t, apierrors.IsNotFound(err), "expected a synced deletion: %v", err)
+}
+
+func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a local Grafana API server")
+	}
+	const panelName = "legacy-export-panel"
+	for _, tc := range []struct {
+		name      string
+		resources []provisioningapi.ResourceRef
+	}{
+		{name: "bulk export"},
+		{name: "selective export", resources: []provisioningapi.ResourceRef{{Name: panelName, Kind: "LibraryPanel"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gitURL, git := runLibraryPanelGitServer(t)
+			helper := common.RunGrafana(t, common.WithRepositoryTypes([]string{"git"}), func(opts *testinfra.GrafanaOpts) {
+				opts.UnifiedStorageConfig[setting.LibraryPanelResource] = setting.UnifiedStorageConfig{DualWriterMode: grafanarest.Mode5}
+				opts.ProvisioningResources = []string{"folder.grafana.app/Folder:folder", "dashboard.grafana.app/LibraryPanel:folder"}
+			})
+			const repoName = "export-panels"
+			repo := helper.RenderObject(t, common.TestdataPath("git.json.tmpl"), map[string]any{
+				"Name":          repoName,
+				"URL":           gitURL,
+				"Branch":        "main",
+				"TokenUser":     "test",
+				"Token":         "local-test-placeholder",
+				"SyncTarget":    "instance",
+				"WorkflowsJSON": `["write"]`,
+			})
+			_, err := helper.Repositories.Resource.Create(t.Context(), repo, metav1.CreateOptions{})
+			require.NoError(t, err)
+			helper.WaitForHealthyRepository(t, repoName)
+			alpha := helper.GetResourceClient(apis.ResourceClientArgs{
+				User: helper.Org1.Admin, Namespace: "default", GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource(),
+			})
+			var legacy unstructured.Unstructured
+			require.NoError(t, json.Unmarshal([]byte(`{
+				"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
+				"spec":{"title":"Library title","panelTitle":"Display title","type":"text","options":{}},
+				"status":{"missing":{"aliasColors":{"series":"red"},"maxDataPoints":200}}
+			}`), &legacy))
+			legacy.SetName(panelName)
+			_, err = alpha.Resource.Create(t.Context(), &legacy, metav1.CreateOptions{})
+			require.NoError(t, err)
+
+			helper.TriggerJobAndWaitForSuccess(t, repoName, provisioningapi.JobSpec{
+				Action: provisioningapi.JobActionPush,
+				Push:   &provisioningapi.ExportJobOptions{Resources: tc.resources},
+			})
+			paths := strings.Fields(string(git("ls-tree", "-r", "--name-only", "main")))
+			require.Len(t, paths, 1)
+			var saved unstructured.Unstructured
+			require.NoError(t, json.Unmarshal(git("show", "main:"+paths[0]), &saved))
+			require.Equal(t, "LibraryPanel", saved.GetKind())
+			require.Equal(t, dashv1beta1.APIVERSION, saved.GetAPIVersion())
+			require.NotContains(t, saved.Object, "status")
+			settings, found, err := unstructured.NestedMap(saved.Object, "spec", "panel")
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Equal(t, int64(200), settings["maxDataPoints"])
+			require.Equal(t, map[string]any{"series": "red"}, settings["aliasColors"])
+		})
+	}
 }
 
 // Serve a disposable real Git repository over HTTP without Docker or an
