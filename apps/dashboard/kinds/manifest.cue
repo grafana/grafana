@@ -224,6 +224,10 @@ manifest: {
 				{
 					kind:       "LibraryPanel"
 					pluralName: "LibraryPanels"
+					search: {
+						endpoint: false
+						trash:    false
+					}
 					// The dashboard API validates panel data against the shared Dashboard CUE schema.
 					schema: {
 						spec: {

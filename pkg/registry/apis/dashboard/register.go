@@ -1576,12 +1576,12 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 			for _, kind := range version.Kinds {
 				// Older dashboard specs are unstructured. The beta library panel uses
 				// the manifest to keep arbitrary panel fields open in OpenAPI.
-				if len(version.Name) > 1 && (version.Name[1] == '0' || version.Name[1] == '1') &&
-					!(version.Name == dashv1beta1.VERSION && kind.Kind == "LibraryPanel") {
+				isBetaLibraryPanel := version.Name == dashv1beta1.VERSION && kind.Kind == "LibraryPanel"
+				if len(version.Name) > 1 && (version.Name[1] == '0' || version.Name[1] == '1') && !isBetaLibraryPanel {
 					continue
 				}
 				pkgPrefix := fmt.Sprintf("github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/%s", version.Name)
-				if version.Name == dashv1beta1.VERSION && kind.Kind == "LibraryPanel" {
+				if isBetaLibraryPanel {
 					pkgPrefix = strings.TrimSuffix(dashv1beta1.LibraryPanel{}.OpenAPIModelName(), ".LibraryPanel")
 				}
 				oapi, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{
