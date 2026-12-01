@@ -41,7 +41,7 @@ func TestPendingClientCaptureAndRemove(t *testing.T) {
 	}}
 	fake := newFake(p)
 	client := NewPendingClient(fake)
-	ctx := context.Background()
+	ctx := t.Context()
 	page, err := client.List(ctx, "", "")
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
@@ -189,7 +189,7 @@ func deleteActions(dyn *dynamicfake.FakeDynamicClient) []k8stesting.DeleteAction
 
 func deleteChild(t *testing.T, dyn *dynamicfake.FakeDynamicClient, kind ChildKind, name string) (DeleteOutcome, error) {
 	t.Helper()
-	return NewDynamicClients(dyn).Delete(context.Background(), testNamespace, testParent, Child{Kind: kind, Name: name})
+	return NewDynamicClients(dyn).Delete(t.Context(), testNamespace, testParent, Child{Kind: kind, Name: name})
 }
 
 func TestDynamicClients_Delete(t *testing.T) {
@@ -277,7 +277,7 @@ func TestDynamicClients_UpdateCascadeStatus(t *testing.T) {
 	c := NewDynamicClients(dyn)
 	two, started := int64(2), int64(1000)
 
-	require.NoError(t, c.UpdateCascadeStatus(context.Background(), testNamespace, "a", foldersv1.FolderCascadeDeleteStatus{
+	require.NoError(t, c.UpdateCascadeStatus(t.Context(), testNamespace, "a", foldersv1.FolderCascadeDeleteStatus{
 		State:     foldersv1.FolderCascadeDeleteStatusStateInProgress,
 		Total:     &two,
 		Remaining: &two,
@@ -298,7 +298,7 @@ func TestDynamicClients_RemoveFinalizer(t *testing.T) {
 		dyn := newFake(unstructuredFolder("a", true, otherFinalizer, foldersv1.CascadeDeleteFinalizer))
 		c := NewDynamicClients(dyn)
 
-		require.NoError(t, c.RemoveFinalizer(context.Background(), testNamespace, "a", []string{otherFinalizer, foldersv1.CascadeDeleteFinalizer}))
+		require.NoError(t, c.RemoveFinalizer(t.Context(), testNamespace, "a", []string{otherFinalizer, foldersv1.CascadeDeleteFinalizer}))
 
 		patches := patchActions(dyn)
 		require.Len(t, patches, 1)
@@ -311,26 +311,26 @@ func TestDynamicClients_RemoveFinalizer(t *testing.T) {
 			{"op": "remove", "path": "/metadata/finalizers/1"},
 		}, ops)
 
-		got, err := dyn.Resource(folderGVR).Namespace(testNamespace).Get(context.Background(), "a", metav1.GetOptions{})
+		got, err := dyn.Resource(folderGVR).Namespace(testNamespace).Get(t.Context(), "a", metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, []string{otherFinalizer}, got.GetFinalizers())
 	})
 	t.Run("stale finalizer list fails instead of removing another entry", func(t *testing.T) {
 		dyn := newFake(unstructuredFolder("a", true, otherFinalizer))
-		err := NewDynamicClients(dyn).RemoveFinalizer(context.Background(), testNamespace, "a", []string{foldersv1.CascadeDeleteFinalizer})
+		err := NewDynamicClients(dyn).RemoveFinalizer(t.Context(), testNamespace, "a", []string{foldersv1.CascadeDeleteFinalizer})
 		require.Error(t, err)
-		got, getErr := dyn.Resource(folderGVR).Namespace(testNamespace).Get(context.Background(), "a", metav1.GetOptions{})
+		got, getErr := dyn.Resource(folderGVR).Namespace(testNamespace).Get(t.Context(), "a", metav1.GetOptions{})
 		require.NoError(t, getErr)
 		require.Equal(t, []string{otherFinalizer}, got.GetFinalizers())
 	})
 	t.Run("no-op without our finalizer", func(t *testing.T) {
 		dyn := newFake(unstructuredFolder("a", true, otherFinalizer))
-		require.NoError(t, NewDynamicClients(dyn).RemoveFinalizer(context.Background(), testNamespace, "a", []string{otherFinalizer}))
+		require.NoError(t, NewDynamicClients(dyn).RemoveFinalizer(t.Context(), testNamespace, "a", []string{otherFinalizer}))
 		require.Empty(t, patchActions(dyn))
 	})
 	t.Run("already gone", func(t *testing.T) {
 		dyn := newFake()
-		require.NoError(t, NewDynamicClients(dyn).RemoveFinalizer(context.Background(), testNamespace, "a", []string{foldersv1.CascadeDeleteFinalizer}))
+		require.NoError(t, NewDynamicClients(dyn).RemoveFinalizer(t.Context(), testNamespace, "a", []string{foldersv1.CascadeDeleteFinalizer}))
 	})
 }
 
@@ -370,7 +370,7 @@ func TestSearchChildLister(t *testing.T) {
 		dashboardGVR.Resource: {"d1", "d2"},
 	}}
 	l := NewSearchChildLister(s)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	page, total, err := l.ListChildren(ctx, testNamespace, "parent", ChildFolder, 0, 2)
 	require.NoError(t, err)
@@ -401,7 +401,7 @@ func TestSearchChildLister(t *testing.T) {
 }
 
 func TestSearchChildLister_Error(t *testing.T) {
-	_, _, err := NewSearchChildLister(&pagedSearcher{err: errors.New("index down")}).ListChildren(context.Background(), testNamespace, "parent", ChildFolder, 0, 10)
+	_, _, err := NewSearchChildLister(&pagedSearcher{err: errors.New("index down")}).ListChildren(t.Context(), testNamespace, "parent", ChildFolder, 0, 10)
 	require.ErrorContains(t, err, "index down")
 }
 
@@ -415,7 +415,7 @@ func TestSearchChildLister_StatusError(t *testing.T) {
 	st, err := grpcstatus.New(grpccodes.Unavailable, result.Message).WithDetails(result)
 	require.NoError(t, err)
 
-	children, total, err := NewSearchChildLister(&pagedSearcher{err: st.Err()}).ListChildren(context.Background(), testNamespace, "parent", ChildDashboard, 0, 10)
+	children, total, err := NewSearchChildLister(&pagedSearcher{err: st.Err()}).ListChildren(t.Context(), testNamespace, "parent", ChildDashboard, 0, 10)
 
 	require.Nil(t, children)
 	require.Zero(t, total)
@@ -438,7 +438,7 @@ func TestSearchChildLister_RejectsUnexpectedResultFormat(t *testing.T) {
 		resourcepb.ResourceSearchRequest_RESOURCE_TABLE,
 	} {
 		s := &pagedSearcher{byResource: map[string][]string{}, format: format}
-		_, _, err := NewSearchChildLister(s).ListChildren(context.Background(), testNamespace, "parent", ChildDashboard, 0, 10)
+		_, _, err := NewSearchChildLister(s).ListChildren(t.Context(), testNamespace, "parent", ChildDashboard, 0, 10)
 		require.ErrorContains(t, err, "unexpected search result format")
 	}
 }
@@ -447,7 +447,7 @@ func TestDynamicClients_Get(t *testing.T) {
 	dyn := newFake(unstructuredFolder("c", true, foldersv1.CascadeDeleteFinalizer))
 	clients := NewDynamicClients(dyn)
 
-	f, err := clients.Get(context.Background(), testNamespace, "c")
+	f, err := clients.Get(t.Context(), testNamespace, "c")
 	require.NoError(t, err)
 	require.Equal(t, "c", f.Name)
 	require.Equal(t, testNamespace, f.Namespace)
@@ -455,6 +455,6 @@ func TestDynamicClients_Get(t *testing.T) {
 	require.Equal(t, []string{foldersv1.CascadeDeleteFinalizer}, f.Finalizers)
 	require.Equal(t, testParent, f.Annotations[utils.AnnoKeyFolder])
 
-	_, err = clients.Get(context.Background(), testNamespace, "missing")
+	_, err = clients.Get(t.Context(), testNamespace, "missing")
 	require.True(t, apierrors.IsNotFound(err), "got %v", err)
 }

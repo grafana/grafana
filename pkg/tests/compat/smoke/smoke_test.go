@@ -70,7 +70,7 @@ func TestCompatSetup(t *testing.T) {
 	f := readSkipFile(t)
 	skips, stale := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, entry := range unservedSkipEntries(f, served, extensions.IsEnterprise) {
 		t.Errorf("skip.yaml lists %s, but this build does not serve it; remove the entry", entry)
@@ -118,7 +118,7 @@ func TestCompatUpdate(t *testing.T) {
 	f := readSkipFile(t)
 	skips, _ := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for i, e := range entries {
 		gr := e.gr()
@@ -191,7 +191,7 @@ func TestCompatVerify(t *testing.T) {
 	f := readSkipFile(t)
 	skips, _ := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, e := range entries {
 		gr := e.gr()
@@ -271,7 +271,7 @@ func servedOrSkip(t *testing.T, served map[schema.GroupResource]compat.Resource,
 // readEverywhere gets the object in every version this server serves and finds it in a list.
 func readEverywhere(t *testing.T, h *apis.K8sTestHelper, e written, res compat.Resource, vc *versionCheck) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, v := range res.Versions {
 		gv := e.gr().WithVersion(v).GroupVersion().String()
 		obj, err := resourceClient(h, e.gr(), v).Get(ctx, e.Name, metav1.GetOptions{})

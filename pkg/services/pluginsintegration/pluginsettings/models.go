@@ -10,7 +10,9 @@ import (
 var (
 	ErrPluginSettingNotFound     = errors.New("plugin setting not found")
 	ErrPluginSettingDataTooLarge = errutil.ValidationFailed("pluginsettings.dataTooLarge", errutil.WithPublicMessage("Plugin settings data is too large to store."))
-	errDataTooLargeTemplate      = ErrPluginSettingDataTooLarge.MustTemplate(
+	// ErrPluginSettingConflict means another write changed the setting after it was read.
+	ErrPluginSettingConflict = errutil.Conflict("pluginsettings.conflict", errutil.WithPublicMessage("Plugin settings were changed by another request. Reload them and try again."))
+	errDataTooLargeTemplate  = ErrPluginSettingDataTooLarge.MustTemplate(
 		"plugin {{ .Private.field }} is {{ .Private.size }} bytes, the limit is {{ .Private.limit }} bytes",
 		errutil.WithPublic("Plugin {{ .Public.field }} is too large to store."),
 	)

@@ -140,7 +140,7 @@ func TestSQLCommandCellLimits(t *testing.T) {
 				}
 			}
 
-			res, _ := cmd.Execute(context.Background(), time.Now(), vars, &testTracer{}, metrics.NewTestMetrics())
+			res, _ := cmd.Execute(t.Context(), time.Now(), vars, &testTracer{}, metrics.NewTestMetrics())
 
 			if tt.expectError {
 				require.Error(t, res.Error)
@@ -161,7 +161,7 @@ func TestSQLCommandMetrics(t *testing.T) {
 	require.NoError(t, err)
 
 	// Execute successful command
-	_, err = cmd.Execute(context.Background(), time.Now(), mathexp.Vars{}, &testTracer{}, m)
+	_, err = cmd.Execute(t.Context(), time.Now(), mathexp.Vars{}, &testTracer{}, m)
 	require.NoError(t, err)
 
 	// Verify count metric was recorded

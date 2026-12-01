@@ -206,6 +206,9 @@ type Cfg struct {
 	// request when it reads a whole list. Non-positive (<=0) uses resources.DefaultListPageSize.
 	ProvisioningResourceListerPageSize int64
 	ProvisioningRouterClient           bool
+	// ProvisioningFolderCountsEnabled: use the folder /counts API in the migration tool.
+	// Not every environment serves that API yet.
+	ProvisioningFolderCountsEnabled bool
 	// ProvisioningBootstrapPath is the directory Grafana registers a local repository over
 	// at startup, so the mounted files can declare the instance's own provisioning config.
 	ProvisioningBootstrapPath                 string
@@ -758,6 +761,7 @@ type Cfg struct {
 	IndexRebuildInterval                       time.Duration
 	IndexCacheTTL                              time.Duration
 	IndexCacheTTLIdleOnly                      bool
+	ExternalSearchAdapterAddress               string
 	IndexMinUpdateInterval                     time.Duration // Don't update index if it was updated less than this interval ago.
 	IndexModificationCacheTTL                  time.Duration // TTL for dedup cache used in ListModifiedSince. 0 disables the cache.
 	GlobalSearchIndexEnabled                   bool          // Build one index per namespace covering several resource types, alongside the per-resource indexes.
@@ -2707,6 +2711,7 @@ func (cfg *Cfg) readProvisioningSettings(iniFile *ini.File) error {
 	}
 	cfg.ProvisioningResourceListerPageSize = iniFile.Section("provisioning").Key("resource_lister_page_size").MustInt64(0)
 	cfg.ProvisioningRouterClient = iniFile.Section("provisioning").Key("router_client").MustBool(false)
+	cfg.ProvisioningFolderCountsEnabled = iniFile.Section("provisioning").Key("folder_counts_enabled").MustBool(false)
 	cfg.ProvisioningBootstrapPath = strings.TrimSpace(valueAsString(iniFile.Section("provisioning"), "bootstrap_path", ""))
 	cfg.ProvisioningAllowImageRendering = iniFile.Section("provisioning").Key("allow_image_rendering").MustBool(true)
 	cfg.ProvisioningAllowInsecure = iniFile.Section("provisioning").Key("allow_insecure").MustBool(false)

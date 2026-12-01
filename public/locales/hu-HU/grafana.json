@@ -3293,6 +3293,8 @@
         "action": "Szabályok megtekintése a Prometheus Alertingben",
         "body": "A riasztási és felvételkészítési szabályok már nem jelennek meg itt.",
         "inline-action": "Nézet",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "inline_other": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "title_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Felvételkészítési szabályok",
       "return-button": {
         "title": "Riasztási szabályok"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Új felhasználói környezet használata",
@@ -15492,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Felügyelő: fájlkiépítés",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Felügyelő: Kubectl",
       "manage-repository": "Adattár kezelése",
       "plugin": "Felügyeli: {{id}} bővítmény",
