@@ -22,7 +22,8 @@ export function kindsFromManifests(
   return manifests.flatMap(({ spec }) => {
     const pluginId = installedPluginId(spec, installedPluginIds);
     const version = spec.versions.find((v) => v.name === preferredVersions.get(spec.group));
-    return pluginId && version ? (version.kinds ?? []).map((kind) => toKindInfo(spec, pluginId, kind)) : [];
+    const kinds = version?.kinds ?? [];
+    return pluginId ? kinds.map((kind) => toKindInfo(spec, pluginId, kind)).filter((info) => info !== undefined) : [];
   });
 }
 
@@ -33,14 +34,17 @@ function installedPluginId({ appName, group }: AppManifestSpec, installedPluginI
   return [appName, group.slice(0, -PLUGIN_GROUP_SUFFIX.length)].find((id) => installedPluginIds.has(id));
 }
 
-function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppManifestKind): KindInfo {
-  const { kind, plural = `${kind}s`, scope, folderScoped, extensions } = manifestKind;
+function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppManifestKind): KindInfo | undefined {
+  const { kind, plural = `${kind}s`, resource, scope, folderScoped, extensions } = manifestKind;
+  if (!resource) {
+    return undefined;
+  }
   const { icon, route, label, labelPlural } = extensions?.ui ?? {};
   const key = appKindKey({ group: spec.group, kind });
   return {
     group: spec.group,
     kind,
-    resource: manifestKind.resource ?? plural.toLowerCase(),
+    resource,
     folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
     getLabel: translatedLabel(pluginId, key, 1, label ?? kind),
     getPluralLabel: translatedLabel(pluginId, key, 2, labelPlural ?? plural),

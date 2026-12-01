@@ -81,11 +81,12 @@ describe('kindsFromManifests', () => {
     expect(kindsFromManifests([manifest([widget])], installed, new Map())).toEqual([]);
   });
 
-  it('fills in the plural and the resource the way the app-sdk does', () => {
-    const [kind] = kindsFromManifests([manifest([{ kind: 'Gadget', scope: 'Namespaced' }])], installed, preferred);
+  it('skips a kind without a resource, which the server does not serve', () => {
+    const gadget = { kind: 'Gadget', plural: 'Gadgets', scope: 'Namespaced' };
 
-    expect(kind.resource).toBe('gadgets');
-    expect(kind.getPluralLabel()).toBe('Gadgets');
+    expect(kindsFromManifests([manifest([widget, gadget])], installed, preferred).map(({ kind }) => kind)).toEqual([
+      'Widget',
+    ]);
   });
 
   it('skips core groups and plugins this instance has not installed', () => {
