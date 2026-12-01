@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import DangerouslySetHtmlContent from 'dangerously-set-html-content';
-import { lazy, Suspense, useEffect, useMemo, useRef, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, type MouseEvent } from 'react';
 
 import { type GrafanaTheme2, renderTextPanelMarkdown } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -70,6 +70,8 @@ export interface MarkdownCellProps {
   onSubmit?: (remainder: string, marker?: string) => void;
   /** ArrowUp/ArrowDown once the caret has nowhere further to go inside this cell. See navigationKeymap. */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /** Height of the sticky area above the document — the outline's scroll offset. Reused as the headings' scrollMarginTop so they clear it when scrolled to. */
+  stickyTop?: number;
 }
 
 export function MarkdownCell({
@@ -83,8 +85,9 @@ export function MarkdownCell({
   placeholder,
   onSubmit,
   onNavigate,
+  stickyTop,
 }: MarkdownCellProps) {
-  const styles = useStyles2(getStyles);
+  const styles = useStyles2(getStyles, stickyTop);
   const focusExtension = useFocusExtension({
     autoFocus,
     isEditing,
@@ -177,14 +180,14 @@ function handleAnchorClick(event: MouseEvent<HTMLDivElement>) {
   locationService.replace({ pathname, search, hash: `#${id}` });
 }
 
-const getStyles = (theme: GrafanaTheme2) => ({
+const getStyles = (theme: GrafanaTheme2, stickyTop?: number) => ({
   markdown: css({
     'h1, h2, h3, h4, h5, h6': {
       marginTop: theme.spacing(2),
       marginBottom: theme.spacing(1),
-      // Clears the sticky controls row when a contents link scrolls a heading to the top, same
-      // allowance the cell frames make for focus scrolling.
-      scrollMarginTop: theme.spacing(14),
+      // Clears the sticky area above the document when a contents link scrolls a heading to the top.
+      // Reuses the outline's scroll offset (the sticky area's real height) rather than a fixed guess.
+      scrollMarginTop: stickyTop != null ? `${stickyTop}px` : `var(--notebook-sticky-top, ${theme.spacing(14)})`,
     },
     '& > :first-child': {
       marginTop: 0,

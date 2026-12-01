@@ -97,7 +97,7 @@ function NotebookRenderDocument({ scene, reportRenderComplete }: NotebookRenderD
     };
   }, [scene, reportRenderComplete]);
 
-  return <scene.Component model={scene} />;
+  return <div style={{ '--notebook-sticky-top': '0px' } as any}><scene.Component model={scene} /></div>;
 }
 
 export default NotebookRenderPage;

@@ -143,7 +143,9 @@ function NotebookDocument({ scene, isNew }: { scene: NotebookScene; isNew: boole
       <NotebookSceneControls model={scene} stickyOffset={headerHeight ?? 0} onHeightChange={setControlsHeight} />
       <Box display="flex" grow={1}>
         <Box display="flex" direction="column" flex={1} minWidth={0}>
-          <scene.Component model={scene} />
+          <div style={{ '--notebook-sticky-top': `${(headerHeight ?? 0) + (controlsAreSticky ? controlsHeight : 0)}px` } as any}>
+            <scene.Component model={scene} />
+          </div>
         </Box>
         {/* A display someone has put a notebook on has nobody navigating it, same as the dashboard. */}
         {kioskMode !== KioskMode.Full && (
