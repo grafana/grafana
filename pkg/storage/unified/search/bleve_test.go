@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/app"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -115,7 +116,7 @@ func TestBleveSearchRootFolderExpansion(t *testing.T) {
 		Group:     "dashboard.grafana.app",
 		Resource:  "dashboards",
 	}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 
 	// Index three dashboards: one at the root using the legacy empty sentinel,
 	// one at the root using the canonical "general" sentinel, and one nested.
@@ -204,7 +205,7 @@ func testBleveBackend(t *testing.T, backend *bleveBackend) {
 	}
 
 	rv := int64(10)
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	var dashboardsIndex resource.ResourceIndex
 	var foldersIndex resource.ResourceIndex
 
@@ -1464,6 +1465,168 @@ func TestBuildIndexReusesAnIndexWithAnOutdatedFieldsHash(t *testing.T) {
 	assert.Equal(t, "old", bi.SearchFieldsHash, "so the rebuild scan still sees it as outdated")
 }
 
+// Indexes opened at startup, before the manifest watcher loads plugin manifests,
+// lack the plugins' search fields. A reload that declares them rebuilds those
+// indexes, so the fields can be queried without waiting for the periodic scan.
+func TestManifestReloadRebuildsIndexesWithNewSearchFields(t *testing.T) {
+	t.Run("index built before the manifest loads", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		server := env.start(t, t.TempDir(), env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		_, err := server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("index reused from disk at a warm restart", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		root := t.TempDir()
+		previous := env.start(t, root, env.storage)
+		env.loadPluginManifest(t)
+		require.NoError(t, previous.Init(env.ctx))
+		env.requireFacet(t, previous)
+		env.stop()
+
+		server := env.start(t, root, env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		bi, err := env.backend.GetIndex(env.nsKey).BuildInfo()
+		require.NoError(t, err)
+		require.NotEqual(t, resource.StandardSearchFieldsHash(), bi.SearchFieldsHash, "the index from the previous run is reused, with the plugin fields mapped")
+		_, err = server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("manifest loads while startup builds indexes", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		release := make(chan struct{})
+		paused := &pausedInitialListing{StorageBackend: env.storage, started: make(chan struct{}), release: release}
+		server := env.start(t, t.TempDir(), paused)
+		initDone := make(chan error, 1)
+		go func() { initDone <- server.Init(env.ctx) }()
+		<-paused.started
+
+		env.loadPluginManifest(t)
+		close(release)
+		require.NoError(t, <-initDone)
+		env.requireFacet(t, server)
+	})
+}
+
+// searchFieldReloadEnv stores one ExternalResource link and runs a search
+// server over it, which loads the plugin manifest declaring the link's
+// externalType field only when asked.
+type searchFieldReloadEnv struct {
+	ctx          context.Context
+	storage      resource.StorageBackend
+	nsKey        resource.NamespacedResource
+	facetRequest *resourcepb.ResourceSearchRequest
+	opts         resource.SearchOptions
+	backend      *bleveBackend
+	stop         func()
+}
+
+func newSearchFieldReloadEnv(t *testing.T) *searchFieldReloadEnv {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	ctx = authlib.WithAuthInfo(ctx, &identity.StaticRequester{
+		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", Namespace: "default", IsGrafanaAdmin: true,
+	})
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "externalresource.ext.grafana.app", Resource: "externalresources"}
+
+	storage, err := resource.NewKVStorageBackend(resource.KVBackendOptions{KvStore: newTestBadgerKV(t), DisableStorageServices: true})
+	require.NoError(t, err)
+	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storage})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, writer.Stop(t.Context())) })
+	_, err = writer.Create(ctx, &resourcepb.CreateRequest{
+		Key:   &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "check-1"},
+		Value: []byte(`{"apiVersion":"externalresource.ext.grafana.app/v1alpha1","kind":"ExternalResource","metadata":{"name":"check-1","namespace":"default"},"spec":{"title":"check 1","type":"synthetic-monitoring"}}`),
+	})
+	require.NoError(t, err)
+
+	return &searchFieldReloadEnv{
+		ctx:     ctx,
+		storage: storage,
+		nsKey:   resource.NamespacedResource{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource},
+		facetRequest: &resourcepb.ResourceSearchRequest{
+			Options:      &resourcepb.ListOptions{Key: key},
+			Limit:        10,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Facet:        map[string]*resourcepb.ResourceSearchRequest_Facet{"externalType": {Field: "externalType", Limit: 10}},
+		},
+	}
+}
+
+// start returns an uninitialized search server with only the built-in
+// manifests loaded. Its indexes are kept on disk under root.
+func (e *searchFieldReloadEnv) start(t *testing.T, root string, storage resource.StorageBackend) resource.SearchServer {
+	t.Helper()
+	fields := resource.NewSearchFieldsRegistry(nil, nil, nil)
+	e.opts = resource.SearchOptions{SearchFields: fields, Resources: standardBuilderSupplier{}}
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests()))
+	e.backend, _ = setupBleveBackend(t, withRootDir(root), withFileThreshold(1), withSearchFields(fields))
+	e.opts.Backend = e.backend
+	server, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
+		Backend:      storage,
+		Search:       e.opts,
+		AccessClient: authlib.FixedAccessClient(true),
+	})
+	require.NoError(t, err)
+	backend := e.backend
+	var once sync.Once
+	e.stop = func() {
+		once.Do(func() {
+			require.NoError(t, server.Stop(t.Context()))
+			backend.Stop()
+		})
+	}
+	t.Cleanup(e.stop)
+	return server
+}
+
+func (e *searchFieldReloadEnv) loadPluginManifest(t *testing.T) {
+	t.Helper()
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests(), []*app.ManifestData{{
+		AppName: "externalresource",
+		Group:   e.nsKey.Group,
+		Versions: []app.ManifestVersion{{Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
+			Kind:     "ExternalResource",
+			Plural:   "ExternalResources",
+			Resource: e.nsKey.Resource,
+			SearchFields: []app.ManifestVersionKindSearchField{
+				{Name: "externalType", Path: "spec.type", Type: "string", Capabilities: []string{"filter", "facet"}},
+			},
+		}}}},
+	}}))
+}
+
+func (e *searchFieldReloadEnv) requireFacet(t *testing.T, server resource.SearchServer) {
+	t.Helper()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		rsp, err := server.Search(e.ctx, e.facetRequest)
+		if !assert.NoError(c, err) {
+			return
+		}
+		if assert.Contains(c, rsp.Facet, "externalType") {
+			assert.Equal(c, []*resourcepb.ResourceSearchResponse_TermFacet{{Term: "synthetic-monitoring", Count: 1}}, rsp.Facet["externalType"].Terms)
+		}
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// standardBuilderSupplier builds every kind's documents from the search fields
+// registry, as the default builder does in production.
+type standardBuilderSupplier struct{}
+
+func (standardBuilderSupplier) GetDocumentBuilders(registry *resource.SearchFieldsRegistry) ([]resource.DocumentBuilderInfo, error) {
+	return []resource.DocumentBuilderInfo{{Builder: resource.StandardDocumentBuilder(registry)}}, nil
+}
+
 // TestValidateDownloadedIndexChecksRequiredFeatures covers the other way an
 // outdated index arrives: a snapshot from an older binary, which snapshot
 // selection accepts on version alone.
@@ -1866,7 +2029,7 @@ func TestBuildIndexExpiration(t *testing.T) {
 			if !tc.inMemory {
 				docs = defaultFileThreshold
 			}
-			builtIndex, err := backend.BuildIndex(context.Background(), ns, int64(docs), "test", indexTestDocs(ns, docs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+			builtIndex, err := backend.BuildIndex(t.Context(), ns, int64(docs), "test", indexTestDocs(ns, docs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 			require.NoError(t, err)
 
 			require.Same(t, builtIndex, backend.GetIndex(ns))
@@ -1877,7 +2040,7 @@ func TestBuildIndexExpiration(t *testing.T) {
 				idx := backend.GetIndex(ns)
 				require.Nil(t, idx)
 
-				_, err = builtIndex.DocCount(context.Background(), "", nil)
+				_, err = builtIndex.DocCount(t.Context(), "", nil)
 				require.ErrorIs(t, err, bleve.ErrorIndexClosed)
 
 				// Verify that there are no open indexes.
@@ -1886,7 +2049,7 @@ func TestBuildIndexExpiration(t *testing.T) {
 				idx := backend.GetIndex(ns)
 				require.NotNil(t, idx)
 
-				cnt, err := builtIndex.DocCount(context.Background(), "", nil)
+				cnt, err := builtIndex.DocCount(t.Context(), "", nil)
 				require.NoError(t, err)
 				require.Equal(t, int64(docs), cnt)
 
@@ -2334,9 +2497,9 @@ func TestCloseAllIndexes(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	backend1, reg := setupBleveBackend(t, withRootDir(tmpDir))
-	_, err := backend1.BuildIndex(context.Background(), ns, 10 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	_, err := backend1.BuildIndex(t.Context(), ns, 10 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
-	_, err = backend1.BuildIndex(context.Background(), ns2, 1 /* memory based */, "test", indexTestDocs(ns2, 1, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	_, err = backend1.BuildIndex(t.Context(), ns2, 1 /* memory based */, "test", indexTestDocs(ns2, 1, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 
 	// Verify two open indexes.
@@ -2367,7 +2530,7 @@ func TestBuildIndex(t *testing.T) {
 
 			{
 				backend, _ := setupBleveBackend(t, withFileThreshold(5), withRootDir(tmpDir))
-				_, err := backend.BuildIndex(context.Background(), ns, firstIndexDocsCount, "test", indexTestDocs(ns, firstIndexDocsCount, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+				_, err := backend.BuildIndex(t.Context(), ns, firstIndexDocsCount, "test", indexTestDocs(ns, firstIndexDocsCount, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 				require.NoError(t, err)
 				backend.Stop()
 			}
@@ -2379,10 +2542,10 @@ func TestBuildIndex(t *testing.T) {
 			}
 
 			newBackend, _ := setupBleveBackend(t, withFileThreshold(5), withRootDir(tmpDir))
-			idx, err := newBackend.BuildIndex(context.Background(), ns, secondIndexDocsCount, "test", indexTestDocs(ns, secondIndexDocsCount, 100), nil, false, lastImportTime, 0, resource.BuildIndexOptions{})
+			idx, err := newBackend.BuildIndex(t.Context(), ns, secondIndexDocsCount, "test", indexTestDocs(ns, secondIndexDocsCount, 100), nil, false, lastImportTime, 0, resource.BuildIndexOptions{})
 			require.NoError(t, err)
 
-			cnt, err := idx.DocCount(context.Background(), "", nil)
+			cnt, err := idx.DocCount(t.Context(), "", nil)
 			require.NoError(t, err)
 			if rebuild {
 				require.Equal(t, int64(secondIndexDocsCount), cnt, "Index has been not rebuilt")
@@ -2553,7 +2716,7 @@ func TestRebuildingIndexClosesPreviousCachedIndex(t *testing.T) {
 			if testCase.firstInMemory {
 				firstDocs = 1
 			}
-			firstIndex, err := backend.BuildIndex(context.Background(), ns, int64(firstDocs), "test", indexTestDocs(ns, firstDocs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+			firstIndex, err := backend.BuildIndex(t.Context(), ns, int64(firstDocs), "test", indexTestDocs(ns, firstDocs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 			require.NoError(t, err)
 
 			if testCase.firstInMemory {
@@ -2569,7 +2732,7 @@ func TestRebuildingIndexClosesPreviousCachedIndex(t *testing.T) {
 				secondDocs = 1
 				openInMemoryIndexes = 1
 			}
-			secondIndex, err := backend.BuildIndex(context.Background(), ns, int64(secondDocs), "test", indexTestDocs(ns, secondDocs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+			secondIndex, err := backend.BuildIndex(t.Context(), ns, int64(secondDocs), "test", indexTestDocs(ns, secondDocs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 			require.NoError(t, err)
 
 			if testCase.secondInMemory {
@@ -2581,10 +2744,10 @@ func TestRebuildingIndexClosesPreviousCachedIndex(t *testing.T) {
 			// Verify that first and second index are different, and first one is now closed.
 			require.NotEqual(t, firstIndex, secondIndex)
 
-			_, err = firstIndex.DocCount(context.Background(), "", nil)
+			_, err = firstIndex.DocCount(t.Context(), "", nil)
 			require.ErrorIs(t, err, bleve.ErrorIndexClosed)
 
-			cnt, err := secondIndex.DocCount(context.Background(), "", nil)
+			cnt, err := secondIndex.DocCount(t.Context(), "", nil)
 			require.NoError(t, err)
 			require.Equal(t, int64(secondDocs), cnt)
 
@@ -2942,7 +3105,7 @@ func testBleveIndexWithFailures(t *testing.T, fileBased bool) {
 	if fileBased {
 		docs = defaultFileThreshold
 	}
-	_, err := backend.BuildIndex(context.Background(), ns, int64(docs), "test", func(index resource.ResourceIndex) (int64, error) {
+	_, err := backend.BuildIndex(t.Context(), ns, int64(docs), "test", func(index resource.ResourceIndex) (int64, error) {
 		if fileBased {
 			_, buildErr := indexTestDocs(ns, docs, 100)(index)
 			require.NoError(t, buildErr)
@@ -2952,7 +3115,7 @@ func testBleveIndexWithFailures(t *testing.T, fileBased bool) {
 	require.Error(t, err)
 
 	// Even though previous build of the index failed, new building of the index should work.
-	_, err = backend.BuildIndex(context.Background(), ns, int64(docs), "test", indexTestDocs(ns, docs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	_, err = backend.BuildIndex(t.Context(), ns, int64(docs), "test", indexTestDocs(ns, docs, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 }
 
@@ -2971,7 +3134,7 @@ func TestIndexUpdate(t *testing.T) {
 	require.Equal(t, int64(0), resp.TotalHits)
 
 	// Update index.
-	_, err = idx.UpdateIndex(context.Background())
+	_, err = idx.UpdateIndex(t.Context())
 	require.NoError(t, err)
 
 	// Verify that index was updated -- number of docs didn't change, but we can search "gen_1" documents now.
@@ -2979,7 +3142,7 @@ func TestIndexUpdate(t *testing.T) {
 	require.Equal(t, int64(5), searchTitle(t, idx, "gen_1", 10, ns).TotalHits)
 
 	// Update index again.
-	_, err = idx.UpdateIndex(context.Background())
+	_, err = idx.UpdateIndex(t.Context())
 	require.NoError(t, err)
 	// Verify that index was updated again -- we can search "gen_2" now. "gen_1" documents are gone.
 	require.Equal(t, 10, docCount(t, idx))
@@ -3125,7 +3288,7 @@ func TestConcurrentIndexUpdateSearchAndRebuild(t *testing.T) {
 	require.NoError(t, err)
 
 	wg := sync.WaitGroup{}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	var rebuilds, updates, searches atomic.Int64
@@ -3560,7 +3723,7 @@ func searchTitle(t *testing.T, idx resource.ResourceIndex, query string, limit i
 }
 
 func docCount(t *testing.T, idx resource.ResourceIndex) int {
-	cnt, err := idx.DocCount(context.Background(), "", nil)
+	cnt, err := idx.DocCount(t.Context(), "", nil)
 	require.NoError(t, err)
 	return int(cnt)
 }
@@ -3576,7 +3739,7 @@ func TestBuildIndexReturnsErrorWhenIndexLocked(t *testing.T) {
 
 	// First, create a file-based index with one backend and keep it open
 	backend1, reg1 := setupBleveBackend(t, withRootDir(tmpDir))
-	index1, err := backend1.BuildIndex(context.Background(), ns, 100 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	index1, err := backend1.BuildIndex(t.Context(), ns, 100 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, index1)
 
@@ -3594,7 +3757,7 @@ func TestBuildIndexReturnsErrorWhenIndexLocked(t *testing.T) {
 	now := time.Now()
 	timeout, err := time.ParseDuration(boltTimeout)
 	require.NoError(t, err)
-	index2, err := backend2.BuildIndex(context.Background(), ns, 100 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	index2, err := backend2.BuildIndex(t.Context(), ns, 100 /* file based */, "test", indexTestDocs(ns, 10, 100), nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.Error(t, err)
 	require.ErrorIs(t, err, bolterrors.ErrTimeout)
 	require.Nil(t, index2)
@@ -3633,7 +3796,7 @@ func TestBleveTextFieldFilterAndSort(t *testing.T) {
 	t.Cleanup(backend.Stop)
 
 	key := &resourcepb.ResourceKey{Namespace: "ns", Group: group, Resource: kindResource}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 
 	doc := func(name, note string) *resource.BulkIndexItem {
 		return &resource.BulkIndexItem{

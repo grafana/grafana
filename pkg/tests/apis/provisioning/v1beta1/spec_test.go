@@ -3,7 +3,6 @@
 package v1beta1
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ func TestIntegrationV1Beta1APIAvailable(t *testing.T) {
 	helper := sharedHelper(t)
 
 	// Use the REST client to get API groups
-	result := helper.AdminREST.Get().AbsPath("/apis").Do(context.Background())
+	result := helper.AdminREST.Get().AbsPath("/apis").Do(t.Context())
 	require.NoError(t, result.Error(), "should be able to get API groups")
 
 	var apiGroupList metav1.APIGroupList
@@ -53,7 +52,7 @@ func TestIntegrationV1Beta1OpenAPISchema(t *testing.T) {
 	helper := sharedHelper(t)
 
 	// Get the OpenAPI v3 spec for v1beta1
-	result := helper.AdminREST.Get().AbsPath("/openapi/v3/apis/provisioning.grafana.app/v1beta1").Do(context.Background())
+	result := helper.AdminREST.Get().AbsPath("/openapi/v3/apis/provisioning.grafana.app/v1beta1").Do(t.Context())
 	require.NoError(t, result.Error(), "should be able to get v1beta1 OpenAPI schema")
 
 	// Get the raw bytes

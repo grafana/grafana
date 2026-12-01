@@ -1,7 +1,6 @@
 package client
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/services/user"
@@ -25,21 +24,21 @@ func TestGetUsersFromMeta(t *testing.T) {
 		userService: userSvcTest,
 	}
 	t.Run("returns user with valid UID", func(t *testing.T) {
-		result, err := client.GetUsersFromMeta(context.Background(), []string{"user:uid-value"})
+		result, err := client.GetUsersFromMeta(t.Context(), []string{"user:uid-value"})
 		require.NoError(t, err)
 		require.Equal(t, "uid-value", result["user:uid-value"].UID)
 		require.Equal(t, int64(1), result["user:uid-value"].ID)
 	})
 
 	t.Run("returns user when id is passed in", func(t *testing.T) {
-		result, err := client.GetUsersFromMeta(context.Background(), []string{"user:1"})
+		result, err := client.GetUsersFromMeta(t.Context(), []string{"user:1"})
 		require.NoError(t, err)
 		require.Equal(t, "uid-value", result["user:1"].UID)
 		require.Equal(t, int64(1), result["user:1"].ID)
 	})
 
 	t.Run("returns users when id and uid are passed in", func(t *testing.T) {
-		result, err := client.GetUsersFromMeta(context.Background(), []string{"user:1", "user:uid-value2"})
+		result, err := client.GetUsersFromMeta(t.Context(), []string{"user:1", "user:uid-value2"})
 		require.NoError(t, err)
 		require.Equal(t, "uid-value", result["user:1"].UID)
 		require.Equal(t, int64(1), result["user:1"].ID)

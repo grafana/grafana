@@ -158,6 +158,11 @@ type IndexBuildInfo struct {
 	SearchFieldsHash   string          // Hash captured at build time over the SearchFieldDefinition slices registered for (group, resource), across all versions. Empty when no SearchFieldsProvider was in use.
 	Features           []IndexFeature  // Index features the index was built with. Empty on indexes built before index features existed.
 	ReaderRequirements []IndexFeature  // Features a reader must understand before using this index. Empty on indexes built before requirements were recorded.
+
+	// ServedSearchFieldsHash is the hash of the declarations the open index
+	// queries and indexes documents with. It can differ from SearchFieldsHash
+	// for an index reused from disk. Empty when the backend does not report it.
+	ServedSearchFieldsHash string
 }
 
 // IndexFeature names something about an index the search fields hash does not
@@ -555,7 +560,10 @@ type searchServer struct {
 	searchFields         *SearchFieldsRegistry
 	hybridSearchConfig   *HybridSearchConfigRegistry
 	globalCoverage       *GlobalSearchCoverageRegistry
-	requiredFeatures     []IndexFeature
+	// searchFieldsChanged is taken before startup builds indexes, so a manifest
+	// reload while they build still triggers a rebuild scan.
+	searchFieldsChanged <-chan struct{}
+	requiredFeatures    []IndexFeature
 
 	bgTaskWg     sync.WaitGroup
 	bgTaskCancel func()
@@ -1887,6 +1895,7 @@ func (s *searchServer) init(ctx context.Context) error {
 	s.bgTaskMu.Lock()
 	s.bgTaskCtx = subctx
 	s.bgTaskMu.Unlock()
+	s.searchFieldsChanged = s.searchFields.HashesChanged()
 	totalBatchesIndexed, err := s.buildIndexes(subctx)
 	if err != nil {
 		cancel()
@@ -1959,6 +1968,13 @@ func (s *searchServer) runPeriodicScanForIndexesToRebuild(ctx context.Context) {
 	// dropped, so that is checked now rather than at the first tick.
 	s.scanForIndexesToRebuild(ctx, false)
 
+	// Indexes built before plugin manifests load lack their search fields, so a
+	// changed hash rebuilds them now rather than at the next tick.
+	fieldsChanged := s.searchFieldsChanged
+	if fieldsChanged == nil {
+		fieldsChanged = s.searchFields.HashesChanged()
+	}
+
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 
@@ -1973,8 +1989,42 @@ func (s *searchServer) runPeriodicScanForIndexesToRebuild(ctx context.Context) {
 		case <-changed:
 			changed = s.globalCoverage.Changed()
 			s.scanForIndexesToRebuild(ctx, false)
+		case <-fieldsChanged:
+			fieldsChanged = s.searchFields.HashesChanged()
+			s.rebuildIndexesWithChangedSearchFields(ctx)
 		}
 	}
+}
+
+// rebuildIndexesWithChangedSearchFields queues a rebuild of each open index
+// whose kind's search fields changed, leaving the other kinds alone.
+func (s *searchServer) rebuildIndexesWithChangedSearchFields(ctx context.Context) {
+	var keys []NamespacedResource
+	for _, key := range s.search.GetOpenIndexes() {
+		idx := s.search.PeekIndex(key)
+		if idx == nil {
+			continue
+		}
+		bi, err := idx.BuildInfo()
+		if err != nil {
+			s.log.Error("failed to get build info for index to rebuild", "key", key, "error", err)
+			continue
+		}
+		sfields, hash, _ := s.searchFields.ForKey(key)
+		if shouldRebuildIndex(bi, nil, nil, time.Time{}, time.Time{}, sfields, hash, nil, nil) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	s.log.Info("search fields changed, rebuilding indexes", "indexes", keys)
+	// With import times, a rebuild cannot take a snapshot older than the last import.
+	importTimes, err := s.getLastImportTimes(ctx, keys)
+	if err != nil {
+		s.log.Warn("failed to get import times for indexes to rebuild", "error", err)
+	}
+	s.findIndexesToRebuild(ctx, importTimes, keys, time.Now(), false)
 }
 
 func (s *searchServer) scanForIndexesToRebuild(ctx context.Context, checkFullRebuilds bool) {
@@ -2315,6 +2365,15 @@ func shouldRebuildIndex(buildInfo IndexBuildInfo, minBuildVersion, maxBuildVersi
 	if expectedSearchFieldsHash != "" && expectedSearchFieldsHash != buildInfo.SearchFieldsHash {
 		if rebuildLogger != nil {
 			rebuildLogger.Info("search field metadata changed since the index was built, rebuilding the index")
+		}
+		return true
+	}
+
+	// An index reused from disk before its kind's manifest loaded maps the
+	// fields but cannot query them, so it is rebuilt with the declarations too.
+	if expectedSearchFieldsHash != "" && buildInfo.ServedSearchFieldsHash != "" && expectedSearchFieldsHash != buildInfo.ServedSearchFieldsHash {
+		if rebuildLogger != nil {
+			rebuildLogger.Info("search field metadata changed since the index was opened, rebuilding the index")
 		}
 		return true
 	}

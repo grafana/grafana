@@ -1,7 +1,6 @@
 package tokenexchange
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,7 +88,7 @@ func TestSignAccessToken(t *testing.T) {
 	exchange := func(token string, req authnlib.TokenExchangeRequest) (string, error) {
 		client, err := authnlib.NewTokenExchangeClient(authnlib.TokenExchangeConfig{Token: token, TokenExchangeURL: srv.URL})
 		require.NoError(t, err)
-		rsp, err := client.Exchange(context.Background(), req)
+		rsp, err := client.Exchange(t.Context(), req)
 		if err != nil {
 			return "", err
 		}
@@ -102,7 +101,7 @@ func TestSignAccessToken(t *testing.T) {
 	t.Run("signs the plugin's token", func(t *testing.T) {
 		token, err := exchange(capToken, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"example.ext.grafana.app", "grafana", "apiextensions.k8s.io"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:example-app", claims.Subject)
 		require.Contains(t, claims.Rest.Permissions, "dashboard.grafana.app/dashboards:list")
@@ -138,7 +137,7 @@ func TestSignAccessToken(t *testing.T) {
 
 		token, err := exchange(capToken, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.NotContains(t, claims.Rest.Permissions, "iam.grafana.app/users:list")
 		require.Contains(t, claims.Rest.Permissions, "dashboard.grafana.app/dashboards:list")
@@ -149,7 +148,7 @@ func TestSignAccessToken(t *testing.T) {
 		require.NoError(t, err)
 		token, err := exchange(otherCAP, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:other-app", claims.Subject)
 		require.Empty(t, claims.Rest.Permissions)

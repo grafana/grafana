@@ -527,6 +527,29 @@ func TestSearchFieldsRegistry(t *testing.T) {
 		require.Equal(t, "hash-2", hash)
 		require.Nil(t, p)
 	})
+
+	t.Run("Replace announces a changed hash or selectable fields, once", func(t *testing.T) {
+		announced := func(ch <-chan struct{}) bool {
+			select {
+			case <-ch:
+				return true
+			default:
+				return false
+			}
+		}
+
+		ch := r.HashesChanged()
+		r.Replace(map[LowerGroupResource][]string{dash: {"spec.c"}}, map[LowerGroupResource]string{dash: "hash-2"}, map[LowerGroupResource]SearchFieldsProvider{dash: provider})
+		assert.False(t, announced(ch), "an unchanged hash and selectable fields are not announced")
+
+		r.Replace(map[LowerGroupResource][]string{dash: {"spec.c"}}, map[LowerGroupResource]string{dash: "hash-3"}, nil)
+		assert.True(t, announced(ch), "a changed hash is announced")
+		ch = r.HashesChanged()
+		assert.False(t, announced(ch), "the next change gets a new channel")
+
+		r.Replace(map[LowerGroupResource][]string{dash: {"spec.d"}}, map[LowerGroupResource]string{dash: "hash-3"}, nil)
+		assert.True(t, announced(ch), "changed selectable fields are announced")
+	})
 }
 
 // Indexes of kinds without fields of their own recorded no hash, so a change to
