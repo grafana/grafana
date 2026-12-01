@@ -1,8 +1,10 @@
 package vector
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -104,6 +106,51 @@ func truncateRunes(s string, max int) string {
 		return string([]rune(s)[:max])
 	}
 	return string([]rune(s)[:max-len(ellipsis)]) + ellipsis
+}
+
+// stripNUL removes NUL bytes, which Postgres TEXT/VARCHAR columns reject
+// ("invalid byte sequence for encoding UTF8: 0x00").
+func stripNUL(s string) string {
+	if !strings.Contains(s, "\x00") {
+		return s
+	}
+	return strings.ReplaceAll(s, "\x00", "")
+}
+
+// stripNULJSON removes NUL bytes and JSON \u0000 escapes from m. JSONB
+// rejects the escape even though it is valid JSON text. An escape preceded by
+// an odd number of backslashes is a literal backslash followed by "u0000" and
+// is kept.
+func stripNULJSON(m json.RawMessage) json.RawMessage {
+	const esc = `\u0000`
+	if !bytes.Contains(m, []byte{0}) && !bytes.Contains(m, []byte(esc)) {
+		return m
+	}
+	m = bytes.ReplaceAll(m, []byte{0}, nil)
+	var out []byte
+	last := 0
+	for i := 0; i+len(esc) <= len(m); {
+		if m[i] != '\\' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(m) && m[j] == '\\' {
+			j++
+		}
+		// run of backslashes m[i:j]; an odd run's last backslash starts an escape.
+		if (j-i)%2 == 1 && bytes.HasPrefix(m[j-1:], []byte(esc)) {
+			out = append(out, m[last:j-1]...)
+			last = j - 1 + len(esc)
+			i = last
+			continue
+		}
+		i = j
+	}
+	if last == 0 {
+		return m
+	}
+	return append(out, m[last:]...)
 }
 
 // validateResource rejects operations on partition keys that have no
@@ -254,10 +301,10 @@ func (b *pgvectorBackend) UpsertReplaceSubresources(ctx context.Context, namespa
 			rows := make([]VectorMeta, len(metadataOnly))
 			for i := range metadataOnly {
 				rows[i] = VectorMeta{
-					Subresource: metadataOnly[i].Subresource,
-					Title:       truncateRunes(metadataOnly[i].Title, maxTitleLen),
-					Folder:      metadataOnly[i].Folder,
-					Metadata:    metadataOnly[i].Metadata,
+					Subresource: stripNUL(metadataOnly[i].Subresource),
+					Title:       truncateRunes(stripNUL(metadataOnly[i].Title), maxTitleLen),
+					Folder:      stripNUL(metadataOnly[i].Folder),
+					Metadata:    stripNULJSON(metadataOnly[i].Metadata),
 				}
 			}
 			req := &sqlVectorCollectionRefreshMetaRequest{
@@ -285,7 +332,11 @@ func (b *pgvectorBackend) upsertAll(ctx context.Context, tx db.Tx, vectors []Vec
 		if err != nil {
 			return fmt.Errorf("vector[%d]: %w", i, err)
 		}
-		vectors[i].Title = truncateRunes(vectors[i].Title, maxTitleLen)
+		vectors[i].Title = truncateRunes(stripNUL(vectors[i].Title), maxTitleLen)
+		vectors[i].Subresource = stripNUL(vectors[i].Subresource)
+		vectors[i].Folder = stripNUL(vectors[i].Folder)
+		vectors[i].Content = stripNUL(vectors[i].Content)
+		vectors[i].Metadata = stripNULJSON(vectors[i].Metadata)
 		// Floor unset versions to the baseline so an explicit 0 can't undercut DEFAULT 1.
 		if vectors[i].ContentVersion < 1 {
 			vectors[i].ContentVersion = 1

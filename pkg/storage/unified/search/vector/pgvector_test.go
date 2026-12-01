@@ -2,6 +2,7 @@ package vector
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -458,4 +459,31 @@ func TestEnsureResourcePartition_RejectsOverlongResource(t *testing.T) {
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "too long")
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestStripNUL(t *testing.T) {
+	require.Equal(t, "abc", stripNUL("a\x00b\x00c"))
+	require.Equal(t, "plain é", stripNUL("plain é"))
+	require.Equal(t, "", stripNUL("\x00"))
+}
+
+func TestStripNULJSON(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"empty", ``, ``},
+		{"clean", `{"a":"b"}`, `{"a":"b"}`},
+		{"escape", `{"a":"x\u0000y"}`, `{"a":"xy"}`},
+		{"two escapes", `{"a":"\u0000\u0000"}`, `{"a":""}`},
+		{"raw NUL", "{\"a\":\"x\x00y\"}", `{"a":"xy"}`},
+		{"escaped backslash kept", `{"a":"\\u0000"}`, `{"a":"\\u0000"}`},
+		{"escaped backslash then escape", `{"a":"\\\u0000"}`, `{"a":"\\"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := stripNULJSON(json.RawMessage(tc.in))
+			require.Equal(t, tc.want, string(got))
+			if tc.in != "" {
+				require.True(t, json.Valid(got))
+			}
+		})
+	}
 }
