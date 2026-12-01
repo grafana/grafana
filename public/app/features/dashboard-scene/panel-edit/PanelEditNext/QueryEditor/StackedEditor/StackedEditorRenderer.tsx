@@ -89,6 +89,11 @@ export function StackedEditorRenderer() {
                   <StackedAddBar
                     variant={item.type === QueryEditorType.Transformation ? 'transformation' : 'query'}
                     afterId={item.id}
+                    afterName={
+                      item.type === QueryEditorType.Transformation
+                        ? item.transformation.registryItem?.name || item.transformation.transformConfig.id
+                        : item.query.refId
+                    }
                   />
                 </Fragment>
               );

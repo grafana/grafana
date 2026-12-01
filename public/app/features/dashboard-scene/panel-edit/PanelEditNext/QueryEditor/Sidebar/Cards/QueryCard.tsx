@@ -46,6 +46,7 @@ export const QueryCard = ({ query }: { query: DataQuery }) => {
     <>
       <SidebarCard
         id={query.refId}
+        name={query.refId}
         isSelected={isSelected}
         isMultiSelected={isMultiSelected}
         item={item}

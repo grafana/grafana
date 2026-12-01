@@ -12,7 +12,7 @@ export function GhostSidebarCard({ id, type }: GhostSidebarCardProps) {
   const item: ActionItem = { id, type, isHidden: false };
 
   return (
-    <SidebarCard id={id} isSelected={false} item={item} onSelect={() => {}} variant="ghost">
+    <SidebarCard id={id} name={id} isSelected={false} item={item} onSelect={() => {}} variant="ghost">
       {null}
     </SidebarCard>
   );
