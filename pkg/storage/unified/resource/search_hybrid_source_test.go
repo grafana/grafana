@@ -29,14 +29,18 @@ func TestHybridSearchDurationAttributesSource(t *testing.T) {
 		name, incoming, outgoing, wantSource string
 		duplicate, identity                  bool
 	}{
+		{name: "canonical assistant caller ID", incoming: "grafana-assistant-app", wantSource: "assistant"},
 		{name: "assistant", incoming: "assistant", wantSource: "assistant"},
 		{name: "gcx", incoming: "gcx", wantSource: "gcx"},
 		{name: "cmdk", incoming: "cmdk", wantSource: "cmdk"},
 		{name: "absent", wantSource: "unknown"},
 		{name: "unrecognized", incoming: "other", wantSource: "unknown"},
 		{name: "duplicate", incoming: "assistant", duplicate: true, wantSource: "unknown"},
+		{name: "duplicate canonical assistant caller ID", incoming: "grafana-assistant-app", duplicate: true, wantSource: "unknown"},
 		{name: "outgoing direct call", outgoing: "cmdk", wantSource: "cmdk"},
+		{name: "canonical outgoing direct call", outgoing: "grafana-assistant-app", wantSource: "assistant"},
 		{name: "incoming wins", incoming: "gcx", outgoing: "cmdk", wantSource: "gcx"},
+		{name: "canonical incoming wins", incoming: "grafana-assistant-app", outgoing: "cmdk", wantSource: "assistant"},
 		{name: "invalid incoming wins", incoming: "other", outgoing: "cmdk", wantSource: "unknown"},
 		{name: "identity is not a source", identity: true, wantSource: "unknown"},
 	} {
