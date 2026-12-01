@@ -32,7 +32,9 @@ interface LegacyGroupListProps {
 export function LegacyGroupList({ search }: LegacyGroupListProps) {
   const styles = useStyles2(getStyles);
 
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Open folders by uid, each with the names of its open groups. Kept here, not in the rows, because the virtual list
+  // unmounts rows that scroll out of view.
+  const [expanded, setExpanded] = useState<Map<string, Set<string>>>(new Map());
 
   // Here rather than in the row: a row scrolled out of the virtual window unmounts.
   const [converting, setConverting] = useState<{ group: GrafanaPromRuleGroupDTO; folderPath: string[] }>();
@@ -48,13 +50,23 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
   const reloading = isFetching && !isFetchingNextPage && Boolean(currentData);
   const loadMore = hasNextPage && !isFetching && !isError ? fetchNextPage : undefined;
 
-  const toggle = (key: string) => {
+  const toggleFolder = (folderUid: string) => {
     setExpanded((prev) => {
-      const updated = new Set(prev);
-      if (!updated.delete(key)) {
-        updated.add(key);
+      const updated = new Map(prev);
+      if (!updated.delete(folderUid)) {
+        updated.set(folderUid, new Set());
       }
       return updated;
+    });
+  };
+
+  const toggleGroup = (folderUid: string, groupName: string) => {
+    setExpanded((prev) => {
+      const groups = new Set(prev.get(folderUid));
+      if (!groups.delete(groupName)) {
+        groups.add(groupName);
+      }
+      return new Map(prev).set(folderUid, groups);
     });
   };
 
@@ -91,7 +103,14 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
           <FitToWindowVirtualList
             items={rows}
             getKey={(row) => row.key}
-            renderItem={(row) => <ListRowContent row={row} onToggle={toggle} onConvert={setConverting} />}
+            renderItem={(row) => (
+              <ListRowContent
+                row={row}
+                onToggleFolder={toggleFolder}
+                onToggleGroup={toggleGroup}
+                onConvert={setConverting}
+              />
+            )}
             onEndReached={loadMore}
             aria-label={t('alerting.gma-rule-list.legacy-groups.list-label', 'Legacy evaluation groups by folder')}
             footer={
@@ -124,25 +143,25 @@ interface LegacyGroupsFolder {
 }
 
 type ListRow =
-  | { key: string; folder: LegacyGroupsFolder; open: boolean }
-  | { key: string; folder: LegacyGroupsFolder; group: GrafanaPromRuleGroupDTO; open: boolean };
+  | { kind: 'folder'; key: string; folder: LegacyGroupsFolder; open: boolean }
+  | { kind: 'group'; key: string; folder: LegacyGroupsFolder; group: GrafanaPromRuleGroupDTO; open: boolean };
 
 interface ListRowContentProps {
   row: ListRow;
-  /** Takes the row's key; open folders and groups share one set, so both survive the virtualiser unmounting them. */
-  onToggle: (key: string) => void;
+  onToggleFolder: (folderUid: string) => void;
+  onToggleGroup: (folderUid: string, groupName: string) => void;
   onConvert: (target: { group: GrafanaPromRuleGroupDTO; folderPath: string[] }) => void;
 }
 
-function ListRowContent({ row, onToggle, onConvert }: ListRowContentProps) {
-  if ('group' in row) {
+function ListRowContent({ row, onToggleFolder, onToggleGroup, onConvert }: ListRowContentProps) {
+  if (row.kind === 'group') {
     return (
       <Box paddingLeft={2.5}>
         <RuleRowList>
           <LegacyGroupRow
             group={row.group}
             showRules={row.open}
-            onToggle={() => onToggle(row.key)}
+            onToggle={() => onToggleGroup(row.folder.uid, row.group.name)}
             onConvert={() => onConvert({ group: row.group, folderPath: row.folder.path })}
           />
         </RuleRowList>
@@ -165,7 +184,7 @@ function ListRowContent({ row, onToggle, onConvert }: ListRowContentProps) {
           </Text>
         }
         expanded={row.open}
-        onToggle={() => onToggle(row.key)}
+        onToggle={() => onToggleFolder(row.folder.uid)}
       />
     </RuleRowList>
   );
@@ -192,16 +211,23 @@ function EmptyResult({ search }: { search: LegacyGroupsListingArg }) {
 }
 
 /** Folder rows, each followed by its groups when open, so large folders are virtualised too. */
-function toListRows(folders: LegacyGroupsFolder[], expanded: Set<string>): ListRow[] {
-  return folders.flatMap((folder) => {
-    const open = expanded.has(folder.uid);
-    const groups = open
-      ? folder.groups.map((group) => {
-          const key = `${folder.uid}/${group.name}`;
-          return { key, folder, group, open: expanded.has(key) };
-        })
-      : [];
-    return [{ key: folder.uid, folder, open }, ...groups];
+function toListRows(folders: LegacyGroupsFolder[], expanded: Map<string, Set<string>>): ListRow[] {
+  return folders.flatMap((folder): ListRow[] => {
+    const openGroups = expanded.get(folder.uid);
+    const folderRow: ListRow = { kind: 'folder', key: folder.uid, folder, open: Boolean(openGroups) };
+    if (!openGroups) {
+      return [folderRow];
+    }
+    const groupRows = folder.groups.map(
+      (group): ListRow => ({
+        kind: 'group',
+        key: `${folder.uid}/${group.name}`,
+        folder,
+        group,
+        open: openGroups.has(group.name),
+      })
+    );
+    return [folderRow, ...groupRows];
   });
 }
 
