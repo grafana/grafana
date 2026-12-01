@@ -467,8 +467,8 @@ describe('includeAdditionalLogs', () => {
 
   // dataFrameToLogsModel is auto-mocked file-wide; these tests control its return value directly.
   const stubLogsFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
-  // The merge delta is computed by uid, so fixtures need distinct uids (not interchangeable blank rows).
-  const mockRow = (uid: string): LogRowModel => ({ uid }) as unknown as LogRowModel;
+  // The merge delta is computed by row identity (rowId), so fixtures need distinct ids, not interchangeable blank rows.
+  const mockRow = (rowId: string): LogRowModel => ({ dataFrame: { refId: 'A' }, rowId }) as unknown as LogRowModel;
   const baselineRows = [mockRow('baseline-0'), mockRow('baseline-1')];
 
   function setupWithBaseline() {

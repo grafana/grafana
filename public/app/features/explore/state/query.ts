@@ -58,6 +58,7 @@ import { createAsyncThunk, type StoreState, type ThunkDispatch, type ThunkResult
 
 import { createErrorNotification } from '../../../core/copy/appNotification';
 import { withLokiInfiniteScrollBound, type InfiniteScrollTimeRange } from '../../logs/components/infiniteScrollUtils';
+import { createLogRowsMap } from '../../logs/utils';
 import { SupportingQueryType } from '../../loki-helpers/types';
 import { runRequest } from '../../query/state/runRequest';
 import { type IncludeAdditionalLogsResult } from '../Logs/AdaptiveLogsIncludeDroppedLogs';
@@ -758,10 +759,11 @@ function buildIncludedLogsResponse(
     return delta === 0 ? { delta: 0 } : { delta, response: data };
   }
 
-  // Row-count subtraction would compare a deduplicated count (`data`) against a non-deduplicated one
-  // (`previous`, from the plain query path), so count by uid instead - robust either way.
-  const previousUids = new Set(previous.logsResult.rows.map((row) => row.uid));
-  const delta = data.logsResult.rows.filter((row) => !previousUids.has(row.uid)).length;
+  // Same row-identity logic dataFrameToLogsModel's own dedup uses - `uid`'s fallback is positional and
+  // can shift across merges, so it can't be used to diff two separate results.
+  const seen = createLogRowsMap();
+  previous.logsResult.rows.forEach(seen);
+  const delta = data.logsResult.rows.filter((row) => !seen(row)).length;
   if (delta === 0) {
     return { delta: 0 };
   }
