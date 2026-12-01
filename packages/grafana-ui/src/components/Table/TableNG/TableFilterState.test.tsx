@@ -11,7 +11,12 @@ import {
   toDataFrame,
   type DataTransformerConfig,
 } from '@grafana/data';
-import { FilterByValueMatch, FilterByValueType, type FilterByValueConfig } from '@grafana/data/internal';
+import {
+  cacheFieldUniqueIds,
+  FilterByValueMatch,
+  FilterByValueType,
+  type FilterByValueConfig,
+} from '@grafana/data/internal';
 import { selectors } from '@grafana/e2e-selectors';
 import { faro, LogLevel } from '@grafana/faro-web-sdk';
 import { mockBoundingClientRect } from '@grafana/test-utils';
@@ -581,13 +586,18 @@ it('writes, reads and clears the filter of each field that shares a name', () =>
   props.data = sharedNames(['First', 'Second']);
   // As TableNG does before any header can filter.
   cacheFieldDisplayNames([props.data]);
-  const [first, second] = props.data.fields;
+  cacheFieldUniqueIds([props.data]);
+  const [first, second, unique] = props.data.fields;
   const { result } = renderHook(useTableFilters, {
     wrapper: ({ children }) => <TableFilterProvider props={props}>{children}</TableFilterProvider>,
   });
 
   act(() => result.current!.applyFilter(second, { id: 'inSet', options: { mode: 'display', values: ['b2'] } }));
-  expect(api.get('table')[0].options.filters[0]).toMatchObject({ fieldName: 'Second', field: { name: 'x' } });
+  expect(api.get('table')[0].options.filters[0]).toMatchObject({
+    fieldName: 'Second',
+    field: { name: 'x' },
+    fieldId: 'Second',
+  });
   expect(result.current!.getFilters(first)).toEqual([]);
   expect(result.current!.getFilters(second)).toHaveLength(1);
 
@@ -598,14 +608,19 @@ it('writes, reads and clears the filter of each field that shares a name', () =>
   act(() => result.current!.clearFilter(first));
   expect(api.get('table')).toHaveLength(1);
   expect(result.current!.getFilters(second)).toHaveLength(1);
+
+  // A field with its own name and labels needs no id.
+  act(() => result.current!.applyFilter(unique, { id: 'inSet', options: { mode: 'display', values: ['c1'] } }));
+  expect(result.current!.getFilters(unique)[0].options.filters[0]).not.toHaveProperty('fieldId');
 });
 
-it('filters rows by the one field that a display name picks out', () => {
+it('filters rows by the one field that a unique id picks out', () => {
   const { props, api, filter } = setup();
   props.data = sharedNames(['First', 'Second']);
   const pick = (displayName: string, values: string[]) => {
     const config = filter(displayName, values);
     config.options.filters[0].field = { name: 'x' };
+    config.options.filters[0].fieldId = displayName;
     return config;
   };
 

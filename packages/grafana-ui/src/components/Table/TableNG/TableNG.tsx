@@ -2,6 +2,7 @@ import { css } from '@emotion/css';
 import { Suspense, useMemo, useRef } from 'react';
 
 import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
+import { cacheFieldUniqueIds } from '@grafana/data/internal';
 
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { hasGeoCell, LazyOpenLayersProvider } from '../geo';
@@ -49,6 +50,7 @@ export function TableNG(props: TableNGProps) {
         refId?: string;
         meta?: DataFrame['meta'];
         nested: boolean;
+        names: string[];
         prepared: DataFrame;
       }
     >(),
@@ -77,13 +79,20 @@ export function TableNG(props: TableNGProps) {
         cached.refId === frame.refId &&
         cached.meta === frame.meta &&
         frame.fields.every(
-          (field, index) => field.values === cached.values[index] && field.config === cached.configs[index]
+          (field, index) =>
+            field.values === cached.values[index] &&
+            field.config === cached.configs[index] &&
+            getDisplayName(field) === cached.names[index]
         )
       ) {
         return cached.prepared;
       }
       if (!hasCachedDisplayNames(frame)) {
         cacheFieldDisplayNames([frame]);
+      }
+      if (!nested) {
+        // This covers the nested frames too.
+        cacheFieldUniqueIds([frame]);
       }
       const names = frame.fields.map(getDisplayName);
       const identities = frame.fields.map((field) => JSON.stringify([field.name, field.labels]));
@@ -100,8 +109,8 @@ export function TableNG(props: TableNGProps) {
       };
       const duplicateNames = duplicates(names);
       const duplicateIdentities = duplicates(identities);
-      // A top-level filter tells fields that share a name and labels apart by display name; a
-      // nested frame's filters resolve by name and labels alone.
+      // A top-level filter tells fields that share a name and labels apart by unique id; a nested
+      // frame's filters resolve by name and labels alone.
       const unfilterable = (index: number) =>
         duplicateNames.has(names[index]) || (nested && duplicateIdentities.has(identities[index]));
       const prepareChild = (child: DataFrame) => prepare(child, true);
@@ -153,6 +162,7 @@ export function TableNG(props: TableNGProps) {
           refId: frame.refId,
           meta: frame.meta,
           nested,
+          names,
           prepared,
         });
       }

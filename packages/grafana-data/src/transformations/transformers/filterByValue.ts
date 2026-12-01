@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash';
 import { map } from 'rxjs/operators';
 
-import { getFieldDisplayName } from '../../field/fieldState';
+import { getFieldDisplayName, getFieldUniqueIds } from '../../field/fieldState';
 import { type DataFrame, type Field, FieldType } from '../../types/dataFrame';
 import {
   type DataTransformerConfig,
@@ -27,6 +27,8 @@ export interface FilterByValueFilter {
   fieldName: string;
   /** Resolve raw identity before display names, which can change with field overrides. */
   field?: { name: string; labels?: Record<string, string> };
+  /** Tells apart fields that share `field`, by their unique id in the frame (getFieldUniqueId). */
+  fieldId?: string;
   config: MatcherConfig;
 }
 
@@ -98,41 +100,26 @@ export const filterByValueTransformer: SynchronousDataTransformerInfo<FilterByVa
   },
 };
 
-/**
- * The index of the one field `filter` refers to, or -1. A field identity (name and labels) that
- * several fields share is told apart by the display name the filter was written with; a
- * reference that still names none or several of them is unresolved, never the first.
- */
-export function resolveFilterField(
-  fields: readonly Field[],
-  filter: Pick<FilterByValueFilter, 'fieldName' | 'field'>,
-  displayName: (field: Field) => string
-): number {
-  const identity = filter.field;
-  if (!identity) {
-    // By display name alone the last field with it wins, as it always has.
-    let last = -1;
-    fields.forEach((field, index) => {
-      if (displayName(field) === filter.fieldName) {
-        last = index;
-      }
-    });
-    return last;
-  }
-  const candidates = fields.flatMap((field, index) =>
-    field.name === identity.name && isEqual(field.labels, identity.labels) ? [index] : []
-  );
-  if (candidates.length < 2) {
-    return candidates[0] ?? -1;
-  }
-  const named = candidates.filter((index) => displayName(fields[index]) === filter.fieldName);
-  return named.length === 1 ? named[0] : -1;
-}
-
 function filterFrame(frame: DataFrame, options: FilterByValueTransformerOptions, data: DataFrame[]): DataFrame {
-  const displayName = (field: Field) => getFieldDisplayName(field, frame, data);
+  const fieldIndexByName: Record<string, number> = {};
+  frame.fields.forEach((field, index) => {
+    fieldIndexByName[getFieldDisplayName(field, frame, data)] = index;
+  });
+  let fieldIndexById: Map<string, number> | undefined;
   const matchers = options.filters.flatMap((filter) => {
-    const fieldIndex = resolveFilterField(frame.fields, filter, displayName);
+    const identity = filter.field;
+    const isIdentity = (field: Field) => field.name === identity?.name && isEqual(field.labels, identity.labels);
+    let fieldIndex = -1;
+    if (!identity) {
+      fieldIndex = fieldIndexByName[filter.fieldName] ?? -1;
+    } else if (filter.fieldId === undefined) {
+      fieldIndex = frame.fields.findIndex(isIdentity);
+    } else {
+      fieldIndexById ??= new Map(getFieldUniqueIds(frame, data).map((id, index) => [id, index]));
+      const index = fieldIndexById.get(filter.fieldId) ?? -1;
+      // An id that now names a field with another name or labels is stale, not a new target.
+      fieldIndex = index >= 0 && isIdentity(frame.fields[index]) ? index : -1;
+    }
     if (fieldIndex < 0) {
       if (options.missingField === 'ignore') {
         return [];

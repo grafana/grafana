@@ -7,7 +7,6 @@ import { type TableFilterInteraction, type TableNGProps } from '../types';
 
 import {
   activeFilters,
-  frameFields,
   matchesTableFilter,
   clearFieldFilter,
   clearFrameFilters,
@@ -39,9 +38,8 @@ export function useRowTransformations(props: TableNGProps) {
   const { transformations: configs, update } = useTableTransformations(api, owner, true);
   const filters = useMemo(() => activeFilters(configs, frameKey, source), [configs, frameKey, source]);
   const getFilters = useCallback(
-    (field: Field, parentIndex?: number) =>
-      filters.filter((config) => matchesTableFilter(config, field, parentIndex, frameFields(source, parentIndex))),
-    [filters, source]
+    (field: Field, parentIndex?: number) => filters.filter((config) => matchesTableFilter(config, field, parentIndex)),
+    [filters]
   );
   const applyFilter = useCallback(
     (field: Field, predicate: MatcherConfig, parentIndex?: number) => {
@@ -49,7 +47,7 @@ export function useRowTransformations(props: TableNGProps) {
         (current) => {
           const context = { source, frameKey, frameIndex, field, parentIndex };
           const selected = activeFilters(current, frameKey, source).filter((config) =>
-            matchesTableFilter(config, field, parentIndex, frameFields(source, parentIndex))
+            matchesTableFilter(config, field, parentIndex)
           );
           // Compound or unfamiliar predicates must survive edits from a simpler editor unchanged.
           if (

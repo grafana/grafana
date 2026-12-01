@@ -37,7 +37,7 @@ export function useHeaderFilterState() {
   return useMemo(
     () =>
       filters
-        ? (field: Field, parentCount?: number, fields?: readonly Field[]) => {
+        ? (field: Field, parentCount?: number) => {
             const selectedByParent = new Map<number | undefined, FilterByValueConfig[]>();
             for (const config of filters) {
               const parentIndex = config.options.target?.parentIndex;
@@ -45,7 +45,7 @@ export function useHeaderFilterState() {
                 (parentCount === undefined
                   ? parentIndex === undefined
                   : parentIndex !== undefined && parentIndex >= 0 && parentIndex < parentCount) &&
-                matchesTableFilter(config, field, parentIndex, fields)
+                matchesTableFilter(config, field, parentIndex)
               ) {
                 const selected = selectedByParent.get(parentIndex) ?? [];
                 selected.push(config);

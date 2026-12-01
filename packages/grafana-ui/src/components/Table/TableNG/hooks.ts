@@ -464,7 +464,7 @@ export function useHeaderHeight({
         }
 
         const field = fields[idx];
-        const filterState = headerFilterState?.(field, filterParentCount, fields);
+        const filterState = headerFilterState?.(field, filterParentCount);
         const filterable = isFieldFilterable(field) && (filterState?.controlVisible ?? true);
         let width = c - CELL_HORIZONTAL_CHROME;
         if (idx === fields.length - 1) {
@@ -1057,11 +1057,7 @@ export interface ContentAwareWidths {
   getActions?: GetActionsFunctionLocal;
   tableRefreshEnabled?: boolean;
   isFiltered?: (field: Field) => boolean;
-  headerFilterState?: (
-    field: Field,
-    parentCount?: number,
-    fields?: readonly Field[]
-  ) => { controlVisible: boolean; filterEnabled: boolean };
+  headerFilterState?: (field: Field, parentCount?: number) => { controlVisible: boolean; filterEnabled: boolean };
   filterParentCount?: number;
   hasColumnSidebar?: boolean;
   reorderable?: boolean;

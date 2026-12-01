@@ -75,7 +75,7 @@ function projectTableFilters(
   const crossFilterRows: Record<string, () => TableRow[]> = {};
   const crossFilterOrder: string[] = [];
   for (const field of fields) {
-    const selected = scoped.filter((config) => matchesTableFilter(config, field, parentIndex, fields));
+    const selected = scoped.filter((config) => matchesTableFilter(config, field, parentIndex));
     if (selected.length) {
       const key = tableFilterKey(field, parentIndex);
       const otherFilters = scoped.filter((config) => !selected.includes(config));

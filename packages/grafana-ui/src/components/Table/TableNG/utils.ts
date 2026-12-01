@@ -1157,11 +1157,7 @@ export interface ContentAwareColWidthsOptions {
    * filter icon that marks it — unlike the sort arrow, that icon only exists while the state holds.
    */
   isFiltered?: (field: Field) => boolean;
-  headerFilterState?: (
-    field: Field,
-    parentCount?: number,
-    fields?: readonly Field[]
-  ) => { controlVisible: boolean; filterEnabled: boolean };
+  headerFilterState?: (field: Field, parentCount?: number) => { controlVisible: boolean; filterEnabled: boolean };
   filterParentCount?: number;
   hasColumnSidebar?: boolean;
   reorderable?: boolean;
@@ -1672,7 +1668,7 @@ export function computeContentAwareColWidths(
   const measureCtx: ColWidthMeasureCtx = { typographyCtx, getActions, theme };
   for (const i of autoIdxs) {
     const field = fields[i];
-    const filterState = headerFilterState?.(field, filterParentCount, fields);
+    const filterState = headerFilterState?.(field, filterParentCount);
     const filterable = isFieldFilterable(field) && (filterState?.controlVisible ?? true);
     // A hidden header row has no label to fit, so it doesn't bound the column at all.
     const headerWidth = hasHeader
