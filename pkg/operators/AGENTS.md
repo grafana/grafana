@@ -48,7 +48,7 @@ var Operator = runner.Operator{
 
 - **Import cycles**: only `standalone` and `register.go` may import `pkg/server`. Put tests that run an operator through `standalone` in an external `_test` package (see `provisioning/standalone_test.go`), or the Enterprise build hits a cycle.
 - **Wire**: run `make gen-go` after changing providers. Enterprise has its own Wire output, so a provider change needs a paired `grafana-enterprise` PR. Never wait for the loopback config inside a provider; Grafana hangs at startup.
-- **Enterprise hooks**: `provisioning.RegisterRunnerOptions` hooks apply only to the exported standalone values.
+- **Enterprise provisioning types**: in-process operators get them from the API builder's Wire-built factories, passed in `ServerHost.options`. Standalone has no API builder, so `provisioning.RegisterRunnerOptions` hooks build them, and only the exported standalone values apply those hooks. A new Enterprise type needs both.
 - **enterprise_imports**: `pkg/extensions/enterprise_imports.go` is generated. Don't edit it. Renaming or moving a package it lists, such as `pkg/operators/provisioning` or `pkg/registry/operators`, breaks Enterprise.
 - **Shared process**: in-process, don't replace globals or call `os.Exit`.
 - **Non-operators**: a background service that isn't an operator, such as provisioning bootstrap, goes in `pkg/registry/backgroundsvcs`, not `ProvideOperators`.

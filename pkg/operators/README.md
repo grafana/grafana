@@ -105,7 +105,10 @@ Some services can't be built from a loopback config, such as secret decryption o
 - The repository controller also waits for the bootstrap repository before starting.
 - `ProvideOperators` lists the four services, and the server runs them as background services.
 
-The exported standalone values (`RepoOperator`, `JobsOperator` and so on) take no options. They also apply hooks registered with `RegisterRunnerOptions`, which Grafana Enterprise uses. Those hooks don't apply in-process.
+Enterprise repository and connection types work in both modes, built in different places:
+
+- **In-process**: Enterprise Wire builds the API builder's factories (`ProvideEnterpriseFactoryFromConfig`, `ProvideEnterpriseConnectionFactoryFromConfig`). `ServerHost.options` passes them to the operators with `WithRepositoryFactory` and `WithConnectionFactory`.
+- **Standalone**: there is no API builder, so Enterprise registers `RegisterRunnerOptions` hooks that build the same types. Only the exported standalone values (`RepoOperator`, `JobsOperator` and so on) apply these hooks.
 
 ## Add a new operator
 
