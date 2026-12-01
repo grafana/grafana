@@ -1,7 +1,7 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getFeatureFlagClient } from '@grafana/runtime/internal';
-import { BigValueGraphMode, BigValueTextMode, PercentChangeColorMode } from '@grafana/schema';
+import { BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
 import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
@@ -13,6 +13,7 @@ import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
 import { DEFAULT_COLOR_PALETTE, DEFAULT_COLOR_STYLE, DEFAULT_FIXED_COLOR } from './color/colorStyle';
+import { DEFAULT_SHOW_LABEL } from './label';
 import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
 import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
 import { type StatV2Options } from './types';
@@ -30,24 +31,21 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
     commonOptionsBuilder.addTextSizeOptions(builder, { withTitle: true, withValue: true, withPercentChange: true });
 
     builder
-      .addSelect({
-        path: 'textMode',
-        name: t('stat.name-text-mode', 'Text mode'),
-        description: t('stat.description-text-mode', 'Control if name and value is displayed or just name'),
+      .addBooleanSwitch({
+        path: 'showLabel',
+        name: t('stat.name-show-label', 'Show label'),
+        description: t('stat.description-show-label', 'Show the name above the value'),
         category: mainCategory,
-        settings: {
-          options: [
-            { value: BigValueTextMode.Auto, label: t('stat.text-mode-options.label-auto', 'Auto') },
-            { value: BigValueTextMode.Value, label: t('stat.text-mode-options.label-value', 'Value') },
-            {
-              value: BigValueTextMode.ValueAndName,
-              label: t('stat.text-mode-options.label-value-and-name', 'Value and name'),
-            },
-            { value: BigValueTextMode.Name, label: t('stat.text-mode-options.label-name', 'Name') },
-            { value: BigValueTextMode.None, label: t('stat.text-mode-options.label-none', 'None') },
-          ],
-        },
-        defaultValue: defaultOptions.textMode,
+        defaultValue: DEFAULT_SHOW_LABEL,
+      })
+      .addTextInput({
+        path: 'labelText',
+        name: t('stat.name-label-text', 'Label text'),
+        description: t('stat.description-label-text', 'Replaces the name from the data. Leave empty to use the name.'),
+        category: mainCategory,
+        settings: { placeholder: t('stat.placeholder-label-text', 'From data') },
+        defaultValue: '',
+        showIf: (config) => config.showLabel !== false,
       })
       .addRadio({
         path: 'size',
