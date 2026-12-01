@@ -244,7 +244,7 @@ describe('browse-dashboards BrowseView', () => {
     });
   });
 
-  it('shows the lock on a plugin-managed folder row only when the plugin does not allow edits', async () => {
+  it('locks a plugin-managed folder row, badge and checkbox, only when the plugin does not allow edits', async () => {
     server.use(
       getCustomSearchHandler([
         {
@@ -268,6 +268,8 @@ describe('browse-dashboards BrowseView', () => {
     expect(within(lockedRow).getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
     expect(within(editableRow).getByTestId('icon-exchange-alt')).toBeInTheDocument();
     expect(within(editableRow).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+    expect(within(lockedRow).getByRole('checkbox')).toBeDisabled();
+    expect(within(editableRow).getByRole('checkbox')).toBeEnabled();
   });
 
   describe('when there is no item in the folder', () => {

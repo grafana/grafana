@@ -3,8 +3,12 @@ import { type ReactNode, useCallback } from 'react';
 import { DataFrameView, toDataFrame } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Button, EmptyState } from '@grafana/ui';
+import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
+import { getManagedReadOnlyTooltip } from 'app/features/provisioning/utils/tooltip';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
 import { type SearchResultsProps, SearchResultsTable } from 'app/features/search/page/components/SearchResultsTable';
+import { type DashboardQueryResult } from 'app/features/search/service/types';
+import { extractManagerAllowsEdits, extractManagerKind } from 'app/features/search/service/utils';
 import { type SearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { type DashboardViewItemKind, type SearchState } from 'app/features/search/types';
 import { useDispatch, useSelector } from 'app/types/store';
@@ -129,6 +133,7 @@ export function SearchView({
     response: value,
     selection: canSelect ? selectionChecker : undefined,
     selectionToggle: canSelect ? handleItemSelectionChange : undefined,
+    selectionDisabledReason: canSelect ? getSelectionDisabledReason : undefined,
     clearSelection,
     width: width,
     height: height,
@@ -140,6 +145,16 @@ export function SearchView({
   };
 
   return <SearchResultsTable {...props} />;
+}
+
+/** A plugin-managed folder whose plugin doesn't allow edits can't be selected for bulk actions. */
+function getSelectionDisabledReason({ kind, managedBy }: DashboardQueryResult): string | undefined {
+  const item = {
+    kind,
+    managedBy: extractManagerKind(managedBy),
+    managerAllowsEdits: extractManagerAllowsEdits(managedBy),
+  };
+  return isPluginManagedFolderReadOnly(item) ? getManagedReadOnlyTooltip() : undefined;
 }
 
 function assertDashboardViewItemKind(kind: string): DashboardViewItemKind {

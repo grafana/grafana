@@ -1,5 +1,6 @@
 import { type PayloadAction } from '@reduxjs/toolkit';
 
+import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem, type DashboardViewItemKind } from 'app/features/search/types';
 
 import { GENERAL_FOLDER_UID } from '../../search/constants';
@@ -101,42 +102,76 @@ export function setFolderOpenState(
 
 // SearchView doesn't use DashboardViewItemKind (yet), so we pick just the specific properties
 // we're interested in
-type SelectableViewItem = Pick<DashboardViewItem, 'kind' | 'uid' | 'parentUID' | 'managedBy'>;
+type SelectableViewItem = Pick<DashboardViewItem, 'kind' | 'uid' | 'parentUID' | 'managedBy' | 'managerAllowsEdits'>;
 
 function applyItemSelection(state: BrowseDashboardsState, item: SelectableViewItem, isSelected: boolean) {
-  // UI shouldn't allow it, but also prevent sharedwithme/teamfolders from being selected
-  if (isNonSelectableVirtualFolder(item.uid)) {
+  // UI shouldn't allow it, but also prevent sharedwithme/teamfolders from being selected.
+  // A read-only plugin folder can't be selected itself either, only covered by a selected parent.
+  if (isNonSelectableVirtualFolder(item.uid) || isPluginManagedFolderReadOnly(item)) {
     return;
   }
 
-  // Selecting a folder selects all children, and unselecting a folder deselects all children
-  // so propagate the new selection state to all descendants
-  function markChildren(kind: DashboardViewItemKind, uid: string) {
-    state.selectedItems[kind][uid] = isSelected;
-
-    if (kind !== 'folder') {
-      return;
-    }
-
-    let collection = state.childrenByParentUID[uid];
-    for (const child of collection?.items ?? []) {
-      markChildren(child.kind, child.uid);
-    }
-  }
-
-  markChildren(item.kind, item.uid);
+  setSubtreeSelection(state, item.kind, item.uid, isSelected);
 
   // A folder cannot stay selected once one of its descendants is unselected
   if (!isSelected) {
-    for (const parent of ancestorsOf(item, state.rootItems?.items ?? [], state.childrenByParentUID)) {
+    const ancestors = [...ancestorsOf(item, state.rootItems?.items ?? [], state.childrenByParentUID)];
+    const ancestorUIDs = new Set(ancestors.map((ancestor) => ancestor.uid));
+    for (const parent of ancestors) {
+      const wasSelected = state.selectedItems.folder[parent.uid];
       state.selectedItems.folder[parent.uid] = false;
+      if (!wasSelected) {
+        continue;
+      }
+
+      // Only a selected parent covered its read-only plugin children.
+      for (const child of state.childrenByParentUID[parent.uid]?.items ?? []) {
+        if (isPluginManagedFolderReadOnly(child) && !ancestorUIDs.has(child.uid)) {
+          setSubtreeSelection(state, child.kind, child.uid, false);
+        }
+      }
     }
   }
 }
 
 function updateSelectAllFlag(state: BrowseDashboardsState) {
   // Check to see if we should mark the header checkbox selected if all root items are selected
-  state.selectedItems.$all = state.rootItems?.items?.every((v) => state.selectedItems[v.kind][v.uid]) ?? false;
+  const roots = state.rootItems?.items;
+  state.selectedItems.$all =
+    roots !== undefined &&
+    !hasOnlyLockedPluginFolders(roots) &&
+    roots.every((v) => isPluginManagedFolderReadOnly(v) || state.selectedItems[v.kind][v.uid]);
+}
+
+function hasOnlyLockedPluginFolders(items: DashboardViewItem[]) {
+  return items.length > 0 && items.every(isPluginManagedFolderReadOnly);
+}
+
+/** Selecting or unselecting an item does the same to everything loaded below it. */
+function setSubtreeSelection(
+  state: BrowseDashboardsState,
+  kind: DashboardViewItemKind,
+  uid: string,
+  isSelected: boolean,
+  excludeFolderUIDs?: string[]
+) {
+  state.selectedItems[kind][uid] = isSelected;
+
+  if (kind !== 'folder') {
+    return;
+  }
+
+  for (const child of state.childrenByParentUID[uid]?.items ?? []) {
+    // Don't traverse into the sharedwithme or teamfolders folder
+    if (
+      isNonSelectableVirtualFolder(child.uid) ||
+      (child.kind === 'folder' && excludeFolderUIDs?.includes(child.uid))
+    ) {
+      continue;
+    }
+
+    setSubtreeSelection(state, child.kind, child.uid, isSelected, excludeFolderUIDs);
+  }
 }
 
 export function setItemSelectionState(
@@ -170,7 +205,8 @@ export function setAllSelection(
     return;
   }
 
-  state.selectedItems.$all = isSelected;
+  const collectionInView = folderUIDArg ? state.childrenByParentUID[folderUIDArg] : state.rootItems;
+  state.selectedItems.$all = false;
 
   // Search works a bit differently so the state here does different things...
   // In search:
@@ -179,41 +215,19 @@ export function setAllSelection(
   //    redux, so we just need to iterate over the selected items to flip them to false
 
   if (isSelected) {
-    // Recursively select the children of the folder in view
-    function selectChildrenOfFolder(folderUID: string | undefined) {
-      // Don't descend into the sharedwithme or teamfolders folder
-      if (folderUID && isNonSelectableVirtualFolder(folderUID)) {
-        return;
+    // Select the items in view with their subtrees. A read-only plugin folder in view can't be selected itself.
+    for (const item of collectionInView?.items ?? []) {
+      if (
+        isNonSelectableVirtualFolder(item.uid) ||
+        isPluginManagedFolderReadOnly(item) ||
+        (item.kind === 'folder' && excludeFolderUIDs?.includes(item.uid))
+      ) {
+        continue;
       }
 
-      const collection = folderUID ? state.childrenByParentUID[folderUID] : state.rootItems;
-
-      // Bail early if the collection isn't found (not loaded yet)
-      if (!collection) {
-        return;
-      }
-
-      for (const child of collection.items) {
-        // Don't traverse into the sharedwithme or teamfolders folder
-        if (isNonSelectableVirtualFolder(child.uid)) {
-          continue;
-        }
-
-        if (child.kind === 'folder' && excludeFolderUIDs?.includes(child.uid)) {
-          continue;
-        }
-
-        state.selectedItems[child.kind][child.uid] = isSelected;
-
-        if (child.kind !== 'folder') {
-          continue;
-        }
-
-        selectChildrenOfFolder(child.uid);
-      }
+      state.selectedItems.$all = true;
+      setSubtreeSelection(state, item.kind, item.uid, true, excludeFolderUIDs);
     }
-
-    selectChildrenOfFolder(folderUIDArg);
   } else {
     // if deselecting only need to loop over what we've already selected
     for (const kind in state.selectedItems) {

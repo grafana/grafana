@@ -3,16 +3,21 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { Checkbox, Tooltip, useStyles2 } from '@grafana/ui';
+import { Checkbox, useStyles2 } from '@grafana/ui';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
 import { useSelectionRepoValidation } from 'app/features/provisioning/hooks/useSelectionRepoValidation';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
-import { getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
+import {
+  isItemManagedByRepository,
+  isPluginManagedFolderReadOnly,
+} from 'app/features/provisioning/utils/managedResource';
+import { getManagedReadOnlyTooltip, getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
 import { useSelector } from 'app/types/store';
 
 import { canEditItemType } from '../permissions';
 import { type DashboardsTreeCellProps, SelectionState } from '../types';
 import { isNonSelectableVirtualFolder, isUnderTeamFolders } from '../utils/dashboards';
+
+import { DisabledCheckbox } from './DisabledCheckbox';
 
 export default function CheckboxCell({
   row: { original: row },
@@ -50,15 +55,20 @@ export default function CheckboxCell({
     return <CheckboxSpacer />;
   }
 
+  if (isPluginManagedFolderReadOnly(item)) {
+    const state = isSelected(item);
+    return (
+      <DisabledCheckbox
+        tooltip={getManagedReadOnlyTooltip()}
+        value={state === SelectionState.Selected}
+        indeterminate={state === SelectionState.Mixed}
+      />
+    );
+  }
+
   if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {
     // When the folder is read-only (inherited from repository), disable checkbox with tooltip
-    return (
-      <Tooltip content={getReadOnlyTooltipText({})}>
-        <span>
-          <Checkbox disabled value={false} />
-        </span>
-      </Tooltip>
-    );
+    return <DisabledCheckbox tooltip={getReadOnlyTooltipText({})} />;
   }
 
   // Check if user can edit this specific item type
@@ -69,16 +79,12 @@ export default function CheckboxCell({
   // check if current item uid has different repo uid than selected items
   if (!isInLockedRepo(item)) {
     return (
-      <Tooltip
-        content={t(
+      <DisabledCheckbox
+        tooltip={t(
           'browse-dashboards.dashboards-tree.checkbox.disabled-not-in-same-repo',
           'This item is not in the same repository as the selected items.'
         )}
-      >
-        <span>
-          <Checkbox disabled value={false} />
-        </span>
-      </Tooltip>
+      />
     );
   }
 

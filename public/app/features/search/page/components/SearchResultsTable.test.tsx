@@ -101,6 +101,34 @@ describe('SearchResultsTable', () => {
       expect(table).toBeInTheDocument();
     });
 
+    it.each([
+      { name: 'keeps a row selectable without a disabled reason', reason: undefined, disabled: false },
+      {
+        name: 'disables a row, and select-all with it, when the caller gives a reason',
+        reason: 'Not selectable',
+        disabled: true,
+      },
+    ])('$name', async ({ reason, disabled }) => {
+      render(
+        <SearchResultsTable
+          keyboardEvents={mockKeyboardEvents}
+          response={mockSearchResult}
+          onTagSelected={mockOnTagSelected}
+          selection={mockSelection}
+          selectionToggle={mockSelectionToggle}
+          selectionDisabledReason={reason ? () => reason : undefined}
+          clearSelection={mockClearSelection}
+          height={1000}
+          width={1000}
+        />
+      );
+      await screen.findByRole('table', { name: 'Search results table' });
+
+      const [header, row] = screen.getAllByRole('checkbox');
+      expect(header).toHaveProperty('disabled', disabled);
+      expect(row).toHaveProperty('disabled', disabled);
+    });
+
     it('has the correct row headers', async () => {
       render(
         <SearchResultsTable

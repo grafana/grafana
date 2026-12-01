@@ -1,5 +1,7 @@
 import { config } from '@grafana/runtime';
-import { STARRED_FOLDERS_UID } from 'app/features/search/constants';
+import { ManagerKind } from 'app/features/apiserver/types';
+import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID } from 'app/features/search/constants';
+import { type DashboardViewItem } from 'app/features/search/types';
 
 import { sharedWithMeFolder, wellFormedDashboard, wellFormedFolder } from '../fixtures/dashboardsTreeItem.fixture';
 import { fullyLoadedViewItemCollection } from '../fixtures/state.fixtures';
@@ -148,7 +150,7 @@ describe('browse-dashboards reducers', () => {
       });
     });
 
-    it('marks children as selected if the parent is selected', () => {
+    it('marks children as selected if the parent is selected, read-only plugin folders included', () => {
       const parentFolder = wellFormedFolder(1).item;
 
       const state = createInitialState();
@@ -156,10 +158,11 @@ describe('browse-dashboards reducers', () => {
 
       const childFolder = wellFormedFolder(2).item;
       const childDashboard = wellFormedDashboard(3).item;
+      const lockedFolder = { ...childFolder, uid: 'locked', managedBy: ManagerKind.Plugin, managerAllowsEdits: false };
 
       const action = {
         payload: {
-          children: [childFolder, childDashboard],
+          children: [childFolder, childDashboard, lockedFolder],
           kind: 'dashboard' as const,
           page: 1,
           lastPageOfKind: true,
@@ -186,9 +189,142 @@ describe('browse-dashboards reducers', () => {
         folder: {
           [parentFolder.uid]: true,
           [childFolder.uid]: true,
+          [lockedFolder.uid]: true,
         },
         panel: {},
       });
+    });
+  });
+
+  describe('read-only plugin folders', () => {
+    // parent > locked > (dashboard, otherDashboard), parent > editable, and a locked folder at the root
+    function setupTree() {
+      const parent = wellFormedFolder(1).item;
+      const locked = {
+        ...wellFormedFolder(2).item,
+        parentUID: parent.uid,
+        managedBy: ManagerKind.Plugin,
+        managerAllowsEdits: false,
+      };
+      const editable = {
+        ...wellFormedFolder(3).item,
+        parentUID: parent.uid,
+        managedBy: ManagerKind.Plugin,
+        managerAllowsEdits: true,
+      };
+      const dashboard = { ...wellFormedDashboard(4).item, parentUID: locked.uid };
+      const otherDashboard = { ...wellFormedDashboard(5).item, parentUID: locked.uid };
+      const lockedRoot = { ...locked, uid: 'locked-root', parentUID: undefined };
+      const state = createInitialState();
+      state.rootItems = fullyLoadedViewItemCollection([parent, lockedRoot]);
+      state.childrenByParentUID[parent.uid] = fullyLoadedViewItemCollection([locked, editable]);
+      state.childrenByParentUID[locked.uid] = fullyLoadedViewItemCollection([dashboard, otherDashboard]);
+      return { state, parent, locked, editable, dashboard, otherDashboard, lockedRoot };
+    }
+
+    const select = (state: BrowseDashboardsState, item: DashboardViewItem, isSelected: boolean) =>
+      setItemSelectionState(state, { type: 'setItemSelectionState', payload: { item, isSelected } });
+
+    it.each([
+      {
+        name: 'select all',
+        run: (state: BrowseDashboardsState) =>
+          setAllSelection(state, { type: 'setAllSelection', payload: { isSelected: true, folderUID: undefined } }),
+      },
+      {
+        name: 'selecting the parent',
+        run: (state: BrowseDashboardsState, parent: DashboardViewItem) => select(state, parent, true),
+      },
+    ])('$name covers a read-only plugin folder below the selected item, but not one in view', ({ run }) => {
+      const { state, parent, locked, editable, dashboard, otherDashboard } = setupTree();
+
+      run(state, parent);
+
+      expect(state.selectedItems).toEqual({
+        $all: true,
+        folder: { [parent.uid]: true, [locked.uid]: true, [editable.uid]: true },
+        dashboard: { [dashboard.uid]: true, [otherDashboard.uid]: true },
+        panel: {},
+      });
+    });
+
+    it('does not select a read-only plugin folder itself', () => {
+      const { state, locked, lockedRoot } = setupTree();
+
+      select(state, locked, true);
+      select(state, lockedRoot, true);
+
+      expect(state.selectedItems).toEqual({ $all: false, folder: {}, dashboard: {}, panel: {} });
+    });
+
+    it('unticking an item inside a covered read-only plugin folder unselects its ancestors only', () => {
+      const { state, parent, locked, editable, dashboard, otherDashboard } = setupTree();
+      select(state, parent, true);
+
+      select(state, dashboard, false);
+
+      expect(state.selectedItems.folder).toEqual({ [parent.uid]: false, [locked.uid]: false, [editable.uid]: true });
+      expect(state.selectedItems.dashboard).toEqual({ [dashboard.uid]: false, [otherDashboard.uid]: true });
+    });
+
+    it('unticking a sibling also unselects the read-only plugin folders its parent covered', () => {
+      const { state, parent, locked, editable, dashboard, otherDashboard } = setupTree();
+      select(state, parent, true);
+
+      select(state, editable, false);
+
+      expect(state.selectedItems.folder).toEqual({ [parent.uid]: false, [locked.uid]: false, [editable.uid]: false });
+      expect(state.selectedItems.dashboard).toEqual({ [dashboard.uid]: false, [otherDashboard.uid]: false });
+    });
+
+    it('keeps an individually selected dashboard in a locked folder when an editable sibling is unticked', () => {
+      const { state, editable, dashboard } = setupTree();
+      select(state, dashboard, true);
+      select(state, editable, true);
+
+      select(state, editable, false);
+
+      expect(state.selectedItems.dashboard[dashboard.uid]).toBe(true);
+      expect(state.selectedItems.folder[editable.uid]).toBe(false);
+    });
+
+    it('deselecting a parent clears items selected inside its read-only plugin folder', () => {
+      const { state, parent, dashboard } = setupTree();
+      select(state, dashboard, true);
+      select(state, parent, true);
+
+      select(state, parent, false);
+
+      expect(state.selectedItems.dashboard[dashboard.uid]).toBe(false);
+      expect(state.selectedItems.folder[parent.uid]).toBe(false);
+    });
+
+    it('leaves select-all unchecked when the view contains only virtual, excluded and read-only folders', () => {
+      const { state, parent, lockedRoot } = setupTree();
+      state.rootItems = fullyLoadedViewItemCollection([
+        sharedWithMeFolder().item,
+        wellFormedFolder(6, undefined, { uid: STARRED_FOLDERS_UID }).item,
+        wellFormedFolder(7, undefined, { uid: TEAM_FOLDERS_UID }).item,
+        parent,
+        lockedRoot,
+      ]);
+
+      setAllSelection(state, {
+        type: 'setAllSelection',
+        payload: { isSelected: true, folderUID: undefined, excludeFolderUIDs: [parent.uid] },
+      });
+
+      expect(state.selectedItems).toEqual({ $all: false, folder: {}, dashboard: {}, panel: {} });
+    });
+
+    it('leaves selection empty when every folder in view is locked', () => {
+      const { lockedRoot } = setupTree();
+      const state = createInitialState();
+      state.rootItems = fullyLoadedViewItemCollection([lockedRoot]);
+
+      setAllSelection(state, { type: 'setAllSelection', payload: { isSelected: true, folderUID: undefined } });
+
+      expect(state.selectedItems).toEqual({ $all: false, folder: {}, dashboard: {}, panel: {} });
     });
   });
 

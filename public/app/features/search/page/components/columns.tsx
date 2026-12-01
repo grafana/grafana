@@ -15,11 +15,12 @@ import { type PanelPluginMetas } from '@grafana/runtime/internal';
 import { Checkbox, Icon, type IconName, TagList, Text, Tooltip } from '@grafana/ui';
 import { formatDate } from 'app/core/internationalization/dates';
 import { findKindBySearchKind } from 'app/core/kinds/coreKinds';
+import { DisabledCheckbox } from 'app/features/browse-dashboards/components/DisabledCheckbox';
 import { PluginIconName } from 'app/features/plugins/admin/types';
 
 import { DescriptionTooltip } from '../../components/DescriptionTooltip';
 import { getIconForKind } from '../../service/icons';
-import { type QueryResponse, type SearchResultMeta } from '../../service/types';
+import { type DashboardQueryResult, type QueryResponse, type SearchResultMeta } from '../../service/types';
 import { DELETED_BY_UNKNOWN, formatDeletedByDisplayValue, parseDeletionTimestamp } from '../../service/utils';
 import { type SelectionChecker, type SelectionToggle } from '../selection';
 
@@ -40,7 +41,8 @@ export const generateColumns = (
   onTagSelected: (tag: string) => void,
   onDatasourceChange?: (datasource?: string) => void,
   showingEverything?: boolean,
-  panelPluginMetas: PanelPluginMetas = {}
+  panelPluginMetas: PanelPluginMetas = {},
+  selectionDisabledReason?: (item: DashboardQueryResult) => string | undefined
 ): TableColumn[] => {
   const columns: TableColumn[] = [];
   const access = response.view.fields;
@@ -65,19 +67,23 @@ export const generateColumns = (
       Header: () => {
         const { view } = response;
         const hasSelection = selection('*', '*');
-        const allSelected = view.every((item) => selection(item.kind, item.uid));
+        const selectableItems = view.toArray().filter((item) => !selectionDisabledReason?.(item));
+        // Newly loaded pages only extend an existing selection, so nothing in view to select means nothing to do
+        const nothingSelectable = view.length > 0 && selectableItems.length === 0;
+        const allSelected = !nothingSelectable && selectableItems.every((item) => selection(item.kind, item.uid));
         return (
           <Checkbox
             indeterminate={!allSelected && hasSelection}
             checked={allSelected}
-            disabled={!response}
+            disabled={!response || (nothingSelectable && !hasSelection)}
             onChange={(e) => {
               if (hasSelection) {
                 clearSelection();
               } else {
-                for (let i = 0; i < view.length; i++) {
-                  const item = view.get(i);
-                  selectionToggle(item.kind, item.uid);
+                for (const item of view) {
+                  if (!selectionDisabledReason?.(item)) {
+                    selectionToggle(item.kind, item.uid);
+                  }
                 }
               }
             }}
@@ -90,15 +96,20 @@ export const generateColumns = (
         const selected = selection(kind, uid);
         const hasUID = uid != null; // Panels don't have UID! Likely should not be shown on pages with manage options
         const { key, ...cellProps } = p.cellProps;
+        const disabledReason = selectionDisabledReason?.(response.view.get(p.row.index));
         return (
           <div key={key} {...cellProps} className={styles.cell}>
-            <Checkbox
-              disabled={!hasUID}
-              value={selected && hasUID}
-              onChange={(e) => {
-                selectionToggle(kind, uid);
-              }}
-            />
+            {disabledReason ? (
+              <DisabledCheckbox tooltip={disabledReason} value={selected && hasUID} />
+            ) : (
+              <Checkbox
+                disabled={!hasUID}
+                value={selected && hasUID}
+                onChange={(e) => {
+                  selectionToggle(kind, uid);
+                }}
+              />
+            )}
           </div>
         );
       },
