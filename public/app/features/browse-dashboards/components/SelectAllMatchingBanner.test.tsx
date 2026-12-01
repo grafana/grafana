@@ -1,6 +1,9 @@
 import { render, screen, waitFor } from 'test/test-utils';
 
-import { type QueryResponse } from 'app/features/search/service/types';
+import { DataFrameView, FieldType, toDataFrame } from '@grafana/data';
+import { type DashboardQueryResult, type QueryResponse } from 'app/features/search/service/types';
+import { initialState } from 'app/features/search/state/SearchStateManager';
+import { type SearchState } from 'app/features/search/types';
 import { configureStore } from 'app/store/configureStore';
 
 import { MAX_SELECT_ALL_ITEMS } from '../constants';
@@ -8,7 +11,13 @@ import { type BrowseDashboardsPermissions } from '../types';
 
 import { SelectAllMatchingBanner } from './SelectAllMatchingBanner';
 
-const permissions: BrowseDashboardsPermissions = {
+const mockNotifyError = jest.fn();
+jest.mock('app/core/copy/appNotification', () => ({
+  ...jest.requireActual('app/core/copy/appNotification'),
+  useAppNotification: () => ({ error: mockNotifyError }),
+}));
+
+const allPermissions: BrowseDashboardsPermissions = {
   canDeleteFolders: true,
   canEditDashboards: true,
   canEditFolders: true,
@@ -17,12 +26,24 @@ const permissions: BrowseDashboardsPermissions = {
 
 const PAGE_SIZE = 50;
 
-function makeResult(totalRows: number, initiallyLoaded = PAGE_SIZE) {
-  const uids: string[] = [];
+type Kind = 'dashboard' | 'folder';
+
+function makeResult(totalRows: number, initiallyLoaded = PAGE_SIZE, kindOf: (i: number) => Kind = () => 'dashboard') {
+  const frame = toDataFrame({
+    fields: [
+      { name: 'kind', type: FieldType.string, values: [] },
+      { name: 'uid', type: FieldType.string, values: [] },
+    ],
+  });
+  const [kinds, uids] = frame.fields.map((field) => field.values);
+
   const addUpTo = (count: number) => {
     while (uids.length < Math.min(count, totalRows)) {
-      uids.push(`dash-${uids.length}`);
+      const kind = kindOf(uids.length);
+      kinds.push(kind);
+      uids.push(`${kind}-${uids.length}`);
     }
+    frame.length = uids.length;
   };
   addUpTo(initiallyLoaded);
 
@@ -30,25 +51,31 @@ function makeResult(totalRows: number, initiallyLoaded = PAGE_SIZE) {
     addUpTo(Math.ceil((stopIndex + 1) / PAGE_SIZE) * PAGE_SIZE);
   });
 
-  const result = {
+  const result: QueryResponse = {
     totalRows,
     loadMoreItems,
     isItemLoaded: (index: number) => index < uids.length,
-    view: {
-      get length() {
-        return uids.length;
-      },
-      get: (index: number) => ({ kind: 'dashboard', uid: uids[index] }),
-    },
+    view: new DataFrameView<DashboardQueryResult>(frame),
   };
 
-  return { result: result as unknown as QueryResponse, loadMoreItems, uids };
+  return { result, loadMoreItems };
 }
 
-function setup(result: QueryResponse, selectedCount = PAGE_SIZE) {
+function searchStateFor(result: QueryResponse, overrides?: Partial<SearchState>): SearchState {
+  return { ...initialState, result, ...overrides };
+}
+
+/** Pre-selects the editable rows among the first `selectedCount`. */
+function setup(result: QueryResponse, { selectedCount = PAGE_SIZE, permissions = allPermissions } = {}) {
   const dashboard: Record<string, boolean> = {};
+  const folder: Record<string, boolean> = {};
   for (let i = 0; i < selectedCount; i++) {
-    dashboard[`dash-${i}`] = true;
+    const { kind, uid } = result.view.get(i);
+    if (kind === 'folder' && permissions.canEditFolders) {
+      folder[uid] = true;
+    } else if (kind === 'dashboard') {
+      dashboard[uid] = true;
+    }
   }
 
   const store = configureStore({
@@ -56,14 +83,30 @@ function setup(result: QueryResponse, selectedCount = PAGE_SIZE) {
       rootItems: undefined,
       childrenByParentUID: {},
       openFolders: {},
-      selectedItems: { $all: false, folder: {}, dashboard, panel: {} },
+      selectedItems: { $all: false, folder, dashboard, panel: {} },
     },
   });
 
-  return { ...render(<SelectAllMatchingBanner result={result} permissions={permissions} />, { store }), store };
+  const renderBanner = (searchState: SearchState) => (
+    <SelectAllMatchingBanner searchState={searchState} permissions={permissions} />
+  );
+  const rendered = render(renderBanner(searchStateFor(result)), { store });
+
+  return {
+    ...rendered,
+    store,
+    update: (searchState: SearchState) => rendered.rerender(renderBanner(searchState)),
+  };
 }
 
+const selected = (store: ReturnType<typeof configureStore>, kind: Kind) =>
+  Object.values(store.getState().browseDashboards.selectedItems[kind]).filter(Boolean).length;
+
 describe('SelectAllMatchingBanner', () => {
+  beforeEach(() => {
+    mockNotifyError.mockClear();
+  });
+
   it('shows only the selected count when every result is already loaded', () => {
     const { result } = makeResult(PAGE_SIZE);
     setup(result);
@@ -74,7 +117,7 @@ describe('SelectAllMatchingBanner', () => {
 
   it('shows only the selected count when a loaded row is not selected', () => {
     const { result } = makeResult(120);
-    setup(result, PAGE_SIZE - 1);
+    setup(result, { selectedCount: PAGE_SIZE - 1 });
 
     expect(screen.getByText('49 items selected')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -84,12 +127,11 @@ describe('SelectAllMatchingBanner', () => {
     const { result, loadMoreItems } = makeResult(120);
     const { user, store } = setup(result);
 
-    expect(screen.getByText('50 items selected')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
 
     expect(loadMoreItems).toHaveBeenCalledWith(119);
     expect(await screen.findByText('120 items selected')).toBeInTheDocument();
-    expect(Object.values(store.getState().browseDashboards.selectedItems.dashboard).filter(Boolean)).toHaveLength(120);
+    expect(selected(store, 'dashboard')).toBe(120);
   });
 
   it('selects no more than the cap when there are more matches', async () => {
@@ -103,19 +145,49 @@ describe('SelectAllMatchingBanner', () => {
     );
 
     expect(loadMoreItems).toHaveBeenCalledWith(MAX_SELECT_ALL_ITEMS - 1);
-    expect(await screen.findByText(/^Only the first 500 of 580 items are selected/)).toBeInTheDocument();
-    expect(Object.values(store.getState().browseDashboards.selectedItems.dashboard).filter(Boolean)).toHaveLength(
-      MAX_SELECT_ALL_ITEMS
-    );
+    expect(await screen.findByText('Only the first 500 of 580 items are selected.')).toBeInTheDocument();
+    expect(selected(store, 'dashboard')).toBe(MAX_SELECT_ALL_ITEMS);
   });
 
   it('does not offer to select again once the capped selection is already in place', () => {
     const { result } = makeResult(MAX_SELECT_ALL_ITEMS + 1, MAX_SELECT_ALL_ITEMS);
-    setup(result, MAX_SELECT_ALL_ITEMS);
+    setup(result, { selectedCount: MAX_SELECT_ALL_ITEMS });
 
     expect(screen.getByText('500 items selected')).toBeInTheDocument();
     expect(screen.getByText('Only the first 500 of 501 items are selected.')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('does not offer to select more, or claim a cap, when rows past the cap are selected', () => {
+    const { result } = makeResult(1000, 600);
+    setup(result, { selectedCount: 600 });
+
+    expect(screen.getByText('600 items selected')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Only the first/)).not.toBeInTheDocument();
+  });
+
+  it('only selects the folders and dashboards the user can edit', async () => {
+    const permissions = { ...allPermissions, canEditFolders: false, canDeleteFolders: false };
+    const { result } = makeResult(120, PAGE_SIZE, (i) => (i % 2 === 0 ? 'folder' : 'dashboard'));
+    const { user, store } = setup(result, { permissions });
+
+    await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+
+    await waitFor(() => expect(selected(store, 'dashboard')).toBe(60));
+    expect(selected(store, 'folder')).toBe(0);
+  });
+
+  it('reports a failed load and lets the user try again', async () => {
+    const { result, loadMoreItems } = makeResult(120);
+    loadMoreItems.mockRejectedValueOnce(new Error('boom'));
+    const { user, store } = setup(result);
+
+    await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+
+    await waitFor(() => expect(mockNotifyError).toHaveBeenCalledWith('Failed to load all matching items'));
+    expect(selected(store, 'dashboard')).toBe(PAGE_SIZE);
+    expect(screen.getByRole('button', { name: 'Select all 120 items matching this search' })).toBeEnabled();
   });
 
   describe('when the search changes while loading', () => {
@@ -135,37 +207,35 @@ describe('SelectAllMatchingBanner', () => {
       return { result, finishLoading: () => finishLoading(), ...rendered };
     }
 
-    const selectedCount = (store: ReturnType<typeof configureStore>) =>
-      Object.values(store.getState().browseDashboards.selectedItems.dashboard).filter(Boolean).length;
-
     it('does not select rows from the replaced result, and re-enables the button', async () => {
-      const { result, finishLoading, store, rerender } = await startLoad();
+      const { result, finishLoading, store, update } = await startLoad();
 
-      rerender(<SelectAllMatchingBanner result={makeResult(300).result} permissions={permissions} />);
+      update(searchStateFor(makeResult(300).result));
       finishLoading();
 
       await waitFor(() => expect(result.view.length).toBe(120));
-      expect(selectedCount(store)).toBe(PAGE_SIZE);
+      expect(selected(store, 'dashboard')).toBe(PAGE_SIZE);
       expect(screen.getByRole('button', { name: 'Select all 300 items matching this search' })).toBeEnabled();
     });
 
     it('does not select rows when a new search started but its result has not arrived', async () => {
-      const { result, finishLoading, store, rerender } = await startLoad();
+      const { result, finishLoading, store, update } = await startLoad();
 
-      rerender(<SelectAllMatchingBanner result={result} permissions={permissions} searchLoading />);
+      update(searchStateFor(result, { loading: true, query: 'edited' }));
       finishLoading();
 
       await waitFor(() => expect(result.view.length).toBe(120));
-      expect(selectedCount(store)).toBe(PAGE_SIZE);
+      expect(selected(store, 'dashboard')).toBe(PAGE_SIZE);
     });
-  });
 
-  it('does not offer to select more when the cap is already loaded and selected', () => {
-    const { result } = makeResult(1000, 600);
-    setup(result, 600);
+    it('does not select rows after unmounting', async () => {
+      const { result, finishLoading, store, unmount } = await startLoad();
 
-    expect(screen.getByText('600 items selected')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Only the first/)).not.toBeInTheDocument();
+      unmount();
+      finishLoading();
+
+      await waitFor(() => expect(result.view.length).toBe(120));
+      expect(selected(store, 'dashboard')).toBe(PAGE_SIZE);
+    });
   });
 });

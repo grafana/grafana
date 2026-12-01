@@ -212,11 +212,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
         {!hasSelection && <BrowseFilters />}
         <BrowseActions folderDTO={folderDTO}>
           {isSearching && searchState.result && (
-            <SelectAllMatchingBanner
-              result={searchState.result}
-              permissions={permissions}
-              searchLoading={searchState.loading}
-            />
+            <SelectAllMatchingBanner searchState={searchState} permissions={permissions} />
           )}
         </BrowseActions>
 

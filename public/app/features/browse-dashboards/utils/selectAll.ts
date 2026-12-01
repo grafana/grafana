@@ -1,27 +1,21 @@
+import { type QueryResponse } from 'app/features/search/service/types';
+
 import { canEditItemType } from '../permissions';
 import { type BrowseDashboardsPermissions, type DashboardTreeSelection } from '../types';
 
-export interface SelectableItem {
-  kind: 'folder' | 'dashboard';
-  uid: string;
-}
+import { type SelectedItemRef } from './dashboards';
 
-interface ResultRows {
-  length: number;
-  // DataFrameView reuses one row object, so callers must read it straight away
-  get: (index: number) => { kind?: string; uid?: string };
-}
-
-/** The editable folders and dashboards among the first `limit` loaded rows. */
+/** The editable folders and dashboards among the loaded rows from `start` up to (not including) `end`. */
 export function getSelectableItems(
-  view: ResultRows,
+  view: QueryResponse['view'],
   permissions: BrowseDashboardsPermissions,
-  limit = view.length
-): SelectableItem[] {
-  const items: SelectableItem[] = [];
-  const end = Math.min(limit, view.length);
+  end = view.length,
+  start = 0
+): SelectedItemRef[] {
+  const items: SelectedItemRef[] = [];
 
-  for (let i = 0; i < end; i++) {
+  for (let i = start; i < Math.min(end, view.length); i++) {
+    // The view reuses one row object, so read it straight away
     const { kind, uid } = view.get(i);
     if ((kind === 'folder' || kind === 'dashboard') && uid && canEditItemType(kind, permissions)) {
       items.push({ kind, uid });
@@ -31,6 +25,10 @@ export function getSelectableItems(
   return items;
 }
 
-export function areAllSelected(items: SelectableItem[], selectedItems: DashboardTreeSelection) {
+export function areAllSelected(items: SelectedItemRef[], selectedItems: DashboardTreeSelection) {
   return items.length > 0 && items.every((item) => selectedItems[item.kind][item.uid]);
+}
+
+export function isAnySelected(items: SelectedItemRef[], selectedItems: DashboardTreeSelection) {
+  return items.some((item) => selectedItems[item.kind][item.uid]);
 }
