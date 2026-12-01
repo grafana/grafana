@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -1882,10 +1883,18 @@ type mockSearchClient struct {
 
 	searchCalls       int
 	lastSearchRequest *resourcepb.ResourceSearchRequest
+	statsRequests     []*resourcepb.ResourceStatsRequest
+
+	// statsFunc, when set, answers GetStats instead of stats and statsErr.
+	statsFunc func(*resourcepb.ResourceStatsRequest) *resourcepb.ResourceStatsResponse
 }
 
 // GetStats implements resourcepb.ResourceIndexClient.
 func (m *mockSearchClient) GetStats(ctx context.Context, in *resourcepb.ResourceStatsRequest, opts ...grpc.CallOption) (*resourcepb.ResourceStatsResponse, error) {
+	m.statsRequests = append(m.statsRequests, in)
+	if m.statsFunc != nil {
+		return m.statsFunc(in), nil
+	}
 	return m.stats, m.statsErr
 }
 
@@ -2320,5 +2329,136 @@ func TestValidateOnDeletePendingExternalResources(t *testing.T) {
 		})
 		require.NoError(t, validateOnDelete(t.Context(), parent, s, claims, force, true, nil))
 		require.Zero(t, s.searchCalls, "descendants are not walked when the group is missing")
+	})
+}
+
+// capSearcher fails every search after maxCalls, so a walk that never terminates fails the test
+// instead of hanging it.
+type capSearcher struct {
+	*mockSearchClient
+	maxCalls int
+}
+
+func (c *capSearcher) Search(ctx context.Context, req *resourcepb.ResourceSearchRequest, opts ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
+	if c.searchCalls >= c.maxCalls {
+		return nil, errors.New("too many searches: the descendant walk did not terminate")
+	}
+	return c.mockSearchClient.Search(ctx, req, opts...)
+}
+
+func TestValidateOnDeleteExternalResourceDescendantWalk(t *testing.T) {
+	zero := int64(0)
+	force := &metav1.DeleteOptions{GracePeriodSeconds: &zero}
+	in := func(name, parent string) folders.Folder {
+		return folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: parent}}}
+	}
+	root := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "a", Namespace: "default"}}
+
+	t.Run("a stale index that shows a folder under its own descendant does not loop", func(t *testing.T) {
+		// b is a child of a, and a is a child of b: the shape a stale index shows after two moves.
+		s := &capSearcher{mockSearchClient: &mockSearchClient{folders: []folders.Folder{in("b", "a"), in("a", "b")}}, maxCalls: 20}
+		claims, _ := newClaimClient(unstructuredClaim("c", "elsewhere"))
+		require.NoError(t, validateOnDelete(t.Context(), root, s, claims, force, true, nil))
+		require.Less(t, s.searchCalls, 20)
+	})
+
+	t.Run("a tree deeper than the folder nesting limit is refused rather than walked without end", func(t *testing.T) {
+		chain := make([]folders.Folder, 0, 30)
+		parent := "a"
+		for i := range 30 {
+			name := fmt.Sprintf("n%d", i)
+			chain = append(chain, in(name, parent))
+			parent = name
+		}
+		s := &capSearcher{mockSearchClient: &mockSearchClient{folders: chain}, maxCalls: 20}
+		claims, _ := newClaimClient(unstructuredClaim("c", "elsewhere"))
+		err := validateOnDelete(t.Context(), root, s, claims, force, true, nil)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, errFolderHasPendingExternalResources)
+		require.Less(t, s.searchCalls, 20)
+	})
+
+	t.Run("claims below the first page of child folders are found", func(t *testing.T) {
+		old := childFolderPageSize
+		childFolderPageSize = 2
+		t.Cleanup(func() { childFolderPageSize = old })
+		kids := make([]folders.Folder, 0, 5)
+		for i := range 5 {
+			kids = append(kids, in(fmt.Sprintf("k%d", i), "a"))
+		}
+		s := &mockSearchClient{folders: kids, paginate: true}
+		claims, _ := newClaimClient(unstructuredClaim("c", "k4"))
+		require.ErrorIs(t, validateOnDelete(t.Context(), root, s, claims, force, true, nil), errFolderHasPendingExternalResources)
+		require.Greater(t, s.searchCalls, 2, "the walk read more than one page")
+	})
+
+	t.Run("a claim lookup that fails for another reason refuses the delete", func(t *testing.T) {
+		for _, lookupErr := range []error{
+			apierrors.NewForbidden(externalResourceClaimGVR.GroupResource(), "", errors.New("denied")),
+			apierrors.NewInternalError(errors.New("plugin unavailable")),
+		} {
+			claims, dyn := newClaimClient()
+			dyn.PrependReactor("list", externalResourceClaimGVR.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, lookupErr
+			})
+			err := validateOnDelete(t.Context(), root, &mockSearchClient{}, claims, force, true, nil)
+			require.Error(t, err)
+			require.NotErrorIs(t, err, errFolderHasPendingExternalResources)
+		}
+	})
+}
+
+func TestValidateOnDeleteForceBypassWithLinks(t *testing.T) {
+	zero := int64(0)
+	force := &metav1.DeleteOptions{GracePeriodSeconds: &zero}
+	in := func(name, parent string) folders.Folder {
+		return folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default", Annotations: map[string]string{utils.AnnoKeyFolder: parent}}}
+	}
+	root := func() *folders.Folder {
+		return &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "default", Finalizers: []string{folders.CascadeDeleteFinalizer}}}
+	}
+	// A link in the grandchild of the root only: counts answer for the folders they are asked about.
+	withLinks := func() *mockSearchClient {
+		return &mockSearchClient{
+			folders: []folders.Folder{in("child", "root"), in("grandchild", "child")},
+			stats:   &resourcepb.ResourceStatsResponse{Stats: []*resourcepb.ResourceStatsResponse_Stats{{Group: "externalresource.ext.grafana.app", Resource: "externalresources", Count: 2}}},
+			statsFunc: func(r *resourcepb.ResourceStatsRequest) *resourcepb.ResourceStatsResponse {
+				if slices.Contains(r.Folder, "grandchild") {
+					return &resourcepb.ResourceStatsResponse{Stats: []*resourcepb.ResourceStatsResponse_Stats{{Group: "externalresource.ext.grafana.app", Resource: "externalresources", Count: 2}}}
+				}
+				return &resourcepb.ResourceStatsResponse{}
+			},
+		}
+	}
+
+	t.Run("the controller's force bypass is refused while the subtree holds links", func(t *testing.T) {
+		s := withLinks()
+		err := validateOnDelete(t.Context(), root(), s, nil, force, false, nil)
+		require.ErrorContains(t, err, "folder.not-empty")
+		require.ErrorContains(t, err, "externalresources")
+
+		require.NotEmpty(t, s.statsRequests)
+		for _, r := range s.statsRequests {
+			require.Contains(t, r.Kinds, "externalresource.ext.grafana.app/externalresources")
+		}
+	})
+
+	t.Run("the controller's force bypass still works without links", func(t *testing.T) {
+		s := withLinks()
+		s.statsFunc = nil
+		s.stats = &resourcepb.ResourceStatsResponse{}
+		require.NoError(t, validateOnDelete(t.Context(), root(), s, nil, force, false, nil))
+	})
+
+	t.Run("a failed link count refuses the bypass", func(t *testing.T) {
+		s := withLinks()
+		s.statsFunc = nil
+		s.statsErr = errors.New("boom")
+		require.Error(t, validateOnDelete(t.Context(), root(), s, nil, force, false, nil))
+	})
+
+	t.Run("the synchronous cascade removes the links itself, so its force bypass is kept", func(t *testing.T) {
+		plain := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "root", Namespace: "default"}}
+		require.NoError(t, validateOnDelete(t.Context(), plain, withLinks(), nil, force, true, nil))
 	})
 }

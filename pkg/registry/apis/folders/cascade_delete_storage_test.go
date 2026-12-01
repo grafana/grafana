@@ -1374,6 +1374,64 @@ func TestCascadeDelete_RetriesAReplacedExternalResource(t *testing.T) {
 	require.True(t, apierrors.IsNotFound(err), "the link is deleted after the conflict")
 }
 
+func TestCascadeDelete_ExternalResourceDeleteFailuresAbortTheCascade(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deleteFn func(k8stesting.Action) (bool, runtime.Object, error)
+		wantGets int
+	}{
+		{
+			name: "a failure other than a conflict",
+			deleteFn: func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewInternalError(errors.New("plugin unavailable"))
+			},
+			wantGets: 1,
+		},
+		{
+			name: "a link that keeps being replaced",
+			deleteFn: func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewConflict(externalResourceGVR.GroupResource(), "synthetic-monitoring-1", errors.New("uid precondition failed"))
+			},
+			wantGets: externalResourceDeleteAttempts,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setKubernetesFolderCascadeDeleteToggle(t, true)
+			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+			searcher := &fakeCascadeSearcher{linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}}
+			s, dyn := newLinkCascade(store, searcher, unstructuredLink("synthetic-monitoring-1", "root"))
+			dyn.PrependReactor("delete", externalResourceGVR.Resource, tc.deleteFn)
+
+			_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+			require.ErrorContains(t, err, "synthetic-monitoring-1")
+			require.Empty(t, store.deleted, "the folder is kept when a link can't be deleted")
+
+			gets := 0
+			for _, action := range dyn.Actions() {
+				if action.GetVerb() == "get" {
+					gets++
+				}
+			}
+			require.Equal(t, tc.wantGets, gets)
+		})
+	}
+}
+
+func TestCascadeDelete_KeepsLinksWhenLibraryPanelsRefuseTheDelete(t *testing.T) {
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	searcher := &fakeCascadeSearcher{linksByFolder: map[string][]string{"root": {"synthetic-monitoring-1"}}}
+	s, dyn := newLinkCascade(store, searcher, unstructuredLink("synthetic-monitoring-1", "root"))
+	s.contentsDeleter = &recordingContentsDeleter{err: fmt.Errorf("delete library panels: %w", libraryelementsmodel.ErrFolderHasConnectedLibraryElements)}
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.True(t, apierrors.IsForbidden(err), "got %v", err)
+
+	// Deleting a link deletes the external resource it points at, which can't be undone.
+	_, err = dyn.Resource(externalResourceGVR).Namespace("default").Get(ctxWithNamespace(), "synthetic-monitoring-1", metav1.GetOptions{})
+	require.NoError(t, err, "links are only deleted once nothing else can refuse the delete")
+}
+
 func TestCascadeDelete_MissingExternalResourceGroupIsNoOp(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

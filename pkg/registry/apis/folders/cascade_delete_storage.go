@@ -379,12 +379,6 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		return nil, false, err
 	}
 
-	// Remove the external resource links in this folder; their app's controller then deletes the
-	// originals.
-	if err := s.deleteExternalResourcesInFolder(ctx, namespace, name, options); err != nil {
-		return nil, false, err
-	}
-
 	// Then the alert rules and library elements in this folder. Runs in the request path so a
 	// failure aborts the cascade, same as the dashboard sweep above. Skipped on dry-run: the
 	// RegistryService cleanups mutate the DB directly and have no dry-run mode.
@@ -408,6 +402,13 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 	} else {
 		logging.FromContext(ctx).Debug("Skipping in-process alert rule and library element cleanup",
 			"folder", name, "has_contents_deleter", s.contentsDeleter != nil, "dry_run", len(options.DryRun) > 0)
+	}
+
+	// Remove the external resource links in this folder; their app's controller then deletes the
+	// originals, which can't be undone. So this runs after everything that can still refuse the
+	// delete, such as library panels in use.
+	if err := s.deleteExternalResourcesInFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
 	}
 
 	// A terminating folder kept its finalizer through the walk, as the store deletes it once the last
@@ -845,7 +846,8 @@ func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, use
 // requester's access to them is checked first, forced or not, and before any write so a rejected
 // delete leaves nothing behind. A terminating folder was already authorized when it was marked. So was
 // a subfolder the controller deletes under a terminating folder, because the root delete was authorized.
-// The controller does not delete external resource links yet, so on this path they outlive the folder.
+// The controller does not delete external resource links, so the delete is refused up front while the
+// subtree holds any.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	terminating := f.DeletionTimestamp != nil

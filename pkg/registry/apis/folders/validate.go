@@ -665,11 +665,10 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 
 	// Walk the tree a level at a time. The folder itself goes first, so a missing group returns before
 	// any descendant is searched, unless the folder's UID can't be a label value and nothing was listed.
-	level := []string{f.Name}
-	for len(level) > 0 {
+	return walkFolderSubtree(ctx, searcher, f.Namespace, f.Name, func(level []string) error {
 		found, err := hasClaims(level)
 		if isResourceMissing(err) {
-			return nil
+			return errStopWalk
 		}
 		if err != nil {
 			return sanitizedBackendError(ctx, "externalResourceClaimLookup", err)
@@ -677,23 +676,94 @@ func checkPendingExternalResources(ctx context.Context, f *folders.Folder, searc
 		if found {
 			return errFolderHasPendingExternalResources
 		}
+		return nil
+	})
+}
 
+// maxFolderTreeDepth is the deepest folder nesting Grafana allows (the hard ceiling of
+// folder.max_nested_folder_depth), counting levels below the root of a walk.
+const maxFolderTreeDepth = 7
+
+var errStopWalk = errors.New("stop walking the folder tree")
+
+// walkFolderSubtree calls visit with the root and then each level of its descendants, one level at a
+// time. A folder is visited once, so a search index that is briefly stale after moves and shows a
+// folder under its own descendant can't make the walk circle. A tree deeper than the folder nesting
+// limit is an error rather than an endless walk. visit may return errStopWalk to end the walk early
+// without an error; any other error ends it and is returned.
+func walkFolderSubtree(ctx context.Context, searcher resourcepb.ResourceIndexClient, namespace, root string, visit func(level []string) error) error {
+	visited := map[string]struct{}{root: {}}
+	level := []string{root}
+	for depth := 0; len(level) > 0; depth++ {
+		if err := visit(level); err != nil {
+			if errors.Is(err, errStopWalk) {
+				return nil
+			}
+			return err
+		}
 		var next []string
 		for batch := range slices.Chunk(level, claimSelectorBatchSize) {
 			var offset int64
 			for {
-				children, more, err := getChildrenBatch(ctx, searcher, f.Namespace, batch, childFolderPageSize, offset)
+				children, more, err := getChildrenBatch(ctx, searcher, namespace, batch, childFolderPageSize, offset)
 				if err != nil {
 					return err
 				}
-				next = append(next, children...)
+				for _, child := range children {
+					if _, seen := visited[child]; !seen {
+						visited[child] = struct{}{}
+						next = append(next, child)
+					}
+				}
 				if !more {
 					break
 				}
 				offset += int64(len(children))
 			}
 		}
+		if depth >= maxFolderTreeDepth && len(next) > 0 {
+			return sanitizedBackendError(ctx, "folderTreeTooDeep", fmt.Errorf("folder tree below %q is deeper than %d levels", root, maxFolderTreeDepth))
+		}
 		level = next
+	}
+	return nil
+}
+
+// checkNoExternalResourcesInSubtree refuses while the folder or any descendant holds external resource
+// links. Without the plugin the index is empty and the count is 0.
+func checkNoExternalResourcesInSubtree(ctx context.Context, f *folders.Folder, searcher resourcepb.ResourceIndexClient, metrics *deleteCheckMetrics) error {
+	kind := externalResourceGVR.GroupVersion().Group + "/" + externalResourceGVR.Resource
+	var count int64
+	err := walkFolderSubtree(ctx, searcher, f.Namespace, f.Name, func(level []string) error {
+		for batch := range slices.Chunk(level, claimSelectorBatchSize) {
+			resp, err := searcher.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: f.Namespace, Kinds: []string{kind}, Folder: batch})
+			if err != nil {
+				return err
+			}
+			for _, st := range resp.GetStats() {
+				if st.Group == externalResourceGVR.Group && st.Resource == externalResourceGVR.Resource {
+					count += st.Count
+				}
+			}
+		}
+		if count > 0 {
+			return errStopWalk
+		}
+		return nil
+	})
+	if err != nil {
+		_ = tracing.Error(trace.SpanFromContext(ctx), err)
+		logging.FromContext(ctx).Error("Could not count external resources in the folder subtree", "namespace", f.Namespace, "folder", f.Name, "error", err)
+		if isCanceled(err) {
+			metrics.record(deleteCheckRefusedCountCanceled, blockingKindNone)
+		} else {
+			metrics.record(deleteCheckRefusedCountFailed, blockingKindNone)
+		}
+		return countFailedError(err, true)
+	}
+	if count > 0 {
+		metrics.record(deleteCheckRefusedNotEmpty, externalResourceGVR.Resource)
+		return folder.ErrFolderNotEmpty.Errorf("folder is not empty, contains %d %s", count, externalResourceGVR.Resource)
 	}
 	return nil
 }
@@ -729,6 +799,13 @@ func validateOnDelete(ctx context.Context,
 	// around their contents.
 	finalizer := hasCascadeFinalizerOnDelete(ctx, f)
 	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) {
+		// The cascade controller doesn't delete links, so handing it a subtree that holds some would
+		// orphan them. The synchronous cascade deletes them itself.
+		if finalizer {
+			if err := checkNoExternalResourcesInSubtree(ctx, f, searcher, metrics); err != nil {
+				return err
+			}
+		}
 		msg := "folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)"
 		if finalizer {
 			// Delete hands these folders to the cascade controller, which removes only child folders and
