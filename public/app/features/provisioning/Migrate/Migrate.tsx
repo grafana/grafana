@@ -9,25 +9,18 @@ import { ConnectRepositoryButton } from '../Shared/ConnectRepositoryButton';
 import { useRepositoryList } from '../hooks/useRepositoryList';
 import { getMigratableKinds } from '../utils/resourceKinds';
 
+import { FailedFoldersWarning } from './FailedFoldersWarning';
 import { MigrateDrawer } from './MigrateDrawer';
 import { MigrateToGitopsHeader } from './MigrateToGitopsHeader';
 import { OverviewStatCards } from './OverviewStatCards';
 import { ResourcesToMigrate } from './ResourcesToMigrate';
 import { useMigrationData } from './hooks/useMigrationData';
+import { useUnsupportedCounts } from './hooks/useUnsupportedCounts';
 import { resolveSelection } from './selection';
 import { computeFolderCounts, computeKindTotals } from './stats';
+import { attachUnsupported, computeWarnings, folderPathLabels } from './unsupported';
 
 type DrawerScope = 'all' | 'selected';
-
-function toggle(set: Set<string>, uid: string): Set<string> {
-  const next = new Set(set);
-  if (next.has(uid)) {
-    next.delete(uid);
-  } else {
-    next.add(uid);
-  }
-  return next;
-}
 
 export function Migrate() {
   const { data, isLoading, isError, error, refetch } = useGetResourceStatsQuery();
@@ -42,6 +35,7 @@ export function Migrate() {
   const {
     data: folders,
     containers,
+    allFolders,
     isLoading: isFoldersLoading,
     isError: isFoldersError,
     failedKinds,
@@ -50,14 +44,43 @@ export function Migrate() {
   const [repos] = useRepositoryList({ watch: true });
   const [drawerScope, setDrawerScope] = useState<DrawerScope | null>(null);
   const [selectedFolderUids, setSelectedFolderUids] = useState<Set<string>>(new Set());
-  const [selectedResourceKeys, setSelectedResourceKeys] = useState<Set<string>>(new Set());
+
+  // A folder that holds resources the migration cannot move gets a warning, and so do the folders
+  // above it. Finding them needs the folder /counts API, which the backend reports through the
+  // settings because not every environment serves it yet.
+  const folderCountsEnabled = settings?.folderCountsEnabled === true;
+  const migratableResources = useMemo(() => new Set(contentKinds.map((kind) => kind.resource)), [contentKinds]);
+  const folderUids = useMemo(() => allFolders.map((folder) => folder.uid), [allFolders]);
+  const {
+    counts: unsupportedCounts,
+    isLoading: isCountsLoading,
+    failedFolders,
+  } = useUnsupportedCounts(folderUids, folderCountsEnabled && !isFoldersLoading, migratableResources);
+  // Folders can be selected while the check runs, but migrating waits for it: until it finishes, a
+  // folder with unsupported resources looks the same as any other.
+  const isCheckingFolders = folderCountsEnabled && isCountsLoading;
+  // The folders whose check failed, named by path so equal titles can be told apart.
+  const failedFolderLines = useMemo(() => {
+    const labels = folderPathLabels(
+      failedFolders.map((folder) => folder.uid),
+      allFolders
+    );
+    return failedFolders.map(({ uid, message }, index) => ({ uid, label: labels[index], message }));
+  }, [failedFolders, allFolders]);
+  // Each row carries its own warning, so the tree needs no separate lookup.
+  const warnings = useMemo(() => computeWarnings(allFolders, unsupportedCounts), [allFolders, unsupportedCounts]);
+  const warnedFolders = useMemo(
+    () => attachUnsupported(folders, warnings, unsupportedCounts),
+    [folders, warnings, unsupportedCounts]
+  );
+  const warnedContainers = useMemo(
+    () => attachUnsupported(containers, warnings, unsupportedCounts),
+    [containers, warnings, unsupportedCounts]
+  );
 
   const kindTotals = useMemo(() => computeKindTotals(data, contentKinds), [data, contentKinds]);
   const folderCounts = useMemo(() => computeFolderCounts(data), [data]);
-  const selection = useMemo(
-    () => resolveSelection(folders, selectedFolderUids, selectedResourceKeys),
-    [folders, selectedFolderUids, selectedResourceKeys]
-  );
+  const selection = useMemo(() => resolveSelection(folders, selectedFolderUids), [folders, selectedFolderUids]);
 
   // Gate only on the stats query — the header and KPI cards depend on it. The
   // resource enumeration can be slow on large instances, so the table carries
@@ -123,14 +146,6 @@ export function Migrate() {
   const closeDrawer = () => setDrawerScope(null);
   const clearSelection = () => {
     setSelectedFolderUids(new Set());
-    setSelectedResourceKeys(new Set());
-  };
-  const setResourcesSelected = (keys: string[], selected: boolean) => {
-    setSelectedResourceKeys((prev) => {
-      const next = new Set(prev);
-      keys.forEach((key) => (selected ? next.add(key) : next.delete(key)));
-      return next;
-    });
   };
   const setFoldersSelected = (uids: string[], selected: boolean) => {
     setSelectedFolderUids((prev) => {
@@ -187,7 +202,12 @@ export function Migrate() {
                 )}
                 {hasUnmanaged &&
                   (hasRepo ? (
-                    <Button variant="secondary" icon="upload" onClick={() => setDrawerScope('all')}>
+                    <Button
+                      variant="secondary"
+                      icon="upload"
+                      disabled={isCheckingFolders}
+                      onClick={() => setDrawerScope('all')}
+                    >
                       <Trans i18nKey="provisioning.migrate.migrate-everything">Migrate everything</Trans>
                     </Button>
                   ) : (
@@ -196,13 +216,19 @@ export function Migrate() {
               </Stack>
             </Alert>
           )}
+          {isCheckingFolders && (
+            <Stack direction="row" alignItems="center" gap={1}>
+              <Spinner />
+              <Trans i18nKey="provisioning.migrate.checking-unsupported">
+                Checking folders for unsupported resources...
+              </Trans>
+            </Stack>
+          )}
+          {folderCountsEnabled && failedFolderLines.length > 0 && <FailedFoldersWarning folders={failedFolderLines} />}
           <ResourcesToMigrate
-            folders={folders}
-            containers={containers}
+            folders={warnedFolders}
+            containers={warnedContainers}
             selectedFolderUids={selectedFolderUids}
-            selectedResourceKeys={selectedResourceKeys}
-            onToggleResource={(key) => setSelectedResourceKeys((prev) => toggle(prev, key))}
-            onSetResourcesSelected={setResourcesSelected}
             selectedCount={selection.resources.length}
             allSelected={migrateAllUnmanaged}
             onSetFoldersSelected={setFoldersSelected}
@@ -210,7 +236,7 @@ export function Migrate() {
             // only when the list is complete; otherwise it scopes to the picked
             // resources so an incomplete list never migrates un-shown kinds.
             onMigrateSelected={() => setDrawerScope(migrateAllUnmanaged ? 'all' : 'selected')}
-            submitDisabled={!canSubmit}
+            submitDisabled={!canSubmit || isCheckingFolders}
             canMigrate={hasRepo}
             connectAction={<ConnectRepositoryButton items={repos ?? []} />}
           />

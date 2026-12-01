@@ -319,7 +319,7 @@ describe('Migrate', () => {
       expect(screen.queryByText(/all resources not yet managed by git will be migrated/i)).not.toBeInTheDocument();
     });
 
-    it('selects an individual dashboard inside a folder', async () => {
+    it('shows the dashboards inside a folder without a way to select one on its own', async () => {
       respondWithSearch([
         folderHit('team-a', 'Team A'),
         dashboardHit('d1', 'Dashboard One', 'team-a'),
@@ -329,10 +329,198 @@ describe('Migrate', () => {
       const { user } = render(<Migrate />);
 
       await user.click(await screen.findByRole('button', { name: /expand team a/i }));
-      await user.click(screen.getByRole('checkbox', { name: 'Dashboard One' }));
 
-      // Ticking one dashboard (not the whole folder) is a selection of one.
-      expect(await screen.findByRole('button', { name: /migrate selected \(1\)/i })).toBeInTheDocument();
+      expect(screen.getByText('Dashboard One')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Dashboard One' })).not.toBeInTheDocument();
+    });
+
+    describe('unsupported resources in a folder', () => {
+      const COUNTS_ROUTE = '*/folders/:name/counts';
+
+      // Turns on the folder /counts check in the settings, and serves each folder's counts. A
+      // folder missing from `countsByFolder` reports none.
+      function enableFolderCounts(countsByFolder: Record<string, Array<{ resource: string; count: number }>> = {}) {
+        const requested: string[] = [];
+        server.use(
+          http.get(`${BASE}/settings`, () =>
+            HttpResponse.json({
+              items: [],
+              allowImageRendering: true,
+              folderCountsEnabled: true,
+              availableResources: [{ group: 'dashboard.grafana.app', kind: 'Dashboard' }],
+            })
+          ),
+          http.get(COUNTS_ROUTE, ({ params }) => {
+            const name = String(params.name);
+            requested.push(name);
+            return HttpResponse.json({
+              counts: (countsByFolder[name] ?? []).map((entry) => ({
+                group: 'rules.alerting.grafana.app',
+                ...entry,
+              })),
+            });
+          })
+        );
+        return requested;
+      }
+
+      it('warns about a folder whose /counts reports alert rules, and still lets it be selected', async () => {
+        respondWithSearch([
+          folderHit('team-a', 'Team A'),
+          dashboardHit('d1', 'Dashboard One', 'team-a'),
+          folderHit('team-b', 'Team B'),
+          dashboardHit('d2', 'Dashboard Two', 'team-b'),
+        ]);
+        enableFolderCounts({ 'team-a': [{ resource: 'alertrules', count: 2 }] });
+
+        const { user } = render(<Migrate />);
+
+        expect(await screen.findByText('Contains unsupported resources')).toBeInTheDocument();
+
+        // The warning does not stop the folder from being picked.
+        const teamA = screen.getByRole('checkbox', { name: /select folder team a/i });
+        expect(teamA).toBeEnabled();
+        await user.click(teamA);
+        expect(await screen.findByRole('button', { name: /migrate selected \(1\)/i })).toBeInTheDocument();
+      });
+
+      it('warns about a parent folder because of a subfolder that has no row in the table', async () => {
+        // "Hidden" holds only alert rules, so it has nothing to migrate and no row. It still flags
+        // the folder above it.
+        respondWithSearch([
+          folderHit('parent', 'Parent'),
+          dashboardHit('d1', 'Parent Board', 'parent'),
+          folderHit('hidden', 'Hidden', 'parent'),
+        ]);
+        enableFolderCounts({ hidden: [{ resource: 'alertrules', count: 3 }] });
+
+        render(<Migrate />);
+
+        expect(await screen.findByText('Contains unsupported resources')).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', { name: /select folder parent/i })).toBeEnabled();
+      });
+
+      it('shows a library panel in a folder as not supported when the instance does not migrate them', async () => {
+        respondWithSearch([folderHit('team-a', 'Team A'), dashboardHit('d1', 'Dashboard One', 'team-a')]);
+        // The legacy path reports library panels as `library_elements` under `sql-fallback`.
+        const requested = enableFolderCounts();
+        server.use(
+          http.get(COUNTS_ROUTE, ({ params }) => {
+            requested.push(String(params.name));
+            return HttpResponse.json({
+              counts: [
+                { group: 'dashboard.grafana.app', resource: 'librarypanels', count: 0 },
+                { group: 'sql-fallback', resource: 'library_elements', count: 1 },
+              ],
+            });
+          })
+        );
+
+        const { user } = render(<Migrate />);
+
+        expect(await screen.findByText('Contains unsupported resources')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /expand team a/i }));
+        expect(screen.getByText('1 library panel')).toBeInTheDocument();
+        expect(screen.getByText('Not supported')).toBeInTheDocument();
+      });
+
+      it('does not ask for folder counts when the backend does not serve them', async () => {
+        respondWithSearch([folderHit('team-a', 'Team A'), dashboardHit('d1', 'Dashboard One', 'team-a')]);
+        const requested = enableFolderCounts();
+        // The settings default to counts off.
+        server.use(
+          http.get(`${BASE}/settings`, () =>
+            HttpResponse.json({
+              items: [],
+              allowImageRendering: true,
+              availableResources: [{ group: 'dashboard.grafana.app', kind: 'Dashboard' }],
+            })
+          )
+        );
+
+        render(<Migrate />);
+
+        await waitFor(() => expect(screen.getByRole('checkbox', { name: /select folder team a/i })).toBeEnabled());
+        expect(requested).toEqual([]);
+      });
+
+      it('names the folders whose check failed, one per line, and keeps the warnings that worked', async () => {
+        respondWithSearch([
+          folderHit('team-a', 'Team A'),
+          dashboardHit('d1', 'Dashboard One', 'team-a'),
+          folderHit('team-b', 'Team B'),
+          dashboardHit('d2', 'Dashboard Two', 'team-b'),
+        ]);
+        enableFolderCounts({ 'team-a': [{ resource: 'alertrules', count: 2 }] });
+        // Only Team B's request fails. Every other folder falls through to the handler above.
+        server.use(
+          http.get(COUNTS_ROUTE, ({ params }) => {
+            if (params.name === 'team-b') {
+              return HttpResponse.json({ message: 'boom' }, { status: 500 });
+            }
+            return undefined;
+          })
+        );
+
+        render(<Migrate />);
+
+        expect(
+          await screen.findByText(/failed to retrieve whether the folders contain all supported resources/i)
+        ).toBeInTheDocument();
+        // Only Team B is named in the warning, as a "Name: reason" line.
+        expect(screen.getByText(/^Team B:/)).toBeInTheDocument();
+        expect(screen.queryByText(/^Team A:/)).not.toBeInTheDocument();
+        // The reason the request failed is shown beside the folder.
+        expect(screen.getByText(/boom \(500\)/)).toBeInTheDocument();
+        expect(
+          screen.getByText(/you may still migrate these folders but they may contain resources that will be orphaned/i)
+        ).toBeInTheDocument();
+        // Team A's own result was kept, and both folders can still be selected.
+        expect(screen.getByText('Contains unsupported resources')).toBeInTheDocument();
+        expect(screen.getByRole('checkbox', { name: /select folder team b/i })).toBeEnabled();
+        // There is no retry: the check runs once per page load.
+        expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+      });
+
+      it('names the first ten failed folders and sums up the rest', async () => {
+        const folderUids = Array.from({ length: 13 }, (_, i) => `f${i + 1}`);
+        respondWithSearch([
+          ...folderUids.map((uid, i) => folderHit(uid, `Folder ${i + 1}`)),
+          dashboardHit('d1', 'Dashboard One', 'f1'),
+        ]);
+        enableFolderCounts();
+        server.use(http.get(COUNTS_ROUTE, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+
+        render(<Migrate />);
+
+        expect(await screen.findByText('and 3 more folders')).toBeInTheDocument();
+        expect(screen.queryByText(/^Folder 11:/)).not.toBeInTheDocument();
+      });
+
+      it('lets folders be selected while the check runs, but only migrates once it has finished', async () => {
+        respondWithSearch([folderHit('team-a', 'Team A'), dashboardHit('d1', 'Dashboard One', 'team-a')]);
+        enableFolderCounts();
+        let finishCheck: () => void = () => {};
+        const checkRunning = new Promise<void>((resolve) => {
+          finishCheck = resolve;
+        });
+        server.use(
+          http.get(COUNTS_ROUTE, async () => {
+            await checkRunning;
+            return HttpResponse.json({ counts: [] });
+          })
+        );
+
+        const { user } = render(<Migrate />);
+
+        expect(await screen.findByText(/checking folders for unsupported resources/i)).toBeInTheDocument();
+        await user.click(screen.getByRole('checkbox', { name: /select folder team a/i }));
+        expect(screen.getByRole('button', { name: /migrate (selected|all)/i })).toBeDisabled();
+
+        finishCheck();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: /migrate (selected|all)/i })).toBeEnabled());
+      });
     });
 
     it('clears the selection and refetches after a successful migration', async () => {
@@ -496,10 +684,11 @@ describe('Migrate', () => {
       expect(screen.queryByRole('button', { name: /migrate everything/i })).not.toBeInTheDocument();
     });
 
-    it('migrates a selected playlist via a selective job', async () => {
+    it('migrates the playlists of a selected folder via a selective job', async () => {
       respondWithStats(withPlaylists);
-      // Two playlists so ticking one is a partial (selective) selection rather
-      // than "select everything".
+      // A dashboard folder next to the Playlists folder, so ticking Playlists is a
+      // partial (selective) selection rather than "select everything".
+      respondWithSearch([folderHit('team-a', 'Team A'), dashboardHit('d1', 'Dashboard One', 'team-a')]);
       enablePlaylists([
         { name: 'p1', title: 'Morning rotation' },
         { name: 'p2', title: 'Ops wall' },
@@ -518,15 +707,14 @@ describe('Migrate', () => {
 
       const { user } = render(<Migrate />);
 
-      // Expand the synthetic Playlists folder, then tick a single playlist —
-      // a partial selection (two exist), so it's a selective migrate.
-      await user.click(await screen.findByRole('button', { name: /expand playlists/i }));
-      await user.click(await screen.findByRole('checkbox', { name: 'Morning rotation' }));
-      const migrateSelected = await screen.findByRole('button', { name: /migrate selected \(1\)/i });
+      // Tick the synthetic Playlists folder, which selects both playlists. The
+      // dashboard folder stays unticked, so it's a selective migrate.
+      await user.click(await screen.findByRole('checkbox', { name: /select folder playlists/i }));
+      const migrateSelected = await screen.findByRole('button', { name: /migrate selected \(2\)/i });
       await waitFor(() => expect(migrateSelected).toBeEnabled());
       await user.click(migrateSelected);
 
-      // The table footer button reads "Migrate selected (1)"; match the drawer's
+      // The table footer button reads "Migrate selected (2)"; match the drawer's
       // confirm button, whose label has no count.
       const confirm = await screen.findByRole('button', { name: /^migrate selected$/i });
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -536,6 +724,7 @@ describe('Migrate', () => {
       expect(postedBody).toContain('"action":"migrate"');
       expect(postedBody).toContain('"kind":"Playlist"');
       expect(postedBody).toContain('p1');
+      expect(postedBody).toContain('p2');
     });
   });
 
