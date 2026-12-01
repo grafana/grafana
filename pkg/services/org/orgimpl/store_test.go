@@ -101,7 +101,7 @@ func TestStoreUsesProviderTables(t *testing.T) {
 
 	legacyDB := &sqlmockOrgDB{engine: engine}
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "provider context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "provider context")
 	calls := 0
 	tables := make([]string, 0, 2)
 	provider := func(gotCtx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
@@ -144,7 +144,7 @@ func TestIntegrationOrgDeleteRenderers(t *testing.T) {
 
 	dbStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := &sqlStore{sql: legacysql.NewDatabaseProvider(dbStore), log: log.NewNopLogger()}
-	err := dbStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := dbStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		if _, err := sess.Exec("DROP TABLE IF EXISTS org_delete_renderer_test"); err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func TestIntegrationOrgDeleteRenderers(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := dbStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := dbStore.WithDbSession(context.WithoutCancel(t.Context()), func(sess *db.Session) error {
 			_, err := sess.Exec("DROP TABLE IF EXISTS org_delete_renderer_test")
 			return err
 		})
@@ -161,7 +161,7 @@ func TestIntegrationOrgDeleteRenderers(t *testing.T) {
 	})
 
 	created := &org.Org{Name: "delete-renderer-test", Created: time.Now(), Updated: time.Now()}
-	_, err = store.Insert(context.Background(), created)
+	_, err = store.Insert(t.Context(), created)
 	require.NoError(t, err)
 
 	deletionService := &DeletionService{store: store}
@@ -172,10 +172,10 @@ func TestIntegrationOrgDeleteRenderers(t *testing.T) {
 		}, nil
 	})
 
-	require.NoError(t, store.Delete(context.Background(), &org.DeleteOrgCommand{ID: created.ID}))
+	require.NoError(t, store.Delete(t.Context(), &org.DeleteOrgCommand{ID: created.ID}))
 
 	var records []deleteRecord
-	err = dbStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = dbStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Table("org_delete_renderer_test").Find(&records)
 	})
 	require.NoError(t, err)
@@ -192,12 +192,12 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 	}
 
 	t.Run("org not found", func(t *testing.T) {
-		_, err := orgStore.Get(context.Background(), 1)
+		_, err := orgStore.Get(t.Context(), 1)
 		require.Error(t, err, org.ErrOrgNotFound)
 	})
 
 	t.Run("org inserted", func(t *testing.T) {
-		_, err := orgStore.Insert(context.Background(), &org.Org{
+		_, err := orgStore.Insert(t.Context(), &org.Org{
 			Version: 1,
 			Name:    "test1",
 			Created: time.Now(),
@@ -207,7 +207,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 	})
 
 	t.Run("insert with org name taken", func(t *testing.T) {
-		_, err := orgStore.Insert(context.Background(), &org.Org{
+		_, err := orgStore.Insert(t.Context(), &org.Org{
 			Version: 1,
 			Name:    "test1",
 			Created: time.Now(),
@@ -217,7 +217,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 	})
 
 	t.Run("org inserted with next available org ID", func(t *testing.T) {
-		orgID, err := orgStore.Insert(context.Background(), &org.Org{
+		orgID, err := orgStore.Insert(t.Context(), &org.Org{
 			ID:      55,
 			Version: 1,
 			Name:    "test2",
@@ -225,12 +225,12 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 			Updated: time.Now(),
 		})
 		require.NoError(t, err)
-		_, err = orgStore.Get(context.Background(), orgID)
+		_, err = orgStore.Get(t.Context(), orgID)
 		require.NoError(t, err)
 	})
 
 	t.Run("update with org name taken", func(t *testing.T) {
-		err := orgStore.Update(context.Background(), &org.UpdateOrgCommand{
+		err := orgStore.Update(t.Context(), &org.UpdateOrgCommand{
 			OrgId: 55,
 			Name:  "test1",
 		})
@@ -238,16 +238,16 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 	})
 
 	t.Run("delete by user", func(t *testing.T) {
-		err := orgStore.DeleteUserFromAll(context.Background(), 1)
+		err := orgStore.DeleteUserFromAll(t.Context(), 1)
 		require.NoError(t, err)
 	})
 
 	t.Run("Update org address", func(t *testing.T) {
 		// make sure ac2 has no org
 		ac2 := &org.Org{ID: 21, Name: "name", Version: 1, Created: time.Now(), Updated: time.Now()}
-		_, err := orgStore.Insert(context.Background(), ac2)
+		_, err := orgStore.Insert(t.Context(), ac2)
 		require.NoError(t, err)
-		err = orgStore.UpdateAddress(context.Background(), &org.UpdateOrgAddressCommand{
+		err = orgStore.UpdateAddress(t.Context(), &org.UpdateOrgAddressCommand{
 			OrgID: ac2.ID,
 			Address: org.Address{
 				Address1: "address1",
@@ -259,7 +259,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 			},
 		})
 		require.NoError(t, err)
-		orga, err := orgStore.Get(context.Background(), ac2.ID)
+		orga, err := orgStore.Get(t.Context(), ac2.ID)
 		require.NoError(t, err)
 		require.Equal(t, "address1", orga.Address1)
 	})
@@ -267,11 +267,11 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 	t.Run("Removing org", func(t *testing.T) {
 		// make sure ac2 has no org
 		ac2 := &org.Org{ID: 22, Name: "ac2", Version: 1, Created: time.Now(), Updated: time.Now()}
-		orgId, err := orgStore.Insert(context.Background(), ac2)
+		orgId, err := orgStore.Insert(t.Context(), ac2)
 		require.NoError(t, err)
 		t.Logf("remove: %d\n", orgId)
 
-		err = orgStore.Delete(context.Background(), &org.DeleteOrgCommand{ID: ac2.ID})
+		err = orgStore.Delete(t.Context(), &org.DeleteOrgCommand{ID: ac2.ID})
 		require.NoError(t, err)
 
 		// TODO: this part of the test will be added when we move RemoveOrgUser to org store
@@ -293,14 +293,14 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		for i := 1; i < 4; i++ {
 			cmd = &org.CreateOrgCommand{Name: fmt.Sprint("Org #", i)}
-			result, err := orgStore.CreateWithMember(context.Background(), cmd)
+			result, err := orgStore.CreateWithMember(t.Context(), cmd)
 			require.NoError(t, err)
 
 			ids = append(ids, result.ID)
 		}
 
 		query := &org.SearchOrgsQuery{IDs: ids}
-		result, err := orgStore.Search(context.Background(), query)
+		result, err := orgStore.Search(t.Context(), query)
 		require.NoError(t, err)
 		assert.Equal(t, 3, len(result))
 	})
@@ -309,13 +309,13 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 		ss = db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		for i := 1; i < 4; i++ {
 			cmd := &org.CreateOrgCommand{Name: fmt.Sprint("Orga #", i)}
-			_, err := orgStore.CreateWithMember(context.Background(), cmd)
+			_, err := orgStore.CreateWithMember(t.Context(), cmd)
 			require.NoError(t, err)
 		}
 
 		t.Run("Should be able to search with defaults", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{}
-			result, err := orgStore.Search(context.Background(), query)
+			result, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			assert.Equal(t, 3, len(result))
@@ -323,7 +323,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Should be able to limit search", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{Limit: 1}
-			result, err := orgStore.Search(context.Background(), query)
+			result, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			assert.Equal(t, 1, len(result))
@@ -331,7 +331,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Should be able to limit and paginate search", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{Limit: 2, Page: 1}
-			result, err := orgStore.Search(context.Background(), query)
+			result, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			assert.Equal(t, 1, len(result))
@@ -339,7 +339,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Get org by ID", func(t *testing.T) {
 			query := &org.GetOrgByIDQuery{ID: 1}
-			result, err := orgStore.GetByID(context.Background(), query)
+			result, err := orgStore.GetByID(t.Context(), query)
 
 			require.NoError(t, err)
 			assert.Equal(t, "Orga #1", result.Name)
@@ -347,7 +347,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Get org by handler name", func(t *testing.T) {
 			query := &org.GetOrgByNameQuery{Name: "Orga #1"}
-			result, err := orgStore.GetByName(context.Background(), query)
+			result, err := orgStore.GetByName(t.Context(), query)
 
 			require.NoError(t, err)
 			assert.Equal(t, int64(1), result.ID)
@@ -363,14 +363,14 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		for i := 1; i < 4; i++ {
 			cmd := &org.CreateOrgCommand{Name: fmt.Sprint("Org #", i)}
-			res, err := orgStore.CreateWithMember(context.Background(), cmd)
+			res, err := orgStore.CreateWithMember(t.Context(), cmd)
 			require.NoError(t, err)
 			ids = append(ids, res.ID)
 		}
 
 		t.Run("Given we have organizations, we can query them by IDs", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{IDs: ids}
-			queryResult, err := orgStore.Search(context.Background(), query)
+			queryResult, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(queryResult), 3)
@@ -378,7 +378,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Should be able to search with defaults", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{}
-			queryResult, err := orgStore.Search(context.Background(), query)
+			queryResult, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(queryResult), 3)
@@ -386,7 +386,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Should be able to limit search", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{Limit: 1}
-			queryResult, err := orgStore.Search(context.Background(), query)
+			queryResult, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(queryResult), 1)
@@ -394,7 +394,7 @@ func TestIntegrationOrgDataAccess(t *testing.T) {
 
 		t.Run("Should be able to limit and paginate search", func(t *testing.T) {
 			query := &org.SearchOrgsQuery{Limit: 2, Page: 1}
-			queryResult, err := orgStore.Search(context.Background(), query)
+			queryResult, err := orgStore.Search(t.Context(), query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(queryResult), 1)
@@ -412,7 +412,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 	}
 
 	t.Run("org user inserted", func(t *testing.T) {
-		_, err := orgUserStore.InsertOrgUser(context.Background(), &org.OrgUser{
+		_, err := orgUserStore.InsertOrgUser(t.Context(), &org.OrgUser{
 			ID:      1,
 			OrgID:   1,
 			UserID:  1,
@@ -423,7 +423,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("delete by user", func(t *testing.T) {
-		err := orgUserStore.DeleteUserFromAll(context.Background(), 1)
+		err := orgUserStore.DeleteUserFromAll(t.Context(), 1)
 		require.NoError(t, err)
 	})
 
@@ -463,7 +463,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 	// })
 
 	t.Run("Update org users", func(t *testing.T) {
-		_, err := orgUserStore.InsertOrgUser(context.Background(), &org.OrgUser{
+		_, err := orgUserStore.InsertOrgUser(t.Context(), &org.OrgUser{
 			ID:      1,
 			OrgID:   1,
 			UserID:  1,
@@ -477,7 +477,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 			UserID: 1,
 			OrgID:  1,
 		}
-		err = orgUserStore.UpdateOrgUser(context.Background(), cmd)
+		err = orgUserStore.UpdateOrgUser(t.Context(), cmd)
 		require.NoError(t, err)
 	})
 	t.Run("GetOrgUsers and UpdateOrgUsers", func(t *testing.T) {
@@ -485,9 +485,9 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		_, usrSvc := createOrgAndUserSvc(t, ss, cfg)
 		ac1cmd := &user.CreateUserCommand{Login: "ac1", Email: "ac1@test.com", Name: "ac1 name"}
 		ac2cmd := &user.CreateUserCommand{Login: "ac2", Email: "ac2@test.com", Name: "ac2 name"}
-		ac1, err := usrSvc.Create(context.Background(), ac1cmd)
+		ac1, err := usrSvc.Create(t.Context(), ac1cmd)
 		require.NoError(t, err)
-		ac2, err := usrSvc.Create(context.Background(), ac2cmd)
+		ac2, err := usrSvc.Create(t.Context(), ac2cmd)
 		require.NoError(t, err)
 		cmd := org.AddOrgUserCommand{
 			OrgID:  ac1.OrgID,
@@ -495,12 +495,12 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 			Role:   org.RoleViewer,
 		}
 
-		err = orgUserStore.AddOrgUser(context.Background(), &cmd)
+		err = orgUserStore.AddOrgUser(t.Context(), &cmd)
 		require.NoError(t, err)
 
 		t.Run("Can update org user role", func(t *testing.T) {
 			updateCmd := org.UpdateOrgUserCommand{OrgID: ac1.OrgID, UserID: ac2.ID, Role: org.RoleAdmin}
-			err = orgUserStore.UpdateOrgUser(context.Background(), &updateCmd)
+			err = orgUserStore.UpdateOrgUser(t.Context(), &updateCmd)
 			require.NoError(t, err)
 
 			orgUsersQuery := org.SearchOrgUsersQuery{
@@ -510,7 +510,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &orgUsersQuery)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &orgUsersQuery)
 			require.NoError(t, err)
 
 			require.EqualValues(t, result.OrgUsers[1].Role, org.RoleAdmin)
@@ -523,7 +523,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(result.OrgUsers), 2)
@@ -539,7 +539,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 						Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 					},
 				}
-				result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+				result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 				require.NoError(t, err)
 				if uid == ac2.UID {
 					require.Len(t, result.OrgUsers, 1)
@@ -561,7 +561,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(result.OrgUsers), 1)
@@ -577,7 +577,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(result.OrgUsers), 1)
@@ -594,7 +594,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(result.OrgUsers), 2)
@@ -612,7 +612,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 					Permissions: map[int64]map[string][]string{ac1.OrgID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 				},
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, len(result.OrgUsers), 2)
@@ -621,16 +621,16 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 		t.Run("Cannot update role so no one is admin user", func(t *testing.T) {
 			remCmd := org.RemoveOrgUserCommand{OrgID: ac1.OrgID, UserID: ac2.ID, ShouldDeleteOrphanedUser: true}
-			err := orgUserStore.RemoveOrgUser(context.Background(), &remCmd)
+			err := orgUserStore.RemoveOrgUser(t.Context(), &remCmd)
 			require.NoError(t, err)
 			cmd := org.UpdateOrgUserCommand{OrgID: ac1.OrgID, UserID: ac1.ID, Role: org.RoleViewer}
-			err = orgUserStore.UpdateOrgUser(context.Background(), &cmd)
+			err = orgUserStore.UpdateOrgUser(t.Context(), &cmd)
 			require.Equal(t, org.ErrLastOrgAdmin, err)
 		})
 
 		t.Run("Removing user from org should delete user completely if in no other org", func(t *testing.T) {
 			// make sure ac2 has no org
-			err := orgUserStore.Delete(context.Background(), &org.DeleteOrgCommand{ID: ac2.OrgID})
+			err := orgUserStore.Delete(t.Context(), &org.DeleteOrgCommand{ID: ac2.OrgID})
 			require.NoError(t, err)
 
 			// make sure ac2 is in ac1 org
@@ -639,19 +639,19 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				UserID: ac2.ID,
 				Role:   org.RoleViewer,
 			}
-			err = orgUserStore.AddOrgUser(context.Background(), &cmd)
+			err = orgUserStore.AddOrgUser(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			// remove ac2 user from ac1 org
 			remCmd := org.RemoveOrgUserCommand{OrgID: ac1.OrgID, UserID: ac2.ID, ShouldDeleteOrphanedUser: true}
-			err = orgUserStore.RemoveOrgUser(context.Background(), &remCmd)
+			err = orgUserStore.RemoveOrgUser(t.Context(), &remCmd)
 			require.NoError(t, err)
 			require.True(t, remCmd.UserWasDeleted)
 		})
 
 		t.Run("Cannot delete last admin org user", func(t *testing.T) {
 			cmd := org.RemoveOrgUserCommand{OrgID: ac1.OrgID, UserID: ac1.ID}
-			err := orgUserStore.RemoveOrgUser(context.Background(), &cmd)
+			err := orgUserStore.RemoveOrgUser(t.Context(), &cmd)
 			require.Equal(t, err, org.ErrLastOrgAdmin)
 		})
 	})
@@ -660,15 +660,15 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		ss, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		_, usrSvc := createOrgAndUserSvc(t, ss, cfg)
 
-		ac1, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "ac1", Email: "ac1@test.com", Name: "ac1 name"})
+		ac1, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "ac1", Email: "ac1@test.com", Name: "ac1 name"})
 		require.NoError(t, err)
-		ac2, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "ac2", Email: "ac2@test.com", Name: "ac2 name"})
+		ac2, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "ac2", Email: "ac2@test.com", Name: "ac2 name"})
 		require.NoError(t, err)
-		ac3, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{Login: "ac3", Email: "ac3@test.com", Name: "ac3 name"})
+		ac3, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{Login: "ac3", Email: "ac3@test.com", Name: "ac3 name"})
 		require.NoError(t, err)
 
 		// ac1 is already in its own org; add ac2 to that same org, leave ac3 out
-		err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+		err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 			OrgID: ac1.OrgID, UserID: ac2.ID, Role: org.RoleViewer,
 		})
 		require.NoError(t, err)
@@ -676,7 +676,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		store := sqlStore{sql: legacysql.NewDatabaseProvider(ss), log: log.NewNopLogger()}
 
 		t.Run("returns matched members", func(t *testing.T) {
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{ac1.Email, ac2.Email},
 			})
@@ -687,7 +687,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("excludes non-members even when email is listed", func(t *testing.T) {
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{ac1.Email, ac3.Email},
 			})
@@ -697,7 +697,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("returns empty slice for empty email list", func(t *testing.T) {
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{},
 			})
@@ -706,7 +706,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("returns empty slice when no email matches", func(t *testing.T) {
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{"nobody@test.com"},
 			})
@@ -720,7 +720,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				log: log.NewNopLogger(),
 				cfg: &setting.Cfg{HiddenUsers: map[string]struct{}{ac2.Login: {}}},
 			}
-			result, err := storeWithHidden.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := storeWithHidden.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:              ac1.OrgID,
 				Emails:             []string{ac1.Email, ac2.Email},
 				ExcludeHiddenUsers: true,
@@ -731,7 +731,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("excludes service accounts", func(t *testing.T) {
-			sa, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+			sa, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 				Login:            "sa1",
 				Email:            "sa1@test.com",
 				Name:             "sa1 name",
@@ -739,12 +739,12 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				SkipOrgSetup:     true,
 			})
 			require.NoError(t, err)
-			err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+			err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 				OrgID: ac1.OrgID, UserID: sa.ID, Role: org.RoleViewer, AllowAddingServiceAccount: true,
 			})
 			require.NoError(t, err)
 
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{ac1.Email, sa.Email},
 			})
@@ -754,7 +754,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("matches emails case-insensitively", func(t *testing.T) {
-			result, err := store.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := store.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{"AC1@TEST.COM", "AC2@TEST.COM"},
 			})
@@ -770,7 +770,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				log: log.NewNopLogger(),
 				cfg: &setting.Cfg{HiddenUsers: map[string]struct{}{ac2.Login: {}}},
 			}
-			result, err := storeWithHidden.SearchOrgUsersByEmails(context.Background(), &org.SearchOrgUsersByEmailsQuery{
+			result, err := storeWithHidden.SearchOrgUsersByEmails(t.Context(), &org.SearchOrgUsersByEmailsQuery{
 				OrgID:  ac1.OrgID,
 				Emails: []string{ac1.Email, ac2.Email},
 			})
@@ -793,19 +793,19 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 			},
 		}
 
-		o, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+		o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 		require.NoError(t, err)
 
 		ac1cmd := &user.CreateUserCommand{Login: "ac1", Email: "ac1@test.com", Name: "ac1 name", OrgID: o.ID}
 		ac2cmd := &user.CreateUserCommand{Login: "ac2", Email: "ac2@test.com", Name: "ac2 name", OrgID: o.ID}
 
-		ac1, err := usrSvc.Create(context.Background(), ac1cmd)
+		ac1, err := usrSvc.Create(t.Context(), ac1cmd)
 		require.NoError(t, err)
 		testUser.OrgID = ac1.OrgID
 		require.Equal(t, int64(1), ac1.OrgID)
 		require.NoError(t, err)
 
-		ac2, err := usrSvc.Create(context.Background(), ac2cmd)
+		ac2, err := usrSvc.Create(t.Context(), ac2cmd)
 		require.Equal(t, int64(1), ac2.OrgID)
 		require.NoError(t, err)
 
@@ -815,7 +815,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				Page:  1,
 				User:  testUser,
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 			require.NoError(t, err)
 			require.Equal(t, 2, len(result.OrgUsers))
 		})
@@ -827,7 +827,7 @@ func TestIntegrationOrgUserDataAccess(t *testing.T) {
 				Page:  1,
 				User:  testUser,
 			}
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), &query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), &query)
 			require.NoError(t, err)
 			require.Equal(t, 1, len(result.OrgUsers))
 		})
@@ -851,18 +851,18 @@ func TestIntegrationSQLStore_AddOrgUser(t *testing.T) {
 	}
 	orgSvc, usrSvc := createOrgAndUserSvc(t, store, cfg)
 
-	o, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	// create org and admin
-	u, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	u, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login: "admin",
 		OrgID: o.ID,
 	})
 	require.NoError(t, err)
 
 	// create a service account with no org
-	sa, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	sa, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:            "sa-no-org",
 		IsServiceAccount: true,
 		SkipOrgSetup:     true,
@@ -871,7 +871,7 @@ func TestIntegrationSQLStore_AddOrgUser(t *testing.T) {
 	require.Equal(t, int64(-1), sa.OrgID)
 
 	// assign the sa to the org but without the override. should fail
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:   "Viewer",
 		OrgID:  u.OrgID,
 		UserID: sa.ID,
@@ -879,7 +879,7 @@ func TestIntegrationSQLStore_AddOrgUser(t *testing.T) {
 	require.Error(t, err)
 
 	// assign the sa to the org with the override. should succeed
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:                      "Viewer",
 		OrgID:                     u.OrgID,
 		UserID:                    sa.ID,
@@ -890,7 +890,7 @@ func TestIntegrationSQLStore_AddOrgUser(t *testing.T) {
 
 	// assert the org has been correctly set
 	saFound := new(user.User)
-	err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		has, err := sess.ID(sa.ID).Get(saFound)
 		if err != nil {
 			return err
@@ -919,7 +919,7 @@ func TestIntegration_SQLStore_GetOrgUsers(t *testing.T) {
 
 	orgSvc, userSvc := createOrgAndUserSvc(t, store, cfg)
 
-	o, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	seedOrgUsers(t, &orgUserStore, 10, userSvc, o.ID)
@@ -970,7 +970,7 @@ func TestIntegration_SQLStore_GetOrgUsers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), tt.query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), tt.query)
 			require.NoError(t, err)
 			require.Len(t, result.OrgUsers, tt.expectedNumUsers)
 
@@ -988,7 +988,7 @@ func seedOrgUsers(t *testing.T, orgUserStore store, numUsers int, usrSvc user.Se
 
 	// Seed users
 	for i := 1; i <= numUsers; i++ {
-		user, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		user, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Login: fmt.Sprintf("user-%d", i),
 		})
 		require.NoError(t, err)
@@ -998,7 +998,7 @@ func seedOrgUsers(t *testing.T, orgUserStore store, numUsers int, usrSvc user.Se
 			role = org.RoleAdmin
 		}
 
-		err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+		err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 			Role:   role,
 			OrgID:  orgID,
 			UserID: user.ID,
@@ -1031,7 +1031,7 @@ func TestIntegration_SQLStore_GetOrgUsers_PopulatesCorrectly(t *testing.T) {
 	}
 	_, usrSvc := createOrgAndUserSvc(t, store, cfg)
 
-	id, err := orgUserStore.Insert(context.Background(),
+	id, err := orgUserStore.Insert(t.Context(),
 		&org.Org{
 			ID:      1,
 			Created: constNow,
@@ -1039,7 +1039,7 @@ func TestIntegration_SQLStore_GetOrgUsers_PopulatesCorrectly(t *testing.T) {
 		})
 	require.NoError(t, err)
 
-	newUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	newUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:      "Viewer",
 		Email:      "viewer@localhost",
 		OrgID:      id,
@@ -1048,7 +1048,7 @@ func TestIntegration_SQLStore_GetOrgUsers_PopulatesCorrectly(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:   "Viewer",
 		OrgID:  1,
 		UserID: newUser.ID,
@@ -1063,7 +1063,7 @@ func TestIntegration_SQLStore_GetOrgUsers_PopulatesCorrectly(t *testing.T) {
 			Permissions: map[int64]map[string][]string{1: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 		},
 	}
-	result, err := orgUserStore.SearchOrgUsers(context.Background(), query)
+	result, err := orgUserStore.SearchOrgUsers(t.Context(), query)
 	require.NoError(t, err)
 	require.Len(t, result.OrgUsers, 1)
 
@@ -1092,12 +1092,12 @@ func TestIntegration_SQLStore_SearchOrgUsers(t *testing.T) {
 
 	orgSvc, userSvc := createOrgAndUserSvc(t, store, cfg)
 
-	o, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	seedOrgUsers(t, &orgUserStore, 10, userSvc, o.ID)
 
-	user1, err := userSvc.GetByLogin(context.Background(), &user.GetUserByLoginQuery{LoginOrEmail: "user-1"})
+	user1, err := userSvc.GetByLogin(t.Context(), &user.GetUserByLoginQuery{LoginOrEmail: "user-1"})
 	require.NoError(t, err)
 
 	cfg.HiddenUsers = map[string]struct{}{
@@ -1200,7 +1200,7 @@ func TestIntegration_SQLStore_SearchOrgUsers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			result, err := orgUserStore.SearchOrgUsers(context.Background(), tt.query)
+			result, err := orgUserStore.SearchOrgUsers(t.Context(), tt.query)
 			require.NoError(t, err)
 			assert.Len(t, result.OrgUsers, tt.expectedNumUsers)
 
@@ -1226,13 +1226,13 @@ func TestIntegration_SQLStore_SearchOrgUsers(t *testing.T) {
 			Limit: 5,
 			Page:  1,
 		}
-		result, err := orgUserStore.SearchOrgUsers(context.Background(), query)
+		result, err := orgUserStore.SearchOrgUsers(t.Context(), query)
 		require.NoError(t, err)
 		assert.Len(t, result.OrgUsers, 5)
 		assert.Equal(t, int64(8), result.TotalCount)
 
 		query.Page = 2
-		result, err = orgUserStore.SearchOrgUsers(context.Background(), query)
+		result, err = orgUserStore.SearchOrgUsers(t.Context(), query)
 		require.NoError(t, err)
 		assert.Len(t, result.OrgUsers, 3)
 		assert.Equal(t, int64(8), result.TotalCount)
@@ -1251,7 +1251,7 @@ func TestIntegration_SQLStore_SearchOrgUsers(t *testing.T) {
 				Permissions: map[int64]map[string][]string{o.ID: {accesscontrol.ActionOrgUsersRead: {accesscontrol.ScopeUsersAll}}},
 			},
 		}
-		result, err := orgUserStore.SearchOrgUsers(context.Background(), query)
+		result, err := orgUserStore.SearchOrgUsers(t.Context(), query)
 		require.NoError(t, err)
 		assert.Len(t, result.OrgUsers, 10)
 		assert.Equal(t, int64(10), result.TotalCount)
@@ -1269,43 +1269,43 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 
 	orgSvc, usrSvc := createOrgAndUserSvc(t, store, cfg)
 
-	o, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: MainOrgName})
+	o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: MainOrgName})
 	require.NoError(t, err)
 
 	// create 2nd org
-	o2, err := orgSvc.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org 2"})
+	o2, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org 2"})
 	require.NoError(t, err)
 
 	// create org and admin
-	_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login: "admin",
 		OrgID: o.ID,
 	})
 	require.NoError(t, err)
 
 	// create a user with no org
-	viewer, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	viewer, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:        "viewer",
 		SkipOrgSetup: true,
 	})
 	require.NoError(t, err)
 
 	// create a user with no org
-	viewer2, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	viewer2, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:        "viewer2",
 		SkipOrgSetup: true,
 	})
 	require.NoError(t, err)
 
 	// create a user with no org
-	viewer3, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	viewer3, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:        "viewer3",
 		SkipOrgSetup: true,
 	})
 	require.NoError(t, err)
 
 	// create an admin user with no org
-	admin, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	admin, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:        "serverAdmin",
 		SkipOrgSetup: true,
 		IsAdmin:      true,
@@ -1313,7 +1313,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// assign the user to the org
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:   "Viewer",
 		OrgID:  o.ID,
 		UserID: viewer.ID,
@@ -1321,7 +1321,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// assign the admin user to the org
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:   "Admin",
 		OrgID:  o.ID,
 		UserID: admin.ID,
@@ -1329,7 +1329,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// assign the viewer3 user to the 2nd org
-	err = orgUserStore.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+	err = orgUserStore.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 		Role:   "Viewer",
 		OrgID:  o2.ID,
 		UserID: viewer3.ID,
@@ -1337,7 +1337,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// remove the user org
-	err = orgUserStore.RemoveOrgUser(context.Background(), &org.RemoveOrgUserCommand{
+	err = orgUserStore.RemoveOrgUser(t.Context(), &org.RemoveOrgUserCommand{
 		UserID:                   viewer.ID,
 		OrgID:                    o.ID,
 		ShouldDeleteOrphanedUser: true,
@@ -1345,7 +1345,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// remove the admin user
-	err = orgUserStore.RemoveOrgUser(context.Background(), &org.RemoveOrgUserCommand{
+	err = orgUserStore.RemoveOrgUser(t.Context(), &org.RemoveOrgUserCommand{
 		UserID:                   admin.ID,
 		OrgID:                    o.ID,
 		ShouldDeleteOrphanedUser: true,
@@ -1353,7 +1353,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// remove the viewer3 user from first org they don't belong to
-	err = orgUserStore.RemoveOrgUser(context.Background(), &org.RemoveOrgUserCommand{
+	err = orgUserStore.RemoveOrgUser(t.Context(), &org.RemoveOrgUserCommand{
 		UserID:                   viewer3.ID,
 		OrgID:                    o.ID,
 		ShouldDeleteOrphanedUser: true,
@@ -1361,7 +1361,7 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// remove the viewer2 user from first org they don't belong to
-	err = orgUserStore.RemoveOrgUser(context.Background(), &org.RemoveOrgUserCommand{
+	err = orgUserStore.RemoveOrgUser(t.Context(), &org.RemoveOrgUserCommand{
 		UserID:                   viewer2.ID,
 		OrgID:                    o.ID,
 		ShouldDeleteOrphanedUser: true,
@@ -1369,27 +1369,27 @@ func TestIntegration_SQLStore_RemoveOrgUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// verify the user is deleted
-	_, err = usrSvc.GetByID(context.Background(), &user.GetUserByIDQuery{
+	_, err = usrSvc.GetByID(t.Context(), &user.GetUserByIDQuery{
 		ID: viewer.ID,
 	})
 	require.ErrorIs(t, err, user.ErrUserNotFound)
 
 	// verify the admin user is not deleted
-	usr, err := usrSvc.GetByID(context.Background(), &user.GetUserByIDQuery{
+	usr, err := usrSvc.GetByID(t.Context(), &user.GetUserByIDQuery{
 		ID: admin.ID,
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, usr)
 
 	// verify the viewer2 user is not deleted
-	_, err = usrSvc.GetByID(context.Background(), &user.GetUserByIDQuery{
+	_, err = usrSvc.GetByID(t.Context(), &user.GetUserByIDQuery{
 		ID: viewer2.ID,
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, usr)
 
 	// verify the viewer3 user is not deleted
-	_, err = usrSvc.GetByID(context.Background(), &user.GetUserByIDQuery{
+	_, err = usrSvc.GetByID(t.Context(), &user.GetUserByIDQuery{
 		ID: viewer3.ID,
 	})
 	require.NoError(t, err)
@@ -1607,7 +1607,7 @@ func createOrgAndUserSvc(t *testing.T, store db.DB, cfg *setting.Cfg) (org.Servi
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider)
 	orgService, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(

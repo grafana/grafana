@@ -1124,7 +1124,7 @@ func TestMetrics(t *testing.T) {
 		opts := validOptions()
 		opts.ConstLabels = prometheus.Labels{"service": "a"}
 		cache := newTestCache(t, opts, &scriptedLoader{})
-		_, err := cache.Get(context.Background(), "key")
+		_, err := cache.Get(t.Context(), "key")
 		require.NoError(t, err)
 
 		registry := prometheus.NewPedanticRegistry()

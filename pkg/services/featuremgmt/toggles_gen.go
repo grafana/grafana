@@ -962,6 +962,10 @@ const (
 	// Allow recursive folder filters in per-resource search APIs
 	FlagSearchPerResourceFolderTree = "search.perResourceFolderTree"
 
+	// FlagSearchElasticsearchPilot
+	// Use the configured Elasticsearch search adapter for the pilot dashboard namespace
+	FlagSearchElasticsearchPilot = "search.elasticsearchPilot"
+
 	// FlagAlertingHybridSearch
 	// Enables hybrid (lexical and semantic) search for alert rules in unified storage
 	FlagAlertingHybridSearch = "alerting.hybridSearch"
@@ -1053,6 +1057,10 @@ const (
 	// FlagAlertingFolderHasRulesLabel
 	// Maintain the alerting.grafana.app/has-rules label on folders that contain Grafana-managed alert or recording rules, so folders holding rules can be queried by label selector
 	FlagAlertingFolderHasRulesLabel = "alerting.folderHasRulesLabel"
+
+	// FlagAlertingRemoteSmtpDisabled
+	// Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled
+	FlagAlertingRemoteSmtpDisabled = "alerting.remoteSmtpDisabled"
 
 	// FlagDatasourcesApiServerConnectToHostedGrafanaDatabases
 	// Connect to hosted grafana databases from datasource API servers

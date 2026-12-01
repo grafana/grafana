@@ -267,7 +267,7 @@
     "@formatjs/intl-durationformat": "^0.13.0",
     "@grafana/alerting": "workspace:*",
     "@grafana/api-clients": "workspace:*",
-    "@grafana/assistant": "0.1.35",
+    "@grafana/assistant": "0.1.36",
     "@grafana/aws-sdk": "^0.13.0",
     "@grafana/data": "workspace:*",
     "@grafana/e2e-selectors": "workspace:*",
@@ -291,10 +291,10 @@
     "@hello-pangea/dnd": "18.0.1",
     "@kusto/monaco-kusto": "^10.0.0",
     "@leeoniya/ufuzzy": "1.0.19",
-    "@lezer/common": "1.5.6",
+    "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
-    "@lezer/lr": "1.4.12",
-    "@lezer/markdown": "1.8.1",
+    "@lezer/lr": "1.4.13",
+    "@lezer/markdown": "1.8.2",
     "@locker/near-membrane-dom": "0.19.1",
     "@locker/near-membrane-shared": "0.19.1",
     "@msagl/core": "^1.1.19",
@@ -342,7 +342,7 @@
     "html-to-image": "1.11.13",
     "i18next": "^27.0.0",
     "idb": "^8.0.3",
-    "immer": "11.2.10",
+    "immer": "11.2.13",
     "immutable": "5.2.1",
     "infinite-viewer": "^0.29.1",
     "ix": "^7.0.0",
@@ -356,7 +356,7 @@
     "lossless-json": "^4.1.1",
     "marked": "18.3.0",
     "memoize-one": "7.0.0",
-    "mermaid": "12.3.0",
+    "mermaid": "12.4.0",
     "micro-memoize": "^5.0.0",
     "ml-regression-polynomial": "^4.0.0",
     "ml-regression-simple-linear": "^3.0.0",
@@ -416,7 +416,7 @@
   "engines": {
     "node": ">= 22 <27"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.24.0",
   "msw": {
     "workerDirectory": [
       "public"

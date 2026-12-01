@@ -54,6 +54,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `lokiLabelNamesQueryApi`                     | Defaults to using the Loki `/labels` API instead of `/series`                                                                       | Yes                |
 | `unifiedNavbars`                             | Enables unified navbars                                                                                                             |                    |
 | `grafanaAssistantInProfilesDrilldown`        | Enables integration with Grafana Assistant in Profiles Drilldown                                                                    | Yes                |
+| `alertingImportAlertmanagerAPI`              | Enables the API to import Alertmanager configuration                                                                                |                    |
 | `otelLogsFormatting`                         | Applies OTel formatting templates to displayed logs                                                                                 | Yes                |
 | `alertingNotificationHistory`                | Enables the notification history feature                                                                                            | Yes                |
 | `newClickhouseConfigPageDesign`              | Enables new design for the Clickhouse data source configuration page                                                                | Yes                |
@@ -63,6 +64,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `lokiAlignedQuerySplitting`                  | Aligns query splitting chunks with UTC midnight                                                                                     | Yes                |
 | `profilesHeatmap`                            | Enables heatmap visualization support for Pyroscope profiles                                                                        | Yes                |
 | `datasources.useNewStackInfoToSettingsCache` | Use the new cache for datasource.StackInfoToSettings, backend flag                                                                  |                    |
+| `alerting.syncExternalAlertmanager`          | Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source                  |                    |
 | `grafana.dashboardSettingsRedesign`          | Redesigns dashboard settings page into Advanced Settings in a modal window                                                          | Yes                |
 | `grafana.thresholdsInterpolation`            | Enables using dashboard variables in panel threshold values                                                                         | Yes                |
 | `grafana.dashboardAutoGridDefault`           | Uses auto grid as the default layout for new dashboards                                                                             | Yes                |
@@ -92,7 +94,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `azureMonitorLogsBuilderEditor`      | Enables the logs builder mode for the Azure Monitor data source                                                                |
 | `datasources.azureMonitorBatchAPI`   | Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request |
 | `alertingListViewV2PreviewToggle`    | Enables the alerting list view v2 preview toggle                                                                               |
-| `alertingImportAlertmanagerAPI`      | Enables the API to import Alertmanager configuration                                                                           |
 | `grafana.newTextPanel`               | Enables the new text panel                                                                                                     |
 | `text.newFeatures`                   | Enables the new features in text panel                                                                                         |
 | `interactiveLearning`                | Enables the interactive learning app                                                                                           |
