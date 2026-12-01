@@ -371,7 +371,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	corepluginRegistry := coreplugin.ProvideCoreRegistry(tracer, graphiteService, testdatasourceService, grafanadsService)
 	backendFactoryProvider := coreplugin.ProvideCoreProvider(corepluginRegistry)
 	processService := process.ProvideService()
-	quotaService := quotaimpl.ProvideService(ctx, legacyDatabaseProvider, configProvider)
+	quotaService := quotaimpl.ProvideService(legacyDatabaseProvider, configProvider)
 	databaseDatabase := database2.ProvideDatabase(sqlStore, tracer)
 	registerer := metrics.ProvideRegisterer()
 	dataKeyStorage, err := encryption.ProvideDataKeyStorage(databaseDatabase, tracer, registerer)
@@ -1188,7 +1188,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	corepluginRegistry := coreplugin.ProvideCoreRegistry(tracer, graphiteService, testdatasourceService, grafanadsService)
 	backendFactoryProvider := coreplugin.ProvideCoreProvider(corepluginRegistry)
 	processService := process.ProvideService()
-	quotaService := quotaimpl.ProvideService(ctx, legacyDatabaseProvider, configProvider)
+	quotaService := quotaimpl.ProvideService(legacyDatabaseProvider, configProvider)
 	databaseDatabase := database2.ProvideDatabase(sqlStore, tracer)
 	registerer := metrics.ProvideRegistererForTest()
 	dataKeyStorage, err := encryption.ProvideDataKeyStorage(databaseDatabase, tracer, registerer)
@@ -1949,7 +1949,7 @@ func InitializeForCLI(ctx context.Context, cfg *setting.Cfg) (server.Runner, err
 		return server.Runner{}, err
 	}
 	secretsMigrator := migrator7.ProvideSecretsMigrator(serviceService, secretsService, sqlStore, ossImpl, featureToggles)
-	quotaService := quotaimpl.ProvideService(ctx, legacyDatabaseProvider, configProvider)
+	quotaService := quotaimpl.ProvideService(legacyDatabaseProvider, configProvider)
 	publisher := legacywatch.ProvideDisabledPublisher()
 	eventualRestConfigProvider := apiserver.ProvideEventualRestConfigProvider()
 	userCleaner := dashboardpreferences.ProvideUserCleaner(eventualRestConfigProvider)
@@ -2110,7 +2110,7 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	if err != nil {
 		return nil, err
 	}
-	quotaService := quotaimpl.ProvideService(contextContext, legacyDatabaseProvider, configProvider)
+	quotaService := quotaimpl.ProvideService(legacyDatabaseProvider, configProvider)
 	publisher := legacywatch.ProvideDisabledPublisher()
 	eventualRestConfigProvider := apiserver.ProvideEventualRestConfigProvider()
 	userCleaner := dashboardpreferences.ProvideUserCleaner(eventualRestConfigProvider)
