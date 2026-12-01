@@ -10,6 +10,8 @@ export type StatComparisonValue = 'percent' | 'absolute' | 'both';
 // Stat v2 options layered on top of the shared v1 options, which cannot change. Both are optional so
 // panels saved before v2 resolve to small and wide without any defaults being written to the JSON.
 export interface StatV2Options extends Options {
+  showLabel?: boolean;
+  labelText?: string;
   size?: StatSize;
   layout?: StatLayoutFormat;
   colorStyle?: StatColorStyle;
