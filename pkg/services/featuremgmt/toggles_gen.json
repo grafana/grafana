@@ -2506,6 +2506,7 @@
         "name": "datetime.useLuxon",
         "resourceVersion": "1791915821598",
         "creationTimestamp": "2026-08-05T19:17:22Z",
+        "deletionTimestamp": "2026-12-01T22:56:08Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-10-13 18:23:41.598138 +0000 UTC"
         }
