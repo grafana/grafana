@@ -39,6 +39,8 @@ func TestValidateSecureValue(t *testing.T) {
 			require.Equal(t, "metadata.name", errs[0].Field)
 			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Update))
 			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Delete))
+			// A new version of an existing secure value is validated with the create checks but has an old version.
+			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Create))
 		})
 
 		t.Run("the `description` must be present", func(t *testing.T) {

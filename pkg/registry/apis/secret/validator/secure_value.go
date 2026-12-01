@@ -47,7 +47,8 @@ func (v *secureValueValidator) Validate(sv, oldSv *secretv1beta1.SecureValue, op
 		return errs
 	}
 	// Keep resource identifiers within the legacy permission table limit.
-	if operation == admission.Create && len(sv.Name) > contracts.SecureValueNameMaxLength {
+	// Only enforced for new resources, so existing secure values with longer names can still be updated.
+	if oldSv == nil && operation == admission.Create && len(sv.Name) > contracts.SecureValueNameMaxLength {
 		errs = append(errs, field.TooLong(field.NewPath("metadata", "name"), sv.Name, contracts.SecureValueNameMaxLength))
 	}
 
