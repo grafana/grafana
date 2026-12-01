@@ -2,6 +2,7 @@ package folder
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
@@ -76,4 +77,22 @@ func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourc
 		target.SearchAddress = address
 	}
 	return target
+}
+
+// legacyDBTimeouts bounds how long a legacy-database call may run, so a shard that accepts queries
+// but never answers cannot hold a cascade worker. A pass lists before it deletes, so the list
+// budget catches an unresponsive shard first. Deleting is unbounded by default because a folder's
+// rules go in one transaction, and a deadline shorter than that would retry forever.
+//
+// These do not bound waiting for a free connection: sqlstore begins the transaction before it
+// attaches this context, so a saturated pool is governed by [legacy_databases] max_open_conn
+// instead. Nor do they bound dialling, which is the driver's own timeout in the connection string.
+//
+// [operator]
+// legacy_db_list_timeout =
+// legacy_db_delete_timeout = (0 disables)
+func legacyDBTimeouts(cfg *setting.Cfg) (list, del time.Duration) {
+	sec := cfg.SectionWithEnvOverrides("operator")
+	return sec.Key("legacy_db_list_timeout").MustDuration(10 * time.Second),
+		sec.Key("legacy_db_delete_timeout").MustDuration(0)
 }
