@@ -14,6 +14,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import { AlertmanagerPageWrapper } from './components/AlertingPageWrapper';
 import { GrafanaAlertmanagerWarning } from './components/GrafanaAlertmanagerWarning';
+import { SilenceAlternatives } from './components/silences/SilenceAlternatives';
 import { SilencesEditor } from './components/silences/SilencesEditor';
 import { hasAnyPermission, isLoading } from './hooks/abilities/abilityUtils';
 import { useSilenceAbility } from './hooks/abilities/alertmanager/useSilenceAbility';
@@ -97,6 +98,7 @@ const SilencesEditorComponent = () => {
   return (
     <>
       <GrafanaAlertmanagerWarning currentAlertmanager={selectedAlertmanager} />
+      <SilenceAlternatives />
       <SilencesEditor
         formValues={formValues}
         alertManagerSourceName={selectedAlertmanager}
