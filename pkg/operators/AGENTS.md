@@ -1,36 +1,36 @@
 # AGENTS.md — Operators
 
-How to build an operator in `pkg/operators`. Read [`README.md`](README.md) first for how operators are hosted, standalone or in-process.
+How to build an operator in `pkg/operators`. Read [`README.md`](README.md) first to see how operators run, standalone or in-process.
 
 ## The operator shape
 
-Declare one exported `runner.Operator` value per operator, in its own package under `pkg/operators/<name>/`:
+Each operator lives in its own package, `pkg/operators/<name>/`, and exports one `runner.Operator`:
 
 ```go
 var Operator = runner.Operator{
-	Name:        "my-controller",           // GF_OPERATOR_NAME and the service name
+	Name:        "my-controller", // GF_OPERATOR_NAME and the service name
 	Description: "What it reconciles",
-	Logger:      "my-controller",           // optional, defaults to Name
 	Defaults:    runner.Options{Workers: 1, Resync: time.Minute, DrainTimeout: 30 * time.Second},
-	NoNATS:      false,                     // true if the operator never reads rt.Subscriber
+	NoNATS:      false, // true if the operator never reads rt.Subscriber
 	Build:       build,
 }
 ```
 
-- `NoNATS: true` leaves `rt.Subscriber` nil on either host, so a standalone host neither dials NATS nor registers its metrics. Set it when the operator consumes no NATS deltas.
-- `RequireExternalNATS: true` makes a standalone operator fail at startup when `[nats]` is enabled but unusable. Leave it off unless the operator cannot work on re-lists alone.
+- Set `NoNATS: true` if the operator doesn't use NATS. `rt.Subscriber` is then always nil.
+- Set `RequireExternalNATS: true` only if a standalone operator can't work without NATS.
+- If the server must hand the operator its own services, export a constructor that takes options, as `provisioning.NewRepoOperator(opts ...Option)` does. Keep the exported standalone value option-free.
 
 ## Build and Run
 
-`Build(rt *runner.Runtime) (*runner.Parts, error)` runs before any service starts. Only read configuration and construct things there: clients, controllers, informers. Don't start goroutines, dial connections that need cleanup, or block. Return configuration errors from `Build` so the operator fails at startup.
+`Build(rt *runner.Runtime) (*runner.Parts, error)` runs before anything starts. Only read settings and create clients, informers and controllers there. Don't start goroutines or block. Return config errors from `Build` so the operator fails at startup.
 
 `Parts` holds what runs:
 
-- `Services`: `dskit` services started in order after the host's own services and stopped in reverse order. If one fails, the operator's context is cancelled and `runner.Run` returns that failure.
-- `Run(ctx, ready)`: runs the controllers until `ctx` is done. Call `ready()` once the controllers serve. Release anything opened here with `defer`.
-- `ShutdownTimeout`: bounds how long `Run` may take to return after `ctx` is done. Zero waits forever.
+- `Services`: started in order and stopped in reverse order. If one fails, the operator stops with that error.
+- `Run(ctx, ready)`: runs the controllers until `ctx` is done. Call `ready()` once they serve.
+- `ShutdownTimeout`: how long `Run` may take to return after `ctx` is done. Zero means no limit.
 
-Most controllers end `Run` with `runner.SyncThenRun`: start the informers first, then
+Most controllers end `Run` with `runner.SyncThenRun`. It waits for the informer caches to sync, calls `ready`, then runs the controller:
 
 ```go
 return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
@@ -38,35 +38,42 @@ return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
 }, registration.HasSynced)
 ```
 
-It waits for the caches to sync, calls `ready`, then runs the controller. If `ctx` ends first, it returns the context's cause and never reports ready. `pkg/operators/folder/controller.go` is a complete example.
+`pkg/operators/folder/controller.go` is a complete example.
 
 ## Clients and Options
 
-- `rt.Clients` is the `runner.Clients` interface. Get every apiserver client from it: `RESTConfig(serverURLKey, audience)` or `RESTClient(serverURLKey, audience)`. Always pass the real `[operator]` key (`<group>_server_url`) and the API group as the audience, so `Build` works on both hosts.
-- Never build TLS settings or a token exchange client yourself, and never read `[operator]` server URLs or `[grpc_client_authentication]` directly for apiserver access. In-process, `rt.Clients` serves the loopback config and ignores those keys.
-- When the operator really needs TLS settings or token exchange (for example a direct unified storage connection), get them through `runner.Remote(rt.Clients)`. It returns `runner.ErrNotRemote` in-process, which makes the operator standalone-only; return that error from `Build`.
-- Read `rt.Options` (`Workers`, `Resync`, `DrainTimeout`) instead of parsing the shared `[operator]` keys. Standalone resolves them from `[operator]`; in-process uses `Defaults` as is. Operator-specific keys go under `[operator]` with `rt.Cfg.SectionWithEnvOverrides("operator")`; document them in the operator's README.
-- `rt.Subscriber` may be nil. Check `nats.Enabled(rt.Subscriber)` and fall back to an apiserver watch or informer.
-- `rt.Logger`, `rt.Registerer` and `rt.Tracer` are never nil inside `Build`. Register metrics on `rt.Registerer`, not the global registry, because in-process operators share a process with the server.
+- `rt.Clients` has one method: `RESTConfig(serverURLKey, audience)`. Pass the `[operator]` key for the API group (`<group>_server_url`) and the group as the audience. For an untyped client, use `runner.RESTClient(rt.Clients, serverURLKey, audience)`.
+- Don't build TLS settings or token exchange yourself, and don't read `[operator]` URLs or `[grpc_client_authentication]` directly. In-process, `rt.Clients` returns the loopback config and those keys don't apply.
+- If the operator really needs TLS or token exchange, call `runner.Remote(rt.Clients)`. It returns `runner.ErrNotRemote` in-process, so the operator becomes standalone-only.
+- Read `rt.Options` (`Workers`, `Resync`, `DrainTimeout`) instead of parsing settings. Standalone fills them from `[operator]`; in-process fills them from `inprocess.Options.Settings`, falling back to `Defaults`.
+- Put operator-specific settings in a struct with a getter that returns the value the host passed in, or reads `[operator]` otherwise. See `RepositorySettings` and `WithRepositorySettings` in `provisioning/settings.go`.
+- `rt.Subscriber` can be nil. Check `nats.Enabled(rt.Subscriber)` and fall back to a watch or informer.
+- Register metrics on `rt.Registerer`, never the global registry. In-process, the operator shares the server's registry.
 
 ## Register the operator
 
-- **Standalone**: add `standalone.Register(<name>.Operator)` to `pkg/operators/register.go`. `pkg/cmd/grafana` imports that package for its `init`.
-- **In-process**: follow the provisioning services, for example `ProvideJobCleanupService` in `pkg/registry/apis/provisioning/job_cleanup.go`. A Wire provider wraps the operator in a named type with `inprocess.New(op, cfg, registerer, awaitStart, inprocess.Options{...})`. Pass the server's `cfg` and registerer. `awaitStart` must wait for the loopback config of the API the operator uses (provisioning uses `APIBuilder.awaitLoopbackConfig`, the post-start hook's unrouted config); it runs when the service starts, never inside a provider. Set `Options.Disabled` from configuration, and leave `Options.Subscriber` unset if the operator must not use NATS. Register the provider in `pkg/registry/apis/wireset.go`, add the type to `ProvideOperators` in `pkg/registry/operators`, and run `make gen-go`.
-- A background service that is not an operator (for example provisioning's bootstrap or usage stats) goes in `pkg/registry/backgroundsvcs`, not in `ProvideOperators`.
+- **Standalone**: add `standalone.Register(<name>.Operator)` to `pkg/operators/register.go`.
+- **In-process**: put the host next to the operator, as `pkg/operators/provisioning/inprocess.go` does:
+  - Write a Wire provider that returns a named type wrapping `inprocess.New(op, cfg, registerer, awaitStart, inprocess.Options{...})`.
+  - Pass the server's services as options, and settings from the feature's own config section as `inprocess.Options.Settings` and typed options.
+  - `awaitStart` must wait for the loopback config of the API the operator uses. It runs when the service starts, never inside the provider.
+  - Set `Options.Disabled` from config.
+  - Register the provider in `pkg/registry/apis/wireset.go`, add the type to `ProvideOperators` in `pkg/registry/operators`, then run `make gen-go`.
+- A background service that isn't an operator, such as provisioning's bootstrap, goes in `pkg/registry/backgroundsvcs`, not in `ProvideOperators`.
 
 ## Tests
 
-- Test `Build` against a `runner.Runtime` you construct: `setting.NewCfg()` with the keys set, `runner.NewClients(cfg)` for standalone or `runner.NewLoopbackClients(&rest.Config{...})` for in-process.
-- To exercise the in-process lifecycle, run the operator through `inprocess.New` with an `awaitStart` that returns a test config. `pkg/operators/inprocess/inprocess_test.go` and `pkg/registry/apis/provisioning/inprocess_service_test.go` show the pattern.
-- When you add an in-process operator, extend the `ProvideOperators` test in `pkg/registry/operators`.
-- Cover the cases hosts differ on: NATS disabled (`rt.Subscriber == nil`), loopback clients, and `ctx` cancelled before the caches sync.
-- Use `testing/synctest` instead of sleeps for anything time-based.
+- Test `Build` with a `runner.Runtime` you build yourself: `setting.NewCfg()` with your keys, plus `runner.NewClients(cfg)` for standalone or `runner.NewLoopbackClients(&rest.Config{...})` for in-process.
+- Test the in-process host by running the operator through it on a loopback config against a fake API. See `provisioning/inprocess_host_test.go`.
+- Cover what differs between hosts: no NATS, loopback clients, host-supplied options and settings, and `ctx` cancelled before the caches sync.
+- Extend the `ProvideOperators` test when you add an in-process operator.
+- Use `testing/synctest` instead of sleeps.
 
 ## Gotchas
 
-- **Import cycles**: `runner`, `inprocess`, `supervision` and operator packages must not import `pkg/server`. The server has to import them to host operators in-process. Only `standalone` and `register.go` import `pkg/server`.
-- **Wire**: changes to providers or the background service registry need `make gen-go`. Never block on the loopback config in a provider; Grafana hangs at startup.
-- **enterprise_imports**: `pkg/extensions/enterprise_imports.go` lists OSS packages Grafana Enterprise imports and is generated. Don't edit it by hand. If you rename or move a package listed there (`pkg/operators/provisioning`, `runner`, `standalone`, `pkg/registry/operators`), the Enterprise build breaks; keep the import path or coordinate the change and regenerate it with `make generate-enterprise-imports` from a checkout with Enterprise.
-- **Shared process**: in-process, the operator shares the global OpenTelemetry provider, Prometheus registry and logger with the server. Don't replace globals or call `os.Exit`.
-- **Cancellation**: return `ctx` errors from `Run` as they are. `runner.Run` turns a cancellation caused by a failed service into that failure, so don't wrap or swallow it.
+- **Import cycles**: `runner`, `inprocess`, `supervision` and operator packages must not import `pkg/server`. Only `standalone` and `register.go` do. Put tests that run an operator through `standalone` in an external `_test` package, as `provisioning/standalone_test.go` does. Otherwise the Enterprise Wire build hits an import cycle.
+- **Wire**: run `make gen-go` after changing providers. The Enterprise Wire output must be regenerated in Grafana Enterprise too, and merged together with the OSS change. Never wait for the loopback config inside a provider, or Grafana hangs at startup.
+- **Enterprise hooks**: `provisioning.RegisterRunnerOptions` hooks apply only to the exported standalone definitions, not to in-process operators.
+- **enterprise_imports**: `pkg/extensions/enterprise_imports.go` lists OSS packages that Enterprise imports, such as `pkg/operators/provisioning`, `runner`, `standalone` and `pkg/registry/operators`. It's generated, so don't edit it by hand. Renaming or moving one of these packages breaks the Enterprise build.
+- **Shared process**: in-process, the operator shares the server's tracer, metrics registry and logger. Don't replace globals or call `os.Exit`.
+- **Cancellation**: return `ctx` errors from `Run` unchanged. `runner.Run` relies on them to report which service failed.
