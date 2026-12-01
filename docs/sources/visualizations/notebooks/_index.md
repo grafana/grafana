@@ -196,17 +196,22 @@ The **New from Saved Queries** option only displays when you have permission to 
 
 To add a visualization from a saved query, follow these steps:
 
-1. In edit mode, select **New from Saved Queries** in one of the following ways:
-   - Type a forward slash (`/`) in an empty text block, hover your cursor over **Visualization**, and select **New from Saved Queries**. The text block becomes the visualization block.
-   - Click the plus icon at the top-left corner of a block, hover your cursor over **Visualization**, and select **New from Saved Queries**. Grafana adds the visualization block above the current block.
-   - At the bottom of the notebook, click the drop-down arrow next to **Visualization** and select **New from Saved Queries**. Grafana adds the visualization block at the end of the notebook.
+1. Navigate to **Notebooks**.
+1. Open the notebook to which you want to add the visualization.
+1. Click **Editing** in the mode selector drop-down.
+1. Do one of the following:
+
+   - To replace an empty text block, type `/`, hover over **Visualization**, and select **New from Saved Queries**.
+   - To add the visualization above another block, click the plus icon at the block's top-left corner, hover over **Visualization**, and select **New from Saved Queries**.
+   - To add it at the end of the notebook, click the **Visualization** drop-down and select **New from Saved Queries**.
 
 1. In the [**Saved queries** dialog box](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries-dialog-box), select the query you want to use.
 
-The new block uses the saved query title as its panel title.
+   The new block uses the saved query title as its panel title.
+
 Grafana suggests a visualization type based on the query results for the notebook's time range.
 If the query doesn't return enough data for a suggestion, a **No visualization found** warning displays and the block uses the default visualization.
-To choose a different type, use **Change visualization**.
+To choose a different visualization type, click **Change visualization**.
 
 If you close the **Saved queries** dialog box without selecting a query, Grafana doesn't add a block.
 
