@@ -5,7 +5,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -44,7 +43,7 @@ func TestMain(m *testing.M) {
 func TestCompatSetup(t *testing.T) {
 	h := compat.NewHelper(t)
 	versions := dashboardVersions(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, err := resource(h, folderGVR).Create(ctx, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": folderGVR.GroupVersion().String(),
@@ -124,7 +123,7 @@ func TestCompatVerify(t *testing.T) {
 	h := compat.NewHelper(t)
 	versions := dashboardVersions(t, h)
 	writes := readFixtureWrites(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, trip := range roundTrips {
 		t.Run(trip.name, func(t *testing.T) {
 			written, exists := writes[trip.name]
@@ -359,7 +358,7 @@ func (c client) create(t *testing.T, name string, want savedRevision) {
 	if want.message != "" {
 		annotations[utils.AnnoKeyMessage] = want.message
 	}
-	_, err := c.Create(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	_, err := c.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": c.apiGroupVersion(),
 		"kind":       "Dashboard",
 		"metadata":   map[string]any{"name": c.fixture(name), "annotations": annotations},
@@ -403,7 +402,7 @@ func (c client) saveConvertedV2(t *testing.T, name string, want savedRevision) {
 // spec, and leaves out the resourceVersion, so the save does not depend on it.
 func (c client) saveSpec(t *testing.T, live *unstructured.Unstructured, spec map[string]any, message string) {
 	t.Helper()
-	_, err := c.Update(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	_, err := c.Update(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": c.apiGroupVersion(),
 		"kind":       "Dashboard",
 		"metadata": map[string]any{"name": live.GetName(), "annotations": map[string]any{
@@ -505,7 +504,7 @@ func (c client) deleteToTrash(t *testing.T, name string) trashMetadata {
 	live := c.getDashboard(t, name)
 	legacyID := live.GetLabels()[utils.LabelKeyDeprecatedInternalID] //nolint:staticcheck // The restore must preserve this legacy ID.
 	require.NotEmpty(t, legacyID, "legacy ID of %s before delete", c.fixture(name))
-	require.NoError(t, c.Delete(context.Background(), c.fixture(name), metav1.DeleteOptions{}))
+	require.NoError(t, c.Delete(t.Context(), c.fixture(name), metav1.DeleteOptions{}))
 	obj := c.trashEntry(t, name)
 	require.NotNil(t, obj, "%s in the trash in %s", c.fixture(name), c.version)
 	deletedAt := obj.GetDeletionTimestamp()
@@ -526,7 +525,7 @@ func (c client) checkTrashed(t *testing.T, name string) *unstructured.Unstructur
 	require.NotEmpty(t, wantTrash.LegacyID, "manifest legacy ID for %s", c.fixture(name))
 	var forRestore *unstructured.Unstructured
 	for _, v := range c.views() {
-		_, err := v.Get(context.Background(), v.fixture(name), metav1.GetOptions{})
+		_, err := v.Get(t.Context(), v.fixture(name), metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "%s after delete: expected not found, got %v", v.fixture(name), err)
 		obj := v.trashEntry(t, name)
 		require.NotNil(t, obj, "%s in the trash in %s", v.fixture(name), v.version)
@@ -676,7 +675,7 @@ func decodeTrashResults(data []byte) (searchv0.TrashResults, error) {
 
 func (c client) getDashboard(t *testing.T, name string) *unstructured.Unstructured {
 	t.Helper()
-	obj, err := c.Get(context.Background(), c.fixture(name), metav1.GetOptions{})
+	obj, err := c.Get(t.Context(), c.fixture(name), metav1.GetOptions{})
 	require.NoError(t, err, "get %s in %s", c.fixture(name), c.version)
 	require.Equal(t, c.fixture(name), obj.GetName(), "get dashboard in %s", c.version)
 	return obj
@@ -750,7 +749,7 @@ func (c client) trashEntry(t *testing.T, name string) *unstructured.Unstructured
 
 func (c client) listRevisions(t *testing.T, name, label string) []unstructured.Unstructured {
 	t.Helper()
-	list, err := c.List(context.Background(), metav1.ListOptions{
+	list, err := c.List(t.Context(), metav1.ListOptions{
 		LabelSelector: label + "=true",
 		FieldSelector: "metadata.name=" + c.fixture(name),
 	})

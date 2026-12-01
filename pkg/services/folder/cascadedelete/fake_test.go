@@ -338,7 +338,7 @@ func reconcileOnce(t *testing.T, r *Reconciler, m *memStore, name string) (Resul
 	t.Helper()
 	f := m.get(name)
 	require.NotNil(t, f, "folder %q is gone", name)
-	return r.Reconcile(context.Background(), f)
+	return r.Reconcile(t.Context(), f)
 }
 
 // drain reconciles every terminating folder until a pass changes nothing, standing in for the

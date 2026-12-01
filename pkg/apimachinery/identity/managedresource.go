@@ -39,12 +39,30 @@ func CheckClassicFPAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAcce
 	if IsServiceIdentityAuth(auth) {
 		return nil // the file provisioner
 	}
+	if classicFPAssigner != nil && classicFPAssigner(auth) {
+		return nil
+	}
 	return &apierrors.StatusError{ErrStatus: metav1.Status{
 		Status:  metav1.StatusFailure,
 		Code:    http.StatusForbidden,
 		Reason:  metav1.StatusReasonForbidden,
 		Message: "Can not set the classic-file-provisioning resource manager",
 	}}
+}
+
+var classicFPAssigner func(authtypes.AuthInfo) bool
+
+// RegisterClassicFPAssigner sets the caller that may assign classic-file-provisioning, for
+// deployments where the token exchange replaces the service identity. It panics if nil or already
+// set, and is not safe for concurrent use.
+func RegisterClassicFPAssigner(mayAssign func(authtypes.AuthInfo) bool) {
+	if mayAssign == nil {
+		panic("RegisterClassicFPAssigner: the assigner is nil")
+	}
+	if classicFPAssigner != nil {
+		panic("RegisterClassicFPAssigner: an assigner is already registered")
+	}
+	classicFPAssigner = mayAssign
 }
 
 // ManagerKindRegistration represents a manager kind that a build adds on top of the built-in ones.
