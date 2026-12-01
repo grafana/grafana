@@ -10,7 +10,7 @@ import {
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
 
-import { addManifestKinds } from './coreKinds';
+import { addManifestKinds, appKindKey } from './coreKinds';
 
 const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
@@ -36,13 +36,14 @@ function installedPluginId({ appName, group }: AppManifestSpec, installedPluginI
 function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppManifestKind): KindInfo {
   const { kind, plural = `${kind}s`, scope, folderScoped, extensions } = manifestKind;
   const { icon, route, label, labelPlural } = extensions?.ui ?? {};
+  const key = appKindKey({ group: spec.group, kind });
   return {
     group: spec.group,
     kind,
     resource: manifestKind.resource ?? plural.toLowerCase(),
     folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
-    getLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 1, label ?? kind),
-    getPluralLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 2, labelPlural ?? plural),
+    getLabel: translatedLabel(pluginId, key, 1, label ?? kind),
+    getPluralLabel: translatedLabel(pluginId, key, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
     getRoute:
       route && isOwnRoute(pluginId, route)

@@ -188,7 +188,7 @@ export function addManifestKinds(added: KindInfo[]) {
   setAppKinds(added);
 }
 
-function appKindKey({ group, kind }: KindInfo): string {
+export function appKindKey({ group, kind }: Pick<KindInfo, 'group' | 'kind'>): string {
   return `${group}/${kind}`;
 }
 
