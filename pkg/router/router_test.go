@@ -61,7 +61,7 @@ func TestHandleTrees(t *testing.T) {
 	s.served["example"].handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	s.publish(context.Background())
+	s.publish(t.Context())
 
 	for _, tc := range []struct {
 		name    string
@@ -113,7 +113,7 @@ func TestHandleFuncRequestInfo(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNoContent)
 			})
-			router.publish(context.Background())
+			router.publish(t.Context())
 			rec := httptest.NewRecorder()
 			router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, tc.path, nil))
 			require.True(t, called)
@@ -318,7 +318,7 @@ func TestReadyDoesNotFailOnPartialReconcileError(t *testing.T) {
 	r := NewGrafanaRouter(stubLoader{}, nil)
 	r.state.Store(&routerState{phase: serving, err: errors.New("group x failed to load"), served: true})
 
-	if err := r.Ready(context.Background()); err != nil {
+	if err := r.Ready(t.Context()); err != nil {
 		t.Errorf("Ready() = %v, want nil (serving on last-known-good must still be ready)", err)
 	}
 }
@@ -376,9 +376,9 @@ func (erroringLoader) Notify(context.Context) (<-chan struct{}, error) {
 // clients an empty discovery document instead of waiting for a real load.
 func TestReadyFailsAfterTotallyFailedInitialReconcile(t *testing.T) {
 	r := NewGrafanaRouter(erroringLoader{}, nil)
-	_ = r.reconcile(context.Background())
+	_ = r.reconcile(t.Context())
 
-	if err := r.Ready(context.Background()); err == nil {
+	if err := r.Ready(t.Context()); err == nil {
 		t.Error("Ready() = nil after totally failed initial reconcile, want error (nothing has ever been served)")
 	}
 }
@@ -405,9 +405,9 @@ func TestReadyOKWithPartialLoadFailureGivenAtLeastOneServedGroup(t *testing.T) {
 		failingBackend{group: "bad.grafana.app", key: "1"},
 	}}
 	r := NewGrafanaRouter(loader, nil)
-	_ = r.reconcile(context.Background())
+	_ = r.reconcile(t.Context())
 
-	if err := r.Ready(context.Background()); err != nil {
+	if err := r.Ready(t.Context()); err != nil {
 		t.Errorf("Ready() = %v, want nil (one group succeeded, so last-known-good exists)", err)
 	}
 }

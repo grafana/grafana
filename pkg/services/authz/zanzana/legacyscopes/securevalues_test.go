@@ -1,7 +1,6 @@
 package legacyscopes
 
 import (
-	"context"
 	"testing"
 
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
@@ -22,7 +21,7 @@ func TestResolvePermissionsSecureValueScopes(t *testing.T) {
 		} {
 			t.Run(action+"/"+tc.name, func(t *testing.T) {
 				for _, filter := range []string{"", "secret.securevalues:uid:personal-one"} {
-					permissions, err := ResolvePermissions(context.Background(), filter, []PermissionList{{
+					permissions, err := ResolvePermissions(t.Context(), filter, []PermissionList{{
 						Resource: "securevalues", Action: action, List: tc.list,
 					}})
 					require.NoError(t, err)

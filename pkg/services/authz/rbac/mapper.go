@@ -589,6 +589,83 @@ func newSettingsTranslation() translation {
 	}
 }
 
+// newBannersTranslation maps banners.grafana.app/announcement-banners to the
+// enterprise banners:write action, which is granted without a scope: banners
+// apply to the whole namespace.
+//
+// Reads map to banners:write too. Storage authorizes a read as the caller only
+// for writers: an update or delete reads the current object as the caller
+// first. Everyone else reads banners through the router, which serves the
+// kind's reads as the service (pluginroute hardcodedNamespaceReadable), so no
+// read action is needed and none is open to every identity.
+func newBannersTranslation() translation {
+	verbs := []string{
+		utils.VerbGet, utils.VerbList, utils.VerbWatch,
+		utils.VerbCreate, utils.VerbUpdate, utils.VerbPatch, utils.VerbDelete, utils.VerbDeleteCollection,
+	}
+	t := translation{
+		resource:        "banners",
+		attribute:       "uid",
+		verbMapping:     map[string]string{},
+		skipScopeOnVerb: map[string]bool{},
+		folderSupport:   false,
+	}
+	for _, verb := range verbs {
+		t.verbMapping[verb] = "banners:write"
+		t.skipScopeOnVerb[verb] = true
+	}
+	return t
+}
+
+// newUnscopedTranslation maps a resource whose API authorizer checks
+// unscoped read, write and delete actions, with create mapping to write.
+// Every verb skips scope, as the resource's roles grant the actions unscoped.
+func newUnscopedTranslation(resource, readAction, writeAction, deleteAction string) translation {
+	t := translation{
+		resource:  resource,
+		attribute: "uid",
+		verbMapping: map[string]string{
+			utils.VerbGet:              readAction,
+			utils.VerbList:             readAction,
+			utils.VerbWatch:            readAction,
+			utils.VerbCreate:           writeAction,
+			utils.VerbUpdate:           writeAction,
+			utils.VerbPatch:            writeAction,
+			utils.VerbDelete:           deleteAction,
+			utils.VerbDeleteCollection: deleteAction,
+		},
+		skipScopeOnVerb: map[string]bool{},
+		folderSupport:   false,
+	}
+	for verb := range t.verbMapping {
+		t.skipScopeOnVerb[verb] = true
+	}
+	return t
+}
+
+// newInhibitionRuleTranslation maps notifications.alerting.grafana.app
+// inhibitionrules to the alert.notifications.inhibition-rules:* actions, which
+// are scoped by rule UID. Create is checked without a scope, as the rule has
+// no UID yet.
+func newInhibitionRuleTranslation() translation {
+	return translation{
+		resource:  "inhibition-rules",
+		attribute: "uid",
+		verbMapping: map[string]string{
+			utils.VerbGet:              accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+			utils.VerbList:             accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+			utils.VerbWatch:            accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
+			utils.VerbCreate:           accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+			utils.VerbUpdate:           accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+			utils.VerbPatch:            accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
+			utils.VerbDelete:           accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
+			utils.VerbDeleteCollection: accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
+		},
+		folderSupport:   false,
+		skipScopeOnVerb: map[string]bool{utils.VerbCreate: true},
+	}
+}
+
 func NewMapperRegistry() MapperRegistry {
 	skipScopeOnAllVerbs := map[string]bool{
 		utils.VerbCreate:           true,
@@ -609,7 +686,20 @@ func NewMapperRegistry() MapperRegistry {
 			"alertmanagerimports": newAlertmanagerImportsTranslation(),
 			// No silence kind is served here yet; the translation exists so folder-scoped
 			// silence capability checks resolve. See newSilenceTranslation.
-			"silences": newSilenceTranslation(),
+			"silences":        newSilenceTranslation(),
+			"inhibitionrules": newInhibitionRuleTranslation(),
+			"templategroups": newUnscopedTranslation(
+				"alert.notifications.templates",
+				accesscontrol.ActionAlertingNotificationsTemplatesRead,
+				accesscontrol.ActionAlertingNotificationsTemplatesWrite,
+				accesscontrol.ActionAlertingNotificationsTemplatesDelete,
+			),
+			"timeintervals": newUnscopedTranslation(
+				"alert.notifications.time-intervals",
+				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
+				accesscontrol.ActionAlertingNotificationsTimeIntervalsWrite,
+				accesscontrol.ActionAlertingNotificationsTimeIntervalsDelete,
+			),
 			"configs": newAlertingConfigTranslation(
 				accesscontrol.AlertingConfigResource,
 				accesscontrol.ActionAlertingConfigRead,
@@ -672,6 +762,21 @@ func NewMapperRegistry() MapperRegistry {
 					utils.VerbPatch:            {"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
 					utils.VerbDelete:           {"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
 					utils.VerbDeleteCollection: {"dashboards:edit", "folders:edit", "dashboards:admin", "folders:admin"},
+				},
+				folderSupport: true,
+			},
+			"notebooks/comments": translation{
+				resource:  "notebooks",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:              "notebooks.comments:read",
+					utils.VerbList:             "notebooks.comments:read",
+					utils.VerbWatch:            "notebooks.comments:read",
+					utils.VerbCreate:           "notebooks.comments:write",
+					utils.VerbUpdate:           "notebooks.comments:write",
+					utils.VerbPatch:            "notebooks.comments:write",
+					utils.VerbDelete:           "notebooks.comments:write",
+					utils.VerbDeleteCollection: "notebooks.comments:write",
 				},
 				folderSupport: true,
 			},
@@ -818,6 +923,30 @@ func NewMapperRegistry() MapperRegistry {
 				folderSupport:   false,
 				skipScopeOnVerb: nil,
 			},
+			"datasources/alertrules": translation{
+				resource:  "datasources",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:    accesscontrol.ActionAlertingRuleExternalRead,
+					utils.VerbUpdate: accesscontrol.ActionAlertingRuleExternalWrite,
+				},
+			},
+			"datasources/alertinstances": translation{
+				resource:  "datasources",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:    accesscontrol.ActionAlertingInstancesExternalRead,
+					utils.VerbUpdate: accesscontrol.ActionAlertingInstancesExternalWrite,
+				},
+			},
+			"datasources/alertnotifications": translation{
+				resource:  "datasources",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:    accesscontrol.ActionAlertingNotificationsExternalRead,
+					utils.VerbUpdate: accesscontrol.ActionAlertingNotificationsExternalWrite,
+				},
+			},
 			// Only datasources:admin carries the caching actions.
 			"datasources/caching": translation{
 				resource:  "datasources",
@@ -865,6 +994,17 @@ func NewMapperRegistry() MapperRegistry {
 		},
 		"setting.grafana.app": {
 			"settings": newSettingsTranslation(),
+		},
+		"banners.grafana.app": {
+			"announcement-banners": newBannersTranslation(),
+		},
+		// The enterprise alert enrichments and query library APIs check these
+		// unscoped actions, and have no delete action of their own.
+		"alertenrichment.grafana.app": {
+			"alert-enrichments": newUnscopedTranslation("alert.enrichments", "alert.enrichments:read", "alert.enrichments:write", "alert.enrichments:write"),
+		},
+		"queries.grafana.app": {
+			"queries": newUnscopedTranslation("queries", "queries:read", "queries:write", "queries:write"),
 		},
 	})
 

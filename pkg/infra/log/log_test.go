@@ -102,7 +102,7 @@ func TestNew(t *testing.T) {
 
 func TestContextualArguments(t *testing.T) {
 	scenario := newLoggerScenario(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	rootLogger := New("root")
 	rootLoggerCtx := rootLogger.FromContext(ctx)
@@ -270,7 +270,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
 		// logs `"k1", "v1"` with the first context
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ls := New("test").FromContext(ctx)
 
@@ -290,7 +290,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
 		// logs `"k1", "v1"` with the first context
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ls := New("test").FromContext(ctx)
 
@@ -306,7 +306,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 			"k2", "v2",
 		})
 		// does not log `"k1", "v1"` with the new context
-		ctx = context.Background()
+		ctx = t.Context()
 		ls = New("test").FromContext(ctx)
 
 		ls.Info("hello", "k2", "v2")
@@ -323,7 +323,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 	t.Run("Appends arguments set previously", func(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ctx = WithContextualAttributes(ctx, []any{"k2", "v2"})
 		ls := New("test").FromContext(ctx)

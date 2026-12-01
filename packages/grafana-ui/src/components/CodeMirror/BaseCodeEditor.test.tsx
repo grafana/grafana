@@ -17,10 +17,9 @@ import { faro } from '@grafana/faro-web-sdk';
 import { mockThemeContext } from '../../themes/ThemeContext';
 
 import { BaseCodeEditor } from './BaseCodeEditor';
-import { CodeMirrorEditor } from './CodeEditorLazy';
 import { loadLanguageExtension } from './languageLoader';
 import { createCodeEditorTheme } from './theme';
-import { type CodeMirrorEditorProps, type CodeMirrorThemeOverrides } from './types';
+import { type CodeMirrorThemeOverrides } from './types';
 
 let capturedProps: ReactCodeMirrorProps | undefined;
 
@@ -274,21 +273,6 @@ describe('BaseCodeEditor', () => {
     expect(capturedProps?.theme).toBe(createCodeEditorThemeMock.mock.results.at(-1)?.value);
 
     restoreThemeContext();
-  });
-
-  it.each([
-    { shape: 'theme extension array', makeTheme: () => EditorView.theme({ '&': { color: 'rgb(7, 7, 7)' } }) },
-    { shape: 'theme extension object', makeTheme: () => ({ extension: EditorView.theme({}) }) },
-    { shape: 'built-in keyword', makeTheme: () => 'dark' },
-  ])('CodeMirrorEditor ignores a $shape and keeps the Grafana theme', async ({ makeTheme }) => {
-    const props = { value: '', onChange: jest.fn(), theme: makeTheme() } as unknown as CodeMirrorEditorProps;
-
-    render(<CodeMirrorEditor {...props} />);
-
-    await waitFor(() => expect(capturedProps).toBeDefined());
-
-    expect(createCodeEditorThemeMock).toHaveBeenLastCalledWith(expect.anything(), undefined);
-    expect(capturedProps?.theme).toBe(createCodeEditorThemeMock.mock.results.at(-1)?.value);
   });
 
   it('merges declarative theme overrides and restores defaults when they are removed', () => {

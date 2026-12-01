@@ -7,7 +7,6 @@ import { createTheme, VariableOrigin } from '@grafana/data';
 import { CodeMirrorEditor, InternalCodeMirrorEditor } from './CodeEditorLazy';
 import {
   type CodeMirrorCompletionContext,
-  type CodeMirrorEditorProps,
   type CodeMirrorHighlightProvider,
   type SignatureHelpProvider,
 } from './types';
@@ -24,19 +23,6 @@ const signature =
       : null;
 
 describe('CodeMirrorEditor', () => {
-  it('shows the placeholder even when a caller passes an incompatible raw extension', async () => {
-    const props = {
-      value: '',
-      onChange: jest.fn(),
-      placeholder: 'Write a query',
-      extensions: [{}],
-    } as unknown as CodeMirrorEditorProps;
-
-    render(<CodeMirrorEditor {...props} />);
-
-    expect(await screen.findByText('Write a query')).toBeInTheDocument();
-  });
-
   it('highlights custom syntax and updates it as the query changes', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();

@@ -185,7 +185,9 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, lifecycle))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), lifecycle)) })
+	t.Cleanup(func() {
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), lifecycle))
+	})
 	tokens, err := authn.NewGrafanaTokenAuthenticator(cfg)
 	require.NoError(t, err)
 	apiRouter := router.NewGrafanaRouter(loader, tokens)
@@ -335,7 +337,7 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 			"spec":     map[string]any{"value": "files"},
 		}}, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = things.Delete(context.Background(), "with-files", metav1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = things.Delete(context.WithoutCancel(t.Context()), "with-files", metav1.DeleteOptions{}) })
 
 		httpClient := &http.Client{Transport: pluginRouterTokenTransport{next: http.DefaultTransport, token: token}}
 		call := func(method, path string) (int, http.Header) {
@@ -406,7 +408,9 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 			"spec":     map[string]any{"value": "initial"},
 		}}, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
+		})
 		requireName := func(events <-chan string, what string) {
 			t.Helper()
 			// Initial sync also emits add events for objects from earlier subtests.
@@ -509,7 +513,7 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 
 				target, err := owned.Create(ctx, object("access-policy-target"), metav1.CreateOptions{})
 				require.NoError(t, err)
-				t.Cleanup(func() { _ = owned.Delete(context.Background(), target.GetName(), metav1.DeleteOptions{}) })
+				t.Cleanup(func() { _ = owned.Delete(context.WithoutCancel(t.Context()), target.GetName(), metav1.DeleteOptions{}) })
 
 				_, err = limited.List(ctx, metav1.ListOptions{})
 				require.NoError(t, err)
