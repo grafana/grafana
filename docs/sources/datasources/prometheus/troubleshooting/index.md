@@ -331,6 +331,25 @@ The following errors occur when there are issues with PromQL syntax or query exe
    Increasing limits allows larger queries to succeed but also increases the risk of resource exhaustion. Prefer reducing query scope or using recording rules over raising limits.
    {{< /admonition >}}
 
+### Query reply too large to send to Grafana
+
+**Error message:** `query result would encode to at least N bytes, more than the 2147483647-byte limit of a reply to Grafana (err-prometheus-reply-too-large)`
+
+**Cause:** The Prometheus data source plugin sends each query reply to Grafana as one message, and that message must be smaller than 2 GiB. From version 13.3.1, the plugin estimates the size of a reply before it encodes it. If the estimate is more than 2 GiB, each query in the request fails with this error. Without this check, the same reply fails later with a `ResourceExhausted` error, after the plugin has built it in memory.
+
+**Solution:**
+
+1. Add label matchers or aggregations so that the query returns fewer series.
+1. Shorten the time range or increase the step so that the query returns fewer data points.
+1. For a recording rule, split the rule into rules that each return fewer series.
+
+To turn the check off, set `reply_size_guard` to `false` in the `[plugin.prometheus]` section of the Grafana configuration file, then restart Grafana:
+
+```ini
+[plugin.prometheus]
+reply_size_guard = false
+```
+
 ### Invalid function or aggregation
 
 **Error message:** "unknown function" or "parse error: unexpected aggregation"
