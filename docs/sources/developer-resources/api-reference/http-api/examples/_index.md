@@ -61,6 +61,8 @@ Choose a guide based on whether you want quick reference snippets for individual
 
 {{< section >}}
 
+If you maintain scripts that call legacy `/api` endpoints, refer to [Legacy HTTP API examples](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/legacy/).
+
 ## Find endpoints by task
 
 Use the following reference guides when you're ready to go beyond these examples:
