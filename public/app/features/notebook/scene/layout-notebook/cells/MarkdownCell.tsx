@@ -115,9 +115,16 @@ export function MarkdownCell({
     }
 
     const id = headingIdFromHash(hash);
-    if (id && document.getElementById(id)) {
+    const target = id ? document.getElementById(id) : null;
+    if (target) {
       restoredPathAndHash = { pathname, hash };
-      document.getElementById(id)?.scrollIntoView({ block: 'start' });
+      // Reuse the outline's scroll offset (the sticky area's real height) rather than relying on the
+      // heading's CSS alone, which may not have settled on first paint.
+      const stickyTop = getComputedStyle(target).getPropertyValue('--notebook-sticky-top').trim();
+      if (stickyTop) {
+        target.style.scrollMarginTop = stickyTop;
+      }
+      target.scrollIntoView({ block: 'start' });
     }
   }, [isEditing]);
 
@@ -170,6 +177,11 @@ function handleAnchorClick(event: MouseEvent<HTMLDivElement>) {
   }
 
   event.preventDefault();
+  // Reuse the outline's scroll offset so the heading clears the sticky area, whose height varies.
+  const stickyTop = getComputedStyle(destination).getPropertyValue('--notebook-sticky-top').trim();
+  if (stickyTop) {
+    destination.style.scrollMarginTop = stickyTop;
+  }
   destination.scrollIntoView({ behavior: 'smooth', block: 'start' });
   // Mark as restored so subsequent cell mounts or edit-mode toggles won't re-trigger a jump to this heading.
   restoredPathAndHash = { pathname: locationService.getLocation().pathname, hash: `#${id}` };
