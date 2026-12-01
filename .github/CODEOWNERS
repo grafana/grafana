@@ -1411,6 +1411,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/pr-endpoint-feature-toggle.yml @grafana/alerting-squad
 /.github/workflows/pr-mt-service-compatibility.yml @evictorero
 /.github/workflows/pr-unified-storage-compatibility.yml @grafana/grafana-search-and-storage
+/.github/workflows/build-search-engine-adapter-dev.yml @grafana/grafana-search-and-storage
 /.github/workflows/pr-test-compat.yml @grafana/grafana-search-and-storage
 /.github/workflows/run-compat-tests.yml @grafana/grafana-search-and-storage
 /.github/actions/run-compat-phase/ @grafana/grafana-search-and-storage
