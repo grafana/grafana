@@ -1,6 +1,6 @@
 import { isIconName } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
-import { type AppManifest, type AppManifestSpec, getAppManifests } from '@grafana/runtime';
+import { type AppManifest, type AppManifestKind, type AppManifestSpec, getAppManifests } from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
 
@@ -11,42 +11,8 @@ const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 export function kindsFromManifests(manifests: AppManifest[], installedPluginIds: ReadonlySet<string>): KindInfo[] {
   return manifests.flatMap(({ spec }) => {
     const pluginId = installedPluginId(spec, installedPluginIds);
-    if (!pluginId) {
-      return [];
-    }
-    const isOwnRoute = (path?: string) =>
-      path !== undefined && path.startsWith(`/a/${pluginId}/`) && !path.split('/').includes('..');
     const version = spec.versions.find((v) => v.name === spec.preferredVersion) ?? spec.versions.at(-1);
-
-    return (version?.kinds ?? []).flatMap((manifestKind) => {
-      const { kind, plural = `${kind}s`, scope, folderScoped, extensions } = manifestKind;
-      const resource = manifestKind.resource ?? plural.toLowerCase();
-      const ui = extensions?.ui ?? {};
-      const translate = (count: number, fallback: string) => () =>
-        getI18nInstance().t(`${spec.group}/${kind}`, {
-          ns: spec.appName,
-          count,
-          defaultValue: fallback,
-          keySeparator: false,
-          nsSeparator: false,
-        });
-      const route = ui.route;
-      return [
-        {
-          group: spec.group,
-          kind,
-          resource,
-          folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
-          getLabel: kindLabel(translate(1, ui.label ?? kind.toLowerCase())),
-          getPluralLabel: kindLabel(translate(2, ui.labelPlural ?? plural)),
-          icon: isIconName(ui.icon) ? ui.icon : 'cube',
-          getRoute:
-            route?.includes('{name}') && isOwnRoute(route)
-              ? (name: string) => route.replace('{name}', encodeURIComponent(name))
-              : undefined,
-        },
-      ];
-    });
+    return pluginId ? (version?.kinds ?? []).map((kind) => toKindInfo(spec, pluginId, kind)) : [];
   });
 }
 
@@ -55,6 +21,40 @@ function installedPluginId({ appName, group }: AppManifestSpec, installedPluginI
     return undefined;
   }
   return [appName, group.slice(0, -PLUGIN_GROUP_SUFFIX.length)].find((id) => installedPluginIds.has(id));
+}
+
+function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppManifestKind): KindInfo {
+  const { kind, plural = `${kind}s`, scope, folderScoped, extensions } = manifestKind;
+  const { icon, route, label, labelPlural } = extensions?.ui ?? {};
+  return {
+    group: spec.group,
+    kind,
+    resource: manifestKind.resource ?? plural.toLowerCase(),
+    folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
+    getLabel: translatedLabel(spec, kind, 1, label ?? kind.toLowerCase()),
+    getPluralLabel: translatedLabel(spec, kind, 2, labelPlural ?? plural),
+    icon: isIconName(icon) ? icon : 'cube',
+    getRoute:
+      route && isOwnRoute(pluginId, route)
+        ? (name: string) => route.replace('{name}', encodeURIComponent(name))
+        : undefined,
+  };
+}
+
+function translatedLabel({ appName, group }: AppManifestSpec, kind: string, count: number, fallback: string) {
+  return kindLabel(() =>
+    getI18nInstance().t(`${group}/${kind}`, {
+      ns: appName,
+      count,
+      defaultValue: fallback,
+      keySeparator: false,
+      nsSeparator: false,
+    })
+  );
+}
+
+function isOwnRoute(pluginId: string, route: string): boolean {
+  return route.startsWith(`/a/${pluginId}/`) && route.includes('{name}') && !route.split('/').includes('..');
 }
 
 export async function loadManifestKinds(): Promise<void> {
