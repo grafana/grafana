@@ -19,6 +19,9 @@ export interface ResolveAPIBaseURLOptions {
  * Resolves `undefined` when the group is not served, when there is no version in common, or when
  * discovery can't answer (see {@link getAPIGroup}). The fallback is up to the caller.
  *
+ * Important! Not filtered by RBAC, license, feature toggles or installed plugins yet (see
+ * {@link getAPIGroup}).
+ *
  * @alpha
  */
 export async function resolveAPIVersion<V extends string>(
@@ -34,9 +37,11 @@ export async function resolveAPIVersion<V extends string>(
  * `/apis/<group>/<version>/namespaces/<namespace>` for the current namespace, or
  * `/apis/<group>/<version>` with `{ namespaced: false }`. Resolves `undefined` when no version resolves.
  *
- * The URL is relative to Grafana's root. Pass it to `getBackendSrv()` or a client built on it, which adds
- * the sub-path Grafana runs under. With a plain `fetch`, wrap it in `locationUtil.assureBaseUrl()` from
- * `@grafana/data`.
+ * Important! Not filtered by RBAC, license, feature toggles or installed plugins yet (see
+ * {@link getAPIGroup}).
+ *
+ * The URL doesn't include the sub-path Grafana runs under. `getBackendSrv()` adds it. With a plain
+ * `fetch`, use `locationUtil.assureBaseUrl()` from `@grafana/data`.
  *
  * @example
  * ```ts

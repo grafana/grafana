@@ -1,9 +1,10 @@
 /**
  * An `/apis` group the server serves, as returned by {@link getAPIGroup}.
  *
- * A simplified version of the Kubernetes `APIGroup` response, not the response itself, so the public
- * API and the plugin-compat wrappers don't depend on the Kubernetes format. `preferredVersion` is
- * always set, and versions are plain strings.
+ * Important! Not filtered by RBAC, license, feature toggles or installed plugins yet.
+ *
+ * A simplified Kubernetes `APIGroup`, so callers don't depend on the Kubernetes format: versions are
+ * plain strings, and `preferredVersion` is always set.
  *
  * @alpha
  */

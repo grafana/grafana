@@ -44,18 +44,19 @@ class DiscoveryRequestError extends Error {
 
 /**
  * Returns the versions the server serves for an `/apis` group, such as `dashboard.grafana.app`.
+ * Answers are cached until {@link invalidateAPIDiscovery} or a page reload.
  *
- * Resolves `undefined` in two cases you can't tell apart:
- * - **Not served**: the server doesn't list the group, or answers 404 for it. This is cached.
+ * Resolves `undefined`, without telling the two apart, when the group is:
+ * - **Not served**: the server doesn't list it. Cached like any other answer.
  * - **Unknown**: there is no user session (e.g. a public dashboard), or the request failed or timed
- *   out. This is not cached, so a later call asks the server again.
+ *   out. Not cached, so the next call asks again.
  *
- * It never rejects and never shows an error to the user. It says what the server serves, not what the
- * current user may do, so a request to a served group can still fail with a 403. What to do on
- * `undefined`, such as calling a legacy API, is up to the caller.
+ * It never rejects or shows an error. What to do on `undefined`, such as calling a legacy API, is up
+ * to the caller.
  *
- * The first call fetches `GET /apis`. Later calls reuse the answer until {@link invalidateAPIDiscovery}
- * or a page reload.
+ * Important! It isn't filtered by RBAC, license, feature toggles or installed plugins, so a served
+ * group can still be unusable for the current user or instance. Later versions may add these filters,
+ * so a group served today may then resolve `undefined` for some users.
  *
  * @alpha
  */
