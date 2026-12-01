@@ -70,6 +70,7 @@ import { createVariablesForDashboard, createVariablesForSnapshot } from '../util
 
 import { getAngularPanelMigrationHandler } from './angularMigration';
 import { GRAFANA_DATASOURCE_REF } from './const';
+import { shouldClearPreviousFieldValues } from './shouldClearPreviousFieldValues';
 
 type LayoutCreator = (panels: PanelModel[], preload?: boolean) => DashboardLayoutManager;
 
@@ -511,7 +512,7 @@ export function buildGridItemForPanel(panel: PanelModel): DashboardGridItem {
     $behaviors: [],
     extendPanelContext: setDashboardPanelContext,
     _UNSAFE_customMigrationHandler: getAngularPanelMigrationHandler(panel),
-    _UNSAFE_clearPreviousFieldValues: true,
+    _UNSAFE_clearPreviousFieldValues: shouldClearPreviousFieldValues(),
   };
 
   if (panel.libraryPanel) {

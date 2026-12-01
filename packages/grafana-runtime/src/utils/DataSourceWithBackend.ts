@@ -2,6 +2,7 @@ import { defer, lastValueFrom, merge, type Observable, of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 
 import {
+  CoreApp,
   type DataFrame,
   dataFrameToJSON,
   type DataQuery,
@@ -13,6 +14,7 @@ import {
   type DataSourceJsonData,
   type DataSourceRef,
   getDataSourceRef,
+  LoadingState,
   makeClassES5Compatible,
   parseLiveChannelAddress,
   type ScopedVars,
@@ -33,11 +35,26 @@ import {
 } from '../services';
 import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 
+import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
 import { publicDashboardQueryHandler } from './publicDashboardQueryHandler';
-import { isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
+import { areDatasourceTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
+import { toDataQueryError } from './toDataQueryError';
 import { UserStorage } from './userStorage';
+
+// Callers that render partial results. Anything else (alerting, annotations, variable queries,
+// plugins that take the first or last emission) keeps the one-shot response.
+const STREAMING_APPS: ReadonlySet<string> = new Set([
+  CoreApp.Dashboard,
+  CoreApp.PanelEditor,
+  CoreApp.PanelViewer,
+  CoreApp.Explore,
+]);
+
+function canStreamQueryResponse(app: string | undefined): boolean {
+  return app !== undefined && STREAMING_APPS.has(app);
+}
 
 export class HealthCheckError extends Error {
   details: HealthCheckResultDetails;
@@ -151,7 +168,9 @@ class DataSourceWithBackend<
     this.datasourceInstanceSettings = instanceSettings;
   }
 
-  private async createBackendRequest(request: DataQueryRequest<TQuery>): Promise<[BackendSrvRequest, DataQuery[]]> {
+  private async createBackendRequest(
+    request: DataQueryRequest<TQuery>
+  ): Promise<[BackendSrvRequest, DataQuery[], boolean]> {
     const { intervalMs, maxDataPoints, queryCachingTTL, range, requestId, hideFromInspector = false } = request;
     let targets = request.targets;
 
@@ -243,6 +262,7 @@ class DataSourceWithBackend<
     headers[PluginRequestHeaders.DatasourceUID] = Array.from(dsUIDs).join(', ');
 
     let url = '/api/ds/query?ds_type=' + this.type;
+    let useChunkedResponse = false;
 
     // Use the new query service
     // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
@@ -255,6 +275,20 @@ class DataSourceWithBackend<
         apiGroup = 'datasource.grafana.app';
       }
       url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
+
+      // Stream the response only for callers that can render partial results, and only for
+      // datasource types that are explicitly enabled. Everything else keeps the one-shot path,
+      // so consumers that take the first or last emission never see a partial result.
+      if (!hasExpr && canStreamQueryResponse(request.app)) {
+        // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+        const chunkedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-chunked-types', {
+          types: [],
+        });
+        if (areDatasourceTypesAllowed(datasources, chunkedTypes)) {
+          headers.Accept = 'text/jsonl';
+          useChunkedResponse = true;
+        }
+      }
     }
 
     if (hasExpr) {
@@ -299,6 +333,7 @@ class DataSourceWithBackend<
         headers,
       },
       queries,
+      useChunkedResponse,
     ];
   }
 
@@ -318,8 +353,17 @@ class DataSourceWithBackend<
     // query() is called rather than when it is subscribed to, and a rejection (e.g. an unknown
     // datasource) on a never-subscribed observable would surface as an unhandled rejection.
     return defer(() => this.createBackendRequest(request)).pipe(
-      switchMap(([req, queries]) =>
-        getBackendSrv()
+      switchMap(([req, queries, useChunkedResponse]) => {
+        if (useChunkedResponse) {
+          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries).pipe(
+            catchError((err) => {
+              const error = toDataQueryError(err);
+              return of<DataQueryResponse>({ data: [], error, errors: [error], state: LoadingState.Error });
+            })
+          );
+        }
+
+        return getBackendSrv()
           .fetch<BackendDataSourceResponse>(req)
           .pipe(
             switchMap((raw) => {
@@ -337,8 +381,8 @@ class DataSourceWithBackend<
             catchError((err) => {
               return of(toDataQueryResponse(err));
             })
-          )
-      )
+          );
+      })
     );
   }
 

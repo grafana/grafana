@@ -1,6 +1,6 @@
-import { Observable, Subject, of, lastValueFrom, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, of, lastValueFrom, throwError } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
-import { delay } from 'rxjs/operators';
+import { delay, toArray } from 'rxjs/operators';
 
 import { AppEvents, DataQueryErrorType, type EventBusExtended, PathValidationError } from '@grafana/data';
 import { type BackendSrvRequest, type FetchError, type FetchResponse } from '@grafana/runtime';
@@ -146,6 +146,95 @@ describe('backendSrv', () => {
         }
       }
     );
+  });
+
+  describe('chunked', () => {
+    const bodyOf = (...parts: Array<Uint8Array | undefined>) => {
+      const reads = [...parts.map((value) => ({ value, done: false })), { value: undefined, done: true }];
+      return { getReader: () => ({ read: jest.fn(async () => reads.shift()!), cancel: jest.fn() }) };
+    };
+
+    const createSrv = (fromFetchResult: unknown) => {
+      const fromFetchMock = jest.fn().mockReturnValue(fromFetchResult);
+      const srv = new BackendSrv({
+        fromFetch: fromFetchMock,
+        contextSrv: { user: { orgId: 1337 } },
+      } as unknown as BackendSrvDependencies);
+      return { srv, fromFetchMock };
+    };
+
+    const streamResponse = (overrides: object = {}) => ({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      redirected: false,
+      type: 'basic',
+      url: '/query',
+      body: bodyOf(new Uint8Array([1, 2]), new Uint8Array([3])),
+      ...overrides,
+    });
+
+    it('sends a POST with the body, the request headers and the same defaults as fetch()', async () => {
+      const { srv, fromFetchMock } = createSrv(of(streamResponse()));
+      const options = {
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query',
+        method: 'POST',
+        data: { queries: [{ refId: 'A' }] },
+        headers: { Accept: 'text/jsonl', Authorization: 'Bearer token' },
+      };
+
+      await lastValueFrom(srv.chunked(options).pipe(toArray()));
+
+      const [url, init] = fromFetchMock.mock.calls[0];
+      expect(url).toBe('apis/query.grafana.app/v0alpha1/namespaces/default/query');
+      expect(init.method).toBe('POST');
+      expect(init.body).toBe('{"queries":[{"refId":"A"}]}');
+      expect(init.headers.get('accept')).toBe('text/jsonl');
+      expect(init.headers.get('content-type')).toBe('application/json');
+      expect(init.headers.get('x-grafana-org-id')).toBe('1337');
+      expect(init.headers.get('x-ds-authorization')).toBe('Bearer token');
+      expect(init.headers.get('authorization')).toBeNull();
+    });
+
+    it('does not change the options of the caller', async () => {
+      const { srv } = createSrv(of(streamResponse()));
+      const options = { url: '/apis/query', method: 'POST', headers: { Authorization: 'Bearer token' } };
+
+      await lastValueFrom(srv.chunked(options).pipe(toArray()));
+
+      expect(options).toEqual({ url: '/apis/query', method: 'POST', headers: { Authorization: 'Bearer token' } });
+    });
+
+    it('emits every chunk of the body and then an empty chunk that marks the end', async () => {
+      const { srv } = createSrv(of(streamResponse()));
+
+      const responses = await lastValueFrom(srv.chunked({ url: '/apis/query' }).pipe(toArray()));
+
+      expect(responses.map((r) => r.data)).toEqual([new Uint8Array([1, 2]), new Uint8Array([3]), undefined]);
+    });
+
+    it('emits a response that is not ok with its status instead of throwing', async () => {
+      const { srv } = createSrv(
+        of(streamResponse({ ok: false, status: 502, statusText: 'Bad Gateway', body: bodyOf(new Uint8Array([123])) }))
+      );
+
+      const responses = await lastValueFrom(srv.chunked({ url: '/apis/query' }).pipe(toArray()));
+
+      expect(responses[0]).toMatchObject({ ok: false, status: 502, statusText: 'Bad Gateway' });
+    });
+
+    it('aborts the request when the subscriber unsubscribes', () => {
+      const { srv, fromFetchMock } = createSrv(NEVER);
+
+      const subscription = srv.chunked({ url: '/apis/query' }).subscribe();
+      const signal: AbortSignal = fromFetchMock.mock.calls[0][1].signal;
+      expect(signal.aborted).toBe(false);
+
+      subscription.unsubscribe();
+
+      expect(signal.aborted).toBe(true);
+    });
   });
 
   describe('request', () => {
