@@ -1,19 +1,16 @@
 import { from, map, NEVER, type Observable, throwError } from 'rxjs';
 
-import { type AppPluginConfig, type CurrentUserDTO, OrgRole } from '@grafana/data';
+import { type CurrentUserDTO, OrgRole } from '@grafana/data';
 import { mockLogger } from '@grafana/test-utils/unstable';
 
 import { config } from '../../config';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv } from '../backendSrv';
-import { getAppPluginMetas } from '../pluginMeta/apps';
 
 import { invalidateAPIDiscovery } from './discovery';
 import { getAppManifests, setAppManifestsForTesting } from './manifests';
 import { API_DISCOVERY_TIMEOUT_MS } from './request';
 import { type AppManifest } from './types';
-
-jest.mock('../pluginMeta/apps', () => ({ getAppPluginMetas: jest.fn() }));
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const backendFetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
@@ -29,7 +26,7 @@ const dashboardManifest: AppManifest = {
   },
 };
 
-const installedPluginManifest: AppManifest = {
+const pluginManifest: AppManifest = {
   spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [{ name: 'v1alpha1' }] },
 };
 
@@ -64,8 +61,6 @@ beforeEach(() => {
   setBackendSrv({ fetch: backendFetch } as unknown as BackendSrv);
   logger = mockLogger('grafana/runtime.apis.discovery');
   setBootUser({ isSignedIn: true, orgRole: OrgRole.Viewer });
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-  jest.mocked(getAppPluginMetas).mockResolvedValue([{ id: 'myapp' } as AppPluginConfig]);
 });
 
 afterEach(() => {
@@ -79,11 +74,11 @@ afterAll(() => {
 describe('getAppManifests', () => {
   describe('when the request succeeds', () => {
     beforeEach(() => {
-      respondWith([dashboardManifest, installedPluginManifest]);
+      respondWith([dashboardManifest, pluginManifest]);
     });
 
     it('returns the manifests the server lists', async () => {
-      await expect(getAppManifests()).resolves.toEqual([dashboardManifest, installedPluginManifest]);
+      await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
     it('returns a copy, so a caller changing it does not change the next answer', async () => {
@@ -91,7 +86,7 @@ describe('getAppManifests', () => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       (first.spec as { group: string }).group = 'changed.grafana.app';
 
-      await expect(getAppManifests()).resolves.toEqual([dashboardManifest, installedPluginManifest]);
+      await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
     it('requests the manifests without an error toast, validating the path', async () => {
@@ -118,17 +113,26 @@ describe('getAppManifests', () => {
     });
   });
 
-  it('leaves out the manifests of plugins this instance has not installed', async () => {
-    respondWith([dashboardManifest, installedPluginManifest, otherPluginManifest]);
-
-    await expect(getAppManifests()).resolves.toEqual([dashboardManifest, installedPluginManifest]);
-  });
-
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
-    expect(logger.logWarning).toHaveBeenCalledWith(expect.stringContaining('malformed app manifest'), {});
+    expect(logger.logWarning).toHaveBeenCalledWith(expect.stringContaining('malformed app manifest'), {
+      group: 'broken.grafana.app',
+    });
+  });
+
+  it.each([
+    ['a version without a name', { kinds: [] }],
+    ['a kind without a scope', { name: 'v1alpha1', kinds: [{ kind: 'Widget' }] }],
+    [
+      'a plural that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
+    ],
+  ])('skips a manifest with %s', async (_, version) => {
+    respondWith([{ spec: { ...pluginManifest.spec, versions: [version] } }, dashboardManifest]);
+
+    await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
   });
 
   describe('when discovery cannot answer', () => {
