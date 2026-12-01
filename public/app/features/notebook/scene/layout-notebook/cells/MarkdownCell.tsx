@@ -137,7 +137,9 @@ export function MarkdownCell({
         } catch {
           return;
         }
-        if (url.pathname !== pathname || url.search !== search) {
+        // Match on the notebook path only: the rewritten href carries the app subpath (and possibly
+        // orgId/search params) that locationService's router-relative values omit.
+        if (url.pathname !== pathname && !url.pathname.endsWith(pathname)) {
           return;
         }
         const fragment = href.slice(hashIndex);
@@ -245,7 +247,9 @@ function handleAnchorClick(event: MouseEvent) {
   } catch {
     return;
   }
-  if (resolved.pathname !== current.pathname || resolved.search !== current.search) {
+  // Match on the notebook path only; the rewritten href carries the app subpath (and possibly
+  // orgId/search params) that locationService's router-relative values omit.
+  if (resolved.pathname !== current.pathname && !resolved.pathname.endsWith(current.pathname)) {
     return;
   }
 
