@@ -48,8 +48,8 @@ function readAppKinds() {
 }
 
 /**
- * The app kinds whose stars Grafana shows: those their plugins added to the kind registry with a page, in the
- * order they were added. A kind without a page has nowhere to link its objects to.
+ * The app kinds whose stars Grafana shows: those in the kind registry with a page, in the order they were added.
+ * A kind without a page has nowhere to link its objects to.
  */
 export function getStarredAppKinds(): readonly StarredAppKind[] {
   readAppKinds();

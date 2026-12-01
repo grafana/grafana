@@ -188,8 +188,9 @@ export function addKinds(added: KindInfo[]) {
 }
 
 /**
- * Calls `listener` each time a plugin adds kinds, and returns the function that stops it. A plugin adds its kinds
- * when its module loads, which may be after a view that lists kinds first rendered.
+ * Calls `listener` each time app kinds are added, and returns the function that stops it. They come from the app
+ * manifests, loaded at startup, and from a plugin's module when it loads. Both can be after a view that lists kinds
+ * first rendered.
  */
 export function subscribeToAppKinds(listener: () => void): () => void {
   appKindListeners.add(listener);
