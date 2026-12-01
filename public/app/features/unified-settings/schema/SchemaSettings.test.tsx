@@ -1,8 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { type ComponentProps } from 'react';
 import { of, throwError } from 'rxjs';
 import { render } from 'test/test-utils';
 
-import { type InlineAssistantOptions } from '@grafana/assistant';
+import { type InlineAssistant, type InlineAssistantPromptOptions } from '@grafana/assistant';
 import { locationService, usePluginComponent } from '@grafana/runtime';
 import {
   getPluginSettingsObject,
@@ -19,6 +20,7 @@ import { type SettingsJsonSchema } from '../types';
 
 import { SchemaPlayground } from './SchemaPlayground';
 import { SchemaSettings } from './SchemaSettings';
+import type * as SettingsFormModule from './form/SettingsForm';
 import {
   ANNOTATION_MANAGED_BY,
   ANNOTATION_MANAGED_KEYS,
@@ -29,12 +31,16 @@ import {
 import { fixtures, schemaItem } from './testUtils';
 
 const fetchMock = jest.fn();
-const mockGenerate = jest.fn<Promise<void>, [InlineAssistantOptions]>();
+const mockSendPrompt = jest.fn<Promise<void>, [InlineAssistantPromptOptions]>();
+const mockAssistant = { sendPrompt: mockSendPrompt, cancel: jest.fn(), dispose: jest.fn() };
+const mockCreateAssistant = jest.fn<Promise<InlineAssistant>, [string]>();
 let mockAssistantAvailable = false;
+let mockUnrenderableFieldTitle: string | undefined;
 
 jest.mock('@grafana/assistant', () => ({
   useAssistant: () => ({ isAvailable: mockAssistantAvailable }),
-  useInlineAssistant: () => ({ generate: mockGenerate, isGenerating: false, error: null }),
+  ensureInlineAssistantInitialized: async () => {},
+  getInlineAssistantFactory: () => mockCreateAssistant,
   createTool: <T,>(
     run: (input: T) => Promise<string>,
     options: { validate: (input: Record<string, unknown>) => T }
@@ -43,6 +49,18 @@ jest.mock('@grafana/assistant', () => ({
     invoke: async (input: Record<string, unknown>) => run(options.validate(input)),
   }),
 }));
+
+jest.mock('./form/SettingsForm', () => {
+  const { SettingsForm } = jest.requireActual<typeof SettingsFormModule>('./form/SettingsForm');
+  return {
+    SettingsForm: (props: ComponentProps<typeof SettingsForm>) => {
+      if (props.model.fields.some((field) => field.title === mockUnrenderableFieldTitle)) {
+        throw new Error('The proposed field could not render');
+      }
+      return <SettingsForm {...props} />;
+    },
+  };
+});
 
 jest.mock('@grafana/runtime', () => {
   const actual = jest.requireActual('@grafana/runtime');
@@ -1546,30 +1564,46 @@ describe('schema playground', () => {
   describe('Assistant proposals', () => {
     beforeEach(() => {
       mockAssistantAvailable = true;
-      mockGenerate.mockResolvedValue(undefined);
+      mockCreateAssistant.mockResolvedValue(mockAssistant);
     });
 
     afterEach(() => {
       mockAssistantAvailable = false;
-      mockGenerate.mockReset();
+      mockUnrenderableFieldTitle = undefined;
+      mockCreateAssistant.mockReset();
+      mockSendPrompt.mockReset();
     });
 
-    async function startProposal(
-      item = specItem({
-        type: 'object',
-        properties: { url: { type: 'string', title: 'Service URL' } },
-      }),
-      prompt = 'Rename Service URL'
-    ) {
+    const serviceUrlItem = specItem({
+      type: 'object',
+      properties: { url: { type: 'string', title: 'Service URL' } },
+    });
+
+    async function requestProposal(item = serviceUrlItem, prompt = 'Rename Service URL') {
       const { user } = await renderLoaded({ item });
       await user.click(screen.getByRole('button', { name: 'Edit schema' }));
       await user.click(screen.getByRole('button', { name: 'Ask Assistant' }));
       await user.type(screen.getByRole('textbox', { name: /ask assistant to focus the form/i }), prompt);
       await user.click(screen.getByRole('button', { name: 'Propose edit' }));
-      return { user, request: mockGenerate.mock.calls[0][0] };
+      return user;
     }
 
-    async function submitProposal(request: InlineAssistantOptions) {
+    function deferred<T>() {
+      let resolve: (value: T) => void = () => {};
+      const promise = new Promise<T>((resolvePromise) => {
+        resolve = resolvePromise;
+      });
+      return { promise, resolve };
+    }
+
+    async function startProposal(item?: SettingsSchema, prompt?: string) {
+      const { promise, resolve } = deferred<void>();
+      mockSendPrompt.mockReturnValueOnce(promise);
+      const user = await requestProposal(item, prompt);
+      return { user, request: mockSendPrompt.mock.calls[0][0], finish: () => act(async () => resolve()) };
+    }
+
+    async function proposeEndpoint(request: InlineAssistantPromptOptions) {
       const tool = request.tools?.[0];
       if (!tool) {
         throw new Error('Expected the settings proposal tool');
@@ -1579,15 +1613,15 @@ describe('schema playground', () => {
         { field: 'url', property: 'title', text: 'API endpoint' },
         {} as Parameters<typeof tool.invoke>[1]
       );
-      await act(async () => request.onComplete?.('Proposal ready'));
     }
 
     it('reviews a validated proposal and applies it only to the draft', async () => {
-      const { user, request } = await startProposal();
+      const { user, request, finish } = await startProposal();
       const preview = within(screen.getByRole('region', { name: 'Form preview' }));
       expect(preview.getByRole('textbox', { name: 'Service URL' })).toBeVisible();
 
-      await submitProposal(request);
+      await proposeEndpoint(request);
+      await finish();
       expect(screen.getByText('Draft → Assistant proposal')).toBeVisible();
       expect(screen.getByLabelText('Installed schema')).toHaveTextContent('"title": "Service URL"');
       expect(screen.getByLabelText('Draft schema')).toHaveTextContent('"title": "API endpoint"');
@@ -1601,20 +1635,56 @@ describe('schema playground', () => {
       expect(updateSettings).not.toHaveBeenCalled();
     });
 
-    it('discards a response when the draft changes during generation', async () => {
-      const { request } = await startProposal();
+    it('cancels generation and discards a late response when the draft changes', async () => {
+      const { request, finish } = await startProposal();
       const input = screen.getByRole('textbox', { name: 'code editor' });
       fireEvent.change(input, {
         target: { value: '{"type":"object","properties":{"url":{"type":"string","title":"Manual edit"}}}' },
       });
-      await submitProposal(request);
+      expect(mockAssistant.cancel).toHaveBeenCalledTimes(1);
+      await proposeEndpoint(request);
+      await finish();
 
       expect(await screen.findByRole('textbox', { name: 'Manual edit' })).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
+      expect(mockAssistant.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it('disposes Assistant without sending a prompt when cancelled during startup', async () => {
+      const { promise, resolve } = deferred<InlineAssistant>();
+      mockCreateAssistant.mockReturnValueOnce(promise);
+      const user = await requestProposal();
+
+      expect(mockCreateAssistant).toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await act(async () => resolve(mockAssistant));
+
+      expect(mockAssistant.dispose).toHaveBeenCalledTimes(1);
+      expect(mockSendPrompt).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Ask Assistant' })).toBeEnabled();
+    });
+
+    it('restores the draft preview after discarding a proposal that could not render', async () => {
+      const { user, request, finish } = await startProposal();
+      mockUnrenderableFieldTitle = 'API endpoint';
+      await proposeEndpoint(request);
+      const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await finish();
+        expect(logError).toHaveBeenCalled();
+      } finally {
+        logError.mockRestore();
+      }
+
+      const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+      expect(preview.getByText('This schema could not be displayed')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Discard proposal' }));
+
+      expect(preview.getByRole('textbox', { name: 'Service URL' })).toBeVisible();
     });
 
     it('previews focused sections while keeping unselected fields and their validation rules', async () => {
-      const { user, request } = await startProposal(
+      const { user, request, finish } = await startProposal(
         specItem({
           type: 'object',
           required: ['url'],
@@ -1647,7 +1717,7 @@ describe('schema playground', () => {
         },
         {} as Parameters<typeof tool.invoke>[1]
       );
-      await act(async () => request.onComplete?.('Proposal ready'));
+      await finish();
 
       expect(preview.getByRole('region', { name: 'Deployment' })).toContainElement(
         preview.getByRole('textbox', { name: 'Service URL' })

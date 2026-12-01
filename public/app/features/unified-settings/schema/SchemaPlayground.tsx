@@ -256,7 +256,7 @@ export function SchemaPlayground({
           </p>
           <div className={styles.preview}>
             <ErrorBoundaryAlert
-              key={preview.revision}
+              key={proposal ? 'proposal' : preview.revision}
               title={t('unified-settings.preview.render-error', 'This schema could not be displayed')}
             >
               <PreviewForm model={proposal?.model ?? preview.model} />
