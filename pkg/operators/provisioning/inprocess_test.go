@@ -257,6 +257,29 @@ func TestJobsService_Run(t *testing.T) {
 		}
 	})
 
+	t.Run("waits for history cleanup before stopping", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			api := &fakeJobsTransport{holdHistory: make(chan struct{})}
+			awaitStart, publish := loopbackGate()
+			svc := newTestJobsService(t, awaitStart, false)
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			publish(&clientrest.Config{Host: "https://loopback", Transport: api})
+			synctest.Wait()
+
+			svc.StopAsync()
+			synctest.Wait()
+			select {
+			case err := <-runErr:
+				t.Fatalf("stopped while history cleanup was still running: %v", err)
+			default:
+			}
+
+			close(api.holdHistory)
+			require.NoError(t, <-runErr)
+		})
+	})
+
 	t.Run("shutdown cancels an in-flight delete", func(t *testing.T) {
 		inFlight := make(chan struct{})
 		aborted := make(chan struct{})
@@ -382,10 +405,13 @@ func startFakeJobsAPI(t *testing.T, onDelete http.HandlerFunc) fakeJobsAPI {
 }
 
 // fakeJobsTransport serves empty job and historic-job lists, rejects streaming
-// lists, holds watches open, and records which resources were listed.
+// lists, holds watches open, and records which resources were listed. When
+// holdHistory is set, the historic-job watch ignores cancellation until it is
+// closed, like a history pass that is still running.
 type fakeJobsTransport struct {
-	mu        sync.Mutex
-	resources map[string]bool
+	holdHistory chan struct{}
+	mu          sync.Mutex
+	resources   map[string]bool
 }
 
 func (f *fakeJobsTransport) listed(resource string) bool {
@@ -405,6 +431,9 @@ func (f *fakeJobsTransport) RoundTrip(req *http.Request) (*http.Response, error)
 
 	query := req.URL.Query()
 	if query.Get("watch") == "true" {
+		if f.holdHistory != nil && resource == "historicjobs" {
+			<-f.holdHistory
+		}
 		<-req.Context().Done()
 		return nil, req.Context().Err()
 	}

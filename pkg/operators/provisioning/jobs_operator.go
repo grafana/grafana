@@ -52,14 +52,20 @@ func runJobController(ctx context.Context, logger logging.Logger, r *Provisionin
 	}
 
 	// Historic-job cleanup runs off its own re-lists alongside the expired-job reaper.
-	go runHistory()
+	historyDone := make(chan struct{})
+	go func() {
+		defer close(historyDone)
+		runHistory()
+	}()
 	ready()
-	if err := cleanup.Run(ctx); err != nil {
+	if err := cleanup.Run(ctx); err != nil && ctx.Err() == nil {
 		logger.Error("job cleanup controller failed", "error", err)
 	}
 	logger.Info("job cleanup controller stopped")
 	// A failed cleanup pass must not take down history cleanup, so keep serving until shutdown.
 	<-ctx.Done()
+	// The API server may stop once this returns, so history cleanup must be done with it first.
+	<-historyDone
 	return nil
 }
 
