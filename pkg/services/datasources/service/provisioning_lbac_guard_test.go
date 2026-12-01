@@ -31,7 +31,7 @@ func TestIntegrationFileLBACGuardPreservesStoredRules(t *testing.T) {
 	})
 	require.NoError(t, openfeature.SetProviderAndWait(provider))
 	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
-	ctx := context.Background()
+	ctx := t.Context()
 	svc := initDSService(t)
 	const policy = `{"headers":{"42":[{"header":"X-Prom-Label-Policy","value":"1:{ env=\"prod\" }"}]}}`
 	jsonData, err := simplejson.NewJson([]byte(`{"httpMethod":"GET","teamHttpHeaders":` + policy + `}`))

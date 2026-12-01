@@ -1,7 +1,6 @@
 package utils_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -39,7 +38,7 @@ func TestTableConverter(t *testing.T) {
 	)
 
 	// Convert a single table
-	table, err := converter.ConvertToTable(context.Background(), &metav1.APIGroup{
+	table, err := converter.ConvertToTable(t.Context(), &metav1.APIGroup{
 		Name: "hello",
 	}, nil)
 	require.NoError(t, err)
@@ -91,7 +90,7 @@ func TestTableConverter(t *testing.T) {
 	  }`, string(out))
 
 	// Convert something else
-	table, err = converter.ConvertToTable(context.Background(), &metav1.Status{}, nil)
+	table, err = converter.ConvertToTable(t.Context(), &metav1.Status{}, nil)
 	require.Error(t, err)
 	require.Nil(t, table)
 	require.Equal(t, "the resource y.x does not support being converted to a Table", err.Error())
@@ -99,7 +98,7 @@ func TestTableConverter(t *testing.T) {
 	// Default table converter
 	// Convert a single table
 	converter = utils.NewTableConverter(schema.GroupResource{Group: "x", Resource: "y"}, utils.TableColumns{})
-	table, err = converter.ConvertToTable(context.Background(), &metav1.APIGroup{
+	table, err = converter.ConvertToTable(t.Context(), &metav1.APIGroup{
 		Name: "hello",
 	}, nil)
 	require.NoError(t, err)

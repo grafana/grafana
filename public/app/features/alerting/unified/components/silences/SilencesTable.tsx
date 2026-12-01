@@ -19,7 +19,7 @@ import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { alertSilencesApi } from 'app/features/alerting/unified/api/alertSilencesApi';
 import { featureDiscoveryApi } from 'app/features/alerting/unified/api/featureDiscoveryApi';
 import { MATCHER_ALERT_RULE_UID, SILENCES_POLL_INTERVAL_MS } from 'app/features/alerting/unified/utils/constants';
-import { GRAFANA_RULES_SOURCE_NAME, getDatasourceAPIUid } from 'app/features/alerting/unified/utils/datasource';
+import { getDatasourceAPIUid } from 'app/features/alerting/unified/utils/datasource';
 import { type AlertmanagerAlert, type Silence, SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
 import { alertmanagerApi } from '../../api/alertmanagerApi';
@@ -40,6 +40,7 @@ import { NoSilencesSplash } from './NoSilencesCTA';
 import { SilenceDetails } from './SilenceDetails';
 import { SilenceStateTag } from './SilenceStateTag';
 import { SilencesFilter } from './SilencesFilter';
+import { canUpdateSilence } from './utils';
 
 export interface SilenceTableItem extends Silence {
   silencedAlerts: AlertmanagerAlert[] | undefined;
@@ -258,10 +259,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
 });
 
 function useColumns(alertManagerSourceName: string) {
+  const { isGrafanaAlertmanager } = useAlertmanager();
   const updateAbility = useSilenceAbility({ action: SilenceAction.Update });
   const [expireSilence] = alertSilencesApi.endpoints.expireSilence.useMutation();
-
-  const isGrafanaFlavoredAlertmanager = alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME;
 
   return useMemo((): SilenceTableColumnProps[] => {
     const handleExpireSilenceClick = (silenceId: string) => {
@@ -339,17 +339,11 @@ function useColumns(alertManagerSourceName: string) {
       renderCell: function renderActions({ data: silence }) {
         const isExpired = silence.status.state === SilenceState.Expired;
 
-        const canCreate = silence?.accessControl?.create;
-        const canWrite = silence?.accessControl?.write;
-
         const canRecreate =
           isSupported(updateAbility) &&
           isExpired &&
-          (isGrafanaFlavoredAlertmanager ? canCreate : updateAbility.granted);
-        const canEdit =
-          isSupported(updateAbility) &&
-          !isExpired &&
-          (isGrafanaFlavoredAlertmanager ? canWrite : updateAbility.granted);
+          (isGrafanaAlertmanager ? silence.accessControl?.create : updateAbility.granted);
+        const canEdit = canUpdateSilence(silence, updateAbility, isGrafanaAlertmanager);
 
         return (
           <Stack gap={0.5} wrap="wrap">
@@ -401,7 +395,7 @@ function useColumns(alertManagerSourceName: string) {
       size: 5,
     });
     return columns;
-  }, [alertManagerSourceName, expireSilence, isGrafanaFlavoredAlertmanager, updateAbility]);
+  }, [alertManagerSourceName, expireSilence, isGrafanaAlertmanager, updateAbility]);
 }
 
 function SilencesTablePage() {

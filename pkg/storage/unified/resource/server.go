@@ -59,13 +59,15 @@ func watchSendError(err error) error {
 	return err
 }
 
-// queueRPCError reports a full tenant queue as 429/ResourceExhausted;
-// other failures retain rpcErrorFrom's status and cancellation semantics.
 func queueRPCError(err error) error {
-	if errors.Is(err, scheduler.ErrTenantQueueFull) {
+	switch {
+	case errors.Is(err, scheduler.ErrQueueClosed):
+		return GRPCStatusError(NewServiceUnavailableError("request queue is closed"))
+	case errors.Is(err, scheduler.ErrTenantQueueFull):
 		return GRPCStatusError(NewTooManyRequestsError("tenant queue is full, please try again later"))
+	default:
+		return rpcErrorFrom(err)
 	}
-	return rpcErrorFrom(err)
 }
 
 // rpcFailure logs res if it is a server error and returns it as the call's gRPC error.
@@ -263,7 +265,8 @@ type StorageBackend interface {
 	// Return the revisionVersion for this event or error
 	WriteEvent(context.Context, WriteEvent) (int64, error)
 
-	// Read a resource from storage optionally at an explicit version
+	// ReadResource reads a resource, optionally at an explicit version.
+	// It returns a non-nil response with any error in the Error field.
 	ReadResource(context.Context, *resourcepb.ReadRequest) *BackendReadResponse
 
 	// BatchReadResource reads several resources, yielding one response per request
@@ -337,6 +340,17 @@ type StorageBackend interface {
 	ListResourceLastImportTimes(ctx context.Context) (map[NamespacedResource]time.Time, error)
 }
 
+// FetchLatestRV returns the revision a current list would use for the collection.
+func FetchLatestRV(ctx context.Context, storage StorageBackend, group, resource string) (int64, error) {
+	reader, ok := storage.(interface {
+		FetchLatestRV(context.Context, string, string) (int64, error)
+	})
+	if !ok {
+		return 0, fmt.Errorf("storage backend does not support resource revision lookups")
+	}
+	return reader.FetchLatestRV(ctx, group, resource)
+}
+
 type ModifiedResource struct {
 	Action          resourcepb.WatchEvent_Type
 	Key             resourcepb.ResourceKey
@@ -347,7 +361,11 @@ type ModifiedResource struct {
 type ResourceStats struct {
 	NamespacedResource
 
-	Count           int64
+	// Count is the live count from storage, or the saved document count for an open index.
+	Count int64
+	// DeletedCount is populated only by trash-aware storage discovery. Both
+	// counts are lower bounds when discovery stops at the combined count limit.
+	DeletedCount    int64
 	ResourceVersion int64
 
 	// LastSearchedAt carries idle time across restarts. Zero when unknown.
@@ -724,6 +742,7 @@ func NewUninitializedResourceServer(opts ResourceServerOptions) (*server, error)
 	// Make this cancelable
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &server{
+		previousReads:                  newPreviousReads(),
 		log:                            logger,
 		backend:                        opts.Backend,
 		vectorBackend:                  opts.VectorBackend,
@@ -828,6 +847,7 @@ type server struct {
 	writeHooks       WriteAccessHooks
 	now              func() int64
 	mostRecentRV     atomic.Int64 // The most recent resource version seen by the server
+	previousReads    *previousReads
 	storageMetrics   *StorageMetrics
 	overridesService *OverridesService
 	quotasConfig     QuotasConfig
@@ -1271,6 +1291,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
 	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
+	}
 
 	// If the resource already exists, the create will return an already exists or a
 	// conflict error that is remapped appropriately by AsErrorResult.
@@ -1567,13 +1590,17 @@ func (s *server) Read(ctx context.Context, req *resourcepb.ReadRequest) (*resour
 }
 
 func (s *server) read(ctx context.Context, user claims.AuthInfo, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
-	rsp := s.backend.ReadResource(ctx, req)
-	if errRes := s.authorizeRead(ctx, user, req.Key, rsp); errRes != nil {
-		return nil, s.rpcFailure(ctx, "server.read", req.Key, errRes)
+	return s.readResponse(ctx, user, req.Key, s.backend.ReadResource(ctx, req))
+}
+
+// readResponse authorizes a backend read for user and converts it.
+func (s *server) readResponse(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rsp *BackendReadResponse) (*resourcepb.ReadResponse, error) {
+	if errRes := s.authorizeRead(ctx, user, key, rsp); errRes != nil {
+		return nil, s.rpcFailure(ctx, "server.read", key, errRes)
 	}
 	// This is an internal backend error, not the legacy gRPC response field.
 	if rsp.Error != nil {
-		return nil, s.rpcFailure(ctx, "server.read", req.Key, rsp.Error)
+		return nil, s.rpcFailure(ctx, "server.read", key, rsp.Error)
 	}
 	return &resourcepb.ReadResponse{
 		ResourceVersion: rsp.ResourceVersion,
@@ -2336,7 +2363,7 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 		resume = &watchResume{since: requestedSince, requestedRV: req.Since}
 	}
 	gr := GroupResource{Group: key.Group, Resource: key.Resource}
-	sub, err := b.subscribeWatch(ctx, name, gr, resume)
+	sub, err := b.subscribeWatch(ctx, name, gr, key.Namespace, resume)
 	if err != nil {
 		return err
 	}
@@ -2510,11 +2537,15 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 			return expired()
 
 		case <-bookmarkC:
-			// KV notifiers settle and order events across collections, but other
-			// collections are not routed to this stream, so take their progress
-			// from the broadcaster. Legacy SQL polls collections separately.
+			// Events of other collections and namespaces are not routed to this
+			// stream, so take their progress from the broadcaster. KV notifiers
+			// order events across collections, though a late write can still
+			// trail another collection's higher RV; legacy SQL polls each
+			// collection separately, so only its own collection establishes progress.
 			if isKVBackend {
-				processedRV = max(processedRV, sub.rv(consumed))
+				processedRV = max(processedRV, sub.rv(consumed), sub.collectionRV(consumed))
+			} else {
+				processedRV = max(processedRV, sub.collectionRV(consumed))
 			}
 			cutoff := time.Now().Add(-filteredBookmarkDelay)
 			cutoffRV := cutoff.UnixMicro()
@@ -2534,6 +2565,7 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 				s.log.Debug("watch events closed")
 				return nil
 			}
+			sub.requestRefill()
 			consumed++
 			if event.ResourceVersion <= since {
 				continue
@@ -2553,15 +2585,28 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 					},
 				}
 				if event.PreviousRV > 0 {
-					prevObj, err := s.Read(ctx, &resourcepb.ReadRequest{Key: event.Key, ResourceVersion: event.PreviousRV})
-					if err != nil && AsErrorResult(err).Code == http.StatusNotFound {
-						// History pruning can remove the previous revision while the event is still replayable.
-						s.log.Debug("previous object no longer available", "key", event.Key, "resource_version", event.PreviousRV)
-					} else if err != nil {
-						// This scenario should never happen, but if it does, we should log it and continue
-						// sending the event without the previous object. The client will decide what to do.
+					prevObj, err := s.readPrevious(ctx, user, event.Key, event.PreviousRV)
+					switch code := status.Code(err); {
+					case errors.Is(err, errPreviousReadPanic):
+						return status.Error(codes.Internal, "internal server error")
+					case code == codes.DeadlineExceeded, code == codes.ResourceExhausted, code == codes.Canceled:
+						if ctx.Err() == nil {
+							s.log.Warn("expiring watch after previous object read failed", "key", event.Key, "resource_version", event.PreviousRV, "error", err)
+						}
+						// Relist so the client can recover a selector transition that needs Previous.
+						return expired()
+					case err != nil:
+						httpCode := AsErrorResult(err).Code
+						if httpCode == http.StatusNotFound {
+							// History pruning can remove the previous revision while the event is still replayable.
+							s.log.Debug("previous object no longer available", "key", event.Key, "resource_version", event.PreviousRV)
+							break
+						}
 						s.log.Error("error reading previous object", "key", event.Key, "resource_version", event.PreviousRV, "error", err)
-					} else {
+						if httpCode >= http.StatusInternalServerError {
+							return expired()
+						}
+					default:
 						if prevObj.ResourceVersion != event.PreviousRV {
 							s.log.Error("resource version mismatch", "key", event.Key, "resource_version", event.PreviousRV, "actual", prevObj.ResourceVersion)
 							return fmt.Errorf("resource version mismatch")
@@ -2994,9 +3039,7 @@ func (s *server) runInQueue(ctx context.Context, tenantID, operation string, run
 			break
 		}
 
-		s.log.Warn("failed to enqueue runnable, retrying", "tenantID", tenantID, "error", err)
-		if !boff.Ongoing() {
-			// Backoff finished (retries exhausted or context canceled).
+		if errors.Is(err, scheduler.ErrQueueClosed) || !boff.Ongoing() {
 			if errors.Is(context.Cause(queueCtx), errQueueTimeout) {
 				err = errQueueTimeout
 			} else if queueCtx.Err() != nil {
@@ -3006,6 +3049,7 @@ func (s *server) runInQueue(ctx context.Context, tenantID, operation string, run
 			finishWait(err)
 			return err
 		}
+		s.log.Warn("failed to enqueue runnable, retrying", "tenantID", tenantID, "error", err)
 		boff.Wait()
 	}
 
