@@ -1,7 +1,6 @@
 package datasources
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,7 +54,7 @@ func TestProvisioningRejectLBACRules(t *testing.T) {
 							writeLBACValidationFile(t, dir, "datasources.yaml", version, tc.json)
 							store := &spyStore{}
 							correlations := &mockCorrelationsStore{}
-							err := Provision(context.Background(), dir, store, correlations, orgtest.NewOrgServiceFake())
+							err := Provision(t.Context(), dir, store, correlations, orgtest.NewOrgServiceFake())
 							if enabled && tc.err != "" {
 								require.ErrorContains(t, err, tc.err)
 								require.ErrorContains(t, err, "datasources.yaml")
@@ -106,7 +105,7 @@ datasources:
 		{Name: "prune-me", UID: "prune-me", OrgID: 1, IsPrunable: true},
 	}}
 	correlations := &mockCorrelationsStore{}
-	err := Provision(context.Background(), dir, store, correlations, orgtest.NewOrgServiceFake())
+	err := Provision(t.Context(), dir, store, correlations, orgtest.NewOrgServiceFake())
 	require.ErrorContains(t, err, "99-lbac.yaml")
 	require.Empty(t, store.inserted)
 	require.Empty(t, store.updated)
@@ -122,15 +121,15 @@ func TestProvisioningLBACFlagReevaluatedOnReload(t *testing.T) {
 	writeLBACValidationFile(t, dir, "datasources.yaml", 1, provisionedLBACPolicy)
 	store := &spyStore{}
 	dc := newDatasourceProvisioner(logger, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake())
-	require.NoError(t, dc.applyChanges(context.Background(), dir))
+	require.NoError(t, dc.applyChanges(t.Context(), dir))
 	require.Len(t, store.inserted, 1)
 
 	setProvisioningLBACFlag(t, true)
-	require.ErrorContains(t, dc.applyChanges(context.Background(), dir), "not supported by file provisioning")
+	require.ErrorContains(t, dc.applyChanges(t.Context(), dir), "not supported by file provisioning")
 	require.Empty(t, store.updated)
 
 	setProvisioningLBACFlag(t, false)
-	require.NoError(t, dc.applyChanges(context.Background(), dir))
+	require.NoError(t, dc.applyChanges(t.Context(), dir))
 	require.Len(t, store.updated, 1)
 }
 
@@ -139,7 +138,7 @@ func TestProvisioningLBACDefaultRejectsRules(t *testing.T) {
 	dir := t.TempDir()
 	writeLBACValidationFile(t, dir, "datasources.yaml", 1, provisionedLBACPolicy)
 	store := &spyStore{}
-	require.ErrorContains(t, Provision(context.Background(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()), "not supported by file provisioning")
+	require.ErrorContains(t, Provision(t.Context(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()), "not supported by file provisioning")
 	require.Empty(t, store.inserted)
 }
 
@@ -148,7 +147,7 @@ func TestProvisioningLBACMissingFlagRejectsRules(t *testing.T) {
 	dir := t.TempDir()
 	writeLBACValidationFile(t, dir, "datasources.yaml", 1, provisionedLBACPolicy)
 	store := &spyStore{}
-	require.ErrorContains(t, Provision(context.Background(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()), "not supported by file provisioning")
+	require.ErrorContains(t, Provision(t.Context(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()), "not supported by file provisioning")
 	require.Empty(t, store.inserted)
 }
 
@@ -159,7 +158,7 @@ func TestProvisioningLBACGuardAllowsOmissionOnExistingDatasource(t *testing.T) {
 	stored, err := simplejson.NewJson([]byte(provisionedLBACPolicy))
 	require.NoError(t, err)
 	store := &spyStore{items: []*datasources.DataSource{{Name: "metrics", UID: "metrics", OrgID: 1, JsonData: stored}}}
-	require.NoError(t, Provision(context.Background(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()))
+	require.NoError(t, Provision(t.Context(), dir, store, &mockCorrelationsStore{}, orgtest.NewOrgServiceFake()))
 	require.Empty(t, store.inserted)
 	require.Len(t, store.updated, 1)
 	_, present := store.items[0].JsonData.CheckGet("teamHttpHeaders")
