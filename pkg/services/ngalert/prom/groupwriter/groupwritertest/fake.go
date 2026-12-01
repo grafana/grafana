@@ -23,10 +23,12 @@ import (
 )
 
 // Clients is a resource.ClientGenerator for the rules API. Every write is appended to Ops as
-// "<verb> <Kind> <name>"; callers can append their own writes with Record to check ordering.
+// "<verb> <Kind> <name>"; callers can append their own writes with Record to check ordering. Rule
+// writes made as a dry run are appended to DryRuns instead.
 type Clients struct {
 	Sequences  map[string]*v1beta1.RuleSequence
 	Ops        []string
+	DryRuns    []string
 	FailUpdate error
 	FailDelete error
 	// TerminatingGets keeps a deleted sequence, marked as being deleted, for that many reads, the way
@@ -165,8 +167,8 @@ func (c *sequenceClient) Delete(_ context.Context, id resource.Identifier, _ res
 type ruleOps struct {
 	get    func(ctx context.Context, user identity.Requester, name string) (resource.Object, error)
 	list   func(ctx context.Context, user identity.Requester, opts legacy.ListAlertRulesOptions) (resource.ListObject, error)
-	create func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error)
-	update func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error)
+	create func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error)
+	update func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error)
 	delete func(ctx context.Context, user identity.Requester, obj resource.Object) error
 }
 
@@ -178,11 +180,11 @@ func alertRuleOps(r *legacy.AlertRules) ruleOps {
 		list: func(ctx context.Context, user identity.Requester, opts legacy.ListAlertRulesOptions) (resource.ListObject, error) {
 			return r.List(ctx, user, user.GetOrgID(), opts)
 		},
-		create: func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error) {
-			return r.Create(ctx, user, user.GetOrgID(), obj.(*v1beta1.AlertRule), false)
+		create: func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error) {
+			return r.Create(ctx, user, user.GetOrgID(), obj.(*v1beta1.AlertRule), dryRun)
 		},
-		update: func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error) {
-			return r.Update(ctx, user, user.GetOrgID(), obj.(*v1beta1.AlertRule), false)
+		update: func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error) {
+			return r.Update(ctx, user, user.GetOrgID(), obj.(*v1beta1.AlertRule), dryRun)
 		},
 		delete: func(ctx context.Context, user identity.Requester, obj resource.Object) error {
 			return r.Delete(ctx, user, user.GetOrgID(), obj.(*v1beta1.AlertRule), false)
@@ -198,11 +200,11 @@ func recordingRuleOps(r *legacy.RecordingRules) ruleOps {
 		list: func(ctx context.Context, user identity.Requester, opts legacy.ListAlertRulesOptions) (resource.ListObject, error) {
 			return r.List(ctx, user, user.GetOrgID(), opts)
 		},
-		create: func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error) {
-			return r.Create(ctx, user, user.GetOrgID(), obj.(*v1beta1.RecordingRule), false)
+		create: func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error) {
+			return r.Create(ctx, user, user.GetOrgID(), obj.(*v1beta1.RecordingRule), dryRun)
 		},
-		update: func(ctx context.Context, user identity.Requester, obj resource.Object) (resource.Object, error) {
-			return r.Update(ctx, user, user.GetOrgID(), obj.(*v1beta1.RecordingRule), false)
+		update: func(ctx context.Context, user identity.Requester, obj resource.Object, dryRun bool) (resource.Object, error) {
+			return r.Update(ctx, user, user.GetOrgID(), obj.(*v1beta1.RecordingRule), dryRun)
 		},
 		delete: func(ctx context.Context, user identity.Requester, obj resource.Object) error {
 			return r.Delete(ctx, user, user.GetOrgID(), obj.(*v1beta1.RecordingRule), false)
@@ -248,20 +250,29 @@ func (c *ruleClient) List(ctx context.Context, _ string, opts resource.ListOptio
 	return list, c.apiError("", err)
 }
 
-func (c *ruleClient) Create(ctx context.Context, id resource.Identifier, obj resource.Object, _ resource.CreateOptions) (resource.Object, error) {
-	c.f.Record("create " + c.kind.Kind() + " " + id.Name)
-	created, err := c.ops.create(ctx, c.requester(ctx), obj)
+func (c *ruleClient) Create(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+	c.record(opts.DryRun, "create "+c.kind.Kind()+" "+id.Name)
+	created, err := c.ops.create(ctx, c.requester(ctx), obj, opts.DryRun)
 	return created, c.apiError(id.Name, err)
 }
 
-func (c *ruleClient) Update(ctx context.Context, id resource.Identifier, obj resource.Object, _ resource.UpdateOptions) (resource.Object, error) {
-	c.f.Record("update " + c.kind.Kind() + " " + id.Name)
+func (c *ruleClient) Update(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.UpdateOptions) (resource.Object, error) {
+	c.record(opts.DryRun, "update "+c.kind.Kind()+" "+id.Name)
 	// The fake rule store doesn't version rules, and legacy storage rejects a zero resourceVersion.
 	if obj.GetResourceVersion() == "0" {
 		obj.SetResourceVersion("")
 	}
-	updated, err := c.ops.update(ctx, c.requester(ctx), obj)
+	updated, err := c.ops.update(ctx, c.requester(ctx), obj, opts.DryRun)
 	return updated, c.apiError(id.Name, err)
+}
+
+// record records a write in Ops, or in DryRuns when it is a dry run.
+func (c *ruleClient) record(dryRun bool, op string) {
+	if dryRun {
+		c.f.DryRuns = append(c.f.DryRuns, op)
+		return
+	}
+	c.f.Record(op)
 }
 
 func (c *ruleClient) Delete(ctx context.Context, id resource.Identifier, _ resource.DeleteOptions) error {
