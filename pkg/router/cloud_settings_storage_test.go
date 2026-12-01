@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -73,13 +74,17 @@ func TestCloudSettingsStorageModes(t *testing.T) {
 			}}}}
 			manifest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(deployment) }))
 			defer manifest.Close()
-			cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": manifest.URL, "app_settings_enabled": "true"})
+			cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": manifest.URL, "app_settings_plugins": "example-app"})
 			cfg.UnifiedStorage = maps.Clone(tc.config)
 			legacy := &countingSettingsStore{Storage: appsettings.NewLegacySettingsStore("example-app", "example-app", &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
 				"example-app": {Enabled: true, JSONData: map[string]any{"origin": "cloudconfig"}},
 			}})}
 			unified := &cloudSettingsResourceClient{}
-			clients := RoutesLoaderClients{Resource: unified, LegacyAccess: settingsLegacyCheckFunc(func(context.Context, legacyclient.LegacyCheckRequest) (bool, error) { return true, nil })}
+			clients := RoutesLoaderClients{
+				Resource:     unified,
+				Access:       newSettingsAccessClient(func(types.AuthInfo, types.CheckRequest) (bool, error) { return true, nil }),
+				LegacyAccess: settingsLegacyCheckFunc(func(context.Context, legacyclient.LegacyCheckRequest) (bool, error) { return true, nil }),
+			}
 			if tc.injectedPolicy {
 				clients.DualWrite = dualwrite.ProvideServiceForTests(nil)
 			}
@@ -105,9 +110,7 @@ func TestCloudSettingsStorageModes(t *testing.T) {
 				return w
 			}
 			serve := func(method, path string) *httptest.ResponseRecorder {
-				user := settingsRequester("stacks-1")
-				user.AccessTokenClaims.Rest.DelegatedPermissions = []string{"*-app:*"}
-				return serveAs(method, path, user)
+				return serveAs(method, path, settingsRequester("stacks-1"))
 			}
 			root := "/apis/example-app/v0alpha1"
 			list := root + "/namespaces/stacks-1/app"

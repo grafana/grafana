@@ -1,7 +1,6 @@
 package ring
 
 import (
-	"context"
 	"testing"
 )
 
@@ -30,7 +29,7 @@ func BenchmarkAdaptiveChanWithStatsRead(b *testing.B) {
 	in, out, sr := AdaptiveChan[int]()
 	in <- 1
 	<-out
-	ctx := context.Background()
+	ctx := b.Context()
 	b.Cleanup(func() {
 		close(in)
 	})

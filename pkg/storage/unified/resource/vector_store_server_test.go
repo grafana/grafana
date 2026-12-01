@@ -209,14 +209,14 @@ func validUpsertReq() *resourcepb.VectorUpsertRequest {
 
 func TestVectorStore_NoIdentityIsUnauthenticated(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	_, err := s.Upsert(context.Background(), validUpsertReq())
+	_, err := s.Upsert(t.Context(), validUpsertReq())
 	require.Error(t, err)
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
 func TestVectorStore_NamespaceMismatchIsPermissionDenied(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other", Type: authlib.TypeUser})
 	_, err := s.Upsert(ctx, validUpsertReq())
 	require.Error(t, err)
@@ -824,7 +824,7 @@ func TestVectorStore_UpsertEmbedQuotaErrorKeepsRetryableCode(t *testing.T) {
 func TestWriteStatusError_NilErrorIsInternal(t *testing.T) {
 	// The embed count-mismatch path passes a nil error; must not panic and
 	// must map to Internal.
-	err := writeStatusError(context.Background(), nil, "boom")
+	err := writeStatusError(t.Context(), nil, "boom")
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
 }
@@ -989,7 +989,7 @@ func TestSharedVectorStoreFailsClosedOnPolicyDisagreement(t *testing.T) {
 func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	store := &fakeWriteStore{}
 	s := sharedWriteServer(store)
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
 	req := validUpsertReq()
 	req.Namespace = vector.SharedNamespace
 	_, err := s.Upsert(ctx, req)
@@ -998,6 +998,38 @@ func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	_, err = s.Upsert(ctx, req)
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 	require.Empty(t, store.ensured)
+}
+
+func TestVectorStoreRejectsClusterNamespaceBeforePublisherMutations(t *testing.T) {
+	store := &fakeWriteStore{resolveFound: true, collection: vector.Collection{
+		Group: "g", Resource: "r", PartitionKey: "r_external", IsExternal: true, Scope: vector.ScopeShared,
+	}}
+	s := sharedWriteServer(store)
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+		Type: authlib.TypeAccessPolicy, Namespace: "*",
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{ServiceIdentity: "publisher"}},
+	})
+
+	upsert := validUpsertReq()
+	upsert.Namespace = ClusterNamespace
+	_, err := s.Upsert(ctx, upsert)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.Delete(ctx, &resourcepb.VectorDeleteRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Selector: &resourcepb.VectorDeleteRequest_DeleteAll{DeleteAll: true},
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.UpdateMetadata(ctx, &resourcepb.VectorUpdateMetadataRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Filter: []byte(`{"x":1}`), Set: []byte(`{"x":2}`),
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	require.Zero(t, store.resolveCalls)
+	require.Empty(t, store.ensured)
+	require.Empty(t, store.upserts)
+	require.Empty(t, store.deleteCalls)
+	require.Empty(t, store.updateCalls)
 }
 
 func TestSharedVectorStoreDeleteAndMetadataDoNotProvisionOnMissingOrFailedLookup(t *testing.T) {

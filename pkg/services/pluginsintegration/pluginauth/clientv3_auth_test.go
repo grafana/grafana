@@ -1,7 +1,6 @@
 package pluginauth
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -102,7 +101,7 @@ func TestInvalidClientV3TokenExchanger(t *testing.T) {
 	cfgErr := errors.New("the access policy token and token exchange URL must be set together")
 	invalid := InvalidClientV3TokenExchanger(cfgErr)
 
-	_, err := invalid.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
+	_, err := invalid.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}})
 	require.ErrorIs(t, err, cfgErr)
 	require.ErrorContains(t, err, "misconfigured")
 
