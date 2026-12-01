@@ -29,14 +29,14 @@ import (
 func TestProvisioningServiceImpl(t *testing.T) {
 	t.Run("Restart dashboard provisioning and stop service", func(t *testing.T) {
 		serviceTest := setup(t)
-		err := serviceTest.service.ProvisionDashboards(context.Background())
+		err := serviceTest.service.ProvisionDashboards(t.Context())
 		assert.Nil(t, err)
 		serviceTest.startService()
 		serviceTest.waitForPollChanges()
 
 		assert.Equal(t, 1, len(serviceTest.mock.Calls.PollChanges), "PollChanges should have been called")
 
-		err = serviceTest.service.ProvisionDashboards(context.Background())
+		err = serviceTest.service.ProvisionDashboards(t.Context())
 		assert.Nil(t, err)
 
 		serviceTest.waitForPollChanges()
@@ -56,7 +56,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 
 	t.Run("Failed reloading does not stop polling with old provisioned", func(t *testing.T) {
 		serviceTest := setup(t)
-		err := serviceTest.service.ProvisionDashboards(context.Background())
+		err := serviceTest.service.ProvisionDashboards(t.Context())
 		assert.Nil(t, err)
 		serviceTest.startService()
 		serviceTest.waitForPollChanges()
@@ -65,7 +65,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 		serviceTest.mock.ProvisionFunc = func(ctx context.Context) error {
 			return errors.New("Test error")
 		}
-		err = serviceTest.service.ProvisionDashboards(context.Background())
+		err = serviceTest.service.ProvisionDashboards(t.Context())
 		assert.NotNil(t, err)
 		serviceTest.waitForPollChanges()
 
@@ -83,7 +83,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 		serviceTest.mock.ProvisionFunc = func(ctx context.Context) error {
 			return provisioningErr
 		}
-		err := serviceTest.service.ProvisionDashboards(context.Background())
+		err := serviceTest.service.ProvisionDashboards(t.Context())
 		assert.NotNil(t, err)
 		serviceTest.startService()
 
@@ -201,7 +201,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 			return fmt.Errorf("%w: %w", dashboards.ErrGetOrCreateFolder, apierrors.NewServiceUnavailable("folder API unavailable"))
 		}
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := serviceTest.service.provisionDashboardsWithRetry(ctx)
@@ -216,7 +216,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 		serviceTest.mock.ProvisionFunc = func(ctx context.Context) error {
 			return provisioningErr
 		}
-		err := serviceTest.service.ProvisionDashboards(context.Background())
+		err := serviceTest.service.ProvisionDashboards(t.Context())
 		assert.NotNil(t, err)
 		serviceTest.startService()
 
@@ -297,7 +297,7 @@ func setup(t *testing.T) *serviceTestStruct {
 	// Keep retries fast so tests exercising folder failures do not block.
 	serviceTest.service.dashboardProvisionRetryBackoff = time.Millisecond
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	serviceTest.cancel = cancel
 
 	serviceTest.startService = func() {

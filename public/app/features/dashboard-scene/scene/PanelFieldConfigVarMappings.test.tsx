@@ -16,7 +16,7 @@ import { setPluginImportUtils, setRunRequest } from '@grafana/runtime';
 import { CustomVariable, SceneQueryRunner, SceneVariableSet, VizPanel, sceneGraph } from '@grafana/scenes';
 import { type LibraryPanel } from '@grafana/schema';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
-import * as libraryPanelsApi from 'app/features/library-panels/state/api';
+import { getLibraryPanel, libraryVizPanelToSaveModel } from 'app/features/library-panels/state/api';
 
 import { activateFullSceneTree, buildPanelRepeaterScene } from '../utils/test-utils';
 
@@ -42,6 +42,12 @@ setPluginImportUtils({
     ),
   getPanelPluginFromCache: () => undefined,
 });
+
+jest.mock('app/features/library-panels/state/api', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('app/features/library-panels/state/api'), { getLibraryPanel: jest.fn() })
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -302,7 +308,7 @@ describe('Variables in panel field config via varMappings (dashboard scene)', ()
       },
       version: 1,
     };
-    jest.spyOn(libraryPanelsApi, 'getLibraryPanel').mockResolvedValue(libraryPanel);
+    jest.mocked(getLibraryPanel).mockResolvedValue(libraryPanel);
 
     const panel = new VizPanel({
       title: 'Library panel',
@@ -352,7 +358,7 @@ describe('Variables in panel field config via varMappings (dashboard scene)', ()
     expect(config.min).toEqual(50);
     expect(config.max).toEqual(50);
 
-    const saved = libraryPanelsApi.libraryVizPanelToSaveModel(panel).model.fieldConfig;
+    const saved = libraryVizPanelToSaveModel(panel).model.fieldConfig;
     expect(saved?.defaults).toMatchObject(fieldConfig.defaults);
     expect(saved?.overrides).toEqual(fieldConfig.overrides);
 

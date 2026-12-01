@@ -1,7 +1,6 @@
 package vector
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -50,7 +49,7 @@ func TestEnsureCollection_RejectsReservedInternalPartition(t *testing.T) {
 
 func TestResolveCollection_CatalogRows(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	b := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	// A resource name with chars a table name can't hold maps to its
@@ -79,7 +78,7 @@ func TestEnsureCollection_IsExternalMismatchIsRejected(t *testing.T) {
 	// no partition DDL) — otherwise a fat-fingered allowlist entry could
 	// hand external writers the internal collection.
 	rdb := test.NewDBProviderNopSQL(t)
-	b := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(
@@ -96,7 +95,7 @@ func TestResolveCollection_DBErrorSurfaces(t *testing.T) {
 	// Non-builtin lookups propagate catalog errors instead of silently
 	// narrowing the catalog to the built-in entries.
 	rdb := test.NewDBProviderNopSQL(t)
-	b := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(errors.New("db down"))
@@ -137,4 +136,9 @@ func TestEnsureCollectionRejectsConcurrentDifferentScope(t *testing.T) {
 	_, err := b.EnsureCollectionWithScope(t.Context(), "docs.example.com", "articles", true, ScopeShared)
 	require.ErrorIs(t, err, ErrCollectionScopeMismatch)
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestClusterCollectionScope(t *testing.T) {
+	require.NoError(t, validateCollectionScope(CollectionScope("cluster"), false))
+	require.Error(t, validateCollectionScope(CollectionScope("cluster"), true))
 }

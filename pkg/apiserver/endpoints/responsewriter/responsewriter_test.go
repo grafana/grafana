@@ -166,7 +166,7 @@ func TestResponseAdapter(t *testing.T) {
 
 		type K int
 		var key K
-		baseCtx := context.Background()
+		baseCtx := t.Context()
 		baseCtx = context.WithValue(baseCtx, key, "hello, world!") // we expect this one not to be sent to the inner handler.
 
 		expectedUsr := &user.DefaultInfo{Name: "hello, world!"}
