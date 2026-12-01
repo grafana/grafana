@@ -166,7 +166,7 @@ func TestRecordingRule(t *testing.T) {
 
 func TestRecordingRuleIdentifier(t *testing.T) {
 	t.Run("should return correct identifier", func(t *testing.T) {
-		key := models.GenerateRuleKeyWithGroup(1)
+		key := models.GenerateRuleKey(1)
 		r := blankRecordingRuleForTests(t.Context())
 		r.key = key
 		require.Equal(t, key, r.Identifier())
@@ -178,7 +178,7 @@ func blankRecordingRuleForTests(ctx context.Context) *recordingRule {
 		Enabled: true,
 	}
 
-	return newRecordingRule(context.Background(), models.AlertRuleKeyWithGroup{}, RetryConfig{}, nil, nil, st, log.NewNopLogger(), nil, nil, writer.FakeWriter{}, nil, nil, nil)
+	return newRecordingRule(context.Background(), models.AlertRuleKey{}, RetryConfig{}, nil, nil, st, log.NewNopLogger(), nil, nil, writer.FakeWriter{}, nil, nil, nil)
 }
 
 func TestRecordingRule_Integration(t *testing.T) {

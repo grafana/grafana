@@ -15,12 +15,11 @@ import (
 func TestSyncRuleStatePersister_Sync(t *testing.T) {
 	const orgID = int64(1)
 	const ruleUID = "rule-id"
-	const ruleGroup = "test-group"
 
 	testCases := []struct {
 		name                 string
 		states               StateTransitions
-		ruleKey              models.AlertRuleKeyWithGroup
+		ruleKey              models.AlertRuleKey
 		doNotSaveNormalState bool
 		expectedError        error
 	}{
@@ -39,12 +38,9 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 					},
 				},
 			},
-			ruleKey: models.AlertRuleKeyWithGroup{
-				AlertRuleKey: models.AlertRuleKey{
-					OrgID: orgID,
-					UID:   ruleUID,
-				},
-				RuleGroup: ruleGroup,
+			ruleKey: models.AlertRuleKey{
+				OrgID: orgID,
+				UID:   ruleUID,
 			},
 		},
 	}
@@ -88,7 +84,7 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 				switch q := op.(type) {
 				case FakeInstanceStoreOp:
 					require.Equal(t, "SaveAlertInstancesForRule", q.Name)
-					require.Equal(t, tc.ruleKey.AlertRuleKey, q.Args[1])
+					require.Equal(t, tc.ruleKey, q.Args[1])
 					require.Equal(t, instances, q.Args[2])
 				default:
 					require.Fail(t, "unexpected call", "op: %v", op)
@@ -104,12 +100,9 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 		tracer := otel.Tracer("test")
 		ctx := t.Context()
 		ctx, span := tracer.Start(ctx, "test-span")
-		ruleKey := models.AlertRuleKeyWithGroup{
-			AlertRuleKey: models.AlertRuleKey{
-				OrgID: orgID,
-				UID:   ruleUID,
-			},
-			RuleGroup: ruleGroup,
+		ruleKey := models.AlertRuleKey{
+			OrgID: orgID,
+			UID:   ruleUID,
 		}
 		states := StateTransitions{
 			{

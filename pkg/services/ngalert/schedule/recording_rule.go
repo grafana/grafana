@@ -49,7 +49,7 @@ func (unlimitedBudget) Admit() bool { return true }
 func (unlimitedBudget) Release(int) {}
 
 type recordingRule struct {
-	key ngmodels.AlertRuleKeyWithGroup
+	key ngmodels.AlertRuleKey
 
 	ctx                 context.Context
 	evalCh              chan *Evaluation
@@ -90,7 +90,7 @@ type recordingRule struct {
 
 func newRecordingRule(
 	parent context.Context,
-	key ngmodels.AlertRuleKeyWithGroup,
+	key ngmodels.AlertRuleKey,
 	retryConfig RetryConfig,
 	clock clock.Clock,
 	evalFactory eval.EvaluatorFactory,
@@ -103,7 +103,7 @@ func newRecordingRule(
 	evalAppliedHook evalAppliedFunc,
 	stopAppliedHook stopAppliedFunc,
 ) *recordingRule {
-	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey))
+	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key))
 	if budget == nil {
 		budget = unlimitedBudget{}
 	}
@@ -131,7 +131,7 @@ func newRecordingRule(
 	}
 }
 
-func (r *recordingRule) Identifier() ngmodels.AlertRuleKeyWithGroup {
+func (r *recordingRule) Identifier() ngmodels.AlertRuleKey {
 	return r.key
 }
 
@@ -510,7 +510,7 @@ func (r *recordingRule) evaluationDoneTestHook(ev *Evaluation) {
 		return
 	}
 
-	r.evalAppliedHook(r.key.AlertRuleKey, ev.scheduledAt)
+	r.evalAppliedHook(r.key, ev.scheduledAt)
 }
 
 // frameRef gets frames from a QueryDataResponse for a particular refID. It returns an error if the frames do not exist or have no data.
@@ -537,5 +537,5 @@ func (r *recordingRule) stopApplied() {
 		return
 	}
 
-	r.stopAppliedHook(r.key.AlertRuleKey)
+	r.stopAppliedHook(r.key)
 }

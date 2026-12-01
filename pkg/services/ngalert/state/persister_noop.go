@@ -11,7 +11,7 @@ import (
 type NoopPersister struct{}
 
 func (n *NoopPersister) Async(_ context.Context, _ AlertInstancesProvider) {}
-func (n *NoopPersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKeyWithGroup, _ StateTransitions) {
+func (n *NoopPersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKey, _ StateTransitions) {
 }
 
 func NewNoopPersister() StatePersister {

@@ -5685,7 +5685,7 @@ type fakePersister struct {
 
 func (f *fakePersister) Async(_ context.Context, _ AlertInstancesProvider) {}
 
-func (f *fakePersister) Sync(_ context.Context, _ trace.Span, _ ngmodels.AlertRuleKeyWithGroup, _ StateTransitions) {
+func (f *fakePersister) Sync(_ context.Context, _ trace.Span, _ ngmodels.AlertRuleKey, _ StateTransitions) {
 }
 
 var _ StatePersister = (*fakePersister)(nil)
