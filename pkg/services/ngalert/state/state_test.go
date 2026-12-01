@@ -1066,7 +1066,9 @@ func TestNewState(t *testing.T) {
 		result := eval.Result{
 			State: eval.NoData,
 			Instance: data.Labels{
-				"instance": "server-01",
+				"instance":       "server-01",
+				"ref_id":         "A",
+				"datasource_uid": "datasource_uid_1",
 			},
 			Values: map[string]eval.NumberValueCapture{
 				"A": {
@@ -1087,6 +1089,7 @@ func TestNewState(t *testing.T) {
 		}
 		rule.Annotations = map[string]string{
 			"description": "Alert from {{ index .Labels \"environment\" }} environment owned by {{ index .Labels \"owner\" }}",
+			"source":      "ref {{ $labels.ref_id }} ds {{ $labels.datasource_uid }}",
 			"value":       "{{ $value }}",
 			"valuesA":     "{{ $values.A.Value }}",
 		}
@@ -1094,6 +1097,12 @@ func TestNewState(t *testing.T) {
 		state := newState(context.Background(), l, rule, result, nil, url, 0, nil)
 
 		assert.Equal(t, "Alert from production environment owned by server-01", state.Annotations["description"])
+		// ref_id and datasource_uid here are the instance labels of the
+		// NoData result, not error labels, so annotation templates
+		// referencing them must still expand instead of [no value].
+		assert.Equal(t, "ref A ds datasource_uid_1", state.Annotations["source"])
+		assert.Equal(t, "A", state.Labels["ref_id"])
+		assert.Equal(t, "datasource_uid_1", state.Labels["datasource_uid"])
 		// $values and $value come from the result and are unaffected by the
 		// two-phase label expansion.
 		assert.Equal(t, "42", state.Annotations["value"])

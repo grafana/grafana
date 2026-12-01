@@ -238,7 +238,7 @@ func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *
 	// circular dependency even when a rule label is itself a template. The
 	// reserved and built-in labels are excluded from the annotation data, as
 	// $labels is documented to contain only query and rule labels.
-	annotationData := template.NewData(annotationTemplateLabels(lbs), result)
+	annotationData := template.NewData(annotationTemplateLabels(lbs, errorLabels), result)
 	annotations, _ := expand(ctx, log, alertRule.Title, alertRule.Annotations, annotationData, externalURL, result.EvaluatedAt)
 	annotations = clampExpandedValues(log, annotations, "annotation", maxLabelValueSize, alertRule.Title, alertRule.UID, stateMetrics)
 
@@ -247,10 +247,14 @@ func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *
 
 // annotationTemplateLabels returns the labels available as $labels when
 // expanding annotations: the state's labels excluding the reserved and
-// built-in labels (alertname, grafana_folder, the rule and namespace UIDs,
-// and the ref_id and datasource_uid error labels), which $labels is
-// documented to exclude. The state's own label set is unaffected.
-func annotationTemplateLabels(lbs data.Labels) data.Labels {
+// built-in labels (alertname, grafana_folder, the rule and namespace UIDs),
+// which $labels is documented to exclude. The ref_id and datasource_uid
+// labels are excluded only when they were added as error labels for this
+// evaluation; when they come from the evaluation result itself (for
+// example the instance labels of a NoData result) they are kept, so
+// annotation templates referencing them still expand. The state's own
+// label set is unaffected.
+func annotationTemplateLabels(lbs, errorLabels data.Labels) data.Labels {
 	labels := make(data.Labels, len(lbs))
 	maps.Copy(labels, lbs)
 	for key := range ngModels.InternalLabelNameSet {
@@ -258,8 +262,12 @@ func annotationTemplateLabels(lbs data.Labels) data.Labels {
 	}
 	delete(labels, prometheusModel.AlertNameLabel)
 	delete(labels, ngModels.FolderTitleLabel)
-	delete(labels, "ref_id")
-	delete(labels, "datasource_uid")
+	if _, ok := errorLabels["ref_id"]; ok {
+		delete(labels, "ref_id")
+	}
+	if _, ok := errorLabels["datasource_uid"]; ok {
+		delete(labels, "datasource_uid")
+	}
 	return labels
 }
 
