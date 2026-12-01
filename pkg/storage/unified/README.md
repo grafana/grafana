@@ -456,6 +456,30 @@ An unset value or `{}` leaves both search methods unchanged; invalid values prev
 Deploy support to every serving storage and search server before setting the restriction because older versions ignore it.
 Before rolling back server support, disable the collection on every serving route.
 
+### Cluster-scoped internal vector collections
+
+Deploy cluster support to storage-api, search-api, and the distributor before
+adding cluster `group/resource` pairs to
+`[unified_storage] vector_allowed_internal_collections` on storage-api and
+search-api. Keep all processes that share the vector database on a version
+that understands cluster scope while cluster collections exist in the catalog.
+
+The live AppManifest must declare cluster scope and version-specific
+`embed.fields`, and supply a positive `reembedVersion`. The reconciler
+backfills existing objects even if the kind receives no new writes. Keep
+enrolled kinds installed so the shared reconciler checkpoint can cover
+all of their writes and deletes.
+`HybridSearch` and `VectorSearch` accept a single enrolled kind with an empty
+namespace. The caller needs a wildcard-scoped access-policy token with the
+parent resource's read grant. The served kind must opt into hybrid search.
+These RPCs support an exact `uid` filter.
+
+When rate limiting is enabled, each authenticated service identity shares
+one quota across both RPCs and all cluster kinds. Calls without a service
+identity share a fallback quota. The quota uses `[database_vector]`
+`rate_limit_per_tenant` and `rate_limit_window`, which default to 60
+requests per minute.
+
 ### Publish and search a shared external collection
 
 In `custom.ini` on every serving storage and search server, map each shared `group/resource` collection to its allowed publisher service identities.
@@ -1268,6 +1292,9 @@ index_workers = 4
 ; Cache TTL for indexes
 index_cache_ttl = 1h
 
+; Use the cache TTL as time since the last search for memory indexes, rather than age since build
+index_cache_ttl_idle_only = false
+
 ; Periodic rebuild interval (for usage insights)
 index_rebuild_interval = 24h
 
@@ -1279,6 +1306,12 @@ index_min_count = 1
 ; When exceeded, creates an empty index instead of indexing all resources for performance
 index_max_count = 0
 ```
+
+By default, memory indexes expire after `index_cache_ttl` from build completion, even when searched regularly. Setting `index_cache_ttl_idle_only = true` keeps them open until they have not been searched for that duration. Background lookups, writes and rebuilds do not reset the idle timeout. An index never searched starts its idle timeout when first built. Startup restores the last search time when a recent local open-index list contains it. A zero TTL disables both age-based and idle-only memory expiration. File-index cleanup, ownership cleanup and `global_search_index_idle_timeout` are unchanged.
+
+Idle-only expiration avoids periodic cache misses for regularly searched memory indexes, but may retain more memory because these indexes do not merge partially obsolete segments. It does not disable separately configured periodic rebuilds.
+
+`grafana_index_server_memory_index_size_bytes` reports the total estimated memory used by open memory indexes; `grafana_index_server_memory_index_max_size_bytes` reports the largest individual estimate. Both are refreshed by the existing 60-second metrics loop, include the full estimated size of partially obsolete segments, and have no per-index labels. The estimates cover current root snapshots, not in-flight indexing buffers, older snapshots held by searches, or other application memory. Compare these estimates with `grafana_index_server_open_indexes{index_storage="memory"}`, Go heap and process memory when evaluating idle-only expiration.
 
 ### Search Request Sources
 
@@ -1493,6 +1526,7 @@ Key metrics for monitoring Unified Search:
 - `unified_search_indexing_duration_seconds`: Time to build/update indexes
 - `unified_search_shadow_requests_total`: Shadow traffic request counts
 - `unified_search_ring_members`: Number of active search server instances
+- `grafana_vector_storage_hybrid_search_phase_duration_seconds`: HybridSearch database, embedding, and reranking call latency by phase and status.
 
 ## Data migrations
 

@@ -65,7 +65,7 @@ func TestQueryFrames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			frame, err := db.QueryFrames(context.Background(), &testTracer{}, "sqlExpressionRefId", tt.query, tt.input_frames)
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "sqlExpressionRefId", tt.query, tt.input_frames)
 			require.NoError(t, err)
 
 			if diff := cmp.Diff(tt.expected, frame, data.FrameTestCompareOptions()...); diff != "" {
@@ -176,7 +176,7 @@ func TestQueryFramesInOut(t *testing.T) {
 	db := DB{}
 	qry := `SELECT * from a`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "b", qry, []*data.Frame{frameA})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{frameA})
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expected, resultFrame, data.FrameTestCompareOptions()...); diff != "" {
@@ -216,7 +216,7 @@ func TestQueryFramesNumericSelect(t *testing.T) {
 	4294967295 AS 'intUnsigned',
 	18446744073709551615 AS 'bigUnsigned'`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "a", qry, []*data.Frame{})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "a", qry, []*data.Frame{})
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expectedFrame, resultFrame, data.FrameTestCompareOptions()...); diff != "" {
@@ -239,7 +239,7 @@ func TestQueryFramesDateTimeSelect(t *testing.T) {
 
 	qry := `SELECT str_to_date('2025-02-03T03:00:00','%Y-%m-%dT%H:%i:%s') as ts`
 
-	f, err := db.QueryFrames(context.Background(), &testTracer{}, "a", qry, nil)
+	f, err := db.QueryFrames(t.Context(), &testTracer{}, "a", qry, nil)
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expectedFrame, f, data.FrameTestCompareOptions()...); diff != "" {
@@ -269,7 +269,7 @@ func TestNaNBecomesNull(t *testing.T) {
 	db := DB{}
 	qry := `SELECT * FROM a`
 
-	ret, err := db.QueryFrames(context.Background(), &testTracer{}, "b", qry, []*data.Frame{f})
+	ret, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{f})
 
 	if diff := cmp.Diff(expectedFrame, ret, data.FrameTestCompareOptions()...); diff != "" {
 		require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
@@ -295,7 +295,7 @@ func TestFrameToSQLAndBack_JSONRoundtrip(t *testing.T) {
 
 	query := `SELECT * FROM json_test`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "json_test", query, data.Frames{expectedFrame})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "json_test", query, data.Frames{expectedFrame})
 	require.NoError(t, err)
 
 	// Use custom compare options that ignore Name and RefID
@@ -339,7 +339,7 @@ func TestQueryFrames_JSONFilter(t *testing.T) {
 
 	query := `SELECT title, labels FROM A WHERE json_contains(labels, '"type/bug"')`
 
-	result, err := db.QueryFrames(context.Background(), &testTracer{}, "B", query, data.Frames{input})
+	result, err := db.QueryFrames(t.Context(), &testTracer{}, "B", query, data.Frames{input})
 	require.NoError(t, err)
 
 	// Use custom compare options that ignore Name and RefID
@@ -407,7 +407,7 @@ func TestQueryFrames_FileReadsDisabled(t *testing.T) {
 	// rejected by the default AllowQuery parser guard.
 	db := DB{queryGuard: func(refID, rawSQL string) (bool, error) { return true, nil }}
 
-	_, err := db.QueryFrames(context.Background(), &testTracer{}, "a",
+	_, err := db.QueryFrames(t.Context(), &testTracer{}, "a",
 		`SELECT LOAD_FILE('/etc/hostname') AS v`, nil)
 
 	require.Error(t, err)
@@ -579,9 +579,58 @@ func TestQueryFrames_EnumField(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := DB{}
-			frame, err := db.QueryFrames(context.Background(), &testTracer{}, "B", tt.query, data.Frames{input})
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B", tt.query, data.Frames{input})
 			require.NoError(t, err)
 			if diff := cmp.Diff(tt.expected, frame.Fields, data.FrameTestCompareOptions()...); diff != "" {
+				require.FailNowf(t, "Result mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestQueryFrames_NullFromNonNullableColumn(t *testing.T) {
+	input := data.NewFrame("A",
+		data.NewField("line", nil, []string{"a", "b", "c"}),
+		data.NewField("labels", nil, []json.RawMessage{
+			json.RawMessage(`{"level":"info"}`),
+			json.RawMessage(`{}`),
+			json.RawMessage(`{"level":"error"}`),
+		}),
+	).SetRefID("A")
+
+	info, errLevel := "info", "error"
+
+	tests := []struct {
+		name     string
+		query    string
+		expected *data.Field
+	}{
+		{
+			name:     "JSON_UNQUOTE of a missing key after a value",
+			query:    `SELECT JSON_UNQUOTE(JSON_EXTRACT(labels, '$.level')) AS level FROM A ORDER BY line`,
+			expected: data.NewField("level", nil, []*string{&info, nil, &errLevel}),
+		},
+		{
+			name:     "JSON_UNQUOTE of a missing key in the first row",
+			query:    `SELECT JSON_UNQUOTE(JSON_EXTRACT(labels, '$.level')) AS level FROM A WHERE line != 'a' ORDER BY line`,
+			expected: data.NewField("level", nil, []*string{nil, &errLevel}),
+		},
+		{
+			// go-mysql-server returns NULL here; MySQL returns 0. This case
+			// depends on that quirk, so an engine upgrade may change it.
+			name:     "JSON_LENGTH of an empty array",
+			query:    `SELECT JSON_LENGTH('[]') AS n`,
+			expected: data.NewField("n", nil, []*int64{nil}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := DB{}
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B", tt.query, data.Frames{input})
+			require.NoError(t, err)
+			require.Len(t, frame.Fields, 1)
+			if diff := cmp.Diff(tt.expected, frame.Fields[0], data.FrameTestCompareOptions()...); diff != "" {
 				require.FailNowf(t, "Result mismatch (-want +got):\n%s", diff)
 			}
 		})

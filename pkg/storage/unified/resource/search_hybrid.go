@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 
 	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
@@ -72,6 +73,9 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		return nil, err
 	}
 	namespace := keys[0].Namespace
+	if err := s.validateVectorSearchNamespace(keys[0]); err != nil {
+		return nil, err
+	}
 	// Global callers can supply arbitrary resource names, including rejected targets.
 	if req.RequireHybridEnabled || len(keys) > 1 {
 		group, resource = GlobalSearchGroup, GlobalSearchResource
@@ -103,21 +107,25 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
 	for _, key := range keys {
+		if err := s.authorizeClusterSearch(user, key, req.Filters); err != nil {
+			return nil, err
+		}
 		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
 			return nil, err
 		}
 	}
-	targets, err := s.prepareHybridTargets(ctx, req, keys)
+	phaseCtx := withHybridPhaseObserver(ctx, s.vectorMetrics)
+	targets, err := s.prepareHybridTargets(phaseCtx, req, keys)
 	if err != nil {
 		return nil, err
 	}
 	semanticEnabled := s.embedder != nil && s.vectorBackend != nil
 	if semanticEnabled {
-		if err := s.checkVectorSearchRateLimit(ctx, namespace); err != nil {
+		if err := s.checkVectorSearchRateLimit(ctx, user, namespace); err != nil {
 			return nil, err
 		}
 	}
-	candidates, err := s.hybridSearchCandidates(ctx, user, req, targets, semanticQuery, hybridFetchDepth(limit))
+	candidates, err := s.hybridSearchCandidates(phaseCtx, user, req, targets, semanticQuery, hybridFetchDepth(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +134,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		results = interleaveHybridCandidates(candidates)
 	}
 	if !req.SkipRerank {
-		results, err = s.rerankHybridResults(ctx, semanticQuery, results, req.MinRelevance)
+		results, err = s.rerankHybridResults(phaseCtx, semanticQuery, results, req.MinRelevance)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +143,9 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	if len(results) > limit {
 		results = results[:limit]
 	}
-	s.enrichHybridResults(ctx, namespace, candidates, results)
+	if namespace != "" {
+		s.enrichHybridResults(ctx, namespace, candidates, results)
+	}
 	kinds := make(map[string]string, len(targets))
 	for _, target := range targets {
 		if target.kind != "" {
@@ -143,6 +153,53 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		}
 	}
 	return &resourcepb.HybridSearchResponse{Results: results, Kinds: kinds}, nil
+}
+
+func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey) error {
+	if key.Namespace == ClusterNamespace || strings.HasPrefix(key.Namespace, clusterSearchQuotaPrefix) {
+		return status.Error(codes.PermissionDenied, "reserved search namespace")
+	}
+	if key.Namespace == "" && !s.isClusterSearchTarget(key.Group, key.Resource) {
+		return status.Error(codes.InvalidArgument, "missing namespace")
+	}
+	return nil
+}
+
+// authorizeClusterSearch checks the collection-wide read grant before fetching
+// any candidates. CRDs may be exempt from the tenant result-level RBAC path.
+func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
+	if key.Namespace != "" {
+		return nil
+	}
+	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
+	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
+		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
+	}
+	if !s.hybridSearchConfig.lookup(key.Group, key.Resource).clusterEnabled ||
+		s.embeddingBuilders == nil || !s.embeddingBuilders.Has(key.Group, key.Resource) {
+		return status.Error(codes.NotFound, "cluster collection not enabled")
+	}
+	for _, filter := range filters {
+		if filter.GetKey() != "uid" {
+			return status.Error(codes.InvalidArgument, "cluster search supports only the uid filter")
+		}
+		if len(filter.GetValues()) == 0 {
+			return status.Error(codes.InvalidArgument, "cluster search uid filter requires at least one value")
+		}
+	}
+	return nil
+}
+
+func queryEmbeddingNamespace(namespace string) string {
+	if namespace == "" {
+		return ClusterNamespace
+	}
+	return namespace
+}
+
+func (s *searchServer) isClusterSearchTarget(group, resource string) bool {
+	return s.collectionAllowlist.Allows(vector.Collection{Group: group, Resource: resource}) &&
+		s.hybridSearchConfig.lookup(group, resource).cluster
 }
 
 func (s *searchServer) checkAllowedReadService(user types.AuthInfo, group, resource string) error {
@@ -177,6 +234,9 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 	targets := make([]hybridTarget, len(keys))
 	for i, key := range keys {
 		target := hybridTarget{key: key, storageNamespace: key.Namespace}
+		if key.Namespace == "" && (s.vectorBackend == nil || s.embedder == nil || s.externalLexical == nil) {
+			return nil, status.Error(codes.Unavailable, "cluster hybrid search backend unavailable")
+		}
 		sharedConfigured := s.sharedCollectionAllowlist.Allows(vector.Collection{Group: key.Group, Resource: key.Resource, IsExternal: true})
 		if s.vectorBackend != nil {
 			resolved, allowed, err := s.resolveAllowedCollection(ctx, key.Namespace, key.Group, key.Resource)
@@ -184,7 +244,7 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 				return nil, s.grpcStatusError(ctx, "hybrid search: resolve collection", err)
 			}
 			if !allowed {
-				if s.embedder != nil || sharedConfigured || resolved.collection.IsExternal || resolved.collection.Scope == vector.ScopeShared {
+				if s.embedder != nil || sharedConfigured || resolved.collection.IsExternal || (resolved.collection.Scope == vector.ScopeShared || resolved.collection.Scope == vector.ScopeCluster) {
 					return nil, status.Error(codes.NotFound, "collection not found")
 				}
 			} else {
@@ -205,7 +265,7 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 		if !target.collection.IsExternal {
 			config = s.hybridSearchConfig.lookup(key.Group, key.Resource)
 		}
-		if req.RequireHybridEnabled && !target.collection.IsExternal && !config.enabled {
+		if req.RequireHybridEnabled && !target.collection.IsExternal && !config.enabled && (key.Namespace != "" || !config.clusterEnabled) {
 			return nil, status.Errorf(codes.InvalidArgument, "hybrid search is not enabled for %s/%s", key.Group, key.Resource)
 		}
 		if err := validateHybridSearchFilters(req.Filters, key, target.collection.IsExternal); err != nil {
@@ -224,7 +284,7 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 	// All semantic legs share one vector while lexical retrieval runs concurrently.
 	// The shared group lets either leg cancel embedding without waiting on another resource.
 	embedding := sync.OnceValues(func() ([]float32, error) {
-		return s.embedVectorSearchQuery(gctx, targets[0].key.Namespace, semanticQuery)
+		return s.embedVectorSearchQuery(gctx, queryEmbeddingNamespace(targets[0].key.Namespace), semanticQuery)
 	})
 	lex := make([][]lexicalHit, len(targets))
 	sem := make([][]vector.VectorSearchResult, len(targets))
@@ -275,12 +335,11 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 	return candidates, nil
 }
 
-// hybridLexicalLeg runs the lexical retrieval: FTS over stored rows for
-// external collections (authz-filtered per hit), bleve for internal (the
-// index enforces authz itself).
+// hybridLexicalLeg uses PostgreSQL for cluster and external collections
+// and Bleve for tenant-internal collections.
 func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, target hybridTarget, depth int, filters []vector.SearchFilter) ([]lexicalHit, error) {
 	key, coll := target.key, target.collection
-	if !coll.IsExternal {
+	if !coll.IsExternal && coll.Scope != vector.ScopeCluster {
 		lexReq := hybridLexicalRequest(req, key, depth)
 		lexResp, err := s.searchWithIndex(ctx, lexReq, func(idx ResourceIndex) {
 			queryFields, rerankFields := hybridLexicalFields(idx.SearchFieldDefinitions(), s.reranker != nil && !req.SkipRerank)
@@ -291,7 +350,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 				}
 			}
 		})
-		if err := searchCallError(lexResp, err); err != nil {
+		if err := searchCallError(err); err != nil {
 			return nil, fmt.Errorf("lexical leg: %w", err)
 		}
 		hits, err := lexicalHitsFromResponse(lexResp)
@@ -301,14 +360,17 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 		return hits, nil
 	}
 
-	hits, err := s.externalLexical.LexicalSearch(ctx, vector.LexicalQuery{
+	lexicalQuery := vector.LexicalQuery{
 		Namespace: target.storageNamespace,
 		Model:     s.embedder.Model,
 		Resource:  coll.PartitionKey,
 		Query:     req.Query,
 		Limit:     depth,
 		Filters:   filters,
-	})
+	}
+	lexicalStart := hybridPhaseStart(ctx)
+	hits, err := s.externalLexical.LexicalSearch(ctx, lexicalQuery)
+	observeHybridPhase(ctx, "database", lexicalStart, err)
 	if err != nil {
 		return nil, fmt.Errorf("lexical leg: %w", err)
 	}
@@ -316,7 +378,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 	for i, h := range hits {
 		items[i] = vector.VectorSearchResult{UID: h.UID, Folder: h.Folder}
 	}
-	allowed, err := s.authorizeVectorSearchResults(ctx, user, key, target.shared, items)
+	allowed, err := s.authorizeVectorSearchResults(ctx, user, key, target.shared || coll.Scope == vector.ScopeCluster, items)
 	if err != nil {
 		return nil, fmt.Errorf("authz batch check: %w", err)
 	}
@@ -340,13 +402,15 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 // hybridSemanticLeg filters vector hits using the target resource's authorization.
 func (s *searchServer) hybridSemanticLeg(ctx context.Context, user types.AuthInfo, target hybridTarget, dense []float32, depth int, filters []vector.SearchFilter) ([]vector.VectorSearchResult, error) {
 	key, coll := target.key, target.collection
+	searchStart := hybridPhaseStart(ctx)
 	results, err := s.vectorBackend.Search(ctx,
 		target.storageNamespace, s.embedder.Model, coll.PartitionKey,
 		dense, depth, filters...)
+	observeHybridPhase(ctx, "database", searchStart, err)
 	if err != nil {
 		return nil, fmt.Errorf("vector backend: %w", err)
 	}
-	allowed, err := s.authorizeVectorSearchResults(ctx, user, key, target.shared, results)
+	allowed, err := s.authorizeVectorSearchResults(ctx, user, key, target.shared || coll.Scope == vector.ScopeCluster, results)
 	if err != nil {
 		return nil, fmt.Errorf("authz batch check: %w", err)
 	}
@@ -394,7 +458,7 @@ func (s *searchServer) resolveSemanticMetadata(ctx context.Context, key *resourc
 		Fields:       []string{SEARCH_FIELD_MANAGER_KIND, SEARCH_FIELD_MANAGER_ID, SEARCH_FIELD_TAGS},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	})
-	if err := searchCallError(resp, err); err != nil {
+	if err := searchCallError(err); err != nil {
 		s.log.Warn("hybrid search: semantic metadata resolution failed", "err", err)
 		return
 	}
@@ -455,7 +519,7 @@ func (s *searchServer) resolveFolderTitles(ctx context.Context, namespace string
 		Fields:       []string{SEARCH_FIELD_TITLE},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	})
-	if err := searchCallError(resp, err); err != nil {
+	if err := searchCallError(err); err != nil {
 		s.log.Warn("hybrid search: folder title resolution failed", "err", err)
 		return
 	}
@@ -484,11 +548,26 @@ type resolvedReadTarget struct {
 
 // resolveAllowedCollection verifies catalog scope against trusted enrollment.
 func (s *searchServer) resolveAllowedCollection(ctx context.Context, namespace, group, resource string) (resolvedReadTarget, bool, error) {
+	resolveStart := hybridPhaseStart(ctx)
 	coll, found, err := s.vectorBackend.ResolveCollection(ctx, group, resource)
+	observeHybridPhase(ctx, "database", resolveStart, err)
 	if err != nil {
 		return resolvedReadTarget{}, false, err
 	}
 	if !found {
+		return resolvedReadTarget{}, false, nil
+	}
+	cluster := s.isClusterSearchTarget(group, resource)
+	if cluster || coll.Scope == vector.ScopeCluster {
+		if cluster && (coll.Scope != vector.ScopeCluster || coll.IsExternal) {
+			return resolvedReadTarget{}, false, status.Error(codes.Internal, "cluster collection policy mismatch")
+		}
+		if !cluster || namespace != "" {
+			return resolvedReadTarget{collection: coll}, false, nil
+		}
+		return resolvedReadTarget{collection: coll, storageNamespace: ClusterNamespace}, true, nil
+	}
+	if namespace == "" {
 		return resolvedReadTarget{}, false, nil
 	}
 	shared := s.sharedCollectionAllowlist.Allows(vector.Collection{Group: group, Resource: resource, IsExternal: true})
@@ -548,13 +627,13 @@ func grpcErrorFromErrorResult(e *resourcepb.ErrorResult) error {
 	}
 }
 
-// searchCallError maps an ErrorResult — embedded in the response or attached
-// to a grpc error's details — to a single error, so either form yields
-// the same code. The result replaces the grpc error rather than joining
-// it, which would let the grpc status win status.Code.
-func searchCallError(resp *resourcepb.ResourceSearchResponse, err error) error {
+// searchCallError maps an ErrorResult attached to a grpc error's details
+// through grpcErrorFromErrorResult, so every in-process search failure
+// yields the same code. The result replaces the grpc error rather than
+// joining it, which would let the grpc status win status.Code.
+func searchCallError(err error) error {
 	if err == nil {
-		return grpcErrorFromErrorResult(resp.GetError())
+		return nil
 	}
 	if res := resourceutil.ErrorResultFromGRPCDetails(err); res != nil {
 		return grpcErrorFromErrorResult(res)
@@ -594,7 +673,9 @@ func (s *searchServer) rerankHybridResults(ctx context.Context, query string, re
 	}
 	trace.SpanFromContext(ctx).SetAttributes(attribute.Int("lexical_rerank_texts_truncated", lexicalRerankTextsTruncated))
 
+	scoreStart := hybridPhaseStart(ctx)
 	scores, err := s.reranker.Score(ctx, query, texts)
+	observeHybridPhase(ctx, "reranking", scoreStart, err)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()

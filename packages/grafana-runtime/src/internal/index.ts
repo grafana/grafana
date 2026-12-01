@@ -16,6 +16,7 @@ export { setPanelRenderer } from '../components/PanelRenderer';
 export { type PageInfoItem, setPluginPage } from '../components/PluginPage';
 
 export { type LegacyFeatureToggleMode } from '../utils/legacyFeatureToggles';
+export { setSettingsAccessReporter, type SettingsAccessSource } from '../utils/trackSettingsAccess';
 export { ExpressionDatasourceRef } from '../utils/expressionRef';
 export { standardStreamOptionsProvider, toStreamingDataResponse } from '../utils/DataSourceWithBackend';
 
@@ -78,9 +79,13 @@ export {
   getCacheKeyFromPromise,
 } from '../utils/getCachedPromise';
 export { type JourneyStartOptions, setJourneyTracker, setJourneyRegistry } from '../services/JourneyTracker';
+export { setKindRegistry } from '../services/KindRegistry';
+export { setPageHistoryService } from '../services/PageHistoryService';
+export { setStarsSrv } from '../services/StarsSrv';
 export {
   getListedPanelPluginMetas,
   getPanelPluginMeta,
+  getPanelPluginMetaSync,
   getPanelPluginMetas,
   getPanelPluginMetasMap,
   getPanelPluginMetasMapSync,
@@ -98,8 +103,9 @@ export {
   setDataSourceInstanceSettings,
   syncDataSourceInstanceSettings,
 } from '../services/dataSource/settings';
-export { setDataSourcePluginImporter } from '../services/dataSource/dataSource';
-export { getRuntimePlugin } from '../services/dataSource/pluginCache';
+export { loadDataSourceInstanceFromSettings, setDataSourcePluginImporter } from '../services/dataSource/dataSource';
+export { DataSourcePluginImportError } from '../services/dataSource/errors';
+export { clearPluginCache, getCachedPlugin, getRuntimePlugin } from '../services/dataSource/pluginCache';
 // Exported so test helpers can assert a suite never resolved through the legacy fallback.
 // Delete along with the fallbacks themselves once `DataSourceSrv` is gone.
 export {
@@ -109,3 +115,5 @@ export {
 } from '../services/dataSource/constants';
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
 export { isSignedInOrAnonymous } from '../services/user';
+export { setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+export { assertPluginIdFormat } from '../services/pluginUtils';

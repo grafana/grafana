@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -306,7 +305,7 @@ func TestIntegrationSilenceAuth(t *testing.T) {
 			permissionsStore := resourcepermissions.NewStore(env.Cfg, env.SQLStore, featuremgmt.WithFeatures())
 			for _, cmd := range tt.permissions {
 				_, err := permissionsStore.SetUserResourcePermission(
-					context.Background(),
+					t.Context(),
 					1,
 					accesscontrol.User{ID: testUserId},
 					cmd,
