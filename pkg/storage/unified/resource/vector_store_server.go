@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -312,6 +313,17 @@ func validateInputs(inputs []*resourcepb.EmbeddingInput, requireUID string, maxI
 	return nil
 }
 
+// stripContentNUL removes NUL bytes from every input's content in place.
+// Postgres text columns reject them. It runs before validation, comparison
+// with stored content and embedding, so all three see the same text.
+func stripContentNUL(inputs []*resourcepb.EmbeddingInput) {
+	for _, in := range inputs {
+		if in != nil && strings.Contains(in.Content, "\x00") {
+			in.Content = strings.ReplaceAll(in.Content, "\x00", "")
+		}
+	}
+}
+
 func validateSharedFolders(inputs []*resourcepb.EmbeddingInput) error {
 	for _, in := range inputs {
 		if in.Folder != "" {
@@ -372,6 +384,7 @@ func (s *VectorStoreServer) Upsert(ctx context.Context, req *resourcepb.VectorUp
 		return nil, err
 	}
 
+	stripContentNUL(req.Inputs)
 	if err := validateInputs(req.Inputs, "", maxWriteBatch); err != nil {
 		return nil, err
 	}
@@ -413,6 +426,7 @@ func (s *VectorStoreServer) UpsertSubresources(ctx context.Context, req *resourc
 	if utf8.RuneCountInString(req.Uid) > maxKeyFieldLen {
 		return nil, status.Errorf(codes.InvalidArgument, "uid exceeds %d chars", maxKeyFieldLen)
 	}
+	stripContentNUL(req.Inputs)
 	if err := validateInputs(req.Inputs, req.Uid, maxSubresourceWriteBatch); err != nil {
 		return nil, err
 	}
