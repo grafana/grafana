@@ -9,6 +9,7 @@ export const ASSISTANT_ONBOARDING_APP_ID = 'grafana-assistantonboarding-app';
 export const AUTH_APP_ID = 'grafana-auth-app';
 export const DOCS_PLUGIN_APP_ID = 'grafana-grafanadocsplugin-app';
 export const HOSTED_TRACES_APP_ID = 'grafana-exploretraces-app';
+export const LABEL_MANAGEMENT_APP_ID = 'grafana-labelmanagement-app';
 export const LOGS_DRILLDOWN_APP_ID = 'grafana-lokiexplore-app';
 export const MAINTENANCE_WINDOWS_APP_ID = 'grafana-maintenancewindows-app';
 export const METRICS_DRILLDOWN_APP_ID = 'grafana-metricsdrilldown-app';
