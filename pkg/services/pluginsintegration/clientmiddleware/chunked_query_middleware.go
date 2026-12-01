@@ -15,9 +15,11 @@ import (
 // QueryData calls through QueryChunkedData when the datasources.chunkedQueries
 // feature toggle is enabled, buffering chunks into a QueryDataResponse.
 func NewChunkedQueryMiddleware() backend.HandlerMiddleware {
+	featureClient := openfeature.NewDefaultClient()
 	return backend.HandlerMiddlewareFunc(func(next backend.Handler) backend.Handler {
 		return &ChunkedQueryMiddleware{
-			BaseHandler: backend.NewBaseHandler(next),
+			BaseHandler:   backend.NewBaseHandler(next),
+			featureClient: featureClient,
 		}
 	})
 }
@@ -28,15 +30,16 @@ func NewChunkedQueryMiddleware() backend.HandlerMiddleware {
 // under EndpointQueryChunkedData.
 type ChunkedQueryMiddleware struct {
 	backend.BaseHandler
+	featureClient openfeature.IClient
 }
 
 func (m *ChunkedQueryMiddleware) QueryData(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
-	if req == nil || !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueries, false, openfeature.TransactionContext(ctx)) {
+	if req == nil || !m.featureClient.Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueries, false, openfeature.TransactionContext(ctx)) {
 		return m.BaseHandler.QueryData(ctx, req)
 	}
 
 	ctx = backend.WithEndpoint(ctx, backend.EndpointQueryChunkedData)
-	collector := chunked.NewResponseCollector()
+	collector := chunked.NewResponseCollector(req.Queries...)
 	chunkedReq := &backend.QueryChunkedDataRequest{
 		PluginContext: req.PluginContext,
 		Headers:       req.Headers,

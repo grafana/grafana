@@ -30,10 +30,19 @@ type ResponseCollector struct {
 }
 
 // NewResponseCollector returns a ResponseCollector ready to collect chunks into
-// a backend.QueryDataResponse.
-func NewResponseCollector() *ResponseCollector {
+// a backend.QueryDataResponse. Requested queries are pre-seeded with StatusOK and
+// an empty frame slice so queries that emit no frames or errors still appear in
+// the assembled response.
+func NewResponseCollector(queries ...backend.DataQuery) *ResponseCollector {
+	responses := make(backend.Responses, len(queries))
+	for _, q := range queries {
+		responses[q.RefID] = backend.DataResponse{
+			Status: backend.StatusOK,
+			Frames: data.Frames{},
+		}
+	}
 	return &ResponseCollector{
-		responses: make(backend.Responses),
+		responses: responses,
 		frames:    make(map[frameKey]*data.Frame),
 		continued: make(map[frameKey]string),
 	}
@@ -43,12 +52,19 @@ func NewResponseCollector() *ResponseCollector {
 // rule: repeated chunks with the same non-empty frameID within a refID append their
 // rows to the existing frame, while a new frameID whose Meta.Continues references an
 // earlier frameID joins into that earlier frame via data.JoinContinuation.
+//
+// Initial and standalone frames are detached from the caller's *data.Frame so
+// in-process plugins that reuse a frame across pages (for example via frame.Clear()
+// or AppendRow) cannot corrupt previously written rows.
 func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameID string, frame *data.Frame) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if frame == nil {
 		return errors.New("chunked frame cannot be nil")
+	}
+	if _, err := frame.RowLen(); err != nil {
+		return fmt.Errorf("frame %q of refID %q: %w", frameID, refID, err)
 	}
 
 	c.mu.Lock()
@@ -57,10 +73,7 @@ func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameI
 	rsp, ok := c.responses[refID]
 	if !ok {
 		rsp.Status = backend.StatusOK
-	}
-
-	if frame.RefID == "" {
-		frame.RefID = refID
+		rsp.Frames = data.Frames{}
 	}
 
 	key := frameKey{refID: refID, frameID: frameID}
@@ -95,9 +108,13 @@ func (c *ResponseCollector) WriteFrame(ctx context.Context, refID string, frameI
 		c.continued[earlierKey] = frameID
 		c.frames[key] = earlier
 	} else {
-		rsp.Frames = append(rsp.Frames, frame)
+		stored := cloneFrame(frame)
+		if stored.RefID == "" {
+			stored.RefID = refID
+		}
+		rsp.Frames = append(rsp.Frames, stored)
 		if frameID != "" {
-			c.frames[key] = frame
+			c.frames[key] = stored
 		}
 	}
 
@@ -117,6 +134,9 @@ func (c *ResponseCollector) WriteError(ctx context.Context, refID string, status
 	rsp, ok := c.responses[refID]
 	if !ok {
 		rsp.Status = backend.StatusOK
+		if err == nil {
+			rsp.Frames = data.Frames{}
+		}
 	}
 
 	if err != nil {
@@ -139,6 +159,9 @@ func (c *ResponseCollector) WriteError(ctx context.Context, refID string, status
 		if !status.IsValid() {
 			rsp.Status = backend.StatusInternal
 		}
+		if len(rsp.Frames) == 0 {
+			rsp.Frames = nil
+		}
 	} else if status.IsValid() && (rsp.Status == 0 || (rsp.Status >= 200 && rsp.Status < 300)) {
 		rsp.Status = status
 	}
@@ -156,6 +179,31 @@ func (c *ResponseCollector) Response() *backend.QueryDataResponse {
 	return &backend.QueryDataResponse{
 		Responses: c.responses,
 	}
+}
+
+// cloneFrame returns a detached copy of src with fresh field vectors and copied
+// metadata and field configs so caller mutations after WriteFrame cannot affect
+// previously collected data.
+func cloneFrame(src *data.Frame) *data.Frame {
+	dst := src.EmptyCopy()
+	if src.Meta != nil {
+		metaCopy := *src.Meta
+		if src.Meta.Notices != nil {
+			metaCopy.Notices = append([]data.Notice(nil), src.Meta.Notices...)
+		}
+		dst.Meta = &metaCopy
+	}
+	for i, field := range src.Fields {
+		if field.Labels == nil {
+			dst.Fields[i].Labels = nil
+		}
+		if field.Config != nil {
+			cfgCopy := *field.Config
+			dst.Fields[i].Config = &cfgCopy
+		}
+		dst.Fields[i].AppendAll(field)
+	}
+	return dst
 }
 
 // appendFrameRows appends the rows of chunk to target. Name and Meta of subsequent

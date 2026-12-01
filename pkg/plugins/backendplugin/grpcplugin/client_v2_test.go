@@ -7,6 +7,7 @@ import (
 	"net"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -331,6 +332,73 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 					})
 				}
 			})
+
+			t.Run("cancels server stream when writer returns an error mid-stream", func(t *testing.T) {
+				streamCanceled := make(chan struct{})
+				plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+					if err := w.WriteFrame(ctx, "A", "1", namedFrame("first")); err != nil {
+						return err
+					}
+					select {
+					case <-ctx.Done():
+						close(streamCanceled)
+						return ctx.Err()
+					case <-time.After(3 * time.Second):
+						return nil
+					}
+				}}
+
+				writerErr := errors.New("collector rejected chunk")
+				err := plugin.client(t).QueryChunkedData(t.Context(), req, failingChunkedWriter{err: writerErr})
+				require.ErrorIs(t, err, writerErr)
+
+				select {
+				case <-streamCanceled:
+				case <-time.After(2 * time.Second):
+					t.Fatal("expected gRPC server stream context to be canceled after early writer error")
+				}
+			})
 		})
 	}
+
+	t.Run("typed writer receives status-only and non-200 frame chunks", func(t *testing.T) {
+		plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			if err := w.WriteError(ctx, "A", backend.StatusUnauthorized, nil); err != nil {
+				return err
+			}
+			return w.WriteFrame(ctx, "B", "1", namedFrame("b"))
+		}}
+		w := &statusRecordingWriter{}
+
+		require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
+		assert.Equal(t, []backend.Status{backend.StatusUnauthorized}, w.statuses)
+		assert.Equal(t, []string{"B:b"}, w.frames)
+	})
+}
+
+type failingChunkedWriter struct {
+	err error
+}
+
+func (f failingChunkedWriter) WriteFrame(context.Context, string, string, *data.Frame) error {
+	return f.err
+}
+
+func (f failingChunkedWriter) WriteError(context.Context, string, backend.Status, error) error {
+	return f.err
+}
+
+type statusRecordingWriter struct {
+	statuses []backend.Status
+	frames   []string
+}
+
+func (s *statusRecordingWriter) WriteFrame(_ context.Context, refID, _ string, f *data.Frame) error {
+	s.frames = append(s.frames, refID+":"+f.Name)
+	return nil
+}
+
+func (s *statusRecordingWriter) WriteError(_ context.Context, _ string, status backend.Status, _ error) error {
+	s.statuses = append(s.statuses, status)
+	return nil
 }

@@ -112,7 +112,7 @@ func TestChunkedQueryMiddleware(t *testing.T) {
 		assert.Equal(t, backend.ErrorSourceDownstream, resp.Responses["C"].ErrorSource)
 	})
 
-	t.Run("empty result returns empty QueryDataResponse without error", func(t *testing.T) {
+	t.Run("empty result preserves StatusOK responses for requested refIDs", func(t *testing.T) {
 		featuremgmt.WithFlags(t, featuremgmt.Enabled(featuremgmt.FlagDatasourcesChunkedQueries), nil)
 		cdt := handlertest.NewHandlerMiddlewareTest(t,
 			handlertest.WithMiddlewares(NewChunkedQueryMiddleware()),
@@ -125,9 +125,12 @@ func TestChunkedQueryMiddleware(t *testing.T) {
 			Queries: []backend.DataQuery{{RefID: "A"}, {RefID: "B"}},
 		})
 		require.NoError(t, err)
-		require.NotNil(t, resp)
-		require.NotNil(t, resp.Responses)
-		assert.Empty(t, resp.Responses)
+		require.Len(t, resp.Responses, 2)
+		for _, refID := range []string{"A", "B"} {
+			assert.Equal(t, backend.StatusOK, resp.Responses[refID].Status)
+			require.NotNil(t, resp.Responses[refID].Frames)
+			assert.Empty(t, resp.Responses[refID].Frames)
+		}
 	})
 
 	t.Run("error after partial data returns error without retrying", func(t *testing.T) {
@@ -272,6 +275,42 @@ func TestChunkedQueryMiddleware_GRPCUnimplementedFallback(t *testing.T) {
 		assert.Equal(t, int32(2), queryDataCalls.Load())
 	})
 
+	t.Run("empty QueryData fallback response preserves refID JSON parity", func(t *testing.T) {
+		srv := &testGRPCDataServer{
+			queryData: func(ctx context.Context, req *pluginv2.QueryDataRequest) (*pluginv2.QueryDataResponse, error) {
+				return backend.ToProto().QueryDataResponse(backend.DataFrameFormat_ARROW, &backend.QueryDataResponse{
+					Responses: backend.Responses{
+						"A": {Status: backend.StatusOK, Frames: data.Frames{}},
+					},
+				})
+			},
+			queryChunked: func(req *pluginv2.QueryChunkedDataRequest, stream grpc.ServerStreamingServer[pluginv2.QueryChunkedDataResponse]) error {
+				return status.Error(codes.Unimplemented, "not implemented")
+			},
+		}
+
+		mw := newGRPCMiddlewareHandler(t, srv)
+		req := &backend.QueryDataRequest{
+			PluginContext: backend.PluginContext{PluginID: "grpc-plugin"},
+			Queries:       []backend.DataQuery{{RefID: "A"}},
+		}
+
+		featuremgmt.WithFlags(t, nil, featuremgmt.Disabled(featuremgmt.FlagDatasourcesChunkedQueries))
+		respOff, err := mw.QueryData(t.Context(), req)
+		require.NoError(t, err)
+
+		featuremgmt.WithFlags(t, featuremgmt.Enabled(featuremgmt.FlagDatasourcesChunkedQueries), nil)
+		respOn, err := mw.QueryData(t.Context(), req)
+		require.NoError(t, err)
+
+		jsonOff, err := json.Marshal(respOff)
+		require.NoError(t, err)
+		jsonOn, err := json.Marshal(respOn)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(jsonOff), string(jsonOn))
+		assert.JSONEq(t, `{"results":{"A":{"status":200,"frames":[]}}}`, string(jsonOn))
+	})
+
 	t.Run("does not retry when error arrives after first chunk", func(t *testing.T) {
 		featuremgmt.WithFlags(t, featuremgmt.Enabled(featuremgmt.FlagDatasourcesChunkedQueries), nil)
 
@@ -377,12 +416,12 @@ func TestChunkedQueryMiddleware_TestDataParity(t *testing.T) {
 			},
 		},
 		{
-			name: "no_data_points empty result",
+			name: "csv_content header-only empty rows",
 			queries: []backend.DataQuery{{
 				RefID:     "A",
-				QueryType: "no_data_points",
+				QueryType: "csv_content",
 				TimeRange: backend.TimeRange{From: from, To: to},
-				JSON:      []byte(`{"scenarioId":"no_data_points"}`),
+				JSON:      []byte(`{"scenarioId":"csv_content","csvContent":"a,b\n"}`),
 			}},
 		},
 		{

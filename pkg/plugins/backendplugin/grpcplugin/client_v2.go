@@ -166,7 +166,10 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 	}
 
 	protoReq := backend.ToProto().QueryChunkedDataRequest(req)
-	stream, err := c.DataClient.QueryChunkedData(ctx, protoReq)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := c.DataClient.QueryChunkedData(streamCtx, protoReq)
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
 			// The first query finds out it is unsupported and then tries DataQuery
@@ -213,6 +216,10 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			errorSource := backend.ErrorSource(chunk.ErrorSource)
 			chunkErr := backend.NewErrorWithSource(errors.New(chunk.Error), errorSource)
 			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, chunkErr); err != nil {
+				return err
+			}
+		} else if chunkStatus := backend.Status(chunk.Status); chunkStatus.IsValid() && (chunkStatus != backend.StatusOK || len(chunk.Frame) == 0) {
+			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, nil); err != nil {
 				return err
 			}
 		}

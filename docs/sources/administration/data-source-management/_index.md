@@ -237,10 +237,10 @@ datasources.chunkedQueries = true
 
 When `datasources.chunkedQueries` is enabled:
 
-- Grafana requests streamed chunks from backend data source plugins and assembles them into the standard query response.
+- Grafana requests streamed chunks from backend data source plugins and assembles them into the standard query response. While plugin memory stays bounded, `grafana-server` memory still scales with the total assembled result size.
 - If a plugin doesn't implement `QueryChunkedData`, Grafana automatically falls back to `QueryData` for that plugin.
 - If an error occurs after the first chunk has already been received, Grafana returns the error without retrying the query.
-- Query caching is bypassed for chunked queries, because the caching service operates on fully materialized `QueryData` responses.
+- Query caching is bypassed for **all** backend data sources on the instance (including plugins that fall back to `QueryData`).
 
 ## Next steps
 
