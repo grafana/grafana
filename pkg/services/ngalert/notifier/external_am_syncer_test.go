@@ -1144,20 +1144,19 @@ func TestSyncExternalAMs_StopsAfterMergeCommitted(t *testing.T) {
 func TestExternalAMSyncer_WriteStatusSkipsNoopUpdate(t *testing.T) {
 	adminCfg := newFakeConfigClient()
 	adminCfg.setUID(1, "")
-	moa, _ := buildSyncTestMOA(t, adminCfg, &dsfakes.FakeDataSourceService{}, true, "", []int64{1}, newFakeDatasourceProxy())
-	syncer := moa.externalAMSyncer
+	syncer := NewExternalAMSyncer(nil, nil, &setting.Cfg{}, nil, log.New("test.external_am_sync"), adminCfg, adminCfg.nsMapper, nil)
 	ctx := t.Context()
 
-	// First write changes the status (seeds Unknown/NotConfigured).
+	// First write changes the status.
 	syncer.recordNotConfigured(ctx, 1)
-	base := adminCfg.updateCalls()
+	require.Equal(t, 1, adminCfg.updateCalls())
 
-	// Identical status, even with a later "now": no UpdateStatus.
+	// Identical status: no further update.
 	syncer.recordNotConfigured(ctx, 1)
 	syncer.recordNotConfigured(ctx, 1)
-	require.Equal(t, base, adminCfg.updateCalls(), "unchanged status must not be written")
+	require.Equal(t, 1, adminCfg.updateCalls(), "unchanged status must not be written")
 
 	// A different status still writes.
 	syncer.recordSyncResult(ctx, 1, "mimir-uid", externalSyncOrigin(""), nil)
-	require.Equal(t, base+1, adminCfg.updateCalls())
+	require.Equal(t, 2, adminCfg.updateCalls())
 }
