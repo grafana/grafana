@@ -12,7 +12,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
@@ -35,7 +34,7 @@ func ServerOperator(op runner.Operator) server.Operator {
 }
 
 // newRuntime builds the Runtime from deps, filling a registerer and tracer the
-// server did not pass so nothing reading them gets nil.
+// server did not pass so the host's own NATS subscriber gets one too.
 func newRuntime(deps server.OperatorDependencies, loggerName string) *runner.Runtime {
 	rt := &runner.Runtime{
 		Cfg:        deps.Config,
@@ -44,14 +43,7 @@ func newRuntime(deps server.OperatorDependencies, loggerName string) *runner.Run
 		Tracer:     deps.Tracer,
 		Clients:    runner.NewClients(deps.Config),
 	}
-	if rt.Registerer == nil {
-		rt.Registerer = prometheus.NewPedanticRegistry()
-	}
-	// The no-op tracing service replaces the global OpenTelemetry provider, so
-	// build it only when the server passed no tracer.
-	if rt.Tracer == nil {
-		rt.Tracer = tracing.NewNoopTracerService()
-	}
+	rt.SetDefaults(loggerName)
 	return rt
 }
 

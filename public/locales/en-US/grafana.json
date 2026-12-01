@@ -4978,6 +4978,10 @@
       "create-label": "Create",
       "name-label": "Folder name"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
+    },
     "new-provisioned-folder-form": {
       "button-create": "Create",
       "button-creating": "Creating...",
@@ -15500,6 +15504,7 @@
       "actions": "Managed resource actions",
       "classic-file-provisioning": "Managed by: File provisioning",
       "file-provisioning": "Managed by: Grafana configuration",
+      "grafana-cloud": "Managed by: Grafana Cloud",
       "kubectl": "Managed by: Kubectl",
       "manage-repository": "Manage repository",
       "plugin": "Managed by: Plugin {{id}}",
