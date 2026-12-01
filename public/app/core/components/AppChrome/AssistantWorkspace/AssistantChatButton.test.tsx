@@ -196,7 +196,20 @@ describe('AssistantChatButton', () => {
 
     const menu = await openMenuWithKeyboard(user, openButton());
 
-    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating (checked)']);
+    expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+  });
+
+  it('checks the layout the Assistant shows in, and none while it is closed', async () => {
+    const { user } = renderButtons();
+    await user.click(openButton());
+
+    const shownMenu = await openMenuWithKeyboard(user, closeButton());
+    expect(itemNames(shownMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating (checked)']);
+    await user.keyboard('{Escape}');
+
+    await user.click(closeButton());
+    const closedMenu = await openMenuWithKeyboard(user, openButton());
+    expect(itemNames(closedMenu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
   });
 
   it('says whether the menu shows with aria-expanded, and whether the Assistant does with aria-pressed', async () => {
@@ -298,8 +311,9 @@ describe('AssistantChatButton', () => {
     };
     jest.mocked(store.get).mockImplementation((key: string) => stored[key]);
     const { user } = renderButtons();
+    await user.click(openButton());
 
-    const menu = await openMenuWithKeyboard(user, openButton());
+    const menu = await openMenuWithKeyboard(user, closeButton());
 
     expect(itemNames(menu, 'Move Assistant')).toEqual(['Left (checked)', 'Right', 'Bottom', 'Floating']);
   });
@@ -509,7 +523,7 @@ describe('AssistantChatButton', () => {
       const { user } = renderButtons();
       const menu = await openMenuWithKeyboard(user, openButton());
       // The last of the ways to move the Assistant.
-      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating (checked)', 'Pop out']);
+      expect(itemNames(menu, 'Move Assistant')).toEqual(['Left', 'Right', 'Bottom', 'Floating', 'Pop out']);
       await user.keyboard('{Escape}');
 
       await chooseFromMenu(user, openButton(), 'Pop out');
