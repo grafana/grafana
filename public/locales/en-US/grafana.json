@@ -1526,7 +1526,7 @@
         "modal-title": "Convert {{group}} to a subfolder",
         "moves": "Moves ({{moveCount}})",
         "new-folder": "Rules move into a new folder, <1>{{path}}</1>.",
-        "no-groups": "No legacy groups",
+        "no-groups": "No legacy groups with alert rules",
         "no-match": "No groups match",
         "no-match-hint": "Looking for a folder? Use the folder filter.",
         "no-undo": "This can’t be undone",
