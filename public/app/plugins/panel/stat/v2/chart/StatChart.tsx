@@ -5,8 +5,10 @@ import { type FieldSparkline, type GrafanaTheme2, type TimeZone } from '@grafana
 import { Portal, UPlotChart, useStyles2, useTheme2, VizTooltipContainer } from '@grafana/ui';
 import { getStackingGroups, preparePlotData2 } from '@grafana/ui/internal';
 
-import { type ChartHover, prepareChartConfig } from './chartConfig';
+import { type ChartHover, getXLabels, prepareChartConfig } from './chartConfig';
 import { prepareChartFrame } from './prepareChart';
+
+const LABEL_HEIGHT = 20;
 
 export interface StatChartProps {
   sparkline: FieldSparkline;
@@ -48,13 +50,25 @@ export const StatChart = memo(
       };
     }, [sparkline, theme, color, showArea, showAxes, bleed, timeZone]);
 
-    if (!chart || width <= 0 || height <= 0) {
+    const labels = useMemo(
+      () => (showAxes ? getXLabels(sparkline, timeZone) : undefined),
+      [showAxes, sparkline, timeZone]
+    );
+    const plotHeight = labels ? height - LABEL_HEIGHT : height;
+
+    if (!chart || width <= 0 || plotHeight <= 0) {
       return null;
     }
 
     return (
       <div className={styles.chart} data-testid="stat-chart">
-        <UPlotChart data={chart.data} config={chart.config} width={width} height={height} />
+        <UPlotChart data={chart.data} config={chart.config} width={width} height={plotHeight} />
+        {labels && (
+          <div className={styles.labels} style={{ width, height: LABEL_HEIGHT }}>
+            <span>{labels[0]}</span>
+            <span>{labels[1]}</span>
+          </div>
+        )}
         {hover && (
           <Portal>
             <VizTooltipContainer position={{ x: hover.left, y: hover.top }} offset={{ x: 10, y: 10 }}>
@@ -76,6 +90,15 @@ const getStyles = (theme: GrafanaTheme2) => ({
     border: 'none',
     boxShadow: 'none',
     lineHeight: 0,
+  }),
+  labels: css({
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    lineHeight: 1,
+    fontSize: theme.typography.bodySmall.fontSize,
+    color: theme.colors.text.secondary,
+    whiteSpace: 'nowrap',
   }),
   tooltipValue: css({
     fontWeight: theme.typography.fontWeightMedium,

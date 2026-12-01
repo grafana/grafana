@@ -2,7 +2,7 @@ import uPlot from 'uplot';
 
 import { createTheme, type FieldSparkline, FieldType } from '@grafana/data';
 
-import { type ChartHover, formatChartTime, prepareChartConfig } from './chartConfig';
+import { type ChartHover, formatChartTime, getXLabels, padRange, prepareChartConfig } from './chartConfig';
 import { prepareChartFrame } from './prepareChart';
 
 const theme = createTheme();
@@ -55,27 +55,40 @@ describe('prepareChartConfig', () => {
     expect(setup().config.axes!.every((axis) => axis.show === false)).toBe(true);
   });
 
-  it('shows dashed grid lines and end labels when axes are requested', () => {
-    const { config } = setup({ showAxes: true });
-    const [xAxis, yAxis] = config.axes!;
+  it('shows dashed grid lines on the y axis only when axes are requested', () => {
+    const [xAxis, yAxis] = setup({ showAxes: true }).config.axes!;
 
-    expect(xAxis.show).toBe(true);
     expect(yAxis.show).toBe(true);
     expect(yAxis.grid?.show).toBe(true);
+    // The first and last time are drawn by StatChart, so the x axis stays hidden.
+    expect(xAxis.show).toBe(false);
   });
 
-  it('labels only the first and last time on the x axis', () => {
-    const { config, frame } = setup({ showAxes: true });
-    const xAxis = config.axes![0];
-    const xValues = frame.fields[0].values;
-    const splits = (xAxis.splits as () => number[])();
+  it('draws two grid lines', () => {
+    const u = { scales: { __fixed: { min: 0, max: 30 } } } as unknown as uPlot;
+    const yAxis = setup({ showAxes: true }).config.axes![1];
 
-    expect(splits).toEqual([xValues[0], xValues[xValues.length - 1]]);
-    // A one day range keeps the time of day so the two labels differ.
-    expect((xAxis.values as (u: unknown, s: number[]) => string[])({}, splits)).toEqual([
-      'Jan 1, 00:01',
-      'Jan 1, 00:07',
-    ]);
+    expect((yAxis.splits as (u: uPlot) => number[])(u)).toEqual([10, 20]);
+  });
+
+  it('leaves room above and below the line so it is not clipped', () => {
+    const range = setup().config.scales!.__fixed.range as () => [number, number];
+    const [min, max] = range();
+
+    expect(min).toBeLessThan(Math.min(...VALUES));
+    expect(max).toBeGreaterThan(Math.max(...VALUES));
+  });
+
+  it('keeps a min and max set on the field exactly', () => {
+    expect(padRange([5, 10], { min: 0, max: 100 }, 0.1)).toEqual([5, 10]);
+    expect(padRange([5, 10], {}, 0.1)).toEqual([4.5, 10.5]);
+  });
+
+  it('fades the area out instead of filling it solid', () => {
+    const fill = setup().config.series[1].fill;
+
+    // An opacity gradient is a function of the plot. A solid fill would be a plain color string.
+    expect(typeof fill).toBe('function');
   });
 
   it('draws the y grid without labels', () => {
@@ -144,5 +157,32 @@ describe('formatChartTime', () => {
 
   it('adds the time for shorter ranges', () => {
     expect(formatChartTime(noon, 6 * 60 * 60 * 1000, 'utc')).toBe('Nov 28, 12:30');
+  });
+});
+
+describe('getXLabels', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.UTC(2025, 10, 23);
+
+  function sparkline(span: number): FieldSparkline {
+    return {
+      x: { name: 'time', type: FieldType.time, values: [start, start + span], config: {} },
+      y: { name: 'value', type: FieldType.number, values: [1, 2], config: {} },
+    };
+  }
+
+  it('labels the first and last day of a long range', () => {
+    expect(getXLabels(sparkline(7 * DAY), 'utc')).toEqual(['Nov 23', 'Nov 30']);
+  });
+
+  it('includes the time of day on a short range', () => {
+    expect(getXLabels(sparkline(6 * 60 * 60 * 1000), 'utc')).toEqual(['Nov 23, 00:00', 'Nov 23, 06:00']);
+  });
+
+  it('has no labels when the x values are not times', () => {
+    const numeric = sparkline(DAY);
+    numeric.x = { ...numeric.x!, type: FieldType.number };
+
+    expect(getXLabels(numeric, 'utc')).toBeUndefined();
   });
 });

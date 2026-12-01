@@ -32,6 +32,18 @@ describe('StatChart', () => {
     expect(styles.background === '' || styles.background === 'none').toBe(true);
   });
 
+  it('labels the first and last time under a large chart', () => {
+    setup({ showAxes: true, timeZone: 'utc' });
+
+    expect(screen.getAllByText(/^Jan 1/)).toHaveLength(2);
+  });
+
+  it('has no time labels without axes', () => {
+    setup({ showAxes: false, timeZone: 'utc' });
+
+    expect(screen.queryByText(/^Jan 1/)).not.toBeInTheDocument();
+  });
+
   it('renders nothing with fewer than two values', () => {
     setup({ sparkline: { ...sparkline, y: { ...sparkline.y, values: [1] }, x: { ...sparkline.x!, values: [1000] } } });
 
