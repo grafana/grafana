@@ -45,6 +45,16 @@ func invalidAnnotationsWarning(parsed *ParsedResource) error {
 // AnnoKeyUseCrossDashboardVariables holds the dashboard's selection of global and folder variables.
 const AnnoKeyUseCrossDashboardVariables = "grafana.app/useCrossDashboardVariables"
 
+// userAnnotationsUnderGrafanaDomain lists the grafana.app annotations that are
+// user content rather than Grafana metadata. Users set them from the UI as part
+// of the resource, so they are written to and read from repository files like
+// any other user annotation.
+var userAnnotationsUnderGrafanaDomain = map[string]struct{}{
+	// Chosen in the dashboard settings. Leaving it out of files makes saving a
+	// new selection fail with "nothing to commit", and the next sync drops it.
+	AnnoKeyUseCrossDashboardVariables: {},
+}
+
 // OmitAnnotationFromFile reports whether Git Sync ignores the annotation in
 // repository files, both when reading and when writing them.
 func OmitAnnotationFromFile(key string) bool {
@@ -52,7 +62,10 @@ func OmitAnnotationFromFile(key string) bool {
 	if key == utils.AnnoKeyKubectlLastAppliedConfig {
 		return true
 	}
-	if key != AnnoKeyUseCrossDashboardVariables && strings.Contains(strings.ToLower(key), "grafana.app") {
+	if _, ok := userAnnotationsUnderGrafanaDomain[key]; ok {
+		return false
+	}
+	if strings.Contains(strings.ToLower(key), "grafana.app") {
 		return true
 	}
 	domain, _, ok := strings.Cut(strings.ToLower(key), "/")
