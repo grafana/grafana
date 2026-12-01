@@ -2,6 +2,7 @@ import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { NavID, NavWeight } from './constants';
+import { applyNavLabelConsistency } from './navLabelConsistency';
 import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
 
 /**
@@ -39,6 +40,11 @@ const ADMIN_GENERAL_TRAILING = [
 ];
 
 const NAV_TWEAKS: NavTweak[] = [
+  {
+    // One name for each kind of app page until the apps' plugin.json files say it; see navLabelConsistency.
+    when: () => true,
+    apply: (tree) => applyNavLabelConsistency(tree),
+  },
   {
     // Temporarily list Machine Learning's pages directly under More apps for the refreshed IA.
     when: isInfoArchRefresh,
