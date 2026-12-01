@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"hash"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -131,6 +132,14 @@ func (hs *HTTPServer) getFrontendSettings(c *contextmodel.ReqContext) (*dtos.Fro
 	availablePlugins, err := hs.availablePlugins(c.Req.Context(), c.GetOrgID())
 	if err != nil {
 		return nil, err
+	}
+
+	if !receivesCDNTokens(c) {
+		for _, byID := range availablePlugins {
+			maps.DeleteFunc(byID, func(_ string, ap *availablePluginDTO) bool {
+				return hs.hasCDNToken(ap.Plugin)
+			})
+		}
 	}
 
 	apps := hs.getFSApps(c, availablePlugins[plugins.TypeApp])
@@ -542,6 +551,19 @@ func (hs *HTTPServer) availablePlugins(ctx context.Context, orgID int64) (Availa
 	ap[plugins.TypePanel] = panels
 
 	return ap, nil
+}
+
+// receivesCDNTokens returns true if the request may receive the CDN access tokens carried in the asset
+// URLs of plugins with private CDN assets. Logged-out visitors, for example on the login page, don't
+// need any plugin, so they don't get the tokens.
+func receivesCDNTokens(c *contextmodel.ReqContext) bool {
+	return c.IsSignedIn || c.IsAnonymous || c.IsPublicDashboardView()
+}
+
+// hasCDNToken returns true if the plugin's asset URLs carry a CDN access token. App child plugins
+// are loaded from their parent's CDN path, so they carry the parent's token.
+func (hs *HTTPServer) hasCDNToken(p pluginstore.Plugin) bool {
+	return hs.pluginsCDNService.HasToken(p.ID) || (p.Parent != nil && hs.pluginsCDNService.HasToken(p.Parent.ID))
 }
 
 func (hs *HTTPServer) pluginSettings(ctx context.Context, orgID int64) (map[string]*pluginsettings.InfoDTO, error) {
