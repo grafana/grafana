@@ -1,7 +1,6 @@
 package accesscontrol
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,7 +79,7 @@ func TestGetResourcesMetadata(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			metadata := GetResourcesMetadata(context.Background(), tt.permissions, tt.prefix, tt.resourcesIDs)
+			metadata := GetResourcesMetadata(t.Context(), tt.permissions, tt.prefix, tt.resourcesIDs)
 			assert.EqualValues(t, tt.expected, metadata)
 		})
 	}

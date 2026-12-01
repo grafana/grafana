@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -34,7 +33,7 @@ func (m *mockRequester) GetNamespace() string {
 }
 
 func TestSessionAccessChecker_Check(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	req := authlib.CheckRequest{
 		Verb:      "get",
 		Group:     "provisioning.grafana.app",
@@ -142,7 +141,7 @@ func TestSessionAccessChecker_NoRequester(t *testing.T) {
 	}
 
 	checker := NewSessionAccessChecker(mock)
-	err := checker.Check(context.Background(), authlib.CheckRequest{}, "")
+	err := checker.Check(t.Context(), authlib.CheckRequest{}, "")
 
 	require.Error(t, err)
 	assert.True(t, apierrors.IsUnauthorized(err), "expected Unauthorized error")
@@ -157,7 +156,7 @@ func TestSessionAccessChecker_WithFallbackRole_ImmutableOriginal(t *testing.T) {
 	withAdmin := original.WithFallbackRole(authlib.RoleAdmin)
 	withEditor := original.WithFallbackRole(authlib.RoleEditor)
 
-	ctx := identity.WithRequester(context.Background(), &mockRequester{
+	ctx := identity.WithRequester(t.Context(), &mockRequester{
 		orgRole:      authlib.RoleEditor,
 		identityType: authlib.TypeUser,
 	})
@@ -187,7 +186,7 @@ func TestSessionAccessChecker_WithFallbackRole_ChainedCalls(t *testing.T) {
 		WithFallbackRole(authlib.RoleAdmin).
 		WithFallbackRole(authlib.RoleEditor) // This should override admin
 
-	ctx := identity.WithRequester(context.Background(), &mockRequester{
+	ctx := identity.WithRequester(t.Context(), &mockRequester{
 		orgRole:      authlib.RoleEditor,
 		identityType: authlib.TypeUser,
 	})
@@ -210,7 +209,7 @@ func TestSessionAccessChecker_RealSignedInUser(t *testing.T) {
 		OrgRole: authlib.RoleAdmin,
 	}
 
-	ctx := identity.WithRequester(context.Background(), signedInUser)
+	ctx := identity.WithRequester(t.Context(), signedInUser)
 
 	err := checker.Check(ctx, authlib.CheckRequest{}, "")
 	require.NoError(t, err, "admin user should be allowed via fallback")
@@ -223,7 +222,7 @@ func TestSessionAccessChecker_FillsNamespace(t *testing.T) {
 
 	checker := NewSessionAccessChecker(mock)
 
-	ctx := identity.WithRequester(context.Background(), &mockRequester{
+	ctx := identity.WithRequester(t.Context(), &mockRequester{
 		orgRole:      authlib.RoleAdmin,
 		identityType: authlib.TypeUser,
 		namespace:    "org-123",

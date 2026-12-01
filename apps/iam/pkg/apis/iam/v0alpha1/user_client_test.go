@@ -45,7 +45,7 @@ func TestUserClientGetUserTeamsEncodesPaginationParameters(t *testing.T) {
 	transport := &recordingResourceClient{}
 	client := NewUserClient(transport)
 
-	_, err := client.GetUserTeams(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
+	_, err := client.GetUserTeams(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
 		Params: GetUserTeamsRequestParams{
 			Limit:    25,
 			Continue: "next+/=",
@@ -61,7 +61,7 @@ func TestUserClientGetUserTeamsAllReturnsOnePage(t *testing.T) {
 	}}
 	client := NewUserClient(transport)
 
-	response, err := client.GetUserTeamsAll(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
+	response, err := client.GetUserTeamsAll(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
 	require.NoError(t, err)
 	require.Len(t, response.Items, 1)
 	require.Equal(t, "team-1", response.Items[0].Team)
@@ -74,7 +74,7 @@ func TestUserClientGetUserTeamsAllCombinesMultiplePages(t *testing.T) {
 	}}
 	client := NewUserClient(transport)
 
-	response, err := client.GetUserTeamsAll(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
+	response, err := client.GetUserTeamsAll(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
 		Params: GetUserTeamsRequestParams{Limit: 1},
 	})
 	require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestUserClientGetUserTeamsAllStartsFromFirstPage(t *testing.T) {
 	transport := &recordingResourceClient{responses: [][]byte{[]byte(`{"items":[]}`)}}
 	client := NewUserClient(transport)
 
-	_, err := client.GetUserTeamsAll(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
+	_, err := client.GetUserTeamsAll(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{
 		Params: GetUserTeamsRequestParams{Limit: 25, Continue: "caller-token"},
 	})
 	require.NoError(t, err)
@@ -100,7 +100,7 @@ func TestUserClientGetUserTeamsAllReturnsEmptyResult(t *testing.T) {
 	transport := &recordingResourceClient{responses: [][]byte{[]byte(`{"items":[]}`)}}
 	client := NewUserClient(transport)
 
-	response, err := client.GetUserTeamsAll(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
+	response, err := client.GetUserTeamsAll(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
 	require.NoError(t, err)
 	require.Empty(t, response.Items)
 }
@@ -113,13 +113,13 @@ func TestUserClientGetUserTeamsAllReturnsLaterPageError(t *testing.T) {
 	}
 	client := NewUserClient(transport)
 
-	response, err := client.GetUserTeamsAll(context.Background(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
+	response, err := client.GetUserTeamsAll(t.Context(), resource.Identifier{Namespace: "org-1", Name: "user-1"}, GetUserTeamsRequest{})
 	require.ErrorIs(t, err, wantErr)
 	require.Nil(t, response)
 }
 
 func TestUserClientGetUserTeamsAllReturnsLaterPageCancellation(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	transport := &recordingResourceClient{
 		responses: [][]byte{[]byte(`{"metadata":{"continue":"next"},"items":[{"user":"user-1","team":"team-1"}]}`)},
 		onRequest: func(_ context.Context, call int) {

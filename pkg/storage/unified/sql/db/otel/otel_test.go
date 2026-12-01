@@ -23,7 +23,7 @@ var errTest = errors.New("because of reasons")
 func TestContextAttributes(t *testing.T) {
 	t.Parallel()
 
-	// test context. Note that it's perfectly safe to use context.Background()
+	// test context. Note that it is perfectly safe to use t.Context()
 	// and there is no risk of the test blocking at any point because we will
 	// not use the deadline or signal cancellation features of the context
 	ctx := t.Context()

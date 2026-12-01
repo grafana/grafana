@@ -98,7 +98,7 @@ func TestIntegrationPendingFolderDeleteRecording(t *testing.T) {
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
 	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
-	ctx := context.Background()
+	ctx := t.Context()
 	viewer, err := dynamic.NewForConfig(helper.Org1.Viewer.NewRestConfig())
 	require.NoError(t, err)
 	serviceCtx := identity.WithServiceIdentityContext(ctx, helper.Org1.Admin.Identity.GetOrgID())
@@ -292,7 +292,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	newEnv := func(t *testing.T) *cascadeEnv {
 		return &cascadeEnv{
 			t:       t,
-			ctx:     identity.WithServiceIdentityContext(context.Background(), orgID),
+			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
 			folders: dyn.Resource(folderGVR).Namespace(ns),
 			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
 			lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
@@ -320,7 +320,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}
 		ctrl := cascadedelete.NewController(clients, r, nil)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -476,7 +476,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 			startController(t, nil)
 			zero := int64(0)
-			err := user.Resource(folderGVR).Namespace(ns).Delete(context.Background(), "e2e-"+name+"-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
+			err := user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-"+name+"-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
 			require.True(t, apierrors.IsForbidden(err), "expected 403: %v", err)
 
 			require.Never(t, func() bool {
@@ -501,7 +501,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 		startController(t, nil)
 		zero := int64(0)
-		require.NoError(t, user.Resource(folderGVR).Namespace(ns).Delete(context.Background(), "e2e-allowed-a", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+		require.NoError(t, user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-allowed-a", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
 
 		poll(t, func() bool { return e.getFolder("e2e-allowed-a") == nil })
 		for _, name := range []string{"e2e-allowed-b", "e2e-allowed-c"} {

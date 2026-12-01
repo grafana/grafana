@@ -3293,6 +3293,8 @@
         "action": "Visualizza le regole in Prometheus Alerting",
         "body": "Le relative regole di avviso e registrazione non vengono più mostrate qui.",
         "inline-action": "Visualizza",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} origine dei dati è gestita dal plugin Prometheus Alerting",
         "inline_other": "{{count}} origini dei dati sono gestite dal plugin Prometheus Alerting",
         "title_one": "{{count}} origine dei dati è gestita dal plugin Prometheus Alerting",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Regole di registrazione",
       "return-button": {
         "title": "Regole di avviso"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Usa la nuova esperienza",
@@ -15492,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Gestito da: provisioning dei file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Gestito da: Kubectl",
       "manage-repository": "Gestisci repository",
       "plugin": "Gestito da: plug-in {{id}}",
