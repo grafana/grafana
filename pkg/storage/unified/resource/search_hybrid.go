@@ -106,15 +106,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	if !types.NamespaceMatches(user.GetNamespace(), namespace) {
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
-	for _, key := range keys {
-		if err := s.authorizeClusterSearch(user, key, req.Filters); err != nil {
-			return nil, err
-		}
-		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
-			return nil, err
-		}
-	}
-	tenantQuotaBucket, err := s.clusterHybridTenantQuotaBucket(user, keys[0], req.GetQuotaTenantNamespace())
+	tenantQuotaBucket, err := s.authorizeHybridSearchTargets(user, keys, req)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +184,18 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 		}
 	}
 	return nil
+}
+
+func (s *searchServer) authorizeHybridSearchTargets(user types.AuthInfo, keys []*resourcepb.ResourceKey, req *resourcepb.HybridSearchRequest) (string, error) {
+	for _, key := range keys {
+		if err := s.authorizeClusterSearch(user, key, req.GetFilters()); err != nil {
+			return "", err
+		}
+		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
+			return "", err
+		}
+	}
+	return s.clusterHybridTenantQuotaBucket(user, keys[0], req.GetQuotaTenantNamespace())
 }
 
 func (s *searchServer) clusterHybridTenantQuotaBucket(user types.AuthInfo, key *resourcepb.ResourceKey, tenant string) (string, error) {
