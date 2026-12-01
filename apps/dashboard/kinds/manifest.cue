@@ -6,6 +6,7 @@ import (
 	v2alpha1 "github.com/grafana/grafana/sdkkinds/dashboard/v2alpha1"
 	v2beta1 "github.com/grafana/grafana/sdkkinds/dashboard/v2beta1"
 	v2 "github.com/grafana/grafana/sdkkinds/dashboard/v2"
+	"strings"
 )
 
 // _dashboardSearchFields is shared by every served Dashboard version so their
@@ -231,7 +232,7 @@ manifest: {
 					// The dashboard API validates panel data against the shared Dashboard CUE schema.
 					schema: {
 						spec: {
-							title: string
+							title: string & strings.MinRunes(1)
 							panel: {...}
 						}
 						status: {

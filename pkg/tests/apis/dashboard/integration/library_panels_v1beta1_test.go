@@ -100,3 +100,33 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 		})
 	}
 }
+
+func TestIntegrationLibraryPanelBetaRequiresTitle(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+		},
+	})
+	beta := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
+	})
+	for _, tc := range []struct {
+		name, spec string
+	}{
+		{"missing", `{"panel":{"type":"text"}}`},
+		{"empty", `{"title":"","panel":{"type":"text"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var panel unstructured.Unstructured
+			require.NoError(t, json.Unmarshal([]byte(`{
+				"apiVersion":"dashboard.grafana.app/v1beta1","kind":"LibraryPanel",
+				"spec":`+tc.spec+`
+			}`), &panel))
+			panel.SetName("invalid-panel-" + tc.name)
+			_, err := beta.Resource.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
+			require.True(t, apierrors.IsInvalid(err), "expected an invalid title error, got %v", err)
+			require.ErrorContains(t, err, "LibraryPanelSpec.title")
+		})
+	}
+}

@@ -13,7 +13,7 @@ crd: dummySchema: true
 
 // A library panel has its own title and shares the dashboard panel schema.
 #LibraryPanelSpec: {
-	title: string
+	title: string & strings.MinRunes(1)
 	panel: {
 		lineage.schemas[0].schema.#Panel
 
