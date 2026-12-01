@@ -9,10 +9,10 @@ import { RuleListSkeleton } from '../rule-row/RuleListSkeleton';
 import { type RuleKind } from '../shared/ruleKind';
 
 import { DeletedRulesTable } from './DeletedRulesTable';
-import { RestoreModal } from './RestoreModal';
 import { ReviewDrawer } from './ReviewDrawer';
-import { trackJsonOpened, trackReviewOpened, useTrackDeletedRulesPageView } from './analytics';
-import { type DeletedRule, type RuleRestorer, type UseDeletedRulesResult } from './deletedRulesPage';
+import { trackClone, trackJsonOpened, trackReviewOpened, useTrackDeletedRulesPageView } from './analytics';
+import { navigateToClone } from './cloneDeletedRule';
+import { type DeletedRule, type UseDeletedRulesResult } from './deletedRulesPage';
 
 /** Batch-resolves user UIDs to display names via IAM getDisplayMapping. */
 function useDeletedByNames(rules: DeletedRule[]): Record<string, string> {
@@ -49,19 +49,11 @@ function useDeletedByNames(rules: DeletedRule[]): Record<string, string> {
 interface DeletedRulesViewProps<Rule extends DeletedRule> {
   kind: RuleKind;
   list: UseDeletedRulesResult<Rule>;
-  restorer: RuleRestorer<Rule>;
-  restoreTitle: string;
 }
 
-export function DeletedRulesView<Rule extends DeletedRule>({
-  kind,
-  list,
-  restorer,
-  restoreTitle,
-}: DeletedRulesViewProps<Rule>) {
+export function DeletedRulesView<Rule extends DeletedRule>({ kind, list }: DeletedRulesViewProps<Rule>) {
   const { items, hasMore, isLoading, isFetchingMore, error, failure, loadMore, retry, refetch, totalFromApi } = list;
   const [reviewing, setReviewing] = useState<Rule | null>(null);
-  const [restoring, setRestoring] = useState<Rule | null>(null);
   const userNames = useDeletedByNames(items);
 
   useTrackDeletedRulesPageView(kind, totalFromApi);
@@ -90,7 +82,10 @@ export function DeletedRulesView<Rule extends DeletedRule>({
           trackReviewOpened(kind);
           setReviewing(rule);
         }}
-        onRestore={setRestoring}
+        onClone={(rule) => {
+          trackClone(kind);
+          navigateToClone(rule, kind);
+        }}
         hasMore={hasMore}
         isLoadingMore={isFetchingMore}
         failure={failure}
@@ -103,16 +98,6 @@ export function DeletedRulesView<Rule extends DeletedRule>({
           deletedByName={userNames[reviewing.metadata?.annotations?.['grafana.app/updatedBy'] ?? '']}
           onClose={() => setReviewing(null)}
           onJsonOpen={() => trackJsonOpened(kind)}
-        />
-      )}
-      {restoring && (
-        <RestoreModal
-          kind={kind}
-          rule={restoring}
-          restorer={restorer}
-          title={restoreTitle}
-          onDismiss={() => setRestoring(null)}
-          onRefetch={retry}
         />
       )}
     </>

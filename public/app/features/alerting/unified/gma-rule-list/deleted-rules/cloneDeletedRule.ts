@@ -1,7 +1,7 @@
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { locationService } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
-import { type AlertQuery, GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
+import { type AlertDataQuery, type AlertQuery, GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
 
 import { type Folder, RuleFormType, type RuleFormValues } from '../../types/rule-form';
 import { createRelativeUrl } from '../../utils/url';
@@ -48,7 +48,8 @@ export function alertRuleToFormDefaults(rule: AlertRule): Partial<RuleFormValues
       ? { from: parseDuration(expr.relativeTimeRange.from), to: parseDuration(expr.relativeTimeRange.to) }
       : undefined,
     datasourceUid: expr.datasourceUID ?? '',
-    model: expr.model,
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    model: expr.model as AlertDataQuery,
   }));
 
   const condition = Object.entries(rule.spec.expressions ?? {}).find(([, e]) => e.source)?.[0] ?? '';
@@ -77,7 +78,8 @@ export function recordingRuleToFormDefaults(rule: RecordingRule): Partial<RuleFo
       ? { from: parseDuration(expr.relativeTimeRange.from), to: parseDuration(expr.relativeTimeRange.to) }
       : undefined,
     datasourceUid: expr.datasourceUID ?? '',
-    model: expr.model,
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    model: expr.model as AlertDataQuery,
   }));
 
   const condition = Object.entries(rule.spec.expressions ?? {}).find(([, e]) => e.source)?.[0] ?? '';
