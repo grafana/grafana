@@ -25,7 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
-func TestLibraryPanelBetaGitSyncMode5(t *testing.T) {
+func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a local Grafana API server")
 	}
