@@ -5,7 +5,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
-import { CORE_KINDS, coversGroup, findKind } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, findKind, isSameKind } from 'app/core/kinds/coreKinds';
 import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
@@ -119,10 +119,6 @@ const gitSyncKinds = new Map<KindInfo, GitSyncKind>([
   ],
 ]);
 
-export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
-  return a.group === b.group && a.kind === b.kind;
-}
-
 /** The Git Sync details provisioning keeps for a kind, if it manages it. */
 export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
   const row = findKind(kind.group, kind.kind);
@@ -135,19 +131,15 @@ export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<Listed
   return gitSyncKind ? gitSyncKind.list(deps) : Promise.reject(new Error(`Provisioning cannot list ${kind.kind}`));
 }
 
-/** The kind of an object in an API response, which may leave out its group or its kind. */
-export function findKindOf(object: { group?: string; kind?: string } | undefined): KindInfo | undefined {
-  return object?.group && object.kind ? findKind(object.group, object.kind) : undefined;
-}
-
 /**
  * Whether a given kind is currently enabled for provisioning per the settings endpoint's
  * `availableResources`. Disabled kinds (declared but not acted on) are excluded.
  */
 export function isResourceKindAvailable(info: KindInfo, availableResources: SupportedResource[]): boolean {
-  return availableResources.some(
-    (r) => r.group !== undefined && coversGroup(info, r.group) && r.kind === info.kind && !r.disabled
-  );
+  return availableResources.some((r) => {
+    const row = findKind(r.group, r.kind);
+    return !r.disabled && row !== undefined && isSameKind(row, info);
+  });
 }
 
 /**

@@ -11,7 +11,7 @@ import {
   useGetRepositoryRefsQuery,
   useLazyGetRepositoryFilesWithPathQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, isSameKind } from 'app/core/kinds/coreKinds';
 import { BranchValidationError } from 'app/features/provisioning/Shared/BranchValidationError';
 import { stripSlashes, validateBranchName } from 'app/features/provisioning/utils/git';
 import { isGitProvider } from 'app/features/provisioning/utils/repositoryTypes';
@@ -21,7 +21,6 @@ import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
 import { useLastBranch } from '../../hooks/useLastBranch';
 import { usePRBranch } from '../../hooks/usePRBranch';
 import { type BaseProvisionedFormData } from '../../types/form';
-import { isSameKind } from '../../utils/resourceKinds';
 import { isKnownRef } from '../../utils/workflow';
 import { joinPath, splitPath } from '../utils/path';
 
