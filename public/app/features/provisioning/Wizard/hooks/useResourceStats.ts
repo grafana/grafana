@@ -11,9 +11,10 @@ import {
   useGetRepositoryFilesQuery,
   useGetResourceStatsQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { findKindByResource } from 'app/core/kinds/coreKinds';
 import { ManagerKind } from 'app/features/apiserver/types';
 
-import { findGitSyncKind, findKindByStat } from '../../utils/resourceKinds';
+import { findGitSyncKind } from '../../utils/resourceKinds';
 
 export type UseResourceStatsOptions = {
   isHealthy?: boolean; // true only when healthy AND reconciled
@@ -21,7 +22,7 @@ export type UseResourceStatsOptions = {
 };
 
 function isProvisioningKind(stat: ResourceCount) {
-  const kind = findKindByStat(stat);
+  const kind = findKindByResource(stat.group, stat.resource);
   return kind !== undefined && findGitSyncKind(kind) !== undefined;
 }
 

@@ -1,8 +1,6 @@
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { type ResourceStats } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS } from 'app/core/kinds/coreKinds';
-
-import { findKindByStat } from '../utils/resourceKinds';
+import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 
 /** Total and managed counts for a single resource type, shown in a KPI card. */
 interface MigrationTotals {
@@ -63,7 +61,7 @@ export function computeKindTotals(data: ResourceStats | undefined, kinds: KindIn
  * `folders` group into the app-platform one.
  */
 export function computeFolderCounts(data: ResourceStats | undefined): FolderCounts {
-  const isFolder = (group: string, resource: string) => findKindByStat({ group, resource }) === CORE_KINDS.folder;
+  const isFolder = (group: string, resource: string) => findKindByResource(group, resource) === CORE_KINDS.folder;
 
   let total = 0;
   let managed = 0;

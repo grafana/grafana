@@ -3,9 +3,9 @@ import { type UnknownAction } from '@reduxjs/toolkit';
 import { getBackendSrv } from '@grafana/runtime';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
-import { type ResourceCount, type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
-import { CORE_KINDS, coversGroup, findKind, findKindByResource } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, coversGroup, findKind } from 'app/core/kinds/coreKinds';
 import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
@@ -143,16 +143,6 @@ export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<Listed
 /** The kind of an object in an API response, which may leave out its group or its kind. */
 export function findKindOf(object: { group?: string; kind?: string } | undefined): KindInfo | undefined {
   return object?.group && object.kind ? findKind(object.group, object.kind) : undefined;
-}
-
-/**
- * The kind that a resource stat counts. Compatibility hack: older stats responses may name folders
- * by the legacy `folders` group. Every other stat needs the real API group.
- */
-export function findKindByStat({ group, resource }: Pick<ResourceCount, 'group' | 'resource'>): KindInfo | undefined {
-  const { folder } = CORE_KINDS;
-  const isLegacyFolder = group === folder.resource && resource === folder.resource;
-  return findKindByResource(isLegacyFolder ? folder.group : group, resource);
 }
 
 /**

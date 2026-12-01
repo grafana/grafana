@@ -1,5 +1,5 @@
 import { type ResourceCount, type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 import { ancestorsOf } from 'app/features/browse-dashboards/state/utils';
 import { type BrowseDashboardsState } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
@@ -7,11 +7,10 @@ import { type DashboardViewItem } from 'app/features/search/types';
 import { type RepoWorkflows } from '../types';
 
 import { isItemManagedByRepository } from './managedResource';
-import { findKindByStat } from './resourceKinds';
 import { getResourceFilterKey } from './treeUtils';
 
-export function getRepositoryResourcesUrl(name: string, stat: ResourceCount): string {
-  const key = getResourceFilterKey(findKindByStat(stat), stat.group, stat.resource);
+export function getRepositoryResourcesUrl(name: string, { group, resource }: ResourceCount): string {
+  const key = getResourceFilterKey(findKindByResource(group, resource), group, resource);
   return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${key}`;
 }
 

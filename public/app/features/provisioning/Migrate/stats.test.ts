@@ -77,14 +77,6 @@ describe('computeFolderCounts', () => {
   it('reports managed and total folder counts', () => {
     expect(computeFolderCounts(stats)).toEqual({ managed: 6, total: 8 });
   });
-
-  it('folds the legacy `folders` group into folder.grafana.app', () => {
-    const counts = computeFolderCounts({
-      instance: [{ group: 'folders', resource: 'folders', count: 5 }],
-      managed: [{ kind: 'repo', stats: [{ group: 'folders', resource: 'folders', count: 3 }] }],
-    });
-    expect(counts).toEqual({ managed: 3, total: 5 });
-  });
 });
 
 describe('percent', () => {
