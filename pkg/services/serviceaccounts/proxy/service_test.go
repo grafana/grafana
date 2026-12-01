@@ -213,6 +213,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 	t.Run("should update service account", func(t *testing.T) {
 		nameWithoutProtectedPrefix := "my-updated-service-account"
 		nameWithProtectedPrefix := "extsvc-my-updated-service-account"
+		disabled := true
 		testCases := []struct {
 			description            string
 			form                   sa.UpdateServiceAccountForm
@@ -258,6 +259,26 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 					Login: sa.ExtSvcLoginPrefix(autoAssignOrgID) + "my-service-account",
 				},
 				expectedError: extsvcaccounts.ErrInvalidName,
+			},
+			{
+				description: "should update a non-external service account without a name",
+				form: sa.UpdateServiceAccountForm{
+					IsDisabled: &disabled,
+				},
+				expectedServiceAccount: &sa.ServiceAccountProfileDTO{
+					Login: "my-service-account",
+				},
+				expectedError: nil,
+			},
+			{
+				description: "should not allow to update an external service account without a name",
+				form: sa.UpdateServiceAccountForm{
+					IsDisabled: &disabled,
+				},
+				expectedServiceAccount: &sa.ServiceAccountProfileDTO{
+					Login: sa.ExtSvcLoginPrefix(autoAssignOrgID) + "my-service-account",
+				},
+				expectedError: extsvcaccounts.ErrCannotBeUpdated,
 			},
 		}
 
