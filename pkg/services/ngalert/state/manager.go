@@ -34,7 +34,7 @@ type AlertInstanceManager interface {
 
 type StatePersister interface {
 	Async(ctx context.Context, instancesProvider AlertInstancesProvider)
-	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.AlertRuleKeyWithGroup, states StateTransitions)
+	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.AlertRuleKey, states StateTransitions)
 }
 
 // Sender is an optional callback intended for sending the states to an alertmanager.
@@ -282,7 +282,7 @@ func (st *Manager) Get(orgID int64, alertRuleUID string, stateId data.Fingerprin
 }
 
 // DeleteStateByRuleUID removes the rule instances from cache and instanceStore.
-func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup, reason string) []StateTransition {
+func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKey, reason string) []StateTransition {
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Resetting state of the rule")
 
@@ -318,7 +318,7 @@ func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 	}
 
 	if st.instanceStore != nil {
-		err := st.instanceStore.DeleteAlertInstancesByRule(ctx, ruleKey.AlertRuleKey)
+		err := st.instanceStore.DeleteAlertInstancesByRule(ctx, ruleKey)
 		if err != nil {
 			logger.Error("Failed to delete states that belong to a rule from database", "error", err)
 		}
@@ -329,7 +329,7 @@ func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 	return transitions
 }
 
-func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKeyWithGroup) []*State {
+func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKey) []*State {
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Removing rule state from cache")
 
@@ -343,7 +343,7 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.Alert
 		return nil
 	}
 
-	ruleKey := rule.GetKeyWithGroup()
+	ruleKey := rule.GetKey()
 	transitions := st.DeleteStateByRuleUID(ctx, ruleKey, reason)
 
 	if st.historian == nil || len(transitions) == 0 {
@@ -444,7 +444,7 @@ func (st *Manager) ProcessEvalResults(
 		statesToSend = st.updateLastSentAt(allChanges, evaluatedAt)
 	}
 
-	st.persister.Sync(ctx, span, alertRule.GetKeyWithGroup(), allChanges)
+	st.persister.Sync(ctx, span, alertRule.GetKey(), allChanges)
 	if st.historian != nil {
 		st.historian.Record(ctx, history_model.NewRuleMeta(alertRule, logger), allChanges)
 	}
