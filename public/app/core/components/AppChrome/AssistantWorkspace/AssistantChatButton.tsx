@@ -31,6 +31,7 @@ import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Icon, type IconName, Menu, ToolbarButton, Tooltip, getPortalContainer, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { getModKey } from 'app/core/utils/browser';
@@ -48,8 +49,6 @@ import {
   setExtensionSidebarPlacement,
   subscribeToExtensionSidebarPresentation,
 } from '../ExtensionSidebar/extensionSidebarLayout';
-
-import { ASSISTANT_PLUGIN_ID } from './assistantWorkspaceRoute';
 
 /** Long enough that the pointer crossing the button on its way elsewhere does not open the menu. */
 const MENU_OPEN_DELAY_MS = 300;
@@ -87,12 +86,12 @@ interface PresetDrawing {
 }
 
 /**
- * The digit after ⌘⌥ (Ctrl+Alt elsewhere) that moves the Assistant, in the menu's order; Pop up follows on 5. Pressed
+ * The digit after ⌘⌥ (Ctrl+Alt elsewhere) that moves the Assistant, in the menu's order; Pop out follows on 5. Pressed
  * while the Assistant already shows there, a shortcut hides it, and the next press shows it there again. The
  * browser's own ⌘1-9 switches tabs, so the shortcuts add ⌥.
  */
 const LAYOUT_SHORTCUT_DIGITS: Record<AssistantLayout, number> = { left: 1, right: 2, bottom: 3, floating: 4 };
-const POP_UP_SHORTCUT_DIGIT = 5;
+const POP_OUT_SHORTCUT_DIGIT = 5;
 /** The digit after ⌘⌥⇧ that arranges the window, in the order of the tiles. Fixed, so it means the same everywhere. */
 const PRESET_SHORTCUT_DIGITS: Record<ArrangePreset, number> = {
   'with-navigation': 1,
@@ -244,6 +243,8 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     show();
   };
   const preset = getArrangePreset(isOpen, megaMenuDocked && megaMenuOpen);
+  // A layout reads as current only while the Assistant shows in it; closed, or in its own window, none does.
+  const isLayoutShown = isOpen && !poppedOut;
 
   /** Whether the shortcut does anything, so a key it ignores keeps its own meaning. */
   const onShortcut = ({ digit, shift }: LayoutShortcut): boolean => {
@@ -256,7 +257,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
       }
       return shortcutPreset !== undefined;
     }
-    if (digit === POP_UP_SHORTCUT_DIGIT) {
+    if (digit === POP_OUT_SHORTCUT_DIGIT) {
       if (poppedOut && isOpen) {
         hide();
         return true;
@@ -272,7 +273,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
       return false;
     }
     // In its own window the Assistant is in none of the page's layouts, so its layout's shortcut brings it back.
-    if (isOpen && !poppedOut && layout === shortcutLayout.value) {
+    if (isLayoutShown && layout === shortcutLayout.value) {
       hide();
     } else {
       moveTo(shortcutLayout.value, 'shortcut');
@@ -398,11 +399,11 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       ariaLabel={option.label}
                       icon={option.icon}
                       role="menuitemradio"
-                      ariaChecked={!poppedOut && layout === option.value}
+                      ariaChecked={isLayoutShown && layout === option.value}
                       className={cx(
                         styles.item,
                         option.iconTurned && styles.itemIconTurned,
-                        !poppedOut && layout === option.value && styles.itemSelected
+                        isLayoutShown && layout === option.value && styles.itemSelected
                       )}
                       component={getShortcutHint(LAYOUT_SHORTCUT_DIGITS[option.value])}
                       onClick={() => moveTo(option.value, 'chat_menu')}
@@ -410,13 +411,13 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                   ))}
                   {(poppedOut || canPopOutExtensionSidebar()) && (
                     <Menu.Item
-                      label={t('navigation.assistant-toolbar-button.pop-up', 'Pop up')}
-                      ariaLabel={t('navigation.assistant-toolbar-button.pop-up', 'Pop up')}
+                      label={t('navigation.assistant-toolbar-button.pop-out', 'Pop out')}
+                      ariaLabel={t('navigation.assistant-toolbar-button.pop-out', 'Pop out')}
                       icon="external-link-alt"
                       role="menuitemradio"
                       ariaChecked={poppedOut}
                       className={cx(styles.item, poppedOut && styles.itemSelected)}
-                      component={getShortcutHint(POP_UP_SHORTCUT_DIGIT)}
+                      component={getShortcutHint(POP_OUT_SHORTCUT_DIGIT)}
                       onClick={openInNewWindow}
                     />
                   )}
@@ -650,7 +651,7 @@ function PresetTile({ option, checked, onClick }: PresetTileProps) {
 /** The layout the Assistant shows in, or, while it is hidden, the one it opens in. */
 function useAssistantLayout(): AssistantLayout {
   return useSyncExternalStore(subscribeToExtensionSidebarPresentation, () =>
-    getExtensionSidebarPlacement(ASSISTANT_PLUGIN_ID)
+    getExtensionSidebarPlacement(ASSISTANT_APP_ID)
   );
 }
 
@@ -685,10 +686,16 @@ const getStyles = (theme: GrafanaTheme2) => ({
   item: css({
     paddingRight: theme.spacing(7),
   }),
-  // The current layout, as the nav marks the current page; it stays marked under the pointer.
+  // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours,
+  // and a medium label. It stays marked under the pointer.
   itemSelected: css({
     '&, &:hover, &:focus-visible': {
-      background: theme.flags.visualDesignRefresh ? theme.colors.accent.subtleBackground : theme.colors.action.selected,
+      background: theme.components.navmenu.activeItemBackground,
+      color: theme.components.navmenu.activeItemText,
+      fontWeight: theme.typography.fontWeightMedium,
+      svg: {
+        color: theme.components.navmenu.activeItemText,
+      },
     },
     '@media (forced-colors: active)': {
       outline: '1px solid Highlight',

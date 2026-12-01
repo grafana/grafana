@@ -1,7 +1,6 @@
 package pluginsources
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 
@@ -34,9 +33,9 @@ func TestSources_List(t *testing.T) {
 		}
 
 		s := ProvideService(cfg, pCfg)
-		srcs := s.List(context.Background())
+		srcs := s.List(t.Context())
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		require.Len(t, srcs, 5)
 
@@ -103,7 +102,7 @@ func TestSources_List(t *testing.T) {
 		}
 
 		s := ProvideService(cfg, pCfg)
-		ctx := context.Background()
+		ctx := t.Context()
 		srcs := s.List(ctx)
 		uris := map[plugins.Class]map[string]struct{}{}
 		for _, src := range srcs {

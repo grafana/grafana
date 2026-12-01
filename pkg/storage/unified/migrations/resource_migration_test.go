@@ -16,6 +16,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -117,7 +118,7 @@ func runMigration(t *testing.T, engine *xorm.Engine, runner *MigrationRunner, dr
 	sess := engine.NewSession()
 	defer sess.Close()
 	require.NoError(t, sess.Begin())
-	require.NoError(t, runner.Run(context.Background(), sess, mg, RunOptions{DriverName: driverName}))
+	require.NoError(t, runner.Run(t.Context(), sess, mg, RunOptions{DriverName: driverName}))
 	_ = sess.Commit()
 }
 
@@ -266,14 +267,14 @@ func TestIntegrationRun_QueuedIndexRebuildIsMigrationRead(t *testing.T) {
 	svc, ok := sqlStorage.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
-	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
+	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc) })
 
 	bulk, ok := sqlStorage.(resource.BulkProcessingBackend)
 	require.True(t, ok)
 	backend := &listMarkRecordingBackend{StorageBackend: sqlStorage, bulk: bulk, marks: map[schema.GroupResource][]bool{}}
 	server, err := newRetryTestResourceServerWithSearch(t, backend)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = server.Stop(context.Background()) })
+	t.Cleanup(func() { _ = server.Stop(context.WithoutCancel(t.Context())) })
 	client := &recordingRetryResourceClient{ResourceClient: resource.NewLocalResourceClient(server)}
 
 	gr := schema.GroupResource{Group: "folder.grafana.app", Resource: "folders"}
@@ -489,7 +490,7 @@ func TestIntegrationMySQL_WaitForRenamesQueued(t *testing.T) {
 
 		unlock, results := lockAndQueueRename(t, env.engine, []string{table})
 
-		require.NoError(t, renamer.waitForRenamesQueued(context.Background(), []renamePair{{table, table + legacySuffix}}))
+		require.NoError(t, renamer.waitForRenamesQueued(t.Context(), []renamePair{{table, table + legacySuffix}}))
 
 		unlock()
 		select {
@@ -514,7 +515,7 @@ func TestIntegrationMySQL_WaitForRenamesQueued(t *testing.T) {
 		require.Len(t, results, 2, "expected one result channel per table")
 
 		pairs := []renamePair{{t1, t1 + legacySuffix}, {t2, t2 + legacySuffix}}
-		require.NoError(t, renamer.waitForRenamesQueued(context.Background(), pairs))
+		require.NoError(t, renamer.waitForRenamesQueued(t.Context(), pairs))
 
 		unlock()
 		completed := 0
@@ -545,9 +546,9 @@ func TestIntegrationMySQL_WaitForRenamesQueued(t *testing.T) {
 		// Wait for the real renames to be queued first so the RENAME goroutines
 		// are actually blocked before we test the mismatch.
 		pairs := []renamePair{{t1, t1 + legacySuffix}, {t2, t2 + legacySuffix}}
-		require.NoError(t, renamer.waitForRenamesQueued(context.Background(), pairs))
+		require.NoError(t, renamer.waitForRenamesQueued(t.Context(), pairs))
 
-		err := renamer.waitForRenamesQueued(context.Background(), []renamePair{{t1, t1 + legacySuffix}, {"nonexistent_xyz", "nonexistent_xyz" + legacySuffix}})
+		err := renamer.waitForRenamesQueued(t.Context(), []renamePair{{t1, t1 + legacySuffix}, {"nonexistent_xyz", "nonexistent_xyz" + legacySuffix}})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "timeout")
 
@@ -572,7 +573,7 @@ func TestIntegrationMySQL_WaitForRenamesQueued(t *testing.T) {
 		require.NoError(t, sess.Begin())
 		renamer.Init(sess, mg)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := renamer.waitForRenamesQueued(ctx, []renamePair{{table, table + legacySuffix}})
@@ -591,7 +592,7 @@ func lockAndQueueRename(t *testing.T, engine *xorm.Engine, tables []string) (unl
 		t.Skip("MySQL-only")
 	}
 
-	lockConn, err := engine.DB().Conn(context.Background())
+	lockConn, err := engine.DB().Conn(t.Context())
 	require.NoError(t, err)
 
 	// Build "t1 READ, t2 READ, ..." lock statement.
@@ -602,14 +603,17 @@ func lockAndQueueRename(t *testing.T, engine *xorm.Engine, tables []string) (unl
 		}
 		lockStmt += engine.Quote(tbl) + " READ"
 	}
-	_, err = lockConn.ExecContext(context.Background(), "LOCK TABLES "+lockStmt)
+	_, err = lockConn.ExecContext(t.Context(), "LOCK TABLES "+lockStmt)
 	require.NoError(t, err)
 
 	unlocked := false
 	unlock = func() {
 		if !unlocked {
 			unlocked = true
-			_, _ = lockConn.ExecContext(context.Background(), "UNLOCK TABLES")
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
+			defer cancel()
+			_, err := lockConn.ExecContext(ctx, "UNLOCK TABLES")
+			assert.NoError(t, err)
 		}
 	}
 	t.Cleanup(func() {
@@ -622,13 +626,13 @@ func lockAndQueueRename(t *testing.T, engine *xorm.Engine, tables []string) (unl
 		ch := make(chan error, 1)
 		results[i] = ch
 		go func(tbl string, ch chan<- error) {
-			conn, cerr := engine.DB().Conn(context.Background())
+			conn, cerr := engine.DB().Conn(t.Context())
 			if cerr != nil {
 				ch <- cerr
 				return
 			}
 			defer func() { _ = conn.Close() }()
-			_, rerr := conn.ExecContext(context.Background(),
+			_, rerr := conn.ExecContext(t.Context(),
 				fmt.Sprintf("RENAME TABLE %s TO %s", engine.Quote(tbl), engine.Quote(tbl+legacySuffix)))
 			ch <- rerr
 		}(tbl, ch)
@@ -764,7 +768,7 @@ func TestIntegrationRun_SQLiteRetryReleasesLock(t *testing.T) {
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 		t.Cleanup(func() {
-			_ = services.StopAndAwaitTerminated(context.Background(), svc)
+			_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)
 		})
 
 		testSQLiteRetryReleasesLock(t, env, backend, "test-retry", true)
@@ -775,7 +779,7 @@ func TestIntegrationRun_SQLiteRetryReleasesLock(t *testing.T) {
 		eDB, err := dbimpl.ProvideResourceDB(env.store, setting.NewCfg(), nil)
 		require.NoError(t, err)
 
-		resDB, err := eDB.Init(context.Background())
+		resDB, err := eDB.Init(t.Context())
 		require.NoError(t, err)
 
 		kvStore, err := kv.NewSQLKV(resDB.SqlDB(), resDB.DriverName())
@@ -799,7 +803,7 @@ func testSQLiteRetryReleasesLock(t *testing.T, env testEnv, backend resource.Sto
 	server, err := newRetryTestResourceServerWithSearch(t, backend)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = server.Stop(context.Background())
+		_ = server.Stop(context.WithoutCancel(t.Context()))
 	})
 
 	client := &recordingRetryResourceClient{
@@ -859,7 +863,7 @@ func testSQLiteRetryReleasesLock(t *testing.T, env testEnv, backend resource.Sto
 	defer sess.Close()
 	require.NoError(t, sess.Begin())
 
-	err = runner.Run(context.Background(), sess, mg, RunOptions{DriverName: migrator.SQLite})
+	err = runner.Run(t.Context(), sess, mg, RunOptions{DriverName: migrator.SQLite})
 	require.NoError(t, err)
 
 	// The migrator func should have been called twice: once for the failed first attempt,
@@ -898,12 +902,12 @@ func newRetryTestResourceServerWithSearch(t *testing.T, backend resource.Storage
 func openTestSearchIndex(t *testing.T, client resource.ResourceClient, gr schema.GroupResource) {
 	t.Helper()
 
-	searchCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	searchCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		Type:    authlib.TypeUser,
 		UserID:  1,
 		UserUID: "user-uid-1",
 		OrgID:   1,
-		OrgRole: identity.RoleAdmin,
+		OrgRole: authlib.RoleAdmin,
 		Login:   "testuser",
 		Name:    "Test User",
 	})
@@ -975,13 +979,13 @@ func TestIntegrationRun_SQLiteLargeMigrationRebuildUsesMigrationTransaction(t *t
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() {
-		_ = services.StopAndAwaitTerminated(context.Background(), svc)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)
 	})
 
 	server, err := newRetryTestResourceServerWithSearch(t, backend)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = server.Stop(context.Background())
+		_ = server.Stop(context.WithoutCancel(t.Context()))
 	})
 
 	client := &recordingRetryResourceClient{

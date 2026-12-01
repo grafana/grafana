@@ -1,7 +1,6 @@
 package requestmeta
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -10,7 +9,7 @@ import (
 )
 
 func TestStatusSource(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	ctx = SetRequestMetaData(ctx, defaultRequestMetadata())
 	rmd := GetRequestMetaData(ctx)
 	require.Equal(t, StatusSourceServer, rmd.StatusSource)
@@ -37,7 +36,7 @@ func TestWithStatusSource(t *testing.T) {
 
 	for _, tc := range tcs {
 		t.Run(fmt.Sprintf("status %d => source %s ", tc.status, tc.expectedSource), func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			ctx = SetRequestMetaData(ctx, defaultRequestMetadata())
 			WithStatusSource(ctx, tc.status)
 			rmd := GetRequestMetaData(ctx)

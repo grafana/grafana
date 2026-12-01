@@ -1,117 +1,118 @@
 package folder
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
-	"math/big"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
-
-func generateTestCAPEM(t *testing.T) []byte {
-	t.Helper()
-
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-
-	template := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "test-ca"},
-		NotBefore:             time.Now(),
-		NotAfter:              time.Now().Add(time.Hour),
-		IsCA:                  true,
-		KeyUsage:              x509.KeyUsageCertSign,
-		BasicConstraintsValid: true,
-	}
-
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	require.NoError(t, err)
-
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-}
-
-func TestBuildTLSConfig(t *testing.T) {
-	t.Run("no TLS options set", func(t *testing.T) {
-		tlsConfig, err := buildTLSConfig(false, "", "", "")
-		require.NoError(t, err)
-		require.False(t, tlsConfig.Insecure)
-		require.Empty(t, tlsConfig.CertFile)
-		require.Empty(t, tlsConfig.KeyFile)
-		require.Empty(t, tlsConfig.CAData)
-	})
-
-	t.Run("insecure flag is passed through", func(t *testing.T) {
-		tlsConfig, err := buildTLSConfig(true, "", "", "")
-		require.NoError(t, err)
-		require.True(t, tlsConfig.Insecure)
-	})
-
-	t.Run("cert and key files are set", func(t *testing.T) {
-		tlsConfig, err := buildTLSConfig(false, "/path/to/cert.pem", "/path/to/key.pem", "")
-		require.NoError(t, err)
-		require.Equal(t, "/path/to/cert.pem", tlsConfig.CertFile)
-		require.Equal(t, "/path/to/key.pem", tlsConfig.KeyFile)
-	})
-
-	t.Run("valid CA file is read and parsed", func(t *testing.T) {
-		caPEM := generateTestCAPEM(t)
-		caFile := filepath.Join(t.TempDir(), "ca.crt")
-		require.NoError(t, os.WriteFile(caFile, caPEM, 0o600))
-
-		tlsConfig, err := buildTLSConfig(false, "", "", caFile)
-		require.NoError(t, err)
-		require.Equal(t, caPEM, tlsConfig.CAData)
-	})
-
-	t.Run("missing CA file returns an error", func(t *testing.T) {
-		_, err := buildTLSConfig(false, "", "", filepath.Join(t.TempDir(), "does-not-exist.crt"))
-		require.ErrorContains(t, err, "failed to read CA certificate file")
-	})
-
-	t.Run("invalid PEM content returns an error", func(t *testing.T) {
-		caFile := filepath.Join(t.TempDir(), "ca.crt")
-		require.NoError(t, os.WriteFile(caFile, []byte("not a valid PEM certificate"), 0o600))
-
-		_, err := buildTLSConfig(false, "", "", caFile)
-		require.ErrorContains(t, err, "failed to parse CA certificate")
-	})
-}
 
 func TestBuildRESTClientRequiresServerURL(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.SectionWithEnvOverrides("operator").Key("folders_server_url").SetValue("https://localhost:6443")
 
-	_, err := buildRESTClient(cfg, "dashboards_server_url", "dashboard.grafana.app")
+	_, err := runner.RESTClient(runner.NewClients(cfg), "dashboards_server_url", "dashboard.grafana.app")
 	require.ErrorContains(t, err, "dashboards_server_url is required")
 }
 
-func TestBuildSearchClientSharesOneRegistry(t *testing.T) {
-	cfg := setting.NewCfg()
-	sec := cfg.SectionWithEnvOverrides("unified_storage")
-	sec.Key("grpc_address").SetValue("127.0.0.1:1")
-	sec.Key("grpc_index_address").SetValue("127.0.0.1:2")
-	sec.Key("allow_insecure").SetValue("true")
-	auth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
-	auth.Key("token").SetValue("test-token")
-	auth.Key("token_exchange_url").SetValue("http://127.0.0.1:3/exchange")
+func TestSearchTarget(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sections        map[string]map[string]string
+		address, search string
+	}{
+		"reads [grafana-apiserver]": {
+			sections: map[string]map[string]string{"grafana-apiserver": {"address": "new:1", "search_server_address": "new:2"}},
+			address:  "new:1", search: "new:2",
+		},
+		"reads the deprecated [unified_storage] keys": {
+			sections: map[string]map[string]string{"unified_storage": {"grpc_address": "old:1", "grpc_index_address": "old:2"}},
+			address:  "old:1", search: "old:2",
+		},
+		"keeps explicitly set old keys over new ones": {
+			sections: map[string]map[string]string{
+				"grafana-apiserver": {"address": "new:1", "search_server_address": "new:2"},
+				"unified_storage":   {"grpc_address": "old:1", "grpc_index_address": "old:2"},
+			},
+			address: "old:1", search: "old:2",
+		},
+		"keeps search on an old grpc_address without grpc_index_address": {
+			sections: map[string]map[string]string{
+				"grafana-apiserver": {"address": "new:1", "search_server_address": "new:2"},
+				"unified_storage":   {"grpc_address": "old:1"},
+			},
+			address: "old:1", search: "",
+		},
+		"falls back key by key": {
+			sections: map[string]map[string]string{
+				"grafana-apiserver": {"address": "new:1"},
+				"unified_storage":   {"grpc_index_address": "old:2"},
+			},
+			address: "new:1", search: "old:2",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			target := searchTarget(newSearchCfg(tc.sections), logging.DefaultLogger)
+			require.Equal(t, tc.address, target.Address)
+			require.Equal(t, tc.search, target.SearchAddress)
+		})
+	}
+}
 
-	// Both connections register the same client metrics, so they only fit on one registry when told
-	// apart by a label; registering them twice under one set of labels would panic.
-	require.NotPanics(t, func() {
-		client, closeConns, err := buildSearchClient(cfg, noop.NewTracerProvider().Tracer("test"), prometheus.NewRegistry())
+func TestBuildSearchClient(t *testing.T) {
+	tracer := noop.NewTracerProvider().Tracer("test")
+
+	t.Run("labels the storage and index connections", func(t *testing.T) {
+		// Both connections register client metrics on one registry; without distinct labels that would panic.
+		cfg := newSearchCfg(map[string]map[string]string{"grafana-apiserver": {"address": "127.0.0.1:1", "search_server_address": "127.0.0.1:2"}})
+		client, closeConns, err := buildSearchClient(cfg, logging.DefaultLogger, tracer, prometheus.NewPedanticRegistry())
 		require.NoError(t, err)
 		require.NotNil(t, client)
 		closeConns()
+	})
+
+	t.Run("requires an address", func(t *testing.T) {
+		_, _, err := buildSearchClient(newSearchCfg(nil), logging.DefaultLogger, tracer, prometheus.NewPedanticRegistry())
+		require.ErrorContains(t, err, "[grafana-apiserver]")
+	})
+}
+
+func newSearchCfg(sections map[string]map[string]string) *setting.Cfg {
+	cfg := setting.NewCfg()
+	auth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
+	auth.Key("token").SetValue("test-token")
+	auth.Key("token_exchange_url").SetValue("http://127.0.0.1:3/exchange")
+	cfg.SectionWithEnvOverrides("unified_storage").Key("allow_insecure").SetValue("true")
+	for section, keys := range sections {
+		for k, v := range keys {
+			cfg.SectionWithEnvOverrides(section).Key(k).SetValue(v)
+		}
+	}
+	return cfg
+}
+
+func TestLegacyDBTimeouts(t *testing.T) {
+	t.Run("deleting is unbounded by default, so a large folder still finishes", func(t *testing.T) {
+		list, del := legacyDBTimeouts(setting.NewCfg())
+
+		require.Equal(t, 10*time.Second, list, "a pass lists first, so this catches an unreachable shard")
+		require.Zero(t, del)
+	})
+
+	t.Run("both are configurable", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		sec := cfg.SectionWithEnvOverrides("operator")
+		sec.Key("legacy_db_list_timeout").SetValue("3s")
+		sec.Key("legacy_db_delete_timeout").SetValue("5m")
+
+		list, del := legacyDBTimeouts(cfg)
+
+		require.Equal(t, 3*time.Second, list)
+		require.Equal(t, 5*time.Minute, del)
 	})
 }

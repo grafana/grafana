@@ -92,7 +92,7 @@ func encodedResponse(t *testing.T) (*pluginv2.QueryDataResponse, map[string]int6
 func TestClientV2QueryDataRecordsResponseSizePerRefID(t *testing.T) {
 	protoResp, want := encodedResponse(t)
 	client := &ClientV2{DataClient: fakeDataClient{resp: protoResp}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	resp, err := client.QueryData(ctx, &backend.QueryDataRequest{})
 
@@ -107,7 +107,7 @@ func TestClientV2QueryChunkedDataRecordsResponseSizePerRefID(t *testing.T) {
 		{RefId: "B", FrameId: "1", Frame: make([]byte, 30)},
 		{RefId: "A", FrameId: "2", Frame: make([]byte, 50)},
 	}}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	err := client.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{}, rawDiscardWriter{})
 
@@ -118,7 +118,7 @@ func TestClientV2QueryChunkedDataRecordsResponseSizePerRefID(t *testing.T) {
 func TestClientV2QueryChunkedDataFallbackRecordsResponseSize(t *testing.T) {
 	protoResp, want := encodedResponse(t)
 	client := &ClientV2{DataClient: fakeDataClient{resp: protoResp, chunkedErr: status.Error(codes.Unimplemented, "no chunking")}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	err := client.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{}, rawDiscardWriter{})
 
@@ -132,11 +132,11 @@ func TestClientV2ReleasesEncodedFramesOnceDecoded(t *testing.T) {
 		query func(*ClientV2) error
 	}{
 		{"QueryData", func(c *ClientV2) error {
-			_, err := c.QueryData(context.Background(), &backend.QueryDataRequest{})
+			_, err := c.QueryData(t.Context(), &backend.QueryDataRequest{})
 			return err
 		}},
 		{"QueryChunkedData fallback", func(c *ClientV2) error {
-			return c.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{}, &typedWriter{})
+			return c.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{}, &typedWriter{})
 		}},
 	}
 	for _, tc := range tests {
@@ -208,21 +208,22 @@ type recordingWriter interface {
 	written() []string
 }
 
-// typedWriter keeps the refID and the name of each frame.
+// typedWriter keeps the refID and the name of each frame, and the refID and the message of each error.
 type typedWriter struct {
-	frames []string
+	writes []string
 }
 
 func (w *typedWriter) written() []string {
-	return w.frames
+	return w.writes
 }
 
 func (w *typedWriter) WriteFrame(_ context.Context, refID string, _ string, f *data.Frame) error {
-	w.frames = append(w.frames, refID+":"+f.Name)
+	w.writes = append(w.writes, refID+":"+f.Name)
 	return nil
 }
 
-func (w *typedWriter) WriteError(context.Context, string, backend.Status, error) error {
+func (w *typedWriter) WriteError(_ context.Context, refID string, _ backend.Status, err error) error {
+	w.writes = append(w.writes, refID+":error:"+err.Error())
 	return nil
 }
 
@@ -232,6 +233,9 @@ type rawWriter struct {
 }
 
 func (w *rawWriter) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
+	if chunk.Error != "" {
+		return w.WriteError(context.Background(), chunk.RefId, backend.Status(chunk.Status), errors.New(chunk.Error))
+	}
 	f, err := data.UnmarshalArrowFrame(chunk.Frame)
 	if err != nil {
 		return err
@@ -259,7 +263,7 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 
 				for range 2 {
 					w := tc.writer()
-					require.NoError(t, client.QueryChunkedData(context.Background(), req, w))
+					require.NoError(t, client.QueryChunkedData(t.Context(), req, w))
 					assert.Equal(t, []string{"A:query-data"}, w.written())
 				}
 				assert.Equal(t, int32(1), plugin.chunkedCalls.Load())
@@ -275,7 +279,7 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				}}
 				w := tc.writer()
 
-				err := plugin.client(t).QueryChunkedData(context.Background(), req, w)
+				err := plugin.client(t).QueryChunkedData(t.Context(), req, w)
 
 				assert.Equal(t, codes.Unimplemented, status.Code(err))
 				assert.Equal(t, []string{"A:chunked"}, w.written())
@@ -288,10 +292,24 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				}}
 				w := tc.writer()
 
-				require.NoError(t, plugin.client(t).QueryChunkedData(context.Background(), req, w))
+				require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
 
 				assert.Equal(t, []string{"A:chunked"}, w.written())
 				assert.Zero(t, plugin.queryDataCalls.Load())
+			})
+
+			t.Run("delivers the errors of the plugin", func(t *testing.T) {
+				plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+					if err := w.WriteFrame(ctx, "A", "1", namedFrame("chunked")); err != nil {
+						return err
+					}
+					return w.WriteError(ctx, "A", backend.StatusBadRequest, errors.New("bad query"))
+				}}
+				w := tc.writer()
+
+				require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
+
+				assert.Equal(t, []string{"A:chunked", "A:error:bad query"}, w.written())
 			})
 		})
 	}

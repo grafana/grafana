@@ -2,7 +2,7 @@ import {
   type Spec as DashboardV2Spec,
   defaultSpec as defaultDashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import * as folderHooks from 'app/api/clients/folder/v1beta1/hooks';
+import { getCombinedFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import {
   AnnoKeyFolder,
   AnnoKeyFolderTitle,
@@ -19,6 +19,15 @@ import { registerDraftDashboardExtension } from 'app/features/dashboard-scene/sa
 import { dashboardAPIVersionResolver } from './DashboardAPIVersionResolver';
 import { type DashboardWithAccessInfo, type DashboardWithLoadInfo } from './types';
 import { K8sDashboardV2API } from './v2';
+jest.mock('app/api/clients/folder/v1beta1/hooks', () =>
+  jest
+    .requireActual('test/helpers/partialMock')
+    .partialMock(jest.requireActual('app/api/clients/folder/v1beta1/hooks'), {
+      getCombinedFolder: jest.fn((...args) =>
+        jest.requireActual('app/api/clients/folder/v1beta1/hooks').getCombinedFolder(...args)
+      ),
+    })
+);
 
 const mockDashboardDto: DashboardWithAccessInfo<DashboardV2Spec> = {
   kind: 'DashboardWithAccessInfo',
@@ -107,7 +116,7 @@ describe('v2 dashboard API', () => {
       },
     });
 
-    jest.spyOn(folderHooks, 'getCombinedFolder').mockResolvedValue({
+    jest.mocked(getCombinedFolder).mockResolvedValueOnce({
       id: 1,
       uid: 'new-folder',
       title: 'New Folder',
@@ -151,9 +160,7 @@ describe('v2 dashboard API', () => {
         annotations: { [AnnoKeyFolder]: 'new-folder' },
       },
     });
-    jest
-      .spyOn(folderHooks, 'getCombinedFolder')
-      .mockRejectedValueOnce({ message: 'folder not found', status: 'not-found' });
+    jest.mocked(getCombinedFolder).mockRejectedValueOnce({ message: 'folder not found', status: 'not-found' });
 
     const api = new K8sDashboardV2API();
     await expect(api.getDashboardDTO('test')).rejects.toThrow('Failed to load folder');
@@ -164,7 +171,7 @@ describe('v2 dashboard API', () => {
       ...mockDashboardDto,
       metadata: { ...mockDashboardDto.metadata, annotations: { [AnnoKeyFolder]: 'new-folder' } },
     });
-    jest.spyOn(folderHooks, 'getCombinedFolder').mockRejectedValueOnce({ message: 'folder not found', status: 403 });
+    jest.mocked(getCombinedFolder).mockRejectedValueOnce({ message: 'folder not found', status: 403 });
 
     const api = new K8sDashboardV2API();
     const dashboardDTO = await api.getDashboardDTO('test');
