@@ -156,7 +156,13 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	return &resourcepb.HybridSearchResponse{Results: results, Kinds: kinds}, nil
 }
 
-const hybridSearchCallerIDKey = "x-grafana-caller-id"
+const (
+	hybridSearchCallerIDKey     = "x-grafana-caller-id"
+	hybridSearchSourceAssistant = "assistant"
+	hybridSearchSourceGCX       = "gcx"
+	hybridSearchSourceCmdK      = "cmdk"
+	hybridSearchSourceUnknown   = "unknown"
+)
 
 func hybridSearchSource(ctx context.Context) string {
 	if incoming, ok := metadata.FromIncomingContext(ctx); ok {
@@ -167,17 +173,17 @@ func hybridSearchSource(ctx context.Context) string {
 	if outgoing, ok := metadata.FromOutgoingContext(ctx); ok {
 		return recognizedHybridSearchSource(outgoing.Get(hybridSearchCallerIDKey))
 	}
-	return "unknown"
+	return hybridSearchSourceUnknown
 }
 
 func recognizedHybridSearchSource(values []string) string {
 	if len(values) == 1 {
 		switch values[0] {
-		case "assistant", "gcx", "cmdk":
+		case hybridSearchSourceAssistant, hybridSearchSourceGCX, hybridSearchSourceCmdK:
 			return values[0]
 		}
 	}
-	return "unknown"
+	return hybridSearchSourceUnknown
 }
 
 func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey) error {
