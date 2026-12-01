@@ -1,3 +1,5 @@
+import { get } from 'lodash';
+
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
@@ -97,7 +99,9 @@ function isValidManifest(value: unknown): value is AppManifest {
     'versions' in value.spec &&
     Array.isArray(value.spec.versions);
   if (!valid) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {});
+    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
+      group: String(get(value, 'spec.group')),
+    });
   }
   return valid;
 }

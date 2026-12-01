@@ -128,7 +128,9 @@ describe('getAppManifests', () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
-    expect(logger.logWarning).toHaveBeenCalledWith(expect.stringContaining('malformed app manifest'), {});
+    expect(logger.logWarning).toHaveBeenCalledWith(expect.stringContaining('malformed app manifest'), {
+      group: 'broken.grafana.app',
+    });
   });
 
   describe('when discovery cannot answer', () => {
