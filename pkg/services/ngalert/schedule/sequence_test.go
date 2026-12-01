@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
@@ -59,7 +60,8 @@ func TestSequence(t *testing.T) {
 	ruleStore := newFakeRulesStore()
 	reg := prometheus.NewPedanticRegistry()
 	sch := setupScheduler(t, ruleStore, nil, reg, nil, nil, nil)
-	gen := models.RuleGen.With(models.RuleGen.WithNamespaceUID("ns1"))
+	// Members of a group or sequence share an org; evaluation units are scoped by org.
+	gen := models.RuleGen.With(models.RuleGen.WithNamespaceUID("ns1"), models.RuleGen.WithOrgID(1))
 
 	t.Run("should set callbacks in correct order", func(t *testing.T) {
 		nextByGroup := map[string][]string{}
@@ -140,7 +142,7 @@ func TestSequence(t *testing.T) {
 				},
 			},
 		}
-		sequences := sch.buildSequences(items, callback)
+		sequences := sch.buildSequences(withEngine(items), callback)
 		require.Equal(t, 3, len(sequences))
 
 		// Ensure sequences are sorted by UID
@@ -212,7 +214,7 @@ func TestSequence(t *testing.T) {
 			},
 		}
 
-		sequences := sch.buildSequences(items, callback)
+		sequences := sch.buildSequences(withEngine(items), callback)
 		// Three sequence rules should produce one sequence (linked).
 		require.Equal(t, 1, len(sequences))
 		require.Equal(t, "c1", sequences[0].rule.UID)
@@ -226,7 +228,7 @@ func TestSequence(t *testing.T) {
 }
 
 func TestShouldEvaluateSequentially(t *testing.T) {
-	gen := models.RuleGen.With(models.RuleGen.WithNamespaceUID("ns1"))
+	gen := models.RuleGen.With(models.RuleGen.WithNamespaceUID("ns1"), models.RuleGen.WithOrgID(1))
 
 	makeItem := func(uid, group string) readyToRunItem {
 		return readyToRunItem{
@@ -255,54 +257,42 @@ func TestShouldEvaluateSequentially(t *testing.T) {
 		}
 	}
 
-	t.Run("sequence group with two rules returns true", func(t *testing.T) {
+	// sequenceCount is how many sequences buildSequences makes of the items: 1 when two items are chained.
+	sequenceCount := func(sch *schedule, items ...readyToRunItem) int {
+		return len(sch.buildSequences(withEngine(items), func(readyToRunItem, ...readyToRunItem) func() { return func() {} }))
+	}
+
+	t.Run("sequence group with two rules is chained", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		seqGroup := sequenceGroupName(t, "my-seq")
-		items := []readyToRunItem{
-			makeItem("a", seqGroup),
-			makeItem("b", seqGroup),
-		}
-		require.True(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
 	})
 
-	t.Run("sequence group with one rule returns false", func(t *testing.T) {
+	t.Run("sequence group with one rule", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		seqGroup := sequenceGroupName(t, "solo")
-		items := []readyToRunItem{
-			makeItem("a", seqGroup),
-		}
+		items := withEngine([]readyToRunItem{makeItem("a", seqGroup)})
 		require.False(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup)))
 	})
 
-	t.Run("sequence group is independent of jitter setting", func(t *testing.T) {
+	t.Run("sequence group is chained under jitter by group", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		sch.jitterEvaluations = JitterByGroup
 		seqGroup := sequenceGroupName(t, "jitter-test")
-		items := []readyToRunItem{
-			makeItem("a", seqGroup),
-			makeItem("b", seqGroup),
-		}
-		require.True(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
 	})
 
-	t.Run("sequence group returns false when jitter by rule is enabled", func(t *testing.T) {
+	t.Run("sequence group is not chained when jitter by rule is enabled", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		sch.jitterEvaluations = JitterByRule
 		seqGroup := sequenceGroupName(t, "jitter-rule")
-		items := []readyToRunItem{
-			makeItem("a", seqGroup),
-			makeItem("b", seqGroup),
-		}
-		require.False(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 2, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
 	})
 
-	t.Run("regular group with two rules returns false", func(t *testing.T) {
+	t.Run("regular group with two rules is not chained", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
-		items := []readyToRunItem{
-			makeItem("a", "regular-group"),
-			makeItem("b", "regular-group"),
-		}
-		require.False(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 2, sequenceCount(sch, makeItem("a", "regular-group"), makeItem("b", "regular-group")))
 	})
 
 	t.Run("unpadded sequence prefix is not treated as sequence group", func(t *testing.T) {
@@ -310,26 +300,32 @@ func TestShouldEvaluateSequentially(t *testing.T) {
 		// A user-creatable group name that happens to start with the prefix
 		// but is not padded to sentinel length should NOT be sequential.
 		fakeGroup := models.RuleSequenceGroupPrefix + "user-created"
-		items := []readyToRunItem{
-			makeItem("a", fakeGroup),
-			makeItem("b", fakeGroup),
-		}
-		require.False(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 2, sequenceCount(sch, makeItem("a", fakeGroup), makeItem("b", fakeGroup)))
 	})
 
-	t.Run("prometheus imported group with two rules returns true", func(t *testing.T) {
+	t.Run("prometheus imported group with two rules is chained", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
-		items := []readyToRunItem{
-			makePrometheusItem("a", "prom-group"),
-			makePrometheusItem("b", "prom-group"),
-		}
-		require.True(t, sch.shouldEvaluateSequentially(items))
+		require.Equal(t, 1, sequenceCount(sch, makePrometheusItem("a", "prom-group"), makePrometheusItem("b", "prom-group")))
 	})
 
 	t.Run("empty items returns false", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		require.False(t, sch.shouldEvaluateSequentially(nil))
+		require.Equal(t, 0, sequenceCount(sch))
 	})
+}
+
+// withEngine decodes the items' rules as one batch, as the registry does, and sets each item's engine rule.
+func withEngine(items []readyToRunItem) []readyToRunItem {
+	rules := make([]*models.AlertRule, len(items))
+	for i := range items {
+		rules[i] = items[i].rule
+	}
+	engines := rule.Decode(rules, nil, nil, rule.DecodeOptions{})
+	for i := range items {
+		items[i].engine = engines[i]
+	}
+	return items
 }
 
 func TestProcessTick_ImportedGroupsStartsAreSpreadAcrossTheTick(t *testing.T) {

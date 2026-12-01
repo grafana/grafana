@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -174,6 +175,7 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		schedulableAlertRules: alertRulesRegistry{
 			rules:           make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule),
 			minRuleInterval: cfg.MinRuleInterval,
+			features:        cfg.FeatureToggles,
 		},
 		alertsSender:           cfg.AlertSender,
 		tracer:                 cfg.Tracer,
@@ -282,6 +284,8 @@ func (sch *schedule) schedulePeriodic(ctx context.Context, t *ticker.T) error {
 
 type readyToRunItem struct {
 	ruleRoutine Rule
+	// engine is the decoded rule. Its sequence membership decides which items are evaluated in order.
+	engine *rule.Rule
 	Evaluation
 }
 
@@ -301,7 +305,11 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	}
 
 	// this is the new current state. rulesDiff contains the previously existing rules that were different between this state and the previous state.
-	alertRules, folderTitles := sch.schedulableAlertRules.all()
+	scheduled, folderTitles := sch.schedulableAlertRules.scheduled()
+	alertRules := make([]*ngmodels.AlertRule, 0, len(scheduled))
+	for _, s := range scheduled {
+		alertRules = append(alertRules, s.compat)
+	}
 
 	// registeredDefinitions is a map used for finding deleted alert rules
 	// initially it is assigned to all known alert rules from the previous cycle
@@ -334,7 +342,8 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
 	)
-	for _, item := range alertRules {
+	for _, s := range scheduled {
+		item := s.compat
 		key := item.GetKey()
 		logger := sch.log.FromContext(ctx).New(key.LogContext()...)
 
@@ -351,7 +360,8 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
-		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
+		intervalSeconds := int64(s.engine.Interval().Seconds())
+		invalidInterval := intervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
 		if item.Type() != ruleRoutine.Type() {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
@@ -370,17 +380,17 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		if invalidInterval {
 			// this is expected to be always false
 			// given that we validate interval during alert rule updates
-			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", time.Duration(item.IntervalSeconds)*time.Second, "schedulerInterval", sch.baseInterval)
+			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", s.engine.Interval(), "schedulerInterval", sch.baseInterval)
 			continue
 		}
 
-		itemFrequency := item.IntervalSeconds / int64(sch.baseInterval.Seconds())
+		itemFrequency := intervalSeconds / int64(sch.baseInterval.Seconds())
 		offset := jitterOffsetInTicks(item, sch.baseInterval, sch.jitterEvaluations)
-		isReadyToRun := item.IntervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
+		isReadyToRun := intervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)
-			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, Evaluation: Evaluation{
+			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, engine: s.engine, Evaluation: Evaluation{
 				scheduledAt: tick,
 				rule:        item,
 				folderTitle: folderTitle,

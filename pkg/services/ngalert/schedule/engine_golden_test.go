@@ -232,12 +232,18 @@ func goldenSequencePlan(sch *schedule, items []readyToRunItem) []string {
 	return plan
 }
 
-func goldenItems(rules []*models.AlertRule) []readyToRunItem {
-	items := make([]readyToRunItem, 0, len(rules))
-	for _, r := range rules {
+// goldenItems puts rules and sequences through the registry, as the fetcher does, and returns them as items
+// ready to run.
+func goldenItems(rules []*models.AlertRule, seqs []models.SchedulableRuleSequence) []readyToRunItem {
+	reg := &alertRulesRegistry{}
+	reg.set(rules, nil, seqs)
+	scheduled, _ := reg.scheduled()
+	items := make([]readyToRunItem, 0, len(scheduled))
+	for _, s := range scheduled {
 		items = append(items, readyToRunItem{
-			ruleRoutine: &fakeSequenceRule{UID: r.UID, Group: r.RuleGroup},
-			Evaluation:  Evaluation{rule: r, folderTitle: "Golden Folder"},
+			ruleRoutine: &fakeSequenceRule{UID: s.compat.UID, Group: s.compat.RuleGroup},
+			engine:      s.engine,
+			Evaluation:  Evaluation{rule: s.compat, folderTitle: "Golden Folder"},
 		})
 	}
 	return items
@@ -264,6 +270,7 @@ func TestGoldenSequencePlan(t *testing.T) {
 	inputs := []struct {
 		name  string
 		build func(t *testing.T) []*models.AlertRule
+		seqs  []models.SchedulableRuleSequence
 		// byGroup and byRule are the plans under each jitter strategy.
 		byGroup []string
 		byRule  []string
@@ -271,20 +278,17 @@ func TestGoldenSequencePlan(t *testing.T) {
 		{
 			name: "rule sequence store membership",
 			build: func(t *testing.T) []*models.AlertRule {
-				rules := []*models.AlertRule{
+				return []*models.AlertRule{
 					goldenGroupRule("a2", "legacy-group", 1, 60),
 					goldenGroupRule("a1", "legacy-group", 2, 60),
 					goldenGroupRule("r1", "legacy-group", 3, 60),
 					goldenGroupRule("other", "legacy-group", 4, 60),
 				}
-				reg := &alertRulesRegistry{}
-				reg.set(rules, nil, []models.SchedulableRuleSequence{{
-					UID: "golden-seq", IntervalSeconds: 120,
-					RecordingRuleRefs: []string{"r1"}, AlertRuleRefs: []string{"a1", "a2"},
-				}})
-				got, _ := reg.all()
-				return got
 			},
+			seqs: []models.SchedulableRuleSequence{{
+				UID: "golden-seq", IntervalSeconds: 120,
+				RecordingRuleRefs: []string{"r1"}, AlertRuleRefs: []string{"a1", "a2"},
+			}},
 			byGroup: []string{"other @60s", "r1->a1->a2 @120s"},
 			byRule:  []string{"a1 @120s", "a2 @120s", "other @60s", "r1 @120s"},
 		},
@@ -332,22 +336,21 @@ func TestGoldenSequencePlan(t *testing.T) {
 			byRule:  []string{"lone @60s"},
 		},
 		{
-			name: "half converted imported group",
+			// Rules of a converted group that are outside its sequence are evaluated on their own. Before the
+			// scheduler used engine rules, h3 and h4 were still chained ("h3->h4 @60s").
+			name: "converted imported group",
 			build: func(t *testing.T) []*models.AlertRule {
-				rules := []*models.AlertRule{
+				return []*models.AlertRule{
 					goldenImported(goldenGroupRule("h1", "prom-group", 1, 60)),
 					goldenImported(goldenGroupRule("h2", "prom-group", 2, 60)),
 					goldenImported(goldenGroupRule("h3", "prom-group", 3, 60)),
 					goldenImported(goldenGroupRule("h4", "prom-group", 4, 60)),
 				}
-				reg := &alertRulesRegistry{}
-				reg.set(rules, nil, []models.SchedulableRuleSequence{{
-					UID: "golden-seq", IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"},
-				}})
-				got, _ := reg.all()
-				return got
 			},
-			byGroup: []string{"h2->h1 @120s", "h3->h4 @60s"},
+			seqs: []models.SchedulableRuleSequence{{
+				UID: "golden-seq", IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"},
+			}},
+			byGroup: []string{"h2->h1 @120s", "h3 @60s", "h4 @60s"},
 			byRule:  []string{"h1 @120s", "h2 @120s", "h3 @60s", "h4 @60s"},
 		},
 	}
@@ -357,7 +360,7 @@ func TestGoldenSequencePlan(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%s", in.name, strategy), func(t *testing.T) {
 				sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 				sch.jitterEvaluations = strategy
-				got := goldenSequencePlan(sch, goldenItems(in.build(t)))
+				got := goldenSequencePlan(sch, goldenItems(in.build(t), in.seqs))
 				want := in.byGroup
 				if strategy == JitterByRule {
 					// NOTE: the by rule plans are expected to change in the final ordering commit of
