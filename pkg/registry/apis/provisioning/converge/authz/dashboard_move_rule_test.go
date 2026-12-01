@@ -133,10 +133,10 @@ func TestDashboardMoveRuleWithCreateOnlyOnDashboardUID(t *testing.T) {
 	grantedOnUID := func(check authlib.BatchCheckItem) bool {
 		return check.Verb == utils.VerbUpdate || (check.Verb == utils.VerbCreate && check.Name == "dash")
 	}
-	results := func(checks []authlib.BatchCheckItem) map[string]bool {
-		out := make(map[string]bool, len(checks))
+	results := func(checks []authlib.BatchCheckItem) map[string]authlib.BatchCheckResult {
+		out := make(map[string]authlib.BatchCheckResult, len(checks))
 		for _, check := range checks {
-			out[check.CorrelationID] = grantedOnUID(check)
+			out[check.CorrelationID] = authlib.BatchCheckResult{Allowed: grantedOnUID(check)}
 		}
 		return out
 	}
