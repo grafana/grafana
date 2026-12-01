@@ -405,7 +405,8 @@ func startFakeJobsAPI(t *testing.T, onDelete http.HandlerFunc) fakeJobsAPI {
 }
 
 // fakeJobsTransport serves empty job and historic-job lists, rejects streaming
-// lists, holds watches open, and records which resources were listed. When
+// lists, holds watches open, and records which resources it served a list for,
+// so a rejected streaming list does not count as the informer's initial list. When
 // holdHistory is set, the historic-job watch ignores cancellation until it is
 // closed, like a history pass that is still running.
 type fakeJobsTransport struct {
@@ -422,35 +423,52 @@ func (f *fakeJobsTransport) listed(resource string) bool {
 
 func (f *fakeJobsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resource := path.Base(req.URL.Path)
+	query := req.URL.Query()
+	if query.Get("sendInitialEvents") == "true" {
+		return jsonResponse(req, http.StatusBadRequest, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"BadRequest","code":400}`), nil
+	}
+	if query.Get("watch") == "true" {
+		if f.holdHistory != nil && resource == "historicjobs" {
+			<-f.holdHistory
+		}
+		resp := jsonResponse(req, http.StatusOK, "")
+		resp.Body = watchBody{req.Context()}
+		return resp, nil
+	}
+
 	f.mu.Lock()
 	if f.resources == nil {
 		f.resources = map[string]bool{}
 	}
 	f.resources[resource] = true
 	f.mu.Unlock()
-
-	query := req.URL.Query()
-	if query.Get("watch") == "true" {
-		if f.holdHistory != nil && resource == "historicjobs" {
-			<-f.holdHistory
-		}
-		<-req.Context().Done()
-		return nil, req.Context().Err()
-	}
-	status, body := http.StatusOK, `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"JobList","metadata":{"resourceVersion":"1"},"items":[]}`
-	switch {
-	case query.Get("sendInitialEvents") == "true":
-		status, body = http.StatusBadRequest, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"BadRequest","code":400}`
-	case resource == "historicjobs":
+	body := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"JobList","metadata":{"resourceVersion":"1"},"items":[]}`
+	if resource == "historicjobs" {
 		body = `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"HistoricJobList","metadata":{"resourceVersion":"1"},"items":[]}`
 	}
+	return jsonResponse(req, http.StatusOK, body), nil
+}
+
+func jsonResponse(req *http.Request, status int, body string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    req,
-	}, nil
+	}
 }
+
+// watchBody is a watch stream without events that ends cleanly once the
+// request is cancelled. A failed watch would go through client-go's global error
+// backoff, whose last-error time is ahead of a synctest bubble's clock.
+type watchBody struct{ ctx context.Context }
+
+func (b watchBody) Read([]byte) (int, error) {
+	<-b.ctx.Done()
+	return 0, io.EOF
+}
+
+func (watchBody) Close() error { return nil }
 
 // serveExpiredJobs serves no jobs to the expired-job cleanup and returns a
 // channel that receives the label selector of its first list.
