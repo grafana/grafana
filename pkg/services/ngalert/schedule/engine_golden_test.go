@@ -88,7 +88,9 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 		want string
 	}{
 		{"alerting rule", goldenAlertRule, "314d5f67d13e21f8"},
-		{"recording rule", goldenRecordingRule, "c25f2dd966ff2bc8"},
+		// Recording rules have their own fingerprint, without the alerting-only fields. It was c25f2dd966ff2bc8
+		// when both kinds hashed the same fields.
+		{"recording rule", goldenRecordingRule, "5cbcacb0ecf7cc34"},
 		{"paused rule", func() *models.AlertRule {
 			r := goldenAlertRule()
 			r.IsPaused = true
