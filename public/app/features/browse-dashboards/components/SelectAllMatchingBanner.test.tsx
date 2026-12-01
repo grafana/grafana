@@ -228,6 +228,27 @@ describe('SelectAllMatchingBanner', () => {
       expect(selected(store, 'dashboard')).toBe(PAGE_SIZE);
     });
 
+    it('does not report a load failure for the replaced result', async () => {
+      const { result, loadMoreItems } = makeResult(120);
+      let failLoading = () => {};
+      loadMoreItems.mockImplementationOnce(
+        () =>
+          new Promise<void>((_, reject) => {
+            failLoading = () => reject(new Error('boom'));
+          })
+      );
+      const { user, update } = setup(result);
+      await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+
+      update(searchStateFor(makeResult(300).result));
+      failLoading();
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Select all 300 items matching this search' })).toBeEnabled()
+      );
+      expect(mockNotifyError).not.toHaveBeenCalled();
+    });
+
     it('does not select rows after unmounting', async () => {
       const { result, finishLoading, store, unmount } = await startLoad();
 

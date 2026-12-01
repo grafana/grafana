@@ -58,7 +58,10 @@ export function SelectAllMatchingBanner({ searchState, permissions }: Props) {
         dispatch(setItemsSelectionState({ items: getSelectableItems(view, permissions, target), isSelected: true }));
       }
     } catch {
-      notifyApp.error(t('browse-dashboards.select-all-matching.load-error', 'Failed to load all matching items'));
+      // A failure for results that are no longer shown is not worth reporting
+      if (generation.current === startedAt) {
+        notifyApp.error(t('browse-dashboards.select-all-matching.load-error', 'Failed to load all matching items'));
+      }
     } finally {
       setIsLoading(false);
     }
