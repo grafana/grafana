@@ -205,7 +205,7 @@ manifest: {
 		"v1beta1": {
 			codegen: {
 				ts: {enabled: false}
-				go: {enabled: false} // v1beta1 is a thin wrapper around v1, so we don't need to generate it
+				go: {enabled: false} // Dashboard is a thin wrapper around v1.
 			}
 			kinds: [
 				{
@@ -220,6 +220,20 @@ manifest: {
 						global: true
 					}
 					searchFields: _dashboardSearchFields
+				},
+				{
+					kind:       "LibraryPanel"
+					pluralName: "LibraryPanels"
+					// The dashboard API validates panel data against the shared Dashboard CUE schema.
+					schema: {
+						spec: {
+							title: string
+							panel: {...}
+						}
+						status: {
+							warnings?: [...string]
+						}
+					}
 				},
 			]
 		}

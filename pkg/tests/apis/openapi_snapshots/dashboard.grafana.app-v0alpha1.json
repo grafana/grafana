@@ -2948,6 +2948,14 @@
           "fieldConfig"
         ],
         "properties": {
+          "additionalProperties": {
+            "description": "Panel settings not represented by the typed fields above.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.pkg.apimachinery.apis.common.v0alpha1.Unstructured"
+              }
+            ]
+          },
           "datasource": {
             "description": "The default datasource type",
             "allOf": [

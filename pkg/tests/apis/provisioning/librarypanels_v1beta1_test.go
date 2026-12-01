@@ -1,0 +1,179 @@
+package provisioning
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
+	"github.com/grafana/grafana/pkg/tests/testinfra"
+)
+
+func TestLibraryPanelBetaGitSyncMode5(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a local Grafana API server")
+	}
+	gitURL, git := runLibraryPanelGitServer(t)
+	helper := common.RunGrafana(t, common.WithRepositoryTypes([]string{"git"}), func(opts *testinfra.GrafanaOpts) {
+		opts.UnifiedStorageConfig[setting.LibraryPanelResource] = setting.UnifiedStorageConfig{DualWriterMode: grafanarest.Mode5}
+		opts.ProvisioningResources = []string{
+			"folder.grafana.app/Folder:folder", "dashboard.grafana.app/Dashboard:folder",
+			"dashboard.grafana.app/LibraryPanel:folder",
+		}
+	})
+	repo := helper.RenderObject(t, common.TestdataPath("git.json.tmpl"), map[string]any{
+		"Name":          "panel-repo",
+		"URL":           gitURL,
+		"Branch":        "main",
+		"TokenUser":     "test",
+		"Token":         "local-test-placeholder",
+		"SyncTarget":    "instance",
+		"WorkflowsJSON": `["write"]`,
+	})
+	_, err := helper.Repositories.Resource.Create(t.Context(), repo, metav1.CreateOptions{})
+	require.NoError(t, err)
+	helper.WaitForHealthyRepository(t, "panel-repo")
+	files := helper.NewFilesClient("panel-repo")
+	response := files.Post(t, "panel.json?message=Create+panel", []byte(`{
+		"apiVersion":"dashboard.grafana.app/v1beta1", "kind":"LibraryPanel",
+		"metadata":{"name":"git-panel"},
+		"spec":{"title":"Library title","panel":{
+			"title":"Display title", "type":"timeseries",
+			"options":{"pluginConfig":{"enabled":false}},
+			"targets":[{"refId":"A","expr":"up"}],
+			"transformations":[{"id":"reduce","options":{}}],
+			"maxDataPoints":100,"timeFrom":"1h","hideTimeOverride":false,
+			"repeat":"host","repeatDirection":"h","maxPerRow":3
+		}}
+	}`))
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+
+	beta := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
+	})
+	alpha := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin, Namespace: "default", GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource(),
+	})
+	readFile := func(name string) unstructured.Unstructured {
+		t.Helper()
+		raw := git("show", "main:"+name)
+		var saved unstructured.Unstructured
+		require.NoError(t, json.Unmarshal(raw, &saved))
+		require.Equal(t, dashv1beta1.APIVERSION, saved.GetAPIVersion())
+		require.NotContains(t, saved.Object, "status")
+		return saved
+	}
+	saved := readFile("panel.json")
+	require.NoError(t, unstructured.SetNestedField(saved.Object, int64(200), "spec", "panel", "maxDataPoints"))
+	updated, err := json.Marshal(saved.Object)
+	require.NoError(t, err)
+	response = files.Put(t, "panel.json?message=Update+panel", updated)
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+	helper.SyncAndWait(t, "panel-repo", nil)
+
+	getSettings := func() map[string]any {
+		t.Helper()
+		panel, err := beta.Resource.Get(t.Context(), "git-panel", metav1.GetOptions{})
+		require.NoError(t, err)
+		settings, found, err := unstructured.NestedMap(panel.Object, "spec", "panel")
+		require.NoError(t, err)
+		require.True(t, found)
+		return settings
+	}
+	settings := getSettings()
+	require.Equal(t, "Display title", settings["title"])
+	require.Equal(t, int64(200), settings["maxDataPoints"])
+	require.Equal(t, false, settings["hideTimeOverride"])
+	require.Equal(t, "host", settings["repeat"])
+	require.Equal(t, []any{map[string]any{"id": "reduce", "options": map[string]any{}}}, settings["transformations"])
+
+	oldShape, err := alpha.Resource.Get(t.Context(), "git-panel", metav1.GetOptions{})
+	require.NoError(t, err)
+	require.Equal(t, "Library title", oldShape.Object["spec"].(map[string]any)["title"])
+	require.Equal(t, "Display title", oldShape.Object["spec"].(map[string]any)["panelTitle"])
+
+	response = files.Post(t, "renamed.json?originalPath=panel.json&message=Rename+panel", nil)
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+	saved = readFile("renamed.json")
+	unstructured.RemoveNestedField(saved.Object, "spec", "panel", "transformations")
+	cleared, err := json.Marshal(saved.Object)
+	require.NoError(t, err)
+	response = files.Put(t, "renamed.json?message=Clear+transformations", cleared)
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+	helper.SyncAndWait(t, "panel-repo", nil)
+	delete(settings, "transformations")
+	require.Equal(t, settings, getSettings())
+
+	response = files.Delete(t, "renamed.json?message=Delete+panel")
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+	helper.SyncAndWait(t, "panel-repo", nil)
+	require.Empty(t, git("ls-tree", "-r", "--name-only", "main"))
+	_, err = beta.Resource.Get(t.Context(), "git-panel", metav1.GetOptions{})
+	require.True(t, apierrors.IsNotFound(err), "expected a synced deletion: %v", err)
+}
+
+// Serve a disposable real Git repository over HTTP without Docker or an
+// external provider. Grafana uses its normal Git client for commits and pulls.
+func runLibraryPanelGitServer(t *testing.T) (string, func(...string) []byte) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("Git is required for the Git Sync round trip")
+	}
+	run := func(args ...string) []byte {
+		t.Helper()
+		out, err := exec.CommandContext(t.Context(), git, args...).CombinedOutput()
+		require.NoError(t, err, "%v: %s", args, out)
+		return out
+	}
+	root := t.TempDir()
+	bare := filepath.Join(root, "panels.git")
+	work := filepath.Join(root, "work")
+	run("init", "--bare", "-b", "main", bare)
+	run("init", "-b", "main", work)
+	run("-C", work, "-c", "user.name=Grafana Test", "-c", "user.email=example@example.test", "-c", "commit.gpgsign=false",
+		"commit", "--allow-empty", "-m", "Initialize test repository")
+	run("-C", work, "push", bare, "main")
+	run("--git-dir", bare, "config", "http.receivepack", "true")
+	run("--git-dir", bare, "config", "uploadpack.allowFilter", "true")
+	backend := &cgi.Handler{
+		Path: git,
+		Args: []string{"http-backend"},
+		Env:  []string{"GIT_PROJECT_ROOT=" + root, "GIT_HTTP_EXPORT_ALL=1"},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.TransferEncoding) > 0 {
+			// net/http/cgi needs a content length, including for Git's streamed
+			// push. Only small synthetic fixture packs go through this server.
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
+			r.TransferEncoding = nil
+		}
+		backend.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return server.URL + "/panels.git", func(args ...string) []byte {
+		return run(append([]string{"--git-dir", bare}, args...)...)
+	}
+}

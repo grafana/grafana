@@ -91,3 +91,10 @@ func getValidator() *cuevalidator.Validator {
 
 	return validator
 }
+
+var libraryPanelSpecValidator = cuevalidator.NewValidatorFromSource(schemaSource, cue.ParsePath("#LibraryPanelSpec"))
+
+// ValidateLibraryPanelSpec validates the nested spec against the same panel schema as dashboards.
+func ValidateLibraryPanelSpec(data []byte) error {
+	return libraryPanelSpecValidator.ValidateConcrete(data)
+}
