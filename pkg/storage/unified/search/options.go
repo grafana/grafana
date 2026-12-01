@@ -95,6 +95,13 @@ func NewSearchOptions(
 		}
 
 		snapshot := buildSnapshotOptions(cfg, minVersion, snapshotStore)
+		postRank := PostRankAuthzConfig{
+			OverFetchFactor:     cfg.SearchPostRankAuthzOverFetchFactor,
+			MaxWindow:           cfg.SearchPostRankAuthzMaxWindow,
+			MaxCandidates:       cfg.SearchPostRankAuthzMaxCandidates,
+			FacetSampleSize:     cfg.SearchPostRankAuthzFacetSampleSize,
+			ExactCountThreshold: cfg.SearchPostRankAuthzExactCountThreshold,
+		}
 
 		bleve, err := NewBleveBackend(BleveOptions{
 			Root:                           root,
@@ -110,12 +117,7 @@ func NewSearchOptions(
 			DiskCleanupInterval:            cfg.DiskIndexCleanupInterval,
 			DiskCleanupGracePeriod:         cfg.DiskIndexCleanupGracePeriod,
 			DiskCleanupUnopenedGracePeriod: cfg.DiskIndexCleanupUnopenedGracePeriod,
-			PostRankAuthz: PostRankAuthzConfig{
-				OverFetchFactor: cfg.SearchPostRankAuthzOverFetchFactor,
-				MaxWindow:       cfg.SearchPostRankAuthzMaxWindow,
-				MaxCandidates:   cfg.SearchPostRankAuthzMaxCandidates,
-				FacetSampleSize: cfg.SearchPostRankAuthzFacetSampleSize,
-			},
+			PostRankAuthz:                  postRank,
 			// From the garbage collection settings, so trash and storage cannot
 			// disagree about what is expired.
 			TrashRetention: TrashRetentionConfig{
@@ -131,8 +133,17 @@ func NewSearchOptions(
 			return resource.SearchOptions{}, err
 		}
 
+		var backend resource.SearchBackend = bleve
+		if cfg.ExternalSearchAdapterAddress != "" {
+			backend, err = newExternalSearchBackend(bleve, cfg.ExternalSearchAdapterAddress, searchFields, postRank, indexMetrics)
+			if err != nil {
+				bleve.Stop()
+				return resource.SearchOptions{}, err
+			}
+		}
+
 		return resource.SearchOptions{
-			Backend:                   bleve,
+			Backend:                   backend,
 			Resources:                 docs,
 			InitWorkerThreads:         cfg.IndexWorkers,
 			IndexRebuildWorkers:       cfg.IndexRebuildWorkers,

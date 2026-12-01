@@ -300,7 +300,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 	})
 
 	t.Run("no auth info returns error", func(t *testing.T) {
-		ctxNoAuth := k8srequest.WithNamespace(context.Background(), ns)
+		ctxNoAuth := k8srequest.WithNamespace(t.Context(), ns)
 		client := &fakeAccessClient{fn: func(_ authtypes.BatchCheckItem) bool { return true }}
 		dashClient := newFakeFolderResolver(nil)
 		_, err := canAccessAnnotations(ctxNoAuth, testTracer, client, dashClient, ns, []annotationV0.Annotation{orgAnno}, utils.VerbList)

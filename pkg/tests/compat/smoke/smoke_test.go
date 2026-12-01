@@ -70,7 +70,7 @@ func TestCompatSetup(t *testing.T) {
 	f := readSkipFile(t)
 	skips, stale := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, entry := range unservedSkipEntries(f, served, extensions.IsEnterprise) {
 		t.Errorf("skip.yaml lists %s, but this build does not serve it; remove the entry", entry)
@@ -78,6 +78,7 @@ func TestCompatSetup(t *testing.T) {
 
 	for gr, flag := range stale {
 		t.Run("stale-skip/"+gr.String(), func(t *testing.T) {
+			reportOwners(t, gr)
 			t.Fatalf("the %s feature flag is on in this build, so remove %s from feature_flags in skip.yaml to test it", flag, gr)
 		})
 	}
@@ -89,6 +90,7 @@ func TestCompatSetup(t *testing.T) {
 			continue
 		}
 		t.Run(gr.String(), func(t *testing.T) {
+			reportOwners(t, gr)
 			obj := newObject(t, h, gr, served[gr])
 			gv, err := schema.ParseGroupVersion(obj.GetAPIVersion())
 			require.NoError(t, err)
@@ -116,11 +118,12 @@ func TestCompatUpdate(t *testing.T) {
 	f := readSkipFile(t)
 	skips, _ := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for i, e := range entries {
 		gr := e.gr()
 		t.Run(gr.String(), func(t *testing.T) {
+			reportOwners(t, gr)
 			res := servedOrSkip(t, served, skips, e)
 			vc := newVersionCheck(t, gr, f)
 			readEverywhere(t, h, e, res, vc)
@@ -188,11 +191,12 @@ func TestCompatVerify(t *testing.T) {
 	f := readSkipFile(t)
 	skips, _ := f.resolve()
 	served := compat.Served(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, e := range entries {
 		gr := e.gr()
 		t.Run(gr.String(), func(t *testing.T) {
+			reportOwners(t, gr)
 			res := servedOrSkip(t, served, skips, e)
 			vc := newVersionCheck(t, gr, f)
 			readEverywhere(t, h, e, res, vc)
@@ -220,6 +224,7 @@ func TestCompatVerify(t *testing.T) {
 	for _, e := range slices.Backward(entries) {
 		gr := e.gr()
 		t.Run("delete/"+gr.String(), func(t *testing.T) {
+			reportOwners(t, gr)
 			res := servedOrSkip(t, served, skips, e)
 			client := resourceClient(h, gr, res.Versions[0])
 			require.NoError(t, client.Delete(ctx, e.Name, metav1.DeleteOptions{}), "delete%s", hint(e, res))
@@ -266,7 +271,7 @@ func servedOrSkip(t *testing.T, served map[schema.GroupResource]compat.Resource,
 // readEverywhere gets the object in every version this server serves and finds it in a list.
 func readEverywhere(t *testing.T, h *apis.K8sTestHelper, e written, res compat.Resource, vc *versionCheck) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, v := range res.Versions {
 		gv := e.gr().WithVersion(v).GroupVersion().String()
 		obj, err := resourceClient(h, e.gr(), v).Get(ctx, e.Name, metav1.GetOptions{})
@@ -515,6 +520,17 @@ func newObject(t *testing.T, h *apis.K8sTestHelper, gr schema.GroupResource, res
 	obj.SetKind(res.Kind)
 	obj.SetName(name)
 	return obj
+}
+
+// reportOwners sends a failure to the owners of the group's fixtures when they have a
+// CODEOWNERS entry, else to the owners of the app (apps/<app> for <x>.<app>.grafana.app),
+// else to the owners of this package.
+func reportOwners(t *testing.T, gr schema.GroupResource) {
+	t.Helper()
+	pkg := compat.PackagePath()
+	group := strings.TrimSuffix(gr.Group, ".grafana.app")
+	app := group[strings.LastIndex(group, ".")+1:]
+	compat.ReportOwners(t, pkg+"/testdata/"+gr.Group, "apps/"+app, pkg)
 }
 
 // skipFile is skip.yaml. Every map is keyed by "<resource>.<group>"; the values are
