@@ -27,16 +27,18 @@ Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalo
 - `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for API access tokens.
 - `[secrets_manager] grpc_server_address` and its TLS keys: decrypts repository and connection secrets.
 
-`provisioning-jobqueue` also reads `concurrent_drivers` (default `3`), `max_sync_workers` (`10`), `max_job_timeout` (`20m`), `job_interval` (`30s`) and `lease_renewal_interval` from `[operator]`.
+`provisioning-jobqueue` also reads `concurrent_drivers` (default `3`), `max_sync_workers` (`10`), `max_job_timeout` (`20m`), `job_interval` (`30s`) and `lease_renewal_interval` (`20s`) from `[operator]`.
 
 `provisioning-jobs` also reads, from `[operator]`:
 
 - `cleanup_interval` (default `60s`): how long a claim lasts without renewal before the job is marked failed.
+
+Keep `lease_renewal_interval` well below `cleanup_interval`, leaving room for the driver's three renewal attempts. The defaults, 20 and 60 seconds, do this. If renewal is slower than expiry, `provisioning-jobs` can fail a healthy running job before its next renewal.
 - `history_expiration` (default `0`): if greater than zero, deletes `HistoricJobs` older than this.
 
 In-process, the `[operator]` keys don't apply. The server passes in its own settings instead:
 
-- From `[provisioning]`: `job_poll_interval` (instead of `job_interval`), `history_expiration` (used unless job history is stored in Loki), `max_file_size`, `sync_resource_timeout`, `allow_image_rendering`, `max_incremental_changes`, `min_sync_interval` and `webhook_secret_rotation_interval`.
+- From `[provisioning]`: `resync_interval` (the repository and connection controllers' resync), `job_poll_interval` (the job queue's resync, instead of `job_interval`), `history_expiration` (used unless job history is stored in Loki), `max_file_size`, `sync_resource_timeout`, `allow_image_rendering`, `max_incremental_changes`, `min_sync_interval` and `webhook_secret_rotation_interval`.
 - Fixed in code: 3 drivers, a 20 minute job timeout, 10 sync workers, 10 parallel operations, a 60 second claim expiry and lease renewal every 20 seconds.
 
 `config.go` and `settings.go` list every standalone key; `inprocess.go` shows the in-process settings.
