@@ -16,7 +16,7 @@ func TestBuildRESTClientRequiresServerURL(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.SectionWithEnvOverrides("operator").Key("folders_server_url").SetValue("https://localhost:6443")
 
-	_, err := runner.NewClients(cfg).RESTClient("dashboards_server_url", "dashboard.grafana.app")
+	_, err := runner.RESTClient(runner.NewClients(cfg), "dashboards_server_url", "dashboard.grafana.app")
 	require.ErrorContains(t, err, "dashboards_server_url is required")
 }
 
