@@ -1,7 +1,7 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { BigValueColorMode, BigValueGraphMode, BigValueTextMode, PercentChangeColorMode } from '@grafana/schema';
-import { commonOptionsBuilder, sharedSingleStatMigrationHandler } from '@grafana/ui';
+import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
 import { addStandardDataReduceOptions, addOrientationOption } from '../common';
@@ -12,7 +12,12 @@ import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
 import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
+import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
 import { type StatV2Options } from './types';
+
+function hasComparison(config: StatV2Options) {
+  return (config.comparison ?? (config.showPercentChange ? 'full' : 'off')) !== 'off';
+}
 
 export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
   .useFieldConfig()
@@ -104,12 +109,33 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
           ],
         },
       })
-      .addBooleanSwitch({
-        path: 'showPercentChange',
-        name: t('stat.name-show-percent-change', 'Show percent change'),
-        defaultValue: defaultOptions.showPercentChange,
+      .addRadio({
+        path: 'comparison',
+        name: t('stat.name-comparison', 'Comparison'),
         category: mainCategory,
+        settings: {
+          options: [
+            { value: 'off', label: t('stat.comparison-options.label-off', 'Off') },
+            { value: 'short', label: t('stat.comparison-options.label-short', 'Short') },
+            { value: 'full', label: t('stat.comparison-options.label-full', 'Full') },
+          ],
+        },
+        defaultValue: 'off',
         showIf: (config) => !config.reduceOptions.values,
+      })
+      .addRadio({
+        path: 'comparisonValue',
+        name: t('stat.name-comparison-value', 'Comparison value'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'percent', label: t('stat.comparison-value-options.label-percent', 'Percent') },
+            { value: 'absolute', label: t('stat.comparison-value-options.label-absolute', 'Absolute') },
+            { value: 'both', label: t('stat.comparison-value-options.label-both', 'Both') },
+          ],
+        },
+        defaultValue: 'percent',
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
       })
       .addSelect({
         path: 'percentChangeColorMode',
@@ -132,7 +158,7 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
             },
           ],
         },
-        showIf: (config) => config.showPercentChange,
+        showIf: (config) => !config.reduceOptions.values && hasComparison(config),
       });
   })
   .setNoPadding()
@@ -140,4 +166,4 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
   .setSuggestionsSupplier(statSuggestionsSupplier)
   .setPresetsSupplier(statPresetsSupplier)
   .setQuickEdits(getStatQuickEdits)
-  .setMigrationHandler(sharedSingleStatMigrationHandler);
+  .setMigrationHandler(statV2MigrationHandler, shouldMigrateStatV2);
