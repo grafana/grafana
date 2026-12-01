@@ -1280,6 +1280,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
 	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
+	}
 
 	// If the resource already exists, the create will return an already exists or a
 	// conflict error that is remapped appropriately by AsErrorResult.

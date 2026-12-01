@@ -31,6 +31,7 @@ import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Icon, type IconName, Menu, ToolbarButton, Tooltip, getPortalContainer, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { getModKey } from 'app/core/utils/browser';
@@ -48,8 +49,6 @@ import {
   setExtensionSidebarPlacement,
   subscribeToExtensionSidebarPresentation,
 } from '../ExtensionSidebar/extensionSidebarLayout';
-
-import { ASSISTANT_PLUGIN_ID } from './assistantWorkspaceRoute';
 
 /** Long enough that the pointer crossing the button on its way elsewhere does not open the menu. */
 const MENU_OPEN_DELAY_MS = 300;
@@ -650,7 +649,7 @@ function PresetTile({ option, checked, onClick }: PresetTileProps) {
 /** The layout the Assistant shows in, or, while it is hidden, the one it opens in. */
 function useAssistantLayout(): AssistantLayout {
   return useSyncExternalStore(subscribeToExtensionSidebarPresentation, () =>
-    getExtensionSidebarPlacement(ASSISTANT_PLUGIN_ID)
+    getExtensionSidebarPlacement(ASSISTANT_APP_ID)
   );
 }
 

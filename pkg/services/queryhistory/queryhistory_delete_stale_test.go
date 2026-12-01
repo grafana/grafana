@@ -1,7 +1,6 @@
 package queryhistory
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,7 +16,7 @@ func TestIntegrationDeleteStaleQueryFromQueryHistory(t *testing.T) {
 	testScenarioWithQueryInQueryHistory(t, "Stale query history can be deleted",
 		func(t *testing.T, sc scenarioContext) {
 			olderThan := sc.service.now().Unix() + 60
-			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(context.Background(), olderThan)
+			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(t.Context(), olderThan)
 			require.NoError(t, err)
 			require.Equal(t, 1, rowsDeleted)
 		})
@@ -29,7 +28,7 @@ func TestIntegrationDeleteStaleQueryFromQueryHistory(t *testing.T) {
 			require.Equal(t, 200, resp.Status())
 
 			olderThan := sc.service.now().Unix() + 60
-			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(context.Background(), olderThan)
+			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(t.Context(), olderThan)
 			require.NoError(t, err)
 			require.Equal(t, 0, rowsDeleted)
 		})
@@ -37,7 +36,7 @@ func TestIntegrationDeleteStaleQueryFromQueryHistory(t *testing.T) {
 	testScenarioWithQueryInQueryHistory(t, "Not stale query history is not deleted",
 		func(t *testing.T, sc scenarioContext) {
 			olderThan := sc.service.now().Unix() - 60
-			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(context.Background(), olderThan)
+			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(t.Context(), olderThan)
 			require.NoError(t, err)
 			require.Equal(t, 0, rowsDeleted)
 		})
@@ -46,7 +45,7 @@ func TestIntegrationDeleteStaleQueryFromQueryHistory(t *testing.T) {
 	testScenarioWithMultipleQueriesInQueryHistory(t, "Stale starred query history can not be deleted",
 		func(t *testing.T, sc scenarioContext) {
 			// all indices are added
-			err := sc.sqlStore.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+			err := sc.sqlStore.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 				count, err := dbSession.Table("query_history_details").Count()
 				require.NoError(t, err)
 				require.Equal(t, int64(3), count)
@@ -55,12 +54,12 @@ func TestIntegrationDeleteStaleQueryFromQueryHistory(t *testing.T) {
 			require.NoError(t, err)
 
 			olderThan := sc.service.now().Unix() + 60
-			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(context.Background(), olderThan)
+			rowsDeleted, err := sc.service.DeleteStaleQueriesInQueryHistory(t.Context(), olderThan)
 			require.NoError(t, err)
 			require.Equal(t, 1, rowsDeleted)
 
 			// only one details row is removed
-			err = sc.sqlStore.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+			err = sc.sqlStore.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 				count, err := dbSession.Table("query_history_details").Count()
 				require.NoError(t, err)
 				require.Equal(t, int64(2), count)

@@ -2386,6 +2386,8 @@ export type RepositoryViewList = {
   availableRepositoryTypes?: ('bitbucket' | 'git' | 'github' | 'githubEnterprise' | 'gitlab' | 'local')[];
   /** AvailableResources is the list of resource types declared for provisioning in this instance, including disabled ones (see SupportedResource.Disabled). */
   availableResources?: SupportedResource[];
+  /** FolderCountsEnabled reports whether the migration tool may call the folder /counts API. Not every environment serves that API yet. */
+  folderCountsEnabled?: boolean;
   items: RepositoryView[];
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
   kind?: string;
