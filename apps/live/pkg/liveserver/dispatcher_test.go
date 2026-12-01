@@ -60,13 +60,13 @@ func TestDispatcherScopesHandlersByNamespace(t *testing.T) {
 			}),
 		},
 	})
-	client, closeClient, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, closeClient, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = closeClient() })
 
 	const channel = "ds/same-uid/path"
 	for _, namespace := range []string{"stacks-1", "stacks-2", "stacks-1", "stacks-2"} {
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeUser, UserUID: "u1", Namespace: namespace,
 		})
 		_, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: namespace + "/" + channel})
@@ -89,9 +89,9 @@ func TestDispatcherSubscribe(t *testing.T) {
 			live.ScopeGrafana: Features{"dashboard": dashboards},
 		},
 	})
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
-	ctx := identity.WithRequester(context.Background(),
+	ctx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
 
 	t.Run("own namespace", func(t *testing.T) {
@@ -131,7 +131,7 @@ func Test_runConcurrentlyIfNeeded_Concurrent(t *testing.T) {
 		close(doneCh)
 	}
 	semaphore := make(chan struct{}, 2)
-	err := runConcurrentlyIfNeeded(context.Background(), semaphore, f)
+	err := runConcurrentlyIfNeeded(t.Context(), semaphore, f)
 	require.NoError(t, err)
 
 	select {
@@ -146,7 +146,7 @@ func Test_runConcurrentlyIfNeeded_NoConcurrency(t *testing.T) {
 	f := func() {
 		close(doneCh)
 	}
-	err := runConcurrentlyIfNeeded(context.Background(), nil, f)
+	err := runConcurrentlyIfNeeded(t.Context(), nil, f)
 	require.NoError(t, err)
 
 	select {
@@ -162,7 +162,7 @@ func Test_runConcurrentlyIfNeeded_DeadlineExceeded(t *testing.T) {
 	semaphore <- struct{}{}
 	semaphore <- struct{}{}
 
-	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
 	err := runConcurrentlyIfNeeded(ctx, semaphore, f)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -171,7 +171,7 @@ func Test_runConcurrentlyIfNeeded_DeadlineExceeded(t *testing.T) {
 func Test_handleOnPublish_IDTokenExpiration(t *testing.T) {
 	d, node := newTestDispatcher(t, Options{})
 
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
 
 	t.Run("expired token", func(t *testing.T) {
@@ -181,7 +181,7 @@ func Test_handleOnPublish_IDTokenExpiration(t *testing.T) {
 		// down the subscription with no retry).
 		expiration := time.Now().Add(-time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnPublish(ctx, client, centrifuge.PublishEvent{
 			Channel: "test",
 			Data:    []byte("test"),
@@ -194,7 +194,7 @@ func Test_handleOnPublish_IDTokenExpiration(t *testing.T) {
 	t.Run("unexpired token", func(t *testing.T) {
 		expiration := time.Now().Add(time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnPublish(ctx, client, centrifuge.PublishEvent{
 			Channel: "test",
 			Data:    []byte("test"),
@@ -210,7 +210,7 @@ func Test_handleOnPublish_IDTokenExpiration(t *testing.T) {
 func Test_handleOnRPC_IDTokenExpiration(t *testing.T) {
 	d, node := newTestDispatcher(t, Options{})
 
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
 
 	t.Run("expired token", func(t *testing.T) {
@@ -219,7 +219,7 @@ func Test_handleOnRPC_IDTokenExpiration(t *testing.T) {
 		// returning ErrorExpired.
 		expiration := time.Now().Add(-time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnRPC(ctx, client, centrifuge.RPCEvent{
 			Method: "grafana.query",
 			Data:   []byte("test"),
@@ -232,7 +232,7 @@ func Test_handleOnRPC_IDTokenExpiration(t *testing.T) {
 	t.Run("unexpired token", func(t *testing.T) {
 		expiration := time.Now().Add(time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnRPC(ctx, client, centrifuge.RPCEvent{
 			Method: "grafana.query",
 			Data:   []byte("test"),
@@ -248,14 +248,14 @@ func Test_handleOnRPC_IDTokenExpiration(t *testing.T) {
 func Test_handleOnSubscribe_IDTokenExpiration(t *testing.T) {
 	d, node := newTestDispatcher(t, Options{})
 
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
 
 	t.Run("expired token", func(t *testing.T) {
 		// See the matching note in Test_handleOnPublish_IDTokenExpiration.
 		expiration := time.Now().Add(-time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{
 			Channel: "test",
 		})
@@ -267,7 +267,7 @@ func Test_handleOnSubscribe_IDTokenExpiration(t *testing.T) {
 	t.Run("unexpired token", func(t *testing.T) {
 		expiration := time.Now().Add(time.Hour)
 		token := createToken(t, &expiration)
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{IDToken: token})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{IDToken: token})
 		reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{
 			Channel: "test",
 		})

@@ -15,6 +15,7 @@ export { defineFeatureEvents } from './analyticsFramework/main';
 export type { EventProperty, Event, EventVariants } from './analyticsFramework/types';
 export {
   getKindRegistry,
+  kindLabel,
   type CoreKindKey,
   type KindInfo,
   type KindLabelOptions,
@@ -26,6 +27,7 @@ export {
   type PageHistoryItemKind,
   type PageHistoryService,
 } from './services/PageHistoryService';
+export { getStarsSrv, type StarredResourceRef, type StarsSrv } from './services/StarsSrv';
 // Plugins bundling @grafana/plugin-compat < 0.5.0 only look for these here.
 export {
   /** @deprecated Import from `@grafana/runtime` instead. */

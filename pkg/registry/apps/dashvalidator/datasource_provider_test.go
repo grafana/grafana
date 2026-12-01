@@ -1,7 +1,6 @@
 package dashvalidator
 
 import (
-	"context"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -60,7 +59,7 @@ func TestDatasourceProvider_CanQuery(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ok, err := p.CanQuery(context.Background(), tt.user, "target-ds")
+			ok, err := p.CanQuery(t.Context(), tt.user, "target-ds")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expected, ok)
 		})
@@ -76,19 +75,19 @@ func TestDatasourceProvider_Get(t *testing.T) {
 	p := &datasourceProvider{svc: svc, httpClientProvider: httpclient.NewProvider()}
 
 	t.Run("found", func(t *testing.T) {
-		ds, err := p.Get(context.Background(), "default", "prom", "prometheus")
+		ds, err := p.Get(t.Context(), "default", "prom", "prometheus")
 		require.NoError(t, err)
 		assert.Equal(t, "prom", ds.UID)
 		assert.Equal(t, "prometheus", ds.Type)
 		assert.Equal(t, "http://prom:9090", ds.URL)
 
-		rt, err := ds.Transport(context.Background())
+		rt, err := ds.Transport(t.Context())
 		require.NoError(t, err)
 		assert.NotNil(t, rt)
 	})
 
 	t.Run("not found maps to app error", func(t *testing.T) {
-		_, err := p.Get(context.Background(), "default", "missing", "prometheus")
+		_, err := p.Get(t.Context(), "default", "missing", "prometheus")
 		require.ErrorIs(t, err, validatorapp.ErrDatasourceNotFound)
 	})
 }

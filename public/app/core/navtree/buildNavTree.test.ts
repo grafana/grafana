@@ -26,7 +26,15 @@ describe('buildNavTree', () => {
       // Connections and cfg are attachment-parent shells here; pruneEmptyNavSections removes them
       const tree = buildNavTree();
 
-      expect(ids(tree)).toEqual([NavID.home, NavID.bookmarks, NavID.connections, NavID.cfg, NavID.profile, NavID.help]);
+      expect(ids(tree)).toEqual([
+        NavID.home,
+        NavID.bookmarks,
+        NavID.starred,
+        NavID.connections,
+        NavID.cfg,
+        NavID.profile,
+        NavID.help,
+      ]);
     });
 
     it('orders sections by sort weight', () => {
@@ -93,6 +101,7 @@ describe('buildNavTree', () => {
 
       expect(findById(tree, NavID.profile)).toBeUndefined();
       expect(findById(tree, NavID.bookmarks)).toBeUndefined();
+      expect(findById(tree, NavID.starred)).toBeUndefined();
     });
 
     it('points home at the login page when signed out and anonymous access is disabled', () => {
@@ -502,7 +511,7 @@ describe('pruneEmptyNavSections', () => {
     setup();
     const tree = pruneEmptyNavSections(buildNavTree());
 
-    expect(ids(tree)).toEqual([NavID.home, NavID.bookmarks, NavID.profile, NavID.help]);
+    expect(ids(tree)).toEqual([NavID.home, NavID.bookmarks, NavID.starred, NavID.profile, NavID.help]);
   });
 
   // Drilldown's children are the drilldown apps, so with none attached the
@@ -839,6 +848,23 @@ describe('getInitialNavTree', () => {
       expect(findById(tree, NavID.cfgGeneral)?.hideFromBreadcrumbs).toBe(true);
       expect(findById(tree, NavID.cfg)?.hideFromBreadcrumbs).toBeUndefined();
       expect(findById(tree, NavID.cfgAccess)?.hideFromBreadcrumbs).toBeUndefined();
+    });
+
+    it('shows the overview pages in breadcrumbs without a link, and nothing else', () => {
+      withBootdata(administration());
+
+      const tree = getInitialNavTree();
+
+      expect(findById(tree, NavID.cfg)?.noBreadcrumbLink).toBe(true);
+      expect(findById(tree, NavID.cfgAccess)?.noBreadcrumbLink).toBe(true);
+      expect(findById(tree, 'org-settings')?.noBreadcrumbLink).toBeUndefined();
+      expect(findById(tree, NavID.cfgGeneral)?.noBreadcrumbLink).toBeUndefined();
+    });
+
+    it('leaves the overview pages linked when the toggle is off', () => {
+      withBootdata(administration(), false);
+
+      expect(findById(getInitialNavTree(), NavID.cfg)?.noBreadcrumbLink).toBeUndefined();
     });
 
     it('lands on the first destination the section nav lists when there is no Default preferences', () => {
