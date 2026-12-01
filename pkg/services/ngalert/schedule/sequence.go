@@ -43,18 +43,10 @@ func (sch *schedule) buildSequences(items []readyToRunItem, runJobFn func(next r
 		units[u] = append(i, item)
 	}
 
-	// Step 2: Build evaluation sequences for each unit
+	// Step 2: Build an evaluation sequence for each unit. Sequences are always evaluated in order: their members
+	// share one jitter offset, so they are due on the same tick.
 	for _, key := range keys {
-		unitItems := units[key]
-
-		if sch.shouldEvaluateSequentially(unitItems) {
-			result = append(result, sch.buildSequence(key, unitItems, runJobFn))
-			continue
-		}
-
-		for _, item := range unitItems {
-			result = append(result, sequence(item))
-		}
+		result = append(result, sch.buildSequence(key, units[key], runJobFn))
 	}
 
 	// sort the sequences by UID
@@ -89,15 +81,4 @@ func (sch *schedule) buildSequence(unit rule.EvalUnitKey, unitItems []readyToRun
 	sch.log.Debug("Sequence created", "unit", unit.String(), "sequence", strings.Join(uids, "->"))
 
 	return sequence(unitItems[0])
-}
-
-// shouldEvaluateSequentially reports whether the members of one engine sequence are chained.
-func (sch *schedule) shouldEvaluateSequentially(unitItems []readyToRunItem) bool {
-	// if jitter by rule is enabled, we can't evaluate rules sequentially
-	if sch.jitterEvaluations == JitterByRule {
-		return false
-	}
-
-	// if there is only one rule, there are no rules to sequence
-	return len(unitItems) > 1
 }
