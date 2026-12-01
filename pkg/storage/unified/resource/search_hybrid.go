@@ -114,6 +114,10 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 			return nil, err
 		}
 	}
+	tenantQuotaBucket, err := s.clusterHybridTenantQuotaBucket(user, keys[0], req.GetQuotaTenantNamespace())
+	if err != nil {
+		return nil, err
+	}
 	phaseCtx := withHybridPhaseObserver(ctx, s.vectorMetrics)
 	targets, err := s.prepareHybridTargets(phaseCtx, req, keys)
 	if err != nil {
@@ -121,7 +125,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	}
 	semanticEnabled := s.embedder != nil && s.vectorBackend != nil
 	if semanticEnabled {
-		if err := s.checkVectorSearchRateLimit(ctx, user, namespace); err != nil {
+		if err := s.checkHybridSearchRateLimit(ctx, user, namespace, tenantQuotaBucket); err != nil {
 			return nil, err
 		}
 	}
@@ -188,6 +192,46 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 		}
 	}
 	return nil
+}
+
+func (s *searchServer) clusterHybridTenantQuotaBucket(user types.AuthInfo, key *resourcepb.ResourceKey, tenant string) (string, error) {
+	if tenant == "" {
+		return "", nil
+	}
+	if key.Namespace != "" {
+		return "", status.Error(codes.InvalidArgument, "tenant quota attribution requires a cluster search")
+	}
+	if _, restricted := s.allowedReadServices[key.Group+"/"+key.Resource]; !restricted {
+		return "", status.Error(codes.PermissionDenied, "service is not trusted to attribute cluster search quota")
+	}
+	ns, err := types.ParseNamespace(tenant)
+	if err != nil || ns.OrgID <= 0 {
+		return "", status.Error(codes.InvalidArgument, "invalid cluster search quota tenant")
+	}
+	if s.rateLimiter == nil {
+		return "", status.Error(codes.Unavailable, "cluster search tenant rate limiter unavailable")
+	}
+	if s.rateLimitPerTenant < 2 {
+		return "", status.Error(codes.FailedPrecondition, "cluster search service rate limit must allow a separate tenant budget")
+	}
+	canonicalTenant := types.OrgNamespaceFormatter(ns.OrgID)
+	if ns.StackID > 0 {
+		canonicalTenant = types.CloudNamespaceFormatter(ns.StackID)
+	}
+	// checkAllowedReadService has verified the caller has one allowed service identity.
+	service := user.GetExtra()[authnlib.ServiceIdentityKey][0]
+	return clusterSearchQuotaPrefix + "tenant:" + sha256Hex(service+"\x00"+canonicalTenant), nil
+}
+
+func (s *searchServer) checkHybridSearchRateLimit(ctx context.Context, user types.AuthInfo, namespace, tenantBucket string) error {
+	// Exhausted tenants must not spend any of the proxy's shared service budget.
+	if tenantBucket != "" {
+		tenantLimit := max(1, s.rateLimitPerTenant/4)
+		if err := s.consumeVectorSearchQuota(ctx, tenantBucket, "", "cluster search tenant", tenantLimit); err != nil {
+			return err
+		}
+	}
+	return s.checkVectorSearchRateLimit(ctx, user, namespace)
 }
 
 func queryEmbeddingNamespace(namespace string) string {
