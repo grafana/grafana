@@ -28,7 +28,7 @@ test.describe('Panels test: XYChart', { tag: ['@panels', '@xychart'] }, () => {
       queryParams: new URLSearchParams({ editPanel: '8' }),
     });
 
-    await expect(page.getByRole('button', { name: 'USA' }), 'USA legend item is visible').toBeVisible();
+    await expect(page.getByRole('button', { name: 'USA', exact: true }), 'USA legend item is visible').toBeVisible();
 
     const report = await scanForA11yViolations({
       include: `[data-testid="${selectors.components.Panels.Panel.title('MPG vs Acceleration (by Country)')}"]`,
@@ -55,9 +55,15 @@ test.describe('Panels test: XYChart', { tag: ['@panels', '@xychart'] }, () => {
       queryParams: new URLSearchParams({ editPanel: '8' }),
     });
 
-    await expect(page.getByRole('button', { name: 'USA' }), 'USA legend item is visible').toBeVisible();
-    await expect(page.getByRole('button', { name: 'Europe' }), 'Europe legend item is visible').toBeVisible();
-    await expect(page.getByRole('button', { name: 'Japan' }), 'Japan legend item is visible').toBeVisible();
+    await expect(page.getByRole('button', { name: 'USA', exact: true }), 'USA legend item is visible').toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Europe', exact: true }),
+      'Europe legend item is visible'
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Japan', exact: true }),
+      'Japan legend item is visible'
+    ).toBeVisible();
   });
 
   test('series mapping options are accessible in edit mode', async ({ gotoDashboardPage, selectors, page }) => {
