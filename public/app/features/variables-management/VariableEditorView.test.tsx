@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { sceneGraph } from '@grafana/scenes';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { fetchPredefinedVariables, toControlSourceRef } from 'app/features/dashboard-scene/utils/predefinedVariables';
@@ -44,8 +44,8 @@ jest.mock('app/features/dashboard-scene/utils/predefinedVariables', () => ({
 }));
 
 const updateVariable = jest.fn();
-jest.mock('app/api/clients/dashboard/v2beta1', () => ({
-  ...jest.requireActual('app/api/clients/dashboard/v2beta1'),
+jest.mock('app/api/clients/dashboard/v2', () => ({
+  ...jest.requireActual('app/api/clients/dashboard/v2'),
   useUpdateVariableMutation: () => [updateVariable, { isLoading: false }],
 }));
 

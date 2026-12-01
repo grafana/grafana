@@ -6,7 +6,7 @@ import { render, screen } from 'test/test-utils';
 import { config, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
-import { type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
@@ -61,10 +61,10 @@ describe('browse-dashboards BrowseFolderVariablesPage', () => {
     config.unifiedAlertingEnabled = true;
     setTestFlags({ [GLOBAL_DASHBOARD_VARIABLES_FLAG]: true });
     server.use(
-      http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables', () => {
+      http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables', () => {
         return HttpResponse.json({
           kind: 'VariableList',
-          apiVersion: 'dashboard.grafana.app/v2beta1',
+          apiVersion: 'dashboard.grafana.app/v2',
           metadata: {},
           items: [folderVariable],
         });
@@ -173,10 +173,10 @@ describe('browse-dashboards BrowseFolderVariablesPage', () => {
 
   it('displays an empty state when the folder has no variables', async () => {
     server.use(
-      http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables', () => {
+      http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables', () => {
         return HttpResponse.json({
           kind: 'VariableList',
-          apiVersion: 'dashboard.grafana.app/v2beta1',
+          apiVersion: 'dashboard.grafana.app/v2',
           metadata: {},
           items: [],
         });

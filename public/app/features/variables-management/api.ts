@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
+import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2';
 import { t } from '@grafana/i18n';
 import { getBackendSrv } from '@grafana/runtime';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { dashboardAPIv2beta1, type Variable, type VariableList } from 'app/api/clients/dashboard/v2beta1';
+import { dashboardAPIv2, type Variable, type VariableList } from 'app/api/clients/dashboard/v2';
 import { folderAPIv1beta1 } from 'app/api/clients/folder/v1beta1';
 import { extractErrorMessage } from 'app/api/utils';
 import { createWarningNotification } from 'app/core/copy/appNotification';
@@ -22,7 +22,7 @@ const LIST_PAGE_SIZE = 500;
  * hook is the data-fetching seam for the variables tree: if fetch-all proves not to
  * scale, swap this for a per-folder labelSelector strategy without touching the UI.
  */
-export const variablesManagementAPI = dashboardAPIv2beta1.injectEndpoints({
+export const variablesManagementAPI = dashboardAPIv2.injectEndpoints({
   endpoints: (build) => ({
     listAllVariables: build.query<Variable[], void>({
       queryFn: async (_arg, _api, _extraOptions, baseQuery) => {
