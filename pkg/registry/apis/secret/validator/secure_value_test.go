@@ -322,15 +322,18 @@ func TestValidateSecureValue(t *testing.T) {
 		errs := validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 
 		sv.Namespace = "invalid/namespace-"
 		errs = validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 
 		sv.Namespace = strings.Repeat("a", 253+1)
 		errs = validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 	})
 }

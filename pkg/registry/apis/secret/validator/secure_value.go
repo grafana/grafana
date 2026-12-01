@@ -55,7 +55,7 @@ func (v *secureValueValidator) Validate(sv, oldSv *secretv1beta1.SecureValue, op
 	if err := validation.IsDNS1123Subdomain(sv.Namespace); len(err) > 0 {
 		errs = append(
 			errs,
-			field.Invalid(field.NewPath("metadata", "namespace"), sv.Name, strings.Join(err, ",")),
+			field.Invalid(field.NewPath("metadata", "namespace"), sv.Namespace, strings.Join(err, ",")),
 		)
 
 		return errs
