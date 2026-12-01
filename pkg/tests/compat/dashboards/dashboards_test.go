@@ -616,21 +616,32 @@ func (c client) storedAPIVersions(t *testing.T, name string, source resourcepb.L
 // trashRow looks up the dashboard through the recently deleted page's search endpoint.
 func (c client) trashRow(t *testing.T, name string) *searchv0.ResultItem {
 	t.Helper()
-	body, err := json.Marshal(searchv0.TrashQuery{
+	query := searchv0.TrashQuery{
 		TypeMeta: metav1.TypeMeta{APIVersion: searchv0.APIVERSION, Kind: searchv0.KindTrashQuery},
 		Fields:   []string{"title", "folder", "tags", "deleted_by", "deletion_time"},
 		Limit:    100,
-	})
-	require.NoError(t, err)
-	raw := c.post(t, v1Family.version, body, http.StatusOK, "trash")
-	page, err := decodeTrashResults(raw)
-	require.NoError(t, err, "decode trash page for %s: %s", c.fixture(name), raw)
-	for _, item := range page.Items {
-		if item.Resource.Name == c.fixture(name) {
-			return &item
-		}
 	}
-	return nil
+	uid := c.fixture(name)
+	seen := map[string]struct{}{}
+	for {
+		body, err := json.Marshal(query)
+		require.NoError(t, err)
+		raw := c.post(t, v1Family.version, body, http.StatusOK, "trash")
+		page, err := decodeTrashResults(raw)
+		require.NoError(t, err, "decode trash page for %s: %s", uid, raw)
+		for _, item := range page.Items {
+			if item.Resource.Name == uid {
+				return &item
+			}
+		}
+
+		query.Continue = page.Metadata.Continue
+		if query.Continue == "" {
+			return nil
+		}
+		require.NotContains(t, seen, query.Continue, "trash pagination repeated a continuation token while looking for %s", uid)
+		seen[query.Continue] = struct{}{}
+	}
 }
 
 func (c client) post(t *testing.T, version string, body []byte, wantStatus int, subresources ...string) []byte {
@@ -901,22 +912,22 @@ func fixtureLayout() dashv2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLay
 // checkV2Wire checks the layout and the fields that panel rendering depends on before
 // the generated Go types can turn missing fields into zero values.
 func checkV2Wire(spec map[string]any, version string) error {
-	raw, err := json.Marshal(fixtureLayout())
-	if err != nil {
-		return err
-	}
-	var layout map[string]any
-	if err := json.Unmarshal(raw, &layout); err != nil {
-		return err
-	}
-	if err := checkWireProjection(layout, spec["layout"], "layout"); err != nil {
-		return err
+	layout := map[string]any{
+		"kind": "GridLayout",
+		"spec": map[string]any{"items": []any{map[string]any{
+			"kind": "GridLayoutItem",
+			"spec": map[string]any{
+				"x": 0, "y": 0, "width": panelWidth, "height": panelHeight,
+				"element": map[string]any{"kind": "ElementReference", "name": "panel-1"},
+			},
+		}}},
 	}
 
 	query := map[string]any{"spec": map[string]any{}}
 	queryOptions := map[string]any{}
 	fieldDefaults := map[string]any{}
 	viz := map[string]any{"spec": map[string]any{
+		"options":     map[string]any{},
 		"fieldConfig": map[string]any{"defaults": fieldDefaults, "overrides": []any{}},
 	}}
 	if version != "v2alpha1" {
@@ -944,6 +955,7 @@ func checkV2Wire(spec map[string]any, version string) error {
 		},
 	}
 	return checkWireProjection(map[string]any{
+		"layout":       layout,
 		"elements":     map[string]any{"panel-1": panel},
 		"links":        []any{},
 		"timeSettings": map[string]any{},
