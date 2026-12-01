@@ -11,8 +11,6 @@ import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, 
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
-export { API_DISCOVERY_TIMEOUT_MS } from './request';
-
 const ROOT_URL = '/apis';
 const ROOT_CACHE_KEY = 'grafana-runtime:api-discovery:root';
 // A DNS subdomain, as Kubernetes requires for group names. The name ends up in a URL path.

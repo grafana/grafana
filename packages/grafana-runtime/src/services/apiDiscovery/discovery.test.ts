@@ -7,7 +7,8 @@ import { config } from '../../config';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv } from '../backendSrv';
 
-import { API_DISCOVERY_TIMEOUT_MS, getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
+import { getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
+import { API_DISCOVERY_TIMEOUT_MS } from './request';
 import { type K8sAPIGroup, type K8sAPIGroupList } from './types';
 
 const backendFetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
