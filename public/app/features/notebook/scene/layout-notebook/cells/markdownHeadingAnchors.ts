@@ -7,11 +7,10 @@
  */
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
-export function addHeadingIds(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
+export function addHeadingIds(container: HTMLElement): void {
   const used = new Set<string>();
 
-  doc.body.querySelectorAll(HEADING_SELECTOR).forEach((heading) => {
+  container.querySelectorAll(HEADING_SELECTOR).forEach((heading) => {
     const base = slugifyHeading(heading.textContent ?? '');
     if (!base) {
       return;
@@ -26,8 +25,6 @@ export function addHeadingIds(html: string): string {
     used.add(id);
     heading.id = id;
   });
-
-  return doc.body.innerHTML;
 }
 
 export function slugifyHeading(text: string): string {

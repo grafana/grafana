@@ -1,6 +1,5 @@
 import { css, cx } from '@emotion/css';
-import DangerouslySetHtmlContent from 'dangerously-set-html-content';
-import { lazy, Suspense, useEffect, useMemo, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { type GrafanaTheme2, renderTextPanelMarkdown } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -95,10 +94,29 @@ export function MarkdownCell({
     caretOnFocus: caretOffset,
     scrollAlign,
   });
+  const containerRef = useRef<HTMLDivElement>(null);
   const html = useMemo(
-    () => (content.kind === 'Markdown' ? addHeadingIds(renderTextPanelMarkdown(content.spec.text)) : ''),
+    () => (content.kind === 'Markdown' ? renderTextPanelMarkdown(content.spec.text) : ''),
     [content]
   );
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
+
+  useLayoutEffect(() => {
+    if (isEditing || !html || !containerRef.current) {
+      return;
+    }
+    addHeadingIds(containerRef.current);
+  }, [html, isEditing]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (isEditing || !html || !el) {
+      return;
+    }
+    el.addEventListener('click', handleAnchorClick);
+    return () => el.removeEventListener('click', handleAnchorClick);
+  }, [html, isEditing]);
+
   useEffect(() => {
     ensureHistoryListener();
 
@@ -137,10 +155,10 @@ export function MarkdownCell({
       return null;
     }
     return (
-      <DangerouslySetHtmlContent
-        html={html}
+      <div
+        ref={containerRef}
         className={cx('markdown-html', styles.markdown)}
-        onClick={handleAnchorClick}
+        dangerouslySetInnerHTML={innerHtml}
       />
     );
   }
@@ -164,7 +182,7 @@ export function MarkdownCell({
  * so it is looked up in the document rather than inside this cell. Handling the click here also
  * keeps Grafana's global link interceptor from turning the hash into an instant jump.
  */
-function handleAnchorClick(event: MouseEvent<HTMLDivElement>) {
+function handleAnchorClick(event: MouseEvent) {
   const anchor = event.target instanceof Element ? event.target.closest('a') : null;
   const id = headingIdFromHash(anchor?.getAttribute('href') ?? '');
   if (!id) {

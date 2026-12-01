@@ -114,9 +114,17 @@ describe('MarkdownCell', () => {
     });
 
     it('gives headings ids so a contents link has somewhere to go', async () => {
-      render(<MarkdownCell content={withContents} isEditing={false} onChange={jest.fn()} />);
+      const { rerender } = render(<MarkdownCell content={withContents} isEditing={false} onChange={jest.fn()} />);
 
       expect(await screen.findByRole('heading', { name: 'Herbs' })).toHaveAttribute('id', 'herbs');
+
+      const updated: CellContentKind = {
+        kind: 'Markdown',
+        spec: { text: '## Spices\n\nCumin.' },
+      };
+      rerender(<MarkdownCell content={updated} isEditing={false} onChange={jest.fn()} />);
+
+      expect(await screen.findByRole('heading', { name: 'Spices' })).toHaveAttribute('id', 'spices');
     });
 
     it('scrolls smoothly to the heading a contents link names', async () => {
