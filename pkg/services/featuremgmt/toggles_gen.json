@@ -194,6 +194,20 @@
     },
     {
       "metadata": {
+        "name": "alerting.remoteSmtpDisabled",
+        "resourceVersion": "1796124820692",
+        "creationTimestamp": "2026-12-01T11:33:40Z"
+      },
+      "spec": {
+        "description": "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.ruleQuality",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-14T12:42:32Z"
@@ -780,6 +794,21 @@
         "description": "Optimizes eligible queries in order to reduce load on datasources",
         "stage": "GA",
         "codeowner": "@grafana/alerting-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "alertingRemoteSmtpDisabled",
+        "resourceVersion": "1796124802748",
+        "creationTimestamp": "2026-12-01T11:33:22Z",
+        "deletionTimestamp": "2026-12-01T11:33:40Z"
+      },
+      "spec": {
+        "description": "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
         "expression": "false"
       }
     },
@@ -2411,6 +2440,21 @@
     },
     {
       "metadata": {
+        "name": "dataviz.statRefresh",
+        "resourceVersion": "1795534928177",
+        "creationTimestamp": "2026-11-24T15:42:08Z"
+      },
+      "spec": {
+        "description": "Enables the new stat panel",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dataviz.tabularNums",
         "resourceVersion": "1790951488017",
         "creationTimestamp": "2026-10-02T15:19:46Z",
@@ -3400,6 +3444,21 @@
       },
       "spec": {
         "description": "Shows folders the user cannot edit as read only in the folder picker, instead of hiding them",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.folderPickerSearchFullPath",
+        "resourceVersion": "1794580155371",
+        "creationTimestamp": "2026-11-13T14:29:15Z"
+      },
+      "spec": {
+        "description": "Shows the full path of each folder in the folder picker search results, instead of only its immediate parent",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-frontend-navigation",
         "frontend": true,
@@ -6554,6 +6613,20 @@
         "description": "Uses field-value results for generic resource search API requests",
         "stage": "experimental",
         "codeowner": "@grafana/search-and-storage",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "search.elasticsearchPilot",
+        "resourceVersion": "1796035611300",
+        "creationTimestamp": "2026-11-30T10:46:51Z"
+      },
+      "spec": {
+        "description": "Use the configured Elasticsearch search adapter for the pilot dashboard namespace",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-search-and-storage",
+        "hideFromDocs": true,
         "expression": "false"
       }
     },

@@ -4,7 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/grafana/grafana/pkg/infra/nats"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
@@ -19,7 +22,7 @@ var _ registry.CanBeDisabled = (*HistoryJobCleanupService)(nil)
 // HistoryJobCleanupService deletes expired HistoricJobs in the Grafana process
 // once the provisioning API is served, until shutdown.
 type HistoryJobCleanupService struct {
-	*loopbackService
+	*inprocessService
 
 	expiration time.Duration
 }
@@ -27,20 +30,21 @@ type HistoryJobCleanupService struct {
 // ProvideHistoryJobCleanupService is called by Wire. Depending on the builder
 // orders it after [RegisterAPIService], which registers the provisioning API
 // group with the API server.
-func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subscriber nats.Subscriber) *HistoryJobCleanupService {
+func ProvideHistoryJobCleanupService(cfg *setting.Cfg, builder *APIBuilder, subscriber nats.Subscriber, registry prometheus.Registerer) *HistoryJobCleanupService {
 	expiration := cfg.ProvisioningHistoryExpiration
 	if expiration <= 0 {
 		expiration = setting.ProvisioningHistoryExpirationDefault
 	}
 	s := &HistoryJobCleanupService{expiration: expiration}
-	s.loopbackService = newControllerService(HistoryJobCleanupServiceName, builder, cfg.DisableControllers, controller.Deps{Subscriber: subscriber}, s.runController)
+	opts := inprocess.Options{Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(HistoryJobCleanupServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
 	return s
 }
 
 // IsDisabled implements registry.CanBeDisabled. Loki-backed history stores no
 // HistoricJobs, so there is nothing to clean.
 func (s *HistoryJobCleanupService) IsDisabled() bool {
-	return s.loopbackService.IsDisabled() || (s.builder.jobHistoryConfig != nil && s.builder.jobHistoryConfig.Loki != nil)
+	return s.inprocessService.IsDisabled() || (s.builder.jobHistoryConfig != nil && s.builder.jobHistoryConfig.Loki != nil)
 }
 
 func (s *HistoryJobCleanupService) runController(ctx context.Context, common controller.Deps) error {

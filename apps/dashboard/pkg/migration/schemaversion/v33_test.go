@@ -132,7 +132,7 @@ func TestV33DatasourceMigration(t *testing.T) {
 
 			// Run V33 migration
 			migration := V33(dsProvider)
-			err := migration(context.Background(), dashboard)
+			err := migration(t.Context(), dashboard)
 			if err != nil {
 				t.Fatalf("V33 migration failed: %v", err)
 			}

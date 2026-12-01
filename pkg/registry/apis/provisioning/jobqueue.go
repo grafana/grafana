@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -26,7 +27,7 @@ var _ registry.CanBeDisabled = (*JobQueueService)(nil)
 // JobQueueService runs the provisioning job driver in the Grafana process once
 // the provisioning API is served, and processes jobs until shutdown.
 type JobQueueService struct {
-	*loopbackService
+	*inprocessService
 
 	screenshotRenderer pullrequest.ScreenshotRenderer
 	pullRequestURLs    pullrequest.URLProvider
@@ -75,8 +76,8 @@ func ProvideJobQueueService(
 			AllowImageRendering:  cfg.ProvisioningAllowImageRendering,
 		},
 	}
-	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
-	s.loopbackService = newControllerService(JobQueueServiceName, builder, cfg.DisableControllers, common, s.runController)
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(JobQueueServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
 	return s
 }
 
