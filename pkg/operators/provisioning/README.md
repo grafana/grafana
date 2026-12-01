@@ -33,7 +33,7 @@ Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalo
 
 - `cleanup_interval` (default `60s`): how long a claim lasts without renewal before the job is marked failed.
 
-Keep `lease_renewal_interval` well below `cleanup_interval`, leaving room for the driver's three renewal attempts. The defaults, 20 and 60 seconds, do this. If renewal is slower than expiry, `provisioning-jobs` can fail a healthy running job before its next renewal.
+Keep `lease_renewal_interval` below `cleanup_interval`. If renewal is slower than expiry, `provisioning-jobs` can fail a healthy running job before its next renewal. With the defaults, 20 and 60 seconds, the third renewal attempt falls right at the expiry threshold, so if the first two fail, latency can let the claim expire first. Set a shorter renewal interval if you need more retry margin.
 - `history_expiration` (default `0`): if greater than zero, deletes `HistoricJobs` older than this.
 
 In-process, the `[operator]` keys don't apply. The server passes in its own settings instead:
