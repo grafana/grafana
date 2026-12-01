@@ -129,6 +129,14 @@ describe('getAppManifests', () => {
       'a plural that is not a string',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
     ],
+    [
+      'a folderScoped that is not a boolean',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', folderScoped: 'yes' }] },
+    ],
+    [
+      'a UI route that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', extensions: { ui: { route: 1 } } }] },
+    ],
   ])('skips a manifest with %s', async (_, version) => {
     respondWith([{ spec: { ...pluginManifest.spec, versions: [version] } }, dashboardManifest]);
 

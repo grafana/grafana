@@ -11,6 +11,7 @@ import { type AppManifest, type AppManifestKind, type AppManifestList, type AppM
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
+const UI_STRING_FIELDS = ['icon', 'route', 'createRoute', 'label', 'labelPlural'] as const;
 
 /**
  * Returns the app manifests of the groups the server serves, such as the kinds each app defines.
@@ -108,8 +109,19 @@ function isManifestKind(value: unknown): value is AppManifestKind {
     typeof value.kind === 'string' &&
     'scope' in value &&
     typeof value.scope === 'string' &&
-    isOptionalString(value, 'plural')
+    isOptionalString(value, 'plural') &&
+    isOptionalString(value, 'resource') &&
+    (!('folderScoped' in value) || typeof value.folderScoped === 'boolean') &&
+    (!('extensions' in value) || isKindExtensions(value.extensions))
   );
+}
+
+function isKindExtensions(value: unknown): boolean {
+  return isObject(value) && (!('ui' in value) || isKindUI(value.ui));
+}
+
+function isKindUI(value: unknown): boolean {
+  return isObject(value) && UI_STRING_FIELDS.every((key) => isOptionalString(value, key));
 }
 
 function isOptionalString(value: object, key: string): boolean {
