@@ -18,7 +18,7 @@ import (
 )
 
 func TestSchedulableAlertRulesRegistry(t *testing.T) {
-	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]*models.AlertRule)}
+	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]scheduledRule)}
 	rules, folders := r.all()
 	assert.Len(t, rules, 0)
 	assert.Len(t, folders, 0)
@@ -34,25 +34,6 @@ func TestSchedulableAlertRulesRegistry(t *testing.T) {
 	require.NotNil(t, foo)
 	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 1}, *foo)
 
-	// update foo to a newer version
-	r.update(&models.AlertRule{OrgID: 1, UID: "foo", Version: 2})
-	rules, _ = r.all()
-	assert.Len(t, rules, 1)
-	foo = r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 2}, *foo)
-
-	// update bar which does not exist in the registry
-	r.update(&models.AlertRule{OrgID: 1, UID: "bar", Version: 1})
-	rules, _ = r.all()
-	assert.Len(t, rules, 2)
-	foo = r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 2}, *foo)
-	bar := r.get(models.AlertRuleKey{OrgID: 1, UID: "bar"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "bar", Version: 1}, *bar)
-
 	// replace all rules in the registry with baz
 	r.set([]*models.AlertRule{{OrgID: 1, UID: "baz", Version: 1}}, nil, nil)
 	rules, folders = r.all()
@@ -62,7 +43,6 @@ func TestSchedulableAlertRulesRegistry(t *testing.T) {
 	require.NotNil(t, baz)
 	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "baz", Version: 1}, *baz)
 	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"}))
-	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "bar"}))
 
 	// delete baz
 	deleted, ok := r.del(models.AlertRuleKey{OrgID: 1, UID: "baz"})
@@ -83,11 +63,8 @@ func TestSchedulableAlertRulesRegistry(t *testing.T) {
 func TestSchedulableAlertRulesRegistry_set(t *testing.T) {
 	gen := models.RuleGen
 	initialRules := gen.GenerateManyRef(100)
-	init := make(map[models.AlertRuleKey]*models.AlertRule, len(initialRules))
-	for _, rule := range initialRules {
-		init[rule.GetKey()] = rule
-	}
-	r := alertRulesRegistry{rules: init}
+	r := alertRulesRegistry{}
+	r.set(initialRules, map[models.FolderKey]string{}, nil)
 	t.Run("should return empty diff if exactly the same rules", func(t *testing.T) {
 		newRules := make([]*models.AlertRule, 0, len(initialRules))
 		for _, rule := range initialRules {
@@ -133,7 +110,7 @@ func TestSchedulableAlertRulesRegistry_set(t *testing.T) {
 
 func TestRuleSequencesNeedUpdate(t *testing.T) {
 	newRegistry := func() alertRulesRegistry {
-		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]*models.AlertRule)}
+		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]scheduledRule)}
 	}
 
 	t.Run("empty registry and empty sequences returns false", func(t *testing.T) {

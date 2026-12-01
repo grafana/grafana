@@ -12,6 +12,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -98,22 +100,43 @@ func (e *Evaluation) Fingerprint() fingerprint {
 	return ruleWithFolder{e.rule, e.folderTitle}.Fingerprint()
 }
 
+// scheduledRule is a rule as the scheduler runs it.
+type scheduledRule struct {
+	engine *rule.Rule
+	// compat is a copy of the fetched rule with the interval, and for members of a stored sequence the
+	// sequence group name and index, that the engine rule decided. The rule routines, state, history and
+	// metrics still read these fields from a models.AlertRule.
+	compat *models.AlertRule
+}
+
 type alertRulesRegistry struct {
 	ruleSequenceFingerprints map[string]uint64
-	rules                    map[models.AlertRuleKey]*models.AlertRule
+	rules                    map[models.AlertRuleKey]scheduledRule
 	folderTitles             map[models.FolderKey]string
 	// minRuleInterval is the floor applied to every rule's interval in set.
 	minRuleInterval time.Duration
+	features        featuremgmt.FeatureToggles
 	mu              sync.RWMutex
 }
 
-// all returns all rules in the registry.
+// scheduled returns all rules in the registry with their engine rules.
+func (r *alertRulesRegistry) scheduled() ([]scheduledRule, map[models.FolderKey]string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	result := make([]scheduledRule, 0, len(r.rules))
+	for _, s := range r.rules {
+		result = append(result, s)
+	}
+	return result, r.folderTitles
+}
+
+// all returns the compat copies of all rules in the registry.
 func (r *alertRulesRegistry) all() ([]*models.AlertRule, map[models.FolderKey]string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	result := make([]*models.AlertRule, 0, len(r.rules))
-	for _, rule := range r.rules {
-		result = append(result, rule)
+	for _, s := range r.rules {
+		result = append(result, s.compat)
 	}
 	return result, r.folderTitles
 }
@@ -121,28 +144,19 @@ func (r *alertRulesRegistry) all() ([]*models.AlertRule, map[models.FolderKey]st
 func (r *alertRulesRegistry) get(k models.AlertRuleKey) *models.AlertRule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return r.rules[k]
+	return r.rules[k].compat
 }
 
-// set replaces all rules in the registry. Rules belonging to a sequence are
-// enriched with synthetic group names, sequential indices, and the sequence's
-// interval (no-op when sequences is empty). Intervals below minRuleInterval are
-// raised to it. Both happen before the rules are published, because readers
-// access the stored pointers without holding the lock. Returns the difference
-// between the previous and the new version of the registry.
+// set replaces all rules in the registry. It decodes them into engine rules, which work out sequence
+// membership and the effective interval, and keeps a compat copy of each. It never changes the given rules.
+// Returns the difference between the previous and the new version of the registry.
 func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	models.EnrichRulesWithSequenceMembership(rules, ruleSequences)
-	minInterval := int64(r.minRuleInterval.Seconds())
-	for _, rule := range rules {
-		if rule.IntervalSeconds < minInterval {
-			rule.IntervalSeconds = minInterval
-		}
-	}
-	rulesMap := make(map[models.AlertRuleKey]*models.AlertRule)
-	for _, rule := range rules {
-		rulesMap[rule.GetKey()] = rule
+	engines := rule.Decode(rules, folders, ruleSequences, r.decodeOptions())
+	rulesMap := make(map[models.AlertRuleKey]scheduledRule, len(rules))
+	for i, src := range rules {
+		rulesMap[src.GetKey()] = scheduledRule{engine: engines[i], compat: compatRule(src, engines[i])}
 	}
 	d := r.getDiff(rulesMap)
 	r.rules = rulesMap
@@ -156,11 +170,23 @@ func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.F
 	return d
 }
 
-// update inserts or replaces a rule in the registry.
-func (r *alertRulesRegistry) update(rule *models.AlertRule) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.rules[rule.GetKey()] = rule
+func (r *alertRulesRegistry) decodeOptions() rule.DecodeOptions {
+	return rule.DecodeOptions{Features: r.features, MinInterval: r.minRuleInterval}
+}
+
+// compatRule copies src with the interval the engine rule decided and, for members of a stored sequence,
+// the sequence group name and index. These are the values the scheduler wrote into the fetched rules before
+// it had engine rules.
+func compatRule(src *models.AlertRule, r *rule.Rule) *models.AlertRule {
+	c := *src
+	c.IntervalSeconds = int64(r.Interval() / time.Second)
+	if s := r.Sequence(); s != nil && s.Source == rule.SequenceFromStore {
+		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
+			c.RuleGroup = g.String()
+			c.RuleGroupIndex = s.Index
+		}
+	}
+	return &c
 }
 
 // del removes pair that has specific key from alertRulesRegistry.
@@ -169,11 +195,11 @@ func (r *alertRulesRegistry) update(rule *models.AlertRule) {
 func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*models.AlertRule, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	rule, ok := r.rules[k]
+	s, ok := r.rules[k]
 	if ok {
 		delete(r.rules, k)
 	}
-	return rule, ok
+	return s.compat, ok
 }
 
 func (r *alertRulesRegistry) isEmpty() bool {
@@ -203,8 +229,8 @@ func (r *alertRulesRegistry) rulesNeedUpdate(keys []models.AlertRuleKeyWithVersi
 		return true
 	}
 	for _, key := range keys {
-		rule, ok := r.rules[key.AlertRuleKey]
-		if !ok || rule.Version != key.Version {
+		s, ok := r.rules[key.AlertRuleKey]
+		if !ok || s.compat.Version != key.Version {
 			return true
 		}
 	}
@@ -221,13 +247,13 @@ func (d diff) IsEmpty() bool {
 
 // getDiff calculates difference between the list of rules fetched previously and provided keys. Returns diff where
 // updated - a list of keys that exist in the registry but with different version,
-func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]*models.AlertRule) diff {
+func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]scheduledRule) diff {
 	result := diff{
 		updated: map[models.AlertRuleKey]struct{}{},
 	}
 	for key, newRule := range rules {
 		oldRule, ok := r.rules[key]
-		if !ok || newRule.Version == oldRule.Version {
+		if !ok || newRule.compat.Version == oldRule.compat.Version {
 			// a new rule or not updated
 			continue
 		}
