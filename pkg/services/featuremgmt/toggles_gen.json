@@ -194,6 +194,20 @@
     },
     {
       "metadata": {
+        "name": "alerting.prometheusConversionRuleSequences",
+        "resourceVersion": "1796658039966",
+        "creationTimestamp": "2026-12-07T15:40:39Z"
+      },
+      "spec": {
+        "description": "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.remoteSmtpDisabled",
         "resourceVersion": "1796124820692",
         "creationTimestamp": "2026-12-01T11:33:40Z"

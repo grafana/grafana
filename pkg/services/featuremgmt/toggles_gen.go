@@ -1093,4 +1093,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )

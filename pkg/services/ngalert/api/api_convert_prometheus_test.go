@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/prometheus/client_golang/prometheus"
 	prommodel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/mock"
@@ -1954,6 +1956,7 @@ type convertPrometheusSrvOptions struct {
 	folderService                folder.Service
 	rulerSync                    externalRulerSyncChecker
 	groupClients                 **groupwritertest.Clients
+	withoutRuleSequences         bool
 	requests                     *prometheus.CounterVec
 }
 
@@ -1965,6 +1968,13 @@ func withGroupClients(clients **groupwritertest.Clients) convertPrometheusSrvOpt
 }
 
 type convertPrometheusSrvOptionsFunc func(*convertPrometheusSrvOptions)
+
+// withoutRuleSequences turns off writing converted groups through the rules API.
+func withoutRuleSequences() convertPrometheusSrvOptionsFunc {
+	return func(opts *convertPrometheusSrvOptions) {
+		opts.withoutRuleSequences = true
+	}
+}
 
 func withProvenanceStore(store provisioning.ProvisioningStore) convertPrometheusSrvOptionsFunc {
 	return func(opts *convertPrometheusSrvOptions) {
@@ -2045,6 +2055,14 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 	for _, opt := range opts {
 		opt(&options)
 	}
+	err := openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingPrometheusConversionRuleSequences: {
+			Key:      featuremgmt.FlagAlertingPrometheusConversionRuleSequences,
+			Variants: map[string]any{"": !options.withoutRuleSequences},
+		},
+	}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
 
 	ruleStore := fakes.NewRuleStore(t)
 	folder := randFolder()
@@ -3109,6 +3127,19 @@ func TestRouteConvertPrometheusRuleSequences(t *testing.T) {
 		srv, _, clients, _ := importGroup(t, recordAndAlert)
 		require.Equal(t, http.StatusAccepted, srv.RouteConvertPrometheusDeleteNamespace(createRequestCtx(), "namespace").Status())
 		require.Empty(t, clients.Sequences)
+	})
+
+	t.Run("with the flag disabled, groups are written through the provisioning service without a sequence", func(t *testing.T) {
+		var clients *groupwritertest.Clients
+		srv, _, ruleStore := createConvertPrometheusSrv(t, withGroupClients(&clients), withoutRuleSequences())
+
+		require.Equal(t, http.StatusAccepted, srv.RouteConvertPrometheusPostRuleGroup(createRequestCtx(), "namespace", recordAndAlert).Status())
+		require.Len(t, rulesInGroup(t, ruleStore), 2)
+		require.Empty(t, clients.Ops)
+
+		require.Equal(t, http.StatusAccepted, srv.RouteConvertPrometheusDeleteRuleGroup(createRequestCtx(), "namespace", "group").Status())
+		require.Empty(t, rulesInGroup(t, ruleStore))
+		require.Empty(t, clients.Ops)
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom/groupwriter"
 	"github.com/grafana/grafana/pkg/tests/api/alerting"
@@ -27,7 +28,10 @@ import (
 func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{EnableRecordingRules: true})
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		EnableRecordingRules: true,
+		EnableFeatureToggles: []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences},
+	})
 	seqClient := common.NewRuleSequenceClient(t, helper.Org1.Admin)
 	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
