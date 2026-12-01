@@ -76,6 +76,7 @@ const useOnCallIntegrations = ({ skip }: Skippable = {}) => {
     return {
       isLoading: loading,
       data: undefined,
+      error: undefined,
     };
   }, [installed, loading, oncallIntegrationsResponse]);
 };
@@ -149,7 +150,10 @@ export const useGrafanaContactPoints = ({
   });
 
   return useMemo(() => {
-    const isLoading = onCallResponse.isLoading || alertNotifiers.isLoading || contactPointsListResponse.isLoading;
+    const isLoading =
+      (onCallResponse.isLoading && !onCallResponse.error) ||
+      (alertNotifiers.isLoading && !alertNotifiers.error) ||
+      contactPointsListResponse.isLoading;
 
     if (isLoading) {
       return {

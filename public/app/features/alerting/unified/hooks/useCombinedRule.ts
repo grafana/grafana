@@ -349,8 +349,11 @@ export function useRuleWithLocation({
 }
 
 export function useDataSourceFeatures(dataSourceName: string) {
-  const { currentData: dsFeatures, isLoading: isLoadingDsFeatures } =
-    featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({ rulesSourceName: dataSourceName });
+  const {
+    currentData: dsFeatures,
+    isLoading,
+    error,
+  } = featureDiscoveryApi.endpoints.discoverDsFeatures.useQuery({ rulesSourceName: dataSourceName });
 
-  return { isLoadingDsFeatures, dsFeatures };
+  return { isLoadingDsFeatures: isLoading && !error, dsFeatures };
 }

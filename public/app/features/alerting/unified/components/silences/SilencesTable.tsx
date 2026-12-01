@@ -55,11 +55,14 @@ const SilencesTable = () => {
   const { granted: canPreview } = useSilenceAbility({ action: SilenceAction.Preview });
   const canCreateSilence = isGranted(useSilenceAbility({ action: SilenceAction.Create }));
 
-  const { data: alertManagerAlerts = [], isLoading: amAlertsIsLoading } =
-    alertmanagerApi.endpoints.getAlertmanagerAlerts.useQuery(
-      { amSourceName: alertManagerSourceName, filter: { silenced: true, active: false, inhibited: false } },
-      { ...API_QUERY_OPTIONS, skip: !canPreview }
-    );
+  const {
+    data: alertManagerAlerts = [],
+    isLoading: amAlertsIsLoading,
+    error: amAlertsError,
+  } = alertmanagerApi.endpoints.getAlertmanagerAlerts.useQuery(
+    { amSourceName: alertManagerSourceName, filter: { silenced: true, active: false, inhibited: false } },
+    { ...API_QUERY_OPTIONS, skip: !canPreview }
+  );
 
   const {
     data: silences = [],
@@ -99,7 +102,7 @@ const SilencesTable = () => {
     return partition(items, ({ data }) => data.status.state === SilenceState.Expired);
   }, [filteredSilences, alertManagerAlerts, canPreview]);
 
-  if (isLoading || amAlertsIsLoading) {
+  if (isLoading || (amAlertsIsLoading && !amAlertsError)) {
     return <LoadingPlaceholder text={t('alerting.silences-table.text-loading-silences', 'Loading silences...')} />;
   }
 
