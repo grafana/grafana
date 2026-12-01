@@ -22,7 +22,7 @@ const (
 )
 
 func TestListTrashWithSearch(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	key := &resourcepb.ResourceKey{
 		Namespace: "nsx",
 		Group:     trashSearchTestGroup,
@@ -54,7 +54,7 @@ func TestListTrashWithSearch(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThan(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: requestedRV + 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -76,7 +76,7 @@ func TestListTrashWithSearchNotOlderThan(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThanFallsBackWhenIndexIsBehind(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: requestedRV - 1,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -96,7 +96,7 @@ func TestListTrashWithSearchNotOlderThanFallsBackWhenIndexIsBehind(t *testing.T)
 }
 
 func TestListTrashWithSearchContinuesNotOlderThanSort(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -121,7 +121,7 @@ func TestListTrashWithSearchContinuesNotOlderThanSort(t *testing.T) {
 
 func TestListTrashWithSearchNotOlderThanTokenKeepsAscendingSort(t *testing.T) {
 	const requestedRV int64 = 1856241819843796993
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	key := &resourcepb.ResourceKey{
 		Namespace: "nsx", Group: "advisor.grafana.app", Resource: "advisors", Name: "deleted-a",
 	}
@@ -224,7 +224,7 @@ func TestListTrashWithSearchFallsBackWhenIndexCannotServeTrash(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+			ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 			searchErr := NewServiceUnavailableError(test.message)
 			grpcStatus, err := status.New(codes.Unavailable, searchErr.Message).WithDetails(searchErr)
 			require.NoError(t, err)
@@ -244,7 +244,7 @@ func TestListTrashWithSearchFallsBackWhenIndexCannotServeTrash(t *testing.T) {
 }
 
 func TestListTrashWithSearchFallsBackFromRemoteUnavailableError(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	backend := &trashBatchFakeBackend{listRV: 77}
 	s, searchClient := newSearchBackedTrashTestServer(nil, backend)
 	searchClient.err = status.Error(codes.Unavailable, "sorting trash by resource version is not available")
@@ -259,7 +259,7 @@ func TestListTrashWithSearchFallsBackFromRemoteUnavailableError(t *testing.T) {
 }
 
 func TestListTrashWithSearchDoesNotFallBackFromSearchContinueToken(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchErr := NewServiceUnavailableError("sorting trash by resource version is not available for this resource until its search index has been rebuilt")
 	grpcStatus, err := status.New(codes.Unavailable, searchErr.Message).WithDetails(searchErr)
 	require.NoError(t, err)
@@ -277,7 +277,7 @@ func TestListTrashWithSearchDoesNotFallBackFromSearchContinueToken(t *testing.T)
 }
 
 func TestListTrashWithSearchContinuesAfterFilteringRows(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	provisionedKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "provisioned"}
 	visibleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "visible"}
 	searchResp := &resourcepb.ResourceSearchResponse{
@@ -306,7 +306,7 @@ func TestListTrashWithSearchContinuesAfterFilteringRows(t *testing.T) {
 }
 
 func TestListTrashWithSearchSkipsGarbageCollectedDeletionMarkers(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	visibleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "visible"}
 	staleKey := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "stale"}
 	searchResp := &resourcepb.ResourceSearchResponse{
@@ -336,7 +336,7 @@ func TestListTrashWithSearchSkipsGarbageCollectedDeletionMarkers(t *testing.T) {
 }
 
 func TestListTrashWithSearchUsesStoreWhenBatchReadsAreUnsupported(t *testing.T) {
-	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(context.Background(), 1))
+	ctx, metricsState := withRequestMetricsState(identity.WithServiceIdentityContext(t.Context(), 1))
 	key := &resourcepb.ResourceKey{Namespace: "nsx", Group: trashSearchTestGroup, Resource: trashSearchTestResource, Name: "a"}
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
@@ -357,7 +357,7 @@ func TestListTrashWithSearchUsesStoreWhenBatchReadsAreUnsupported(t *testing.T) 
 }
 
 func TestListTrashWithSearchKeepsStoreTokenOnStorePath(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchResp := &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,

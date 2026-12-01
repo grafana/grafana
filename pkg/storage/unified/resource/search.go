@@ -33,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/util/workqueue"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
@@ -517,9 +518,7 @@ type searchServer struct {
 	log           log.Logger
 	storage       StorageBackend
 	vectorBackend vector.VectorBackend
-	// Lexical leg for external collections (internal use bleve); nil = unsupported.
-	// Interim until bleve indexes external kinds — then external routes down
-	// the existing bleve leg and this field (and the FTS impl) gets deleted.
+	// PostgreSQL lexical leg for external and cluster collections.
 	externalLexical   vector.LexicalSearcher
 	embedder          *embedder.Embedder
 	reranker          *rerank.Reranker
@@ -1158,10 +1157,16 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(errRes)
 	}
 
+	if err := s.validateVectorSearchNamespace(req.Key); err != nil {
+		return nil, err
+	}
 	if errRes := requireUserNamespace(ctx, req.Key.Namespace); errRes != nil {
 		return nil, GRPCStatusError(errRes)
 	}
 	user, _ := types.AuthInfoFrom(ctx)
+	if err := s.authorizeClusterSearch(user, req.Key, req.Filters); err != nil {
+		return nil, err
+	}
 	if err := s.checkAllowedReadService(user, req.Key.Group, req.Key.Resource); err != nil {
 		return nil, err
 	}
@@ -1181,7 +1186,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		attribute.Int("limit", limit),
 	)
 
-	if err := s.checkVectorSearchRateLimit(ctx, req.Key.Namespace); err != nil {
+	if err := s.checkVectorSearchRateLimit(ctx, user, req.Key.Namespace); err != nil {
 		return nil, err
 	}
 
@@ -1196,7 +1201,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(NewNotFoundError(req.Key))
 	}
 
-	dense, err := s.embedVectorSearchQuery(ctx, req.Key.Namespace, req.Query)
+	dense, err := s.embedVectorSearchQuery(ctx, queryEmbeddingNamespace(req.Key.Namespace), req.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -1215,7 +1220,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 	// Using authz post-filtering for now
 	// Downside is that the results could be lower than expected
 	// For example: VectorSearch returns 10 results, user has access to 3 items, we would only return 3 items
-	allowed, err := s.authorizeVectorSearchResults(ctx, user, req.Key, target.shared, results)
+	allowed, err := s.authorizeVectorSearchResults(ctx, user, req.Key, target.shared || target.collection.Scope == vector.ScopeCluster, results)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()
@@ -1249,7 +1254,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 // Pulled out of VectorSearch to keep that function under the cyclomatic
 // complexity threshold.
 func validateVectorSearchRequest(req *resourcepb.VectorSearchRequest) *resourcepb.ErrorResult {
-	if req.Key == nil || req.Key.Namespace == "" || req.Key.Group == "" || req.Key.Resource == "" {
+	if req.GetKey().GetGroup() == "" || req.GetKey().GetResource() == "" {
 		return NewBadRequestError("missing namespace, group or resource")
 	}
 	if strings.TrimSpace(req.Query) == "" {
@@ -1262,14 +1267,26 @@ func validateVectorSearchRequest(req *resourcepb.VectorSearchRequest) *resourcep
 	return nil
 }
 
+const clusterSearchQuotaPrefix = ClusterNamespace + ":"
+
 // checkVectorSearchRateLimit returns a gRPC status error when the
 // request must be rejected (over quota or limiter unreachable), nil
 // when it should proceed.
-func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, namespace string) error {
+func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, user types.AuthInfo, namespace string) error {
 	if s.rateLimiter == nil {
 		return nil
 	}
-	allowed, count, err := s.rateLimiter.Allow(ctx, namespace, s.rateLimitWindow, s.rateLimitPerTenant)
+	bucket := namespace
+	scope := "tenant"
+	if namespace == "" {
+		scope = "cluster search"
+		bucket = ClusterNamespace
+		if ids := user.GetExtra()[authnlib.ServiceIdentityKey]; len(ids) == 1 && ids[0] != "" {
+			// Rate buckets store their keys in a bounded namespace column.
+			bucket = clusterSearchQuotaPrefix + sha256Hex(ids[0])
+		}
+	}
+	allowed, count, err := s.rateLimiter.Allow(ctx, bucket, s.rateLimitWindow, s.rateLimitPerTenant)
 	if err != nil {
 		s.log.Error("vector search: rate-limit check failed, fail-closed", "err", err, "namespace", namespace)
 		s.vectorMetrics.RateLimiterErrorsTotal.Inc()
@@ -1277,7 +1294,7 @@ func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, namespace
 	}
 	if !allowed {
 		s.vectorMetrics.RateLimitedRequestsTotal.Inc()
-		return status.Errorf(codes.ResourceExhausted, "tenant rate limit exceeded: %d requests in window", count)
+		return status.Errorf(codes.ResourceExhausted, "%s rate limit exceeded: %d requests in window", scope, count)
 	}
 	return nil
 }
@@ -1378,8 +1395,8 @@ func (s *searchServer) storeCachedQueryEmbedding(ctx context.Context, namespace,
 }
 
 // authorizeVectorSearchResults applies the resolved collection's read policy.
-func (s *searchServer) authorizeVectorSearchResults(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, shared bool, results []vector.VectorSearchResult) (map[vectorAuthzKey]bool, error) {
-	if !shared {
+func (s *searchServer) authorizeVectorSearchResults(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, kindLevelRead bool, results []vector.VectorSearchResult) (map[vectorAuthzKey]bool, error) {
+	if !kindLevelRead {
 		return s.batchCheckVectorSearchResults(ctx, user, key, results)
 	}
 	allowed := make(map[vectorAuthzKey]bool, len(results))

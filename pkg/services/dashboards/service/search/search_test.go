@@ -193,7 +193,7 @@ func TestSearchAll_Errors(t *testing.T) {
 				}
 				request := &resourcepb.ResourceSearchRequest{Limit: 1}
 
-				results, err := SearchAll(context.Background(), 1, request, searchFn)
+				results, err := SearchAll(t.Context(), 1, request, searchFn)
 
 				require.True(t, err == tc.err, "returned errors must be passed through unchanged") //nolint:errorlint // Assert identity, not merely membership in the error chain.
 				if tc.richDetails {
@@ -252,7 +252,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 3)
 		assert.Equal(t, 1, callCount)
@@ -275,7 +275,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 2}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 5)
 		assert.Equal(t, "a", results.Hits[0].Title)
@@ -291,7 +291,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 0}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, int64(100000), capturedLimit)
 	})
@@ -305,7 +305,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10, Page: 5, Offset: 999}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), capturedPage)
 		assert.Equal(t, int64(0), capturedOffset)
@@ -328,7 +328,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 1}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, []int64{1, 2, 3}, pages)
 	})
@@ -339,7 +339,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Empty(t, results.Hits)
 	})
@@ -355,7 +355,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 1)
 		assert.Equal(t, 2, callCount, "should stop after one empty page")
@@ -367,7 +367,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.ErrorContains(t, err, "connection refused")
 	})
 
@@ -382,7 +382,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 2}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.ErrorContains(t, err, "timeout")
 	})
 
@@ -403,7 +403,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 3}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 7)
 		assert.Equal(t, []int64{0, 3, 5}, offsets)
