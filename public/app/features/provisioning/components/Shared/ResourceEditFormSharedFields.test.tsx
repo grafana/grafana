@@ -265,8 +265,8 @@ describe('ResourceEditFormSharedFields', () => {
       expect(filenameInput).toHaveValue('test.json');
     });
 
-    it('should render folder and filename fields for the provisioning copy of the dashboard kind', () => {
-      setup({ isNew: true, kind: CORE_KINDS.dashboard });
+    it('should render folder and filename fields for a copy of the dashboard kind', () => {
+      setup({ isNew: true, kind: { ...CORE_KINDS.dashboard } });
 
       expect(screen.getByRole('textbox', { name: /filename/i })).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: /folder/i })).toBeInTheDocument();
