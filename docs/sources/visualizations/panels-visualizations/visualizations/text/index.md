@@ -237,17 +237,13 @@ Before you allow a source, consider the following risks:
 
 Only allow websites that you trust with the data on the dashboard.
 
-## Auto fit panels to content
-
-{{< docs/shared lookup="visualizations/auto-fit-panels.md" source="grafana" version="<GRAFANA_VERSION>" >}}
-
 ## Configuration options
 
 {{< docs/shared lookup="visualizations/config-options-intro.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
 ### Panel options
 
-{{< docs/shared lookup="visualizations/panel-options.md" source="grafana" version="<GRAFANA_VERSION>" >}}
+{{< docs/shared lookup="visualizations/panel-options-2.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
 ### Data options
 
