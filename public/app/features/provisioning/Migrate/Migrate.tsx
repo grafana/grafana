@@ -142,7 +142,11 @@ export function Migrate() {
   // the user never saw. The partial-failure warning offers an explicit
   // migrate-everything action instead.
   const listComplete = failedKinds.length === 0;
-  const migrateAllUnmanaged = allSelected && listComplete;
+  // Rows for the root and for kinds that live outside folders (playlists) are not folders. Picking
+  // only those must stay a selective job, because the full job also exports the folder tree.
+  const realFolderUids = new Set(allFolders.map((folder) => folder.uid));
+  const hasFolderRow = folders.some((folder) => realFolderUids.has(folder.uid));
+  const migrateAllUnmanaged = allSelected && listComplete && hasFolderRow;
   // The migrate-everything job is stats-driven (no refs); a selective migration
   // needs at least one resolved resource ref to send.
   const canSubmit = migrateAllUnmanaged ? folders.length > 0 : selection.resources.length > 0;

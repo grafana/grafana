@@ -664,6 +664,23 @@ describe('Migrate', () => {
       expect(screen.queryByRole('button', { name: /migrate everything/i })).not.toBeInTheDocument();
     });
 
+    it('keeps select-all selective when the only rows are outside folders', async () => {
+      respondWithStats(withPlaylists);
+      respondWithSearch([]);
+      enablePlaylists([
+        { name: 'p1', title: 'Morning rotation' },
+        { name: 'p2', title: 'Ops wall' },
+      ]);
+
+      const { user } = render(<Migrate />);
+
+      await user.click(await screen.findByRole('checkbox', { name: /select all/i }));
+
+      // Only the Playlists row exists, so this is not a full migration, which would export folders.
+      expect(await screen.findByRole('button', { name: /migrate selected \(2\)/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /migrate all/i })).not.toBeInTheDocument();
+    });
+
     it('migrates the playlists of a selected folder via a selective job', async () => {
       respondWithStats(withPlaylists);
       // A dashboard folder next to the Playlists folder, so ticking Playlists is a
