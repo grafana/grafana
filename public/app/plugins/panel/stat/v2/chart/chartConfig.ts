@@ -53,12 +53,14 @@ export interface ChartConfigOptions {
   showArea: boolean;
   /** Large charts show a light grid and axis labels. */
   showAxes: boolean;
+  /** The chart runs to the edge of the panel, so only the top and right keep room for the end dot. */
+  bleed?: boolean;
   timeZone?: TimeZone;
   onHover?: (hover: ChartHover | null) => void;
 }
 
 export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuilder {
-  const { sparkline, frame, theme, color, showArea, showAxes, timeZone, onHover } = options;
+  const { sparkline, frame, theme, color, showArea, showAxes, bleed, timeZone, onHover } = options;
   const builder = new UPlotConfigBuilder(timeZone);
 
   const xField = frame.fields[0];
@@ -68,7 +70,7 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
 
   // Leave room for the end dot so it is not clipped at the edge of the plot.
   const pad = END_DOT_SIZE / 2;
-  builder.setPadding([pad, pad, pad, pad]);
+  builder.setPadding(bleed ? [pad, pad, 0, 0] : [pad, pad, pad, pad]);
 
   builder.setCursor({
     show: Boolean(onHover),
