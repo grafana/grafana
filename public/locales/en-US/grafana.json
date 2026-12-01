@@ -3751,6 +3751,10 @@
       "other-alertmanagers": "Other Alertmanagers",
       "title-alerting-settings": "Alerting settings"
     },
+    "silence-alternatives": {
+      "time-interval": "Need something else? A <1>time interval</1> mutes notifications on a schedule.",
+      "with-maintenance-windows": "Need something else? A <1>time interval</1> mutes notifications on a schedule, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
+    },
     "silence-details": {
       "affected-alerts": "Affected alerts",
       "comment": "Comment",
