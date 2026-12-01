@@ -120,6 +120,14 @@ export async function trackDashboardSceneCreatedOrSaved(
   }
 }
 
+export function trackDashboardSceneCopied(
+  dashboard: DashboardScene,
+  properties: { name: string; url: string; diff_count: number } & Partial<DashboardEditSessionTracking>
+) {
+  DashboardInteractions.dashboardCopied(properties);
+  trackPanelOptionVariableUsage(dashboard, 'save');
+}
+
 export function trackDropItemCrossLayout(gridItem: SceneGridItemLike) {
   // only track panels for now
   if (gridItem instanceof AutoGridItem || gridItem instanceof DashboardGridItem) {

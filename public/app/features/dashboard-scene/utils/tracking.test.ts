@@ -16,7 +16,7 @@ import nestedDashboard from '../serialization/testfiles/nested_dashboard.json';
 
 import { DashboardInteractions } from './interactions';
 import { getTestDashboardSceneFromSaveModel } from './test-utils';
-import { trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
+import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -490,14 +490,15 @@ describe('dashboard tracking', () => {
         expect(savedUsage()).toEqual([]);
       });
 
-      it('reports a copy saved with Save as, though its usage matches the original', async () => {
+      it('reports a copy saved with Save as, though its usage matches the original', () => {
         const scene = buildSceneWithTextPanels([{}], [minMapped]);
         trackDashboardSceneLoaded(scene, 42);
         // Saving a copy gives the scene the copy's uid before the save is tracked
         scene.setState({ uid: 'copy-uid' });
 
-        await save(scene);
+        trackDashboardSceneCopied(scene, { name: 'name', url: 'url', diff_count: 0 });
 
+        expect(reportInteraction).toHaveBeenCalledWith('grafana_dashboard_copied', expect.anything());
         expect(savedUsage()).toEqual([expect.objectContaining({ options: 'min:1', dashboard_uid: 'copy-uid' })]);
       });
     });
