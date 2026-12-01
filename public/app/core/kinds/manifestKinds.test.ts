@@ -50,8 +50,8 @@ describe('kindsFromManifests', () => {
       installed
     );
 
-    expect(kind.getLabel({ upperFirst: false })).toBe('gadget');
-    expect(kind.getPluralLabel()).toBe('Gadgets');
+    expect(kind.getLabel({ upperFirst: false })).toBe('Gadget');
+    expect(kind.getPluralLabel({ upperFirst: false })).toBe('Gadgets');
     expect(kind.icon).toBe('cube');
     expect(kind.folderScoped).toBe(false);
     expect(kind.getRoute).toBeUndefined();

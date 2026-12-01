@@ -31,7 +31,7 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
     kind,
     resource: manifestKind.resource ?? plural.toLowerCase(),
     folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
-    getLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 1, label ?? kind.toLowerCase()),
+    getLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 1, label ?? kind),
     getPluralLabel: translatedLabel(pluginId, `${spec.group}/${kind}`, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
     getRoute:
