@@ -296,10 +296,21 @@ describe('browse-dashboards FolderActionsButton', () => {
     expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
   });
 
-  it('keeps the owner action available on a locked plugin folder', async () => {
-    jest.spyOn(permissions, 'getFolderPermissions').mockReturnValue({ ...mockPermissions, canViewPermissions: false });
+  it.each([
+    {
+      name: 'a locked plugin folder',
+      folder: { ...mockFolder, managedBy: ManagerKind.Plugin, managerAllowsEdits: false },
+      overrides: { canViewPermissions: false },
+    },
+    {
+      name: 'a folder the user can neither move nor delete',
+      folder: mockFolder,
+      overrides: { canViewPermissions: false, canEditFolders: false, canDeleteFolders: false },
+    },
+  ])('shows the menu when "Manage folder owner" is its only action, on $name', async ({ folder, overrides }) => {
+    jest.spyOn(permissions, 'getFolderPermissions').mockReturnValue({ ...mockPermissions, ...overrides });
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
-    const { user } = render(<FolderActionsButton folder={{ ...mockFolder, managedBy: ManagerKind.Plugin }} />);
+    const { user } = render(<FolderActionsButton folder={folder} />);
 
     await user.click(screen.getByRole('button', { name: 'Folder actions' }));
     expect(screen.getByRole('menuitem', { name: 'Manage folder owner' })).toBeVisible();
@@ -325,7 +336,11 @@ describe('browse-dashboards FolderActionsButton', () => {
   });
 
   it('renders only "Manage permissions" for a plugin-managed folder whose plugin does not allow edits', async () => {
-    render(<FolderActionsButton folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app' }} />);
+    render(
+      <FolderActionsButton
+        folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: false }}
+      />
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
     expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();

@@ -42,7 +42,7 @@ describe('FolderPageTitle', () => {
 
     expect(screen.getByRole('heading', { name: 'App folder' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
-    expect(screen.getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+    expect(screen.getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
   });
 
   it('renders the extra controls', () => {
