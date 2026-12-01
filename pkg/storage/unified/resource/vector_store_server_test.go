@@ -1045,7 +1045,7 @@ func TestStripContentNUL(t *testing.T) {
 		{Content: "a\x00b\x00", Title: "t\x00", Subresource: "s\x00", Folder: "f\x00", Metadata: []byte("{\"k\\u0000\":1}")},
 		{Content: "clean"},
 	}
-	stripContentNUL(inputs)
+	require.NoError(t, stripContentNUL(inputs))
 	assert.Equal(t, "ab", inputs[1].Content)
 	assert.Equal(t, "clean", inputs[2].Content)
 	assert.Equal(t, "t\x00", inputs[1].Title, "only content is rewritten")
@@ -1085,5 +1085,40 @@ func TestVectorStore_NULContent(t *testing.T) {
 		require.Len(t, store.replaceCalls, 1)
 		assert.Empty(t, store.replaceCalls[0].Changed)
 		assert.Len(t, store.replaceCalls[0].MetadataOnly, 1)
+	})
+}
+
+func TestVectorStore_NULContentSizeLimit(t *testing.T) {
+	atLimit := strings.Repeat("a", maxContentBytes)
+	t.Run("max size plus NUL is rejected on both RPCs", func(t *testing.T) {
+		store := &fakeWriteStore{}
+		s := newTestVectorStoreServer(store)
+		req := validUpsertReq()
+		req.Inputs[0].Content = atLimit + "\x00"
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		_, err = s.UpsertSubresources(vsAuthedCtx(), &resourcepb.VectorUpsertSubresourcesRequest{
+			Namespace: "ns", Group: "g", Resource: "r", Uid: "ent-1",
+			Inputs: []*resourcepb.EmbeddingInput{{Subresource: "chunk/0", Content: atLimit + "\x00", Title: "T"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		assert.Empty(t, store.upserts)
+		assert.Empty(t, store.replaceCalls)
+	})
+	t.Run("exactly max size is accepted", func(t *testing.T) {
+		s := newTestVectorStoreServer(&fakeWriteStore{})
+		req := validUpsertReq()
+		req.Inputs[0].Content = atLimit
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.NoError(t, err)
+	})
+	t.Run("all-NUL rejected on UpsertSubresources", func(t *testing.T) {
+		s := newTestVectorStoreServer(&fakeWriteStore{})
+		_, err := s.UpsertSubresources(vsAuthedCtx(), &resourcepb.VectorUpsertSubresourcesRequest{
+			Namespace: "ns", Group: "g", Resource: "r", Uid: "ent-1",
+			Inputs: []*resourcepb.EmbeddingInput{{Subresource: "chunk/0", Content: "\x00", Title: "T"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
 	})
 }
