@@ -43,7 +43,7 @@ export function SchemaPlayground({
   const pending = preview.draft !== draft || preview.item !== item;
   const error = preview.error;
   const [showDiff, setShowDiff] = useState(false);
-  const [copyStatus, setCopyStatus] = useState('');
+  const [copyFeedback, setCopyFeedback] = useState<{ draft: string; message: string }>();
   const [beforeReset, setBeforeReset] = useState<string>();
   const [assistant, setAssistant] = useState<{ base: string; item: SettingsSchema; proposal?: DraftProposal }>();
   const activeAssistant = assistant?.base === draft && assistant.item === item ? assistant : undefined;
@@ -51,12 +51,11 @@ export function SchemaPlayground({
   const changed = draft !== original;
 
   const changeText = (value: string) => {
-    if (value === draft) {
-      return;
+    if (value !== draft) {
+      onDraftChange(value);
+      setCopyFeedback(undefined);
+      setAssistant(undefined);
     }
-    onDraftChange(value);
-    setCopyStatus('');
-    setAssistant(undefined);
   };
   const format = () => {
     try {
@@ -66,21 +65,22 @@ export function SchemaPlayground({
     }
   };
   const copy = async () => {
+    const feedback = { draft, message: '' };
+    const showFeedback = (message: string) =>
+      setCopyFeedback((current) => (current === feedback ? { ...feedback, message } : current));
+    setCopyFeedback(feedback);
     try {
       await navigator.clipboard.writeText(draft);
-      setCopyStatus(t('unified-settings.preview.copied', 'Schema copied'));
+      showFeedback(t('unified-settings.preview.copied', 'Schema copied'));
     } catch {
-      setCopyStatus(t('unified-settings.preview.copy-failed', 'Could not copy. Select the JSON and copy it manually.'));
+      showFeedback(t('unified-settings.preview.copy-failed', 'Could not copy. Select the JSON and copy it manually.'));
     }
   };
 
   useEffect(() => {
-    if (!pending) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setPreview((previous) => resolvePreview(draft, item, previous));
-    }, 400);
+    const timer = pending
+      ? window.setTimeout(() => setPreview((previous) => resolvePreview(draft, item, previous)), 400)
+      : undefined;
     return () => window.clearTimeout(timer);
   }, [draft, item, pending]);
 
@@ -118,7 +118,7 @@ export function SchemaPlayground({
               size="sm"
               icon="code-branch"
               aria-pressed={showDiff}
-              onClick={() => setShowDiff(!showDiff)}
+              onClick={() => setShowDiff((previous) => !previous)}
             >
               {showDiff
                 ? t('unified-settings.preview.edit', 'Editor')
@@ -243,7 +243,7 @@ export function SchemaPlayground({
             ) : (
               t('unified-settings.preview.unchanged', 'Installed schema · no changes')
             )}
-            {!proposal && copyStatus && <div>{copyStatus}</div>}
+            {!proposal && copyFeedback?.draft === draft && copyFeedback.message && <div>{copyFeedback.message}</div>}
           </div>
         </section>
         <section className={styles.column} aria-label={t('unified-settings.preview.form', 'Form preview')}>

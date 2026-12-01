@@ -1561,6 +1561,14 @@ async function userOpen(name: string) {
 const openAdvanced = () => userOpen('Advanced');
 
 describe('schema playground', () => {
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((resolvePromise) => {
+      resolve = resolvePromise;
+    });
+    return { promise, resolve };
+  }
+
   describe('Assistant proposals', () => {
     beforeEach(() => {
       mockAssistantAvailable = true;
@@ -1586,14 +1594,6 @@ describe('schema playground', () => {
       await user.type(screen.getByRole('textbox', { name: /ask assistant to focus the form/i }), prompt);
       await user.click(screen.getByRole('button', { name: 'Propose edit' }));
       return user;
-    }
-
-    function deferred<T>() {
-      let resolve: (value: T) => void = () => {};
-      const promise = new Promise<T>((resolvePromise) => {
-        resolve = resolvePromise;
-      });
-      return { promise, resolve };
     }
 
     async function startProposal(item?: SettingsSchema, prompt?: string) {
@@ -1859,6 +1859,34 @@ describe('schema playground', () => {
     await user.click(screen.getByRole('button', { name: 'Format' }));
     expect(screen.getByRole('textbox', { name: 'code editor' })).toHaveValue(JSON.stringify(spec, null, 2));
     expect(await screen.findByText('Showing the last valid preview.')).toBeVisible();
+  });
+
+  it('keeps feedback for the latest copy when an earlier copy fails later', async () => {
+    const { user } = await renderLoaded();
+    const earlierCopy = deferred<void>();
+    const writeText = jest
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockReturnValueOnce(
+        earlierCopy.promise.then(() => {
+          throw new Error('Clipboard access was denied');
+        })
+      )
+      .mockResolvedValueOnce(undefined);
+    try {
+      await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+      const copy = screen.getByRole('button', { name: 'Copy definition' });
+      await user.click(copy);
+      const draft = '{"type":"object","properties":{}}';
+      fireEvent.change(screen.getByRole('textbox', { name: 'code editor' }), { target: { value: draft } });
+      await user.click(copy);
+      expect(writeText).toHaveBeenNthCalledWith(2, draft);
+      expect(await screen.findByText('Schema copied')).toBeVisible();
+
+      await act(async () => earlierCopy.resolve());
+      expect(screen.getByText('Schema copied')).toBeVisible();
+    } finally {
+      writeText.mockRestore();
+    }
   });
 
   it('requires unsaved settings to be resolved before entering preview', async () => {

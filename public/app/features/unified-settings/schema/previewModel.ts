@@ -25,17 +25,25 @@ export function resolvePreview(draft: string, item: SettingsSchema, previous?: P
       revision: previous ? previous.revision + (unchanged ? 0 : 1) : 0,
     };
   } catch (err) {
+    const retained = previous?.item === item ? previous.model : undefined;
     return {
       draft,
       item,
-      model: previous?.model ?? isolatePreview(parseSettingsSchema(item)),
-      revision: previous?.revision ?? 0,
+      model: retained ?? isolatePreview(parseSettingsSchema(item)),
+      revision: previous ? previous.revision + (retained ? 0 : 1) : 0,
       error: err instanceof Error ? err.message : t('unified-settings.preview.invalid', 'Invalid schema'),
     };
   }
 }
 
-export function parsePreview(text: string, item: SettingsSchema): SettingsModel {
+function exceedsNestingLimit(value: unknown, depth: number): boolean {
+  return (
+    (isObject(value) || Array.isArray(value)) &&
+    (depth > 32 || Object.values(value).some((child) => exceedsNestingLimit(child, depth + 1)))
+  );
+}
+
+export function parsePreviewDefinition(text: string) {
   if (text.length > 100_000) {
     throw new Error(t('unified-settings.preview.size', 'Keep the schema under 100,000 characters.'));
   }
@@ -46,21 +54,14 @@ export function parsePreview(text: string, item: SettingsSchema): SettingsModel 
     );
   }
   // Bound all input, including defaults and extension payloads, before the renderer traverses it.
-  const pending: Array<{ value: Record<string, unknown> | unknown[]; depth: number }> = [{ value: spec, depth: 0 }];
-  while (pending.length) {
-    const entry = pending.pop();
-    if (!entry) {
-      break;
-    }
-    if (entry.depth > 32) {
-      throw new Error(t('unified-settings.preview.depth', 'Keep schema nesting within 32 levels.'));
-    }
-    for (const value of Object.values(entry.value)) {
-      if (isObject(value) || Array.isArray(value)) {
-        pending.push({ value, depth: entry.depth + 1 });
-      }
-    }
+  if (exceedsNestingLimit(spec, 0)) {
+    throw new Error(t('unified-settings.preview.depth', 'Keep schema nesting within 32 levels.'));
   }
+  return { ...spec, properties: spec.properties };
+}
+
+export function parsePreview(text: string, item: SettingsSchema): SettingsModel {
+  const spec = parsePreviewDefinition(text);
   const model = parseSettingsSchema({ ...item, spec: { ...item.spec, settings: { ...item.spec.settings, spec } } });
   if (model.issues.length) {
     throw new Error(
