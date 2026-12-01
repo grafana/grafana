@@ -25,7 +25,7 @@ import {
   throwIfEmpty,
 } from 'rxjs/operators';
 
-import { AppEvents, DataQueryErrorType, deprecationWarning, generateUUID } from '@grafana/data';
+import { AppEvents, DataQueryErrorType, deprecationWarning, generateUUID, locationUtil } from '@grafana/data';
 import {
   type BackendSrv as BackendService,
   type BackendSrvRequest,
@@ -306,7 +306,8 @@ export class BackendSrv implements BackendService {
       }
 
       if (options.url.startsWith('/')) {
-        options.url = options.url.substring(1);
+        // The page's <base href> adds the sub-path to relative URLs, so remove it first if the URL already has it.
+        options.url = locationUtil.stripBaseFromUrl(options.url).substring(1);
       }
 
       if (options.headers?.Authorization) {
