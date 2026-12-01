@@ -46,6 +46,19 @@ func (fakeUpdateAuthz) CanWriteAllRules(context.Context, identity.Requester) (bo
 	return true, nil
 }
 
+// fakeScopedUpdateAuthz authorizes every change for a user who can't write all rules.
+type fakeScopedUpdateAuthz struct {
+	ruleAccessControlService
+}
+
+func (fakeScopedUpdateAuthz) CanWriteAllRules(context.Context, identity.Requester) (bool, error) {
+	return false, nil
+}
+
+func (fakeScopedUpdateAuthz) AuthorizeRuleGroupWrite(context.Context, identity.Requester, *ngrulesvc.GroupDelta) error {
+	return nil
+}
+
 type transactionManagerFunc func(context.Context, func(context.Context) error) error
 
 func (f transactionManagerFunc) InTransaction(ctx context.Context, work func(context.Context) error) error {
@@ -185,6 +198,35 @@ func TestUpdateAlertRuleGroupInterval(t *testing.T) {
 	t.Run("stores the rule's interval with group writes", func(t *testing.T) {
 		require.Equal(t, int64(300), update(t, WriteOptions{GroupWrites: true}).IntervalSeconds)
 	})
+}
+
+func TestUpdateAlertRulePause(t *testing.T) {
+	stored := models.RuleGen.With(models.RuleMuts.WithIsPaused(false)).GenerateRef()
+	stored.NotificationSettings = nil
+	updated := stored.Copy()
+	updated.IsPaused = true
+
+	for name, authz := range map[string]ruleAccessControlService{
+		"a user who can write all rules":  fakeUpdateAuthz{},
+		"a user who can write some rules": fakeScopedUpdateAuthz{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := fakes.NewRuleStore(t)
+			store.Rules[stored.OrgID] = []*models.AlertRule{stored.Copy()}
+			var persisted *models.AlertRule
+			store.Hook = func(cmd any) error {
+				if updates, ok := cmd.([]models.UpdateRule); ok {
+					persisted = updates[0].New.Copy()
+				}
+				return nil
+			}
+			service := &legacyRuleService{ruleStore: store, provenanceStore: fakes.NewFakeProvisioningStore(), xact: store, authz: authz}
+			_, err := service.UpdateAlertRule(t.Context(), &user.SignedInUser{OrgID: stored.OrgID}, *updated, utils.ManagerProperties{}, WriteOptions{})
+			require.NoError(t, err)
+			require.NotNil(t, persisted, "pausing the rule is a change")
+			require.True(t, persisted.IsPaused)
+		})
+	}
 }
 
 func TestListAlertRules(t *testing.T) {

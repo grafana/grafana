@@ -623,7 +623,8 @@ func (service *legacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 		}
 		storedRule = existing
 	} else {
-		delta, err := ngrulesvc.CalculateRuleUpdate(ctx, service.ruleStore, &models.AlertRuleWithOptionals{AlertRule: rule})
+		// A rule written through the rules API always carries its paused state.
+		delta, err := ngrulesvc.CalculateRuleUpdate(ctx, service.ruleStore, &models.AlertRuleWithOptionals{AlertRule: rule, HasPause: true})
 		if err != nil {
 			return models.AlertRule{}, err
 		}
