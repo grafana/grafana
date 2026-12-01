@@ -283,7 +283,9 @@ type fakeVector struct {
 
 	backfillJobs        []backfillJobCall
 	createBackfillErr   error
+	backfillVersionErr  error
 	reopenBackfillCalls int
+	entityLockErr       error
 
 	counts    []vector.EmbeddingCount
 	countsErr error
@@ -533,6 +535,9 @@ func (f *fakeVector) CreateBackfillJob(_ context.Context, model, res string, sto
 func (f *fakeVector) BackfillContentVersion(_ context.Context, model, partition string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.backfillVersionErr != nil {
+		return 0, f.backfillVersionErr
+	}
 	for _, job := range f.backfillJobs {
 		if job.Model == model && job.Resource == partition {
 			return job.ContentVersion, nil
@@ -567,6 +572,9 @@ func (f *fakeVector) TryAcquireReconcilerLock(context.Context) (func(), bool, er
 	}, true, nil
 }
 func (f *fakeVector) WithEntityLock(ctx context.Context, _, _, _ string, fn func(context.Context) error) error {
+	if f.entityLockErr != nil {
+		return f.entityLockErr
+	}
 	return fn(ctx)
 }
 

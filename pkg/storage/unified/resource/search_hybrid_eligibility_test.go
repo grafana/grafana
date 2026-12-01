@@ -495,6 +495,14 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		require.Equal(t, codes.InvalidArgument, status.Code(err))
 		require.ErrorContains(t, err, "cluster search supports only the uid filter")
 		require.Equal(t, resolveCalls, backend.resolveCalls)
+
+		emptyUID := []*resourcepb.Requirement{{Key: "uid", Operator: "in"}}
+		hybrid.Filters, semantic.Filters = emptyUID, emptyUID
+		_, err = s.HybridSearch(ctx, hybrid)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		_, err = s.VectorSearch(ctx, semantic)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.Equal(t, resolveCalls, backend.resolveCalls)
 	})
 	t.Run("quota is shared across RPCs and isolated by service", func(t *testing.T) {
 		limiter := &perBucketRateLimiter{counts: map[string]int64{}}

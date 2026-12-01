@@ -2353,16 +2353,20 @@ func TestReconciler_TenantManifestDoesNotCheckpointPastClusterChanges(t *testing
 	}
 }
 
-func TestReconciler_ClusterRevisionMismatchKeepsIndexingTenantWrites(t *testing.T) {
+func TestReconciler_ClusterFailureKeepsIndexingTenantWrites(t *testing.T) {
 	const group, plural = "catalog.example.test", "systemschemas"
 	const storedRevision = 2
 	tenant := fakeBuilder{group: "tenant.example.test", resource: "widgets"}
 	for _, tc := range []struct {
 		name             string
 		manifestRevision int
+		lockErr          error
+		versionErr       error
 	}{
-		{"manifest rolled back", storedRevision - 1},
-		{"backfill has not reopened", storedRevision + 1},
+		{name: "manifest rolled back", manifestRevision: storedRevision - 1},
+		{name: "backfill has not reopened", manifestRevision: storedRevision + 1},
+		{name: "cluster lock fails", manifestRevision: storedRevision, lockErr: errBoom},
+		{name: "backfill version lookup fails", manifestRevision: storedRevision, versionErr: errBoom},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			manifest := &app.ManifestData{
@@ -2386,10 +2390,13 @@ func TestReconciler_ClusterRevisionMismatchKeepsIndexingTenantWrites(t *testing.
 			}}
 			vec := newFakeVector()
 			vec.latestRV = snowflakeRV(100)
+			vec.entityLockErr = tc.lockErr
+			vec.backfillVersionErr = tc.versionErr
 			require.NoError(t, vec.CreateBackfillJob(t.Context(), testModel, plural, vec.latestRV, storedRevision))
+			text := &fakeText{dim: 4}
 			s, err := New(Options{
 				Storage: st, VectorBackend: vec, BuilderProvider: registry,
-				BatchEmbedder: embedder.NewBatchEmbedder(*newFakeEmbedder(&fakeText{dim: 4})),
+				BatchEmbedder: embedder.NewBatchEmbedder(*newFakeEmbedder(text)),
 			})
 			require.NoError(t, err)
 
@@ -2398,13 +2405,21 @@ func TestReconciler_ClusterRevisionMismatchKeepsIndexingTenantWrites(t *testing.
 			assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "schema"))
 			assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "late-schema"))
 			assert.Equal(t, snowflakeRV(100), vec.latestRV)
+			require.Equal(t, 1, text.calls)
 
+			s.sweep(t.Context())
+			assert.Equal(t, snowflakeRV(100), vec.latestRV)
+			assert.Equal(t, 1, text.calls, "replaying the tenant write should reuse its stored embedding")
+
+			vec.entityLockErr = nil
+			vec.backfillVersionErr = nil
 			manifest.Embed[plural] = app.ManifestResourceEmbed{ReembedVersion: storedRevision}
 			configs.Reload([]*app.ManifestData{manifest})
 			s.sweep(t.Context())
 			assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "schema"))
 			assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "late-schema"))
 			assert.Equal(t, snowflakeRV(120), vec.latestRV)
+			assert.Equal(t, 3, text.calls, "only the two cluster objects need embeddings after recovery")
 		})
 	}
 }

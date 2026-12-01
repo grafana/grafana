@@ -568,7 +568,7 @@ func (s *Reconciler) reconcileCollection(ctx context.Context, builder embed.Buil
 	})
 	if err != nil {
 		s.log.Error("reconciler: sweep cluster collection", "group", builder.Group(), "resource", builder.Resource(), "err", err)
-		return sinceRv, false, false
+		return sinceRv, ctx.Err() == nil, true
 	}
 	return proven, complete, failed
 }

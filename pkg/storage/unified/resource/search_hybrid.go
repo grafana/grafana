@@ -183,6 +183,9 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 		if filter.GetKey() != "uid" {
 			return status.Error(codes.InvalidArgument, "cluster search supports only the uid filter")
 		}
+		if len(filter.GetValues()) == 0 {
+			return status.Error(codes.InvalidArgument, "cluster search uid filter requires at least one value")
+		}
 	}
 	return nil
 }
