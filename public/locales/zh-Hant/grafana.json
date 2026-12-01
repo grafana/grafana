@@ -878,7 +878,8 @@
       "label-disabled": "資料來源",
       "message": {
         "please-select-a-data-source": "請選擇一個資料來源"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "必須滿足閾值條件才能觸發警報的期間。選擇「無」表示條件一旦符合，即可觸發警報。",
@@ -1927,7 +1928,8 @@
           "title": "資料來源"
         },
         "label": "資料來源",
-        "required-message": "請選擇一個資料來源"
+        "required-message": "請選擇一個資料來源",
+        "rules-sources-error": ""
       },
       "error": "無法匯入警報規則：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "預覽設定",
         "preview-rules-aria": "預覽警示規則",
         "routing": "通知路由",
-        "routing-none": "未選取政策樹",
         "routing-tree": "政策樹：{{name}}",
         "rules-error": "",
         "rules-skipped": "警示規則不會匯入。",
@@ -3268,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中檢視規則",
         "body": "這裡不再顯示其警示和錄製規則。",
         "inline-action": "檢視",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理",
         "title_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理"
       },
@@ -3314,6 +3317,10 @@
       "recording-rules": "錄製規則",
       "return-button": {
         "title": "警報規則"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "使用新體驗",
@@ -4304,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "清除",
-      "text-loading": "正在載入…"
+      "text-loading": "正在載入…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "抱歉，您沒有讀取警示規則的權限。",
@@ -15370,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：檔案佈建",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理儲存庫",
       "plugin": "管理者：外掛程式 {{id}}",
@@ -18015,6 +18024,7 @@
           "binary-operation": "二元運算",
           "reduce-row": "減少列",
           "row-index": "列索引",
+          "template": "",
           "unary-operation": "一元運算"
         }
       },
@@ -18717,6 +18727,18 @@
         "prepare-spatial-field": "準備空間欄位",
         "transform": "轉變"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

@@ -2,16 +2,21 @@
 
 > **@grafana/plugin-compat is currently in ALPHA**.
 
-Compatibility shims that let Grafana plugins adopt new Grafana host APIs right
-away, with an automatic fallback for hosts that don't have them yet. Published
-and versioned independently of Grafana's release cycle so plugin authors can
-pin it without coupling to a Grafana version.
+Compatibility shims that let Grafana plugins adopt new Grafana host APIs right away, with an automatic fallback for hosts that don't have them yet. Published and versioned independently of Grafana's release cycle so plugin authors can pin it without coupling to a Grafana version.
 
-Each function checks for the new host API at runtime and falls back to the
-legacy equivalent when it's not available, so a single call works across
-Grafana versions.
+Each function checks for the new host API at runtime and falls back to the legacy equivalent when it's not available, so a single call works across Grafana versions.
 
 Ships both ESM and CommonJS builds, so it works with `import` and `require`.
+
+## Install
+
+```sh
+npm install @grafana/plugin-compat
+```
+
+### Peer dependencies
+
+The package declares these peer dependencies: `@grafana/data`, `@grafana/runtime` and `@grafana/schema` at `>=12.0.0`, and `react` at `>=18`.
 
 ## Domains
 

@@ -1,7 +1,6 @@
 package rulesequence
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -27,7 +26,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationRuleSequenceUnifiedStorageOnly(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelperWithRuleSequences(t)
 
 	common.CreateTestFolder(t, helper, "test-folder")

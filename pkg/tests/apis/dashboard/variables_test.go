@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,7 +47,7 @@ func TestIntegrationVariables(t *testing.T) {
 }
 
 func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils.ResourceInfo) {
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := helper.Org1.Admin
 	editor := helper.Org1.Editor
 	viewer := helper.Org1.Viewer
@@ -273,7 +272,7 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 // testVariablesAcrossVersions checks that a variable written through one version
 // is read, listed, filtered, updated and deleted through the other with the same spec.
 func testVariablesAcrossVersions(t *testing.T, helper *apis.K8sTestHelper) {
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := helper.Org1.Admin
 	betaClient := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: dashv2beta1.VariableResourceInfo.GroupVersionResource()})
 	stableClient := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: dashv2.VariableResourceInfo.GroupVersionResource()})
@@ -380,7 +379,7 @@ func TestIntegrationVariablesFlagDisabled(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	const denyReason = "global dashboard variables feature is not enabled"
 
 	for _, info := range variableResourceInfos {

@@ -402,7 +402,7 @@ func TestRemoteIndexStore_StoreErrors(t *testing.T) {
 
 func TestRetryRemoteIndexStoreValue(t *testing.T) {
 	useFastSnapshotStoreRetries(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var attempts int
 	got, err := retryRemoteIndexStoreValue(ctx, snapshotStoreOpListIndexKeys, testLogger, func() (string, error) {
@@ -419,7 +419,7 @@ func TestRetryRemoteIndexStoreValue(t *testing.T) {
 
 func TestRetryRemoteIndexStoreValue_NonRetryable(t *testing.T) {
 	useFastSnapshotStoreRetries(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var attempts int
 	_, err := retryRemoteIndexStoreValue(ctx, snapshotStoreOpListIndexKeys, testLogger, func() (string, error) {

@@ -3190,6 +3190,7 @@
         },
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
+        "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Turn on to pause evaluation for this recording rule."
         },
         "select-folder-first-tooltip": "Select a folder first",
-        "ungroup-warning": "This action is irreversible. After you save, you will not be able to add it back to a group.",
-        "ungroup-warning-title": "This will remove the alert rule from its group"
+        "ungrouped-rule-description": "This rule has its own evaluation interval. Older rules may still be in an evaluation group, where the group sets the interval."
       },
       "evaluation-behaviour": {
         "description": {
@@ -3297,8 +3297,10 @@
         "inline_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
         "inline_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
         "inline-action": "View",
+        "inline-unknown-count": "Data sources are managed by the Prometheus Alerting plugin",
         "title_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
-        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin"
+        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
+        "title-unknown-count": "Data sources are managed by the Prometheus Alerting plugin"
       },
       "ds-error": {
         "title": "Cannot load rules for this datasource"
@@ -3345,6 +3347,10 @@
       "recording-rules": "Recording rules",
       "return-button": {
         "title": "Alert rules"
+      },
+      "rules-sources-error": {
+        "body": "Data source-managed rules are missing from the results.",
+        "title": "Could not load the data source list"
       },
       "toggle": {
         "use-new-experience": "Use new experience",
@@ -4971,6 +4977,10 @@
       "cancel-label": "Cancel",
       "create-label": "Create",
       "name-label": "Folder name"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
     },
     "new-provisioned-folder-form": {
       "button-create": "Create",
@@ -12774,6 +12784,8 @@
       "has-error": "Has errors",
       "has-error-fields": "Has error fields",
       "has-stacktrace": "Has a stack trace",
+      "is-from-time-machine": "Dropped log, temporarily available",
+      "is-from-time-machine-tooltip": "This log line was dropped by Adaptive Logs but remains available for a limited time",
       "is-sampled": "Is sampled",
       "show-less": "show less",
       "show-more": "show more",
@@ -14065,6 +14077,8 @@
       "error-conflict": "This notebook changed while you were adding to it. Try again to add the panel to the latest version.",
       "error-generic": "Failed to add the panel to the notebook",
       "error-open-conflict": "This notebook changed since it was opened. Reload it and try again.",
+      "include-annotations": "Include annotations",
+      "include-annotations-description": "Copy the annotations this panel is showing now. They won't update afterwards.",
       "list-error": "Failed to load notebooks",
       "list-error-body": "Something went wrong loading your notebooks. Try again, or create a new one instead.",
       "list-label": "Notebooks",
@@ -14105,7 +14119,8 @@
       "conflict-confirm": "Save and overwrite",
       "conflict-text": "Would you still like to save this notebook?",
       "conflict-title": "Someone else has updated this notebook",
-      "error-conflict": "Someone else saved this notebook first."
+      "error-conflict": "Someone else saved this notebook first.",
+      "error-title": "Notebook not saved"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14258,6 +14273,13 @@
       "swatch-placeholder-aria-label": "Pick a color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "Assign colors by",
+      "assignment-series-index": "Series index",
+      "assignment-series-index-description": "Use the next color for each series",
+      "assignment-series-name": "Series name",
+      "assignment-series-name-description": "Give each series the same color everywhere its name appears",
+      "assignment-value": "Value",
+      "assignment-value-description": "Give each value the same color everywhere it appears. Different values can share a color.",
       "color-by-label": "Color series by",
       "reverse-label": "Reverse colors"
     },
@@ -14546,7 +14568,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "Interval for {{itemValue}}",
       "aria-label-playlist-item": "Playlist item, {{itemType}}, {{itemValue}}",
+      "interval-help": "Dashboard interval, e.g. 30s, 5m or 1h. Blank uses the playlist interval.",
+      "interval-placeholder": "Default ({{interval}})",
+      "invalid-interval": "Invalid interval. Use a duration such as 30s, 5m or 1h.",
       "multiple-dashboards-found": "Multiple items found: {{items}}",
       "no-dashboards-found": "No dashboards found",
       "not-found": "Not found: {{items}}"
@@ -14582,6 +14608,7 @@
       "add-title-label": "Add by title",
       "cancel": "Cancel",
       "heading": "Add dashboards",
+      "interval-invalid": "Invalid interval, e.g. 30s, 5m or 1h",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval is required",
@@ -15494,6 +15521,7 @@
       "actions": "Managed resource actions",
       "classic-file-provisioning": "Managed by: File provisioning",
       "file-provisioning": "Managed by: Grafana configuration",
+      "grafana-cloud": "Managed by: Grafana Cloud",
       "kubectl": "Managed by: Kubectl",
       "manage-repository": "Manage repository",
       "plugin": "Managed by: Plugin {{id}}",
