@@ -8,6 +8,7 @@ import {
   findKindByResource,
   getAppKinds,
   getKinds,
+  isSameKind,
   subscribeToAppKinds,
 } from './coreKinds';
 
@@ -65,6 +66,21 @@ describe('findKind', () => {
   it('finds nothing for a kind the group does not serve', () => {
     expect(findKind('dashboard.grafana.app', 'Playlist')).toBeUndefined();
   });
+
+  it('finds nothing without a group or a kind', () => {
+    expect(findKind(undefined, 'DataSource')).toBeUndefined();
+    expect(findKind('dashboard.grafana.app', undefined)).toBeUndefined();
+  });
+});
+
+describe('isSameKind', () => {
+  it('matches a copy of a kind by its group and kind', () => {
+    expect(isSameKind({ ...CORE_KINDS.dashboard }, CORE_KINDS.dashboard)).toBe(true);
+  });
+
+  it('tells apart kinds with the same name in different groups', () => {
+    expect(isSameKind({ group: 'dashboardv2.example.app', kind: 'Dashboard' }, CORE_KINDS.dashboard)).toBe(false);
+  });
 });
 
 describe('findKindByResource', () => {
@@ -75,6 +91,11 @@ describe('findKindByResource', () => {
 
   it('finds nothing for a resource the group does not serve', () => {
     expect(findKindByResource('folder.grafana.app', 'dashboards')).toBeUndefined();
+  });
+
+  it('finds nothing without a group or a resource', () => {
+    expect(findKindByResource(undefined, CORE_KINDS.datasource.resource)).toBeUndefined();
+    expect(findKindByResource('dashboard.grafana.app', undefined)).toBeUndefined();
   });
 
   it('finds a kind served inside a collection group', () => {
