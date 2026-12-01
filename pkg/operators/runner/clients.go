@@ -2,6 +2,7 @@ package runner
 
 import (
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -96,25 +97,53 @@ func TokenExchangeClient(cfg *setting.Cfg) (*authn.TokenExchangeClient, error) {
 
 // RESTConfig builds a client config for the apiserver at [operator]
 // serverURLKey, exchanging tokens for audience. It builds its own TLS settings
-// and token exchange client; operators should use [Clients.RESTConfig].
+// and token exchange client; operators should use [Clients].
 func RESTConfig(cfg *setting.Cfg, serverURLKey, audience string) (*rest.Config, error) {
 	return NewClients(cfg).RESTConfig(serverURLKey, audience)
 }
 
-// Clients builds the TLS settings and token exchange client once, so every
-// apiserver client of an operator shares them and one token cache.
-type Clients struct {
+// Clients builds the apiserver clients of an operator. The host picks the
+// implementation: [NewClients] for an operator in its own process,
+// [NewLoopbackClients] for one hosted in the Grafana server.
+type Clients interface {
+	// RESTConfig returns a client config for the apiserver at [operator]
+	// serverURLKey, authenticated for audience. Each API group can live on its
+	// own apiserver, so each gets its own config.
+	RESTConfig(serverURLKey, audience string) (*rest.Config, error)
+	// RESTClient returns an untyped client like RESTConfig. It serves dynamic
+	// clients and keys listers; an API group's apiserver usually expects the
+	// group as audience.
+	RESTClient(serverURLKey, audience string) (rest.Interface, error)
+}
+
+// ErrNotRemote is returned by [Remote] for an operator hosted in the Grafana
+// server, whose loopback config carries its own credentials.
+var ErrNotRemote = errors.New("the operator needs the [operator] TLS and token exchange settings and cannot run in the Grafana server")
+
+// Remote returns the [RemoteClients] behind c, for an operator that needs the
+// TLS settings or token exchange client directly.
+func Remote(c Clients) (*RemoteClients, error) {
+	remote, ok := c.(*RemoteClients)
+	if !ok {
+		return nil, ErrNotRemote
+	}
+	return remote, nil
+}
+
+// RemoteClients builds the TLS settings and token exchange client once, so
+// every apiserver client of an operator shares them and one token cache.
+type RemoteClients struct {
 	cfg      *setting.Cfg
 	mu       sync.Mutex
 	tls      *rest.TLSClientConfig
 	exchange *authn.TokenExchangeClient
 }
 
-func NewClients(cfg *setting.Cfg) *Clients {
-	return &Clients{cfg: cfg}
+func NewClients(cfg *setting.Cfg) *RemoteClients {
+	return &RemoteClients{cfg: cfg}
 }
 
-func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
+func (c *RemoteClients) TLSConfig() (rest.TLSClientConfig, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.tls == nil {
@@ -127,7 +156,7 @@ func (c *Clients) TLSConfig() (rest.TLSClientConfig, error) {
 	return *c.tls, nil
 }
 
-func (c *Clients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
+func (c *RemoteClients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.exchange == nil {
@@ -140,12 +169,10 @@ func (c *Clients) TokenExchangeClient() (*authn.TokenExchangeClient, error) {
 	return c.exchange, nil
 }
 
-// RESTConfig builds a client config for the apiserver at [operator]
-// serverURLKey, exchanging tokens for audience. Each API group can live on its
-// own apiserver, so each gets its own config.
-func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error) {
-	cfg := c.cfg
-	serverURL := cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
+// RESTConfig exchanges tokens for audience to reach the apiserver at
+// [operator] serverURLKey.
+func (c *RemoteClients) RESTConfig(serverURLKey, audience string) (*rest.Config, error) {
+	serverURL := c.cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
 	if serverURL == "" {
 		return nil, fmt.Errorf("%s is required in [operator] section", serverURLKey)
 	}
@@ -171,11 +198,36 @@ func (c *Clients) RESTConfig(serverURLKey, audience string) (*rest.Config, error
 	return config, nil
 }
 
-// RESTClient builds an untyped client for the apiserver at [operator]
-// serverURLKey, exchanging tokens for audience like [Clients.RESTConfig]. It
-// serves dynamic clients and keys listers; an API group's apiserver usually
-// expects the group as audience.
-func (c *Clients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
+func (c *RemoteClients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
+	return restClient(c, serverURLKey, audience)
+}
+
+// NewLoopbackClients serves every apiserver from the Grafana server's loopback
+// config, for operators hosted in the server. The [operator] server URLs, TLS
+// keys and [grpc_client_authentication] are not read.
+func NewLoopbackClients(loopback *rest.Config) Clients {
+	return loopbackClients{loopback: loopback}
+}
+
+type loopbackClients struct {
+	loopback *rest.Config
+}
+
+// RESTConfig returns a copy of the loopback config, which serves every API
+// group with the server's own credentials.
+func (c loopbackClients) RESTConfig(_, _ string) (*rest.Config, error) {
+	config := rest.CopyConfig(c.loopback)
+	if config.APIPath == "" {
+		config.APIPath = "/apis"
+	}
+	return config, nil
+}
+
+func (c loopbackClients) RESTClient(serverURLKey, audience string) (rest.Interface, error) {
+	return restClient(c, serverURLKey, audience)
+}
+
+func restClient(c Clients, serverURLKey, audience string) (rest.Interface, error) {
 	restConfig, err := c.RESTConfig(serverURLKey, audience)
 	if err != nil {
 		return nil, err

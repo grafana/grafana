@@ -219,7 +219,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 
 	cfgProvider, err := configprovider.ProvideService(c.env.Cfg)
 	require.NoError(c.t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
 	orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(c.env.SQLStore), c.env.Cfg, quotaService)
 	require.NoError(c.t, err)
 	c.orgSvc = orgSvc
@@ -260,7 +260,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 	c.loadAPIGroups()
 
 	// ensure unified storage is alive and running
-	ctx := identity.WithRequester(context.Background(), c.Org1.Admin.Identity)
+	ctx := identity.WithRequester(t.Context(), c.Org1.Admin.Identity)
 	rsp, err := c.env.ResourceClient.IsHealthy(ctx, &resourcepb.HealthCheckRequest{}) //nolint:staticcheck
 	require.NoError(t, err, "unable to read resource client health check")
 	require.Equal(t, resourcepb.HealthCheckResponse_SERVING, rsp.Status)

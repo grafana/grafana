@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -222,7 +221,7 @@ func TestMapperRegistry_Snapshots(t *testing.T) {
 			assert.Equal(t, action, got)
 			assert.True(t, mapping.SkipScope(verb))
 
-			allowed, err := (&Service{}).checkPermissionWithMapping(context.Background(), map[string]bool{"": true},
+			allowed, err := (&Service{}).checkPermissionWithMapping(t.Context(), map[string]bool{"": true},
 				&checkRequest{Verb: verb}, mapping, nil)
 			require.NoError(t, err)
 			assert.True(t, allowed)

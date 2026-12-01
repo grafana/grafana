@@ -8,6 +8,7 @@ import (
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -20,7 +21,7 @@ const ConnectionControllerServiceName = "provisioning-connection-controller"
 // ConnectionControllerService runs the connection controller in the Grafana
 // process once the provisioning API is served.
 type ConnectionControllerService struct {
-	*loopbackService
+	*inprocessService
 
 	informer controllerInformer
 }
@@ -40,8 +41,8 @@ func ProvideConnectionControllerService(
 	s := &ConnectionControllerService{
 		informer: newControllerInformer(cfg, unified, informerMetrics),
 	}
-	common := controller.Deps{Subscriber: subscriber, Registry: registry, Tracer: tracer}
-	s.loopbackService = newControllerService(ConnectionControllerServiceName, builder, cfg.DisableControllers, common, s.runController)
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(ConnectionControllerServiceName, builder, cfg, registry, builder.awaitLoopbackConfig, opts, s.runController)
 	return s
 }
 
