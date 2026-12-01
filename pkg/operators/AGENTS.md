@@ -23,7 +23,7 @@ var Operator = runner.Operator{
 
 - `Build(rt)` only reads settings and creates clients, informers and controllers. No goroutines, no blocking. Return config errors from it.
 - `Parts.Run(ctx, ready)` runs until `ctx` is done. Call `ready()` once the controllers serve. Wait for every goroutine you start before returning, because in-process the server may stop the apiserver right after.
-- End `Run` with `runner.SyncThenRun(ctx, ready, run, informer.HasSynced)`. It waits for the caches, calls `ready`, then runs the controller. See `folder/controller.go`.
+- For a single informer-backed controller, end `Run` with `runner.SyncThenRun(ctx, ready, run, informer.HasSynced)`. It waits for the caches, calls `ready`, then runs the controller. See `folder/controller.go`. An operator with several controllers or goroutines must decide itself when to call `ready` and how to stop them, as the provisioning job queue and jobs operators do.
 - `Parts.ShutdownTimeout` only applies standalone.
 - Return `ctx` errors from `Run` unchanged.
 

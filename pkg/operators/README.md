@@ -10,7 +10,7 @@ You write an operator once, as a `runner.Operator`. A host then runs it in one o
 | Apiserver     | Over the network, with TLS and token exchange  | The server's loopback config                       |
 | Settings from | `[operator]`                                   | The feature's own section, such as `[provisioning]` |
 | NATS          | External NATS only, optional                   | The server's subscriber, optional                  |
-| Health        | Its own health endpoint                        | The server's readiness                             |
+| Health        | Its own health endpoint                        | None: the operator's readiness isn't reported      |
 | Shutdown      | Waits up to `Parts.ShutdownTimeout`            | Always waits for `Run` to return                   |
 | Registered in | `register.go`                                  | `ProvideOperators` in `pkg/registry/operators`     |
 
