@@ -230,9 +230,14 @@ type schemaFamily struct {
 	fieldValidation string
 }
 
+type gridPosition struct {
+	x, y int64
+}
+
 type roundTrip struct {
 	name        string
 	setup, edit schemaFamily
+	position    gridPosition
 }
 
 // fixtureWrites carries the selected API versions and trash metadata from
@@ -286,9 +291,11 @@ var (
 	v1Family = schemaFamily{version: "v1", spec: v1Spec, fieldValidation: metav1.FieldValidationIgnore}
 	v2Family = schemaFamily{version: "v2", spec: v2Spec}
 
+	v2GridPosition = gridPosition{x: 4, y: 6}
+
 	roundTrips = []roundTrip{
 		{name: "v1", setup: v1Family, edit: v1Family},
-		{name: "v2", setup: v2Family, edit: v2Family},
+		{name: "v2", setup: v2Family, edit: v2Family, position: v2GridPosition},
 		{name: "v1v2", setup: v1Family, edit: v2Family},
 	}
 )
@@ -714,11 +721,11 @@ func (c client) readContent(t *testing.T, name string, obj *unstructured.Unstruc
 	var err error
 	switch c.version {
 	case "v0alpha1", "v1", "v1beta1":
-		got, err = parseV1(spec)
+		got, err = parseV1(spec, c.position)
 	case "v2alpha1":
-		got, err = parseV2Alpha1(spec)
+		got, err = parseV2Alpha1(spec, c.position)
 	case "v2", "v2beta1":
-		got, err = parseV2(spec, c.version)
+		got, err = parseV2(spec, c.version, c.position)
 	default:
 		return content{}, false
 	}
@@ -776,7 +783,7 @@ func v1Spec(_ *testing.T, c content) map[string]any {
 		"panels": []any{map[string]any{
 			"id":      int64(1),
 			"title":   c.Panel,
-			"gridPos": classicGridPosition(0, panelWidth, panelHeight),
+			"gridPos": classicGridPosition(gridPosition{}),
 			"type":    c.Viz,
 			"targets": []any{map[string]any{
 				"refId":      "A",
@@ -787,8 +794,8 @@ func v1Spec(_ *testing.T, c content) map[string]any {
 	}
 }
 
-func parseV1(spec map[string]any) (content, error) {
-	if err := checkV1Wire(spec); err != nil {
+func parseV1(spec map[string]any, position gridPosition) (content, error) {
+	if err := checkV1Wire(spec, position); err != nil {
 		return content{}, err
 	}
 
@@ -822,17 +829,17 @@ func parseV1(spec map[string]any) (content, error) {
 	}, nil
 }
 
-func checkV1Wire(spec map[string]any) error {
+func checkV1Wire(spec map[string]any, position gridPosition) error {
 	panel := map[string]any{
 		"id":      1,
 		"targets": []any{map[string]any{"refId": "A", "datasource": map[string]any{}}},
 	}
-	panel["gridPos"] = classicGridPosition(0, panelWidth, panelHeight)
+	panel["gridPos"] = classicGridPosition(position)
 	return checkWireProjection([]any{panel}, spec["panels"], "spec.panels")
 }
 
-func classicGridPosition(y, width, height int) map[string]any {
-	return map[string]any{"x": int64(0), "y": int64(y), "w": int64(width), "h": int64(height)}
+func classicGridPosition(position gridPosition) map[string]any {
+	return map[string]any{"x": position.x, "y": position.y, "w": int64(panelWidth), "h": int64(panelHeight)}
 }
 
 // A projection checks every listed field, including empty objects and arrays. Maps
@@ -901,6 +908,8 @@ func v2Spec(t *testing.T, c content) map[string]any {
 
 func fixtureLayout() dashv2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind {
 	item := dashv2.NewDashboardGridLayoutItemKind()
+	item.Spec.X = v2GridPosition.x
+	item.Spec.Y = v2GridPosition.y
 	item.Spec.Width = panelWidth
 	item.Spec.Height = panelHeight
 	item.Spec.Element.Name = "panel-1"
@@ -911,13 +920,13 @@ func fixtureLayout() dashv2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLay
 
 // checkV2Wire checks the layout and the fields that panel rendering depends on before
 // the generated Go types can turn missing fields into zero values.
-func checkV2Wire(spec map[string]any, version string) error {
+func checkV2Wire(spec map[string]any, version string, position gridPosition) error {
 	layout := map[string]any{
 		"kind": "GridLayout",
 		"spec": map[string]any{"items": []any{map[string]any{
 			"kind": "GridLayoutItem",
 			"spec": map[string]any{
-				"x": 0, "y": 0, "width": panelWidth, "height": panelHeight,
+				"x": position.x, "y": position.y, "width": panelWidth, "height": panelHeight,
 				"element": map[string]any{"kind": "ElementReference", "name": "panel-1"},
 			},
 		}}},
@@ -962,8 +971,8 @@ func checkV2Wire(spec map[string]any, version string) error {
 	}, spec, "spec")
 }
 
-func parseV2(spec map[string]any, version string) (content, error) {
-	if err := checkV2Wire(spec, version); err != nil {
+func parseV2(spec map[string]any, version string, position gridPosition) (content, error) {
+	if err := checkV2Wire(spec, version, position); err != nil {
 		return content{}, err
 	}
 	var dashboard dashv2.DashboardSpec
@@ -990,8 +999,8 @@ func parseV2(spec map[string]any, version string) (content, error) {
 	return got, nil
 }
 
-func parseV2Alpha1(spec map[string]any) (content, error) {
-	if err := checkV2Wire(spec, "v2alpha1"); err != nil {
+func parseV2Alpha1(spec map[string]any, position gridPosition) (content, error) {
+	if err := checkV2Wire(spec, "v2alpha1", position); err != nil {
 		return content{}, err
 	}
 	var dashboard dashv2alpha1.DashboardSpec
