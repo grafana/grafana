@@ -1605,6 +1605,8 @@ export type CurrentUserInfo = {
   role?: string;
   /** The user teams */
   teams?: string[];
+  /** Username is the login/username attribute for the current identity. */
+  username?: string;
 };
 export type UserPermission = {
   action: string;

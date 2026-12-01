@@ -14,7 +14,7 @@ import (
 
 // buildJobQueue resolves the job queue dependencies from the operator config and
 // hands them to jobqueue.ProvideJobQueue, which the API server uses as well.
-func buildJobQueue(r *jobQueueRunner) (*jobqueue.Queue, error) {
+func buildJobQueue(r *ProvisioningRunner) (*jobqueue.Queue, error) {
 	common, err := r.ControllerDeps()
 	if err != nil {
 		return nil, err
@@ -36,33 +36,43 @@ func buildJobQueue(r *jobQueueRunner) (*jobqueue.Queue, error) {
 		return nil, fmt.Errorf("failed to get repository factory: %w", err)
 	}
 
-	urlProvider, err := r.URLProvider()
+	pullRequestURLs, err := r.PullRequestURLs()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get URL provider: %w", err)
+		return nil, err
+	}
+
+	screenshotRenderer := r.screenshotRenderer
+	if screenshotRenderer == nil {
+		screenshotRenderer = pullrequest.NewNoOpRenderer()
 	}
 
 	return jobqueue.ProvideJobQueue(
-		jobqueue.Config{
-			ConcurrentDrivers:    r.concurrentDrivers,
-			MaxJobTimeout:        r.maxJobTimeout,
-			JobInterval:          r.jobInterval,
-			LeaseRenewalInterval: r.leaseRenewalInterval,
-			MaxSyncWorkers:       r.maxSyncWorkers,
-			MaxFileSize:          r.Cfg.ProvisioningMaxFileSize,
-			SyncResourceTimeout:  r.Cfg.ProvisioningSyncResourceTimeout,
-		},
+		r.JobQueueConfig(),
 		jobqueue.Dependencies{
 			Deps:                common,
 			Clients:             clients,
 			RepositoryResources: resources.NewRepositoryResourcesFactory(parsers, clients, resourceLister),
 			ResourceLister:      resourceLister,
 			RepoFactory:         repoFactory,
+			HistoryWriter:       r.historyWriter,
 			PerformanceEnabled:  performanceEnabled,
-			// The operator has no rendering service, so pull request comments carry no screenshots.
-			ScreenshotRenderer: pullrequest.NewNoOpRenderer(),
-			PullRequestURLs:    pullrequest.URLProvider{Internal: urlProvider, Public: urlProvider},
+			ScreenshotRenderer:  screenshotRenderer,
+			PullRequestURLs:     pullRequestURLs,
 		},
 	)
+}
+
+// PullRequestURLs returns the supplied URLs or links every pull request
+// comment to [ProvisioningRunner.URLProvider].
+func (c *ProvisioningRunner) PullRequestURLs() (pullrequest.URLProvider, error) {
+	if c.pullRequestURLs != nil {
+		return *c.pullRequestURLs, nil
+	}
+	urlProvider, err := c.URLProvider()
+	if err != nil {
+		return pullrequest.URLProvider{}, fmt.Errorf("failed to get URL provider: %w", err)
+	}
+	return pullrequest.URLProvider{Internal: urlProvider, Public: urlProvider}, nil
 }
 
 // performanceEnabled is evaluated per job via OpenFeature so the flag behaves
