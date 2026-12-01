@@ -77,7 +77,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 			EvaluationDuration: 1 * time.Second,
 			LastSentAt:         new(evaluationTime),
 			ResolvedAt:         new(evaluationTime),
-			Annotations:        rule.Annotations, // alert instance has no stored annotations, falls back to the rule annotations
+			Annotations:        map[string]string{}, // alert instance has no stored annotations
 			ResultFingerprint:  data.Fingerprint(math.MaxUint64),
 		}, {
 			AlertRuleUID:       rule.UID,
@@ -278,7 +278,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		Log:           log.New("ngalert.state.manager"),
 	}
 	st := state.NewManager(cfg, state.NewNoopPersister())
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 
 	t.Run("instance cache has expected entries", func(t *testing.T) {
 		for _, entry := range expectedEntries {
@@ -309,7 +309,7 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := t.Context()
-	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
+	ng, _, ruleStore := tests.SetupTestEnv(t, 1)
 
 	fakeAnnoRepo := annotationstest.NewFakeAnnotationsRepo()
 	historianMetrics := metrics.NewHistorianMetrics(prometheus.NewRegistry(), metrics.Subsystem)
@@ -336,7 +336,7 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 		"test2": "{{ $labels.instance_label }}",
 	})
 
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 	bValue := float64(42)
 	cValue := float64(1)
 	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
@@ -378,7 +378,7 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 	require.NoError(t, err)
 
 	ctx := t.Context()
-	ng, dbstore, ruleStore := tests.SetupTestEnv(t, 1)
+	ng, _, ruleStore := tests.SetupTestEnv(t, 1)
 
 	cfg := state.ManagerCfg{
 		Metrics:       metrics.NewNGAlert(prometheus.NewPedanticRegistry()).GetStateMetrics(),
@@ -402,7 +402,7 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 		templatedKeyTwo: "error-key-value",
 	})
 
-	st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
 		Instance:    data.Labels{"instance_label": "test-value"},
 		State:       eval.Alerting,
@@ -2089,7 +2089,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 			Log:           log.New("ngalert.state.manager"),
 		}
 		st := state.NewManager(cfg, state.NewNoopPersister())
-		st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+		st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 		existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 		// We have loaded the expected number of entries from the db
@@ -2350,7 +2350,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+			st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
@@ -2496,7 +2496,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
+			st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)

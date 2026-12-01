@@ -196,8 +196,6 @@ type AlertNG struct {
 	httpClientProvider    httpclient.Provider
 	pluginContextProvider *plugincontext.Provider
 	InstanceStore         state.InstanceStore
-	// StartupInstanceReader is used to fetch the state of alerts on startup.
-	StartupInstanceReader state.InstanceReader
 
 	// Alerting notification services
 	MultiOrgAlertmanager      *notifier.MultiOrgAlertmanager
@@ -439,7 +437,6 @@ func (ng *AlertNG) init() error {
 	}
 
 	ng.InstanceStore = initInstanceStore(ng.store.SQLStore, ng.Log, ng.FeatureToggles)
-	ng.StartupInstanceReader = ng.InstanceStore
 
 	stateManagerCfg := state.ManagerCfg{
 		Metrics:                        ng.Metrics.GetStateMetrics(),
@@ -453,7 +450,6 @@ func (ng *AlertNG) init() error {
 		StatePeriodicSaveBatchSize:     ng.Cfg.UnifiedAlerting.StatePeriodicSaveBatchSize,
 		StatePeriodicSaveJitterEnabled: ng.Cfg.UnifiedAlerting.StatePeriodicSaveJitterEnabled,
 		StatePeriodicSaveInterval:      ng.Cfg.UnifiedAlerting.StatePeriodicSaveInterval,
-		RulesPerRuleGroupLimit:         ng.Cfg.UnifiedAlerting.RulesPerRuleGroupLimit,
 		Tracer:                         ng.tracer,
 		Log:                            log.New("ngalert.state.manager"),
 		ResolvedRetention:              ng.Cfg.UnifiedAlerting.ResolvedAlertRetention,

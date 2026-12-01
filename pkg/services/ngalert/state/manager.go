@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,8 +62,6 @@ type Manager struct {
 	historian     Historian
 	externalURL   *url.URL
 
-	rulesPerRuleGroupLimit int64
-
 	// maxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. A non-positive value disables the clamp.
 	maxLabelValueSize int
@@ -91,8 +90,6 @@ type ManagerCfg struct {
 	StatePeriodicSaveInterval time.Duration
 	// StatePeriodicSaveJitterEnabled enables jitter for periodic state saves to distribute database load.
 	StatePeriodicSaveJitterEnabled bool
-
-	RulesPerRuleGroupLimit int64
 
 	// MaxLabelValueSize caps the byte length of any single expanded label/annotation
 	// value written into state. Zero uses [DefaultMaxLabelValueSize]; a negative
@@ -140,20 +137,19 @@ func NewManager(cfg ManagerCfg, statePersister StatePersister) *Manager {
 	}
 
 	m := &Manager{
-		cache:                  c,
-		ResendDelay:            ResendDelay, // TODO: make this configurable
-		ResolvedRetention:      cfg.ResolvedRetention,
-		log:                    cfg.Log,
-		metrics:                cfg.Metrics,
-		instanceStore:          cfg.InstanceStore,
-		images:                 cfg.Images,
-		historian:              cfg.Historian,
-		clock:                  cfg.Clock,
-		externalURL:            cfg.ExternalURL,
-		rulesPerRuleGroupLimit: cfg.RulesPerRuleGroupLimit,
-		maxLabelValueSize:      maxLabelValueSize,
-		persister:              statePersister,
-		tracer:                 cfg.Tracer,
+		cache:             c,
+		ResendDelay:       ResendDelay, // TODO: make this configurable
+		ResolvedRetention: cfg.ResolvedRetention,
+		log:               cfg.Log,
+		metrics:           cfg.Metrics,
+		instanceStore:     cfg.InstanceStore,
+		images:            cfg.Images,
+		historian:         cfg.Historian,
+		clock:             cfg.Clock,
+		externalURL:       cfg.ExternalURL,
+		maxLabelValueSize: maxLabelValueSize,
+		persister:         statePersister,
+		tracer:            cfg.Tracer,
 
 		ignorePendingForNoDataAndError: cfg.IgnorePendingForNoDataAndError,
 
@@ -178,103 +174,63 @@ func (st *Manager) Run(ctx context.Context) error {
 	return nil
 }
 
-func (st *Manager) Warm(ctx context.Context, orgReader OrgReader, rulesReader RuleReader, instanceReader InstanceReader) {
+// warmRulesBatchSize bounds the rule UIDs in one instance query, to stay under the
+// databases' limits on bound parameters.
+const warmRulesBatchSize = 500
+
+// WarmRules loads the persisted state of the given rules into the cache. Rules that already
+// have states in the cache are skipped, so a rule never loses newer state to an older copy.
+// A rule whose state fails to load starts with empty state.
+func (st *Manager) WarmRules(ctx context.Context, keys []ngModels.AlertRuleKey) {
 	logger := st.log.FromContext(ctx)
 
-	success := true
+	// Mark ready regardless of the outcome: the rules start with empty state if loading fails.
+	defer st.readiness.MarkReady()
+
+	if st.instanceStore == nil || len(keys) == 0 {
+		return
+	}
+
 	startTime := time.Now()
+	uidsByOrg := make(map[int64][]string)
+	for _, key := range keys {
+		if st.cache.hasRuleStates(key) {
+			continue
+		}
+		uidsByOrg[key.OrgID] = append(uidsByOrg[key.OrgID], key.UID)
+	}
+
 	rulesCount := 0
 	statesCount := 0
-	defer func() {
-		// TODO this is how it works since the inception. This needs to be reviewed and changed because it has an implication for state history.
-		// Mark ready regardless of the outcome.
-		st.readiness.MarkReady()
-		if !success {
-			logger.Warn("State cache initialization finished with errors. Continue with empty state")
-			return
-		}
-		logger.Info("State cache has been initialized", "rules", rulesCount, "states", statesCount, "duration", time.Since(startTime))
-	}()
-
-	if orgReader == nil || rulesReader == nil || instanceReader == nil {
-		logger.Error("Unable to warm state cache, missing required store readers")
-		success = false
-		return
-	}
-
-	logger.Info("Warming state cache for startup")
-
-	orgIds, err := orgReader.FetchOrgIds(ctx)
-	if err != nil {
-		logger.Error("Unable to warm state cache, failed to fetch org IDs", "error", err)
-		success = false
-		return
-	}
-
-	for _, orgId := range orgIds {
-		// Get Rules
-		ruleCmd := ngModels.ListAlertRulesQuery{
-			OrgID: orgId,
-		}
-		alertRules, err := rulesReader.ListAlertRules(ctx, &ruleCmd)
-		if err != nil {
-			logger.Error("Unable to fetch rules", "error", err)
-			success = false
-			continue
-		}
-		rulesCount += len(alertRules)
-
-		ruleByUID := make(map[string]*ngModels.AlertRule, len(alertRules))
-		groupSizes := make(map[string]int64)
-		for _, rule := range alertRules {
-			ruleByUID[rule.UID] = rule
-			groupSizes[rule.RuleGroup] += 1
-		}
-
-		// Emit a warning if we detect a large group.
-		// We will not enforce this here, but it's convenient to emit the warning here as we load up all the rules.
-		for name, size := range groupSizes {
-			if st.rulesPerRuleGroupLimit > 0 && size > st.rulesPerRuleGroupLimit {
-				logger.Warn(
-					"Large rule group was loaded. Large groups are discouraged and changes to them may be disallowed in the future.",
-					"limit", st.rulesPerRuleGroupLimit,
-					"actual", size,
-					"group", name,
-				)
-			}
-		}
-
-		// Get Instances
-		cmd := ngModels.ListAlertInstancesQuery{
-			RuleOrgID: orgId,
-		}
-		alertInstances, err := instanceReader.ListAlertInstances(ctx, &cmd)
-		if err != nil {
-			logger.Error("Unable to fetch previous state.", "error", err)
-			success = false
-			continue
-		}
-		// TODO change this to consider situation when there is already a state, e.g. when readiness probe expired and state started from scratch.
-		for _, entry := range alertInstances {
-			ruleForEntry, ok := ruleByUID[entry.RuleUID]
-			if !ok {
+	failed := false
+	for orgID, uids := range uidsByOrg {
+		rulesCount += len(uids)
+		for batch := range slices.Chunk(uids, warmRulesBatchSize) {
+			alertInstances, err := st.instanceStore.ListAlertInstances(ctx, &ngModels.ListAlertInstancesQuery{
+				RuleOrgID: orgID,
+				RuleUIDs:  batch,
+			})
+			if err != nil {
+				logger.Error("Unable to fetch previous state", "org_id", orgID, "rules", len(batch), "error", err)
+				failed = true
 				continue
 			}
-
-			state := AlertInstanceToState(entry, logger)
-
-			// Use persisted annotations if available, otherwise fall back to rule annotations
-			if len(state.Annotations) == 0 {
-				state.Annotations = ruleForEntry.Annotations
+			for _, entry := range alertInstances {
+				state := AlertInstanceToState(entry, logger)
+				if state.Annotations == nil {
+					state.Annotations = make(map[string]string)
+				}
+				st.cache.set(state)
+				statesCount++
 			}
-			if state.Annotations == nil {
-				state.Annotations = make(map[string]string)
-			}
-
-			st.cache.set(state)
-			statesCount++
 		}
 	}
+
+	if failed {
+		logger.Warn("State cache warming finished with errors. Rules whose state failed to load start with empty state", "rules", rulesCount, "states", statesCount, "duration", time.Since(startTime))
+		return
+	}
+	logger.Info("State cache warmed for rules", "rules", rulesCount, "states", statesCount, "duration", time.Since(startTime))
 }
 
 func (st *Manager) Get(orgID int64, alertRuleUID string, stateId data.Fingerprint) *State {
