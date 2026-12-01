@@ -148,6 +148,7 @@ export function buildTree(mergedItems: MergedItem[]): TreeItem[] {
       level: 0,
       children: [],
       resourceName: item.resource?.name,
+      resourceTitle: item.resource?.title,
       resourceKey: item.resource && getResourceFilterKey(kind, item.resource.group, item.resource.resource),
       hash: item.file?.hash ?? item.resource?.hash,
       status: !item.path ? 'synced' : showStatus ? getStatus(item.file?.hash, resourceHash) : undefined,

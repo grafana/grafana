@@ -50,7 +50,7 @@ type TreeCell<T extends keyof FlatTreeItem = keyof FlatTreeItem> = CellProps<Fla
 
 function getGrafanaLink(item: TreeItem) {
   if (item.resourceName) {
-    return item.kind?.getRoute?.(item.resourceName);
+    return item.kind?.getRoute?.(item.resourceName, item.resourceTitle);
   }
   return undefined;
 }
