@@ -140,23 +140,7 @@ func TestDecodeSequenceMembership(t *testing.T) {
 			},
 		},
 		{
-			name: "half converted imported group with another sequence UID: two units",
-			rules: func() []*models.AlertRule {
-				return []*models.AlertRule{
-					imported(groupRule("h1", "prom-group", 1, 60)),
-					imported(groupRule("h2", "prom-group", 2, 60)),
-					imported(groupRule("h3", "prom-group", 3, 60)),
-				}
-			},
-			seqs: []models.SchedulableRuleSequence{{UID: "store-seq", IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"}}},
-			want: []string{
-				"h1 1/sequence/store-seq #2 @2m0s store",
-				"h2 1/sequence/store-seq #1 @2m0s store",
-				"h3 1/sequence/" + promSeq + " #1 @1m0s imported group",
-			},
-		},
-		{
-			name: "half converted imported group with the conversion UID: one unit, real members first",
+			name: "converted imported group: rules outside the stored sequence are evaluated on their own",
 			rules: func() []*models.AlertRule {
 				return []*models.AlertRule{
 					imported(groupRule("h1", "prom-group", 1, 60)),
@@ -165,12 +149,12 @@ func TestDecodeSequenceMembership(t *testing.T) {
 					imported(groupRule("h4", "prom-group", 4, 60)),
 				}
 			},
-			seqs: []models.SchedulableRuleSequence{{UID: promSeq, IntervalSeconds: 60, AlertRuleRefs: []string{"h1", "h2"}}},
+			seqs: []models.SchedulableRuleSequence{{UID: promSeq, IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"}}},
 			want: []string{
-				"h1 1/sequence/" + promSeq + " #1 @1m0s store",
-				"h2 1/sequence/" + promSeq + " #2 @1m0s store",
-				"h3 1/sequence/" + promSeq + " #3 @1m0s imported group",
-				"h4 1/sequence/" + promSeq + " #4 @1m0s imported group",
+				"h1 1/sequence/" + promSeq + " #2 @2m0s store",
+				"h2 1/sequence/" + promSeq + " #1 @2m0s store",
+				"h3 1/rule/h3 @1m0s",
+				"h4 1/rule/h4 @1m0s",
 			},
 		},
 		{

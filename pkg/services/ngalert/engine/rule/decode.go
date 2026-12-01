@@ -25,8 +25,9 @@ type DecodeOptions struct {
 //  3. an imported Prometheus group, which is evaluated in order as an implicit sequence.
 //
 // They apply in that order, per rule. A rule in neither 1 nor 2 that shares (org, folder, group) with an
-// imported rule is in the group's implicit sequence. folders maps folder keys to titles. Decode does not
-// change its inputs.
+// imported rule is in the group's implicit sequence, unless a rule of that group is in a stored sequence:
+// such a group has been converted, and its rules outside the sequence are evaluated on their own.
+// folders maps folder keys to titles. Decode does not change its inputs.
 func Decode(rules []*models.AlertRule, folders map[models.FolderKey]string, seqs []models.SchedulableRuleSequence, opts DecodeOptions) []*Rule {
 	type membership struct {
 		id       string
@@ -55,44 +56,38 @@ func Decode(rules []*models.AlertRule, folders map[models.FolderKey]string, seqs
 	result := make([]*Rule, len(rules))
 	rest := map[groupKey][]int{}
 	var restKeys []groupKey
-	// The highest explicit index per sequence ID, so implicit members of a half-converted group come after the
-	// members that already have a real sequence with the same UID.
-	maxIndex := map[EvalUnitKey]int{}
+	converted := map[groupKey]bool{}
 
 	for i, src := range rules {
 		r := decodeOne(src, folders, opts.Features)
 		result[i] = r
 		interval := src.IntervalSeconds
+		k := groupKey{src.OrgID, src.NamespaceUID, src.RuleGroup}
 		switch m, ok := stored[src.UID]; {
 		case ok:
 			interval = m.interval
 			r.sequence = &SequenceRef{ID: m.id, Index: m.index, Source: SequenceFromStore}
+			converted[k] = true
 		case models.IsRuleSequenceGroup(src.RuleGroup):
 			r.sequence = &SequenceRef{ID: sequenceUIDFromGroupName(src.RuleGroup), Index: src.RuleGroupIndex, Source: SequenceFromGroupName}
 		default:
-			k := groupKey{src.OrgID, src.NamespaceUID, src.RuleGroup}
 			if _, seen := rest[k]; !seen {
 				restKeys = append(restKeys, k)
 			}
 			rest[k] = append(rest[k], i)
-		}
-		if r.sequence != nil {
-			u := r.EvalUnit()
-			maxIndex[u] = max(maxIndex[u], r.sequence.Index)
 		}
 		r.interval = effectiveInterval(interval, opts.MinInterval)
 	}
 
 	for _, k := range restKeys {
 		members := rest[k]
-		if !slices.ContainsFunc(members, func(i int) bool { return rules[i].ImportedPrometheusRule() }) {
+		if converted[k] || !slices.ContainsFunc(members, func(i int) bool { return rules[i].ImportedPrometheusRule() }) {
 			continue
 		}
 		slices.SortStableFunc(members, func(a, b int) int { return models.RulesGroupComparer(rules[a], rules[b]) })
 		id := ImportedGroupSequenceUID(k.orgID, k.folderUID, k.group)
-		offset := maxIndex[EvalUnitKey{OrgID: k.orgID, Kind: UnitSequence, ID: id}]
 		for rank, i := range members {
-			result[i].sequence = &SequenceRef{ID: id, Index: offset + rank + 1, Source: SequenceFromImportedGroup}
+			result[i].sequence = &SequenceRef{ID: id, Index: rank + 1, Source: SequenceFromImportedGroup}
 		}
 	}
 
