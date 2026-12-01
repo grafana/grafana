@@ -44,6 +44,23 @@ export function slugifyHeading(text: string): string {
  * The decode is guarded: a link whose fragment is malformed percent-encoding (say `#%`) is the
  * author's mistake, not a reason for the click handler to throw, so the raw text is used instead.
  */
+/**
+ * Finds the rendered markdown heading a url fragment points at, scoped to the notebook's own rendered
+ * markdown so a fragment can never resolve to one of Grafana's app-level elements (or an id another
+ * cell's heading happens to share with one). Returns null when no such heading exists.
+ */
+export function findMarkdownHeading(id: string): HTMLElement | null {
+  const headings = document.querySelectorAll<HTMLElement>(
+    '.markdown-html h1, .markdown-html h2, .markdown-html h3, .markdown-html h4, .markdown-html h5, .markdown-html h6'
+  );
+  for (const heading of headings) {
+    if (heading.id === id) {
+      return heading;
+    }
+  }
+  return null;
+}
+
 export function headingIdFromHash(hash: string): string | undefined {
   if (!hash.startsWith('#')) {
     return undefined;

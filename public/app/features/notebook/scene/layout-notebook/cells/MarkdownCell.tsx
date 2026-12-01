@@ -9,7 +9,7 @@ import { LoadingPlaceholder, useStyles2 } from '@grafana/ui';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { useFocusExtension } from './focusExtension';
-import { addHeadingIds, headingIdFromHash } from './markdownHeadingAnchors';
+import { addHeadingIds, findMarkdownHeading, headingIdFromHash } from './markdownHeadingAnchors';
 import { headingBoldWeight, headingStyles } from './markdownHeadingStyles';
 
 const MarkdownCellEditor = lazy(() =>
@@ -115,7 +115,7 @@ export function MarkdownCell({
     }
 
     const id = headingIdFromHash(hash);
-    const target = id ? document.getElementById(id) : null;
+    const target = id ? findMarkdownHeading(id) : null;
     if (target) {
       restoredPathAndHash = { pathname, hash };
       // Reuse the outline's scroll offset (the sticky area's real height) rather than relying on the
@@ -171,7 +171,7 @@ function handleAnchorClick(event: MouseEvent<HTMLDivElement>) {
     return;
   }
 
-  const destination = document.getElementById(id);
+  const destination = findMarkdownHeading(id);
   if (!destination) {
     return;
   }
