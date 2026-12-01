@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { type DisplayValue } from '@grafana/data';
 
-import { StatLayout, type StatLayoutProps } from './StatLayout';
+import { getChartPlacement, StatLayout, type StatLayoutProps } from './StatLayout';
 
 const value: DisplayValue = { text: '4.82', suffix: ' M', numeric: 4.82, title: 'Requests' };
 
@@ -56,26 +56,74 @@ describe('StatLayout', () => {
     expect(screen.getByText('comparison')).toBeInTheDocument();
   });
 
-  describe('chart', () => {
-    it('gets the space beside the text in the wide format', () => {
-      const renderChart = jest.fn(() => <span>chart</span>);
-      setup({ size: 'medium', format: 'wide', width: 528, height: 128, renderChart });
+  describe('comparison', () => {
+    it('sits top right beside the label on small', () => {
+      setup({ size: 'small', comparison: <span>comparison</span> });
 
-      expect(screen.getByText('chart')).toBeInTheDocument();
-      // 16px padding on each side, then the gap to the text. The text measures 0 in jsdom.
-      expect(renderChart).toHaveBeenCalledWith({ width: 528 - 32 - 8, height: 128 - 32 });
+      const label = screen.getByText('Requests');
+      const comparison = screen.getByText('comparison');
+      const stat = screen.getByText('4.82');
+
+      expect(label.parentElement).toBe(comparison.parentElement);
+      expect(comparison.compareDocumentPosition(stat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('gets the space below the text in the tall format', () => {
+    it.each(['medium', 'large'] as const)('sits below the stat on %s', (size) => {
+      setup({ size, comparison: <span>comparison</span> });
+
+      const comparison = screen.getByText('comparison');
+      const stat = screen.getByText('4.82');
+
+      expect(stat.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  describe('getChartPlacement', () => {
+    it.each([
+      ['small', 'wide', 'backdrop'],
+      ['medium', 'wide', 'backdrop'],
+      ['large', 'wide', 'beside'],
+      ['medium', 'tall', 'below-bleed'],
+      ['large', 'tall', 'below'],
+    ] as const)('%s %s places the chart as %s', (size, format, placement) => {
+      expect(getChartPlacement(size, format)).toBe(placement);
+    });
+  });
+
+  describe('chart', () => {
+    it('runs along the bottom, behind the text, on small and medium wide', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'medium', format: 'wide', width: 256, height: 128, renderChart });
+
+      expect(screen.getByText('chart')).toBeInTheDocument();
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'backdrop', width: 256, height: 64 });
+    });
+
+    it('gets the space beside the text on large wide', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'large', format: 'wide', width: 528, height: 176, renderChart });
+
+      // 16px padding on each side, then the gap to the text. The text measures 0 in jsdom.
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'beside', width: 528 - 32 - 8, height: 176 - 32 });
+    });
+
+    it('runs edge to edge below the stat on medium tall', () => {
       const renderChart = jest.fn(() => <span>chart</span>);
       setup({ size: 'medium', format: 'tall', width: 256, height: 260, renderChart });
 
-      expect(renderChart).toHaveBeenCalledWith({ width: 256 - 32, height: 260 - 32 - 8 });
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'below-bleed', width: 256, height: 260 - 16 - 8 });
+    });
+
+    it('is padded below the stat on large tall', () => {
+      const renderChart = jest.fn(() => <span>chart</span>);
+      setup({ size: 'large', format: 'tall', width: 256, height: 360, renderChart });
+
+      expect(renderChart).toHaveBeenCalledWith({ placement: 'below', width: 256 - 32, height: 360 - 32 - 8 });
     });
 
     it('is not rendered when there is too little room', () => {
       const renderChart = jest.fn(() => <span>chart</span>);
-      setup({ width: 60, height: 88, renderChart });
+      setup({ size: 'large', width: 60, height: 176, renderChart });
 
       expect(renderChart).not.toHaveBeenCalled();
       expect(screen.queryByText('chart')).not.toBeInTheDocument();

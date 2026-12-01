@@ -2,7 +2,7 @@ import uPlot from 'uplot';
 
 import { createTheme, type FieldSparkline, FieldType } from '@grafana/data';
 
-import { type ChartHover, prepareChartConfig } from './chartConfig';
+import { type ChartHover, formatChartTime, prepareChartConfig } from './chartConfig';
 import { prepareChartFrame } from './prepareChart';
 
 const theme = createTheme();
@@ -55,11 +55,34 @@ describe('prepareChartConfig', () => {
     expect(setup().config.axes!.every((axis) => axis.show === false)).toBe(true);
   });
 
-  it('shows a light grid and axis labels when axes are requested', () => {
+  it('shows dashed grid lines and end labels when axes are requested', () => {
     const { config } = setup({ showAxes: true });
+    const [xAxis, yAxis] = config.axes!;
 
-    expect(config.axes!.every((axis) => axis.show !== false)).toBe(true);
-    expect(config.axes!.every((axis) => axis.grid?.show)).toBe(true);
+    expect(xAxis.show).toBe(true);
+    expect(yAxis.show).toBe(true);
+    expect(yAxis.grid?.show).toBe(true);
+  });
+
+  it('labels only the first and last time on the x axis', () => {
+    const { config, frame } = setup({ showAxes: true });
+    const xAxis = config.axes![0];
+    const xValues = frame.fields[0].values;
+    const splits = (xAxis.splits as () => number[])();
+
+    expect(splits).toEqual([xValues[0], xValues[xValues.length - 1]]);
+    // A one day range keeps the time of day so the two labels differ.
+    expect((xAxis.values as (u: unknown, s: number[]) => string[])({}, splits)).toEqual([
+      'Jan 1, 00:01',
+      'Jan 1, 00:07',
+    ]);
+  });
+
+  it('draws the y grid without labels', () => {
+    const yAxis = setup({ showAxes: true }).config.axes![1];
+
+    expect((yAxis.values as (u: unknown, s: number[]) => string[])({}, [1, 2, 3])).toEqual(['', '', '']);
+    expect(yAxis.size).toBe(0);
   });
 
   it('pads the plot so the end dot is not clipped', () => {
@@ -104,5 +127,18 @@ describe('prepareChartConfig', () => {
       plot.destroy();
       container.remove();
     });
+  });
+});
+
+describe('formatChartTime', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const noon = Date.UTC(2025, 10, 28, 12, 30);
+
+  it('shows only the day for ranges of two days or more', () => {
+    expect(formatChartTime(noon, 7 * DAY, 'utc')).toBe('Nov 28');
+  });
+
+  it('adds the time for shorter ranges', () => {
+    expect(formatChartTime(noon, 6 * 60 * 60 * 1000, 'utc')).toBe('Nov 28, 12:30');
   });
 });
