@@ -471,6 +471,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	_ "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	_ "github.com/grafana/grafana/pkg/services/ngalert/writer"
+	_ "github.com/grafana/grafana/pkg/services/notebooks"
 	_ "github.com/grafana/grafana/pkg/services/notifications"
 	_ "github.com/grafana/grafana/pkg/services/oauthtoken"
 	_ "github.com/grafana/grafana/pkg/services/oauthtoken/oauthtokentest"
