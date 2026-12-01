@@ -1515,6 +1515,15 @@ func TestSocialAzureAD_Exchange_WorkloadIdentity(t *testing.T) {
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "failed to read workload identity token file")
 	})
+
+	t.Run("a leftover client secret is not carried into the exchange", func(t *testing.T) {
+		withSecret := *info
+		withSecret.ClientSecret = "left-over-secret"
+
+		s := mustNewAzureADProvider(t, &withSecret, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
+
+		assert.Empty(t, s.ClientSecret, "client_secret must not be sent alongside the client assertion")
+	})
 }
 
 func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
