@@ -56,21 +56,19 @@ To go back to the Grafana Cloud defaults, click **Reset to default values**. Thi
 
 ### SMTP settings
 
-| Option       | Description                                                                                                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Enable SMTP  | Turns email sending on or off for Grafana-managed alerts. When enabled, **Host** and **From address** are required.                                                                                       |
-| Host         | The address of your SMTP server in the format `hostname:port`, or `[ipv6]:port` for IPv6 addresses, with a port between 1 and 65535. For example, `smtp.example.com:587`. Private addresses are rejected. |
-| User         | The username used to authenticate with your SMTP server.                                                                                                                                                  |
-| Password     | The password used to authenticate with your SMTP server. After you save it, the password is hidden. Click **Reset** to replace it.                                                                        |
-| From address | The email address that appears as the sender of the notifications.                                                                                                                                        |
-| From name    | The name that appears as the sender of the notifications.                                                                                                                                                 |
-
-If you leave a field empty, Grafana Cloud uses its default value.
+| Option       | Description                                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enable SMTP  | Turns email sending on or off for Grafana-managed alerts. When enabled, **Host** and **From address** are required.                                                       |
+| Host         | The address of your SMTP server in the format `hostname:port`, or `[ipv6]:port` for IPv6 addresses, with a port between 1 and 65535. For example, `smtp.example.com:587`. |
+| User         | The username used to authenticate with your SMTP server.                                                                                                                  |
+| Password     | The password used to authenticate with your SMTP server.                                                                                                                  |
+| From address | The email address that appears as the sender of the notifications.                                                                                                        |
+| From name    | The name that appears as the sender of the notifications.                                                                                                                 |
 
 The following rules apply when you save your settings:
 
 - To set a custom **From address** or **From name**, you must also set a custom **Host**. Emails sent through the Grafana Cloud SMTP server always use the default sender.
-- A custom **Host** requires a **User** and **Password** set on this page. The Grafana Cloud credentials are never sent to another server.
+- A custom **Host** requires a **User** and **Password** set on this page.
 
 ## Configure Email for a contact point
 
