@@ -46,7 +46,7 @@ flowchart TD
 1. It calls `op.Build(rt)`. `Build` only reads settings and creates clients and controllers.
 2. It starts `Parts.Services` in order. If one fails, the operator stops with that error.
 3. It runs `Parts.Run(ctx, ready)` until shutdown. `ready()` marks the operator as ready.
-4. On shutdown, it waits for `Parts.Run` to return, up to `Parts.ShutdownTimeout`, then stops the services in reverse order.
+4. On shutdown, it waits for `Parts.Run` to return, then stops the services in reverse order. Standalone stops waiting after `Parts.ShutdownTimeout`, if set. In-process always waits, because the server may stop the apiserver as soon as the operator returns.
 
 ## Standalone
 
@@ -98,7 +98,7 @@ Some things work differently in-process:
 
 ### Example: provisioning
 
-`provisioning/inprocess.go` runs the four provisioning operators (repository, connection, job queue and jobs) in the server. Each `Provide*Service` takes the standalone definition (for example `NewRepoOperator`) and passes it:
+`provisioning/inprocess.go` runs the four provisioning operators (repository, connection, job queue and jobs) in the server. Wire builds one `ServerHost` (`ProvideServerHost`) with what the four share. Each `Provide*Service` takes it and the standalone definition (for example `NewRepoOperator`), and passes the operator:
 
 - the provisioning API's services as `Option`s, such as `WithRepositoryFactory`, `WithResourceClients` and `WithHistoryWriter`;
 - settings read from `[provisioning]`, such as `WithRepositorySettings`, `WithJobQueueConfig`, `WithJobsSettings` and `inprocess.Options.Settings`.

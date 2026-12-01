@@ -27,8 +27,8 @@ var Operator = runner.Operator{
 `Parts` holds what runs:
 
 - `Services`: started in order and stopped in reverse order. If one fails, the operator stops with that error.
-- `Run(ctx, ready)`: runs the controllers until `ctx` is done. Call `ready()` once they serve.
-- `ShutdownTimeout`: how long `Run` may take to return after `ctx` is done. Zero means no limit.
+- `Run(ctx, ready)`: runs the controllers until `ctx` is done. Call `ready()` once they serve. Wait for every goroutine you start before returning: in-process, the server may stop the apiserver as soon as `Run` returns.
+- `ShutdownTimeout`: how long a standalone operator waits for `Run` to return after `ctx` is done. Zero means no limit. In-process hosts ignore it and always wait.
 
 Most controllers end `Run` with `runner.SyncThenRun`. It waits for the informer caches to sync, calls `ready`, then runs the controller:
 
@@ -54,7 +54,7 @@ return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
 
 - **Standalone**: add `standalone.Register(<name>.Operator)` to `pkg/operators/register.go`.
 - **In-process**: put the host next to the operator, as `pkg/operators/provisioning/inprocess.go` does:
-  - Write a Wire provider that returns a named type wrapping `inprocess.New(op, cfg, registerer, awaitStart, inprocess.Options{...})`.
+  - Write a Wire provider that returns a named type wrapping `inprocess.New(op, cfg, registerer, awaitStart, inprocess.Options{...})`. If several operators share the same server services, have Wire build them once, as `ProvideServerHost` does.
   - Pass the server's services as options, and settings from the feature's own config section as `inprocess.Options.Settings` and typed options.
   - `awaitStart` must wait for the loopback config of the API the operator uses. It runs when the service starts, never inside the provider.
   - Set `Options.Disabled` from config.
