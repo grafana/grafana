@@ -82,6 +82,6 @@ func (a *AsyncRuleStatePersister) fullSync(ctx context.Context, instancesProvide
 	return nil
 }
 
-func (a *AsyncRuleStatePersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKeyWithGroup, _ StateTransitions) {
+func (a *AsyncRuleStatePersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKey, _ StateTransitions) {
 	a.log.Debug("Sync: No-Op, using periodic save instead")
 }

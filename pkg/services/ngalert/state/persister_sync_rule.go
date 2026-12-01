@@ -29,7 +29,7 @@ func (a *SyncRuleStatePersister) Async(_ context.Context, _ AlertInstancesProvid
 	a.log.Debug("Async: No-Op")
 }
 
-func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, ruleKey models.AlertRuleKeyWithGroup, states StateTransitions) {
+func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, ruleKey models.AlertRuleKey, states StateTransitions) {
 	if a.store == nil || len(states) == 0 {
 		return
 	}
@@ -44,7 +44,7 @@ func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, rule
 
 		key, err := s.GetAlertInstanceKey()
 		if err != nil {
-			logger.Error("Failed to create a key for alert state to save it. The state will be ignored ", "cacheID", s.CacheID, "error", err, "labels", s.Labels.String(), "rule_uid", ruleKey.UID, "rule_group", ruleKey.RuleGroup)
+			logger.Error("Failed to create a key for alert state to save it. The state will be ignored ", "cacheID", s.CacheID, "error", err, "labels", s.Labels.String(), "rule_uid", ruleKey.UID)
 			continue
 		}
 
@@ -82,7 +82,7 @@ func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, rule
 
 	start := time.Now()
 	logger.Debug("Saving alert states", "count", len(instancesToSave))
-	err := a.store.SaveAlertInstancesForRule(ctx, ruleKey.AlertRuleKey, instancesToSave)
+	err := a.store.SaveAlertInstancesForRule(ctx, ruleKey, instancesToSave)
 	if err != nil {
 		logger.Error("Failed to save alert rule state", "error", err, "duration", time.Since(start))
 		return

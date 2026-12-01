@@ -102,6 +102,6 @@ func (a *AsyncStatePersister) createJitterFunc(instances []models.AlertInstance)
 	}
 }
 
-func (a *AsyncStatePersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKeyWithGroup, _ StateTransitions) {
+func (a *AsyncStatePersister) Sync(_ context.Context, _ trace.Span, _ models.AlertRuleKey, _ StateTransitions) {
 	a.log.Debug("Sync: No-Op")
 }
