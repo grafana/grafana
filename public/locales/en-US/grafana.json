@@ -2348,6 +2348,7 @@
     },
     "labels-sub-form": {
       "description": "Select a label key/value from the options below, or type a new one and press Enter.",
+      "label-management": "Need something else? Curate the labels everyone picks from in <2>Label management</2>.",
       "save": "Save"
     },
     "labels-without-suggestions": {

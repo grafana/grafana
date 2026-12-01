@@ -18,6 +18,7 @@ import AlertLabelDropdown, { type AsyncOptionsLoader } from '../../AlertLabelDro
 import { NeedHelpInfo } from '../NeedHelpInfo';
 import { useGetLabelsFromDataSourceName } from '../useAlertRuleSuggestions';
 
+import { LabelManagementLine } from './LabelManagementLine';
 import { AddButton, RemoveButton } from './LabelsButtons';
 
 const useGetOpsLabelsKeys = (skip: boolean) => {
@@ -91,6 +92,7 @@ export function LabelsSubForm({ dataSourceName, onClose, initialLabels }: Labels
             <Text>{getLabelText(type)}</Text>
             <Text variant="bodySmall" color="secondary">
               {getDescriptionText()}
+              <LabelManagementLine />
             </Text>
           </Stack>
           <Stack direction="column" gap={1}>
