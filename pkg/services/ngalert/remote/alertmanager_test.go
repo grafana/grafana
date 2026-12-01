@@ -234,7 +234,7 @@ func TestIntegrationApplyConfig(t *testing.T) {
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.NotificationLogFilename, testNflog1))
 
 	newAm := func(cfg AlertmanagerConfig) (*notifier.MultiOrgAlertmanager, *Alertmanager) {
-		moa, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
+		moa, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(featuremgmt.FlagAlertingRemoteSmtpDisabled), secretsService)
 		am.state = notifier.NewFileStore(1, store)
 		return moa, am
 	}
@@ -1733,4 +1733,25 @@ func mustToAMConfigDB(t *testing.T, in *v1.AMConfigV1) v1store.AMConfigDB {
 	dbModel, err := v1.ToDBModel(in)
 	require.NoError(t, err)
 	return *dbModel
+}
+
+func TestBuildConfigurationSmtpDisabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("toggle enabled=%t", enabled), func(t *testing.T) {
+			var flags []any
+			if enabled {
+				flags = append(flags, featuremgmt.FlagAlertingRemoteSmtpDisabled)
+			}
+			am := &Alertmanager{
+				log:      log.NewNopLogger(),
+				features: featuremgmt.WithFeatures(flags...),
+				smtp: func(context.Context) (client.SmtpConfig, error) {
+					return client.SmtpConfig{Disabled: true}, nil
+				},
+			}
+			got, err := am.buildConfiguration(t.Context(), notify.NotificationsConfiguration{})
+			require.NoError(t, err)
+			require.Equal(t, enabled, got.SmtpConfig.Disabled)
+		})
+	}
 }

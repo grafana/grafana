@@ -194,6 +194,20 @@
     },
     {
       "metadata": {
+        "name": "alerting.remoteSmtpDisabled",
+        "resourceVersion": "1796124820692",
+        "creationTimestamp": "2026-12-01T11:33:40Z"
+      },
+      "spec": {
+        "description": "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.ruleQuality",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-14T12:42:32Z"
@@ -780,6 +794,21 @@
         "description": "Optimizes eligible queries in order to reduce load on datasources",
         "stage": "GA",
         "codeowner": "@grafana/alerting-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "alertingRemoteSmtpDisabled",
+        "resourceVersion": "1796124802748",
+        "creationTimestamp": "2026-12-01T11:33:22Z",
+        "deletionTimestamp": "2026-12-01T11:33:40Z"
+      },
+      "spec": {
+        "description": "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
         "expression": "false"
       }
     },

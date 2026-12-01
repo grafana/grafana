@@ -3483,6 +3483,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "alerting.remoteSmtpDisabled",
+			Description:  "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "grafana.pluginExtensionReactElementProps",
 			Description:  "Pass React elements in plugin extension props by reference",
 			Stage:        FeatureStageExperimental,
