@@ -82,7 +82,7 @@ To create an alert rule using Azure Monitor data:
 1. Add labels and annotations to provide context for notifications.
 1. Click **Save rule**.
 
-For detailed instructions, refer to [Create a Grafana-managed alert rule](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
+For detailed instructions, refer to [Create alert rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
 
 ## Example: VM CPU usage alert
 

@@ -1,9 +1,8 @@
 ---
 aliases:
-  - ../../alerting-rules/alerting-migration/ # /docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/alerting-migration/
-  - ../../alerting-rules/alerting-migration/migration-api/ # /docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/alerting-migration/migration-api/
-canonical: https://grafana.com/docs/grafana/latest/alerting/set-up/data-source-managed-alerts/alerting-migration/
-description: Convert alert rules from data sources such as Mimir, Loki, and Prometheus into Grafana-managed alert rules. This enables you to operate and manage these rules using Grafana Alerting.
+  - ../alerting-rules/alerting-migration/migration-api/ # /docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/alerting-migration/migration-api/
+canonical: https://grafana.com/docs/grafana/latest/alerting/alerting-rules/alerting-migration/
+description: Import Prometheus alert rules and recording rules into Grafana Alerting as Grafana-managed rules, from Prometheus rule files or from Mimir and Loki data sources.
 labels:
   products:
     - cloud
@@ -11,34 +10,41 @@ labels:
     - oss
 title: Import data source-managed rules to Grafana-managed rules
 menuTitle: Import to Grafana-managed rules
-weight: 50
+weight: 300
 ---
 
 # Import data source-managed rules to Grafana-managed rules
 
-You can convert existing alert rules from data sources such as Mimir, Loki, and Prometheus into Grafana-managed alert rules. This enables you to operate and manage these rules using Grafana Alerting.
+If you already have Prometheus alert rules, you can import them into Grafana Alerting as Grafana-managed alert rules instead of creating each alert rule again. After the import, you operate and manage the rules in Grafana Alerting.
 
-This guide explains two methods for importing data source-managed rules:
+You can import alert rules and recording rules from the following sources:
 
-- Using the [Grafana Alerting user interface](#import-rules-with-grafana-alerting) to import rules from connected data sources or Prometheus rule YAML files.
+- **Prometheus rule files**: YAML files that define Prometheus alert rules and recording rules.
+- **Mimir and Loki data sources**: Data source-managed rules stored in a connected Mimir or Loki data source with the ruler API enabled.
 
-- Using [command-line tools](#import-rules-with-command-line-tools) like `mimirtool` and `cortextool` to import rules from YAML files.
+The following table shows which import method to use for each source:
 
-Importing rules is a safe operation: the original data source–managed rules remain intact in their original location. During import, the rules are converted into Grafana-managed rules while preserving their configuration and behavior.
+| Source                                         | Import method                                                                                                                                                                     |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prometheus or Mimir rule file                  | The [Grafana Alerting user interface](#import-rules-with-grafana-alerting), with the **Prometheus YAML file** import source, or [`mimirtool`](#mimirtool) for automated workflows |
+| Rules in a connected Mimir or Loki data source | The [Grafana Alerting user interface](#import-rules-with-grafana-alerting), with the **Existing data source-managed rules** import source                                         |
+| Loki rule file                                 | [`cortextool`](#cortextool)                                                                                                                                                       |
+
+Importing rules is a safe operation: the original rules remain intact in their original location. During import, the rules are converted into Grafana-managed rules while preserving their configuration and behavior.
 
 Choose the method that best fits your workflow. As a best practice, test and validate your import process before migrating all alert rules.
 
 ## Import your notification configuration first
 
-Rules only tell you about a problem if the notification reaches someone. Grafana-managed rules route through the Grafana Alertmanager, not through the Alertmanager your data source-managed rules used, so imported rules notify through whatever contact points and notification policies already exist in Grafana.
+Rules only tell you about a problem if the notification reaches someone. Grafana-managed rules route through the Grafana Alertmanager, not through the Alertmanager your existing rules used, so imported rules notify through whatever contact points and notification policies already exist in Grafana.
 
-Consider [importing your Alertmanager configuration](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/import-alertmanager-configuration/) before you import rules. Grafana imports the configuration as it is and runs it the way your Prometheus or Mimir Alertmanager does. You can then route the rules you import through the imported policy tree.
+Consider [importing your Alertmanager configuration](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/import-alertmanager-configuration/) before you import rules. Grafana imports the configuration as it is and runs it the way your Prometheus or Mimir Alertmanager does. You can then route the rules you import through the imported policy tree.
 
 ## How it works
 
-When you use any of the import methods, data source–managed rules are copied to another folder as Grafana-managed rules.
+When you use any of the import methods, the rules are copied to a Grafana folder as Grafana-managed rules.
 
-The original data source–managed rules remain intact in their original location.
+The original rules remain intact in their original location.
 
 The copied rules are converted to Grafana-managed rules, preserving their behavior by using equivalent Grafana-managed features. The following settings are applied during the conversion:
 
@@ -82,8 +88,8 @@ Rules with the label `__grafana_origin` are not included in rule imports. These 
 
 You can use the Grafana Alerting user interface to import rules from the following sources:
 
-- Connected Mimir and Loki data sources with the ruler API enabled
 - Prometheus YAML rule files
+- Connected Mimir and Loki data sources with the ruler API enabled
 
 Imported rules using this method are editable in the user interface. Like regular Grafana-managed rules, you can later export them for provisioning.
 
@@ -101,7 +107,7 @@ You can import rules with the import wizard or with the **Import alert rules** p
 
 #### Import rules with the import wizard
 
-The import wizard requires the `alertingMigrationWizardUI` [feature toggle](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/) and the Organization administrator role. The wizard imports your notification configuration and your rules in one flow. For the notification configuration step, refer to [Import with the Grafana Alerting user interface](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/import-alertmanager-configuration/#import-with-the-grafana-alerting-user-interface).
+The import wizard requires the `alertingMigrationWizardUI` [feature toggle](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/) and the Organization administrator role. The wizard imports your notification configuration and your rules in one flow. For the notification configuration step, refer to [Import with the Grafana Alerting user interface](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/import-alertmanager-configuration/#import-with-the-grafana-alerting-user-interface).
 
 1. Go to **Alerting** > **Alert rules** and click **More** > **Import alert rules**.
 
@@ -151,7 +157,7 @@ When the import wizard isn't enabled, use the **Import alert rules** page to con
 
 ## Import rules with command-line tools
 
-You can also use command-line tools to import data source-managed rules as Grafana-managed rules: use `mimirtool` for Mimir and Prometheus rules, and `cortextool` for Loki rules.
+You can also use command-line tools to import rule files as Grafana-managed rules: use `mimirtool` for Prometheus and Mimir rules, and `cortextool` for Loki rules.
 
 Both tools provide `rules` commands to import rules groups. For example:
 

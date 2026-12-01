@@ -147,7 +147,7 @@ Permissions for managing notification templates.
 
 ### External notifications
 
-Permissions for managing notification resources in external data sources. These permissions only apply to [notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/manage-alertmanager-resources/), which is legacy functionality.
+Permissions for managing notification resources in external data sources. These permissions only apply to [notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/#manage-notification-resources-in-other-alertmanagers), which is legacy functionality.
 
 | Action                               | Applicable scope                       | Description                                                                                                      |
 | ------------------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |

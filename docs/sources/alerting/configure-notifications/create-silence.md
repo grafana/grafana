@@ -29,7 +29,7 @@ weight: 440
 Silences stop notifications from being created for a specified time window but do not interrupt alert evaluation. Use them to temporarily prevent alert notifications, such as during incident response or a maintenance window.
 
 {{< admonition type="note" >}}
-This page describes silences in the Grafana Alertmanager, which only suppress notifications for Grafana-managed alerts. To silence alerts handled by another Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/manage-alertmanager-resources/).
+This page describes silences in the Grafana Alertmanager, which only suppress notifications for Grafana-managed alerts. To silence alerts handled by another Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/#manage-notification-resources-in-other-alertmanagers).
 {{< /admonition >}}
 
 ## Mute timings and active time intervals vs silences

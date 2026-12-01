@@ -24,7 +24,7 @@ The PostgreSQL data source supports [Grafana Alerting](https://grafana.com/docs/
 ## Before you begin
 
 - Ensure your [PostgreSQL data source is configured](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/postgres/configure/).
-- Familiarize yourself with [Alert rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/) and [Create a Grafana-managed alert rule](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
+- Familiarize yourself with [Alert rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/) and [Create alert rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
 
 ## Supported query format
 
@@ -56,7 +56,7 @@ To create an alert rule that uses PostgreSQL:
 1. Configure the condition, evaluation group, and notification settings.
 1. Save the rule.
 
-For step-by-step guidance, refer to [Create a Grafana-managed alert rule](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
+For step-by-step guidance, refer to [Create alert rules](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
 
 ## Example queries for alerting
 

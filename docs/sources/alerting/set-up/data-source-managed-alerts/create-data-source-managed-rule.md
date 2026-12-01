@@ -40,7 +40,7 @@ In Grafana Alerting, you can:
 
 1. Create and edit data source-managed rules for Grafana Mimir and Grafana Loki data sources.
 1. View rules from Prometheus data sources when [Manage alerts via Alerting UI](/docs/grafana/<GRAFANA_VERSION>/datasources/prometheus/configure/) is enabled. However, you cannot create or edit these rules in Grafana.
-1. [Import data source-managed rules](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/alerting-migration/) from Loki, Mimir, and Prometheus into Grafana-managed rules.
+1. [Import data source-managed rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/alerting-migration/) from Loki, Mimir, and Prometheus into Grafana-managed rules.
 
 {{< admonition type="note" >}}
 Data source-managed rules are supported for horizontal scalability, but they can introduce more operational complexity than Grafana-managed alert rules.
@@ -136,7 +136,7 @@ Use [alert rule evaluation](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamental
 
 Add [labels](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/annotation-label/#labels) to your alert rules to set which [notification policy](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/notifications/notification-policies/) should handle your firing alert instances.
 
-The Alertmanager configured for the data source handles the notifications for data source-managed alert rules, not the Grafana Alertmanager. To manage its notification policies and contact points in Grafana, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/manage-alertmanager-resources/).
+The Alertmanager configured for the data source handles the notifications for data source-managed alert rules, not the Grafana Alertmanager. To manage its notification policies and contact points in Grafana, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/#manage-notification-resources-in-other-alertmanagers).
 
 All alert rules and instances, irrespective of their labels, match the default notification policy. If there are no nested policies, or no nested policies match the labels in the alert rule or alert instance, then the default notification policy is the matching policy.
 

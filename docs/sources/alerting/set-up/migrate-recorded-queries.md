@@ -1,5 +1,7 @@
 ---
-canonical: https://grafana.com/docs/grafana/latest/alerting/alerting-rules/create-recording-rules/migrate-recorded-queries/
+aliases:
+  - ../alerting-rules/create-recording-rules/migrate-recorded-queries/ # /docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/migrate-recorded-queries/
+canonical: https://grafana.com/docs/grafana/latest/alerting/set-up/migrate-recorded-queries/
 description: Learn how to migrate your deprecated recorded queries to Grafana-managed recording rules.
 keywords:
   - grafana
@@ -15,7 +17,7 @@ labels:
     - enterprise
     - oss
 title: Migrate recorded queries
-weight: 402
+weight: 850
 ---
 
 # Migrate recorded queries

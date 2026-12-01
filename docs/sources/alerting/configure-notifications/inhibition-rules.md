@@ -57,7 +57,7 @@ The API resource is:
 The inhibition rules API is in beta (`v1beta1`) and is subject to change.
 {{< /admonition >}}
 
-This page describes inhibition rules in the Grafana Alertmanager, which only suppress notifications for Grafana-managed alerts. The Prometheus Alertmanager also supports inhibition rules. To manage another Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/manage-alertmanager-resources/).
+This page describes inhibition rules in the Grafana Alertmanager, which only suppress notifications for Grafana-managed alerts. The Prometheus Alertmanager also supports inhibition rules. To manage another Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/#manage-notification-resources-in-other-alertmanagers).
 
 ## Inhibition rule schema
 
@@ -118,7 +118,7 @@ In this example:
 
 An inhibition rule only suppresses a target alert if the source alert is already firing when the target alert is notified. If the target alert rule is evaluated before the source alert rule, the target alert can be sent before the source alert fires.
 
-To avoid this, use a [rule sequence](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/rule-sequences/) to evaluate the alert rule that inhibits before the alert rules that it might inhibit. List the source alert rule first in `spec.alertingRules`.
+To avoid this, use a [rule sequence](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/rule-sequences/) to evaluate the alert rule that inhibits before the alert rules that it might inhibit. List the source alert rule first in `spec.alertingRules`.
 
 ## Inhibition rules and managed routes
 

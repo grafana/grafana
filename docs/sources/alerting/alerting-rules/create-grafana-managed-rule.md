@@ -2,7 +2,7 @@
 aliases:
   - ../unified-alerting/alerting-rules/create-grafana-managed-rule/ # /docs/grafana/<GRAFANA_VERSION>/alerting/unified-alerting/alerting-rules/create-grafana-managed-rule/
 canonical: https://grafana.com/docs/grafana/latest/alerting/alerting-rules/create-grafana-managed-rule/
-description: Configure Grafana-managed alert rules to create alerts that can act on data from any of our supported data sources
+description: Create alert rules that can act on data from any of our supported data sources
 keywords:
   - grafana
   - alerting
@@ -15,11 +15,11 @@ labels:
     - cloud
     - enterprise
     - oss
-title: Configure Grafana-managed alert rules
+title: Create alert rules
 weight: 100
 ---
 
-# Configure Grafana-managed alert rules
+# Create alert rules
 
 Grafana-managed alert rules are alert rules that Grafana stores and evaluates. They're the default way to create alert rules in Grafana.
 

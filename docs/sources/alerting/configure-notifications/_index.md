@@ -36,7 +36,7 @@ The topics in this section include step-by-step instructions for:
 - [Configuring silences](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/create-silence/) or [mute timings](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/mute-timings/) to stop notifications.
 - [Configuring inhibition rules](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/inhibition-rules/) to suppress notifications for dependent alerts when a root-cause alert is already firing.
 
-To convert an existing Prometheus or Mimir notification setup into Grafana-managed resources, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/import-alertmanager-configuration/).
+To convert an existing Prometheus or Mimir notification setup into Grafana-managed resources, refer to [Import Alertmanager configuration to Grafana-managed notifications](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/import-alertmanager-configuration/).
 
 After you configure notifications, you can refer to [View notification history](/docs/grafana/<GRAFANA_VERSION>/alerting/monitor-status/view-notification-history/) to confirm delivery and troubleshoot failed notifications.
 
@@ -56,4 +56,4 @@ The topics in this section describe how to configure notifications in the Grafan
 You can also use other Alertmanagers with Grafana Alerting:
 
 - To send Grafana-managed alerts to another Alertmanager, refer to [Configure Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/).
-- To manage the notification resources of another Alertmanager, such as a Mimir or Prometheus Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/manage-alertmanager-resources/). Each Alertmanager manages its own independent notification resources, and you can't share them across Alertmanagers.
+- To manage the notification resources of another Alertmanager, such as a Mimir or Prometheus Alertmanager, refer to [Manage notification resources in other Alertmanagers](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/#manage-notification-resources-in-other-alertmanagers). Each Alertmanager manages its own independent notification resources, and you can't share them across Alertmanagers.

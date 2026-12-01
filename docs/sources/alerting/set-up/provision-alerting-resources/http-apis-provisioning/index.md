@@ -185,7 +185,7 @@ Replace `<SERVICE_ACCOUNT_TOKEN>`, `<FOLDER_UID>`, `<SOURCE_DATASOURCE_UID>`, an
 
 ### Order rule evaluation with rule sequences
 
-Because each rule is managed independently rather than inside a rule group payload, use a `RuleSequence` resource when a recording rule or alert rule depends on the output of another recording rule in the same folder. For details, refer to [Configure rule sequences](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/rule-sequences/) and [Rule sequences in the Alert rules HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-rules/#rule-sequences).
+Because each rule is managed independently rather than inside a rule group payload, use a `RuleSequence` resource when a recording rule or alert rule depends on the output of another recording rule in the same folder. For details, refer to [Configure rule sequences](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/rule-sequences/) and [Rule sequences in the Alert rules HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-rules/#rule-sequences).
 
 ## Manage notification resources (`notifications.alerting.grafana.app/v1beta1`)
 

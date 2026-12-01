@@ -42,7 +42,7 @@ Each rule shows the following details:
 - **Folder**: The folder that contains the rule.
 - **Labels and data sources**: The number of labels on the rule and the data sources it queries.
 - **Notifications**: The contact point or notification policy that handles the rule's notifications. Alert rules only.
-- **Evaluation**: How often the rule is evaluated. If the rule belongs to a [rule sequence](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/rule-sequences/), click **Rule sequence** to view the rules in the sequence.
+- **Evaluation**: How often the rule is evaluated. If the rule belongs to a [rule sequence](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/rule-sequences/), click **Rule sequence** to view the rules in the sequence.
 
 Rules that are provisioned or created by a plugin show a badge next to their name.
 

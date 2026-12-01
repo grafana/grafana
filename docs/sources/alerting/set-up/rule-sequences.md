@@ -1,5 +1,7 @@
 ---
-canonical: https://grafana.com/docs/grafana/latest/alerting/alerting-rules/rule-sequences/
+aliases:
+  - ../alerting-rules/rule-sequences/ # /docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/rule-sequences/
+canonical: https://grafana.com/docs/grafana/latest/alerting/set-up/rule-sequences/
 description: Configure rule sequences to evaluate Grafana-managed recording rules and alert rules in a defined order at a shared interval.
 keywords:
   - grafana
@@ -13,7 +15,7 @@ labels:
     - oss
 title: Configure rule sequences
 menuTitle: Rule sequences
-weight: 450
+weight: 400
 ---
 
 {{< docs/public-preview product="Rule sequences" >}}
@@ -30,7 +32,7 @@ Before you create a sequence, ensure you have the following:
 
 - **Grafana version:** Use Grafana Cloud or Grafana OSS or Enterprise 13.1 or later.
 - **Rules:** Create at least one Grafana-managed recording rule and any dependent recording rules or alert rules. Place all the rules in the same folder.
-- **Recording rule storage:** Ensure your recording rules write to a Prometheus-compatible data source. In Grafana Cloud, rules without an explicit target write to your managed Prometheus data source by default. In self-managed Grafana, configure a target data source or a default target. For details, refer to [Create Grafana-managed recording rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/).
+- **Recording rule storage:** Ensure your recording rules write to a Prometheus-compatible data source. In Grafana Cloud, rules without an explicit target write to your managed Prometheus data source by default. In self-managed Grafana, configure a target data source or a default target. For details, refer to [Create recording rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/).
 - **API access:** Use an authenticated account with permission to manage alert rules in the folder. For authentication options, refer to [Authentication options for the HTTP API](/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/authentication/).
 
 ## Understand evaluation order
@@ -120,5 +122,5 @@ When you create or update a sequence, follow these constraints:
 
 For more information about recording rules and evaluation behavior, refer to the following resources:
 
-- [Create Grafana-managed recording rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/)
+- [Create recording rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/)
 - [How rules are evaluated within a group](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rule-evaluation/evaluation-within-a-group/)

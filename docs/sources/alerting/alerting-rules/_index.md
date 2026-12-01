@@ -22,14 +22,14 @@ An alert rule consists of one or more queries and expressions that select the da
 
 Alert rules in Grafana Alerting are Grafana-managed: Grafana stores and evaluates them. They can query any backend data source that supports alerting, including Prometheus-based ones, and combine multiple data sources in a single rule.
 
-To create alert rules with the **+ New alert rule** flow, refer to [Configure Grafana-managed alert rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
+To create alert rules with the **+ New alert rule** flow, refer to [Create alert rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-grafana-managed-rule/).
 
 In Grafana Alerting, you can also [create recording rules](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/create-recording-rules/), which pre-compute queries and save the results as new time series metrics for use in other alert rules or dashboard queries.
 
-When your alert rules depend on recording rule results, use [Configure rule sequences](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/rule-sequences/) to define their evaluation order and shared interval through the API or Terraform.
+When your alert rules depend on recording rule results, use [Configure rule sequences](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/rule-sequences/) to define their evaluation order and shared interval through the API or Terraform.
 
-## Alert rules stored in a data source
+## Import Prometheus alert rules
 
-If you have alert rules stored in a Prometheus-compatible data source, such as Mimir, Loki, or Prometheus, you can [import them into Grafana-managed rules](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/alerting-migration/) to let Grafana Alerting manage them.
+If you already have Prometheus alert rules, you can [import them into Grafana Alerting](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/alerting-migration/) instead of creating each alert rule again. You can import rules from Prometheus rule files, or from a connected Mimir or Loki data source.
 
 To keep managing alert rules in the data source, refer to [Legacy data source-managed alerts](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/data-source-managed-alerts/).

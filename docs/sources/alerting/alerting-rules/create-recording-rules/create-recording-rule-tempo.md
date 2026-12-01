@@ -10,14 +10,13 @@ labels:
     - cloud
     - enterprise
     - oss
-menuTitle: Create recording rules for Tempo
-title: Create Grafana-managed recording rules for Tempo
+title: Create recording rules for Tempo
 weight: 1000
 _build:
   list: false
 ---
 
-# Create Grafana-managed recording rules for Tempo
+# Create recording rules for Tempo
 
 {{< docs/private-preview product="Grafana-managed recording rules for Tempo" >}}
 
