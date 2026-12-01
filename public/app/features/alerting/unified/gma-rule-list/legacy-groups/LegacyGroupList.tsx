@@ -31,9 +31,8 @@ interface LegacyGroupListProps {
 export function LegacyGroupList({ search }: LegacyGroupListProps) {
   const styles = useStyles2(getStyles);
 
-  // Open folders by uid, each with the names of its open groups. Kept here, not in the rows, because the virtual list
-  // unmounts rows that scroll out of view.
-  const [expanded, setExpanded] = useState<Map<string, Set<string>>>(new Map());
+  // Kept here, not in the rows: the virtual list unmounts rows that scroll out of view.
+  const [expanded, setExpanded] = useState<OpenGroupsByFolder>(new Map());
 
   // currentData, not data: data still holds the previous search's result while a new one loads.
   const { currentData, isFetching, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
@@ -105,6 +104,11 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
   );
 }
 
+type FolderUid = string;
+type GroupName = string;
+/** A folder in the map is open; its set holds the names of its open groups. */
+type OpenGroupsByFolder = Map<FolderUid, Set<GroupName>>;
+
 interface LegacyGroupsFolder {
   uid: string;
   /** Titles from the outermost folder down to this one. */
@@ -163,7 +167,7 @@ function EmptyResult({ search }: { search: LegacyGroupsListingArg }) {
     return (
       <EmptyState
         variant="completed"
-        message={t('alerting.gma-rule-list.legacy-groups.no-groups', 'No legacy groups')}
+        message={t('alerting.gma-rule-list.legacy-groups.no-groups', 'No legacy groups with alert rules')}
       />
     );
   }
@@ -179,7 +183,7 @@ function EmptyResult({ search }: { search: LegacyGroupsListingArg }) {
 }
 
 /** Folder rows, each followed by its groups when open, so large folders are virtualised too. */
-function toListRows(folders: LegacyGroupsFolder[], expanded: Map<string, Set<string>>): ListRow[] {
+function toListRows(folders: LegacyGroupsFolder[], expanded: OpenGroupsByFolder): ListRow[] {
   return folders.flatMap((folder): ListRow[] => {
     const openGroups = expanded.get(folder.uid);
     const folderRow: ListRow = { kind: 'folder', key: folder.uid, folder, open: Boolean(openGroups) };

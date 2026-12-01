@@ -203,6 +203,15 @@ describe('LegacyGroupsView', () => {
     expect(await screen.findByText('Looking for a folder? Use the folder filter.')).toBeInTheDocument();
   });
 
+  it('says there are no groups with alert rules when only recording-rule groups exist', async () => {
+    server.use(prometheusRulesHandler(() => [promGroup('Alpha', 'alpha', 'recording-only', [{ type: 'recording' }])]));
+
+    render(<LegacyGroupsView />);
+
+    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Alpha' })).not.toBeInTheDocument();
+  });
+
   it('shows how many groups each folder holds', async () => {
     server.use(
       prometheusRulesHandler(() => [
