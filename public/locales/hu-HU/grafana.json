@@ -883,7 +883,8 @@
       "label-disabled": "Adatforrás",
       "message": {
         "please-select-a-data-source": "Válasszon adatforrást"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Az az időszak, amely alatt a küszöbfeltételnek teljesülnie kell a riasztás aktiválásához. A „Nincs” kiválasztása azonnal aktiválja a riasztást, amint a feltétel teljesül.",
@@ -1937,7 +1938,8 @@
           "title": "Adatforrás"
         },
         "label": "Adatforrás",
-        "required-message": "Válasszon adatforrást"
+        "required-message": "Válasszon adatforrást",
+        "rules-sources-error": ""
       },
       "error": "A riasztási szabályok importálása nem sikerült: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Konfiguráció előnézete",
         "preview-rules-aria": "Riasztási szabályok előnézete",
         "routing": "Értesítési útválasztás",
-        "routing-none": "Nincs kijelölt házirendfa",
         "routing-tree": "Házirendfa: {{name}}",
         "rules-error": "",
         "rules-skipped": "A riasztási szabályok nem lesznek importálva.",
@@ -3292,6 +3293,8 @@
         "action": "Szabályok megtekintése a Prometheus Alertingben",
         "body": "A riasztási és felvételkészítési szabályok már nem jelennek meg itt.",
         "inline-action": "Nézet",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "inline_other": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "title_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
@@ -3341,6 +3344,10 @@
       "return-button": {
         "title": "Riasztási szabályok"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Új felhasználói környezet használata",
         "view-previous-experience-deprecated": "Vissza az előző felhasználói környezethez (elavult)"
@@ -3353,6 +3360,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Hiba történt a szabályok betöltésekor",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "A Grafana-szabályok konfigurációjának betöltése nem sikerült:",
       "failed-to-load-grafana-rules-state": "A Grafana-szabályok állapotának betöltése nem sikerült:",
       "failed-to-load-rules-config": "A szabályok konfigurációjának betöltése nem sikerült a(z) <2>{{dataSource}}</2> névtérből",
@@ -4342,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Törlés",
-      "text-loading": "Betöltés…"
+      "text-loading": "Betöltés…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sajnos nincs megfelelő engedélye a riasztási szabályok megtekintéséhez.",
@@ -15489,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Felügyelő: fájlkiépítés",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Felügyelő: Kubectl",
       "manage-repository": "Adattár kezelése",
       "plugin": "Felügyeli: {{id}} bővítmény",
@@ -18160,6 +18170,7 @@
           "binary-operation": "Bináris művelet",
           "reduce-row": "Sor csökkentése",
           "row-index": "Sorindex",
+          "template": "",
           "unary-operation": "Egyváltozós művelet"
         }
       },
@@ -18862,6 +18873,18 @@
         "prepare-spatial-field": "Térbeli mező előkészítése",
         "transform": "Átalakítás"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

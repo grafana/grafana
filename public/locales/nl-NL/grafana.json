@@ -883,7 +883,8 @@
       "label-disabled": "Gegevensbron",
       "message": {
         "please-select-a-data-source": "Selecteer een gegevensbron"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "De periode waarin aan de drempelvoorwaarde moet worden voldaan om een waarschuwing te activeren. Als je 'Geen' selecteert, wordt de waarschuwing onmiddellijk geactiveerd zodra aan de voorwaarde is voldaan.",
@@ -1937,7 +1938,8 @@
           "title": "Gegevensbron"
         },
         "label": "Gegevensbron",
-        "required-message": "Selecteer een gegevensbron"
+        "required-message": "Selecteer een gegevensbron",
+        "rules-sources-error": ""
       },
       "error": "Kan waarschuwingsregels niet importeren: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Voorbeeldweergave van configuratie",
         "preview-rules-aria": "Voorbeeld waarschuwingsregels bekijken",
         "routing": "Meldingsroutering",
-        "routing-none": "Geen beleidsboom geselecteerd",
         "routing-tree": "Beleidsboom: {{name}}",
         "rules-error": "",
         "rules-skipped": "Waarschuwingsregels worden niet geïmporteerd.",
@@ -3292,6 +3293,8 @@
         "action": "Regels bekijken in Prometheus Alerting",
         "body": "Hun waarschuwings- en opnameregels worden hier niet meer weergegeven.",
         "inline-action": "Weergeven",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} gegevensbron wordt beheerd door de Prometheus Alerting-plug-in",
         "inline_other": "{{count}} gegevensbronnen worden beheerd door de Prometheus Alerting-plug-in",
         "title_one": "{{count}} gegevensbron wordt beheerd door de Prometheus Alerting-plug-in",
@@ -3341,6 +3344,10 @@
       "return-button": {
         "title": "Waarschuwingsregels"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Nieuwe ervaring gebruiken",
         "view-previous-experience-deprecated": "Terug naar de vorige ervaring (verouderd)"
@@ -3353,6 +3360,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Er is een fout opgetreden bij het laden van regels",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Kan Grafana-regelsconfiguratie niet laden:",
       "failed-to-load-grafana-rules-state": "Kan Grafana-regelsstatus niet laden:",
       "failed-to-load-rules-config": "Kan regelsconfiguratie vanuit <2>{{dataSource}}</2> niet laden",
@@ -4342,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Wissen",
-      "text-loading": "Laden..."
+      "text-loading": "Laden...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sorry, je hebt niet de vereiste toestemmingen om waarschuwingsregels te lezen.",
@@ -15489,6 +15498,7 @@
       "actions": "",
       "classic-file-provisioning": "Beheerd door: Bestandsprocedure",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Beheerd door: Kubectl",
       "manage-repository": "Repository beheren",
       "plugin": "Beheerd door: Plugin {{id}}",
@@ -18160,6 +18170,7 @@
           "binary-operation": "Binaire bewerking",
           "reduce-row": "Rij verkleinen",
           "row-index": "Rij-index",
+          "template": "",
           "unary-operation": "Unaire bewerking"
         }
       },
@@ -18862,6 +18873,18 @@
         "prepare-spatial-field": "Ruimtelijk veld voorbereiden",
         "transform": "Transformeren"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

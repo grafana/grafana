@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -274,7 +273,7 @@ func TestHTTPServer_FolderMetadata(t *testing.T) {
 
 		req := server.NewGetRequest("/api/folders/folderUid?accesscontrol=true")
 		webtest.RequestWithSignedInUser(req, &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{
-			1: accesscontrol.GroupScopesByActionContext(context.Background(), []accesscontrol.Permission{
+			1: accesscontrol.GroupScopesByActionContext(t.Context(), []accesscontrol.Permission{
 				{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersAll},
 				{Action: folder.ActionFoldersWrite, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("folderUid")},
 			}),
@@ -302,7 +301,7 @@ func TestHTTPServer_FolderMetadata(t *testing.T) {
 
 		req := server.NewGetRequest("/api/folders/folderUid?accesscontrol=true")
 		webtest.RequestWithSignedInUser(req, &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{
-			1: accesscontrol.GroupScopesByActionContext(context.Background(), []accesscontrol.Permission{
+			1: accesscontrol.GroupScopesByActionContext(t.Context(), []accesscontrol.Permission{
 				{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersAll},
 				{Action: folder.ActionFoldersWrite, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("parentUid")},
 				{Action: dashboards.ActionDashboardsCreate, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("folderUid")},
@@ -327,7 +326,7 @@ func TestHTTPServer_FolderMetadata(t *testing.T) {
 
 		req := server.NewGetRequest("/api/folders/folderUid")
 		webtest.RequestWithSignedInUser(req, &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{
-			1: accesscontrol.GroupScopesByActionContext(context.Background(), []accesscontrol.Permission{
+			1: accesscontrol.GroupScopesByActionContext(t.Context(), []accesscontrol.Permission{
 				{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersAll},
 				{Action: folder.ActionFoldersWrite, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("folderUid")},
 			}),
@@ -661,7 +660,7 @@ func TestGetFolderLegacyAndUnifiedStorage(t *testing.T) {
 				req := server.NewRequest(http.MethodGet, fmt.Sprintf("/api/folders/%s", tc.folderUID), nil)
 				req.Header.Set("Content-Type", "application/json")
 				webtest.RequestWithSignedInUser(req, &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{
-					1: accesscontrol.GroupScopesByActionContext(context.Background(), []accesscontrol.Permission{
+					1: accesscontrol.GroupScopesByActionContext(t.Context(), []accesscontrol.Permission{
 						{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersAll},
 						{Action: folder.ActionFoldersWrite, Scope: folder.ScopeFoldersAll},
 					}),

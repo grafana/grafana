@@ -1,6 +1,7 @@
 import { useStyles2 } from '@grafana/ui';
 
-import { getServerStyles, type ServerData } from '../server';
+import { type ServerData } from '../server';
+import { getServerStyles } from '../serverStyles';
 
 export const ServerStack = (data: ServerData) => {
   const styles = useStyles2(getServerStyles(data));

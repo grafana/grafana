@@ -731,7 +731,7 @@ func TestManagedAuthorizer(t *testing.T) {
 	user := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"}
 	serverAdmin := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "server-admin-uuu", IsGrafanaAdmin: true}
 	orgAdmin := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "org-admin-uuu", OrgRole: authtypes.RoleAdmin}
-	_, provisioner, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	_, provisioner, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -1384,7 +1384,7 @@ func TestHandleManagedResourceRouting_ForwardsCommitMessage(t *testing.T) {
 			}
 
 			cleanupSafe, err := s.handleManagedResourceRouting(
-				context.Background(),
+				t.Context(),
 				errResourceIsManagedInRepository,
 				tt.action,
 				"/default/dashboards/dash-uid",
@@ -1427,7 +1427,7 @@ func TestHandleManagedResourceRouting_RepositoryGone(t *testing.T) {
 			}
 
 			cleanupSafe, err := s.handleManagedResourceRouting(
-				context.Background(), errResourceIsManagedInRepository, action, "/default/dashboards/dash-uid", obj, &dashboard.Dashboard{})
+				t.Context(), errResourceIsManagedInRepository, action, "/default/dashboards/dash-uid", obj, &dashboard.Dashboard{})
 
 			require.True(t, apierrors.IsForbidden(err), "got %v", err)
 			require.False(t, isRetryableStorageError(err), "got %v", err)
@@ -1613,7 +1613,7 @@ func TestEnsureSameRepoManager(t *testing.T) {
 // (allowUiUpdates) and annotation removal must all keep working.
 func TestClassicFileProvisioningAssignment(t *testing.T) {
 	user := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"}
-	_, serviceIdentity := identity.WithServiceIdentity(context.Background(), 1)
+	_, serviceIdentity := identity.WithServiceIdentity(t.Context(), 1)
 
 	classicFP := func(mutate ...func(map[string]string)) *dashboard.Dashboard {
 		annotations := map[string]string{

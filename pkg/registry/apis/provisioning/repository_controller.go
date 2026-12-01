@@ -2,18 +2,16 @@ package provisioning
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	clientrest "k8s.io/client-go/rest"
 
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/inprocess"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
-	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
@@ -23,15 +21,6 @@ const repoControllerWorkers = 1
 
 const defaultWebhookSecretRotationInterval = 30 * 24 * time.Hour
 
-// controllerResyncInterval is the informer re-list interval of the repository
-// and connection controllers, from [provisioning] resync_interval.
-func controllerResyncInterval(cfg *setting.Cfg) time.Duration {
-	if cfg.ProvisioningControllerResyncInterval <= 0 {
-		return setting.ProvisioningControllerResyncIntervalDefault
-	}
-	return cfg.ProvisioningControllerResyncInterval
-}
-
 // RepositoryControllerServiceName is the background-service module name of
 // [RepositoryControllerService].
 const RepositoryControllerServiceName = "provisioning-repository-controller"
@@ -39,14 +28,9 @@ const RepositoryControllerServiceName = "provisioning-repository-controller"
 // RepositoryControllerService runs the repository controller in the Grafana
 // process once the provisioning API is served.
 type RepositoryControllerService struct {
-	*loopbackService
+	*inprocessService
 
-	subscriber                    nats.Subscriber
-	registry                      prometheus.Registerer
-	tracer                        tracing.Tracer
-	unified                       resource.ResourceClient
-	informerMetrics               *InformerMetrics
-	resyncInterval                time.Duration
+	informer                      controllerInformer
 	webhookSecretRotationInterval time.Duration
 }
 
@@ -68,36 +52,33 @@ func ProvideRepositoryControllerService(
 		webhookSecretRotationInterval = defaultWebhookSecretRotationInterval
 	}
 	s := &RepositoryControllerService{
-		subscriber:                    subscriber,
-		registry:                      registry,
-		tracer:                        tracer,
-		unified:                       unified,
-		informerMetrics:               informerMetrics,
-		resyncInterval:                controllerResyncInterval(cfg),
+		informer:                      newControllerInformer(cfg, unified, informerMetrics),
 		webhookSecretRotationInterval: webhookSecretRotationInterval,
 	}
-	s.loopbackService = newLoopbackService(RepositoryControllerServiceName, builder, s.runController)
 	// A changed or cleared bootstrap_path must be applied before the
 	// controller syncs the repository it replaces.
-	s.waitFor = bootstrap.Done()
+	awaitStart := func(ctx context.Context) (*clientrest.Config, error) {
+		restConfig, err := builder.awaitLoopbackConfig(ctx)
+		if err != nil {
+			return nil, err
+		}
+		select {
+		case <-bootstrap.Done():
+			return restConfig, nil
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
+	}
+	opts := inprocess.Options{Tracer: tracer, Subscriber: subscriber, Disabled: cfg.DisableControllers}
+	s.inprocessService = newControllerService(RepositoryControllerServiceName, builder, cfg, registry, awaitStart, opts, s.runController)
 	return s
 }
 
-func (s *RepositoryControllerService) runController(ctx context.Context, restConfig *clientrest.Config) error {
-	client, err := clientset.NewForConfig(restConfig)
-	if err != nil {
-		return fmt.Errorf("create provisioning clientset: %w", err)
-	}
-
+func (s *RepositoryControllerService) runController(ctx context.Context, common controller.Deps) error {
 	b := s.builder
-	relistProjectionMetrics, freshnessMetrics := s.informerMetrics.get()
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
-		ProvisioningClient:            client,
-		NATSSubscriber:                s.subscriber,
-		KeysLister:                    keysapi.NewGRPCLister(s.unified, provisioningapis.RepositoryResourceInfo.GroupVersionResource()),
-		RelistProjectionMetrics:       relistProjectionMetrics,
-		FreshnessMetrics:              freshnessMetrics,
-		HealthMetrics:                 controller.NewHealthMetricsRecorder(s.registry),
+		Deps:                          common,
+		Informer:                      s.informer.forResource(provisioningapis.RepositoryResourceInfo.GroupVersionResource()),
 		RepoFactory:                   b.repoFactory,
 		ConnectionFactory:             b.connectionFactory,
 		ResourceLister:                b.resourceLister,
@@ -105,12 +86,8 @@ func (s *RepositoryControllerService) runController(ctx context.Context, restCon
 		Validator:                     b.repoValidator,
 		QuotaGetter:                   b.quotaGetter,
 		IncrementalPolicy:             b.incrementalPolicy,
-		Registry:                      s.registry,
-		Tracer:                        s.tracer,
 		ParallelOperations:            10,
-		ResyncInterval:                s.resyncInterval,
 		MinSyncInterval:               b.minSyncInterval,
-		DrainTimeout:                  30 * time.Second,
 		WebhookSecretRotationInterval: s.webhookSecretRotationInterval,
 	})
 	if err != nil {

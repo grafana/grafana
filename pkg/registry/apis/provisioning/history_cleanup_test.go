@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,18 +25,19 @@ const testTimeout = 10 * time.Second
 
 func TestHistoryJobCleanupService_IsDisabled(t *testing.T) {
 	tests := []struct {
-		name     string
-		builder  *APIBuilder
-		disabled bool
+		name                string
+		builder             *APIBuilder
+		controllersDisabled bool
+		disabled            bool
 	}{
 		{name: "provisioning disabled", builder: nil, disabled: true},
-		{name: "controllers disabled", builder: &APIBuilder{onlyApiServer: true}, disabled: true},
+		{name: "controllers disabled", builder: &APIBuilder{}, controllersDisabled: true, disabled: true},
 		{name: "Loki history", builder: &APIBuilder{jobHistoryConfig: &JobHistoryConfig{Loki: &loki.Config{}}}, disabled: true},
 		{name: "unified storage history", builder: &APIBuilder{jobHistoryConfig: &JobHistoryConfig{}}, disabled: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := ProvideHistoryJobCleanupService(&setting.Cfg{}, tc.builder, nil)
+			svc := ProvideHistoryJobCleanupService(&setting.Cfg{DisableControllers: tc.controllersDisabled}, tc.builder, nil, prometheus.NewRegistry())
 			assert.Equal(t, tc.disabled, svc.IsDisabled())
 			assert.Equal(t, HistoryJobCleanupServiceName, svc.ServiceName())
 		})
@@ -97,11 +99,11 @@ func TestHistoryJobCleanupService_Run(t *testing.T) {
 // and a cancel func. Cancel is also registered as a cleanup, so a failing test
 // still stops the service before the fake API server is closed.
 func runCleanupService(t *testing.T, builder *APIBuilder) (<-chan error, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	done := make(chan error, 1)
 	go func() {
-		done <- ProvideHistoryJobCleanupService(&setting.Cfg{ProvisioningHistoryExpiration: time.Hour}, builder, nil).Run(ctx)
+		done <- ProvideHistoryJobCleanupService(&setting.Cfg{ProvisioningHistoryExpiration: time.Hour}, builder, nil, prometheus.NewRegistry()).Run(ctx)
 	}()
 	return done, cancel
 }
@@ -181,9 +183,9 @@ func startFakeHistoricJobsAPI(t *testing.T, onDelete http.HandlerFunc) *httptest
 }
 
 func TestProvideHistoryJobCleanupService_Expiration(t *testing.T) {
-	svc := ProvideHistoryJobCleanupService(&setting.Cfg{}, &APIBuilder{}, nil)
+	svc := ProvideHistoryJobCleanupService(&setting.Cfg{}, &APIBuilder{}, nil, prometheus.NewRegistry())
 	require.Equal(t, setting.ProvisioningHistoryExpirationDefault, svc.expiration)
 
-	svc = ProvideHistoryJobCleanupService(&setting.Cfg{ProvisioningHistoryExpiration: time.Hour}, &APIBuilder{}, nil)
+	svc = ProvideHistoryJobCleanupService(&setting.Cfg{ProvisioningHistoryExpiration: time.Hour}, &APIBuilder{}, nil, prometheus.NewRegistry())
 	require.Equal(t, time.Hour, svc.expiration)
 }

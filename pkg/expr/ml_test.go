@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -95,7 +94,7 @@ func TestMLNodeExecute(t *testing.T) {
 		request:   request,
 	}
 
-	result, err := node.Execute(context.Background(), timeNow, nil, s)
+	result, err := node.Execute(t.Context(), timeNow, nil, s)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -149,7 +148,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, errMLPluginDoesNotExist)
 	})
 
@@ -167,7 +166,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -188,7 +187,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, errMLPluginDoesNotExist)
 	})
 
@@ -214,7 +213,7 @@ func TestMLNodeExecute(t *testing.T) {
 			request:   request,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.IsType(t, err, MakeQueryError("A", "", expectedError{}))
 		require.ErrorIs(t, err, cmd.Error)
 	})
