@@ -9,7 +9,7 @@ import { InspectTab } from 'app/features/inspector/types';
 
 import { PanelInspectDrawer } from '../../../../inspect/PanelInspectDrawer';
 import { getDashboardSceneFor } from '../../../../utils/utils';
-import { TIME_OPTION_PLACEHOLDER } from '../../constants';
+import { QUERY_OPTIONS_SIDEBAR_ID, TIME_OPTION_PLACEHOLDER } from '../../constants';
 import { trackQueryMenuAction, trackQueryOptionsToggle } from '../../tracking';
 import {
   useDatasourceContext,
@@ -104,15 +104,27 @@ export function QueryOptionsBar() {
   }, []);
   useEffect(updateClippedAtEnd, [updateClippedAtEnd, listWidth, items]);
 
-  const handleItemClick = (event: React.MouseEvent, fieldId?: QueryOptionField) => {
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(isQueryOptionsOpen);
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current;
+    wasOpenRef.current = isQueryOptionsOpen;
+    // Closing from inside the sidebar (e.g. Escape) blurs its field, which would strand focus on the body.
+    if (wasOpen && !isQueryOptionsOpen && (!document.activeElement || document.activeElement === document.body)) {
+      lastTriggerRef.current?.focus();
+    }
+  }, [isQueryOptionsOpen]);
+
+  const handleItemClick = (event: React.MouseEvent<HTMLElement>, fieldId?: QueryOptionField) => {
     // Stop propagation to prevent ClickOutsideWrapper from immediately closing
     event.stopPropagation();
+    lastTriggerRef.current = event.currentTarget;
 
     // Don't focus interval since it's read-only
     if (fieldId && fieldId !== QueryOptionField.interval) {
       trackQueryOptionsToggle(true);
       openSidebar(fieldId);
-    } else if (!isQueryOptionsOpen) {
+    } else if (fieldId || !isQueryOptionsOpen) {
       trackQueryOptionsToggle(true);
       openSidebar();
     } else {
@@ -129,6 +141,8 @@ export function QueryOptionsBar() {
           size="sm"
           onClick={(e) => handleItemClick(e)}
           aria-label={t('query-editor-next.query-options-bar.query-options', 'Query options')}
+          aria-expanded={isQueryOptionsOpen}
+          aria-controls={isQueryOptionsOpen ? QUERY_OPTIONS_SIDEBAR_ID : undefined}
         >
           <Stack direction="row" alignItems="center" gap={0.5}>
             <Trans i18nKey="query-editor-next.query-options-bar.query-options">Query options</Trans>
