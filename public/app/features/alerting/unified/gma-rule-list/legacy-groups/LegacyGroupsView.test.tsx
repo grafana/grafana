@@ -287,6 +287,24 @@ describe('LegacyGroupsView', () => {
     expect(screen.queryByRole('link', { name: 'Folder 00' })).not.toBeInTheDocument();
   });
 
+  it('keeps a group open after it scrolls out of view and back', async () => {
+    const groups = Array.from({ length: 30 }, (_, index) => `group-${String(index).padStart(2, '0')}`);
+    server.use(prometheusRulesHandler(() => groups.map((name) => promGroup('Alpha', 'alpha', name, [{}]))));
+
+    const { user } = render(<LegacyGroupsView />);
+
+    await user.click(await screen.findByRole('button', { name: 'Expand Alpha' }));
+    await user.click(screen.getByRole('button', { name: 'Show rules in group-00' }));
+
+    const scrollArea = screen.getByRole('list', { name: 'Legacy evaluation groups by folder' }).parentElement!;
+    fireEvent.scroll(scrollArea, { target: { scrollTop: 40 * 30 } });
+    expect(await screen.findByRole('button', { name: 'Show rules in group-29' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /rules in group-00/ })).not.toBeInTheDocument();
+
+    fireEvent.scroll(scrollArea, { target: { scrollTop: 0 } });
+    expect(await screen.findByRole('button', { name: 'Hide rules in group-00' })).toBeInTheDocument();
+  });
+
   it('offers to load the next page again when it fails, and loads it on retry', async () => {
     const titles = Array.from({ length: 30 }, (_, index) => `Folder ${String(index).padStart(2, '0')}`);
     let nextPageFailed = false;

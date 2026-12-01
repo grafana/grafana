@@ -48,11 +48,11 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
   const reloading = isFetching && !isFetchingNextPage && Boolean(currentData);
   const loadMore = hasNextPage && !isFetching && !isError ? fetchNextPage : undefined;
 
-  const toggle = (uid: string) => {
+  const toggle = (key: string) => {
     setExpanded((prev) => {
       const updated = new Set(prev);
-      if (!updated.delete(uid)) {
-        updated.add(uid);
+      if (!updated.delete(key)) {
+        updated.add(key);
       }
       return updated;
     });
@@ -125,11 +125,12 @@ interface LegacyGroupsFolder {
 
 type ListRow =
   | { key: string; folder: LegacyGroupsFolder; open: boolean }
-  | { key: string; folder: LegacyGroupsFolder; group: GrafanaPromRuleGroupDTO };
+  | { key: string; folder: LegacyGroupsFolder; group: GrafanaPromRuleGroupDTO; open: boolean };
 
 interface ListRowContentProps {
   row: ListRow;
-  onToggle: (folderUid: string) => void;
+  /** Takes the row's key; open folders and groups share one set, so both survive the virtualiser unmounting them. */
+  onToggle: (key: string) => void;
   onConvert: (target: { group: GrafanaPromRuleGroupDTO; folderPath: string[] }) => void;
 }
 
@@ -140,6 +141,8 @@ function ListRowContent({ row, onToggle, onConvert }: ListRowContentProps) {
         <RuleRowList>
           <LegacyGroupRow
             group={row.group}
+            showRules={row.open}
+            onToggle={() => onToggle(row.key)}
             onConvert={() => onConvert({ group: row.group, folderPath: row.folder.path })}
           />
         </RuleRowList>
@@ -162,7 +165,7 @@ function ListRowContent({ row, onToggle, onConvert }: ListRowContentProps) {
           </Text>
         }
         expanded={row.open}
-        onToggle={() => onToggle(row.folder.uid)}
+        onToggle={() => onToggle(row.key)}
       />
     </RuleRowList>
   );
@@ -192,7 +195,12 @@ function EmptyResult({ search }: { search: LegacyGroupsListingArg }) {
 function toListRows(folders: LegacyGroupsFolder[], expanded: Set<string>): ListRow[] {
   return folders.flatMap((folder) => {
     const open = expanded.has(folder.uid);
-    const groups = open ? folder.groups.map((group) => ({ key: `${folder.uid}/${group.name}`, folder, group })) : [];
+    const groups = open
+      ? folder.groups.map((group) => {
+          const key = `${folder.uid}/${group.name}`;
+          return { key, folder, group, open: expanded.has(key) };
+        })
+      : [];
     return [{ key: folder.uid, folder, open }, ...groups];
   });
 }
