@@ -64,6 +64,20 @@ func TestOmitAnnotationFromFile(t *testing.T) {
 	}
 }
 
+func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
+	require.NotEmpty(t, userAnnotationsUnderGrafanaDomain)
+	for key := range userAnnotationsUnderGrafanaDomain {
+		t.Run(key, func(t *testing.T) {
+			require.Contains(t, key, "grafana.app", "only grafana.app keys need an exception")
+			require.False(t, OmitAnnotationFromFile(key))
+
+			obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{key: "value"}}}
+			require.Empty(t, omitNotUserAnnotations(obj))
+			require.Equal(t, map[string]any{key: "value"}, obj["metadata"].(map[string]any)["annotations"])
+		})
+	}
+}
+
 func TestInvalidAnnotationsError(t *testing.T) {
 	require.EqualError(t, &InvalidAnnotationsError{Keys: []string{"example.com/enabled"}},
 		"Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.")
