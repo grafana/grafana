@@ -1728,7 +1728,7 @@ func TestDeleteFolderForcedCascade(t *testing.T) {
 		wantForcedDeletion bool
 	}{
 		{name: "forced with the cascade on goes through the folder API", forceDeleteRules: true, cascade: true, wantForcedDeletion: true},
-		{name: "not forced keeps the alert rule refusal", cascade: true},
+		{name: "not forced keeps the legacy path", cascade: true},
 		{name: "cascade off", forceDeleteRules: true},
 		{name: "async cascade", forceDeleteRules: true, cascade: true, async: true},
 	} {

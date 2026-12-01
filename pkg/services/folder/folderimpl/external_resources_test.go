@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -16,6 +17,8 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/services/apiserver/client"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/store/entity"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -177,4 +180,86 @@ func TestDeleteRefusedForExternalResourcesDeletesNothing(t *testing.T) {
 		require.NoError(t, svc.Delete(ctx, cmd))
 		require.True(t, store.deleted)
 	})
+}
+
+// folderAPIDelete stands in for the folder API: it records the forced deletes it receives and answers
+// with err, as the API's own delete checks would.
+type folderAPIDelete struct {
+	client.K8sHandler
+	deleted []string
+	err     error
+}
+
+func (f *folderAPIDelete) Delete(_ context.Context, name string, _ int64, _ metav1.DeleteOptions) error {
+	f.deleted = append(f.deleted, name)
+	return f.err
+}
+
+func TestDeleteExternalResourcesWithTheForcedCascade(t *testing.T) {
+	subtree := []*folder.Folder{{UID: "child", OrgID: 1}}
+	setup := func(t *testing.T, cascade, async, forced bool) (*Service, *subtreeStore, *deletedFolders, *folderAPIDelete, *folder.DeleteFolderCommand, context.Context) {
+		featuremgmt.WithFlagValues(t, map[string]any{
+			featuremgmt.FlagKubernetesFolderCascadeDelete:             cascade,
+			featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: async,
+		})
+		svc, _, cmd, ctx := newDashboardDeleteService(t, 2)
+		cmd.ForceDeleteRules = forced
+		store := &subtreeStore{dashboardDeleteStore: svc.unifiedStore.(*dashboardDeleteStore), descendants: subtree}
+		svc.unifiedStore = store
+		registry := &deletedFolders{}
+		svc.registry[entity.StandardKindAlertRule] = registry
+		api := &folderAPIDelete{}
+		svc.k8sclient = api
+		// A link in the subtree and a claim for it.
+		claims, _ := newTestClaimClient(newTestClaim("claim", "child"))
+		svc.externalResourceClaims = claims
+		svc.externalResourceSearcher = &linkCounts{byFolder: map[string]int64{"child": 1}}
+		return svc, store, registry, api, cmd, ctx
+	}
+
+	t.Run("a forced delete through the cascade is not refused for links, which the cascade removes", func(t *testing.T) {
+		svc, store, registry, api, cmd, ctx := setup(t, true, false, true)
+		// No claim: only links remain in the subtree.
+		svc.externalResourceClaims, _ = newTestClaimClient()
+
+		require.NoError(t, svc.Delete(ctx, cmd))
+		require.Equal(t, []string{"folder"}, api.deleted)
+		require.Zero(t, registry.calls)
+		require.False(t, store.deleted)
+	})
+
+	t.Run("a pending claim still refuses the forced delete through the cascade and nothing is deleted", func(t *testing.T) {
+		svc, store, registry, api, cmd, ctx := setup(t, true, false, true)
+		api.err = folder.ErrFolderHasPendingExternalResources.Errorf("folder has pending external resources")
+
+		require.ErrorIs(t, svc.Delete(ctx, cmd), folder.ErrFolderHasPendingExternalResources)
+		require.Zero(t, registry.calls)
+		require.False(t, store.deleted)
+	})
+
+	for _, tc := range []struct {
+		name                  string
+		cascade, async, force bool
+	}{
+		{"a forced delete with the cascade off", false, false, true},
+		{"a delete that isn't forced, with the cascade on", true, false, false},
+		{"a forced delete under the async cascade", true, true, true},
+	} {
+		t.Run(tc.name+" is refused up front for links and claims", func(t *testing.T) {
+			for _, withClaim := range []bool{false, true} {
+				svc, store, registry, api, cmd, ctx := setup(t, tc.cascade, tc.async, tc.force)
+				want := folder.ErrFolderNotEmpty
+				if withClaim {
+					want = folder.ErrFolderHasPendingExternalResources
+				} else {
+					svc.externalResourceClaims, _ = newTestClaimClient()
+				}
+
+				require.ErrorIs(t, svc.Delete(ctx, cmd), want)
+				require.Empty(t, api.deleted)
+				require.Zero(t, registry.calls)
+				require.False(t, store.deleted)
+			}
+		})
+	}
 }
