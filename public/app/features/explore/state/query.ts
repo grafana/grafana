@@ -758,12 +758,15 @@ function buildIncludedLogsResponse(
     return delta === 0 ? { delta: 0 } : { delta, response: data };
   }
 
-  // Freeze the display range/bucketing to `previous` so included frames can't move it.
-  const delta = Math.max(data.logsResult.rows.length - previous.logsResult.rows.length, 0);
+  // Row-count subtraction would compare a deduplicated count (`data`) against a non-deduplicated one
+  // (`previous`, from the plain query path), so count by uid instead - robust either way.
+  const previousUids = new Set(previous.logsResult.rows.map((row) => row.uid));
+  const delta = data.logsResult.rows.filter((row) => !previousUids.has(row.uid)).length;
   if (delta === 0) {
     return { delta: 0 };
   }
 
+  // Freeze the display range/bucketing to `previous` so included frames can't move it.
   return {
     delta,
     response: {
