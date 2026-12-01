@@ -174,7 +174,7 @@ interface BaseTableProps {
   disableKeyboardEvents?: boolean;
   // controls whether cells overflow when hovered. Selected cells always overflow.
   hoverOverflow?: boolean;
-  // temporary feature toggle to manage rollout of content-aware auto column widths (table.autoColumnWidths)
+  // temporary feature toggle to manage rollout of content-aware auto column widths (table.refresh)
   contentAwareWidthsEnabled?: boolean;
   /**
    * Set by callers that would rather see a column's content truncated than have the table scroll
@@ -187,9 +187,9 @@ interface BaseTableProps {
   // temporary feature toggle to manage rollout of the refreshed table experience (table.refresh)
   tableRefreshEnabled?: boolean;
   jsonSyntaxHighlightingEnabled?: boolean;
-  /** Enables numeric and date range filter editors (table.refreshNewFeatures). */
+  /** Enables numeric and date range filter editors (table.refresh). */
   rangeFiltersEnabled?: boolean;
-  // alternates the background color of every other row (table.refreshNewFeatures)
+  // alternates the background color of every other row (table.refresh)
   zebraStriping?: boolean;
   /** Display generated row positions in a presentation-only gutter. */
   showRowNumbers?: boolean;

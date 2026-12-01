@@ -156,7 +156,7 @@ function isTextV2WithNewFeatures() {
 function trackTablePanelUsage(dashboard: DashboardScene) {
   const flags = getFeatureFlagClient();
 
-  if (!flags.getBooleanValue(FlagKeys.TableRefreshNewFeatures, false)) {
+  if (!flags.getBooleanValue(FlagKeys.TableRefresh, false)) {
     return;
   }
 

@@ -614,8 +614,8 @@ describe('dashboard tracking', () => {
   });
 
   describe('table panel usage tracking', () => {
-    it('counts every table panel when table.refreshNewFeatures is enabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+    it('counts every table panel when table.refresh is enabled', () => {
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 
@@ -627,15 +627,15 @@ describe('dashboard tracking', () => {
     });
 
     it('does not report for a dashboard without a table panel', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildTestScene(), 42);
 
       expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_table_panel_usage', expect.anything());
     });
 
-    it('does not report when table.refreshNewFeatures is disabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': false, ...defaultFlags });
+    it('does not report when table.refresh is disabled', () => {
+      setTestFlags({ 'table.refresh': false, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 

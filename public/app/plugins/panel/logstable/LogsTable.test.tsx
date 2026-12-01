@@ -217,7 +217,7 @@ describe('LogsTable', () => {
         { displayedFields: [LOGS_DATAPLANE_TIMESTAMP_NAME, 'payload'], showControls: false },
         app,
         undefined,
-        { [FlagKeys.TableRefreshNewFeatures]: true }
+        { [FlagKeys.TableRefresh]: true }
       );
       const objectCell = await screen.findByRole('gridcell', { name: /count/ });
       const arrayCell = await screen.findByRole('gridcell', { name: /\[\s*1,\s*2,\s*3\s*\]/ });

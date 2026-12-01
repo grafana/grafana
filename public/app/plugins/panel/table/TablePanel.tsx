@@ -13,7 +13,7 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getPluginImportUtils, PanelDataErrorView } from '@grafana/runtime';
-import { useFlagTablePaginationPageSize } from '@grafana/runtime/internal';
+import { useFlagTableRefresh } from '@grafana/runtime/internal';
 import { TableCellHeight, type TableOptions } from '@grafana/schema';
 import { Combobox, Field, Stack, usePanelContext, useStyles2, useTheme2 } from '@grafana/ui';
 import { type AdHocFilterItem, getSourceFrameIndex } from '@grafana/ui/internal';
@@ -25,7 +25,7 @@ import {
   useCacheFieldDisplayNames,
   useCellActions,
   useCommonTableProps,
-  useTableRefreshNewFeatures,
+  useTableRefresh,
   useTableSharedCrosshair,
 } from 'app/features/table/hooks';
 import { supportsColumnManagement, withAdHocTransformCapabilities } from 'app/features/table/tableCapabilities';
@@ -73,8 +73,8 @@ export function TablePanel(props: Props) {
     [addAdHocFilter]
   );
   const noPanelPadding = commonTableProps.tableRefreshEnabled;
-  const tableRefreshNewFeaturesEnabled = useTableRefreshNewFeatures();
-  const adHocTransformationsEnabled = tableRefreshNewFeaturesEnabled;
+  const tableRefreshEnabled = useTableRefresh();
+  const adHocTransformationsEnabled = tableRefreshEnabled;
   const onFieldAddToAssistant = useTableFieldAssistant(props);
   const onCellAddToAssistant = useTableCellAssistant(props);
   const enableSharedCrosshair = useTableSharedCrosshair();
@@ -162,11 +162,8 @@ export function TablePanel(props: Props) {
     sourceFramesWithOverrides
   );
   const main = useMemo(
-    () =>
-      tableRefreshNewFeaturesEnabled && rawMain
-        ? withAdHocTransformCapabilities(rawMain, Boolean(adHocColumns))
-        : rawMain,
-    [rawMain, tableRefreshNewFeaturesEnabled, adHocColumns]
+    () => (tableRefreshEnabled && rawMain ? withAdHocTransformCapabilities(rawMain, Boolean(adHocColumns)) : rawMain),
+    [rawMain, tableRefreshEnabled, adHocColumns]
   );
 
   useTableAdoption(Boolean(main?.length && hasFields), {
@@ -174,7 +171,7 @@ export function TablePanel(props: Props) {
     filtering_available: Boolean(main?.fields.some((field) => field.config.custom?.filterable)),
     range_filters_available: Boolean(commonTableProps.rangeFiltersEnabled),
     pagination_available: Boolean(commonTableProps.enablePagination),
-    zebra_striping_available: tableRefreshNewFeaturesEnabled,
+    zebra_striping_available: tableRefreshEnabled,
     zebra_striping_enabled: Boolean(commonTableProps.zebraStriping),
   });
 
@@ -195,9 +192,9 @@ export function TablePanel(props: Props) {
   // at bogus page breaks, e.g. ending at row 48 of 50.)
   // Two deliberate differences from Text v2's auto-pagination (text/v2/pagination.ts):
   // capped tables paginate any row count (Text only past 100 rows in PerRow
-  // mode), and explicit page size stays behind the table pagination page-size
+  // mode), and explicit page size stays behind the table.refresh
   // flag while Text's is ungated.
-  const paginationPageSizeEnabled = useFlagTablePaginationPageSize();
+  const paginationPageSizeEnabled = useFlagTableRefresh();
   const explicitPageSize = paginationPageSizeEnabled ? options.pageSize : undefined;
   const uncappedFit = fitContent && fitMaxHeight === undefined;
   const paginateTable =
@@ -247,7 +244,7 @@ export function TablePanel(props: Props) {
       onFieldAddToAssistant={onFieldAddToAssistant}
       onCellAddToAssistant={onCellAddToAssistant}
       timeRange={timeRange}
-      onTimeRangeSelected={tableRefreshNewFeaturesEnabled ? props.onChangeTimeRange : undefined}
+      onTimeRangeSelected={tableRefreshEnabled ? props.onChangeTimeRange : undefined}
       timeZone={props.timeZone}
       enableSharedCrosshair={enableSharedCrosshair}
       fieldConfig={fieldConfig}
