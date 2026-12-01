@@ -326,7 +326,17 @@ export function NestedFolderPicker({
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo folder={selectedFolder && { ...selectedFolder, kind: 'folder' }} canEdit={permission !== 'view'} />
+      <FolderRepo
+        // A plugin's managerAllowsEdits doesn't restrict saving into its folders, so the trigger never shows its lock.
+        folder={
+          selectedFolder && {
+            kind: 'folder',
+            managedBy: selectedFolder.managedBy,
+            managerId: selectedFolder.managerId,
+          }
+        }
+        canEdit={permission !== 'view'}
+      />
     </Stack>
   ) : (
     ''

@@ -48,7 +48,7 @@ export function BrowseFolderVariablesPage() {
     <Page
       navId="dashboards/browse"
       pageNav={navModel}
-      renderTitle={(title) => <FolderPageTitle title={title} folder={folderDTO} editable={Boolean(folderUID)} />}
+      renderTitle={(title) => <FolderPageTitle title={title} folder={folderDTO} />}
       actions={folderDTO && <FolderDetailsActions folderDTO={folderDTO} />}
     >
       <Page.Contents isLoading={isLoading}>

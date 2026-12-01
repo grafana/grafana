@@ -142,7 +142,6 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
     <FolderPageTitle
       title={title}
       folder={folderDTO}
-      editable={showEditTitle && !isProvisionedFolder}
       sourcePath={folderResource ? getSourcePath(folderResource) : undefined}
     >
       {showEditTitle && isProvisionedFolder && !isRepoRootFolder && !isReadOnlyRepo && (
