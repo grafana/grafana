@@ -16431,6 +16431,7 @@
       "hide-time-override-tooltip": "Hides the time override displayed in the panel header when relative time or time shift is set.",
       "interval": "Interval",
       "interval-tooltip": "The evaluated interval that is sent to data source and is used in $__interval and $__interval_ms.",
+      "invalid-time-span": "Not a valid time span. Use a value such as 5m or 1h.",
       "max-data-points": "Max data points",
       "max-data-points-tooltip": "The maximum data points per series. Used directly by some data sources and used in calculation of auto interval.",
       "min-interval": "Min interval",
