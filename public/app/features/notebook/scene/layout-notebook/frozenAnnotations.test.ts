@@ -2,7 +2,7 @@ import { waitFor } from '@testing-library/react';
 
 import { toDataFrame } from '@grafana/data';
 import { config, setRunRequest } from '@grafana/runtime';
-import { EmbeddedScene, SceneFlexLayout, SceneTimeRange } from '@grafana/scenes';
+import { EmbeddedScene, SceneFlexItem, SceneFlexLayout, SceneQueryRunner, SceneTimeRange } from '@grafana/scenes';
 import { runRequest } from 'app/features/query/state/runRequest';
 
 import { deserializeFrozenAnnotations, freezeAnnotation, serializeFrozenAnnotations } from './frozenAnnotations';
@@ -48,6 +48,35 @@ describe('frozen annotations', () => {
     ]);
 
     deactivateLayer();
+    deactivate();
+  });
+
+  // The notebook gives the panel a new id, and its runner filters layers by it. The events were already
+  // narrowed to this panel on the dashboard, so the ids they carry from there must not filter them again.
+  it("reaches a panel whose id differs from the events' dashboard panel id", async () => {
+    const fromPanel2 = toDataFrame([
+      { time: 1700000000000, timeEnd: 1700000000000, text: 'deploy v1', panelId: 2, source: deploys },
+    ]);
+    const runner = new SceneQueryRunner({ queries: [], dataLayerFilter: { panelId: 7 } });
+    const scene = new EmbeddedScene({
+      $timeRange: new SceneTimeRange({ from: 'now-1h', to: 'now' }),
+      $data: deserializeFrozenAnnotations([freezeAnnotation(deploys, [fromPanel2])]),
+      body: new SceneFlexLayout({
+        children: [new SceneFlexItem({ $data: runner, body: new SceneFlexLayout({ children: [] }) })],
+      }),
+    });
+    const deactivate = scene.activate();
+    const deactivateLayers = scene.state.$data!.activate();
+    const deactivateRunner = runner.activate();
+
+    await waitFor(() =>
+      expect(runner.state.data?.annotations?.[0]?.fields.find((field) => field.name === 'text')?.values).toEqual([
+        'deploy v1',
+      ])
+    );
+
+    deactivateRunner();
+    deactivateLayers();
     deactivate();
   });
 
