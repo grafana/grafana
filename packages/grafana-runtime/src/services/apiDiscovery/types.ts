@@ -49,7 +49,6 @@ export interface AppManifestSpec {
   readonly appName: string;
   readonly group: string;
   readonly versions: readonly AppManifestVersion[];
-  readonly preferredVersion?: string;
 }
 
 /** @alpha */

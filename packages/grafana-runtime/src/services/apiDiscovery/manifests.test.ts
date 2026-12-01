@@ -21,7 +21,6 @@ const dashboardManifest: AppManifest = {
   spec: {
     appName: 'dashboard',
     group: 'dashboard.grafana.app',
-    preferredVersion: 'v1beta1',
     versions: [{ name: 'v1beta1', kinds: [{ kind: 'Dashboard', plural: 'Dashboards', scope: 'Namespaced' }] }],
   },
 };
