@@ -942,7 +942,8 @@ describe('MegaMenu', () => {
         setTestFlags({ [CUSTOMISE_FLAG]: false });
         const { user } = renderMegaMenu();
 
-        await user.click(await screen.findByRole('button', { name: 'Expand section: Starred' }));
+        // Starred dashboards are listed under Bookmarks
+        await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
         await screen.findByRole('link', { name: STARRED_DASHBOARD.name });
 
         const labels = screen
@@ -1088,13 +1089,13 @@ describe('MegaMenu', () => {
       contextSrv.user.isSignedIn = false;
     });
 
-    it('keeps both empty sections when the refresh flag is off', async () => {
+    it('keeps the empty Bookmarks section, which also holds stars, when the refresh flag is off', async () => {
       setTestFlags({ 'grafana.navigationInfoArchRefresh': false });
       setMockStarredDashboards([]);
       renderMegaMenu();
 
       expect(await screen.findByRole('link', { name: 'Bookmarks' })).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Starred' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Starred' })).not.toBeInTheDocument());
     });
 
     it('hides both sections when nothing is starred or bookmarked', async () => {
@@ -1102,14 +1103,16 @@ describe('MegaMenu', () => {
       renderMegaMenu();
 
       expect(await screen.findByRole('link', { name: 'Explore' })).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('link', { name: 'Starred' })).not.toBeInTheDocument());
-      expect(screen.queryByRole('link', { name: 'Bookmarks' })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Bookmarks' })).not.toBeInTheDocument());
+      expect(screen.queryByRole('link', { name: 'Starred' })).not.toBeInTheDocument();
     });
 
-    it('shows Starred when something is starred', async () => {
-      renderMegaMenu();
+    it('shows Bookmarks, and no Starred section, when something is starred', async () => {
+      const { user } = renderMegaMenu();
 
-      expect(await screen.findByRole('button', { name: 'Expand section: Starred' })).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
+      expect(await screen.findByRole('link', { name: STARRED_DASHBOARD.name })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Starred' })).not.toBeInTheDocument();
     });
 
     it('keeps Starred visible with its error state when the starred fetch fails', async () => {
@@ -1130,7 +1133,8 @@ describe('MegaMenu', () => {
       expect(await screen.findByRole('button', { name: 'Expand section: Bookmarks' })).toBeInTheDocument();
     });
 
-    it('hides Bookmarks when the only bookmarks match no nav item', async () => {
+    it('hides Bookmarks when the only bookmarks match no nav item and nothing is starred', async () => {
+      setMockStarredDashboards([]);
       renderMegaMenu({ bookmarkUrls: ['/orphaned-not-in-nav'] });
 
       expect(await screen.findByRole('link', { name: 'Explore' })).toBeInTheDocument();
@@ -1151,10 +1155,10 @@ describe('MegaMenu', () => {
 
     const { user } = renderMegaMenu();
 
-    await user.click(await screen.findByRole('button', { name: 'Expand section: Starred' }));
+    await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
 
-    // The real sync replaces the placeholder Starred child with both starred items.
-    const starredSection = () => within(screen.getByRole('link', { name: 'Starred' }).closest('li')!);
+    // The real sync replaces the placeholder Starred child with both starred items, listed under Bookmarks.
+    const starredSection = () => within(screen.getByRole('link', { name: 'Bookmarks' }).closest('li')!);
     await waitFor(() => {
       expect(starredSection().getAllByRole('link', { name: 'Shared Name' })).toHaveLength(2);
     });

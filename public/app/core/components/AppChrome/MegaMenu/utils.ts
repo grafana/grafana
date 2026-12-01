@@ -333,6 +333,30 @@ export function removeHiddenItems(items: NavModelItem[], hidden: Set<string>): N
  * Drop the Starred and Bookmarks sections when they have no children. Pending sections (still
  * loading, or failed to load) are kept so their loading or error state stays visible.
  */
+/**
+ * Bookmarks and Starred both keep what someone comes back to, under two names with two gestures and two
+ * empty pages. Show one Bookmarks section instead: bookmarked pages first, then starred dashboards and
+ * folders with their kind's icon. The Starred section goes; /dashboards?starred still lists the stars.
+ */
+export function mergeStarredIntoBookmarks(items: NavModelItem[]): NavModelItem[] {
+  const bookmarks = items.find((item) => item.id === NavID.bookmarks);
+  const starred = items.find((item) => item.id === NavID.starred);
+  if (!bookmarks || !starred) {
+    return items;
+  }
+  const bookmarkedUrls = new Set((bookmarks.children ?? []).map((child) => child.url));
+  const merged: NavModelItem = {
+    ...bookmarks,
+    children: [
+      ...(bookmarks.children ?? []),
+      ...(starred.children ?? [])
+        .filter((child) => !bookmarkedUrls.has(child.url))
+        .map((child) => ({ ...child, parentItem: { id: bookmarks.id, text: bookmarks.text } })),
+    ],
+  };
+  return items.flatMap((item) => (item.id === NavID.starred ? [] : item.id === NavID.bookmarks ? [merged] : [item]));
+}
+
 export function removeEmptySavedSections(
   items: NavModelItem[],
   { starredPending, bookmarksPending }: { starredPending: boolean; bookmarksPending: boolean }

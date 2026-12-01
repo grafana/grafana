@@ -32,14 +32,15 @@ import {
   hiddenKey,
   hideItem,
   isHideable,
+  mergeStarredIntoBookmarks,
   moveItem,
   NON_MENU_NAV_IDS,
   orderTopLevelSections,
-  type PinnedEntry,
   removeEmptySavedSections,
   removeHiddenItems,
   reorderSections,
   revealItem,
+  type PinnedEntry,
 } from './utils';
 
 export const usePinnedItems = () => {
@@ -419,13 +420,16 @@ export const useNavCustomization = () => {
     }
   }
 
+  // One Bookmarks section holds bookmarked pages and starred items (the customisable menu has its own pinned box).
+  // If the stars can't load, keep the Starred section, which says so.
+  const savedItems = canCustomise || starredItemsError ? enrichedNavItems : mergeStarredIntoBookmarks(enrichedNavItems);
   // Starred and Bookmarks are backend-emitted containers; only show them once they have content.
   const navItems = navigationInfoArchRefresh
-    ? removeEmptySavedSections(enrichedNavItems, {
+    ? removeEmptySavedSections(savedItems, {
         starredPending: starredItemsLoading || starredItemsError,
-        bookmarksPending: pinningLoading,
+        bookmarksPending: pinningLoading || (!canCustomise && Boolean(starredItemsLoading)),
       })
-    : enrichedNavItems;
+    : savedItems;
 
   // Resolve the active item from the rendered nav first (the canonical copy), falling back to the
   // pinned box. Reference equality then highlights whichever rendered row is the match.
