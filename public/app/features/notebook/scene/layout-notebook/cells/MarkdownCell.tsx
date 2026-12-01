@@ -126,10 +126,22 @@ export function MarkdownCell({
       el.querySelectorAll('a').forEach((anchor) => {
         const href = anchor.getAttribute('href') ?? '';
         const hashIndex = href.indexOf('#');
-        if (hashIndex >= 0) {
-          const fragment = href.slice(hashIndex);
-          anchor.setAttribute('href', `${pathname}${search}${fragment}`);
+        if (hashIndex < 0) {
+          return;
         }
+        // Only in-page fragment links belong to this notebook; leave external, cross-app and
+        // panel-hash links untouched.
+        let url: URL;
+        try {
+          url = new URL(href, `${window.location.origin}${pathname}${search}`);
+        } catch {
+          return;
+        }
+        if (url.pathname !== pathname || url.search !== search) {
+          return;
+        }
+        const fragment = href.slice(hashIndex);
+        anchor.setAttribute('href', `${pathname}${search}${fragment}`);
       });
     };
     rewriteHashLinks();
@@ -215,7 +227,24 @@ function handleAnchorClick(event: MouseEvent) {
   const anchor = event.target instanceof Element ? event.target.closest('a') : null;
   const href = anchor?.getAttribute('href') ?? '';
   const hashIndex = href.indexOf('#');
-  const hash = hashIndex >= 0 ? href.slice(hashIndex) : href;
+  if (hashIndex < 0) {
+    return;
+  }
+
+  // Only in-page notebook fragments are handled here; external or cross-app links (including
+  // their own hashes) must be left to the browser.
+  const current = locationService.getLocation();
+  let resolved: URL;
+  try {
+    resolved = new URL(href, `${window.location.origin}${current.pathname}${current.search}`);
+  } catch {
+    return;
+  }
+  if (resolved.pathname !== current.pathname || resolved.search !== current.search) {
+    return;
+  }
+
+  const hash = href.slice(hashIndex);
   const id = headingIdFromHash(hash);
   if (!id) {
     return;
