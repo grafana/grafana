@@ -153,6 +153,10 @@ To add an annotation query to a dashboard, follow these steps:
 
 {{< /docs/list >}}
 
+These steps add an annotation query to the dashboard.
+If a row or tab, or a panel inside one, is selected when you click **Annotation query**, Grafana adds the annotation query to that row or tab instead, and its annotations appear only on the panels in that grouping.
+For more information, refer to [Section-level annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-groupings/#section-level-annotations).
+
 ### Saved queries
 
 {{< admonition type="note" >}}

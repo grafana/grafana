@@ -103,6 +103,7 @@ The following table describes the options you can set for a row or tab:
 | Hide row header | Toggle the switch on to hide row headers in view mode. In edit mode, the row header is visible, but crossed out with the hidden icon next to it. Rows only. |
 | Filters       | Add filters that apply to only the panels in the grouping. For more information, refer to [Section-level variables and filters](#grouping-level-variables-and-filters). For information on configuring the **Filter and Group by** feature, refer to the [documentation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-filters-and-group-by-controls). |
 | Variables       | Add variables that apply to only the panels in the grouping. For more information, refer to [Section-level variables and filters](#grouping-level-variables-and-filters). For information on configuring variables, refer to [Add variables](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-variables). |
+| Annotations     | Add annotation queries that apply to only the panels in the grouping. For more information, refer to [Section-level annotations](#section-level-annotations). |
 | Layout          | Select the layout. If the grouping contains another grouping, choose from **Rows** or **Tabs**. If the grouping contains panels, choose from **Custom** or **Auto**. For more information, refer to [Panel layouts](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#panel-layouts) or [Grouping layouts](#grouping-layouts). |
 | Repeat options > [Repeat by variable](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#configure-repeat-options) | Configure the dashboard to dynamically add panels, rows, or tabs based on the value of a variable. |
 | Show / hide rules > [Panel/Row/Tab visibility](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#configure-showhide-rules) | Control whether or not panels, rows, or tabs are displayed based on variable values, a time range, or query results (panels only). |
@@ -286,3 +287,42 @@ Panels in the grouping resolve section-level variables and filters first, then f
 The panel query editor is context-aware, so the autocomplete only shows the variables available to the panel you're editing.
 Also, section-level variables and filters carry over when you convert between rows and tabs, change layouts, and work with repeating rows and tabs.
 When you ungroup rows or tabs, their section-level variables and filters move up to the next level.
+
+### Section-level annotations
+
+You can add annotation queries to a row or tab.
+Section-level annotations appear only on the panels in that grouping, including panels in nested groupings, and not on panels in other rows or tabs.
+Dashboard-level annotations still appear on all panels that they're configured to show in.
+
+Use section-level annotations when an annotation query needs a section-level variable.
+A dashboard-level annotation query can't use a variable that exists only on a row or tab, but a section-level annotation query can use the variables of its own grouping, its parent groupings, and the dashboard.
+For example, in the API gateway and database scenario, the database row can have an annotation query that filters deployment events by the row's `$instance` variable.
+
+The annotation toggles for a row or tab appear at the top of the grouping, after its section-level variables.
+Section-level annotation queries run only while their grouping is on screen, which means while the tab is selected and the row is expanded.
+In repeated rows and tabs, each repeat runs the annotation query with its own repeat value.
+
+To add a section-level annotation query, follow these steps:
+
+1. Navigate to the dashboard you want to update.
+1. Select **Editing** in the dashboard mode drop-down list.
+1. Click the row or tab you want to update.
+1. Do one of the following:
+   - In the **Annotations** section of the sidebar, click the **Add annotation query** icon (plus sign).
+   - Click the **Add new element** icon (blue plus sign) and click **Annotation query**.
+
+   When a row or tab, or a panel inside one, is selected, Grafana adds the annotation query to the nearest row or tab instead of to the dashboard.
+
+1. Configure the annotation query.
+   The options are the same as for dashboard-level annotation queries, with the following differences:
+   - The **Show annotation controls in** drop-down list includes **Top of row** or **Top of tab**, and **Hidden**. Groupings don't have a controls menu.
+   - The **Show in** panel selection lists only the panels in the grouping.
+
+   For more information about the options, refer to [Add annotation queries](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-annotation-queries).
+
+1. Click **Save**.
+1. (Optional) Enter a description of the changes you've made.
+1. Click **Save**.
+1. Select **Viewing** in the dashboard mode drop-down list.
+
+When you edit or view a single panel, the toggles for the section-level annotations that apply to that panel appear with the dashboard controls.
