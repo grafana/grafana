@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import { type GrafanaTheme2, renderTextPanelMarkdown } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { LoadingPlaceholder, useStyles2 } from '@grafana/ui';
+import { LoadingPlaceholder, MarkdownHTML, useStyles2 } from '@grafana/ui';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { useFocusExtension } from './focusExtension';
@@ -99,7 +99,6 @@ export function MarkdownCell({
     () => (content.kind === 'Markdown' ? renderTextPanelMarkdown(content.spec.text) : ''),
     [content]
   );
-  const innerHtml = useMemo(() => ({ __html: html }), [html]);
 
   useLayoutEffect(() => {
     if (isEditing || !html || !containerRef.current) {
@@ -179,10 +178,10 @@ export function MarkdownCell({
       return null;
     }
     return (
-      <div
+      <MarkdownHTML
         ref={containerRef}
         className={cx('markdown-html', styles.markdown)}
-        dangerouslySetInnerHTML={innerHtml}
+        html={html}
       />
     );
   }

@@ -131,6 +131,7 @@ export { VerticalTab } from './components/Tabs/VerticalTab';
 export { TabContent } from './components/Tabs/TabContent';
 export { Counter } from './components/Tabs/Counter';
 export { RenderUserContentAsHTML } from './components/RenderUserContentAsHTML/RenderUserContentAsHTML';
+export { MarkdownHTML } from './components/MarkdownHTML/MarkdownHTML';
 
 // Visualizations
 export { BigValue } from './components/BigValue/BigValue';
