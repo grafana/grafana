@@ -16,7 +16,7 @@ export interface APIGroupInfo {
   readonly preferredVersion: string;
 }
 
-interface GroupVersionForDiscovery {
+export interface GroupVersionForDiscovery {
   version: string;
 }
 

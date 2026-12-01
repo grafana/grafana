@@ -157,6 +157,28 @@ describe('getAPIGroup', () => {
       expect(requestedUrls()).toEqual(['/apis']);
       expect(logger.logError).not.toHaveBeenCalled();
     });
+
+    it('uses the first listed version when the preferred version is not listed', async () => {
+      respondTo({
+        '/apis': () => Promise.resolve({ groups: [{ ...dashboardGroup, preferredVersion: { version: 'v9' } }] }),
+      });
+
+      await expect(getAPIGroup('dashboard.grafana.app')).resolves.toMatchObject({ preferredVersion: 'v1beta1' });
+    });
+
+    it.each([
+      ['a null version entry', { name: 'quotas.grafana.app', versions: [null] }],
+      ['a version entry without a version', { name: 'quotas.grafana.app', versions: [{}] }],
+      ['a version that is not a string', { name: 'quotas.grafana.app', versions: [{ version: 1 }] }],
+      ['a name that is not a string', { name: 1, versions: [{ version: 'v1' }] }],
+    ])('skips a listed group with %s, keeping the rest of the list', async (_, malformed) => {
+      respondTo({ '/apis': () => Promise.resolve({ groups: [malformed, dashboardGroup] }) });
+
+      await expect(getAPIGroup('quotas.grafana.app')).resolves.toBeUndefined();
+      await expect(getAPIGroup('dashboard.grafana.app')).resolves.toEqual(dashboardInfo);
+      expect(requestedUrls()).toEqual(['/apis']);
+      expect(logger.logWarning).toHaveBeenCalledWith('API discovery: skipped a malformed API group', expect.anything());
+    });
   });
 
   describe('when the root request fails', () => {
@@ -165,7 +187,6 @@ describe('getAPIGroup', () => {
       ['a 401', () => Promise.reject(fetchError(401))],
       ['a 403', () => Promise.reject(fetchError(403))],
       ['a response that is not a group list', () => Promise.resolve('<!doctype html>')],
-      ['a group list with a malformed group', () => Promise.resolve({ groups: [{ name: 'x', versions: [null] }] })],
     ])('falls back to the group endpoint on %s', async (_, root) => {
       respondTo({ '/apis': root, '/apis/dashboard.grafana.app/': () => Promise.resolve(dashboardGroup) });
 
@@ -194,17 +215,16 @@ describe('getAPIGroup', () => {
       expect(requestedUrls()).toEqual(['/apis', '/apis/quotas.grafana.app/']);
     });
 
-    it('treats a malformed group endpoint answer as unknown', async () => {
+    it('treats a malformed group endpoint answer as not served, and warns about it', async () => {
       respondTo({
         '/apis': () => Promise.reject(fetchError(500)),
-        '/apis/dashboard.grafana.app/': () => Promise.resolve({ name: 'dashboard.grafana.app', versions: [null] }),
+        '/apis/dashboard.grafana.app/': () => Promise.resolve({ name: 'dashboard.grafana.app', versions: [{}] }),
       });
 
       await expect(getAPIGroup('dashboard.grafana.app')).resolves.toBeUndefined();
-      expect(logger.logError).toHaveBeenCalledWith(
-        expect.any(Error),
-        expect.objectContaining({ url: '/apis/dashboard.grafana.app/' })
-      );
+      expect(logger.logWarning).toHaveBeenCalledWith('API discovery: skipped a malformed API group', {
+        group: 'dashboard.grafana.app',
+      });
     });
 
     it('memoizes the group answer instead of retrying the root request for that group', async () => {

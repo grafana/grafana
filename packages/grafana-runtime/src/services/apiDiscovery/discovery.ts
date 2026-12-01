@@ -12,7 +12,7 @@ import { getBackendSrv, isFetchError } from '../backendSrv';
 import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryError, logAPIDiscoveryWarning } from './logging';
-import { type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
+import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
@@ -188,17 +188,28 @@ function logRequestFailure(url: string, error: unknown): DiscoveryRequestError {
   return new DiscoveryRequestError(url, error);
 }
 
+// Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.
 function toAPIGroupInfo(apiGroup: K8sAPIGroup): APIGroupInfo | undefined {
-  const versions = (apiGroup.versions ?? []).map(({ version }) => version);
+  const entries: unknown[] = apiGroup.versions ?? [];
+  if (typeof apiGroup.name !== 'string' || !entries.every(isGroupVersion)) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed API group', { group: String(apiGroup.name) });
+    return undefined;
+  }
+
+  const versions = entries.map(({ version }) => version);
   if (versions.length === 0) {
     return undefined;
   }
   // Kubernetes lists versions in order of preference, so the first one stands in for a missing preferredVersion.
-  const preferredVersion = apiGroup.preferredVersion?.version ?? versions[0];
+  const preferredVersion = versions.find((version) => version === apiGroup.preferredVersion?.version) ?? versions[0];
   return { group: apiGroup.name, versions, preferredVersion };
 }
 
-// Only the top level is checked. A malformed group makes the parsing throw, which is logged as unknown.
+function isGroupVersion(value: unknown): value is GroupVersionForDiscovery {
+  return isObject(value) && 'version' in value && typeof value.version === 'string';
+}
+
+// Only the top level is checked here. `toAPIGroupInfo` checks each group.
 function isK8sAPIGroupList(value: unknown): value is K8sAPIGroupList {
   return isObject(value) && 'groups' in value && Array.isArray(value.groups);
 }
