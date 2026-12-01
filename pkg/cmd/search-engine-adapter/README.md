@@ -1,5 +1,7 @@
 # Elasticsearch search adapter prototype
 
+To publish a Linux `amd64` image for Cloud dev, run [Publish dev Elasticsearch search adapter](../../../.github/workflows/build-search-engine-adapter-dev.yml) on `main` from GitHub Actions. Use the image reference with its digest from the run summary. The workflow publishes only to the Grafana dev registry; it does not deploy anything.
+
 With a disposable Elasticsearch instance listening at `127.0.0.1:9200`, run from the Grafana repository root:
 
 ```bash
