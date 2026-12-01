@@ -1,7 +1,7 @@
 package provisioning
 
 // Background-service module names of the provisioning operators that
-// pkg/registry/operators hosts in-process. The background service manager
+// pkg/operators/provisioning hosts in-process. The background service manager
 // orders services by these names, so they stay here, below both packages.
 const (
 	RepositoryControllerServiceName = "provisioning-repository-controller"

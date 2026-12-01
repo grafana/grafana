@@ -5,14 +5,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/registry"
 )
 
 func TestProvideOperatorsRunsEveryProvisioningOperator(t *testing.T) {
-	connectionController := &ConnectionControllerService{}
-	repositoryController := &RepositoryControllerService{}
-	jobQueue := &JobQueueService{}
-	jobs := &JobsService{}
+	connectionController := &provisioningoperators.ConnectionControllerService{}
+	repositoryController := &provisioningoperators.RepositoryControllerService{}
+	jobQueue := &provisioningoperators.JobQueueService{}
+	jobs := &provisioningoperators.JobsService{}
 
 	got := ProvideOperators(connectionController, repositoryController, jobQueue, jobs)
 

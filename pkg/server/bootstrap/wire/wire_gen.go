@@ -35,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/login/social/socialimpl"
 	"github.com/grafana/grafana/pkg/middleware/csrf"
 	"github.com/grafana/grafana/pkg/middleware/loggermw"
+	provisioning4 "github.com/grafana/grafana/pkg/operators/provisioning"
 	manager4 "github.com/grafana/grafana/pkg/plugins/manager"
 	"github.com/grafana/grafana/pkg/plugins/manager/filestore"
 	"github.com/grafana/grafana/pkg/plugins/manager/process"
@@ -995,10 +996,10 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
-	connectionControllerService := operators.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
-	repositoryControllerService := operators.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
-	jobQueueService := operators.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics, renderingService)
-	jobsService := operators.ProvideJobsService(cfg, apiBuilder, registerer, tracingService, v5, informerMetrics)
+	connectionControllerService := provisioning4.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
+	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
+	jobQueueService := provisioning4.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics, renderingService)
+	jobsService := provisioning4.ProvideJobsService(cfg, apiBuilder, registerer, tracingService, v5, informerMetrics)
 	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)
@@ -1810,10 +1811,10 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
-	connectionControllerService := operators.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
-	repositoryControllerService := operators.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
-	jobQueueService := operators.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics, renderingService)
-	jobsService := operators.ProvideJobsService(cfg, apiBuilder, registerer, tracingService, v5, informerMetrics)
+	connectionControllerService := provisioning4.ProvideConnectionControllerService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics)
+	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(cfg, apiBuilder, bootstrapService, subscriberService, registerer, tracingService, v5, informerMetrics)
+	jobQueueService := provisioning4.ProvideJobQueueService(cfg, apiBuilder, subscriberService, registerer, tracingService, v5, informerMetrics, renderingService)
+	jobsService := provisioning4.ProvideJobsService(cfg, apiBuilder, registerer, tracingService, v5, informerMetrics)
 	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)

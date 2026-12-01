@@ -4,6 +4,7 @@ import (
 	"github.com/google/wire"
 
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
+	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/collections"
 	dashboardinternal "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/registry/apis/datasource"
@@ -86,10 +87,10 @@ var WireSet = wire.NewSet(
 	iam.RegisterAPIService,
 	provisioning.RegisterAPIServer,
 	provisioning.ProvideBootstrapService,
-	operators.ProvideRepositoryControllerService,
-	operators.ProvideConnectionControllerService,
-	operators.ProvideJobQueueService,
-	operators.ProvideJobsService,
+	provisioningoperators.ProvideRepositoryControllerService,
+	provisioningoperators.ProvideConnectionControllerService,
+	provisioningoperators.ProvideJobQueueService,
+	provisioningoperators.ProvideJobsService,
 	provisioning.ProvideUsageStatsService,
 	provisioning.ProvideInformerMetrics,
 	operators.ProvideOperators,

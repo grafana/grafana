@@ -1,11 +1,13 @@
-package operators
+package provisioning
 
 import (
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,11 +20,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientrest "k8s.io/client-go/rest"
 
-	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -77,25 +78,25 @@ func TestProvisioningSettingsComeFromTheServerConfig(t *testing.T) {
 		cfg.ProvisioningAllowImageRendering = true
 		cfg.ProvisioningMaxIncrementalChanges = 15
 
-		require.Equal(t, provisioningoperators.RepositorySettings{
+		require.Equal(t, RepositorySettings{
 			AllowImageRendering:           true,
 			MaxIncrementalChanges:         15,
 			ParallelOperations:            10,
 			MinSyncInterval:               10 * time.Second,
 			WebhookSecretRotationInterval: defaultWebhookSecretRotationInterval,
-		}, repositorySettings(cfg))
+		}, serverRepositorySettings(cfg))
 
 		cfg.ProvisioningWebhookSecretRotationInterval = time.Hour
-		require.Equal(t, time.Hour, repositorySettings(cfg).WebhookSecretRotationInterval)
+		require.Equal(t, time.Hour, serverRepositorySettings(cfg).WebhookSecretRotationInterval)
 	})
 
 	t.Run("job queue polls on job_poll_interval", func(t *testing.T) {
 		cfg := setting.NewCfg()
-		require.Equal(t, setting.ProvisioningJobPollIntervalDefault, jobQueueConfig(cfg).JobInterval)
+		require.Equal(t, setting.ProvisioningJobPollIntervalDefault, serverJobQueueConfig(cfg).JobInterval)
 
 		cfg.ProvisioningJobPollInterval = time.Minute
 		cfg.ProvisioningAllowImageRendering = true
-		got := jobQueueConfig(cfg)
+		got := serverJobQueueConfig(cfg)
 		require.Equal(t, time.Minute, got.JobInterval)
 		require.True(t, got.AllowImageRendering)
 		require.Equal(t, jobs.ClaimExpiry/3, got.LeaseRenewalInterval)
@@ -106,28 +107,28 @@ func TestProvisioningSettingsComeFromTheServerConfig(t *testing.T) {
 		cfg.ProvisioningHistoryExpiration = time.Hour
 		api := newFakeProvisioningAPI(t, nil)
 		api.history = nil
-		h := newTestProvisioningHost(api)
+		h := newTestServerHost(api)
 		h.cfg = cfg
-		require.Equal(t, provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry, HistoryExpiration: time.Hour}, h.jobsSettings())
+		require.Equal(t, JobsSettings{ClaimExpiry: jobs.ClaimExpiry, HistoryExpiration: time.Hour}, h.jobsSettings())
 
 		h.api = newFakeProvisioningAPI(t, nil)
-		require.Equal(t, provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}, h.jobsSettings(), "Loki-backed history stores no HistoricJobs to clean")
+		require.Equal(t, JobsSettings{ClaimExpiry: jobs.ClaimExpiry}, h.jobsSettings(), "Loki-backed history stores no HistoricJobs to clean")
 	})
 
 	t.Run("history expiration", func(t *testing.T) {
 		cfg := setting.NewCfg()
-		require.Equal(t, setting.ProvisioningHistoryExpirationDefault, historyExpiration(cfg))
+		require.Equal(t, setting.ProvisioningHistoryExpirationDefault, serverHistoryExpiration(cfg))
 
 		cfg.ProvisioningHistoryExpiration = time.Hour
-		require.Equal(t, time.Hour, historyExpiration(cfg))
+		require.Equal(t, time.Hour, serverHistoryExpiration(cfg))
 	})
 
 	t.Run("controller resync", func(t *testing.T) {
 		cfg := setting.NewCfg()
-		require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, provisioningControllerSettings(cfg).Resync)
+		require.Equal(t, setting.ProvisioningControllerResyncIntervalDefault, serverControllerSettings(cfg).Resync)
 
 		cfg.ProvisioningControllerResyncInterval = 5 * time.Minute
-		require.Equal(t, 5*time.Minute, provisioningControllerSettings(cfg).Resync)
+		require.Equal(t, 5*time.Minute, serverControllerSettings(cfg).Resync)
 	})
 }
 
@@ -181,12 +182,12 @@ func TestConnectionControllerService_Run(t *testing.T) {
 func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	op := provisioningoperators.NewConnectionOperator(
-		provisioningoperators.WithConnectionFactory(connection.NewMockFactory(t)),
-		provisioningoperators.WithKeysLister(func(gvr schema.GroupVersionResource) keysapi.Lister {
+	op := NewConnectionOperator(
+		WithConnectionFactory(connection.NewMockFactory(t)),
+		WithKeysLister(func(gvr schema.GroupVersionResource) keysapi.Lister {
 			return keysapi.NewHTTPLister(nil, gvr)
 		}),
-		provisioningoperators.WithInformerMetrics(informer.NewControllerMetrics(reg)),
+		WithInformerMetrics(informer.NewControllerMetrics(reg)),
 	)
 	return runInProcess(setting.NewCfg(), reg, provisioningapis.ConnectionControllerServiceName, op, awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService()})
 }
@@ -224,11 +225,36 @@ func TestJobsService_Run(t *testing.T) {
 		})
 
 		awaitStart, publish := loopbackGate()
-		done := runService(t, newTestJobsService(awaitStart))
+		done := runService(t, newTestJobsService(t, awaitStart, false))
 
 		publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
 		assert.Contains(t, receive(t, api.selectors, done), jobs.LabelJobClaim+"<")
 		assert.Equal(t, "expired", receive(t, deleted, done))
+	})
+
+	t.Run("cleans historic jobs only when job history is recorded through the API", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			lokiHistory bool
+		}{{"API history", false}, {"Loki history", true}} {
+			t.Run(tc.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					api := &fakeJobsTransport{}
+					awaitStart, publish := loopbackGate()
+					svc := newTestJobsService(t, awaitStart, tc.lokiHistory)
+					runErr := make(chan error, 1)
+					go func() { runErr <- svc.Run(t.Context()) }()
+
+					publish(&clientrest.Config{Host: "https://loopback", Transport: api})
+					synctest.Wait()
+					require.True(t, api.listed("jobs"), "expired-job cleanup must run")
+					require.Equal(t, !tc.lokiHistory, api.listed("historicjobs"))
+
+					svc.StopAsync()
+					require.NoError(t, <-runErr)
+				})
+			})
+		}
 	})
 
 	t.Run("shutdown cancels an in-flight delete", func(t *testing.T) {
@@ -247,7 +273,7 @@ func TestJobsService_Run(t *testing.T) {
 		})
 
 		awaitStart, publish := loopbackGate()
-		svc := newTestJobsService(awaitStart)
+		svc := newTestJobsService(t, awaitStart, false)
 		done := runService(t, svc)
 		publish(&clientrest.Config{Host: api.URL, BearerToken: "loopback-token"})
 
@@ -260,7 +286,7 @@ func TestJobsService_Run(t *testing.T) {
 	t.Run("stops cleanly before the provisioning API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			awaitStart, _ := loopbackGate()
-			svc := newTestJobsService(awaitStart)
+			svc := newTestJobsService(t, awaitStart, false)
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 			synctest.Wait()
@@ -272,12 +298,16 @@ func TestJobsService_Run(t *testing.T) {
 	})
 }
 
-func newTestJobsService(awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
-	op := provisioningoperators.NewJobsOperator(provisioningoperators.WithJobsSettings(provisioningoperators.JobsSettings{
-		ClaimExpiry:       jobs.ClaimExpiry,
-		HistoryExpiration: time.Hour,
-	}))
-	return runInProcess(setting.NewCfg(), prometheus.NewPedanticRegistry(), provisioningapis.JobsServiceName, op, awaitStart, inprocess.Options{})
+// newTestJobsService hosts the jobs operator as the server does, keeping
+// history for an hour unless lokiHistory says job history is recorded in Loki.
+func newTestJobsService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error), lokiHistory bool) *inprocess.Service {
+	api := newFakeProvisioningAPI(t, awaitStart)
+	if !lokiHistory {
+		api.history = nil
+	}
+	h := newTestServerHost(api)
+	h.cfg.ProvisioningHistoryExpiration = time.Hour
+	return h.jobs(inprocess.Options{}).Service
 }
 
 // loopbackGate stands in for the provisioning API's post-start hook: the
@@ -323,7 +353,7 @@ func startFakeAPI(t *testing.T, mux *http.ServeMux) *httptest.Server {
 type fakeJobsAPI struct {
 	*httptest.Server
 	// selectors receives the label selector of the first expired-job list.
-	selectors chan string
+	selectors <-chan string
 }
 
 // startFakeJobsAPI serves no jobs and one expired and one fresh HistoricJob,
@@ -331,34 +361,83 @@ type fakeJobsAPI struct {
 // handlers must also return on t.Context() so that closing the server cannot
 // hang.
 func startFakeJobsAPI(t *testing.T, onDelete http.HandlerFunc) fakeJobsAPI {
-	historicJob := func(name string, age time.Duration) provisioning.HistoricJob {
-		return provisioning.HistoricJob{ObjectMeta: metav1.ObjectMeta{
+	historicJob := func(name string, age time.Duration) apisprovisioning.HistoricJob {
+		return apisprovisioning.HistoricJob{ObjectMeta: metav1.ObjectMeta{
 			Namespace:         "ns",
 			Name:              name,
 			CreationTimestamp: metav1.NewTime(time.Now().Add(-age)),
 		}}
 	}
 
-	api := fakeJobsAPI{selectors: make(chan string, 1)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/jobs", func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "Bearer loopback-token", r.Header.Get("Authorization"))
-		select {
-		case api.selectors <- r.URL.Query().Get("labelSelector"):
-		default:
-		}
-		writeJSON(t, w, provisioning.JobList{
-			TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "JobList"},
-		})
-	})
-	serveList(t, mux, "historicjobs", provisioning.HistoricJobList{
-		TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "HistoricJobList"},
+	api := fakeJobsAPI{selectors: serveExpiredJobs(t, mux)}
+	serveList(t, mux, "historicjobs", apisprovisioning.HistoricJobList{
+		TypeMeta: metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "HistoricJobList"},
 		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
-		Items:    []provisioning.HistoricJob{historicJob("expired", 2*time.Hour), historicJob("fresh", time.Minute)},
+		Items:    []apisprovisioning.HistoricJob{historicJob("expired", 2*time.Hour), historicJob("fresh", time.Minute)},
 	})
 	mux.HandleFunc("DELETE /apis/provisioning.grafana.app/v0alpha1/namespaces/ns/historicjobs/{name}", onDelete)
 	api.Server = startFakeAPI(t, mux)
 	return api
+}
+
+// fakeJobsTransport serves empty job and historic-job lists, rejects streaming
+// lists, holds watches open, and records which resources were listed.
+type fakeJobsTransport struct {
+	mu        sync.Mutex
+	resources map[string]bool
+}
+
+func (f *fakeJobsTransport) listed(resource string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.resources[resource]
+}
+
+func (f *fakeJobsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resource := path.Base(req.URL.Path)
+	f.mu.Lock()
+	if f.resources == nil {
+		f.resources = map[string]bool{}
+	}
+	f.resources[resource] = true
+	f.mu.Unlock()
+
+	query := req.URL.Query()
+	if query.Get("watch") == "true" {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	}
+	status, body := http.StatusOK, `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"JobList","metadata":{"resourceVersion":"1"},"items":[]}`
+	switch {
+	case query.Get("sendInitialEvents") == "true":
+		status, body = http.StatusBadRequest, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"BadRequest","code":400}`
+	case resource == "historicjobs":
+		body = `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"HistoricJobList","metadata":{"resourceVersion":"1"},"items":[]}`
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
+}
+
+// serveExpiredJobs serves no jobs to the expired-job cleanup and returns a
+// channel that receives the label selector of its first list.
+func serveExpiredJobs(t *testing.T, mux *http.ServeMux) <-chan string {
+	selectors := make(chan string, 1)
+	mux.HandleFunc("GET /apis/provisioning.grafana.app/v0alpha1/jobs", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer loopback-token", r.Header.Get("Authorization"))
+		select {
+		case selectors <- r.URL.Query().Get("labelSelector"):
+		default:
+		}
+		writeJSON(t, w, apisprovisioning.JobList{
+			TypeMeta: metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "JobList"},
+		})
+	})
+	return selectors
 }
 
 // receive waits for a value on ch. It fails if Run returns first (when done is

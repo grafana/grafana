@@ -1,4 +1,4 @@
-package operators
+package provisioning
 
 import (
 	"context"
@@ -18,13 +18,12 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	clientrest "k8s.io/client-go/rest"
 
-	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -36,9 +35,9 @@ import (
 
 func TestProvisioningHostOptions(t *testing.T) {
 	api := newFakeProvisioningAPI(t, nil)
-	h := newTestProvisioningHost(api)
+	h := newTestServerHost(api)
 
-	r := &provisioningoperators.ProvisioningRunner{Runtime: &runner.Runtime{Cfg: setting.NewCfg()}}
+	r := &ProvisioningRunner{Runtime: &runner.Runtime{Cfg: setting.NewCfg()}}
 	for _, opt := range h.options() {
 		opt(r)
 	}
@@ -114,16 +113,16 @@ func TestAwaitBootstrap(t *testing.T) {
 }
 
 func TestRepositoryControllerService_Run(t *testing.T) {
-	repo := provisioning.Repository{
-		TypeMeta:   metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "Repository"},
+	repo := apisprovisioning.Repository{
+		TypeMeta:   metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "Repository"},
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "repo", Generation: 1, ResourceVersion: "1"},
-		Spec:       provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+		Spec:       apisprovisioning.RepositorySpec{Type: apisprovisioning.LocalRepositoryType},
 	}
 	mux := http.NewServeMux()
-	serveList(t, mux, "repositories", provisioning.RepositoryList{
-		TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "RepositoryList"},
+	serveList(t, mux, "repositories", apisprovisioning.RepositoryList{
+		TypeMeta: metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "RepositoryList"},
 		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
-		Items:    []provisioning.Repository{repo},
+		Items:    []apisprovisioning.Repository{repo},
 	})
 	mux.HandleFunc("PATCH /apis/provisioning.grafana.app/v0alpha1/namespaces/ns/repositories/repo/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, repo)
@@ -133,7 +132,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 	awaitLoopback, publish := loopbackGate()
 	api := newFakeProvisioningAPI(t, awaitLoopback)
 	built := make(chan string, 1)
-	api.repoFactory.EXPECT().Build(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r *provisioning.Repository) (repository.Repository, error) {
+	api.repoFactory.EXPECT().Build(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r *apisprovisioning.Repository) (repository.Repository, error) {
 		select {
 		case built <- r.Name:
 		default:
@@ -141,7 +140,7 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 		return nil, errors.New("stop after build")
 	}).Maybe()
 	bootstrap := make(fakeBootstrap)
-	done := runService(t, newTestProvisioningHost(api).repositoryController(bootstrap, inprocess.Options{Tracer: tracing.NewNoopTracerService()}).Service)
+	done := runService(t, newTestServerHost(api).repositoryController(bootstrap, inprocess.Options{Tracer: tracing.NewNoopTracerService()}).Service)
 
 	publish(&clientrest.Config{Host: server.URL})
 	close(bootstrap)
@@ -149,16 +148,16 @@ func TestRepositoryControllerService_Run(t *testing.T) {
 }
 
 func TestJobQueueService_Run(t *testing.T) {
-	job := provisioning.Job{
-		TypeMeta:   metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "Job"},
+	job := apisprovisioning.Job{
+		TypeMeta:   metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "Job"},
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "job", ResourceVersion: "1"},
-		Spec:       provisioning.JobSpec{Action: provisioning.JobActionPull, Repository: "missing", Pull: &provisioning.SyncJobOptions{}},
+		Spec:       apisprovisioning.JobSpec{Action: apisprovisioning.JobActionPull, Repository: "missing", Pull: &apisprovisioning.SyncJobOptions{}},
 	}
 	mux := http.NewServeMux()
-	serveList(t, mux, "jobs", provisioning.JobList{
-		TypeMeta: metav1.TypeMeta{APIVersion: provisioning.SchemeGroupVersion.String(), Kind: "JobList"},
+	serveList(t, mux, "jobs", apisprovisioning.JobList{
+		TypeMeta: metav1.TypeMeta{APIVersion: apisprovisioning.SchemeGroupVersion.String(), Kind: "JobList"},
 		ListMeta: metav1.ListMeta{ResourceVersion: "1"},
-		Items:    []provisioning.Job{job},
+		Items:    []apisprovisioning.Job{job},
 	})
 	mux.HandleFunc("/apis/provisioning.grafana.app/v0alpha1/namespaces/ns/jobs/job", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
@@ -183,17 +182,17 @@ func TestJobQueueService_Run(t *testing.T) {
 
 	awaitLoopback, publish := loopbackGate()
 	api := newFakeProvisioningAPI(t, awaitLoopback)
-	written := make(chan *provisioning.Job, 1)
-	api.history.EXPECT().WriteJob(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, j *provisioning.Job) error {
+	written := make(chan *apisprovisioning.Job, 1)
+	api.history.EXPECT().WriteJob(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, j *apisprovisioning.Job) error {
 		written <- j
 		return nil
 	})
-	done := runService(t, newTestProvisioningHost(api).jobQueue(pullrequest.NewNoOpRenderer(), inprocess.Options{Tracer: tracing.NewNoopTracerService()}).Service)
+	done := runService(t, newTestServerHost(api).jobQueue(pullrequest.NewNoOpRenderer(), inprocess.Options{Tracer: tracing.NewNoopTracerService()}).Service)
 
 	publish(&clientrest.Config{Host: server.URL})
 	got := receive(t, written, done)
 	assert.Equal(t, "job", got.Name, "finished jobs must be recorded by the API's history writer")
-	assert.Equal(t, provisioning.JobStateError, got.Status.State)
+	assert.Equal(t, apisprovisioning.JobStateError, got.Status.State)
 }
 
 // fakeProvisioningAPI hands out mocks, so tests can tell whether the operator
@@ -241,23 +240,25 @@ func (f *fakeProvisioningAPI) HistoryWriter() jobs.HistoryWriter {
 
 type fakeValidator struct{}
 
-func (*fakeValidator) Validate(context.Context, *provisioning.Repository) field.ErrorList { return nil }
+func (*fakeValidator) Validate(context.Context, *apisprovisioning.Repository) field.ErrorList {
+	return nil
+}
 
 type fakeQuotaGetter struct{}
 
-func (*fakeQuotaGetter) GetQuotaStatus(context.Context, string) (provisioning.QuotaStatus, error) {
-	return provisioning.QuotaStatus{}, nil
+func (*fakeQuotaGetter) GetQuotaStatus(context.Context, string) (apisprovisioning.QuotaStatus, error) {
+	return apisprovisioning.QuotaStatus{}, nil
 }
 
 type fakeBootstrap chan struct{}
 
 func (b fakeBootstrap) Done() <-chan struct{} { return b }
 
-// newTestProvisioningHost lists informer keys over HTTP, as the standalone
+// newTestServerHost lists informer keys over HTTP, as the standalone
 // operator does, because the tests have no unified storage.
-func newTestProvisioningHost(api provisioningAPI) provisioningHost {
+func newTestServerHost(api apiServices) serverHost {
 	reg := prometheus.NewPedanticRegistry()
-	return provisioningHost{
+	return serverHost{
 		cfg:      setting.NewCfg(),
 		api:      api,
 		registry: reg,

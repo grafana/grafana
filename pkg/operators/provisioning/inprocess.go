@@ -1,4 +1,4 @@
-package operators
+package provisioning
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
-	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
@@ -43,8 +42,8 @@ type JobQueueService struct{ *inprocess.Service }
 
 type JobsService struct{ *inprocess.Service }
 
-// provisioningAPI is what the operators take from the provisioning API builder.
-type provisioningAPI interface {
+// apiServices is what the operators take from the provisioning API builder.
+type apiServices interface {
 	// AwaitLoopbackConfig returns once the provisioning API is served.
 	AwaitLoopbackConfig(ctx context.Context) (*clientrest.Config, error)
 	GetRepoFactory() repository.Factory
@@ -61,21 +60,21 @@ type bootstrapSignal interface {
 	Done() <-chan struct{}
 }
 
-// provisioningHost holds what every in-process provisioning operator shares.
+// serverHost holds what every in-process provisioning operator shares.
 // Without the provisioning API, api is nil and every operator is disabled.
-type provisioningHost struct {
+type serverHost struct {
 	cfg             *setting.Cfg
-	api             provisioningAPI
+	api             apiServices
 	registry        prometheus.Registerer
 	keys            func(gvr schema.GroupVersionResource) keysapi.Lister
 	informerMetrics *informer.ControllerMetrics
 }
 
-// newProvisioningHost reads informer keys from unified storage. Depending on
+// newServerHost reads informer keys from unified storage. Depending on
 // the builder orders each operator after the provisioning API group is
 // registered with the API server.
-func newProvisioningHost(cfg *setting.Cfg, builder *provisioningapis.APIBuilder, registry prometheus.Registerer, unified resource.ResourceClient, informerMetrics *provisioningapis.InformerMetrics) provisioningHost {
-	h := provisioningHost{
+func newServerHost(cfg *setting.Cfg, builder *provisioningapis.APIBuilder, registry prometheus.Registerer, unified resource.ResourceClient, informerMetrics *provisioningapis.InformerMetrics) serverHost {
+	h := serverHost{
 		cfg:      cfg,
 		registry: registry,
 		keys: func(gvr schema.GroupVersionResource) keysapi.Lister {
@@ -92,24 +91,24 @@ func newProvisioningHost(cfg *setting.Cfg, builder *provisioningapis.APIBuilder,
 // options hands the operator the provisioning API's services, which loopback
 // clients cannot build. The resource clients resolve every group through the
 // API server's config, which routes the kinds only the router serves.
-func (h provisioningHost) options(extra ...provisioningoperators.Option) []provisioningoperators.Option {
-	return append([]provisioningoperators.Option{
-		provisioningoperators.WithRepositoryFactory(h.api.GetRepoFactory()),
-		provisioningoperators.WithConnectionFactory(h.api.GetConnectionFactory()),
-		provisioningoperators.WithResourceClients(h.api.GetResourceClients()),
-		provisioningoperators.WithResourceLister(h.api.GetResourceLister()),
-		provisioningoperators.WithRepositoryValidator(h.api.GetRepoValidator()),
-		provisioningoperators.WithQuotaGetter(h.api.GetQuotaGetter()),
-		provisioningoperators.WithHistoryWriter(h.api.HistoryWriter()),
-		provisioningoperators.WithKeysLister(h.keys),
-		provisioningoperators.WithInformerMetrics(h.informerMetrics),
+func (h serverHost) options(extra ...Option) []Option {
+	return append([]Option{
+		WithRepositoryFactory(h.api.GetRepoFactory()),
+		WithConnectionFactory(h.api.GetConnectionFactory()),
+		WithResourceClients(h.api.GetResourceClients()),
+		WithResourceLister(h.api.GetResourceLister()),
+		WithRepositoryValidator(h.api.GetRepoValidator()),
+		WithQuotaGetter(h.api.GetQuotaGetter()),
+		WithHistoryWriter(h.api.HistoryWriter()),
+		WithKeysLister(h.keys),
+		WithInformerMetrics(h.informerMetrics),
 	}, extra...)
 }
 
 // start runs the operator newOp declares once the provisioning API is served,
 // or once awaitStart returns when set. Without the provisioning API it is
 // disabled and never built.
-func (h provisioningHost) start(name string, newOp func(...provisioningoperators.Option) runner.Operator, awaitStart func(context.Context) (*clientrest.Config, error), opts inprocess.Options, extra ...provisioningoperators.Option) *inprocess.Service {
+func (h serverHost) start(name string, newOp func(...Option) runner.Operator, awaitStart func(context.Context) (*clientrest.Config, error), opts inprocess.Options, extra ...Option) *inprocess.Service {
 	if h.api == nil {
 		opts.Disabled = true
 		return runInProcess(h.cfg, h.registry, name, newOp(), nil, opts)
@@ -124,7 +123,7 @@ func (h provisioningHost) start(name string, newOp func(...provisioningoperators
 func runInProcess(cfg *setting.Cfg, registry prometheus.Registerer, name string, op runner.Operator, awaitStart func(context.Context) (*clientrest.Config, error), opts inprocess.Options) *inprocess.Service {
 	op.Name = name
 	opts.Disabled = opts.Disabled || cfg.DisableControllers
-	opts.Settings = provisioningControllerSettings(cfg)
+	opts.Settings = serverControllerSettings(cfg)
 	return inprocess.New(op, cfg, registry, awaitStart, opts)
 }
 
@@ -139,22 +138,22 @@ func ProvideRepositoryControllerService(
 	unified resource.ResourceClient,
 	informerMetrics *provisioningapis.InformerMetrics,
 ) *RepositoryControllerService {
-	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).repositoryController(bootstrap, inprocess.Options{Tracer: tracer, Subscriber: subscriber})
+	return newServerHost(cfg, builder, registry, unified, informerMetrics).repositoryController(bootstrap, inprocess.Options{Tracer: tracer, Subscriber: subscriber})
 }
 
-func (h provisioningHost) repositoryController(bootstrap bootstrapSignal, opts inprocess.Options) *RepositoryControllerService {
+func (h serverHost) repositoryController(bootstrap bootstrapSignal, opts inprocess.Options) *RepositoryControllerService {
 	var awaitStart func(context.Context) (*clientrest.Config, error)
 	if h.api != nil {
 		awaitStart = awaitBootstrap(h.api, bootstrap)
 	}
-	return &RepositoryControllerService{h.start(provisioningapis.RepositoryControllerServiceName, provisioningoperators.NewRepoOperator, awaitStart, opts,
-		provisioningoperators.WithRepositorySettings(repositorySettings(h.cfg)))}
+	return &RepositoryControllerService{h.start(provisioningapis.RepositoryControllerServiceName, NewRepoOperator, awaitStart, opts,
+		WithRepositorySettings(serverRepositorySettings(h.cfg)))}
 }
 
 // awaitBootstrap waits for the bootstrap repository as well as the API: a
 // changed or cleared bootstrap_path must be applied before the controller
 // syncs the repository it replaces.
-func awaitBootstrap(api provisioningAPI, bootstrap bootstrapSignal) func(context.Context) (*clientrest.Config, error) {
+func awaitBootstrap(api apiServices, bootstrap bootstrapSignal) func(context.Context) (*clientrest.Config, error) {
 	return func(ctx context.Context) (*clientrest.Config, error) {
 		restConfig, err := api.AwaitLoopbackConfig(ctx)
 		if err != nil {
@@ -179,11 +178,11 @@ func ProvideConnectionControllerService(
 	unified resource.ResourceClient,
 	informerMetrics *provisioningapis.InformerMetrics,
 ) *ConnectionControllerService {
-	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).connectionController(inprocess.Options{Tracer: tracer, Subscriber: subscriber})
+	return newServerHost(cfg, builder, registry, unified, informerMetrics).connectionController(inprocess.Options{Tracer: tracer, Subscriber: subscriber})
 }
 
-func (h provisioningHost) connectionController(opts inprocess.Options) *ConnectionControllerService {
-	return &ConnectionControllerService{h.start(provisioningapis.ConnectionControllerServiceName, provisioningoperators.NewConnectionOperator, nil, opts)}
+func (h serverHost) connectionController(opts inprocess.Options) *ConnectionControllerService {
+	return &ConnectionControllerService{h.start(provisioningapis.ConnectionControllerServiceName, NewConnectionOperator, nil, opts)}
 }
 
 // ProvideJobQueueService is called by Wire.
@@ -197,15 +196,15 @@ func ProvideJobQueueService(
 	informerMetrics *provisioningapis.InformerMetrics,
 	renderer rendering.Service,
 ) *JobQueueService {
-	h := newProvisioningHost(cfg, builder, registry, unified, informerMetrics)
+	h := newServerHost(cfg, builder, registry, unified, informerMetrics)
 	return h.jobQueue(pullrequest.NewScreenshotRenderer(renderer, unified), inprocess.Options{Tracer: tracer, Subscriber: subscriber})
 }
 
-func (h provisioningHost) jobQueue(screenshots pullrequest.ScreenshotRenderer, opts inprocess.Options) *JobQueueService {
-	return &JobQueueService{h.start(provisioningapis.JobQueueServiceName, provisioningoperators.NewJobQueueOperator, nil, opts,
-		provisioningoperators.WithJobQueueConfig(jobQueueConfig(h.cfg)),
-		provisioningoperators.WithScreenshotRenderer(screenshots),
-		provisioningoperators.WithPullRequestURLs(pullrequest.URLsFromConfig(h.cfg)),
+func (h serverHost) jobQueue(screenshots pullrequest.ScreenshotRenderer, opts inprocess.Options) *JobQueueService {
+	return &JobQueueService{h.start(provisioningapis.JobQueueServiceName, NewJobQueueOperator, nil, opts,
+		WithJobQueueConfig(serverJobQueueConfig(h.cfg)),
+		WithScreenshotRenderer(screenshots),
+		WithPullRequestURLs(pullrequest.URLsFromConfig(h.cfg)),
 	)}
 }
 
@@ -218,33 +217,33 @@ func ProvideJobsService(
 	unified resource.ResourceClient,
 	informerMetrics *provisioningapis.InformerMetrics,
 ) *JobsService {
-	return newProvisioningHost(cfg, builder, registry, unified, informerMetrics).jobs(inprocess.Options{Tracer: tracer})
+	return newServerHost(cfg, builder, registry, unified, informerMetrics).jobs(inprocess.Options{Tracer: tracer})
 }
 
-func (h provisioningHost) jobs(opts inprocess.Options) *JobsService {
-	return &JobsService{h.start(provisioningapis.JobsServiceName, provisioningoperators.NewJobsOperator, nil, opts,
-		provisioningoperators.WithJobsSettings(h.jobsSettings()),
+func (h serverHost) jobs(opts inprocess.Options) *JobsService {
+	return &JobsService{h.start(provisioningapis.JobsServiceName, NewJobsOperator, nil, opts,
+		WithJobsSettings(h.jobsSettings()),
 	)}
 }
 
 // jobsSettings turns historic-job cleanup off when job history is not recorded
 // through the provisioning API, as with Loki: then there are no HistoricJobs.
-func (h provisioningHost) jobsSettings() provisioningoperators.JobsSettings {
-	settings := provisioningoperators.JobsSettings{ClaimExpiry: jobs.ClaimExpiry}
+func (h serverHost) jobsSettings() JobsSettings {
+	settings := JobsSettings{ClaimExpiry: jobs.ClaimExpiry}
 	if h.api == nil || h.api.HistoryWriter() == nil {
-		settings.HistoryExpiration = historyExpiration(h.cfg)
+		settings.HistoryExpiration = serverHistoryExpiration(h.cfg)
 	}
 	return settings
 }
 
 // repositorySettings reads the repository controller settings from
 // [provisioning], whose defaults differ from the standalone operator's.
-func repositorySettings(cfg *setting.Cfg) provisioningoperators.RepositorySettings {
+func serverRepositorySettings(cfg *setting.Cfg) RepositorySettings {
 	rotation := cfg.ProvisioningWebhookSecretRotationInterval
 	if rotation <= 0 {
 		rotation = defaultWebhookSecretRotationInterval
 	}
-	return provisioningoperators.RepositorySettings{
+	return RepositorySettings{
 		AllowImageRendering:           cfg.ProvisioningAllowImageRendering,
 		MaxIncrementalChanges:         cfg.ProvisioningMaxIncrementalChanges,
 		ParallelOperations:            10,
@@ -253,7 +252,7 @@ func repositorySettings(cfg *setting.Cfg) provisioningoperators.RepositorySettin
 	}
 }
 
-func jobQueueConfig(cfg *setting.Cfg) jobqueue.Config {
+func serverJobQueueConfig(cfg *setting.Cfg) jobqueue.Config {
 	// The jobs informer resyncs on job_poll_interval rather than the
 	// controllers' resync_interval, preserving the job pickup cadence (and
 	// config key) of the polling design this replaced.
@@ -275,7 +274,7 @@ func jobQueueConfig(cfg *setting.Cfg) jobqueue.Config {
 	}
 }
 
-func historyExpiration(cfg *setting.Cfg) time.Duration {
+func serverHistoryExpiration(cfg *setting.Cfg) time.Duration {
 	if cfg.ProvisioningHistoryExpiration <= 0 {
 		return setting.ProvisioningHistoryExpirationDefault
 	}
@@ -284,7 +283,7 @@ func historyExpiration(cfg *setting.Cfg) time.Duration {
 
 // provisioningControllerSettings reads the in-process controllers' options
 // from [provisioning], the section that configures them in the server.
-func provisioningControllerSettings(cfg *setting.Cfg) runner.Options {
+func serverControllerSettings(cfg *setting.Cfg) runner.Options {
 	resync := cfg.ProvisioningControllerResyncInterval
 	if resync <= 0 {
 		resync = setting.ProvisioningControllerResyncIntervalDefault
