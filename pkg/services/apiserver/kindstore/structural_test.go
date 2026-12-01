@@ -200,3 +200,64 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, string(before), string(after))
 }
+
+// An open object keeps its values whole, as it does when the kind is served as a
+// custom resource definition, and is published with the extension rather than
+// additionalProperties.
+func TestPruneKeepsOpenObjects(t *testing.T) {
+	for name, open := range map[string]string{
+		"true":         `true`,
+		"empty object": `{"type":"object"}`,
+		"empty":        `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := structuralFor(t, `{
+				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
+				"spec":{"type":"object","properties":{"config":{"type":"object","additionalProperties":`+open+`}}}
+			}`)
+			require.NoError(t, err)
+
+			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": 1}}}}
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"spec": map[string]any{"config": config},
+			}}
+			s.PrepareForCreate(t.Context(), obj)
+			require.Equal(t, map[string]any{"config": config}, obj.Object["spec"])
+		})
+	}
+}
+
+func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
+	manifest := testManifest(t)
+	manifest.Versions = []app.ManifestVersion{{
+		Name:   "v1alpha1",
+		Served: true,
+		Kinds: []app.ManifestVersionKind{{
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+			Schema: testVersionSchema(t, `{
+				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":true},
+					"typed":{"type":"object","additionalProperties":{"type":"string"}}
+				}}
+			}`),
+		}},
+	}}
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
+	var found bool
+	for name, def := range defs {
+		if name == OpenAPIName(gvk) {
+			continue
+		}
+		if config, ok := def.Schema.Properties["config"]; ok {
+			found = true
+			require.Nil(t, config.AdditionalProperties)
+			require.Equal(t, true, config.Extensions[preserveUnknownFields])
+			typed := def.Schema.Properties["typed"]
+			require.NotNil(t, typed.AdditionalProperties)
+			require.Nil(t, typed.Extensions[preserveUnknownFields])
+		}
+	}
+	require.True(t, found, "spec schema not found in %v", defs)
+}
