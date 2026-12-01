@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/storage/dbproxy/sqldriver"
 )
 
 // RuleUIDLister lists the alert rules in a folder; satisfied by *rules.RuleStore.
@@ -41,6 +42,7 @@ func (h alertRules) ListChildren(ctx context.Context, namespace, folderUID strin
 	if err != nil {
 		return nil, 0, err
 	}
+	ctx = sqldriver.WithQueryName(ctx, "folder.cascade.alert_rules.list")
 	uids, err := h.rules.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
 	if err != nil || len(uids) == 0 {
 		return nil, 0, err
@@ -56,6 +58,7 @@ func (h alertRules) Delete(ctx context.Context, namespace, parentUID string, _ C
 	if err != nil {
 		return DeleteOutcomeDeleted, err
 	}
+	ctx = sqldriver.WithQueryName(ctx, "folder.cascade.alert_rules.delete")
 	ctx = folder.WithUncheckedDeleteAuthorized(ctx, orgID, user, []string{parentUID}, true)
 	return DeleteOutcomeDeleted, h.contents.DeleteInFolder(ctx, namespace, parentUID, user)
 }
