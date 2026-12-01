@@ -1,8 +1,8 @@
 import { act } from '@testing-library/react';
 import { render, screen } from 'test/test-utils';
 
-import { type AppPluginConfig, PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
-import { type BackendSrv, config, getBackendSrv, setBackendSrv } from '@grafana/runtime';
+import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
+import { type BackendSrv, getBackendSrv, setBackendSrv, useAppPluginInstalled } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
@@ -70,6 +70,11 @@ const plugin: CatalogPlugin = {
     strategy: undefined,
   },
 };
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  useAppPluginInstalled: jest.fn(() => ({ loading: false, value: false })),
+}));
 
 jest.mock('../state/hooks', () => ({
   useGetSingle: jest.fn(),
@@ -142,27 +147,21 @@ describe('PluginDetailsPage', () => {
 
   it('should link to an installed app that the catalog does not list', () => {
     mockUseGetSingle.mockReturnValue(undefined);
-    const apps = config.apps;
-    config.apps = { ...apps, 'hidden-app': { id: 'hidden-app' } as AppPluginConfig };
-    try {
-      render(<PluginDetailsPage pluginId="hidden-app" />, {
-        preloadedState: {
-          navIndex: { 'plugin-page-hidden-app': { id: 'plugin-page-hidden-app', text: 'Hidden app' } },
-        },
-      });
-      expect(screen.queryByText('Plugin not found')).not.toBeInTheDocument();
-      expect(screen.getByText("Hidden app isn't listed in the plugin catalog")).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Open Hidden app' })).toHaveAttribute('href', '/a/hidden-app');
-    } finally {
-      config.apps = apps;
-    }
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: true });
+    render(<PluginDetailsPage pluginId="hidden-app" />, {
+      preloadedState: {
+        navIndex: { 'plugin-page-hidden-app': { id: 'plugin-page-hidden-app', text: 'Hidden app' } },
+      },
+    });
+    expect(screen.queryByText('Plugin not found')).not.toBeInTheDocument();
+    expect(screen.getByText("Hidden app isn't listed in the plugin catalog")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Hidden app' })).toHaveAttribute('href', '/a/hidden-app');
   });
 
   it('should name a listed-out app from its settings when the menu has no entry for it', async () => {
     mockUseGetSingle.mockReturnValue(undefined);
-    const apps = config.apps;
     const backendSrv = getBackendSrv();
-    config.apps = { ...apps, 'hidden-app': { id: 'hidden-app' } as AppPluginConfig };
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: true });
     const get = jest.fn().mockResolvedValue({ name: 'Hidden app' });
     setBackendSrv({ get } as unknown as BackendSrv);
     try {
@@ -172,7 +171,6 @@ describe('PluginDetailsPage', () => {
         showErrorAlert: false,
       });
     } finally {
-      config.apps = apps;
       setBackendSrv(backendSrv);
     }
   });

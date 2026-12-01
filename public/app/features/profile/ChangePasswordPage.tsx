@@ -1,7 +1,7 @@
 import { connect, type ConnectedProps } from 'react-redux';
-import { t } from '@grafana/i18n';
 import { useMount } from 'react-use';
 
+import { t } from '@grafana/i18n';
 import { Page } from 'app/core/components/Page/Page';
 import { type StoreState } from 'app/types/store';
 
