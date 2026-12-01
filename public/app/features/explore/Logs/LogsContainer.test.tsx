@@ -2,6 +2,8 @@ import { act, render } from '@testing-library/react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import { dateTime, EventBusSrv, LoadingState, SupplementaryQueryType, type TimeRange } from '@grafana/data';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
 import { type ExploreItemState } from 'app/types/explore';
 
@@ -26,17 +28,6 @@ jest.mock('./Logs', () => ({
 function getLastLogsProps(): LogsProps {
   return mockLogsProps[mockLogsProps.length - 1];
 }
-
-const useFlagMock = jest.fn((_: string, defaultValue: boolean) => ({ value: defaultValue }));
-
-const setTimeMachineEnabled = (enabled: boolean) => {
-  useFlagMock.mockImplementation(() => ({ value: enabled }));
-};
-
-jest.mock('@openfeature/react-sdk', () => ({
-  ...jest.requireActual('@openfeature/react-sdk'),
-  useFlag: (flag: string, defaultValue: boolean) => useFlagMock(flag, defaultValue),
-}));
 
 function makeRange(from: number, to: number): TimeRange {
   return { from: dateTime(from), to: dateTime(to), raw: { from: dateTime(from), to: dateTime(to) } };
@@ -78,9 +69,15 @@ function setup(paneStateOverrides?: Partial<ExploreItemState>) {
 describe('LogsContainer', () => {
   beforeEach(() => {
     mockLogsProps.length = 0;
-    setTimeMachineEnabled(false);
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
     // setSupplementaryQueryEnabled persists the flag, which would leak into the next test's initial state
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
   });
 
   it('keeps getFieldLinks identity when only the logs volume state changes', () => {
@@ -119,14 +116,14 @@ describe('LogsContainer', () => {
   });
 
   it('never passes includeAdditionalLogs down when the adaptivelogs.enableTimeMachine flag is disabled', () => {
-    setTimeMachineEnabled(false);
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
     setup();
 
     expect(getLastLogsProps().includeAdditionalLogs).toBeUndefined();
   });
 
   it('wires includeAdditionalLogs through to the real thunk and returns its resolved promise', async () => {
-    setTimeMachineEnabled(true);
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
     const { store } = setup();
     // getCorrelations only emits once `correlations` is truthy, or the returned promise never resolves.
     store.getState().explore.panes.left!.correlations = [];
