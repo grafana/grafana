@@ -181,7 +181,7 @@
     "enquirer": "^2.4.1",
     "esbuild": "0.28.2",
     "eslint": "9.32.0",
-    "eslint-config-prettier": "10.1.8",
+    "eslint-config-prettier": "10.1.9",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-jest": "29.0.1",
     "eslint-plugin-jest-dom": "^5.4.0",
