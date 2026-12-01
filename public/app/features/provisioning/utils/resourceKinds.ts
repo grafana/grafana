@@ -130,14 +130,19 @@ export function getKindKey(kind: Pick<KindInfo, 'kind'>): string {
   return kind.kind.toLowerCase();
 }
 
+export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
+  return a.group === b.group && a.kind === b.kind;
+}
+
 /** The Git Sync details provisioning keeps for a kind, if it manages it. */
 export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
-  return gitSyncKinds.get(kind);
+  const row = findKind(kind.group, kind.kind);
+  return row && gitSyncKinds.get(row);
 }
 
 /** Every resource of a kind that provisioning manages; none for any other kind. */
 export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<ListedResource[]> {
-  return gitSyncKinds.get(kind)?.list(deps) ?? Promise.resolve([]);
+  return findGitSyncKind(kind)?.list(deps) ?? Promise.resolve([]);
 }
 
 /** The kind of an object in an API response, which may leave out its group or its kind. */

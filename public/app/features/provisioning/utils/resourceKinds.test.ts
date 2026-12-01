@@ -36,6 +36,10 @@ describe('Git Sync kinds', () => {
     expect(await listKind(pluginKind, { dispatch: jest.fn() })).toEqual([]);
   });
 
+  it('finds the details of a copy of a kind', () => {
+    expect(findGitSyncKind({ ...CORE_KINDS.playlist })).toBe(findGitSyncKind(CORE_KINDS.playlist));
+  });
+
   it('carries a list-cache invalidation action only for kinds committed through the shared drawer', () => {
     // Playlists commit via SaveProvisionedResourceDrawer and must refresh their list afterwards;
     // dashboards/folders use their own forms, so they don't carry an invalidation action.
