@@ -63,28 +63,26 @@ export function NotebookCommentButton({ anchorId }: Props) {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  // A strip as tall as the cell, in the right gutter the document column leaves free, with the button
-  // inset from its top. The strip is part of the cell's hover area, so the pointer can reach the button
-  // from anywhere along the cell rather than only along the button's own row. The button's top is the
-  // block actions' (spacing(2)) less half the difference between this 24px button and their 16px icon, so
-  // the two centres line up.
   gutter: css({
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: '100%',
+    boxSizing: 'border-box',
+    width: theme.spacing(5),
     display: 'flex',
     alignItems: 'flex-start',
     paddingTop: `calc(${theme.spacing(2)} - ${theme.spacing(0.5)})`,
     paddingLeft: theme.spacing(2),
     pointerEvents: 'none',
   }),
-  // Hidden until the cell's hover rule reveals it, like the block actions.
+  // Invisible until the cell's hover rule reveals it, like the block actions, but already there to be
+  // hovered: pointing at where the button will appear is what makes it appear.
   hidden: css({
     opacity: 0,
+    pointerEvents: 'auto',
     '@media (hover: none)': {
       opacity: 1,
-      pointerEvents: 'auto',
     },
     [theme.transitions.handleMotion('no-preference', 'reduce')]: {
       transition: theme.transitions.create('opacity'),
