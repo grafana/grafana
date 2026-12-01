@@ -356,7 +356,7 @@
     "lossless-json": "^4.1.1",
     "marked": "18.3.0",
     "memoize-one": "7.0.0",
-    "mermaid": "12.3.0",
+    "mermaid": "12.4.0",
     "micro-memoize": "^5.0.0",
     "ml-regression-polynomial": "^4.0.0",
     "ml-regression-simple-linear": "^3.0.0",
