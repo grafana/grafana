@@ -154,7 +154,7 @@ describe('ResourceEditFormSharedFields', () => {
     });
 
     it('should make comment field readonly but not disabled when lockComment is true', () => {
-      const commitMessage = 'feat(Dashboards): update My dashboard';
+      const commitMessage = 'feat(dashboards): update My dashboard';
       setup({ lockComment: true, commitMessage });
 
       const commentTextarea = screen.getByRole('textbox', { name: /comment/i });
