@@ -189,6 +189,11 @@ export function isDashboardSceneLike(obj: unknown): obj is DashboardSceneLike {
 /**
  * Whether the dashboard on screen uses the v2 schema. Panel option expressions only resolve there,
  * because only v2 dashboards show and edit them.
+ *
+ * This reads the global scene context, so it assumes one scene holds the screen. A notebook or
+ * dashboard a plugin embeds takes that context while it's mounted, and every panel then follows the
+ * embedded scene, not its own dashboard. Deciding per panel needs `applyFieldOverrides` to know which
+ * panel it runs for.
  */
 export function isActiveDashboardV2(): boolean {
   const scene: SceneObject | undefined = window.__grafanaSceneContext;

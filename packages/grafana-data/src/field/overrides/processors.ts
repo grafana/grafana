@@ -272,6 +272,11 @@ export function getVarMappingKind(
   item: Pick<FieldConfigPropertyItem, 'id' | 'process' | 'editor'>
 ): VarMappingKind | undefined {
   if (item.process === numberOverrideProcessor) {
+    // Reading the registry before Grafana registers its editors would lock it empty. No option has
+    // the standard number editor until then, since options get it from the registry.
+    if (!standardEditorsRegistry.isReady()) {
+      return undefined;
+    }
     const numberEditor = standardEditorsRegistry.getIfExists('number')?.editor;
     return numberEditor !== undefined && item.editor === numberEditor ? 'number' : undefined;
   }

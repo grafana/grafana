@@ -469,6 +469,40 @@ describe('getPanelOptionsWithDefaults', () => {
 
       expect(result.fieldConfig.overrides[0].properties).toEqual([]);
     });
+
+    it('leaves the editors registry unread when it runs before Grafana registers its editors', async () => {
+      // The registry is a module singleton and is already set up above, so load fresh copies
+      await jest.isolateModulesAsync(async () => {
+        const { numberOverrideProcessor: processNumber } = await import('../field/overrides/processors');
+        const { standardEditorsRegistry: editors } = await import('../field/standardFieldConfigEditorRegistry');
+        const { getPanelOptionsWithDefaults: withDefaults } = await import('./getPanelOptionsWithDefaults');
+        const { getPanelPlugin: makePlugin } = await import('../../test/helpers/pluginMocks');
+
+        const plugin = makePlugin({ id: 'graph' }).useFieldConfig({
+          standardOptions: {},
+          useCustomConfig: (builder) => {
+            builder.addCustomEditor({
+              id: 'lineWidth',
+              path: 'lineWidth',
+              name: 'Line width',
+              editor: () => null,
+              override: () => null,
+              process: processNumber,
+              shouldApply: () => true,
+            });
+          },
+        });
+
+        withDefaults({
+          plugin,
+          currentOptions: {},
+          currentFieldConfig: { defaults: { varMappings: { 'custom.lineWidth': '$w' } }, overrides: [] },
+          isAfterPluginChange: false,
+        });
+
+        expect(() => editors.setInit(() => [])).not.toThrow();
+      });
+    });
   });
 });
 

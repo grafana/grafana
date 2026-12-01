@@ -436,7 +436,8 @@ let isVarMappingsEnabled = () => false;
 /**
  * Used by Grafana internals to decide whether `varMappings` are resolved. Grafana backs it with the
  * grafana.panelOptionInterpolation flag and whether the dashboard on screen is v2. While it returns
- * false every panel uses its stored values and the expressions stay in the saved JSON.
+ * false every panel uses its stored values. It doesn't decide what is saved: expressions on options
+ * that can take one stay in the JSON, and `getPanelOptionsWithDefaults` drops the rest either way.
  *
  * @internal
  */
@@ -460,8 +461,7 @@ function resolveVarMappingInput(
     return rawValue;
   }
 
-  // Checked last: the kind reads the editors registry, which must not be read before Grafana
-  // registers its editors, or registering them later throws
+  // Checked last so panels without expressions never look up the editors registry
   const kind = getVarMappingKind(item);
   if (!kind) {
     return rawValue;
