@@ -1,6 +1,12 @@
 import { isIconName } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
-import { type AppManifest, type AppManifestKind, type AppManifestSpec, getAppManifests } from '@grafana/runtime';
+import {
+  type AppManifest,
+  type AppManifestKind,
+  type AppManifestSpec,
+  getAPIGroup,
+  getAppManifests,
+} from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
 
@@ -8,11 +14,15 @@ import { addManifestKinds } from './coreKinds';
 
 const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
-export function kindsFromManifests(manifests: AppManifest[], installedPluginIds: ReadonlySet<string>): KindInfo[] {
+export function kindsFromManifests(
+  manifests: AppManifest[],
+  installedPluginIds: ReadonlySet<string>,
+  preferredVersions: ReadonlyMap<string, string>
+): KindInfo[] {
   return manifests.flatMap(({ spec }) => {
     const pluginId = installedPluginId(spec, installedPluginIds);
-    const version = spec.versions.find((v) => v.name === spec.preferredVersion) ?? spec.versions.at(-1);
-    return pluginId ? (version?.kinds ?? []).map((kind) => toKindInfo(spec, pluginId, kind)) : [];
+    const version = spec.versions.find((v) => v.name === preferredVersions.get(spec.group));
+    return pluginId && version ? (version.kinds ?? []).map((kind) => toKindInfo(spec, pluginId, kind)) : [];
   });
 }
 
@@ -61,6 +71,9 @@ export async function loadManifestKinds(): Promise<void> {
   const manifests = await getAppManifests();
   if (manifests.length > 0) {
     const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
-    addManifestKinds(kindsFromManifests(manifests, installed));
+    const plugins = manifests.filter(({ spec }) => installedPluginId(spec, installed));
+    const groups = await Promise.all(plugins.map(({ spec }) => getAPIGroup(spec.group)));
+    const preferred = new Map(groups.flatMap((info) => (info ? [[info.group, info.preferredVersion] as const] : [])));
+    addManifestKinds(kindsFromManifests(plugins, installed, preferred));
   }
 }
