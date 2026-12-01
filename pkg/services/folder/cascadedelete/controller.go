@@ -63,6 +63,16 @@ type Controller struct {
 	waiting map[string]struct{}
 }
 
+// WithSubfolderWake reconciles a subfolder as soon as a pass leaves it terminating, instead of
+// waiting for the event source to report it. It sets the reconciler's OnSubfolderTerminating.
+func WithSubfolderWake() ControllerOption {
+	return func(c *Controller) {
+		c.reconciler.OnSubfolderTerminating = func(namespace, name string) {
+			c.queue.Add(namespace + "/" + name)
+		}
+	}
+}
+
 // NewController builds a controller. A nil limiter uses DefaultRateLimiter. The queue starts its
 // own goroutine at once, so a controller must be Run, and Run only once: it shuts the queue down
 // when its context ends.
