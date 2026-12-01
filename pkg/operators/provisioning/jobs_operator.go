@@ -38,27 +38,11 @@ func NewJobsOperator(opts ...Option) runner.Operator {
 }
 
 func runJobController(ctx context.Context, logger logging.Logger, r *ProvisioningRunner, ready func()) error {
-	if _, err := r.ControllerDeps(); err != nil {
-		return err
-	}
-	runHistory, err := historyCleanup(ctx, logger, r)
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return err
 	}
-	// Historic-job cleanup runs off its own re-lists alongside the expired-job reaper.
-	go runHistory()
-
-	if err := runJobCleanup(ctx, r, ready); err != nil {
-		logger.Error("job cleanup controller failed", "error", err)
-	}
-	logger.Info("job cleanup controller stopped")
-	// A failed cleanup pass must not take down history cleanup, so keep serving until shutdown.
-	<-ctx.Done()
-	return nil
-}
-
-func runJobCleanup(ctx context.Context, r *ProvisioningRunner, ready func()) error {
-	common, err := r.ControllerDeps()
+	runHistory, err := historyCleanup(ctx, logger, r)
 	if err != nil {
 		return err
 	}
@@ -66,8 +50,17 @@ func runJobCleanup(ctx context.Context, r *ProvisioningRunner, ready func()) err
 	if err != nil {
 		return err
 	}
+
+	// Historic-job cleanup runs off its own re-lists alongside the expired-job reaper.
+	go runHistory()
 	ready()
-	return cleanup.Run(ctx)
+	if err := cleanup.Run(ctx); err != nil {
+		logger.Error("job cleanup controller failed", "error", err)
+	}
+	logger.Info("job cleanup controller stopped")
+	// A failed cleanup pass must not take down history cleanup, so keep serving until shutdown.
+	<-ctx.Done()
+	return nil
 }
 
 // historyCleanup builds the historic-job cleanup and returns what runs it
