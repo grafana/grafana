@@ -325,22 +325,6 @@ func handlePreparedQuery(ctx context.Context, pq *preparedQuery, concurrentQuery
 	return resp, err
 }
 
-func handleQuery(
-	ctx context.Context,
-	raw query.QueryDataRequest,
-	b QueryAPIBuilder,
-	httpreq *http.Request,
-	responder rest.Responder,
-	connectLogger log.Logger,
-) (*backend.QueryDataResponse, error) {
-	pq, err := prepareQuery(ctx, raw, b, httpreq, connectLogger)
-	if err != nil {
-		responder.Error(err)
-		return nil, err
-	}
-	return handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
-}
-
 type rawResponderWrapper struct {
 	w          http.ResponseWriter
 	ctx        context.Context
