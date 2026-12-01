@@ -7,6 +7,7 @@ import { NavLandingPage } from 'app/core/components/NavLandingPage/NavLandingPag
 import { PageNotFound } from 'app/core/components/PageNotFound/PageNotFound';
 import config from 'app/core/config';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getState } from 'app/store/store';
 import { AdministrationLanding } from 'app/features/admin/AdministrationLanding';
 import { getAlertingRoutes } from 'app/features/alerting/routes';
 import { isAdmin, isLocalDevEnv, isOpenSourceEdition } from 'app/features/alerting/unified/utils/environment';
@@ -46,6 +47,14 @@ const NotebookPageComponent = SafeDynamicImport(
   () => import(/* webpackChunkName: "NotebookScenePage" */ '../features/notebook/pages/NotebookScenePage')
 );
 export const extraRoutes: RouteDescriptor[] = [];
+
+// Some pages need more than a permission the browser can check: Organizations needs access to every
+// organization, Stats and license needs a Grafana server admin. The backend adds a page's menu entry
+// only when that holds, so without the entry the page is out of reach (as on Grafana Cloud): reject the
+// route, which shows Access denied, instead of rendering the page under a Page not found title.
+function requireMenuEntry(navId: string, roles: string[] = []): string[] {
+  return getState().navIndex?.[navId] ? roles : ['Reject'];
+}
 
 export function getAppRoutes(): RouteDescriptor[] {
   const routes: Array<RouteDescriptor | undefined | false> = [
@@ -439,6 +448,7 @@ export function getAppRoutes(): RouteDescriptor[] {
     },
     {
       path: '/admin/upgrading',
+      roles: () => requireMenuEntry('upgrading'),
       component: SafeDynamicImport(() => import('app/features/admin/UpgradePage')),
     },
     {
@@ -464,14 +474,14 @@ export function getAppRoutes(): RouteDescriptor[] {
     },
     {
       path: '/admin/orgs',
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.OrgsRead]),
+      roles: () => requireMenuEntry('global-orgs', contextSrv.evaluatePermission([AccessControlAction.OrgsRead])),
       component: SafeDynamicImport(
         () => import(/* webpackChunkName: "AdminListOrgsPage" */ 'app/features/admin/AdminListOrgsPage')
       ),
     },
     {
       path: '/admin/orgs/edit/:id',
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.OrgsRead]),
+      roles: () => requireMenuEntry('global-orgs', contextSrv.evaluatePermission([AccessControlAction.OrgsRead])),
       component: SafeDynamicImport(
         () => import(/* webpackChunkName: "AdminEditOrgPage" */ 'app/features/admin/AdminEditOrgPage')
       ),
