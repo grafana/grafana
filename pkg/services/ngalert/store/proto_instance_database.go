@@ -45,8 +45,16 @@ func (st ProtoInstanceDBStore) ListAlertInstances(ctx context.Context, cmd *mode
 
 		addToQuery("SELECT * FROM alert_rule_state WHERE org_id = ?", cmd.RuleOrgID)
 
+		uids := make([]any, 0, len(cmd.RuleUIDs)+1)
 		if cmd.RuleUID != "" {
-			addToQuery(" AND rule_uid = ?", cmd.RuleUID)
+			uids = append(uids, cmd.RuleUID)
+		}
+		for _, uid := range cmd.RuleUIDs {
+			uids = append(uids, uid)
+		}
+		if len(uids) > 0 {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(uids)), ",")
+			addToQuery(" AND rule_uid IN ("+placeholders+")", uids...)
 		}
 
 		// Execute query to get compressed instances
