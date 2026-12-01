@@ -78,6 +78,16 @@ func TestRulesForSubjectRESTGetRulesForUser(t *testing.T) {
 	filters := map[string][]string{
 		"team-a": {`foo="a"`}, "team-b": {`foo="b"`}, "42": {`legacy="yes"`}, "0042": {`legacy="zeros"`},
 	}
+	getPolicy := policyGetter(filters)
+	getter := getterFunc(func(ctx context.Context, name string, opts *metav1.GetOptions) (runtime.Object, error) {
+		require.Equal(t, "prometheus.datasource-a", name)
+		require.Equal(t, "org-1", k8srequest.NamespaceValue(ctx))
+		requester, err := identity.GetRequester(ctx)
+		require.NoError(t, err)
+		require.True(t, requester.IsIdentityType(claims.TypeAccessPolicy))
+		require.Equal(t, "org-1", requester.GetNamespace())
+		return getPolicy(ctx, name, opts)
+	})
 	backend := membershipsFunc(func(ctx context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
 		require.Equal(t, user.UserTeamsQuery{Namespace: "org-1", UserUID: "user-a", Limit: common.MaxListLimit}, query)
 		requester, err := identity.GetRequester(ctx)
@@ -87,7 +97,7 @@ func TestRulesForSubjectRESTGetRulesForUser(t *testing.T) {
 			{Team: "team-a"}, {Team: "unrelated-team"}, {Team: "team-old", TeamInternalId: ptr.To(int64(42))},
 		}}, nil
 	})
-	handler := NewRulesForSubjectREST(policyGetter(filters), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
+	handler := NewRulesForSubjectREST(getter, membershipSelector(backend), tracing.NewNoopTracerService(), nil)
 	responder := serveSubject(t, handler, "org-1", "user-a")
 	require.NoError(t, responder.err)
 	require.Equal(t, http.StatusOK, responder.status)
@@ -100,36 +110,51 @@ func TestRulesForSubjectRESTGetRulesForUser(t *testing.T) {
 }
 
 func TestRulesForSubjectRESTLargePolicy(t *testing.T) {
-	filters := make(map[string][]string, 1873)
-	for i := range 1873 {
-		filters[fmt.Sprintf("team-%d", i)] = []string{`foo="bar"`}
-	}
-	for _, member := range []bool{false, true} {
-		t.Run(fmt.Sprint(member), func(t *testing.T) {
-			backend := membershipsFunc(func(_ context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
-				require.Equal(t, "user-a", query.UserUID)
-				page := &user.UserTeamsPage{}
-				if member {
-					page.Items = []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-1872"}}
-				}
-				return page, nil
-			})
-			handler := NewRulesForSubjectREST(policyGetter(filters), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
-			responder := serveSubject(t, handler, "org-1", "user-a")
-			require.NoError(t, responder.err)
-			want := map[string][]string{}
-			if member {
-				want["team-1872"] = []string{`foo="bar"`}
+	const teamCount = 1873
+	for _, numeric := range []bool{false, true} {
+		filters := make(map[string][]string, teamCount)
+		for id := 1; id <= teamCount; id++ {
+			key := fmt.Sprintf("team-%d", id)
+			if numeric {
+				key = fmt.Sprint(id)
 			}
-			require.Equal(t, want, responder.obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
-		})
+			filters[key] = []string{`foo="bar"`}
+		}
+		for _, member := range []bool{false, true} {
+			t.Run(fmt.Sprintf("numeric=%t/member=%t", numeric, member), func(t *testing.T) {
+				calls := 0
+				team := iamv0.GetUserTeamsUserTeam{User: "user-a", Team: fmt.Sprintf("team-%d", teamCount), TeamInternalId: ptr.To(int64(teamCount))}
+				backend := membershipsFunc(func(_ context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
+					calls++
+					require.Equal(t, "user-a", query.UserUID)
+					page := &user.UserTeamsPage{}
+					if member {
+						page.Items = []iamv0.GetUserTeamsUserTeam{team}
+					}
+					return page, nil
+				})
+				handler := NewRulesForSubjectREST(policyGetter(filters), membershipSelector(backend), tracing.NewNoopTracerService(), nil)
+				responder := serveSubject(t, handler, "org-1", "user-a")
+				require.NoError(t, responder.err)
+				require.Equal(t, 1, calls, "a one-page membership result needs only one lookup regardless of policy size")
+				want := map[string][]string{}
+				if member {
+					key := team.Team
+					if numeric {
+						key = fmt.Sprint(teamCount)
+					}
+					want[key] = []string{`foo="bar"`}
+				}
+				require.Equal(t, want, responder.obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
+			})
+		}
 	}
 }
 
 func TestRulesForSubjectRESTPaginatesMemberships(t *testing.T) {
 	for _, namespace := range []string{"org-1", "stacks-27821"} {
 		t.Run(namespace, func(t *testing.T) {
-			filters := map[string][]string{"team-a": {`a="1"`}, "team-b": {`b="2"`}}
+			filters := map[string][]string{"team-a": {`a="1"`}, "team-b": {`b="2"`}, "42": {`legacy="yes"`}}
 			calls := 0
 			backend := membershipsFunc(func(ctx context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
 				require.Equal(t, namespace, k8srequest.NamespaceValue(ctx))
@@ -148,7 +173,7 @@ func TestRulesForSubjectRESTPaginatesMemberships(t *testing.T) {
 					return &user.UserTeamsPage{Next: []string{"team-deleted"}}, nil
 				case 3:
 					require.Equal(t, []string{"team-deleted"}, query.After)
-					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b"}}}, nil
+					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b", TeamInternalId: ptr.To(int64(42))}}}, nil
 				default:
 					t.Fatal("unexpected extra page")
 					return nil, nil
@@ -250,6 +275,7 @@ func TestRulesForSubjectRESTNumericKeysUseLegacyID(t *testing.T) {
 }
 
 func TestRulesForSubjectRESTMetrics(t *testing.T) {
+	ruleReadErr := errors.New("rule read failed")
 	for _, tt := range []struct {
 		name, outcome, errorClass string
 		getter                    getterFunc
@@ -270,6 +296,9 @@ func TestRulesForSubjectRESTMetrics(t *testing.T) {
 		{name: "rule unavailable", outcome: "error", errorClass: "unavailable", getter: func(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
 			return nil, apierrors.NewServiceUnavailable("unavailable")
 		}},
+		{name: "rule read error", outcome: "error", errorClass: "internal", err: ruleReadErr, getter: func(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
+			return nil, ruleReadErr
+		}},
 		{name: "invalid rule object", outcome: "error", errorClass: "internal", getter: func(context.Context, string, *metav1.GetOptions) (runtime.Object, error) { return &iamv0.User{}, nil }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,11 +314,20 @@ func TestRulesForSubjectRESTMetrics(t *testing.T) {
 			responder := serveSubject(t, handler, "org-1", "user-a")
 			if tt.outcome == "error" {
 				require.Error(t, responder.err)
+				if tt.err != nil {
+					require.ErrorIs(t, responder.err, tt.err)
+				}
 				require.Nil(t, responder.obj)
 			} else {
 				require.NoError(t, responder.err)
+				require.Equal(t, http.StatusOK, responder.status)
+				if tt.outcome == "no_rules" || tt.outcome == "empty_rule" {
+					response, ok := responder.obj.(*iamv0.GetTeamLBACRulesForSubjectResponse)
+					require.True(t, ok)
+					require.Empty(t, response.TeamFilters)
+				}
 			}
-			require.Equal(t, float64(1), testutil.ToFloat64(handler.metrics.requestsTotal.WithLabelValues(tt.outcome, tt.errorClass, "prometheus")))
+			requireSubjectRequestMetrics(t, handler.metrics, tt.outcome, tt.errorClass, 1)
 			metric := &dto.Metric{}
 			require.NoError(t, handler.metrics.teamEvaluationDurationSeconds.WithLabelValues("prometheus").(prometheus.Metric).Write(metric))
 			require.Equal(t, tt.evaluations, metric.GetHistogram().GetSampleCount())
@@ -297,13 +335,21 @@ func TestRulesForSubjectRESTMetrics(t *testing.T) {
 	}
 }
 
+func requireSubjectRequestMetrics(t *testing.T, metrics *forSubjectMetrics, outcome, errorClass string, count uint64) {
+	t.Helper()
+	require.Equal(t, float64(count), testutil.ToFloat64(metrics.requestsTotal.WithLabelValues(outcome, errorClass, "prometheus")))
+	metric := &dto.Metric{}
+	require.NoError(t, metrics.durationSeconds.WithLabelValues(outcome, errorClass, "prometheus").(prometheus.Metric).Write(metric))
+	require.Equal(t, count, metric.GetHistogram().GetSampleCount())
+}
+
 func TestRulesForSubjectRESTValidatesSubject(t *testing.T) {
 	getter := getterFunc(func(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
 		t.Fatal("invalid request must not read storage")
 		return nil, nil
 	})
-	handler := NewRulesForSubjectREST(getter, nil, tracing.NewNoopTracerService(), nil)
-	for _, parts := range [][]string{
+	handler := NewRulesForSubjectREST(getter, nil, tracing.NewNoopTracerService(), prometheus.NewRegistry())
+	for i, parts := range [][]string{
 		{"teamlbacrules", "prometheus.datasource-a", "for-subject"}, subjectRequestParts("service-account", "sa-a"), subjectRequestParts("user", ""),
 	} {
 		responder := &testResponder{}
@@ -313,6 +359,7 @@ func TestRulesForSubjectRESTValidatesSubject(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx))
 		require.True(t, apierrors.IsBadRequest(responder.err))
 		require.Nil(t, responder.obj)
+		requireSubjectRequestMetrics(t, handler.metrics, "rejected", "bad_request", uint64(i+1))
 	}
 }
 
