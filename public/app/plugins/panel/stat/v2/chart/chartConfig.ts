@@ -1,5 +1,4 @@
 import {
-  colorManipulator,
   type DataFrame,
   dateTimeFormat,
   type FieldSparkline,
@@ -9,15 +8,30 @@ import {
   type GrafanaTheme2,
   type TimeZone,
 } from '@grafana/data';
-import { AxisPlacement, GraphDrawStyle, ScaleDirection, ScaleOrientation, VisibilityMode } from '@grafana/schema';
+import {
+  AxisPlacement,
+  GraphDrawStyle,
+  GraphGradientMode,
+  ScaleDirection,
+  ScaleOrientation,
+  VisibilityMode,
+} from '@grafana/schema';
 import { UPlotConfigBuilder } from '@grafana/ui';
 
 import { getLastValueIndex, getYRange } from './prepareChart';
 
 export const LINE_WIDTH = 1.5;
 export const END_DOT_SIZE = 6;
-const AREA_FILL_ALPHA = 0.2;
-const AXIS_TICKS = 4;
+// The area fades out toward the bottom of the chart.
+const AREA_FILL_OPACITY = 35;
+const GRID_LINES = 3;
+const GRID_DASH = [4, 4];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Day-level labels for ranges of two days or more, with the time added for shorter ones.
+export function formatChartTime(timestamp: number, spanMs: number, timeZone?: TimeZone): string {
+  return dateTimeFormat(timestamp, { timeZone, format: spanMs >= 2 * DAY_MS ? 'MMM D' : 'MMM D, HH:mm' });
+}
 
 export interface ChartHover {
   index: number;
@@ -84,22 +98,23 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     range: getXRange,
   });
 
+  const [xMin, xMax] = getXRange();
+  const spanMs = isTimeX ? xMax - xMin : 0;
   const grid = { show: showAxes };
+
+  // Only the first and last point are labeled, so the axis stays quiet.
   builder.addAxis({
     scaleKey: 'x',
     theme,
     placement: showAxes ? AxisPlacement.Bottom : AxisPlacement.Hidden,
     show: showAxes,
-    grid,
+    grid: { show: false },
     ticks: { show: false },
-    splits: () => {
-      const [min, max] = getXRange();
-      return Array.from({ length: AXIS_TICKS }, (_, i) => min + ((max - min) * i) / (AXIS_TICKS - 1));
-    },
-    values: (_u, splits) =>
-      splits.map((v) => (isTimeX ? dateTimeFormat(v, { timeZone, format: 'HH:mm' }) : String(Math.round(v)))),
+    splits: () => [xMin, xMax],
+    values: (_u, splits) => splits.map((v) => (isTimeX ? formatChartTime(v, spanMs, timeZone) : String(Math.round(v)))),
   });
 
+  // The y axis draws only dashed grid lines, with no labels.
   const scaleKey = yField.config.unit || '__fixed';
   builder.addScale({
     scaleKey,
@@ -114,8 +129,25 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     show: showAxes,
     grid,
     ticks: { show: false },
-    formatValue: (v) => formattedValueToString(display(v)),
+    size: 0,
+    splits: (u) => {
+      const min = u.scales[scaleKey].min ?? 0;
+      const max = u.scales[scaleKey].max ?? 1;
+      return Array.from({ length: GRID_LINES }, (_, i) => min + ((max - min) * (i + 1)) / (GRID_LINES + 1));
+    },
+    values: (_u, splits) => splits.map(() => ''),
   });
+
+  if (showAxes) {
+    // The shared axis builder has no dash option, so set it once uPlot has built its axes.
+    builder.addHook('init', (u) => {
+      u.axes.forEach((axis) => {
+        if (axis.grid) {
+          axis.grid.dash = GRID_DASH;
+        }
+      });
+    });
+  }
 
   const lastIndex = getLastValueIndex(frame);
   builder.addSeries({
@@ -125,7 +157,9 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
     drawStyle: GraphDrawStyle.Line,
     lineColor: color,
     lineWidth: LINE_WIDTH,
-    fillColor: showArea ? colorManipulator.alpha(color, AREA_FILL_ALPHA) : undefined,
+    fillColor: showArea ? color : undefined,
+    fillOpacity: showArea ? AREA_FILL_OPACITY : 0,
+    gradientMode: showArea ? GraphGradientMode.Opacity : GraphGradientMode.None,
     showPoints: lastIndex >= 0 ? VisibilityMode.Always : VisibilityMode.Never,
     pointSize: END_DOT_SIZE,
     pointColor: color,
@@ -157,7 +191,7 @@ export function prepareChartConfig(options: ChartConfigOptions): UPlotConfigBuil
         index: idx,
         value,
         display: formattedValueToString(display(value)),
-        time: timestamp != null ? dateTimeFormat(timestamp, { timeZone }) : undefined,
+        time: timestamp != null ? formatChartTime(timestamp, spanMs, timeZone) : undefined,
         left: u.rect.left + (u.cursor.left ?? 0),
         top: u.rect.top + (u.cursor.top ?? 0),
       });
