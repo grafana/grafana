@@ -109,7 +109,7 @@ interface LockOptions {
   convertToAbsolute: boolean;
 }
 
-interface SinglePanelOptions extends LockOptions {
+interface PanelOptions extends LockOptions {
   includeAnnotations: boolean;
 }
 
@@ -120,7 +120,7 @@ interface SinglePanelOptions extends LockOptions {
  */
 async function buildSinglePanelCell(
   props: SinglePanelProps,
-  { lockTimeRange, convertToAbsolute, includeAnnotations }: SinglePanelOptions
+  { lockTimeRange, convertToAbsolute, includeAnnotations }: PanelOptions
 ): Promise<AppendedElement[]> {
   const built = await props.buildPanel();
   const annotations = includeAnnotations ? props.buildAnnotations?.() : undefined;

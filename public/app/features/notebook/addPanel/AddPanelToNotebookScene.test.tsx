@@ -1,3 +1,5 @@
+import { render, screen } from 'test/test-utils';
+
 import { getDefaultTimeRange, LoadingState, toDataFrame } from '@grafana/data';
 import { FlagKeys } from '@grafana/runtime/internal';
 import {
@@ -14,6 +16,18 @@ import { LibraryPanelBehavior } from 'app/features/dashboard-scene/scene/Library
 import { PanelTimeRange } from 'app/features/dashboard-scene/scene/panel-timerange/PanelTimeRange';
 
 import { AddPanelToNotebookScene } from './AddPanelToNotebookScene';
+import { useNotebookPicker } from './useNotebookPicker';
+
+jest.mock('./useNotebookPicker', () => ({
+  ...jest.requireActual('./useNotebookPicker'),
+  useNotebookPicker: jest.fn(),
+}));
+
+// The existing route's tag filter reads a facet off this module, which calls injectEndpoints on a client
+// nothing here provides.
+jest.mock('../list/notebookSearchApi', () => ({
+  useLazyNotebookFieldFacetQuery: jest.fn(() => [jest.fn().mockResolvedValue({ data: { items: [], facets: {} } })]),
+}));
 
 function sceneForPanel(behaviors?: SceneObject[], timeRange?: SceneTimeRangeLike, panelTimeRange?: SceneTimeRangeLike) {
   const panel = new VizPanel({
@@ -151,5 +165,50 @@ describe('AddPanelToNotebookScene.getBuildAnnotations', () => {
     setTestFlags({ [FlagKeys.DashboardNotebookAnnotations]: false });
 
     expect(sceneShowingAnnotations().getBuildAnnotations()).toBeUndefined();
+  });
+
+  describe('in the modal', () => {
+    beforeEach(() => {
+      const picker: Partial<ReturnType<typeof useNotebookPicker>> = {
+        rows: [],
+        isFiltered: false,
+        isTruncated: false,
+        isLoading: false,
+        isReloading: false,
+        isLoadingMore: false,
+        error: undefined,
+        searchQuery: '',
+        setSearchQuery: jest.fn(),
+        createdByMe: false,
+        setCreatedByMe: jest.fn(),
+        canFilterByMe: true,
+        tagFilter: [],
+        setTagFilter: jest.fn(),
+        sort: 'updated',
+        setSort: jest.fn(),
+      };
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the modal reads only these fields
+      jest.mocked(useNotebookPicker).mockReturnValue(picker as ReturnType<typeof useNotebookPicker>);
+    });
+
+    function renderModal() {
+      const scene = sceneShowingAnnotations();
+      render(<scene.Component model={scene} />);
+    }
+
+    it('shows the annotations checkbox when the flag is on', async () => {
+      setTestFlags({ [FlagKeys.DashboardNotebookAnnotations]: true });
+      renderModal();
+
+      expect(await screen.findByRole('checkbox', { name: /^Include annotations/ })).toBeChecked();
+    });
+
+    it('hides the annotations checkbox when the flag is off', async () => {
+      setTestFlags({ [FlagKeys.DashboardNotebookAnnotations]: false });
+      renderModal();
+
+      expect(await screen.findByRole('checkbox', { name: /^Lock time range/ })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /^Include annotations/ })).not.toBeInTheDocument();
+    });
   });
 });
