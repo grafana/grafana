@@ -32,8 +32,8 @@ describe('Git Sync kinds', () => {
     expect(await listKind(CORE_KINDS.connection, { dispatch: jest.fn() })).toEqual([]);
   });
 
-  it('lists nothing for a kind provisioning does not manage', async () => {
-    expect(await listKind(pluginKind, { dispatch: jest.fn() })).toEqual([]);
+  it('fails to list a kind provisioning does not manage', async () => {
+    await expect(listKind(pluginKind, { dispatch: jest.fn() })).rejects.toThrow();
   });
 
   it('finds the details of a copy of a kind', () => {

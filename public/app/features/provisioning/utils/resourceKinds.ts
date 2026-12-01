@@ -140,9 +140,10 @@ export function findGitSyncKind(kind: KindInfo): GitSyncKind | undefined {
   return row && gitSyncKinds.get(row);
 }
 
-/** Every resource of a kind that provisioning manages; none for any other kind. */
+/** Every resource of a kind that provisioning manages. Rejects for any other kind. */
 export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<ListedResource[]> {
-  return findGitSyncKind(kind)?.list(deps) ?? Promise.resolve([]);
+  const gitSyncKind = findGitSyncKind(kind);
+  return gitSyncKind ? gitSyncKind.list(deps) : Promise.reject(new Error(`Provisioning cannot list ${kind.kind}`));
 }
 
 /** The kind of an object in an API response, which may leave out its group or its kind. */
