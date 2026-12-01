@@ -21,23 +21,18 @@ Git sync has two different controllers: the jobs controller and the repo control
 
 - Historic jobs role:
   - Historic jobs are a read-only audit trail and UX surface for recent job outcomes, progress summaries, errors, and reference URLs.
-- Retention is implementation-dependent: this controller can prune old history objects periodically, or history can be stored in Loki; when using Loki, disable local cleanup with `--history-expiration=0`.
+- Retention is implementation-dependent: this controller can prune old history objects periodically, or history can be stored in Loki; when using Loki, leave `[operator] history_expiration` at `0`.
 
 This binary currently wires informers and emits job-create notifications. In the full setup, concurrent drivers consume notifications and execute workers to process jobs using the behavior above.
 
-### Flags
+### Configuration
 
-- `--token` (string): Token to use for authentication against the provisioning API.
-- `--token-exchange-url` (string): Token exchange endpoint used to mint the access token for the provisioning API.
-- `--provisioning-server-url` (string): Base URL to the provisioning API server (e.g., `https://localhost:6446`).
-- `--history-expiration` (duration): If greater than zero, enables HistoricJobs cleanup and sets the retention window (e.g., `30s`, `15m`, `24h`). If `0`, cleanup is disabled.
+The jobs operator reads these keys (see `../README.md` for the shared `[operator]` and TLS keys):
 
-#### TLS Configuration
-
-- `--tls-insecure` (bool): Skip TLS certificate verification. Default: `true` (for development/testing).
-- `--tls-cert-file` (string): Path to TLS client certificate file for mutual TLS authentication.
-- `--tls-key-file` (string): Path to TLS client private key file for mutual TLS authentication.
-- `--tls-ca-file` (string): Path to TLS CA certificate file for server certificate verification.
+- `[operator] provisioning_server_url`: base URL of the provisioning API server, for example `https://localhost:6446`.
+- `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for an access token to the provisioning API.
+- `[operator] history_expiration` (duration, default `0`): if greater than zero, deletes `HistoricJobs` older than this. Leave it at `0` when job history is stored in Loki.
+- `[operator] cleanup_interval` (duration): how long a job claim lasts without renewal before cleanup requeues or fails the job.
 
 ### How to run
 
@@ -57,13 +52,13 @@ tls_insecure = true
 [grpc_client_authentication]
 token = ProvisioningAdminToken
 token_exchange_url = http://localhost:6481/sign/access-token
-# Uncomment to enable history cleanup via Loki. First ensure the Provisioning API is configured with Loki for job history (see `createJobHistoryConfigFromSettings` in `pkg/registry/apis/provisioning/register.go`).
-# history_expiration = 24h  
 ```
+
+To delete old `HistoricJobs`, add `history_expiration = 24h` under `[operator]`. Skip it when job history is stored in Loki.
 
 3. Start the controller:
 
-- `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/darwin-arm64/grafana server target --config=conf/operator.ini`
+- `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/grafana server target --config=conf/operator.ini`
 
 #### TLS Configuration Examples
 
@@ -140,7 +135,6 @@ curl -X POST https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/names
 2. The controller emits a notification on job creation.
 
 ```
-➜  job-controller git:(feature/standalone-job-controller) ✗ ./bin/job-controller --token-exchange-url=http://localhost:6481/sign/access-token --token=ProvisioningAdminToken --provisioning-server-url=https://localhost:6446
 {"time":"2025-08-21T14:27:03.789337+02:00","level":"INFO","msg":"job create notification received","logger":"provisioning-job-controller"}
 ```
 
@@ -149,10 +143,10 @@ curl -X POST https://localhost:6446/apis/provisioning.grafana.app/v0alpha1/names
 ```
 
 3. In a full setup with the concurrent driver, workers claim and process jobs, updating status and writing history.
-4. Entries move to `HistoricJobs`; if cleanup is enabled, older entries are pruned based on `--history-expiration`.
+4. Entries move to `HistoricJobs`; if cleanup is enabled, older entries are pruned based on `[operator] history_expiration`.
 
 ## [WIP] Repository Controller
 
 This controller is responsible for watching repositories. It will eventually do health checks, queue sync jobs, and create/delete github hooks.
 
-To run locally, run `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-repo ./bin/darwin-arm64/grafana server target --config=conf/operator.ini`
+To run locally, run `GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-repo ./bin/grafana server target --config=conf/operator.ini`

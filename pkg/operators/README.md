@@ -63,7 +63,7 @@ Both hosts end in `runner.Run`, which:
 Run an operator by name:
 
 ```sh
-GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/<os>-<arch>/grafana server target --config=conf/operator.ini
+GF_DEFAULT_TARGET=operator GF_OPERATOR_NAME=provisioning-jobs ./bin/grafana server target --config=conf/operator.ini
 ```
 
 A minimal `conf/operator.ini`:
@@ -80,7 +80,7 @@ token = <token>
 token_exchange_url = http://localhost:6481/sign/access-token
 ```
 
-The shared `[operator]` keys are `worker_count`, `resync_interval`, `drain_timeout`, `log_level` and the TLS keys (`tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`). NATS needs `[nats] mode = external` and `client_urls`. Without them, the operator re-lists periodically, or fails at startup if it sets `RequireExternalNATS`. Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
+The shared `[operator]` keys are `worker_count`, `resync_interval`, `drain_timeout`, `log_level` and the TLS keys (`tls_insecure`, `tls_cert_file`, `tls_key_file`, `tls_ca_file`). NATS is off by default for the operator target. To use it, set `[nats] enabled = true`, `mode = external` and `client_urls`. If NATS is enabled without an external server, the operator re-lists periodically instead, or fails at startup if it sets `RequireExternalNATS`. Each operator's README lists its own keys, for example [`provisioning/README.md`](provisioning/README.md).
 
 ## In-process
 
@@ -119,4 +119,4 @@ Enterprise repository and connection types work in both modes, built in differen
    2. Next to the operator, add a Wire provider that returns a named type wrapping `inprocess.New`. Read its settings from the feature's config section. Share common dependencies through one host type, as `ServerHost` does.
    3. Register the provider in `pkg/registry/apis/wireset.go` and add the type to `ProvideOperators`.
    4. Run `make gen-go`. If Enterprise Wire output changes, open a matching `grafana-enterprise` PR and merge both together.
-4. **Test it.** Test `Build` on both kinds of `Clients`, and run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_test.go`). Extend the `ProvideOperators` test.
+4. **Test it.** Test `Build` with the `Clients` of each host the operator supports. For in-process operators, run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_test.go`) and extend the `ProvideOperators` test. A standalone-only operator should test that `Build` rejects loopback clients.
