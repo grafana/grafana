@@ -16472,6 +16472,7 @@
       "add-query": "Add query",
       "message": "Add a query, expression, or transformation to get started"
     },
+    "query-name-input": "Query name",
     "query-options-bar": {
       "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
@@ -16537,7 +16538,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Auto)",
-      "edit": "Edit transformation name"
+      "edit": "Edit transformation name",
+      "input": "Transformation name"
     },
     "validation": {
       "duplicate-name": "Query name already exists",

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -168,14 +168,48 @@ describe('TransformationIdentifier', () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole('button', { name: /edit transformation name/i }));
-    await user.type(screen.getByTestId('transformation-refid-input'), 'A');
+    await user.type(screen.getByRole('textbox', { name: 'Transformation name' }), 'A');
 
-    expect(
-      await screen.findByText('Transformation name is already used by a query or an earlier transformation')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Transformation name' })).toHaveAccessibleDescription(
+      'Transformation name is already used by a query or an earlier transformation'
+    );
 
     await user.click(document.body);
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('returns focus to the rename button once Enter commits a pinned name', async () => {
+    const transformation = getTransformation({ id: DataTransformerID.merge, options: {} }, true);
+    const onUpdate = jest.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <TransformationIdentifier
+        transformation={transformation}
+        transformations={[transformation]}
+        data={getData()}
+        fallbackName="Merge series/tables"
+        onUpdate={onUpdate}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /edit transformation name/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Transformation name' }), 'T-A{Enter}');
+
+    const renamed = { ...transformation, transformConfig: onUpdate.mock.calls[0][1] };
+    await act(async () =>
+      rerender(
+        <TransformationIdentifier
+          transformation={renamed}
+          transformations={[renamed]}
+          data={getData()}
+          fallbackName="Merge series/tables"
+          onUpdate={onUpdate}
+        />
+      )
+    );
+
+    expect(screen.getByRole('button', { name: /edit transformation name/i })).toHaveFocus();
+    expect(screen.getByText('T-A')).toBeInTheDocument();
   });
 
   it.each<{ desc: string; topic: DataTopic | undefined; name: string }>([
