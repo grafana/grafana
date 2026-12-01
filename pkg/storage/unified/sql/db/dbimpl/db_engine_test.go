@@ -3,10 +3,8 @@ package dbimpl
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/setting"
@@ -84,18 +82,6 @@ func TestNewResourceDbProvider(t *testing.T) {
 }
 
 func TestDatabaseConfigOverridenByEnvVariable(t *testing.T) {
-	prevEnv := os.Environ()
-	t.Cleanup(func() {
-		// Revert env variables to state before this test.
-		os.Clearenv()
-		for _, e := range prevEnv {
-			sp := strings.SplitN(e, "=", 2)
-			if len(sp) == 2 {
-				assert.NoError(t, os.Setenv(sp[0], sp[1])) //nolint:usetesting // restores the whole environment, which t.Setenv cannot do
-			}
-		}
-	})
-
 	tmpDir := t.TempDir()
 
 	require.NoError(t, os.MkdirAll(filepath.Join(tmpDir, "conf"), 0750))

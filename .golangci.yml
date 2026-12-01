@@ -236,8 +236,8 @@ linters:
     revive:
       confidence: 3
       severity: warning
-    # In t.Cleanup callbacks, t.Context() is already canceled. Use context.WithoutCancel(t.Context()).
     usetesting:
+      # In t.Cleanup callbacks, t.Context() is already canceled. Use context.WithoutCancel(t.Context()).
       context-background: true
       context-todo: true
       os-chdir: true
