@@ -127,6 +127,7 @@ export const CORE_KINDS = {
 
 const kinds: CoreKindInfo[] = Object.values(CORE_KINDS);
 const appKinds = new Map<string, KindInfo>();
+const manifestKindKeys = new Set<string>();
 const appKindListeners = new Set<() => void>();
 
 /**
@@ -173,12 +174,29 @@ export function getAppKinds(): KindInfo[] {
   return [...appKinds.values()];
 }
 
-/** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+/**
+ * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from an app
+ * manifest keeps its manifest row.
+ */
 export function addKinds(added: KindInfo[]) {
+  setAppKinds(added.filter((kind) => !manifestKindKeys.has(appKindKey(kind))));
+}
+
+/** Adds the kinds of the app manifests. Each replaces the row a plugin added for the same group and kind. */
+export function addManifestKinds(added: KindInfo[]) {
+  added.forEach((kind) => manifestKindKeys.add(appKindKey(kind)));
+  setAppKinds(added);
+}
+
+function appKindKey({ group, kind }: KindInfo): string {
+  return `${group}/${kind}`;
+}
+
+function setAppKinds(added: KindInfo[]) {
   let changed = false;
   for (const kind of added) {
     if (!kinds.some((row) => row.kind === kind.kind && coversGroup(row, kind.group))) {
-      appKinds.set(`${kind.group}/${kind.kind}`, kind);
+      appKinds.set(appKindKey(kind), kind);
       changed = true;
     }
   }

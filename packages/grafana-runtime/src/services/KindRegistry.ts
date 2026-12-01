@@ -84,7 +84,10 @@ export interface KindRegistry {
   readonly findKind: (group: string, kind: string) => KindInfo | undefined;
   /** The kinds that app plugins add. A kind that Grafana serves itself is never among them. */
   readonly getAppKinds: () => KindInfo[];
-  /** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+  /**
+   * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from the
+   * plugin's app manifest keeps its manifest row.
+   */
   readonly addKinds: (kinds: KindInfo[]) => void;
 }
 

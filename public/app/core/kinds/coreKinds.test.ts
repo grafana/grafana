@@ -2,6 +2,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 
 import {
   addKinds,
+  addManifestKinds,
   CORE_KINDS,
   coversGroup,
   findKind,
@@ -154,6 +155,14 @@ describe('app kinds', () => {
 
     expect(getAppKinds().filter((kind) => kind.kind === 'Widget')).toHaveLength(1);
     expect(findKind(group, 'Widget')?.getLabel()).toBe('New widget');
+  });
+
+  it('keeps a kind from an app manifest when a plugin adds the same kind, before or after', () => {
+    addKinds([appKind('Report', 'Plugin report')]);
+    addManifestKinds([appKind('Report', 'Manifest report')]);
+    addKinds([appKind('Report', 'Later plugin report')]);
+
+    expect(findKind(group, 'Report')?.getLabel()).toBe('Manifest report');
   });
 
   it('tells a listener each time a plugin adds a kind, until the listener unsubscribes', () => {

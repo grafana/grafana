@@ -4,7 +4,7 @@ import { type AppManifest, type AppManifestKind, type AppManifestSpec, getAppMan
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
 
-import { addKinds } from './coreKinds';
+import { addManifestKinds } from './coreKinds';
 
 const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
@@ -61,6 +61,6 @@ export async function loadManifestKinds(): Promise<void> {
   const manifests = await getAppManifests();
   if (manifests.length > 0) {
     const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
-    addKinds(kindsFromManifests(manifests, installed));
+    addManifestKinds(kindsFromManifests(manifests, installed));
   }
 }
