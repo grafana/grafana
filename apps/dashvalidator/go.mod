@@ -4,8 +4,8 @@ go 1.27.4
 
 require (
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
-	github.com/grafana/grafana-app-sdk v0.63.5
-	github.com/grafana/grafana-app-sdk/logging v0.63.5
+	github.com/grafana/grafana-app-sdk v0.63.6
+	github.com/grafana/grafana-app-sdk/logging v0.63.6
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/prometheus/prometheus v0.313.0
 	github.com/stretchr/testify v1.12.1
