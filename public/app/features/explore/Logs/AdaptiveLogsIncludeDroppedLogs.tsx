@@ -60,12 +60,7 @@ function IncludeDroppedLogsPluginComponent(props: Props) {
   // This should not occur. The renderedLogsWindow.logs should only get smaller than the total fetched logs (due to filtering)
   const renderedLogsExceedFetchedLogs = (props.renderedLogsWindow?.logs?.length ?? 0) > props.logs.length;
 
-  if (
-    isLoading ||
-    !IncludeDroppedLogs ||
-    !props.queries?.length ||
-    renderedLogsExceedFetchedLogs
-  ) {
+  if (isLoading || !IncludeDroppedLogs || !props.queries?.length || renderedLogsExceedFetchedLogs) {
     return null;
   }
 
