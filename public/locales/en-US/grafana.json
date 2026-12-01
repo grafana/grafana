@@ -3911,6 +3911,11 @@
       },
       "rule-definition": "Rule Definition"
     },
+    "slack-alternatives": {
+      "assistant": "Need something else? The <1>Assistant's Slack app</1> lets your team ask Grafana Assistant from Slack.",
+      "irm": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack.",
+      "irm-and-assistant": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack, and the <4>Assistant's Slack app</4> lets your team ask Grafana Assistant from Slack."
+    },
     "smart-alert-type-detector": {
       "data-source-managed": "Data source-managed",
       "data-sourcemanaged-alert-rules": "Data source-managed alert rules",
