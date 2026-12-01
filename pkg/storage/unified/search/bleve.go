@@ -1149,6 +1149,7 @@ func (b *bleveBackend) BuildIndex(
 
 	idx := b.newBleveIndex(key, prepared.index, prepared.indexStorage, fields, standardSearchFields, updater, b.log.New("namespace", key.Namespace, "group", key.Group, "resource", key.Resource))
 	idx.searchFields = newKindSearchFields(searchFieldsProvider, key.Group, key.Resource, selectableFields)
+	idx.searchFieldsHash = searchFieldsHash
 
 	if prepared.source.needsBuild() {
 		// Type-convert so buildIndexFromScratch can call updateResourceVersion after the builder returns.
@@ -1596,6 +1597,7 @@ func (b *bleveBackend) promoteBuildIndexToFile(
 
 	promoted := b.newBleveIndex(key, fileIndex, indexStorageFile, fields, standardSearchFields, updater, delegate.logger)
 	promoted.searchFields = delegate.searchFields
+	promoted.searchFieldsHash = delegate.searchFieldsHash
 	promoted.resourceVersion.Store(delegate.resourceVersion.Load())
 	cleanup = false
 
@@ -1977,6 +1979,10 @@ type bleveIndex struct {
 	// searchFields is what this kind's declarations mean for querying and
 	// indexing, so neither has to consult a hardcoded name list.
 	searchFields kindSearchFields
+	// searchFieldsHash is the hash of the declarations searchFields was built
+	// from. An index reused from disk keeps the hash it was built with, which
+	// can differ from this one when its kind's manifest loaded after it opened.
+	searchFieldsHash string
 
 	indexStorage string // memory or file, used when updating metrics
 
@@ -2330,7 +2336,9 @@ func (b *bleveIndex) BuildInfo() (resource.IndexBuildInfo, error) {
 	if err != nil {
 		return resource.IndexBuildInfo{}, err
 	}
-	return bi.resourceBuildInfo(), nil
+	info := bi.resourceBuildInfo()
+	info.ServedSearchFieldsHash = b.searchFieldsHash
+	return info, nil
 }
 
 // resourceBuildInfo converts the persisted form into the one the rebuild and

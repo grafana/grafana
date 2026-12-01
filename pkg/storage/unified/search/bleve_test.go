@@ -32,6 +32,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/app"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -1462,6 +1463,168 @@ func TestBuildIndexReusesAnIndexWithAnOutdatedFieldsHash(t *testing.T) {
 	bi, err := idx.BuildInfo()
 	require.NoError(t, err)
 	assert.Equal(t, "old", bi.SearchFieldsHash, "so the rebuild scan still sees it as outdated")
+}
+
+// Indexes opened at startup, before the manifest watcher loads plugin manifests,
+// lack the plugins' search fields. A reload that declares them rebuilds those
+// indexes, so the fields can be queried without waiting for the periodic scan.
+func TestManifestReloadRebuildsIndexesWithNewSearchFields(t *testing.T) {
+	t.Run("index built before the manifest loads", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		server := env.start(t, t.TempDir(), env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		_, err := server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("index reused from disk at a warm restart", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		root := t.TempDir()
+		previous := env.start(t, root, env.storage)
+		env.loadPluginManifest(t)
+		require.NoError(t, previous.Init(env.ctx))
+		env.requireFacet(t, previous)
+		env.stop()
+
+		server := env.start(t, root, env.storage)
+		require.NoError(t, server.Init(env.ctx))
+		bi, err := env.backend.GetIndex(env.nsKey).BuildInfo()
+		require.NoError(t, err)
+		require.NotEqual(t, resource.StandardSearchFieldsHash(), bi.SearchFieldsHash, "the index from the previous run is reused, with the plugin fields mapped")
+		_, err = server.Search(env.ctx, env.facetRequest)
+		require.ErrorContains(t, err, "does not support faceting")
+
+		env.loadPluginManifest(t)
+		env.requireFacet(t, server)
+	})
+
+	t.Run("manifest loads while startup builds indexes", func(t *testing.T) {
+		env := newSearchFieldReloadEnv(t)
+		release := make(chan struct{})
+		paused := &pausedInitialListing{StorageBackend: env.storage, started: make(chan struct{}), release: release}
+		server := env.start(t, t.TempDir(), paused)
+		initDone := make(chan error, 1)
+		go func() { initDone <- server.Init(env.ctx) }()
+		<-paused.started
+
+		env.loadPluginManifest(t)
+		close(release)
+		require.NoError(t, <-initDone)
+		env.requireFacet(t, server)
+	})
+}
+
+// searchFieldReloadEnv stores one ExternalResource link and runs a search
+// server over it, which loads the plugin manifest declaring the link's
+// externalType field only when asked.
+type searchFieldReloadEnv struct {
+	ctx          context.Context
+	storage      resource.StorageBackend
+	nsKey        resource.NamespacedResource
+	facetRequest *resourcepb.ResourceSearchRequest
+	opts         resource.SearchOptions
+	backend      *bleveBackend
+	stop         func()
+}
+
+func newSearchFieldReloadEnv(t *testing.T) *searchFieldReloadEnv {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	ctx = authlib.WithAuthInfo(ctx, &identity.StaticRequester{
+		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", Namespace: "default", IsGrafanaAdmin: true,
+	})
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "externalresource.ext.grafana.app", Resource: "externalresources"}
+
+	storage, err := resource.NewKVStorageBackend(resource.KVBackendOptions{KvStore: newTestBadgerKV(t), DisableStorageServices: true})
+	require.NoError(t, err)
+	writer, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storage})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, writer.Stop(t.Context())) })
+	_, err = writer.Create(ctx, &resourcepb.CreateRequest{
+		Key:   &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "check-1"},
+		Value: []byte(`{"apiVersion":"externalresource.ext.grafana.app/v1alpha1","kind":"ExternalResource","metadata":{"name":"check-1","namespace":"default"},"spec":{"title":"check 1","type":"synthetic-monitoring"}}`),
+	})
+	require.NoError(t, err)
+
+	return &searchFieldReloadEnv{
+		ctx:     ctx,
+		storage: storage,
+		nsKey:   resource.NamespacedResource{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource},
+		facetRequest: &resourcepb.ResourceSearchRequest{
+			Options:      &resourcepb.ListOptions{Key: key},
+			Limit:        10,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Facet:        map[string]*resourcepb.ResourceSearchRequest_Facet{"externalType": {Field: "externalType", Limit: 10}},
+		},
+	}
+}
+
+// start returns an uninitialized search server with only the built-in
+// manifests loaded. Its indexes are kept on disk under root.
+func (e *searchFieldReloadEnv) start(t *testing.T, root string, storage resource.StorageBackend) resource.SearchServer {
+	t.Helper()
+	fields := resource.NewSearchFieldsRegistry(nil, nil, nil)
+	e.opts = resource.SearchOptions{SearchFields: fields, Resources: standardBuilderSupplier{}}
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests()))
+	e.backend, _ = setupBleveBackend(t, withRootDir(root), withFileThreshold(1), withSearchFields(fields))
+	e.opts.Backend = e.backend
+	server, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
+		Backend:      storage,
+		Search:       e.opts,
+		AccessClient: authlib.FixedAccessClient(true),
+	})
+	require.NoError(t, err)
+	backend := e.backend
+	var once sync.Once
+	e.stop = func() {
+		once.Do(func() {
+			require.NoError(t, server.Stop(t.Context()))
+			backend.Stop()
+		})
+	}
+	t.Cleanup(e.stop)
+	return server
+}
+
+func (e *searchFieldReloadEnv) loadPluginManifest(t *testing.T) {
+	t.Helper()
+	require.NoError(t, e.opts.ReloadManifests(resource.AppManifests(), []*app.ManifestData{{
+		AppName: "externalresource",
+		Group:   e.nsKey.Group,
+		Versions: []app.ManifestVersion{{Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
+			Kind:     "ExternalResource",
+			Plural:   "ExternalResources",
+			Resource: e.nsKey.Resource,
+			SearchFields: []app.ManifestVersionKindSearchField{
+				{Name: "externalType", Path: "spec.type", Type: "string", Capabilities: []string{"filter", "facet"}},
+			},
+		}}}},
+	}}))
+}
+
+func (e *searchFieldReloadEnv) requireFacet(t *testing.T, server resource.SearchServer) {
+	t.Helper()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		rsp, err := server.Search(e.ctx, e.facetRequest)
+		if !assert.NoError(c, err) {
+			return
+		}
+		if assert.Contains(c, rsp.Facet, "externalType") {
+			assert.Equal(c, []*resourcepb.ResourceSearchResponse_TermFacet{{Term: "synthetic-monitoring", Count: 1}}, rsp.Facet["externalType"].Terms)
+		}
+	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// standardBuilderSupplier builds every kind's documents from the search fields
+// registry, as the default builder does in production.
+type standardBuilderSupplier struct{}
+
+func (standardBuilderSupplier) GetDocumentBuilders(registry *resource.SearchFieldsRegistry) ([]resource.DocumentBuilderInfo, error) {
+	return []resource.DocumentBuilderInfo{{Builder: resource.StandardDocumentBuilder(registry)}}, nil
 }
 
 // TestValidateDownloadedIndexChecksRequiredFeatures covers the other way an
