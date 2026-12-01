@@ -210,6 +210,58 @@ export function getUniqueFieldName(field: Field, frame?: DataFrame) {
   return field.name;
 }
 
+export function cacheFieldUniqueIds(frames: DataFrame[]) {
+  frames.forEach((frame) => {
+    getFieldUniqueIds(frame, frames);
+    frame.fields.forEach((field) => {
+      if (field.type === FieldType.nestedFrames) {
+        field.values.forEach(cacheFieldUniqueIds);
+      }
+    });
+  });
+}
+
+/**
+ * A name for the field that no other field in its frame has. That is its display name, or for a
+ * display name several fields share, the name and the field's place among them, like `Value [2]`.
+ */
+export function getFieldUniqueId(field: Field, frame?: DataFrame, allFrames?: DataFrame[]): string {
+  const index = frame ? frame.fields.indexOf(field) : -1;
+  if (frame && index >= 0) {
+    return getFieldUniqueIds(frame, allFrames)[index];
+  }
+  return field.state?.uniqueId ?? getFieldDisplayName(field, frame, allFrames);
+}
+
+/**
+ * The unique ids of the frame's fields, in order, cached on their state. They follow the display
+ * names the fields already have, so they change when the fields or their display names do.
+ */
+export function getFieldUniqueIds(frame: DataFrame, allFrames?: DataFrame[]): string[] {
+  const names = frame.fields.map((field) => field.state?.displayName ?? getFieldDisplayName(field, frame, allFrames));
+  const counts = new Map<string, number>();
+  names.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
+  // Suffixes skip every real display name, so a field named `Value [1]` keeps that name.
+  const taken = new Set(names);
+  const next = new Map<string, number>();
+  return frame.fields.map((field, index) => {
+    const name = names[index];
+    let id = name;
+    if (counts.get(name)! > 1) {
+      let n = next.get(name) ?? 1;
+      while (taken.has(`${name} [${n}]`)) {
+        n++;
+      }
+      next.set(name, n + 1);
+      id = `${name} [${n}]`;
+      taken.add(id);
+    }
+    field.state = field.state ?? {};
+    field.state.uniqueId = id;
+    return id;
+  });
+}
+
 /**
  * Checks all data frames and return name of label if there is only one label name in all frames
  */
