@@ -335,7 +335,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-05-21,grafana.meticulousAIMode,experimental,@grafana/dataviz-squad,false,false,false
 2026-04-30,datasources.useNewStackInfoToSettingsCache,GA,@grafana/grafana-datasources-core-services,false,false,false
 2026-05-07,plugins.marketplaceLicensing,experimental,@grafana/grafana-catalog,false,true,false
-2026-05-12,alerting.syncExternalAlertmanager,privatePreview,@grafana/alerting-squad,false,true,false
+2026-05-12,alerting.syncExternalAlertmanager,GA,@grafana/alerting-squad,false,true,false
 2026-05-13,grafana.enableScopesFirstMode,experimental,@grafana/grafana-operator-experience-squad,false,false,true
 2026-07-03,grafana.useDefaultScopesEndpoint,experimental,@grafana/grafana-operator-experience-squad,false,false,true
 2026-10-07,grafana.scopesDashboardsMegaMenu,experimental,@grafana/grafana-operator-experience-squad,false,false,true
