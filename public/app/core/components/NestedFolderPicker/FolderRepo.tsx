@@ -7,10 +7,16 @@ import {
   RepoViewStatus,
   useGetResourceRepositoryView,
 } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
-import { isItemManagedByRepository, type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
+import {
+  isItemManagedByRepository,
+  isTopPluginManagedFolder,
+  type ManagedResourceItem,
+} from 'app/features/provisioning/utils/managedResource';
 
 export interface Props {
-  folder?: ManagedResourceItem;
+  folder?: ManagedResourceItem & { kind: string };
+  /** The folder's parent in a tree: a plugin's badge only shows on its topmost folder. */
+  parent?: ManagedResourceItem;
   /** When true, a menu button next to the badge exposes repository actions (source folder, repository admin). Opt-in so the folder picker dropdown stays non-interactive. */
   enableRepositoryLink?: boolean;
   /** The folder's path within its repository (`grafana.app/sourcePath`); with `enableRepositoryLink`, the menu links to it. */
@@ -21,6 +27,7 @@ export interface Props {
 
 export const FolderRepo = memo(function FolderRepo({
   folder,
+  parent,
   enableRepositoryLink = false,
   sourcePath,
   canEdit = false,
@@ -34,6 +41,17 @@ export const FolderRepo = memo(function FolderRepo({
     name: showBadge ? folder?.managerId : undefined,
     includeInstance: showBadge,
   });
+
+  if (isTopPluginManagedFolder(folder, parent)) {
+    return (
+      <ManagedResourceBadge
+        managerKind={ManagerKind.Plugin}
+        name={folder?.managerId}
+        // Search hits don't carry managerAllowsEdits, so only a known `false` shows the lock.
+        isReadOnly={canEdit && folder?.managerAllowsEdits === false}
+      />
+    );
+  }
 
   if (!showBadge || isInstanceManaged) {
     return null;

@@ -118,6 +118,24 @@ describe('NestedFolderPicker', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the badge of a selected plugin folder without its lock', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+    });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(within(trigger).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(trigger).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
   it('is disabled when the viewer has no access to the selected folder', async () => {
     server.use(
       http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 }))
