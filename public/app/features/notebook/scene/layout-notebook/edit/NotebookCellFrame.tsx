@@ -1,13 +1,14 @@
 import { css, cx } from '@emotion/css';
 import { Draggable } from '@hello-pangea/dnd';
-import { type KeyboardEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type VizPanel } from '@grafana/scenes';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { useCommentsAnchor } from '../../../../comments/CommentsExtension';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
 import { resolveScrollAlign } from '../cells/focusExtension';
@@ -135,8 +136,32 @@ export function NotebookCellFrame({
   onNavigate,
 }: Props) {
   const styles = useStyles2(getStyles);
-  // Set by the comments mounted beside the cell while they are open.
-  const [commentsActive, setCommentsActive] = useState(false);
+  // Every cell with comments shows its box, so the cell says which comments are its own: lightly while it
+  // has some, strongly while its box is the one the user is on. Going into the cell, by click or focus,
+  // makes its box the active one; going into one without comments lets go of whichever was.
+  const comments = useCommentsAnchor(cell.state.elementName);
+  const commentCount = comments?.count ?? 0;
+  const hasComments = commentCount > 0;
+  const activateComments = comments?.activate;
+  const releaseComments = comments?.release;
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  // Native listeners rather than handlers on the div: the content is not itself interactive, and what it
+  // listens for is only a mouse or focus arriving somewhere inside it, which the keyboard does by focus.
+  useEffect(() => {
+    const node = contentRef.current;
+    if (!node || !activateComments || !releaseComments) {
+      return;
+    }
+    const goIntoCell = hasComments ? activateComments : releaseComments;
+    node.addEventListener('click', goIntoCell);
+    node.addEventListener('focusin', goIntoCell);
+    return () => {
+      node.removeEventListener('click', goIntoCell);
+      node.removeEventListener('focusin', goIntoCell);
+    };
+  }, [hasComments, activateComments, releaseComments]);
+
   const { collapsed, body, content } = cell.useState();
   // Markdown/Code hand a focus grant to their own editor's caret (via useFocusExtension) and detect
   // an ArrowUp/Down boundary themselves. A Panel or Collapsed cell has no caret to do either with, so
@@ -222,6 +247,7 @@ export function NotebookCellFrame({
             NOTEBOOK_CELL_FRAME_CLASS,
             styles.frame,
             isEditing && styles.frameEditing,
+            commentCount > 0 && styles.frameCommented,
             !isEditorCell && styles.frameFocusable,
             dragSnapshot.isDragging && styles.dragging,
             (dragSnapshot.isDragging || isDragActive) && styles.controlsHidden,
@@ -258,13 +284,14 @@ export function NotebookCellFrame({
             />
           )}
 
-          <NotebookCellComments cell={cell} onActiveChange={setCommentsActive} />
+          <NotebookCellComments cell={cell} />
 
           <div
+            ref={contentRef}
             className={cx(
               NOTEBOOK_CELL_CONTENT_CLASS,
               isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions,
-              commentsActive && styles.commentsActive
+              commentCount > 0 && (comments?.isActive ? styles.commentsActive : styles.commentsPresent)
             )}
           >
             <NotebookCellRenderer
@@ -323,6 +350,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
       marginLeft: theme.spacing(-10),
     },
   }),
+  // The outline that marks a cell with comments stands off the cell, so two such cells in a row would run
+  // into each other without room for both.
+  frameCommented: css({
+    paddingBottom: theme.spacing(1.5),
+  }),
   frameFocusable: css({
     '&:focus': {
       outline: 'none',
@@ -363,6 +395,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   contentWithActions: css({
     paddingRight: theme.spacing(4),
+  }),
+  commentsPresent: css({
+    outline: `2px solid ${colorManipulator.alpha(theme.colors.warning.border, 0.35)}`,
+    outlineOffset: theme.spacing(0.5),
+    borderRadius: theme.shape.radius.default,
   }),
   commentsActive: css({
     outline: `2px solid ${theme.colors.warning.border}`,

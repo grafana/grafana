@@ -14017,8 +14017,7 @@
     },
     "comments": {
       "add": "Add comment",
-      "hide": "Hide comments",
-      "show": "Show comments"
+      "hide": "Hide comments"
     },
     "errors": {
       "entity": "Notebook",

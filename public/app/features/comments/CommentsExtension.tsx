@@ -22,12 +22,24 @@ export interface CommentsProviderProps {
 export interface CommentsAnchor {
   /** How many comments, replies included, are open on the anchor. */
   count: number;
-  /** Whether the anchor's comments are showing. */
-  isOpen: boolean;
-  /** Opens the anchor's comments, or closes them. */
-  toggle: () => void;
   /**
-   * Call with the element the box should float beside, as a ref callback: `ref={anchor.setElement}`.
+   * Whether this is the anchor the user is on. Every anchor with comments shows its box all the time; the
+   * active one is the one highlighted, and the feature should highlight its own element to match.
+   */
+  isActive: boolean;
+  /** Makes the anchor the active one, e.g. because the user went into the feature's element. */
+  activate: () => void;
+  /**
+   * Activates the anchor, or deactivates it when it already is. On an anchor with no comments, an active
+   * anchor shows a box for a first one.
+   */
+  toggle: () => void;
+  /** Deactivates whichever anchor is active, unless it is this one. */
+  release: () => void;
+  /**
+   * Call with the element the box should float beside, as a ref callback: `ref={anchor.setElement}`. Its
+   * parent is taken to be the thing the anchor belongs to (a cell, a panel): a click anywhere outside that
+   * parent and the boxes makes the anchor inactive again.
    * (Not named `ref`: the React Compiler lint takes any object with a `ref` property for a ref.)
    */
   setElement: (element: HTMLElement | null) => void;
