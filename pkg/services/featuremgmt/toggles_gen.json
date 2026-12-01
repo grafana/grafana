@@ -1752,6 +1752,20 @@
     },
     {
       "metadata": {
+        "name": "dashboard.notebookAnnotations",
+        "resourceVersion": "1795731714546",
+        "creationTimestamp": "2026-11-26T22:21:54Z"
+      },
+      "spec": {
+        "description": "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dashboard.notebookComments",
         "resourceVersion": "1793648427125",
         "creationTimestamp": "2026-11-02T19:40:27Z"
@@ -2409,6 +2423,20 @@
         "description": "Handle datasource CRUD requests to the legacy API routes by querying the new datasource api group endpoints behind the scenes.",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-datasources-core-services",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dataviz.colorByValue",
+        "resourceVersion": "1795334308936",
+        "creationTimestamp": "2026-11-22T07:58:28Z"
+      },
+      "spec": {
+        "description": "Enable the option to color categorical palettes by value",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
         "expression": "false"
       }
     },
