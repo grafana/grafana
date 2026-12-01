@@ -50,26 +50,43 @@ func TestLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.NoError(t, err)
 	helper.WaitForHealthyRepository(t, "panel-repo")
 	files := helper.NewFilesClient("panel-repo")
-	response := files.Post(t, "panel.json?message=Create+panel", []byte(`{
-		"apiVersion":"dashboard.grafana.app/v1beta1", "kind":"LibraryPanel",
-		"metadata":{"name":"git-panel"},
-		"spec":{"title":"Library title","panel":{
-			"title":"Display title", "type":"timeseries",
-			"options":{"pluginConfig":{"enabled":false}},
-			"targets":[{"refId":"A","expr":"up"}],
-			"transformations":[{"id":"reduce","options":{}}],
-			"maxDataPoints":100,"timeFrom":"1h","hideTimeOverride":false,
-			"repeat":"host","repeatDirection":"h","maxPerRow":3
-		}}
-	}`))
-	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
-
 	beta := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 	})
 	alpha := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource(),
 	})
+	var legacy unstructured.Unstructured
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"apiVersion":"dashboard.grafana.app/v0alpha1", "kind":"LibraryPanel",
+		"metadata":{"name":"legacy-panel"},
+		"spec":{"title":"Library title","panelTitle":"Display title","type":"timeseries",
+			"options":{"pluginConfig":{"enabled":false}},
+			"targets":[{"refId":"A","expr":"up"}]},
+		"status":{"missing":{
+			"aliasColors":{"series":"red"},
+			"transformations":[{"id":"reduce","options":{}}],
+			"maxDataPoints":100,"timeFrom":"1h","hideTimeOverride":false,
+			"repeat":"host","repeatDirection":"h","maxPerRow":3
+		}}
+	}`), &legacy))
+	_, err = alpha.Resource.Create(t.Context(), &legacy, metav1.CreateOptions{})
+	require.NoError(t, err)
+	exported, err := beta.Resource.Get(t.Context(), legacy.GetName(), metav1.GetOptions{})
+	require.NoError(t, err)
+	legacyColors := map[string]any{"series": "red"}
+	colors, found, err := unstructured.NestedMap(exported.Object, "spec", "panel", "aliasColors")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, legacyColors, colors)
+	// Import a copy so Git Sync does not need to take ownership of the source.
+	exported.Object["metadata"] = map[string]any{"name": "git-panel"}
+	delete(exported.Object, "status")
+	exportedJSON, err := json.Marshal(exported.Object)
+	require.NoError(t, err)
+	response := files.Post(t, "panel.json?message=Import+panel", exportedJSON)
+	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+
 	readFile := func(name string) unstructured.Unstructured {
 		t.Helper()
 		raw := git("show", "main:"+name)
@@ -80,6 +97,10 @@ func TestLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		return saved
 	}
 	saved := readFile("panel.json")
+	colors, found, err = unstructured.NestedMap(saved.Object, "spec", "panel", "aliasColors")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, legacyColors, colors)
 	require.NoError(t, unstructured.SetNestedField(saved.Object, int64(200), "spec", "panel", "maxDataPoints"))
 	updated, err := json.Marshal(saved.Object)
 	require.NoError(t, err)
@@ -101,6 +122,7 @@ func TestLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.Equal(t, int64(200), settings["maxDataPoints"])
 	require.Equal(t, false, settings["hideTimeOverride"])
 	require.Equal(t, "host", settings["repeat"])
+	require.Equal(t, legacyColors, settings["aliasColors"])
 	require.Equal(t, []any{map[string]any{"id": "reduce", "options": map[string]any{}}}, settings["transformations"])
 
 	oldShape, err := alpha.Resource.Get(t.Context(), "git-panel", metav1.GetOptions{})

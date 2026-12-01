@@ -14,7 +14,12 @@ crd: dummySchema: true
 // A library panel has its own title and shares the dashboard panel schema.
 #LibraryPanelSpec: {
 	title: string
-	panel: lineage.schemas[0].schema.#Panel
+	panel: {
+		lineage.schemas[0].schema.#Panel
+
+		// Keep legacy fields that beta reads from alpha's status.missing importable.
+		...
+	}
 }
 
 lineage: schemas: [{

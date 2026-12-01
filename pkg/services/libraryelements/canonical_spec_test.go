@@ -84,8 +84,10 @@ func TestCanonicalLibraryPanelSpecValidation(t *testing.T) {
 		{"missing title", `{"panel":{"type":"text"}}`, false},
 		{"missing panel type", `{"title":"library","panel":{}}`, false},
 		{"empty panel type", `{"title":"library","panel":{"type":""}}`, false},
-		{"invalid setting", `{"title":"library","panel":{"type":"text","maxDataPoints":"500"}}`, false},
-		{"unknown panel field", `{"title":"library","panel":{"type":"text","futureSetting":true}}`, false},
+		{"invalid setting with legacy fields", `{"title":"library","panel":{"type":"text","maxDataPoints":"500","aliasColors":{}}}`, false},
+		{"invalid nested field with legacy fields", `{"title":"library","panel":{"type":"text","gridPos":{"h":"large","w":12,"x":0,"y":0},"aliasColors":{}}}`, false},
+		{"unknown panel field", `{"title":"library","panel":{"type":"text","futureSetting":true}}`, true},
+		{"unknown spec field", `{"title":"library","panel":{"type":"text"},"futureSetting":true}`, false},
 		{"legacy flat", `{"title":"library","type":"text","options":{}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,7 +114,7 @@ func TestCanonicalLibraryPanelSpecPreservesUnknownSettings(t *testing.T) {
 	require.Equal(t, map[string]any{"enabled": false}, nested.Panel["futureSetting"])
 	body, err := json.Marshal(nested)
 	require.NoError(t, err)
-	require.Error(t, dashv1.ValidateLibraryPanelSpec(body))
+	require.NoError(t, dashv1.ValidateLibraryPanelSpec(body))
 
 	roundTrip, err := nested.ToV0Alpha1(original)
 	require.NoError(t, err)
