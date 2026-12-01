@@ -200,7 +200,6 @@ To add a visualization from a saved query, follow these steps:
 1. Open the notebook to which you want to add the visualization.
 1. Click **Editing** in the mode selector drop-down.
 1. Do one of the following:
-
    - To replace an empty text block, type `/`, hover over **Visualization**, and select **New from Saved Queries**.
    - To add the visualization above another block, click the plus icon at the block's top-left corner, hover over **Visualization**, and select **New from Saved Queries**.
    - To add it at the end of the notebook, click the **Visualization** drop-down and select **New from Saved Queries**.
