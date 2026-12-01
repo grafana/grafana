@@ -57,8 +57,7 @@ export function computeKindTotals(data: ResourceStats | undefined, kinds: KindIn
 /**
  * Managed and total folder counts. Folders aren't a migratable content kind in
  * the table (they're the container others nest under), but the count still gates
- * the empty/all-managed states, so it's computed separately and folds the legacy
- * `folders` group into the app-platform one.
+ * the empty/all-managed states, so it's computed separately.
  */
 export function computeFolderCounts(data: ResourceStats | undefined): FolderCounts {
   const isFolder = (group: string, resource: string) => findKindByResource(group, resource) === CORE_KINDS.folder;

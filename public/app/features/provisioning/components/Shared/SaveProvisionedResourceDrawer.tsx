@@ -25,7 +25,7 @@ import { type BaseProvisionedFormData } from '../../types/form';
 import { type CommitTemplateVars } from '../../utils/commitMessage';
 import { getCurrentCommitUser } from '../../utils/currentUser';
 import { getManagerIdentity, getSourcePath, type ManagedResource } from '../../utils/managedResource';
-import { findKindOf, getKindKey } from '../../utils/resourceKinds';
+import { findKindOf } from '../../utils/resourceKinds';
 import { getRequestRef } from '../../utils/workflow';
 import { ProvisionedFormGate } from '../ProvisionedFormGate';
 import { getCanPushToConfiguredBranch, getDefaultRef } from '../defaults';
@@ -55,9 +55,9 @@ type ProvisionedResource = ManagedResource & {
 // resource has one). Generate an RFC 1123-safe UID.
 const generateResourceName = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 12);
 
-/** Builds the repository file path for a new resource from its title, falling back to the kind key. */
-function getNewResourcePath(title: string, kindKey: string): string {
-  return `${slugifyForFilename(title) || kindKey}.json`;
+/** Builds the repository file path for a new resource from its title, falling back to the lower-case kind. */
+function getNewResourcePath(title: string, kind: string): string {
+  return `${slugifyForFilename(title) || kind}.json`;
 }
 
 interface BaseDrawerProps {
@@ -79,7 +79,7 @@ interface BaseDrawerProps {
   successMessage?: string;
   /** Message shown when the repository can't be edited from the UI. */
   readOnlyMessage?: string;
-  /** Prefix for generated branch names. Defaults to the kind's key. */
+  /** Prefix for generated branch names. Defaults to the lower-case kind. */
   branchPrefix?: string;
   /**
    * In-app page to redirect to once the commit succeeds, and where the PR workflow shows the
@@ -127,7 +127,7 @@ function FormContent({
   onDismiss,
 }: FormProps) {
   const [error, setError] = useState<string | undefined>(undefined);
-  const kindKey = getKindKey(kind);
+  const resourceKind = kind.kind.toLowerCase();
   const isDelete = action === 'delete';
   // New resources are POSTed (create), existing ones PUT (replace). The wrapper keys off the
   // original path: passing it selects update, omitting it selects create.
@@ -143,7 +143,7 @@ function FormContent({
 
   const templateVars: CommitTemplateVars = {
     action,
-    resourceKind: kindKey,
+    resourceKind,
     resourceID: resourceName,
     title,
     ...getCurrentCommitUser(),
@@ -203,7 +203,8 @@ function FormContent({
     const branchRef = getRequestRef(repository, ref);
 
     reportInteraction('grafana_provisioning_resource_save_submitted', {
-      resourceType: kindKey,
+      resourceType: resourceKind,
+      resourceGroup: kind.group,
       workflow,
       repositoryName: repoName,
       repositoryType: repository?.type ?? 'unknown',
@@ -319,7 +320,7 @@ function ResourceDrawerContent({
           annotations: {
             [AnnoKeyManagerKind]: ManagerKind.Repo,
             [AnnoKeyManagerIdentity]: repositoryName ?? '',
-            [AnnoKeySourcePath]: getNewResourcePath(title, getKindKey(kind)),
+            [AnnoKeySourcePath]: getNewResourcePath(title, kind.kind.toLowerCase()),
           },
         },
       }
@@ -330,8 +331,8 @@ function ResourceDrawerContent({
   const { status: _status, ...fields } = resource;
   const body = isDelete ? undefined : { ...fields, metadata: { name: resourceName } };
 
-  // Branch names can't contain spaces, so prefix from the stable kind key, not the display noun.
-  const prefix = branchPrefix ?? getKindKey(kind);
+  // Branch names can't contain spaces, so prefix from the lower-case kind, not the display noun.
+  const prefix = branchPrefix ?? kind.kind.toLowerCase();
   const { repository, isLoading, isReadOnlyRepo, isMissingRepo } = useGetResourceRepositoryView({
     name: getManagerIdentity(managedResource),
   });

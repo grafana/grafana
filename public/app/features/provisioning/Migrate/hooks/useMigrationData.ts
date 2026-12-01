@@ -235,9 +235,8 @@ function aggregate(folders: ListedResource[], results: KindResult[]): { rows: Fo
 
 /**
  * Enumerates the unmanaged resources to migrate across the given kinds and joins
- * them into the per-folder table. Each kind knows how to `list()` itself (see the
- * resource-kind registry), so this hook is generic — adding a kind is a registry
- * entry, not a change here. Folders are listed once to label the rows that
+ * them into the per-folder table. `listKind` lists each kind, so this hook is
+ * generic — adding a kind is an entry in `resourceKinds.ts`, not a change here. Folders are listed once to label the rows that
  * folder-scoped kinds nest under. When a dedicated backend roll-up endpoint
  * lands, swap the body to consume it.
  */

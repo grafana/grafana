@@ -9,7 +9,6 @@ import { setupProvisioningMswServer } from '../mocks/server';
 
 import {
   findGitSyncKind,
-  getKindKey,
   getMigratableKinds,
   isResourceKindAvailable,
   listKind,
@@ -47,12 +46,6 @@ describe('Git Sync kinds', () => {
     expect(findGitSyncKind(CORE_KINDS.folder)?.invalidateListTags).toBeUndefined();
     expect(findGitSyncKind(CORE_KINDS.dashboard)?.invalidateListTags).toBeUndefined();
     expect(findGitSyncKind(CORE_KINDS.librarypanel)?.invalidateListTags).toBeUndefined();
-  });
-});
-
-describe('getKindKey', () => {
-  it('lower-cases a kind of several words without a separator', () => {
-    expect(getKindKey(CORE_KINDS.librarypanel)).toBe('librarypanel');
   });
 });
 

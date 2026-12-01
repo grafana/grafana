@@ -36,7 +36,7 @@ export interface ListedResource {
   group?: string;
 }
 
-/** Dependencies a kind's `list()` may need. `dispatch` lets a kind read through
+/** Dependencies a kind's `list` may need. `dispatch` lets a kind read through
  * an RTK Query client imperatively. */
 interface ResourceListDeps {
   dispatch: AppDispatch;
@@ -66,7 +66,7 @@ interface GitSyncKind {
   /**
    * Builds the action that invalidates this kind's list-view cache, dispatched after a successful
    * commit so the change shows up when navigating back to the list. Optional — only kinds whose
-   * pages drive `SaveProvisionedResourceDrawer` need it. Defining it couples this registry to the
+   * pages drive `SaveProvisionedResourceDrawer` need it. Defining it couples this module to the
    * kind's RTK Query client (the cost of keeping per-kind invalidation here rather than in a hook).
    */
   invalidateListTags?: () => UnknownAction;
@@ -119,17 +119,6 @@ const gitSyncKinds = new Map<KindInfo, GitSyncKind>([
   ],
 ]);
 
-/**
- * Stable key for a kind: its Kubernetes kind in lower case, such as `playlist`, which is also the
- * kind's key in {@link CORE_KINDS}. It is the commit message noun, the branch prefix, the telemetry
- * value and the fallback file name. Repository templates are written against the lower-case form,
- * so it must not follow how the kind is spelled. It is not the label either: a label is translated
- * and can hold spaces, and this word lands in git history that every user shares.
- */
-export function getKindKey(kind: Pick<KindInfo, 'kind'>): string {
-  return kind.kind.toLowerCase();
-}
-
 export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
   return a.group === b.group && a.kind === b.kind;
 }
@@ -162,8 +151,8 @@ export function isResourceKindAvailable(info: KindInfo, availableResources: Supp
 }
 
 /**
- * The kinds offered for migration on this instance: every registered kind except
- * folders (the container others nest under).
+ * The kinds offered for migration on this instance: every kind provisioning manages
+ * except folders (the container others nest under).
  *
  * Once `availableResources` is loaded the backend is authoritative for every
  * kind: only kinds it reports active are returned, so an overridden

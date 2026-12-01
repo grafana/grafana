@@ -345,7 +345,7 @@ describe('useMigrationData (non-folder kinds)', () => {
 
   it('lists library panels through their apiserver, tolerating an empty response', async () => {
     // Library panels are gated out of the migrate flow by default, but the kind
-    // still knows how to list itself through its apiserver collection. A response
+    // still lists through its apiserver collection. A response
     // without an items array yields an empty list rather than throwing.
     server.use(http.get(LIBRARY_PANELS_ROUTE, () => HttpResponse.json({ metadata: {} })));
 
