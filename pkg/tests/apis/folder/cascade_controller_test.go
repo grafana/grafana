@@ -179,6 +179,17 @@ type recordingWriter struct {
 	cascadedelete.FolderWriter
 	mu     sync.Mutex
 	states map[string][]folders.FolderCascadeDeleteStatusState
+	// beforeRelease runs just before the cascade finalizer is removed. Polling for "child gone" and
+	// "folder gone" can sample both after the fact and miss a reversed order, so a test that cares
+	// about the ordering observes it here instead.
+	beforeRelease func(name string)
+}
+
+func (w *recordingWriter) RemoveFinalizer(ctx context.Context, namespace, name string, finalizers []string) error {
+	if w.beforeRelease != nil {
+		w.beforeRelease(name)
+	}
+	return w.FolderWriter.RemoveFinalizer(ctx, namespace, name, finalizers)
 }
 
 func (w *recordingWriter) UpdateCascadeStatus(ctx context.Context, namespace, name string, status folders.FolderCascadeDeleteStatus) error {
@@ -442,18 +453,32 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		insertRule(t, "e2e-rules-keep", "e2e-survivor")
 		require.Len(t, rulesIn(t, "e2e-rules"), 1)
 
-		startController(t, nil)
-		deleteForced(e, "e2e-rules")
-
-		// The rule handler reports a child for as long as a rule is left, so the folder cannot be
-		// released first. Checking both on every poll is what would catch it if it were.
-		poll(t, func() bool {
-			f := e.getFolder("e2e-rules")
-			if len(rulesIn(t, "e2e-rules")) > 0 {
-				require.NotNil(t, f, "released before its alert rules were gone")
+		writer := startController(t, nil)
+		// Read the rules at the moment the finalizer is removed. require would be unsafe from the
+		// controller's goroutine, so the observation is captured and asserted below.
+		var (
+			releaseMu      sync.Mutex
+			released       bool
+			rulesAtRelease []string
+			releaseErr     error
+		)
+		writer.beforeRelease = func(name string) {
+			if name != "e2e-rules" {
+				return
 			}
-			return f == nil
-		})
+			releaseMu.Lock()
+			defer releaseMu.Unlock()
+			released = true
+			rulesAtRelease, releaseErr = ruleStore.ListAlertRuleUIDsInFolder(ruleCtx, orgID, name)
+		}
+		deleteForced(e, "e2e-rules")
+		poll(t, func() bool { return e.getFolder("e2e-rules") == nil })
+
+		releaseMu.Lock()
+		require.True(t, released, "the cascade finalizer was never removed")
+		require.NoError(t, releaseErr)
+		require.Empty(t, rulesAtRelease, "released before its alert rules were gone")
+		releaseMu.Unlock()
 
 		require.Empty(t, rulesIn(t, "e2e-rules"))
 		require.Len(t, rulesIn(t, "e2e-rules-keep"), 1, "a rule in another folder must survive")
