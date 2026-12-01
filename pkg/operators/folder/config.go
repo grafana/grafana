@@ -79,11 +79,14 @@ func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourc
 	return target
 }
 
-// legacyDBTimeouts bounds a single legacy-database call, so one stalled shard cannot hold a cascade
-// worker: with DefaultWorkers of them, that many stalled folders block deletes on healthy stacks.
-// A pass lists before it deletes, so the list budget catches an unreachable shard first. Deleting
-// is unbounded by default because a folder's rules go in one transaction, and a deadline shorter
-// than that would retry forever instead of finishing.
+// legacyDBTimeouts bounds how long a legacy-database call may run, so a shard that accepts queries
+// but never answers cannot hold a cascade worker. A pass lists before it deletes, so the list
+// budget catches an unresponsive shard first. Deleting is unbounded by default because a folder's
+// rules go in one transaction, and a deadline shorter than that would retry forever.
+//
+// These do not bound waiting for a free connection: sqlstore begins the transaction before it
+// attaches this context, so a saturated pool is governed by [legacy_databases] max_open_conn
+// instead. Nor do they bound dialling, which is the driver's own timeout in the connection string.
 //
 // [operator]
 // legacy_db_list_timeout =
