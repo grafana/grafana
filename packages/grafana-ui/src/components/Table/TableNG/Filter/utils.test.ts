@@ -1,4 +1,4 @@
-import { type Field, FieldType } from '@grafana/data';
+import { type Field, FieldType, MappingType, SpecialValueMatch, type ValueMapping } from '@grafana/data';
 import { getValueSetCandidates } from '@grafana/data/internal';
 
 import { type TableRow } from '../types';
@@ -15,6 +15,7 @@ import {
   calculateUniqueFieldValues,
   getFieldFilterValues,
   getFilteredOptions,
+  hasNonNumericMappedText,
   isLegacyWholeCellSelection,
   operatorSelectableValues,
   rangeHistogram,
@@ -446,5 +447,42 @@ describe('remapSelectionsToCurrentDisplay', () => {
         legacyWholeCell: false,
       })
     ).toEqual([]);
+  });
+});
+
+describe('hasNonNumericMappedText', () => {
+  const numberField = (mappings?: ValueMapping[]): Field => ({
+    name: 'Status',
+    type: FieldType.number,
+    values: [1, 2, 3],
+    config: { mappings },
+  });
+  const ready = { text: 'Ready' };
+
+  it.each<[string, ValueMapping]>([
+    ['value', { type: MappingType.ValueToText, options: { '1': ready, '2': { text: '2' } } }],
+    ['range', { type: MappingType.RangeToText, options: { from: 0, to: 1, result: ready } }],
+    ['regex', { type: MappingType.RegexToText, options: { pattern: '^1$', result: ready } }],
+    ['special value', { type: MappingType.SpecialValue, options: { match: SpecialValueMatch.Null, result: ready } }],
+  ])('is true for a %s mapping with text', (_, mapping) => {
+    expect(hasNonNumericMappedText(numberField([mapping]))).toBe(true);
+  });
+
+  it('is true when only one of several mappings has text', () => {
+    const numeric: ValueMapping = { type: MappingType.ValueToText, options: { '2': { text: '20' } } };
+    const text: ValueMapping = { type: MappingType.ValueToText, options: { '9': ready } };
+    expect(hasNonNumericMappedText(numberField([numeric, text]))).toBe(true);
+  });
+
+  it.each<[string, ValueMapping[] | undefined]>([
+    ['no mappings', undefined],
+    ['numeric text', [{ type: MappingType.ValueToText, options: { '1': { text: '100' }, '2': { text: ' 2.5 ' } } }]],
+    ['color only', [{ type: MappingType.ValueToText, options: { '1': { color: 'red' } } }]],
+    [
+      'blank text',
+      [{ type: MappingType.RangeToText, options: { from: 0, to: 1, result: { text: ' ', color: 'red' } } }],
+    ],
+  ])('is false with %s', (_, mappings) => {
+    expect(hasNonNumericMappedText(numberField(mappings))).toBe(false);
   });
 });
