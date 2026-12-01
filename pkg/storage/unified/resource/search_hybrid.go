@@ -157,11 +157,12 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 }
 
 const (
-	hybridSearchCallerIDKey     = "x-grafana-caller-id"
-	HybridSearchSourceAssistant = "assistant"
-	HybridSearchSourceGCX       = "gcx"
-	HybridSearchSourceCmdK      = "cmdk"
-	HybridSearchSourceUnknown   = "unknown"
+	hybridSearchCallerIDKey       = "x-grafana-caller-id"
+	HybridSearchCallerIDAssistant = "grafana-assistant-app"
+	HybridSearchSourceAssistant   = "assistant"
+	HybridSearchSourceGCX         = "gcx"
+	HybridSearchSourceCmdK        = "cmdk"
+	HybridSearchSourceUnknown     = "unknown"
 )
 
 func hybridSearchSource(ctx context.Context) string {
@@ -179,6 +180,8 @@ func hybridSearchSource(ctx context.Context) string {
 func recognizedHybridSearchSource(values []string) string {
 	if len(values) == 1 {
 		switch values[0] {
+		case HybridSearchCallerIDAssistant:
+			return HybridSearchSourceAssistant
 		case HybridSearchSourceAssistant, HybridSearchSourceGCX, HybridSearchSourceCmdK:
 			return values[0]
 		}
