@@ -89,6 +89,7 @@ import { initializeCrashDetection } from './core/crash';
 import { NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
 import { kindRegistry } from './core/kinds/coreKinds';
+import { loadManifestKinds } from './core/kinds/manifestKinds';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
 import { setMonacoEnv } from './core/monacoEnv';
 import { handleRedirectTo } from './core/navigation/handleRedirectTo';
@@ -292,6 +293,7 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       await Promise.all(bootTasks);
+      loadManifestKinds();
 
       // Important that extension reducers are initialized before store
       addExtensionReducers();

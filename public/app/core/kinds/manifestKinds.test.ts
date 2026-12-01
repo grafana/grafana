@@ -1,0 +1,103 @@
+import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
+import { setAppManifestsForTesting } from '@grafana/runtime/internal';
+
+import { findKind } from './coreKinds';
+import { kindsFromManifests, loadManifestKinds } from './manifestKinds';
+
+const group = 'myapp.ext.grafana.app';
+
+function manifest(kinds: AppManifestKind[], spec: Partial<AppManifest['spec']> = {}): AppManifest {
+  return { spec: { appName: 'my-app', group, preferredVersion: 'v1', versions: [{ name: 'v1', kinds }], ...spec } };
+}
+
+const widget: AppManifestKind = {
+  kind: 'Widget',
+  plural: 'Widgets',
+  resource: 'widgets',
+  scope: 'Namespaced',
+  extensions: {
+    ui: {
+      icon: 'apps',
+      route: '/a/my-app/widgets/{name}',
+      createRoute: '/a/my-app/widgets/new',
+      label: 'widget',
+      labelPlural: 'widgets',
+    },
+  },
+};
+
+describe('kindsFromManifests', () => {
+  it('builds a kind from the UI fields of a plugin manifest', () => {
+    const [kind] = kindsFromManifests([manifest([widget])]);
+
+    expect(kind).toMatchObject({
+      group,
+      kind: 'Widget',
+      resource: 'widgets',
+      folderScoped: true,
+      icon: 'apps',
+      createRoute: '/a/my-app/widgets/new',
+    });
+    expect(kind.getLabel()).toBe('Widget');
+    expect(kind.getPluralLabel({ upperFirst: false })).toBe('widgets');
+    expect(kind.getRoute?.('a b/c')).toBe('/a/my-app/widgets/a%20b%2Fc');
+  });
+
+  it('falls back to the kind, its plural and a default icon without UI fields', () => {
+    const [kind] = kindsFromManifests([
+      manifest([{ kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: 'Cluster' }]),
+    ]);
+
+    expect(kind.getLabel({ upperFirst: false })).toBe('gadget');
+    expect(kind.getPluralLabel()).toBe('Gadgets');
+    expect(kind.icon).toBe('cube');
+    expect(kind.folderScoped).toBe(false);
+    expect(kind.getRoute).toBeUndefined();
+    expect(kind.createRoute).toBeUndefined();
+  });
+
+  it('reads the preferred version, or the last one without a preference', () => {
+    const versions = [
+      { name: 'v1', kinds: [{ ...widget, kind: 'Old' }] },
+      { name: 'v2', kinds: [widget] },
+    ];
+
+    expect(kindsFromManifests([manifest([], { versions, preferredVersion: 'v1' })])[0].kind).toBe('Old');
+    expect(kindsFromManifests([manifest([], { versions, preferredVersion: undefined })])[0].kind).toBe('Widget');
+  });
+
+  it('skips core groups and kinds without a resource', () => {
+    const core = manifest([widget], { group: 'dashboard.grafana.app' });
+    const noResource = manifest([{ ...widget, resource: undefined }]);
+
+    expect(kindsFromManifests([core, noResource])).toEqual([]);
+  });
+
+  it.each([
+    ['another app', '/a/other-app/widgets/{name}'],
+    ['a path that leaves the app', '/a/my-app/../admin/{name}'],
+    ['a route without the name', '/a/my-app/widgets'],
+  ])('ignores a route to %s', (_, route) => {
+    const [kind] = kindsFromManifests([manifest([{ ...widget, extensions: { ui: { route, createRoute: route } } }])]);
+
+    expect(kind.getRoute).toBeUndefined();
+  });
+
+  it('ignores a create route outside the app', () => {
+    const [kind] = kindsFromManifests([
+      manifest([{ ...widget, extensions: { ui: { createRoute: '/a/other-app/widgets/new' } } }]),
+    ]);
+
+    expect(kind.createRoute).toBeUndefined();
+  });
+});
+
+describe('loadManifestKinds', () => {
+  it('adds the kinds from the app manifests to the registry', async () => {
+    setAppManifestsForTesting([manifest([widget])]);
+
+    await loadManifestKinds();
+
+    expect(findKind(group, 'Widget')?.resource).toBe('widgets');
+  });
+});
