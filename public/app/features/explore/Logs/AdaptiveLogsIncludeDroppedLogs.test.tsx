@@ -60,6 +60,7 @@ describe('AdaptiveLogsIncludeDroppedLogs', () => {
 
     expect(container).toBeEmptyDOMElement();
     expect(receivedProps).not.toHaveBeenCalled();
+    expect(usePluginComponentMock).not.toHaveBeenCalled();
   });
 
   it('renders the plugin component with all props passed through when everything is present', () => {
