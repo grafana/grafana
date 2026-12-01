@@ -17,7 +17,7 @@ labels:
 title: Git Sync permissions and access control
 menuTitle: Permissions and access control
 weight: 700
-canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/permissions-and-access-control/
+canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/permissions-grafana/
 aliases:
   - ../observability-as-code/git-sync/permissions-grafana/
   - ../../observability-as-code/git-sync/gitsync-permissions/
@@ -61,7 +61,7 @@ Git Sync integrates with the Grafana standard role-based permission model, which
 
 {{< admonition type="note" >}}
 
-Dashboard-level permissions override folder-level permissions, which override organization-level roles.
+Permissions are additive: dashboard-level permissions can grant more access than folder-level permissions, but can't restrict them.
 
 {{< /admonition >}}
 
@@ -96,7 +96,7 @@ Users with the `Editor` role can work with provisioned dashboards and folders. T
 **Organization-level capabilities**:
 
 - View dashboard preview links in pull requests
-- Push their dashboard and folder changes to Git, including opening pull requests, via the jobs API
+- Export resources to Git with push jobs via the jobs API, if they can read every supported resource type
 
 {{< admonition type="note" >}}
 **Only Admins can trigger a manual sync (pull from Git) and orphan-resource clean-up**. Editors can push their own changes but can't pull from Git on demand. Refer to [Job actions and required permissions](#job-actions-and-required-permissions) for more details.
@@ -243,11 +243,11 @@ Users with the `Editor` role can manage sync operations but not infrastructure c
 
 | Permission Category  | Specific Permissions                                                                                              | What This Allows                                                                                             |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Jobs**             | `provisioning.jobs:create`<br>`provisioning.jobs:read`<br>`provisioning.jobs:write`<br>`provisioning.jobs:delete` | Push changes and open pull requests<br>View sync jobs<br>Modify sync job settings<br>Cancel/delete sync jobs |
+| **Jobs**             | `provisioning.jobs:create`<br>`provisioning.jobs:read`<br>`provisioning.jobs:write`<br>`provisioning.jobs:delete` | Export resources to Git (push jobs)<br>View sync jobs<br>Modify sync job settings<br>Cancel/delete sync jobs |
 | **Read-Only Access** | `provisioning.repositories:read`<br>`provisioning.settings:read`                                                  | View repository configurations<br>View Git Sync settings                                                     |
 
 {{< admonition type="note" >}}
-`provisioning.jobs:create` allows editors to create jobs to push their changes, subject to the relevant `dashboards:*` and `folders:*` permissions. However, **it doesn't allow admin-only job actions** such as a manual **pull** from Git or orphan-resource cleanup, which require the `provisioning.repositories:write` permission. Refer to [Job actions and required permissions](#job-actions-and-required-permissions) for more details.
+`provisioning.jobs:create` allows editors to create jobs such as push (export) jobs, subject to the relevant `dashboards:*` and `folders:*` permissions. However, **it doesn't allow admin-only job actions** such as a manual **pull** from Git or orphan-resource cleanup, which require the `provisioning.repositories:write` permission. Refer to [Job actions and required permissions](#job-actions-and-required-permissions) for more details.
 {{< /admonition >}}
 
 `Editors` can access resources based on the folder/dashboard assignments:
@@ -285,7 +285,7 @@ The following applies for Git Sync:
 - You need standard `dashboards:*` and `folders:*` permissions to work with provisioned resources
 - `Editors` and `Viewers` need `provisioning.settings:read` and `provisioning.repositories:read` to view Git Sync configuration
 - You do **not** need repository write/delete or connection permissions to edit dashboards
-- Dashboard-level permissions override folder-level permissions
+- Dashboard-level permissions can grant more access than folder-level permissions, but can't restrict them
 - Changes made by users with appropriate permissions automatically sync to Git
 
 ### Job actions and required permissions
@@ -294,7 +294,7 @@ Git Sync operations run as jobs. You need the `provisioning.jobs:create` permiss
 
 | Job action                          | Required permission                                                                   | Who can run it                                            |
 | ----------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Push changes / open pull request    | `provisioning.jobs:create` plus the relevant `dashboards:*` / `folders:*` permissions | Editors and Admins, on the resources they can modify      |
+| Push (export resources to Git)      | `provisioning.jobs:create` plus read on all supported resource types                  | Editors and Admins with read on all resource types        |
 | Migrate resources                   | `provisioning.jobs:create` plus read/write on the affected resource types             | Editors and Admins with the required resource permissions |
 | Manual sync (pull from Git)         | `provisioning.repositories:write`                                                     | Admins only                                               |
 | Release / delete orphaned resources | `provisioning.repositories:write`                                                     | Admins only                                               |
@@ -305,7 +305,7 @@ The repository API exposes several subresources. The following table shows the p
 
 The `refs` subresource lists the repository's branches and commits, and two distinct flows legitimately need it:
 
-- **Editors pushing changes**: When an editor saves changes or opens a pull request through the push-job flow, Grafana needs the branch list. This is authorized with `provisioning.jobs:create`.
+- **Editors pushing changes**: When an editor saves changes or opens a pull request, Grafana needs the branch list. This is authorized with `provisioning.jobs:create`.
 - **Admins configuring a repository**: When an admin or repository owner sets up or edits a repository and picks a target branch, Grafana updates the `Repository` resource info. This is authorized with `provisioning.repositories:write`.
 
 Because the `repositories` resource has no Editor tier (`repositories:read` is granted to Viewer and above, while `write`, `create`, and `delete` are admin-only), `refs` accepts either of these checks, and viewers satisfy neither.
@@ -346,7 +346,7 @@ For detailed information about configuring repository write access and branch pr
 **Solution**:
 
 1. Verify the user's folder-level permissions in Grafana
-1. Navigate to **Folder settings > Permissions**
+1. Navigate to **Folder actions > Manage permissions**
 1. Grant the user or their team **Editor** or **Admin** role
 
 ### Git Sync fails with "403 Forbidden" or "Unauthorized"

@@ -15,7 +15,7 @@ labels:
 title: Configure Git repository protection
 menuTitle: Git repository protection
 weight: 710
-canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/repository-protection/
+canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/permissions-git/
 aliases:
   - ../observability-as-code/git-sync/permissions-git/
 ---
