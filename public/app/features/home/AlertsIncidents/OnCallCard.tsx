@@ -25,7 +25,7 @@ export function OnCallCard({ now }: { now: number }) {
     <SummaryCard
       loading={loading}
       error={error ? { title: scheduleErrorTitle(error), onRetry: () => refetch() } : undefined}
-      // Team schedules only earn a row while someone is on call, so the copy can't promise their next 30 days.
+      // Team schedules only earn a row while someone is on call, so the copy can't promise their next shift.
       emptyMessage={t(
         'home.on-call-card.empty',
         'You have no shifts in the next {{days}} days, and nobody on your teams is on call right now.',

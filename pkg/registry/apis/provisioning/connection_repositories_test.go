@@ -1,7 +1,6 @@
 package provisioning
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,10 +12,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestConnectionRepositoriesConnector(t *testing.T) {
@@ -51,7 +50,7 @@ func TestConnectionRepositoriesConnector(t *testing.T) {
 	})
 
 	t.Run("Connect returns handler that rejects non-GET methods", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		handler, err := connector.Connect(ctx, "test-connection", nil, responder)
@@ -69,7 +68,7 @@ func TestConnectionRepositoriesConnector(t *testing.T) {
 	})
 
 	t.Run("Connect returns handler that returns error when connection not found", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		access.EXPECT().
@@ -91,7 +90,7 @@ func TestConnectionRepositoriesConnector(t *testing.T) {
 	})
 
 	t.Run("Connect returns handler that lists repositories successfully", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		expectedRepos := []provisioning.ExternalRepository{
@@ -124,7 +123,7 @@ func TestConnectionRepositoriesConnector(t *testing.T) {
 	})
 
 	t.Run("Connect returns handler that returns error when listing repositories fails", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		lister := connection.NewMockRepositoryLister(t)
@@ -146,7 +145,7 @@ func TestConnectionRepositoriesConnector(t *testing.T) {
 	})
 
 	t.Run("Connect invalidates connection health on authentication failure", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		lister := connection.NewMockRepositoryLister(t)
@@ -198,7 +197,7 @@ func (m *mockResponder) Error(err error) {
 
 func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 	t.Run("lists repositories from GitHub connection", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		// Create a GitHub connection
@@ -215,8 +214,8 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 				},
 			},
 			Secure: provisioning.ConnectionSecure{
-				Token: common.InlineSecureValue{
-					Create: common.NewSecretValue("test-token"),
+				Token: resource.InlineSecureValue{
+					Create: resource.NewSecretValue("test-token"),
 				},
 			},
 		}
@@ -232,10 +231,10 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 		}
 
 		mockFactory.EXPECT().
-			New(mock.Anything, common.RawSecureValue("test-token"), mock.Anything).
+			New(mock.Anything, resource.RawSecureValue("test-token"), mock.Anything).
 			Return(mockClient, nil)
 		mockFactory.EXPECT().
-			New(mock.Anything, common.RawSecureValue("someToken"), mock.Anything).
+			New(mock.Anything, resource.RawSecureValue("someToken"), mock.Anything).
 			Return(mockClient, nil)
 		mockClient.EXPECT().
 			CreateInstallationAccessToken(mock.Anything, "789012", "").
@@ -249,7 +248,7 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 			connObj,
 			mockFactory,
 			github.ConnectionSecrets{
-				Token: common.RawSecureValue("test-token"),
+				Token: resource.RawSecureValue("test-token"),
 			},
 		)
 
@@ -288,7 +287,7 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 	})
 
 	t.Run("returns error when GitHub API fails", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		// Create a GitHub connection
@@ -305,8 +304,8 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 				},
 			},
 			Secure: provisioning.ConnectionSecure{
-				Token: common.InlineSecureValue{
-					Create: common.NewSecretValue("test-token"),
+				Token: resource.InlineSecureValue{
+					Create: resource.NewSecretValue("test-token"),
 				},
 			},
 		}
@@ -316,10 +315,10 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 		mockClient := github.NewMockClient(t)
 
 		mockFactory.EXPECT().
-			New(mock.Anything, common.RawSecureValue("test-token"), mock.Anything).
+			New(mock.Anything, resource.RawSecureValue("test-token"), mock.Anything).
 			Return(mockClient, nil)
 		mockFactory.EXPECT().
-			New(mock.Anything, common.RawSecureValue("someToken"), mock.Anything).
+			New(mock.Anything, resource.RawSecureValue("someToken"), mock.Anything).
 			Return(mockClient, nil)
 		mockClient.EXPECT().
 			CreateInstallationAccessToken(mock.Anything, "789012", "").
@@ -333,7 +332,7 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 			connObj,
 			mockFactory,
 			github.ConnectionSecrets{
-				Token: common.RawSecureValue("test-token"),
+				Token: resource.RawSecureValue("test-token"),
 			},
 		)
 
@@ -358,7 +357,7 @@ func TestConnectionRepositoriesConnector_WithGitHubConnection(t *testing.T) {
 	})
 
 	t.Run("returns NotImplemented for GitLab connection", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		responder := &mockResponder{}
 
 		conn := connection.NewMockConnection(t)

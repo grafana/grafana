@@ -180,14 +180,14 @@ func TestRun(t *testing.T) {
 			pluginErrorResolver := &mockPluginErrorResolver{pluginErrors: tt.pluginErrors}
 			check := New(pluginStore, pluginRepo, updateChecker, pluginErrorResolver, "12.0.0")
 
-			items, err := check.Items(context.Background())
+			items, err := check.Items(t.Context())
 			assert.NoError(t, err)
 			failures := []advisor.CheckReportFailure{}
-			err = check.Init(context.Background())
+			err = check.Init(t.Context())
 			assert.NoError(t, err)
 			for _, step := range check.Steps() {
 				for _, item := range items {
-					stepFailures, err := step.Run(context.Background(), logging.DefaultLogger, &advisor.CheckSpec{}, item)
+					stepFailures, err := step.Run(t.Context(), logging.DefaultLogger, &advisor.CheckSpec{}, item)
 					assert.NoError(t, err)
 					if len(stepFailures) > 0 {
 						failures = append(failures, stepFailures...)
@@ -207,7 +207,7 @@ func TestCheck_Item(t *testing.T) {
 		check := &check{
 			PluginStore: pluginStore,
 		}
-		item, err := check.Item(context.Background(), "invalid-uid")
+		item, err := check.Item(t.Context(), "invalid-uid")
 		assert.NoError(t, err)
 		assert.Nil(t, item)
 	})

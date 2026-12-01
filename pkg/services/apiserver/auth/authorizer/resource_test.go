@@ -95,7 +95,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_EmptySubresource_Delegates
 		subresource:       "", // empty subresource
 	}
 
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 	decision, reason, err := auth.Authorize(ctx, attrs)
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)
@@ -123,7 +123,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_KnownSubresource_RunsSubre
 	})
 
 	// Add auth info to context so it's not denied due to missing identity
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
@@ -157,7 +157,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_KnownSubresource_Denied(t 
 		"testsub": subresourceCheck,
 	})
 
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
@@ -188,7 +188,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_UnknownSubresource_Returns
 		},
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
@@ -220,7 +220,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_NonResourceRequest_Returns
 		},
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	attrs := mockAttributes{
 		isResourceRequest: false, // not a resource request
@@ -252,7 +252,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_NoIdentity_ReturnsDeny(t *
 	})
 
 	// No auth info in context
-	ctx := context.Background()
+	ctx := t.Context()
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
@@ -280,7 +280,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_DelegateCheckError(t *test
 
 	auth := NewResourceAuthorizerWithSubresourceHandlers(mockChecker, map[string]SubresourceCheck{})
 
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
@@ -310,7 +310,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_DelegateCheckError_LogsFai
 	auth := NewResourceAuthorizerWithSubresourceHandlers(mockChecker, map[string]SubresourceCheck{})
 
 	logger := &recordingLogger{}
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 	ctx = logging.Context(ctx, logger)
 
 	attrs := mockAttributes{
@@ -354,7 +354,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_DelegateCheckCanceled_Logs
 			auth := NewResourceAuthorizerWithSubresourceHandlers(mockChecker, map[string]SubresourceCheck{})
 
 			logger := &recordingLogger{}
-			ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+			ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 			ctx = logging.Context(ctx, logger)
 
 			attrs := mockAttributes{
@@ -386,7 +386,7 @@ func TestNewResourceAuthorizerWithSubresourceHandlers_DelegateCheckDenied(t *tes
 
 	auth := NewResourceAuthorizerWithSubresourceHandlers(mockChecker, map[string]SubresourceCheck{})
 
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 
 	attrs := mockAttributes{
 		isResourceRequest: true,
