@@ -116,4 +116,4 @@ The exported standalone values (`RepoOperator`, `JobsOperator` and so on) take n
    2. Next to the operator, add a Wire provider that returns a named type wrapping `inprocess.New`. Read its settings from the feature's config section. Share common dependencies through one host type, as `ServerHost` does.
    3. Register the provider in `pkg/registry/apis/wireset.go` and add the type to `ProvideOperators`.
    4. Run `make gen-go`. If Enterprise Wire output changes, open a matching `grafana-enterprise` PR and merge both together.
-4. **Test it.** Test `Build` on both kinds of `Clients`, and run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_host_test.go`). Extend the `ProvideOperators` test.
+4. **Test it.** Test `Build` on both kinds of `Clients`, and run the operator through `inprocess.New` against a fake API (see `provisioning/inprocess_test.go`). Extend the `ProvideOperators` test.

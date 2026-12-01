@@ -39,7 +39,7 @@ var Operator = runner.Operator{
 ## Tests
 
 - Test `Build` with both `runner.NewClients(cfg)` and `runner.NewLoopbackClients(&rest.Config{...})`.
-- Run the operator through `inprocess.New` against a fake API. See `provisioning/inprocess_host_test.go`.
+- Run the operator through `inprocess.New` against a fake API. See `provisioning/inprocess_test.go`.
 - Cover no NATS, host-supplied options and settings, and `ctx` cancelled before the caches sync.
 - Extend the `ProvideOperators` test when you add an in-process operator.
 - Use `testing/synctest` instead of sleeps.
