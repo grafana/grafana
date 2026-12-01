@@ -206,12 +206,13 @@ To add a visualization from a saved query, follow these steps:
    - To add it at the end of the notebook, click the **Visualization** drop-down and select **New from Saved Queries**.
 
 1. In the [**Saved queries** dialog box](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/query-transform-data/#saved-queries-dialog-box), select the query you want to use.
+1. Click **Select query**.
 
-   The new block uses the saved query title as its panel title.
+   The new block uses the saved query title as its panel title, but you can update this.
 
-Grafana suggests a visualization type based on the query results for the notebook's time range.
-If the query doesn't return enough data for a suggestion, a **No visualization found** warning displays and the block uses the default visualization.
-To choose a different visualization type, click **Change visualization**.
+Grafana selects a visualization type based on the query results for the notebook's time range.
+If the query doesn't return enough data for a selection, a **No visualization found** warning displays and the block uses the default visualization.
+To choose a different visualization type, hover over the panel header and click **Change visualization**.
 
 If you close the **Saved queries** dialog box without selecting a query, Grafana doesn't add a block.
 
