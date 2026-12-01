@@ -13,6 +13,7 @@ import (
 
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var dashboardsGVR = schema.GroupVersionResource{
@@ -1086,6 +1087,125 @@ func TestTranslateSearchQuery_StandardFieldCapabilities(t *testing.T) {
 			assert.Len(t, errs, want, errs)
 			_, errs = TranslateGlobalSearchQuery(&searchv0.GlobalSearchQuery{SearchQuery: *tc.q}, "default")
 			assert.Len(t, errs, want, errs)
+		})
+	}
+}
+
+func TestSplitByExternalType(t *testing.T) {
+	sm := ExternalType{Name: "synthetic-monitoring", SearchGroup: "synthetic-monitoring", SearchResource: "checks"}
+	other := ExternalType{Name: "other", SearchGroup: "other", SearchResource: "things"}
+	types := newExternalTypes([]ExternalType{sm, other})
+	const gr = resource.SEARCH_FIELD_GROUP_RESOURCE
+	notLinks := &resourcepb.Requirement{Key: gr, Operator: "notin", Values: []string{externalResourceGroupResource}}
+	folder := &resourcepb.Requirement{Key: resource.SEARCH_FIELD_FOLDER, Operator: "in", Values: []string{"f"}}
+	typeIn := func(names ...string) *resourcepb.Requirement {
+		return &resourcepb.Requirement{Key: externalTypeField, Operator: "in", Values: names}
+	}
+	req := func(fields ...*resourcepb.Requirement) *resourcepb.ResourceSearchRequest {
+		return &resourcepb.ResourceSearchRequest{
+			Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Namespace: "default", Group: "all", Resource: "all"}, Fields: fields},
+		}
+	}
+	filter := func(op string, values ...string) *resourcepb.Requirement {
+		return &resourcepb.Requirement{Key: gr, Operator: op, Values: values}
+	}
+
+	tests := []struct {
+		name       string
+		fields     []*resourcepb.Requirement
+		wantNative []*resourcepb.Requirement // nil: the native query is not run
+		wantLinks  []*resourcepb.Requirement // nil: the link query is not run
+	}{
+		{
+			name:       "no filter searches everything",
+			wantNative: []*resourcepb.Requirement{notLinks},
+			wantLinks:  []*resourcepb.Requirement{typeIn("other", "synthetic-monitoring")},
+		},
+		{
+			name:       "in with native and type groups searches both",
+			fields:     []*resourcepb.Requirement{filter("in", "dashboard.grafana.app/dashboards", "other/things")},
+			wantNative: []*resourcepb.Requirement{filter("in", "dashboard.grafana.app/dashboards"), notLinks},
+			wantLinks:  []*resourcepb.Requirement{typeIn("other")},
+		},
+		{
+			name:      "in with only type groups searches only links",
+			fields:    []*resourcepb.Requirement{filter("in", "synthetic-monitoring/checks")},
+			wantLinks: []*resourcepb.Requirement{typeIn("synthetic-monitoring")},
+		},
+		{
+			name:       "in with only native groups skips the link query",
+			fields:     []*resourcepb.Requirement{filter("in", "dashboard.grafana.app/dashboards")},
+			wantNative: []*resourcepb.Requirement{filter("in", "dashboard.grafana.app/dashboards"), notLinks},
+		},
+		{
+			name:       "notin removes the type and keeps the other values natively",
+			fields:     []*resourcepb.Requirement{filter("notin", "synthetic-monitoring/checks", "folder.grafana.app/folders")},
+			wantNative: []*resourcepb.Requirement{filter("notin", "folder.grafana.app/folders"), notLinks},
+			wantLinks:  []*resourcepb.Requirement{typeIn("other")},
+		},
+		{
+			name:       "notin of every type skips the link query",
+			fields:     []*resourcepb.Requirement{filter("notin", "synthetic-monitoring/checks", "other/things")},
+			wantNative: []*resourcepb.Requirement{notLinks},
+		},
+		{
+			name:       "regex narrows the types by the whole group and resource",
+			fields:     []*resourcepb.Requirement{filter("regex", "synthetic-monitoring/.*")},
+			wantNative: []*resourcepb.Requirement{filter("regex", "synthetic-monitoring/.*"), notLinks},
+			wantLinks:  []*resourcepb.Requirement{typeIn("synthetic-monitoring")},
+		},
+		{
+			name:       "regex is anchored",
+			fields:     []*resourcepb.Requirement{filter("regex", "checks")},
+			wantNative: []*resourcepb.Requirement{filter("regex", "checks"), notLinks},
+		},
+		{
+			name:       "regex matching no type skips the link query",
+			fields:     []*resourcepb.Requirement{filter("regex", `dashboard\..*`)},
+			wantNative: []*resourcepb.Requirement{filter("regex", `dashboard\..*`), notLinks},
+		},
+		{
+			name:       "notregex removes the matching types",
+			fields:     []*resourcepb.Requirement{filter("notregex", "other/.*")},
+			wantNative: []*resourcepb.Requirement{filter("notregex", "other/.*"), notLinks},
+			wantLinks:  []*resourcepb.Requirement{typeIn("synthetic-monitoring")},
+		},
+		{
+			name:       "all with several values matches no type",
+			fields:     []*resourcepb.Requirement{filter("=", "other/things", "dashboard.grafana.app/dashboards")},
+			wantNative: []*resourcepb.Requirement{filter("=", "other/things", "dashboard.grafana.app/dashboards"), notLinks},
+		},
+		{
+			name:       "other filters go to both queries",
+			fields:     []*resourcepb.Requirement{folder, filter("in", "other/things", "dashboard.grafana.app/dashboards")},
+			wantNative: []*resourcepb.Requirement{folder, filter("in", "dashboard.grafana.app/dashboards"), notLinks},
+			wantLinks:  []*resourcepb.Requirement{folder, typeIn("other")},
+		},
+		{
+			name:       "several type filters are intersected",
+			fields:     []*resourcepb.Requirement{filter("in", "other/things", "synthetic-monitoring/checks"), filter("in", "other/things")},
+			wantNative: nil,
+			wantLinks:  []*resourcepb.Requirement{typeIn("other")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			native, links := splitByExternalType(req(tt.fields...), types)
+
+			if tt.wantNative == nil {
+				assert.Nil(t, native)
+			} else if assert.NotNil(t, native) {
+				assert.Equal(t, tt.wantNative, native.Options.Fields)
+				assert.Equal(t, "all", native.Options.Key.Group)
+			}
+			if tt.wantLinks == nil {
+				assert.Nil(t, links)
+			} else if assert.NotNil(t, links) {
+				assert.Equal(t, tt.wantLinks, links.Options.Fields)
+				assert.Equal(t, externalResourceGroup, links.Options.Key.Group)
+				assert.Equal(t, externalResourceResource, links.Options.Key.Resource)
+				assert.Contains(t, links.Fields, externalTypeField)
+			}
 		})
 	}
 }

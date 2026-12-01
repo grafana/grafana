@@ -3,8 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
+	"regexp"
 	"sync"
 	"time"
 
@@ -38,7 +37,7 @@ var externalResourceGroupResource = externalResourceGroup + "/" + externalResour
 // ExternalType is one kind of external object, presented in global search as
 // the group and resource it names.
 type ExternalType struct {
-	// Name is the type, which prefixes the name of each of its links.
+	// Name is the type, as each of its links names it in externalType.
 	Name           string
 	SearchGroup    string
 	SearchResource string
@@ -59,8 +58,6 @@ type ExternalTypeLister interface {
 type externalTypes struct {
 	byName          map[string]ExternalType
 	byGroupResource map[string][]ExternalType
-	// names is sorted longest first, so a link name matches its most specific type.
-	names []string
 }
 
 func newExternalTypes(types []ExternalType) *externalTypes {
@@ -74,14 +71,7 @@ func newExternalTypes(types []ExternalType) *externalTypes {
 		}
 		out.byName[t.Name] = t
 		out.byGroupResource[t.groupResource()] = append(out.byGroupResource[t.groupResource()], t)
-		out.names = append(out.names, t.Name)
 	}
-	slices.SortFunc(out.names, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(b) - len(a)
-		}
-		return strings.Compare(a, b)
-	})
 	return out
 }
 
@@ -89,14 +79,21 @@ func (e *externalTypes) empty() bool {
 	return e == nil || len(e.byName) == 0
 }
 
-// forLink returns the type of a link from its name, which is <type>-<externalId>.
-func (e *externalTypes) forLink(name string) (ExternalType, bool) {
-	for _, n := range e.names {
-		if strings.HasPrefix(name, n+"-") {
-			return e.byName[n], true
+// matching returns the names of the types whose group and resource, written
+// {group}/{resource}, match the pattern as a whole.
+func (e *externalTypes) matching(pattern string) map[string]bool {
+	out := map[string]bool{}
+	re, err := regexp.Compile("^(?:" + pattern + ")$")
+	if err != nil {
+		// The native query rejects a pattern that does not compile.
+		return out
+	}
+	for name, t := range e.byName {
+		if re.MatchString(t.groupResource()) {
+			out[name] = true
 		}
 	}
-	return ExternalType{}, false
+	return out
 }
 
 // externalTypesTTL bounds how long a type added or removed by the plugin takes
@@ -105,15 +102,31 @@ const externalTypesTTL = 30 * time.Second
 
 // cachedExternalTypes answers from the last listing for a short while. Types are
 // cluster-scoped, so one listing serves every namespace.
+//
+// One listing runs at a time, detached from the caller that started it so that
+// a caller giving up does not fail the others. While it runs, callers get the
+// previous listing when it is recent, and otherwise wait for it, until their
+// own context ends.
 type cachedExternalTypes struct {
 	next ExternalTypeLister
 	ttl  time.Duration
 	now  func() time.Time
 
 	mu        sync.Mutex
+	fetched   bool
 	types     []ExternalType
 	expiresAt time.Time
+	inflight  *typesListing
 }
+
+type typesListing struct {
+	done  chan struct{}
+	types []ExternalType
+	err   error
+}
+
+// externalTypesListTimeout bounds one listing, which no caller's context does.
+const externalTypesListTimeout = 10 * time.Second
 
 func newCachedExternalTypes(next ExternalTypeLister, ttl time.Duration) *cachedExternalTypes {
 	return &cachedExternalTypes{next: next, ttl: ttl, now: time.Now}
@@ -121,15 +134,44 @@ func newCachedExternalTypes(next ExternalTypeLister, ttl time.Duration) *cachedE
 
 func (c *cachedExternalTypes) ExternalTypes(ctx context.Context, namespace string) ([]ExternalType, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.now().Before(c.expiresAt) {
+		defer c.mu.Unlock()
 		return c.types, nil
 	}
+	l := c.inflight
+	if l == nil {
+		l = &typesListing{done: make(chan struct{})}
+		c.inflight = l
+		go c.list(context.WithoutCancel(ctx), namespace, l)
+	}
+	// A listing too old to trust is waited for instead.
+	if c.fetched && c.now().Before(c.expiresAt.Add(c.ttl)) {
+		defer c.mu.Unlock()
+		return c.types, nil
+	}
+	c.mu.Unlock()
+
+	select {
+	case <-l.done:
+		return l.types, l.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (c *cachedExternalTypes) list(ctx context.Context, namespace string, l *typesListing) {
+	ctx, cancel := context.WithTimeout(ctx, externalTypesListTimeout)
+	defer cancel()
 	types, err := c.next.ExternalTypes(ctx, namespace)
+
 	// A failure is cached too, as no types, so a broken plugin does not add a
 	// failing call to every search.
-	c.types, c.expiresAt = types, c.now().Add(c.ttl)
-	return types, err
+	c.mu.Lock()
+	c.fetched, c.types, c.expiresAt, c.inflight = true, types, c.now().Add(c.ttl), nil
+	c.mu.Unlock()
+
+	l.types, l.err = types, err
+	close(l.done)
 }
 
 // kubernetesExternalTypes lists the ExternalResourceType objects through the

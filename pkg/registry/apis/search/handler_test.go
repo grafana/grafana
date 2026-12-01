@@ -782,7 +782,7 @@ func itemRefs(out searchv0.GlobalSearchResults) []string {
 
 func TestGlobalHandler_FilterOnExternalTypeSearchesOnlyLinks(t *testing.T) {
 	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
-		externalResourceResource: titledResponse(linkKey("synthetic-monitoring-1")),
+		externalResourceResource: rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
 	}}
 	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType}})
 
@@ -800,7 +800,7 @@ func TestGlobalHandler_FilterOnExternalTypeSearchesOnlyLinks(t *testing.T) {
 func TestGlobalHandler_MergesNativeAndLinkHits(t *testing.T) {
 	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
 		resource.GlobalSearchResource: titledResponse(dashboardKey("z-dash")),
-		externalResourceResource:      titledResponse(linkKey("synthetic-monitoring-1")),
+		externalResourceResource:      rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
 	}}
 	other := ExternalType{Name: "other", SearchGroup: "other", SearchResource: "things"}
 	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType, other}})
@@ -895,7 +895,7 @@ func TestGlobalHandler_ReturnsAHitFoundByBothQueriesOnce(t *testing.T) {
 	migrated := &resourcepb.ResourceKey{Namespace: "default", Group: "synthetic-monitoring", Resource: "checks", Name: "synthetic-monitoring-1"}
 	client := &fakeSearchByIndex{resps: map[string]*resourcepb.ResourceSearchResponse{
 		resource.GlobalSearchResource: titledResponse(migrated),
-		externalResourceResource:      titledResponse(linkKey("synthetic-monitoring-1")),
+		externalResourceResource:      rowsResponse(true, 1, true, testRow{key: linkKey("synthetic-monitoring-1"), title: "title of synthetic-monitoring-1", extType: "synthetic-monitoring"}),
 	}}
 	h := NewHandler(client, nil, noop.NewTracerProvider().Tracer("")).WithExternalTypes(fakeTypeLister{types: []ExternalType{smType}})
 

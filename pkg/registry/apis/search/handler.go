@@ -132,7 +132,15 @@ func (h *Handler) GlobalSearchFor(kinds map[schema.GroupResource]string) http.Ha
 		},
 		func(ctx context.Context, req *resourcepb.ResourceSearchRequest) (any, error) {
 			types := h.loadExternalTypes(ctx, req.GetOptions().GetKey().GetNamespace())
+			cursor, composite, err := parseExternalCursor(req.GetSearchAfter())
+			if err != nil {
+				return nil, apierrors.NewBadRequest("invalid continue token")
+			}
 			if types.empty() {
+				if composite {
+					// The types the token was made for are gone.
+					return nil, apierrors.NewBadRequest("invalid continue token")
+				}
 				res, err := h.search(ctx, req)
 				if err != nil {
 					return nil, err
@@ -141,19 +149,38 @@ func (h *Handler) GlobalSearchFor(kinds map[schema.GroupResource]string) http.Ha
 			}
 
 			native, links := splitByExternalType(req, types)
-			var nativeRes, linksRes *resourcepb.ResourceSearchResponse
-			var err error
+			switch {
+			case composite:
+				// Each query resumes from its own cursor.
+				if native != nil {
+					native.SearchAfter = cursor.Native
+				}
+				if links != nil {
+					links.SearchAfter = cursor.Links
+				}
+			case native != nil && links != nil && len(req.GetSearchAfter()) > 0:
+				// A cursor of one query cannot resume two.
+				return nil, apierrors.NewBadRequest("invalid continue token")
+			}
+			composite = composite || (native != nil && links != nil)
+
+			nativeQ, linksQ := externalQuery{req: native}, externalQuery{req: links}
 			if native != nil {
-				if nativeRes, err = h.search(ctx, native); err != nil {
+				if nativeQ.res, err = h.search(ctx, native); err != nil {
 					return nil, err
 				}
 			}
 			if links != nil {
-				if linksRes, err = h.search(ctx, links); err != nil {
-					return nil, err
+				var linksErr error
+				if linksQ.res, linksErr = h.search(ctx, links); linksErr != nil {
+					// Without the native query there is nothing else to show.
+					if native == nil {
+						return nil, linksErr
+					}
+					h.log.Warn("external resource search failed, returning the other results", "error", linksErr)
 				}
 			}
-			return externalTypeResults(native, nativeRes, links, linksRes, kind, types, req.GetLimit())
+			return externalTypeResults(nativeQ, linksQ, kind, types, req.GetLimit(), composite)
 		},
 	)
 }

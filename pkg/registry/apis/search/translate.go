@@ -987,6 +987,26 @@ func splitByExternalType(req *resourcepb.ResourceSearchRequest, types *externalT
 			if len(kept) > 0 {
 				nativeFields = append(nativeFields, &resourcepb.Requirement{Key: r.GetKey(), Operator: r.GetOperator(), Values: kept})
 			}
+		case string(resource.OperatorRegex), string(resource.OperatorNotRegex):
+			// The patterns are matched against each type's group and resource,
+			// as the whole value. A type group is never a native one, so the
+			// native query keeps the filter as it is.
+			matched := map[string]bool{}
+			for _, p := range r.GetValues() {
+				maps.Copy(matched, types.matching(p))
+			}
+			if r.GetOperator() == string(resource.OperatorRegex) {
+				for name := range allowed {
+					if !matched[name] {
+						delete(allowed, name)
+					}
+				}
+			} else {
+				for name := range matched {
+					delete(allowed, name)
+				}
+			}
+			nativeFields = append(nativeFields, r)
 		default:
 			// All with several values: a document has one type, so this matches
 			// nothing whichever values are type groups. Left to the native query
@@ -1012,6 +1032,10 @@ func splitByExternalType(req *resourcepb.ResourceSearchRequest, types *externalT
 		links.Options.Fields = append(slices.Clone(otherFields), &resourcepb.Requirement{
 			Key: externalTypeField, Operator: "in", Values: slices.Sorted(maps.Keys(allowed)),
 		})
+		// Each hit is placed in its type's group by this field.
+		if !slices.Contains(links.Fields, externalTypeField) {
+			links.Fields = append(slices.Clone(links.Fields), externalTypeField)
+		}
 		// The per-resource index facets on different fields than the global one,
 		// so only the type facet is asked for, in place of groupResource. Other
 		// facets count native hits only.
