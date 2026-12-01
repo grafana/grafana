@@ -293,7 +293,9 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       await Promise.all(bootTasks);
-      loadManifestKinds();
+      loadManifestKinds().catch((error) =>
+        logError(new Error('Failed to load the kinds of app manifests', { cause: error }))
+      );
 
       // Important that extension reducers are initialized before store
       addExtensionReducers();

@@ -1,10 +1,12 @@
+import { type AppPluginConfig } from '@grafana/data';
 import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
-import { setAppManifestsForTesting } from '@grafana/runtime/internal';
+import { setAppManifestsForTesting, setAppPluginMetas } from '@grafana/runtime/internal';
 
 import { findKind } from './coreKinds';
 import { kindsFromManifests, loadManifestKinds } from './manifestKinds';
 
 const group = 'myapp.ext.grafana.app';
+const installed = new Set(['my-app']);
 
 function manifest(kinds: AppManifestKind[], spec: Partial<AppManifest['spec']> = {}): AppManifest {
   return { spec: { appName: 'my-app', group, preferredVersion: 'v1', versions: [{ name: 'v1', kinds }], ...spec } };
@@ -28,7 +30,7 @@ const widget: AppManifestKind = {
 
 describe('kindsFromManifests', () => {
   it('builds a kind from the UI fields of a plugin manifest', () => {
-    const [kind] = kindsFromManifests([manifest([widget])]);
+    const [kind] = kindsFromManifests([manifest([widget])], installed);
 
     expect(kind).toMatchObject({
       group,
@@ -44,9 +46,10 @@ describe('kindsFromManifests', () => {
   });
 
   it('falls back to the kind, its plural and a default icon without UI fields', () => {
-    const [kind] = kindsFromManifests([
-      manifest([{ kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: 'Cluster' }]),
-    ]);
+    const [kind] = kindsFromManifests(
+      [manifest([{ kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: 'Cluster' }])],
+      installed
+    );
 
     expect(kind.getLabel({ upperFirst: false })).toBe('gadget');
     expect(kind.getPluralLabel()).toBe('Gadgets');
@@ -62,15 +65,26 @@ describe('kindsFromManifests', () => {
       { name: 'v2', kinds: [widget] },
     ];
 
-    expect(kindsFromManifests([manifest([], { versions, preferredVersion: 'v1' })])[0].kind).toBe('Old');
-    expect(kindsFromManifests([manifest([], { versions, preferredVersion: undefined })])[0].kind).toBe('Widget');
+    const [preferred] = kindsFromManifests([manifest([], { versions, preferredVersion: 'v1' })], installed);
+    const [last] = kindsFromManifests([manifest([], { versions, preferredVersion: undefined })], installed);
+
+    expect(preferred.kind).toBe('Old');
+    expect(last.kind).toBe('Widget');
   });
 
-  it('skips core groups and kinds without a resource', () => {
+  it('skips core groups, plugins this instance has not installed and kinds without a resource', () => {
     const core = manifest([widget], { group: 'dashboard.grafana.app' });
+    const notInstalled = manifest([widget], { appName: 'other-app', group: 'otherapp.ext.grafana.app' });
     const noResource = manifest([{ ...widget, resource: undefined }]);
 
-    expect(kindsFromManifests([core, noResource])).toEqual([]);
+    expect(kindsFromManifests([core, notInstalled, noResource], installed)).toEqual([]);
+  });
+
+  it('finds the installed plugin by the name of its group', () => {
+    const [kind] = kindsFromManifests([manifest([widget], { appName: 'other-name' })], new Set(['myapp']));
+
+    expect(kind.getRoute).toBeUndefined();
+    expect(kind.resource).toBe('widgets');
   });
 
   it.each([
@@ -78,15 +92,19 @@ describe('kindsFromManifests', () => {
     ['a path that leaves the app', '/a/my-app/../admin/{name}'],
     ['a route without the name', '/a/my-app/widgets'],
   ])('ignores a route to %s', (_, route) => {
-    const [kind] = kindsFromManifests([manifest([{ ...widget, extensions: { ui: { route, createRoute: route } } }])]);
+    const [kind] = kindsFromManifests(
+      [manifest([{ ...widget, extensions: { ui: { route, createRoute: route } } }])],
+      installed
+    );
 
     expect(kind.getRoute).toBeUndefined();
   });
 
   it('ignores a create route outside the app', () => {
-    const [kind] = kindsFromManifests([
-      manifest([{ ...widget, extensions: { ui: { createRoute: '/a/other-app/widgets/new' } } }]),
-    ]);
+    const [kind] = kindsFromManifests(
+      [manifest([{ ...widget, extensions: { ui: { createRoute: '/a/other-app/widgets/new' } } }])],
+      installed
+    );
 
     expect(kind.createRoute).toBeUndefined();
   });
@@ -95,6 +113,8 @@ describe('kindsFromManifests', () => {
 describe('loadManifestKinds', () => {
   it('adds the kinds from the app manifests to the registry', async () => {
     setAppManifestsForTesting([manifest([widget])]);
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    setAppPluginMetas({ 'my-app': { id: 'my-app' } as AppPluginConfig });
 
     await loadManifestKinds();
 
