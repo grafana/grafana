@@ -24,6 +24,15 @@ export interface Props<T> {
     event: React.MouseEvent<HTMLButtonElement> | React.FocusEvent<HTMLButtonElement>
   ) => void;
   readonly?: boolean;
+  /**
+   * Set when clicking the item toggles series visibility. The button then exposes
+   * whether the series is shown through aria-pressed.
+   */
+  isVisibilityToggle?: boolean;
+  /**
+   * @deprecated No longer used. The button text (the series label) is the accessible name.
+   */
+  allItemsSelected?: boolean;
 }
 
 /**
@@ -36,6 +45,7 @@ export const VizLegendListItem = <T = unknown,>({
   onLabelMouseOut,
   className,
   readonly,
+  isVisibilityToggle = false,
 }: Props<T>) => {
   const styles = useStyles2(getStyles);
 
@@ -81,7 +91,7 @@ export const VizLegendListItem = <T = unknown,>({
       <button
         disabled={readonly}
         type="button"
-        aria-pressed={!item.disabled}
+        aria-pressed={isVisibilityToggle ? !item.disabled : undefined}
         onBlur={onMouseOut}
         onFocus={onMouseOver}
         onMouseOver={onMouseOver}

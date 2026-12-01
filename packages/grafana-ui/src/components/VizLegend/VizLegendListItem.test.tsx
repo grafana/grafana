@@ -24,14 +24,19 @@ describe('VizLegendListItem', () => {
     expect(screen.getByRole('button', { name: 'CPU' })).toBeInTheDocument();
   });
 
-  it('marks visible series as pressed', () => {
-    renderItem({ item: makeItem({ label: 'CPU' }) });
+  it('marks visible series as pressed when it toggles visibility', () => {
+    renderItem({ item: makeItem({ label: 'CPU' }), isVisibilityToggle: true });
     expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('marks hidden series as not pressed without changing the accessible name', () => {
-    renderItem({ item: makeItem({ label: 'CPU', disabled: true }) });
+    renderItem({ item: makeItem({ label: 'CPU', disabled: true }), isVisibilityToggle: true });
     expect(screen.getByRole('button', { name: 'CPU' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('does not expose a pressed state when the item is not a visibility toggle', () => {
+    renderItem({ item: makeItem({ label: 'CPU' }) });
+    expect(screen.getByRole('button', { name: 'CPU' })).not.toHaveAttribute('aria-pressed');
   });
 
   it('fires click, mouseover, and mouseout callbacks', async () => {
