@@ -287,6 +287,34 @@ describe('LegacyGroupsView', () => {
     expect(screen.queryByRole('link', { name: 'Folder 00' })).not.toBeInTheDocument();
   });
 
+  it('offers to load the next page again when it fails, and loads it on retry', async () => {
+    const titles = Array.from({ length: 30 }, (_, index) => `Folder ${String(index).padStart(2, '0')}`);
+    let nextPageFailed = false;
+    server.use(
+      http.get('/api/prometheus/grafana/api/v1/rules', ({ request }) => {
+        if (new URL(request.url).searchParams.has('group_next_token') && !nextPageFailed) {
+          nextPageFailed = true;
+          return HttpResponse.json({ status: 'error', error: 'unavailable' }, { status: 503 });
+        }
+        return undefined;
+      }),
+      prometheusRulesHandler(
+        () => [...titles, 'Zeta'].map((title) => promGroup(title, title, 'cpu', [{}])),
+        titles.length
+      )
+    );
+
+    const { user } = render(<LegacyGroupsView />);
+
+    expect(await screen.findByRole('link', { name: 'Folder 00' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Legacy evaluation groups by folder' });
+    fireEvent.scroll(list.parentElement!, { target: { scrollTop: 40 * 30 } });
+
+    expect(await screen.findByText('Failed to load more results')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('link', { name: 'Zeta' })).toBeInTheDocument();
+  });
+
   it('searches group names on the server', async () => {
     server.use(
       prometheusRulesHandler(() => [
