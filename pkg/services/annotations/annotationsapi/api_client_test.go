@@ -396,23 +396,41 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		}
 	}
 
+	named := &annotationV0.Annotation{}
+	named.SetName("anno-1")
+	calls := []struct {
+		name string
+		call func(c *annotationAPIClient) error
+	}{
+		{"Create", func(c *annotationAPIClient) error { _, err := c.Create(ctx, 1, named); return err }},
+		{"Update", func(c *annotationAPIClient) error { _, err := c.Update(ctx, 1, named); return err }},
+		{"Delete", func(c *annotationAPIClient) error { return c.Delete(ctx, 1, "anno-1") }},
+		{"Search", func(c *annotationAPIClient) error { _, err := c.Search(ctx, 1, &annotations.ItemQuery{}); return err }},
+		{"ListTags", func(c *annotationAPIClient) error { _, err := c.ListTags(ctx, 1, &annotations.TagsQuery{}); return err }},
+	}
+
 	t.Run("rejections of the caller's request keep the new API's status and message", func(t *testing.T) {
 		annotationGR := annotationV0.AnnotationKind().GroupVersionResource().GroupResource()
 		for _, rejection := range []*apierrors.StatusError{
 			apierrors.NewBadRequest("invalid annotation input: end time cannot be more than 1 week in the future"),
-			apierrors.NewForbidden(annotationGR, "a-1", errors.New("insufficient permissions")),
-			apierrors.NewAlreadyExists(annotationGR, "a-1"),
+			apierrors.NewForbidden(annotationGR, "anno-1", errors.New("insufficient permissions")),
+			apierrors.NewNotFound(annotationGR, "anno-1"),
+			apierrors.NewAlreadyExists(annotationGR, "anno-1"),
 			apierrors.NewTooManyRequests("rate limited", 0),
 		} {
 			t.Run(string(rejection.Status().Reason), func(t *testing.T) {
-				c, _ := newClient(t, respondStatus(rejection))
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, _ := newClient(t, respondStatus(rejection))
 
-				_, err := c.Create(ctx, 1, &annotationV0.Annotation{})
+						err := tc.call(c)
 
-				var grafanaErr errutil.Error
-				require.ErrorAs(t, err, &grafanaErr)
-				assert.Equal(t, int(rejection.Status().Code), grafanaErr.Public().StatusCode)
-				assert.Equal(t, rejection.Status().Message, grafanaErr.Public().Message)
+						var grafanaErr errutil.Error
+						require.ErrorAs(t, err, &grafanaErr)
+						assert.Equal(t, int(rejection.Status().Code), grafanaErr.Public().StatusCode)
+						assert.Equal(t, rejection.Status().Message, grafanaErr.Public().Message)
+					})
+				}
 			})
 		}
 	})
@@ -423,12 +441,16 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 			apierrors.NewInternalError(errors.New("database unavailable")),
 		} {
 			t.Run(string(failure.Status().Reason), func(t *testing.T) {
-				c, _ := newClient(t, respondStatus(failure))
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, _ := newClient(t, respondStatus(failure))
 
-				_, err := c.Create(ctx, 1, &annotationV0.Annotation{})
+						err := tc.call(c)
 
-				require.Error(t, err)
-				assert.False(t, errors.As(err, &errutil.Error{}))
+						require.Error(t, err)
+						assert.False(t, errors.As(err, &errutil.Error{}))
+					})
+				}
 			})
 		}
 	})
