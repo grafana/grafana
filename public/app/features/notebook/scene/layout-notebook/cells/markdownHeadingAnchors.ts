@@ -95,27 +95,18 @@ export function slugifyHeading(text: string): string {
  * markdown so a fragment can never resolve to one of Grafana's app-level elements (or an id another
  * cell's heading happens to share with one). Returns null when no such heading exists.
  */
-function headingIdMatches(candidate: string, wanted: string): boolean {
-  if (candidate === wanted) {
-    return true;
-  }
-  // A heading whose id was suffixed (e.g. `table-of-contents-1`) still answers to its base slug
-  // (`table-of-contents`) so an in-cell link written against the unsuffixed fragment resolves to the
-  // heading in the same cell rather than an earlier occurrence.
-  if (candidate.startsWith(`${wanted}-`)) {
-    const suffix = candidate.slice(wanted.length + 1);
-    return /^\d+$/.test(suffix);
-  }
-  return false;
-}
-
 export function findMarkdownHeading(id: string, container?: HTMLElement | null): HTMLElement | null {
   // Prefer a heading in the same cell, so an intra-cell anchor link (e.g. "Back to Top") lands on
-  // that cell's own section instead of an earlier cell's.
+  // that cell's own section instead of an earlier cell's. Match on the heading's base slug (its
+  // slugified text) rather than on a numeric id suffix, so a heading legitimately titled "Section 1"
+  // does not answer to a link written as `#section`.
   if (container) {
     const headings = container.querySelectorAll<HTMLElement>(HEADING_SELECTOR);
     for (const heading of headings) {
-      if (headingIdMatches(heading.id, id)) {
+      if (heading.id === id) {
+        return heading;
+      }
+      if (slugifyHeading(heading.textContent ?? '') === id) {
         return heading;
       }
     }
