@@ -320,7 +320,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		Logger:         log.New("cascade-test.rulestore"),
 		SQLStore:       helper.GetEnv().SQLStore,
 	}
-	ruleCtx := identity.WithServiceIdentityContext(context.WithoutCancel(context.Background()), orgID)
+	ruleCtx := identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID)
 
 	insertRule := func(t *testing.T, folderUID, title string) {
 		t.Helper()
