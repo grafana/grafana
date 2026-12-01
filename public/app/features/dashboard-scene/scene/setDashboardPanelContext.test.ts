@@ -84,6 +84,7 @@ jest.mock('app/core/assistant/assistantSidebarState', () => ({
 const mockIsAnnotationApiAvailable = jest.mocked(isAnnotationApiAvailable);
 const mockGetFeatureFlagClient = jest.mocked(getFeatureFlagClient);
 const getBooleanValueFn = jest.fn();
+const getObjectValueFn = jest.fn();
 
 function stubFFEnabled(enabled: boolean) {
   getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
@@ -104,9 +105,10 @@ setBackendSrv({
   delete: deleteFn,
   get: getFn,
 } as unknown as BackendSrv);
-mockGetFeatureFlagClient.mockReturnValue({ getBooleanValue: getBooleanValueFn } as unknown as ReturnType<
-  typeof getFeatureFlagClient
->);
+mockGetFeatureFlagClient.mockReturnValue({
+  getBooleanValue: getBooleanValueFn,
+  getObjectValue: getObjectValueFn,
+} as unknown as ReturnType<typeof getFeatureFlagClient>);
 
 beforeEach(() => {
   postFn.mockReset();
@@ -116,6 +118,8 @@ beforeEach(() => {
   getFn.mockReset();
   mockIsAnnotationApiAvailable.mockReset();
   getBooleanValueFn.mockReset();
+  // no datasource type is enabled for streaming, which is what keeps panels clearing previous field values
+  getObjectValueFn.mockReset().mockReturnValue({ types: [] });
   stubFFEnabled(false);
   mockIsAssistantAvailable.mockReset().mockReturnValue(of(false));
   mockOpenAssistant.mockReset();
