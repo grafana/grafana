@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"sync"
 	"syscall"
@@ -168,6 +169,7 @@ func TestResponseCollector_ErrorsAndValidation(t *testing.T) {
 	})
 
 	t.Run("WriteError derives status from unclassified errors", func(t *testing.T) {
+		dnsErr := &url.Error{Op: "Get", URL: "https://example.com", Err: errors.New("no such host")}
 		for _, tc := range []struct {
 			name   string
 			err    error
@@ -175,10 +177,17 @@ func TestResponseCollector_ErrorsAndValidation(t *testing.T) {
 			source backend.ErrorSource
 		}{
 			{name: "generic", err: errors.New("boom"), status: backend.StatusInternal, source: backend.ErrorSourcePlugin},
+			{name: "wrapped generic", err: fmt.Errorf("query: %w", errors.New("boom")), status: backend.StatusInternal, source: backend.ErrorSourcePlugin},
 			{name: "timeout", err: context.DeadlineExceeded, status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
+			{name: "wrapped timeout", err: fmt.Errorf("query: %w", context.DeadlineExceeded), status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
 			{name: "os timeout", err: os.ErrDeadlineExceeded, status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
+			{name: "wrapped os timeout", err: fmt.Errorf("read: %w", os.ErrDeadlineExceeded), status: backend.StatusTimeout, source: backend.ErrorSourceDownstream},
 			{name: "permission", err: os.ErrPermission, status: backend.StatusUnauthorized, source: backend.ErrorSourcePlugin},
+			{name: "wrapped permission", err: fmt.Errorf("open: %w", os.ErrPermission), status: backend.StatusUnauthorized, source: backend.ErrorSourcePlugin},
 			{name: "connection refused", err: syscall.ECONNREFUSED, status: backend.StatusBadGateway, source: backend.ErrorSourcePlugin},
+			{name: "wrapped connection refused", err: fmt.Errorf("dial: %w", syscall.ECONNREFUSED), status: backend.StatusBadGateway, source: backend.ErrorSourcePlugin},
+			{name: "url dns error", err: dnsErr, status: backend.StatusInternal, source: backend.ErrorSourcePlugin},
+			{name: "wrapped url dns error", err: fmt.Errorf("http: %w", dnsErr), status: backend.StatusInternal, source: backend.ErrorSourcePlugin},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				c := NewResponseCollector()

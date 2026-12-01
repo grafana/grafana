@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
 	"os"
 	"sync"
 	"syscall"
@@ -193,18 +191,16 @@ func (c *ResponseCollector) Response() *backend.QueryDataResponse {
 // status code, mirroring the SDK's ErrorSourceMiddleware classification and falling
 // back to StatusInternal.
 func statusFromError(err error) backend.Status {
-	if os.IsTimeout(err) || errors.Is(err, context.DeadlineExceeded) {
-		return backend.StatusTimeout
-	}
-	if os.IsPermission(err) {
-		return backend.StatusUnauthorized
-	}
-	var (
-		urlErr *url.Error
-		netErr *net.OpError
-	)
-	if errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, syscall.ECONNREFUSED) {
-		return backend.StatusBadGateway
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if os.IsTimeout(e) {
+			return backend.StatusTimeout
+		}
+		if os.IsPermission(e) {
+			return backend.StatusUnauthorized
+		}
+		if errors.Is(e, syscall.ECONNREFUSED) {
+			return backend.StatusBadGateway
+		}
 	}
 	return backend.StatusInternal
 }
