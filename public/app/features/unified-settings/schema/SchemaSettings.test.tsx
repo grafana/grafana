@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { of, throwError } from 'rxjs';
 import { render } from 'test/test-utils';
 
+import { type InlineAssistantOptions } from '@grafana/assistant';
 import { locationService, usePluginComponent } from '@grafana/runtime';
 import {
   getPluginSettingsObject,
@@ -28,6 +29,20 @@ import {
 import { fixtures, schemaItem } from './testUtils';
 
 const fetchMock = jest.fn();
+const mockGenerate = jest.fn<Promise<void>, [InlineAssistantOptions]>();
+let mockAssistantAvailable = false;
+
+jest.mock('@grafana/assistant', () => ({
+  useAssistant: () => ({ isAvailable: mockAssistantAvailable }),
+  useInlineAssistant: () => ({ generate: mockGenerate, isGenerating: false, error: null }),
+  createTool: <T,>(
+    run: (input: T) => Promise<string>,
+    options: { validate: (input: Record<string, unknown>) => T }
+  ) => ({
+    ...options,
+    invoke: async (input: Record<string, unknown>) => run(options.validate(input)),
+  }),
+}));
 
 jest.mock('@grafana/runtime', () => {
   const actual = jest.requireActual('@grafana/runtime');
@@ -1528,6 +1543,138 @@ async function userOpen(name: string) {
 const openAdvanced = () => userOpen('Advanced');
 
 describe('schema playground', () => {
+  describe('Assistant proposals', () => {
+    beforeEach(() => {
+      mockAssistantAvailable = true;
+      mockGenerate.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      mockAssistantAvailable = false;
+      mockGenerate.mockReset();
+    });
+
+    async function startProposal(
+      item = specItem({
+        type: 'object',
+        properties: { url: { type: 'string', title: 'Service URL' } },
+      }),
+      prompt = 'Rename Service URL'
+    ) {
+      const { user } = await renderLoaded({ item });
+      await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+      await user.click(screen.getByRole('button', { name: 'Ask Assistant' }));
+      await user.type(screen.getByRole('textbox', { name: /ask assistant to focus the form/i }), prompt);
+      await user.click(screen.getByRole('button', { name: 'Propose edit' }));
+      return { user, request: mockGenerate.mock.calls[0][0] };
+    }
+
+    async function submitProposal(request: InlineAssistantOptions) {
+      const tool = request.tools?.[0];
+      if (!tool) {
+        throw new Error('Expected the settings proposal tool');
+      }
+      // The inline SDK supplies the manager; this tool does not use it.
+      await tool.invoke(
+        { field: 'url', property: 'title', text: 'API endpoint' },
+        {} as Parameters<typeof tool.invoke>[1]
+      );
+      await act(async () => request.onComplete?.('Proposal ready'));
+    }
+
+    it('reviews a validated proposal and applies it only to the draft', async () => {
+      const { user, request } = await startProposal();
+      const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+      expect(preview.getByRole('textbox', { name: 'Service URL' })).toBeVisible();
+
+      await submitProposal(request);
+      expect(screen.getByText('Draft → Assistant proposal')).toBeVisible();
+      expect(screen.getByLabelText('Installed schema')).toHaveTextContent('"title": "Service URL"');
+      expect(screen.getByLabelText('Draft schema')).toHaveTextContent('"title": "API endpoint"');
+      expect(preview.getByRole('textbox', { name: 'API endpoint' })).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Apply to draft' }));
+      expect(screen.getByRole('textbox', { name: 'code editor' })).toHaveValue(
+        JSON.stringify({ type: 'object', properties: { url: { type: 'string', title: 'API endpoint' } } }, null, 2)
+      );
+      expect(preview.getByRole('textbox', { name: 'API endpoint' })).toBeVisible();
+      expect(updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('discards a response when the draft changes during generation', async () => {
+      const { request } = await startProposal();
+      const input = screen.getByRole('textbox', { name: 'code editor' });
+      fireEvent.change(input, {
+        target: { value: '{"type":"object","properties":{"url":{"type":"string","title":"Manual edit"}}}' },
+      });
+      await submitProposal(request);
+
+      expect(await screen.findByRole('textbox', { name: 'Manual edit' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Apply to draft' })).not.toBeInTheDocument();
+    });
+
+    it('previews focused sections while keeping unselected fields and their validation rules', async () => {
+      const { user, request } = await startProposal(
+        specItem({
+          type: 'object',
+          required: ['url'],
+          'x-grafana-sections': [{ id: 'behavior', title: 'Behavior' }],
+          properties: {
+            url: { type: 'string', title: 'Service URL', format: 'uri' },
+            retries: { type: 'integer', title: 'Retries', minimum: 0, maximum: 5, default: 2 },
+            extras: {
+              type: 'object',
+              properties: { notes: { type: 'string', title: 'Notes', 'x-grafana-section': 'behavior' } },
+            },
+          },
+        }),
+        'Focus on deployment.\nGroup retries under recovery.'
+      );
+      expect(request.prompt).toBe('Focus on deployment.\nGroup retries under recovery.');
+      const preview = within(screen.getByRole('region', { name: 'Form preview' }));
+      expect(preview.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+
+      const tool = request.tools?.find(({ name }) => name === 'propose_settings_focus');
+      if (!tool) {
+        throw new Error('Expected the focused settings layout tool');
+      }
+      await tool.invoke(
+        {
+          sections: [
+            { title: 'Deployment', fields: ['url'] },
+            { title: 'Recovery', fields: ['retries'] },
+          ],
+        },
+        {} as Parameters<typeof tool.invoke>[1]
+      );
+      await act(async () => request.onComplete?.('Proposal ready'));
+
+      expect(preview.getByRole('region', { name: 'Deployment' })).toContainElement(
+        preview.getByRole('textbox', { name: 'Service URL' })
+      );
+      expect(preview.getByRole('region', { name: 'Recovery' })).toContainElement(
+        preview.getByRole('spinbutton', { name: 'Retries' })
+      );
+      const otherSettings = preview.getByRole('button', { name: 'Other settings' });
+      expect(otherSettings).toHaveAttribute('aria-expanded', 'false');
+      expect(preview.queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Apply to draft' }));
+      const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'code editor' });
+      expect(JSON.parse(editor.value)).toMatchObject({
+        required: ['url'],
+        properties: {
+          url: { format: 'uri' },
+          retries: { type: 'integer', minimum: 0, maximum: 5, default: 2 },
+          extras: { properties: { notes: { type: 'string', title: 'Notes', 'x-grafana-section': 'other-settings' } } },
+        },
+      });
+      await user.click(preview.getByRole('button', { name: 'Other settings' }));
+      expect(preview.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+      expect(updateSettings).not.toHaveBeenCalled();
+    });
+  });
+
   it('previews valid edits, retains the last valid form on error, and never writes settings', async () => {
     const { user } = await renderLoaded({
       item: specItem({ type: 'object', properties: { url: { type: 'string', title: 'Service URL' } } }),

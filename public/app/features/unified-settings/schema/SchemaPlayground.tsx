@@ -1,12 +1,14 @@
 import { css } from '@emotion/css';
 import { useEffect, useMemo, useState } from 'react';
 
+import { useAssistant } from '@grafana/assistant';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type SettingsSchema } from '@grafana/runtime/internal';
 import { Button, CodeEditor, ErrorBoundaryAlert, Stack, Text, useStyles2 } from '@grafana/ui';
 import { MonacoDiffEditor } from 'app/core/components/MonacoDiffEditor/MonacoDiffEditor';
 
+import { type DraftProposal, PlaygroundAssistant } from './PlaygroundAssistant';
 import { useSettingsEditor } from './form/SettingsEditor';
 import { SettingsForm } from './form/SettingsForm';
 import { type LoadedSettings } from './formState';
@@ -35,6 +37,7 @@ export function SchemaPlayground({
   onDraftChange: (value: string) => void;
 }) {
   const styles = useStyles2(getStyles);
+  const { isAvailable: assistantAvailable } = useAssistant();
   const original = useMemo(() => JSON.stringify(item.spec.settings.spec, null, 2), [item]);
   const [preview, setPreview] = useState(() => resolvePreview(draft, item));
   const pending = preview.draft !== draft || preview.item !== item;
@@ -42,6 +45,9 @@ export function SchemaPlayground({
   const [showDiff, setShowDiff] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [beforeReset, setBeforeReset] = useState<string>();
+  const [assistant, setAssistant] = useState<{ base: string; item: SettingsSchema; proposal?: DraftProposal }>();
+  const activeAssistant = assistant?.base === draft && assistant.item === item ? assistant : undefined;
+  const proposal = activeAssistant?.proposal;
   const changed = draft !== original;
 
   const changeText = (value: string) => {
@@ -50,6 +56,7 @@ export function SchemaPlayground({
     }
     onDraftChange(value);
     setCopyStatus('');
+    setAssistant(undefined);
   };
   const format = () => {
     try {
@@ -88,58 +95,101 @@ export function SchemaPlayground({
           )}
         </Text>
       </div>
-      <div className={styles.toolbar}>
-        <Stack gap={1}>
+      {proposal ? (
+        <Stack gap={1} wrap="wrap">
           <Button
-            variant="secondary"
-            size="sm"
-            icon="code-branch"
-            aria-pressed={showDiff}
-            onClick={() => setShowDiff(!showDiff)}
+            onClick={() => {
+              changeText(proposal.draft);
+              setPreview((previous) => resolvePreview(proposal.draft, item, previous));
+              setShowDiff(false);
+            }}
           >
-            {showDiff
-              ? t('unified-settings.preview.edit', 'Editor')
-              : t('unified-settings.preview.diff', 'Review diff')}
+            {t('unified-settings.assistant.apply', 'Apply to draft')}
           </Button>
-          <Button variant="secondary" size="sm" onClick={format}>
-            {t('unified-settings.preview.format', 'Format')}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={copy}>
-            {t('unified-settings.preview.copy', 'Copy definition')}
+          <Button variant="secondary" onClick={() => setAssistant(undefined)}>
+            {t('unified-settings.assistant.discard', 'Discard proposal')}
           </Button>
         </Stack>
-        <Stack gap={1}>
-          {beforeReset !== undefined && (
+      ) : (
+        <div className={styles.toolbar}>
+          <Stack gap={1}>
             <Button
               variant="secondary"
               size="sm"
+              icon="code-branch"
+              aria-pressed={showDiff}
+              onClick={() => setShowDiff(!showDiff)}
+            >
+              {showDiff
+                ? t('unified-settings.preview.edit', 'Editor')
+                : t('unified-settings.preview.diff', 'Review diff')}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={format}>
+              {t('unified-settings.preview.format', 'Format')}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={copy}>
+              {t('unified-settings.preview.copy', 'Copy definition')}
+            </Button>
+            {assistantAvailable &&
+              !activeAssistant &&
+              preview.model.fields.some((field) => field.path.length === 1 && !field.secret) && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="ai-sparkle"
+                  disabled={pending || Boolean(error)}
+                  onClick={() => setAssistant({ base: draft, item })}
+                >
+                  {t('unified-settings.assistant.open', 'Ask Assistant')}
+                </Button>
+              )}
+          </Stack>
+          <Stack gap={1}>
+            {beforeReset !== undefined && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  changeText(beforeReset);
+                  setBeforeReset(undefined);
+                }}
+              >
+                {t('unified-settings.preview.undo-reset', 'Undo reset')}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!changed}
               onClick={() => {
-                changeText(beforeReset);
-                setBeforeReset(undefined);
+                setBeforeReset(draft);
+                changeText(original);
               }}
             >
-              {t('unified-settings.preview.undo-reset', 'Undo reset')}
+              {t('unified-settings.preview.reset', 'Reset example')}
             </Button>
-          )}
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!changed}
-            onClick={() => {
-              setBeforeReset(draft);
-              changeText(original);
-            }}
-          >
-            {t('unified-settings.preview.reset', 'Reset example')}
-          </Button>
-        </Stack>
-      </div>
+          </Stack>
+        </div>
+      )}
+      {activeAssistant && !proposal && (
+        <PlaygroundAssistant
+          draft={draft}
+          item={item}
+          model={preview.model}
+          onCancel={() => setAssistant(undefined)}
+          onProposal={(proposal) => {
+            setAssistant((current) => (current === activeAssistant ? { ...activeAssistant, proposal } : current));
+          }}
+        />
+      )}
       <div className={styles.columns}>
         <section className={styles.column} aria-label={t('unified-settings.preview.schema', 'Settings definition')}>
           <Text element="h3">
-            {showDiff
-              ? t('unified-settings.preview.diff-title', 'Installed → draft')
-              : t('unified-settings.preview.schema', 'Settings definition')}
+            {proposal
+              ? t('unified-settings.assistant.diff', 'Draft → Assistant proposal')
+              : showDiff
+                ? t('unified-settings.preview.diff-title', 'Installed → draft')
+                : t('unified-settings.preview.schema', 'Settings definition')}
           </Text>
           <p>
             {t(
@@ -147,7 +197,7 @@ export function SchemaPlayground({
               'Editing settings.spec · v0alpha1. Use the editor’s Tab focus mode to navigate out with Tab.'
             )}
           </p>
-          <div hidden={showDiff}>
+          <div hidden={showDiff || Boolean(proposal)}>
             <CodeEditor
               value={draft}
               language="json"
@@ -163,21 +213,25 @@ export function SchemaPlayground({
               }}
             />
           </div>
-          {showDiff && (
+          {(showDiff || proposal) && (
             <MonacoDiffEditor
-              original={original}
-              modified={draft}
+              original={proposal ? draft : original}
+              modified={proposal?.draft ?? draft}
               language="json"
               height={600}
               inline
               options={{
                 ...jsonEditorOptions,
-                ariaLabel: t('unified-settings.preview.diff-label', 'Schema changes from installed to draft'),
+                ariaLabel: proposal
+                  ? t('unified-settings.assistant.diff-label', 'Settings definition changes proposed by Assistant')
+                  : t('unified-settings.preview.diff-label', 'Schema changes from installed to draft'),
               }}
             />
           )}
           <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>
-            {pending ? (
+            {proposal ? (
+              t('unified-settings.assistant.ready', 'Assistant proposal ready for review.')
+            ) : pending ? (
               t('unified-settings.preview.pending', 'Checking schema…')
             ) : error ? (
               <>
@@ -189,7 +243,7 @@ export function SchemaPlayground({
             ) : (
               t('unified-settings.preview.unchanged', 'Installed schema · no changes')
             )}
-            {copyStatus && <div>{copyStatus}</div>}
+            {!proposal && copyStatus && <div>{copyStatus}</div>}
           </div>
         </section>
         <section className={styles.column} aria-label={t('unified-settings.preview.form', 'Form preview')}>
@@ -205,7 +259,7 @@ export function SchemaPlayground({
               key={preview.revision}
               title={t('unified-settings.preview.render-error', 'This schema could not be displayed')}
             >
-              <PreviewForm model={preview.model} />
+              <PreviewForm model={proposal?.model ?? preview.model} />
             </ErrorBoundaryAlert>
           </div>
         </section>

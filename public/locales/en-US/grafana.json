@@ -19004,6 +19004,22 @@
       "success": "Succeeded",
       "success-message": "Succeeded: {{message}}"
     },
+    "assistant": {
+      "apply": "Apply to draft",
+      "cancel": "Cancel",
+      "diff": "Draft → Assistant proposal",
+      "diff-label": "Settings definition changes proposed by Assistant",
+      "discard": "Discard proposal",
+      "error": "Assistant could not generate an edit. Try again.",
+      "example": "Focus on connection and retry settings",
+      "generating": "Generating…",
+      "no-proposal": "No edit was proposed. Try describing what you want to focus on or naming a field to edit.",
+      "open": "Ask Assistant",
+      "other-settings": "Other settings",
+      "prompt": "Ask Assistant to focus the form or change field text",
+      "propose": "Propose edit",
+      "ready": "Assistant proposal ready for review."
+    },
     "bundle": {
       "applied-title_one": "Applied to {{count}} plugin",
       "applied-title_other": "Applied to {{count}} plugins",
