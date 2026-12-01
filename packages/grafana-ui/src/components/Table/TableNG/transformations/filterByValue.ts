@@ -12,6 +12,8 @@ import {
   FilterByValueType,
   FilterByValueMatch,
   type FilterByValueConfig,
+  type FilterByValueFilter,
+  resolveFilterField,
 } from '@grafana/data/internal';
 
 export interface RowFilterContext {
@@ -22,23 +24,51 @@ export interface RowFilterContext {
   parentIndex?: number;
 }
 
-export function tableFilterKey(field: Pick<Field, 'name' | 'labels'>, parentIndex?: number) {
+const displayName = (field: Pick<Field, 'name' | 'state'>) => field.state?.displayName ?? field.name;
+
+export function tableFilterKey(field: Pick<Field, 'name' | 'labels' | 'state'>, parentIndex?: number) {
   return JSON.stringify([
     field.name,
     Object.entries(field.labels ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     parentIndex,
+    // Fields that share a name and labels differ by display name.
+    displayName(field),
   ]);
 }
 
-export function matchesTableFilter(config: FilterByValueConfig, field: Field, parentIndex?: number) {
+/**
+ * Whether `predicate` refers to `field`. Given the other fields of its frame, a name and labels
+ * several of them share resolve by display name, as the transformer resolves them.
+ */
+function refersTo(predicate: FilterByValueFilter, field: Field, fields?: readonly Field[]) {
+  if (!predicate.field) {
+    return predicate.fieldName === displayName(field);
+  }
+  if (predicate.field.name !== field.name || !isEqual(predicate.field.labels, field.labels)) {
+    return false;
+  }
+  if (!fields) {
+    return true;
+  }
+  const index = resolveFilterField(fields, predicate, displayName);
+  return index >= 0 && displayName(fields[index]) === displayName(field);
+}
+
+export function matchesTableFilter(
+  config: FilterByValueConfig,
+  field: Field,
+  parentIndex?: number,
+  fields?: readonly Field[]
+) {
   return (
     config.options.target?.parentIndex === parentIndex &&
-    config.options.filters.some((predicate) =>
-      predicate.field
-        ? predicate.field.name === field.name && isEqual(predicate.field.labels, field.labels)
-        : predicate.fieldName === (field.state?.displayName ?? field.name)
-    )
+    config.options.filters.some((predicate) => refersTo(predicate, field, fields))
   );
+}
+
+/** A top-level field's frame fields, which tell apart fields that share a name and labels. */
+export function frameFields(source: DataFrame, parentIndex?: number) {
+  return parentIndex == null ? source.fields : undefined;
 }
 
 function isTableFilter(config: DataTransformerConfig, frameKey: string): config is FilterByValueConfig {
@@ -73,7 +103,7 @@ function readFieldFilters(configs: readonly DataTransformerConfig[], context: Ro
     (config): config is FilterByValueConfig =>
       isTableFilter(config, context.frameKey) &&
       !config.disabled &&
-      matchesTableFilter(config, context.field, context.parentIndex)
+      matchesTableFilter(config, context.field, context.parentIndex, frameFields(context.source, context.parentIndex))
   );
 }
 
