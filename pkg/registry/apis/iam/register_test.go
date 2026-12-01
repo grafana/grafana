@@ -37,7 +37,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/noopstorage"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/sso"
-	"github.com/grafana/grafana/pkg/registry/apis/iam/team"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/user"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/userpermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver/appinstaller"
@@ -410,6 +409,7 @@ type noopSettingService struct {
 func TestUpdateTeamLBACRulesAPIGroupWithNoopInstaller(t *testing.T) {
 	b := &IdentityAccessManagementAPIBuilder{
 		teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
+		dual:                 dualwrite.ProvideTestService(),
 		tracing:              tracing.InitializeTracerForTest(),
 	}
 	defs := iamv0.GetOpenAPIDefinitions(func(string) spec.Ref { return spec.Ref{} })
@@ -437,17 +437,28 @@ func TestUpdateTeamLBACRulesAPIGroupWithNoopInstaller(t *testing.T) {
 }
 
 func TestUpdateTeamLBACRulesAPIGroupWithoutTeamAPI(t *testing.T) {
-	tracer := tracing.InitializeTracerForTest()
-	b := &IdentityAccessManagementAPIBuilder{
-		teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
-		legacyTeamStore:      team.NewLegacyStore(nil, nil, tracer, nil),
-		tracing:              tracer,
+	for _, unified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unified=%t", unified), func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			require.NoError(t, iamv0.AddToScheme(scheme))
+			b := &IdentityAccessManagementAPIBuilder{
+				teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
+				dual:                 dualwrite.ProvideTestService(),
+				tracing:              tracing.InitializeTracerForTest(),
+			}
+			if unified {
+				b.unified = resource.NewMockResourceClient(t)
+			}
+			storage := map[string]rest.Storage{}
+			err := b.UpdateTeamLBACRulesAPIGroup(&genericapiserver.APIGroupInfo{}, builder.APIGroupOptions{
+				Scheme: scheme, OptsGetter: appinstaller.NewNoopRESTOptionsGetter(),
+			}, storage)
+			require.NoError(t, err)
+			require.NotNil(t, storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")])
+			require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
+			require.NotContains(t, storage, iamv0.UserResourceInfo.StoragePath())
+		})
 	}
-	storage := map[string]rest.Storage{}
-	err := b.UpdateTeamLBACRulesAPIGroup(&genericapiserver.APIGroupInfo{}, builder.APIGroupOptions{}, storage)
-	require.NoError(t, err)
-	require.NotNil(t, storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")])
-	require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
 }
 
 func TestUpdateUsersAPIGroup_TeamsSubresourceRequiresTeamsAPI(t *testing.T) {
