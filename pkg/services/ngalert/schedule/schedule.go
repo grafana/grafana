@@ -385,7 +385,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		}
 
 		itemFrequency := intervalSeconds / int64(sch.baseInterval.Seconds())
-		offset := jitterOffsetInTicks(item, sch.baseInterval, sch.jitterEvaluations)
+		offset := jitterOffsetInTicks(s.engine.EvalUnit(), s.engine.Interval(), sch.baseInterval, sch.jitterEvaluations)
 		isReadyToRun := intervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {

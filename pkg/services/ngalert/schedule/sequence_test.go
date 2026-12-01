@@ -271,8 +271,6 @@ func TestShouldEvaluateSequentially(t *testing.T) {
 	t.Run("sequence group with one rule", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		seqGroup := sequenceGroupName(t, "solo")
-		items := withEngine([]readyToRunItem{makeItem("a", seqGroup)})
-		require.False(t, sch.shouldEvaluateSequentially(items))
 		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup)))
 	})
 
@@ -283,11 +281,11 @@ func TestShouldEvaluateSequentially(t *testing.T) {
 		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
 	})
 
-	t.Run("sequence group is not chained when jitter by rule is enabled", func(t *testing.T) {
+	t.Run("sequence group is chained under jitter by rule", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 		sch.jitterEvaluations = JitterByRule
 		seqGroup := sequenceGroupName(t, "jitter-rule")
-		require.Equal(t, 2, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
+		require.Equal(t, 1, sequenceCount(sch, makeItem("a", seqGroup), makeItem("b", seqGroup)))
 	})
 
 	t.Run("regular group with two rules is not chained", func(t *testing.T) {
@@ -308,9 +306,8 @@ func TestShouldEvaluateSequentially(t *testing.T) {
 		require.Equal(t, 1, sequenceCount(sch, makePrometheusItem("a", "prom-group"), makePrometheusItem("b", "prom-group")))
 	})
 
-	t.Run("empty items returns false", func(t *testing.T) {
+	t.Run("no items make no sequences", func(t *testing.T) {
 		sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
-		require.False(t, sch.shouldEvaluateSequentially(nil))
 		require.Equal(t, 0, sequenceCount(sch))
 	})
 }
