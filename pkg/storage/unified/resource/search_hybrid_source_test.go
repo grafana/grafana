@@ -43,7 +43,7 @@ func TestHybridSearchDurationAttributesSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := prometheus.NewPedanticRegistry()
 			s := &searchServer{vectorMetrics: ProvideVectorMetrics(reg)}
-			ctx := context.Background()
+			ctx := t.Context()
 			if tc.identity {
 				ctx = serviceReadContext(types.TypeAccessPolicy, "assistant")
 			}
