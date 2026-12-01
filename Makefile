@@ -419,7 +419,6 @@ $(TARGZ_FILE): dist/frontend data/plugins-bundled | bin/$(OS)/$(ARCH)/grafana$(i
 	OS="$(OS)" \
 	ARCH="$(ARCH)" \
 	$(if $(ARM),GOARM="$(ARM)") \
-	GO="$(GO)" \
 	bash scripts/build-targz.sh
 
 .PHONY: build-deb

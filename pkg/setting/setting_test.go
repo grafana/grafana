@@ -26,6 +26,30 @@ const (
 	windows = "windows"
 )
 
+func TestLoadDoesNotSetZONEINFO(t *testing.T) {
+	skipStaticRootValidation = true
+
+	t.Run("unset stays unset", func(t *testing.T) {
+		t.Setenv("ZONEINFO", "")
+		require.NoError(t, os.Unsetenv("ZONEINFO"))
+
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		_, ok := os.LookupEnv("ZONEINFO")
+		require.False(t, ok)
+	})
+
+	t.Run("user value is kept", func(t *testing.T) {
+		t.Setenv("ZONEINFO", "/custom/zoneinfo.zip")
+
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		require.Equal(t, "/custom/zoneinfo.zip", os.Getenv("ZONEINFO"))
+	})
+}
+
 func TestLoadingSettings(t *testing.T) {
 	skipStaticRootValidation = true
 

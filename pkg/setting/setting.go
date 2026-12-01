@@ -58,9 +58,6 @@ const (
 	ApplicationName  = "Grafana"
 )
 
-// zoneInfo names environment variable for setting the path to look for the timezone database in go
-const zoneInfo = "ZONEINFO"
-
 // Default renderer auth token from [rendering]renderer_token.
 const DefaultRendererAuthToken = "-"
 
@@ -1598,14 +1595,6 @@ func (cfg *Cfg) validateStaticRootPath() error {
 
 func (cfg *Cfg) Load(args CommandLineArgs) error {
 	cfg.setHomePath(args)
-
-	// Fix for missing IANA db on Windows or Alpine
-	_, zoneInfoSet := os.LookupEnv(zoneInfo)
-	if !zoneInfoSet {
-		if err := os.Setenv(zoneInfo, filepath.Join(cfg.HomePath, "tools", "zoneinfo.zip")); err != nil {
-			cfg.Logger.Error("Can't set ZONEINFO environment variable", "err", err)
-		}
-	}
 
 	iniFile, err := cfg.loadConfiguration(args)
 	if err != nil {
