@@ -633,6 +633,85 @@ describe('includeAdditionalLogs', () => {
     expect(includedAdditionalLogsCount).toBe(7);
   });
 
+  it('does not let a third call bypass serialization when an earlier call settles and cleans up its chain entry first', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    const correlationsData = {
+      defaultCorrelationEditorDatasource: undefined,
+      scopedVars: {},
+      showCorrelationEditorLinks: false,
+    };
+
+    // Gate each call's own getCorrelationsData step independently, so we control settle order precisely.
+    function deferred() {
+      let resolve!: () => void;
+      const promise = new Promise<typeof correlationsData>((res) => {
+        resolve = () => res(correlationsData);
+      });
+      return { promise, resolve };
+    }
+    const gateA = deferred();
+    const gateB = deferred();
+    const gateC = deferred();
+    jest
+      .mocked(queryStateUtils.getCorrelationsData)
+      .mockImplementationOnce(() => gateA.promise)
+      .mockImplementationOnce(() => gateB.promise)
+      .mockImplementationOnce(() => gateC.promise);
+
+    const callARows = [...baselineRows, mockRow('a-1')];
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: callARows,
+      meta: [],
+      series: [],
+      queries: [],
+    });
+    // If C raced ahead of B, this would merge against callARows instead, losing B's row from the baseline.
+    const callBRows = [...callARows, mockRow('b-1')];
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: callBRows,
+      meta: [],
+      series: [],
+      queries: [],
+    });
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: [...callBRows, mockRow('c-1')],
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    const callA = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const callB = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    // Let A fully settle (and run its chain cleanup) while B is still blocked on its own gate.
+    gateA.resolve();
+    const resultA = await callA;
+
+    // Dispatched only now - right after A's cleanup ran, but before B has settled.
+    const callC = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    let callCSettled = false;
+    callC.then(() => {
+      callCSettled = true;
+    });
+
+    // Release C's own gate but NOT B's - if the cleanup wrongly dropped B's chain entry, C would run
+    // independently of B and settle here anyway; it must instead stay blocked on B.
+    gateC.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(callCSettled).toBe(false);
+
+    gateB.resolve();
+    const [resultB, resultC] = await Promise.all([callB, callC]);
+
+    expect(resultA).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 1 });
+    expect(resultB).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 2 });
+    // C must reflect a merge against B's already-applied result, not a stale baseline from before B ran.
+    expect(resultC).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 3 });
+    expect(getState().explore.panes.left!.logsResult!.rows.length).toBe(5);
+  });
+
   it('treats every row as new when there is no previous logsResult to diff against', async () => {
     const { dispatch, getState } = configureStore({
       ...defaultInitialState,

@@ -843,7 +843,15 @@ export const includeAdditionalLogs = (
     };
 
     const previousCall = includeAdditionalLogsChains.get(exploreId) ?? Promise.resolve();
-    const thisCall = previousCall.catch(() => undefined).then(run);
+    const thisCall: Promise<IncludeAdditionalLogsResult> = previousCall
+      .catch(() => undefined)
+      .then(run)
+      .finally(() => {
+        // Only clear this call's own entry - an overlapping call may have already replaced it with a newer one.
+        if (includeAdditionalLogsChains.get(exploreId) === thisCall) {
+          includeAdditionalLogsChains.delete(exploreId);
+        }
+      });
     includeAdditionalLogsChains.set(exploreId, thisCall);
     return thisCall;
   };
