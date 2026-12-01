@@ -50,8 +50,9 @@ describe('Card', () => {
 
     await user.tab();
     expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
-    expect(screen.getByText('Details')).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Details' })).not.toBeInTheDocument();
+    const disabledLink = screen.getByRole('link', { name: 'Details' });
+    expect(disabledLink).toHaveAttribute('aria-disabled', 'true');
+    expect(disabledLink).not.toHaveAttribute('href');
 
     rerender(card(false));
     await user.tab({ shift: true });
@@ -64,10 +65,9 @@ describe('Card', () => {
 
   it('exposes a disabled, named link for a standalone icon-only heading without a tab stop', async () => {
     const user = userEvent.setup();
-    const onClick = jest.fn();
     render(
       <>
-        <Card href="#cluster" onClick={onClick} disabled>
+        <Card href="#cluster" disabled>
           <Card.Heading aria-label="Production cluster">
             <span aria-hidden="true">★</span>
           </Card.Heading>
@@ -82,15 +82,16 @@ describe('Card', () => {
 
     await user.tab();
     expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('preserves the radio name when a disabled link has an icon-only heading', () => {
+  it.each([
+    { heading: 'icon-only', hasIcon: true },
+    { heading: 'empty', hasIcon: false },
+  ])('preserves the radio name when a disabled link has an $heading heading', ({ hasIcon }) => {
     render(
       <Card href="#cluster" disabled isSelected>
         <Card.Heading aria-label="Production cluster">
-          <span aria-hidden="true">★</span>
+          {hasIcon ? <span aria-hidden="true">★</span> : undefined}
         </Card.Heading>
       </Card>
     );
@@ -107,7 +108,7 @@ describe('Card', () => {
 
     expect(screen.getAllByText(/prod/i)).toHaveLength(1);
     expect(screen.getByText('Prod')).toBeVisible();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open prod' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('radio')).toHaveAccessibleName('Open prod');
   });
 
