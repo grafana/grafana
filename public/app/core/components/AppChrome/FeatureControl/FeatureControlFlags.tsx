@@ -11,7 +11,14 @@ import { FeatureControlMenu } from './FeatureControlMenu';
 import { useFeatureControlContext } from './FeatureControlProvider';
 import { PreviewAssetsMessage } from './PreviewAssetsMessage';
 
-export const FeatureControlFlags = () => {
+export const FEATURE_CONTROL_DRAG_HANDLE_CLASS = 'feature-control-drag-handle';
+
+interface FeatureControlFlagsProps {
+  /** When set, a collapse button is shown and the header acts as a drag handle */
+  onCollapse?: () => void;
+}
+
+export const FeatureControlFlags = ({ onCollapse }: FeatureControlFlagsProps) => {
   const { setIsOpen, overrides, isSuspended } = useFeatureControlContext();
   const styles = useStyles2(getStyles);
   const previewAssetsFolder = getPreviewAssetsFolder();
@@ -20,6 +27,7 @@ export const FeatureControlFlags = () => {
   return (
     <Card noMargin className={styles.card}>
       <Stack direction="row" alignItems="center">
+        {onCollapse && <Icon name="draggabledots" className={FEATURE_CONTROL_DRAG_HANDLE_CLASS} />}
         <Icon name="flask" size="xl" />
         <Text variant="h4">
           <Trans i18nKey="feature-control.title">Feature control</Trans>
@@ -27,6 +35,14 @@ export const FeatureControlFlags = () => {
 
         <div className={styles.headerActions}>
           <FeatureControlMenu />
+          {onCollapse && (
+            <IconButton
+              tooltip={t('feature-control.collapse', 'Collapse to side')}
+              variant="secondary"
+              name="angle-double-right"
+              onClick={onCollapse}
+            />
+          )}
           <IconButton
             tooltip={t('feature-control.close', 'Close')}
             variant="secondary"
@@ -86,6 +102,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     border: `1px solid ${theme.colors.border.medium}`,
   }),
   headerActions: css({
+    // keep buttons clickable without starting a drag
+    cursor: 'default',
     marginLeft: 'auto',
     display: 'flex',
     alignItems: 'center',

@@ -10048,6 +10048,7 @@
     },
     "cancel-flag": "Cancel",
     "close": "Close",
+    "collapse": "Collapse to side",
     "delete-flag": "Delete",
     "description": "Override frontend feature flags locally for testing and development purposes.",
     "disable-overrides": "Disable overrides",
@@ -10055,6 +10056,7 @@
       "label": "Remove UI and toolbar button",
       "tooltip": "Any feature flag overrides defined will remain active.<br/> Use <3>{{ param }}</3> in the URL to enable UI again."
     },
+    "expand": "Expand feature control",
     "flag-key": "Flag key",
     "flag-key-placeholder": "my-component.my-flag",
     "flag-type": "Flag type",
