@@ -88,6 +88,7 @@ type APIBuilder struct {
 	allowedTargets            []provisioning.SyncTargetType
 	supportedResourceProvider resources.SupportedResourceProvider
 	allowImageRendering       bool
+	folderCountsEnabled       bool
 	minSyncInterval           time.Duration
 
 	repoStore           grafanarest.Storage
@@ -235,6 +236,8 @@ type APIServerDeps struct {
 
 	AllowedTargets      []provisioning.SyncTargetType
 	AllowImageRendering bool
+	// FolderCountsEnabled tells the frontend whether it may call the folder /counts API.
+	FolderCountsEnabled bool
 	MinSyncInterval     time.Duration
 	IncrementalPolicy   repository.IncrementalSyncPolicy
 	// MaxFileSize caps files written through the files API; non-positive
@@ -286,6 +289,7 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		jobHistoryConfig:          deps.JobHistoryConfig,
 		allowedTargets:            deps.AllowedTargets,
 		allowImageRendering:       deps.AllowImageRendering,
+		folderCountsEnabled:       deps.FolderCountsEnabled,
 		registry:                  deps.Registry,
 		quotaGetter:               deps.QuotaGetter,
 		incrementalPolicy:         deps.IncrementalPolicy,
@@ -506,6 +510,7 @@ func RegisterAPIServer(
 			Registry:                  reg,
 			AllowedTargets:            allowedTargets,
 			AllowImageRendering:       cfg.ProvisioningAllowImageRendering,
+			FolderCountsEnabled:       cfg.ProvisioningFolderCountsEnabled,
 			MinSyncInterval:           cfg.ProvisioningMinSyncInterval,
 			IncrementalPolicy:         incrementalPolicy,
 			MaxFileSize:               cfg.ProvisioningMaxFileSize,

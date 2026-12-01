@@ -3269,6 +3269,8 @@
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3315,6 +3317,10 @@
       "recording-rules": "Aturan perekaman",
       "return-button": {
         "title": "Aturan peringatan"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
@@ -15372,6 +15378,7 @@
       "actions": "",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",

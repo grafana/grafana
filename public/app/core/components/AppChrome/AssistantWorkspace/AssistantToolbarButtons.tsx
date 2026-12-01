@@ -7,6 +7,7 @@ import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
 import { useFlagAssistantFullscreenWorkspace } from '@grafana/runtime/internal';
 import { Icon, ToolbarButton, useStyles2, useTheme2 } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { getAssistantChatIdToContinue } from 'app/core/assistant/assistantSidebarState';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
@@ -20,7 +21,6 @@ import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 
 import { AssistantChatButton } from './AssistantChatButton';
 import {
-  ASSISTANT_PLUGIN_ID,
   getPageBeforeWorkspace,
   isAssistantWorkspacePath,
   rememberPageBeforeWorkspace,
@@ -79,9 +79,9 @@ export function AssistantToolbarButtons() {
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
   const onWorkspace = isAssistantWorkspacePath(location.pathname);
 
-  const assistantComponentTitle = availableComponents.get(ASSISTANT_PLUGIN_ID)?.addedComponents[0]?.title;
+  const assistantComponentTitle = availableComponents.get(ASSISTANT_APP_ID)?.addedComponents[0]?.title;
   const assistantComponentId = assistantComponentTitle
-    ? getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, assistantComponentTitle)
+    ? getComponentIdFromComponentMeta(ASSISTANT_APP_ID, assistantComponentTitle)
     : undefined;
   // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
   const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
@@ -169,7 +169,7 @@ function useRememberPageBeforeWorkspace(
   const previousPathname = useRef(location.pathname);
   const { pathname, search, hash } = location;
   const assistantDocked =
-    !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_PLUGIN_ID;
+    !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
 
   useEffect(() => {
     const leftWorkspace = isAssistantWorkspacePath(previousPathname.current) && !onWorkspace;
