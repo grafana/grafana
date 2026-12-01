@@ -101,22 +101,35 @@ func converted(rules []rule) []rule {
 	return result
 }
 
-// writeRules makes the group's rules match g. Deletes go first, then updates, then creates.
-func (w *Writer) writeRules(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, manager utils.ManagerProperties, message string) error {
+// changes are the rule writes that make a group's rules match an import.
+type changes struct {
+	deletes []rule
+	updates []ruleUpdate
+	creates []rule
+}
+
+type ruleUpdate struct {
+	existing resource.Object
+	desired  rule
+}
+
+// changesFor works out the rule writes that make the group's rules match g.
+func (w *Writer) changesFor(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, manager utils.ManagerProperties, message string) (*changes, error) {
 	existing, err := w.listRules(ctx, c, g.FolderUID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	existing = inGroup(existing, g.Title)
 	desired, err := w.desiredRules(orgID, g, manager, message)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	wanted := make(map[string]rule, len(desired))
 	for _, d := range desired {
 		wanted[d.obj.GetName()] = d
 	}
+	result := &changes{}
 	current := make(map[string]rule, len(existing))
 	for _, e := range existing {
 		// A rule whose kind changed is deleted and created again as the other kind.
@@ -124,24 +137,69 @@ func (w *Writer) writeRules(ctx context.Context, c *clients, orgID int64, g *mod
 			current[e.obj.GetName()] = e
 			continue
 		}
+		result.deletes = append(result.deletes, e)
+	}
+	for _, d := range desired {
+		e, ok := current[d.obj.GetName()]
+		switch {
+		case !ok:
+			result.creates = append(result.creates, d)
+		case !same(e.obj, d.obj):
+			result.updates = append(result.updates, ruleUpdate{existing: e.obj, desired: d})
+		}
+	}
+	return result, nil
+}
+
+// dryRun checks the group's rule writes without making them, so that an import that would fail
+// part-way writes nothing. Admission and storage validate each write, as they will for the real one.
+func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, manager utils.ManagerProperties, message string) error {
+	ch, err := w.changesFor(ctx, c, orgID, g, manager, message)
+	if err != nil {
+		return err
+	}
+	deleted := make(map[string]bool, len(ch.deletes))
+	for _, e := range ch.deletes {
+		if err := canDelete(e, manager); err != nil {
+			return fmt.Errorf("delete rule %q of group %q: %w", e.obj.GetName(), g.Title, err)
+		}
+		deleted[e.obj.GetName()] = true
+	}
+	for _, u := range ch.updates {
+		if err := update(ctx, c, u.existing, u.desired, true); err != nil {
+			return fmt.Errorf("update rule %q of group %q: %w", u.desired.obj.GetName(), g.Title, err)
+		}
+	}
+	for _, d := range ch.creates {
+		// The rule still exists as the other kind until it is deleted, so it can't be created yet.
+		if deleted[d.obj.GetName()] {
+			continue
+		}
+		if err := create(ctx, c, d, true); err != nil {
+			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
+		}
+	}
+	return nil
+}
+
+// writeRules makes the group's rules match g. Deletes go first, then updates, then creates.
+func (w *Writer) writeRules(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, manager utils.ManagerProperties, message string) error {
+	ch, err := w.changesFor(ctx, c, orgID, g, manager, message)
+	if err != nil {
+		return err
+	}
+	for _, e := range ch.deletes {
 		if err := w.deleteRule(ctx, c, e, manager); err != nil {
 			return fmt.Errorf("delete rule %q of group %q: %w", e.obj.GetName(), g.Title, err)
 		}
 	}
-	for _, d := range desired {
-		e, ok := current[d.obj.GetName()]
-		if !ok || same(e.obj, d.obj) {
-			continue
-		}
-		if err := update(ctx, c, e.obj, d); err != nil {
-			return fmt.Errorf("update rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
+	for _, u := range ch.updates {
+		if err := update(ctx, c, u.existing, u.desired, false); err != nil {
+			return fmt.Errorf("update rule %q of group %q: %w", u.desired.obj.GetName(), g.Title, err)
 		}
 	}
-	for _, d := range desired {
-		if _, ok := current[d.obj.GetName()]; ok {
-			continue
-		}
-		if err := create(ctx, c, d); err != nil {
+	for _, d := range ch.creates {
+		if err := create(ctx, c, d, false); err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
 		}
 	}
@@ -219,18 +277,18 @@ func sameJSON(a, b any) bool {
 	return reflect.DeepEqual(decoded[0], decoded[1])
 }
 
-func update(ctx context.Context, c *clients, existing resource.Object, d rule) error {
+func update(ctx context.Context, c *clients, existing resource.Object, d rule, dryRun bool) error {
 	d.obj.SetResourceVersion(existing.GetResourceVersion())
 	d.obj.SetUID(existing.GetUID())
-	_, err := c.rules[d.kind.Kind()].Update(ctx, d.id(c.namespace), d.obj, resource.UpdateOptions{ResourceVersion: existing.GetResourceVersion()})
+	_, err := c.rules[d.kind.Kind()].Update(ctx, d.id(c.namespace), d.obj, resource.UpdateOptions{ResourceVersion: existing.GetResourceVersion(), DryRun: dryRun})
 	return err
 }
 
 // create creates the rule. A rule with the same UID can already exist in another group, when its UID
 // is set explicitly rather than derived from its position, and is then moved into this group.
-func create(ctx context.Context, c *clients, d rule) error {
+func create(ctx context.Context, c *clients, d rule, dryRun bool) error {
 	client := c.rules[d.kind.Kind()]
-	_, err := client.Create(ctx, d.id(c.namespace), d.obj, resource.CreateOptions{})
+	_, err := client.Create(ctx, d.id(c.namespace), d.obj, resource.CreateOptions{DryRun: dryRun})
 	if !apierrors.IsAlreadyExists(err) && !apierrors.IsConflict(err) {
 		return err
 	}
@@ -238,12 +296,26 @@ func create(ctx context.Context, c *clients, d rule) error {
 	if getErr != nil {
 		return err
 	}
-	return update(ctx, c, existing, d)
+	return update(ctx, c, existing, d, dryRun)
 }
 
 // deleteRule deletes the rule if the manager may delete it. Deleting through the rules API checks
 // the rule against its own stored manager, so the check against the converting manager is made here.
 func (w *Writer) deleteRule(ctx context.Context, c *clients, r rule, manager utils.ManagerProperties) error {
+	if err := canDelete(r, manager); err != nil {
+		return err
+	}
+	return w.retryWhileSequenceMember(ctx, func(ctx context.Context) error {
+		err := c.rules[r.kind.Kind()].Delete(ctx, r.id(c.namespace), resource.DeleteOptions{})
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	})
+}
+
+// canDelete reports whether manager may delete the rule.
+func canDelete(r rule, manager utils.ManagerProperties) error {
 	stored, err := storedManager(r.obj)
 	if err != nil {
 		return err
@@ -257,13 +329,7 @@ func (w *Writer) deleteRule(ctx context.Context, c *clients, r rule, manager uti
 			},
 		})
 	}
-	return w.retryWhileSequenceMember(ctx, func(ctx context.Context) error {
-		err := c.rules[r.kind.Kind()].Delete(ctx, r.id(c.namespace), resource.DeleteOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		return err
-	})
+	return nil
 }
 
 // storedManager reads the manager the rule was written by, the way the rules API reads it on write.

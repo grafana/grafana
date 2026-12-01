@@ -83,8 +83,9 @@ func (w *Writer) clientsFor(orgID int64) (*clients, error) {
 }
 
 // ReplaceGroups replaces each group's rules with the given ones and keeps the group's rule sequence
-// in step. The groups are written one after the other, and a group's writes are not atomic: a failed
-// write leaves the group partly written, and writing the same groups again completes it.
+// in step. Every rule write is first made as a dry run, so an import that fails validation writes
+// nothing. The groups are then written one after the other, and the writes are not atomic: a write
+// that fails anyway leaves the groups partly written, and writing the same groups again completes them.
 //
 // Rule admission rejects deleting a rule that still belongs to a sequence, so rules that a group no
 // longer contains are first removed from its sequence. Rules have to exist before a sequence can
@@ -93,6 +94,11 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 	c, err := w.clientsFor(orgID)
 	if err != nil {
 		return err
+	}
+	for _, g := range groups {
+		if err := w.dryRun(ctx, c, orgID, g, manager, message); err != nil {
+			return err
+		}
 	}
 	for _, g := range groups {
 		if err := w.shrink(ctx, c, orgID, g); err != nil {

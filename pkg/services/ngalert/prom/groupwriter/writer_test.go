@@ -148,6 +148,39 @@ func TestReplaceGroups(t *testing.T) {
 		require.Equal(t, "second", updates[0].([]models.UpdateRule)[0].Message)
 	})
 
+	t.Run("dry-runs every rule write before making it", func(t *testing.T) {
+		w, clients, _ := setup(t)
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, alert, rec)}, convertedManager, ""))
+		require.Equal(t, []string{"create AlertRule alert", "create RecordingRule rec"}, clients.DryRuns)
+
+		clients.DryRuns = nil
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 120, alert, rec)}, convertedManager, ""))
+		require.Equal(t, []string{"update AlertRule alert", "update RecordingRule rec"}, clients.DryRuns)
+	})
+
+	t.Run("an import that fails validation writes nothing", func(t *testing.T) {
+		broken := newRule("broken", false)
+		broken.Condition = "missing"
+
+		t.Run("in the same group", func(t *testing.T) {
+			w, clients, store := setup(t)
+			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
+			clients.Ops = nil
+
+			require.Error(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 120, rec, broken)}, convertedManager, ""))
+			require.Empty(t, clients.Ops)
+			require.Contains(t, stored(store), "alert")
+			require.NotContains(t, stored(store), "broken")
+		})
+
+		t.Run("in another group", func(t *testing.T) {
+			w, clients, store := setup(t)
+			require.Error(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec), group("h", 60, broken)}, convertedManager, ""))
+			require.Empty(t, clients.Ops)
+			require.Empty(t, stored(store))
+		})
+	})
+
 	t.Run("a rule that changes kind is deleted and created again", func(t *testing.T) {
 		w, clients, store := setup(t)
 		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, newRule("x", true))}, convertedManager, ""))
