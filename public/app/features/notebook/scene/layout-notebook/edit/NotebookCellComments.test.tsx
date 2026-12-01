@@ -22,7 +22,7 @@ function Provider({ target, children }: CommentsProviderProps) {
 // What the shared comments UI hands the notebook for a cell; each test says what it wants to see.
 let anchor: CommentsAnchor | undefined;
 const toggle = jest.fn();
-const useAnchor = jest.fn((anchorId: string) => (anchorId === 'cell-1' ? anchor : undefined));
+const useAnchor = jest.fn((anchorId: string) => (anchorId === 'md1' ? anchor : undefined));
 
 function buildCell(id?: string) {
   return new NotebookCellItem({
@@ -48,17 +48,17 @@ describe('NotebookCellComments', () => {
     jest.clearAllMocks();
   });
 
-  it('puts an add-comment button on the cell, anchored to its id', () => {
-    render(<NotebookCellComments cell={buildCell('cell-1')} />);
+  it('puts an add-comment button on the cell, anchored to its element name', () => {
+    render(<NotebookCellComments cell={buildCell()} />);
 
-    expect(useAnchor).toHaveBeenCalledWith('cell-1');
+    expect(useAnchor).toHaveBeenCalledWith('md1');
     expect(screen.getByRole('button', { name: 'Add comment' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('counts the comments and opens them on click', async () => {
     anchor = anAnchor({ count: 3 });
 
-    const { user } = render(<NotebookCellComments cell={buildCell('cell-1')} />);
+    const { user } = render(<NotebookCellComments cell={buildCell()} />);
     const button = screen.getByRole('button', { name: 'Show comments (3)' });
     expect(button).toHaveTextContent('3');
 
@@ -70,7 +70,7 @@ describe('NotebookCellComments', () => {
     anchor = anAnchor({ count: 1, isOpen: true });
     const onActiveChange = jest.fn();
 
-    render(<NotebookCellComments cell={buildCell('cell-1')} onActiveChange={onActiveChange} />);
+    render(<NotebookCellComments cell={buildCell()} onActiveChange={onActiveChange} />);
 
     expect(screen.getByRole('button', { name: 'Hide comments (1)' })).toHaveAttribute('aria-expanded', 'true');
     expect(onActiveChange).toHaveBeenLastCalledWith(true);
@@ -80,7 +80,7 @@ describe('NotebookCellComments', () => {
     const setElement = jest.fn();
     anchor = anAnchor({ setElement });
 
-    render(<NotebookCellComments cell={buildCell('cell-1')} />);
+    render(<NotebookCellComments cell={buildCell()} />);
 
     expect(setElement).toHaveBeenCalledWith(screen.getByRole('button', { name: 'Add comment' }));
   });
@@ -88,7 +88,7 @@ describe('NotebookCellComments', () => {
   it('shows nothing on a cell without comments to someone who cannot comment', () => {
     anchor = anAnchor({ canWrite: false, count: 0 });
 
-    render(<NotebookCellComments cell={buildCell('cell-1')} />);
+    render(<NotebookCellComments cell={buildCell()} />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
@@ -96,7 +96,7 @@ describe('NotebookCellComments', () => {
   it('still shows the comments of a cell to someone who cannot comment', () => {
     anchor = anAnchor({ canWrite: false, count: 2 });
 
-    render(<NotebookCellComments cell={buildCell('cell-1')} />);
+    render(<NotebookCellComments cell={buildCell()} />);
 
     expect(screen.getByRole('button', { name: 'Show comments (2)' })).toBeInTheDocument();
   });
@@ -104,16 +104,45 @@ describe('NotebookCellComments', () => {
   it('shows nothing where comments are not available', () => {
     anchor = undefined;
 
-    render(<NotebookCellComments cell={buildCell('cell-1')} />);
+    render(<NotebookCellComments cell={buildCell()} />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('renders nothing for a cell that has no id yet', () => {
+  it('shows the button on a cell the server has not given an id yet', () => {
+    render(<NotebookCellComments cell={buildCell(undefined)} />);
+
+    expect(screen.getByRole('button', { name: 'Add comment' })).toBeInTheDocument();
+    expect(useAnchor).toHaveBeenCalledWith('md1');
+  });
+
+  it('does not depend on the server id: the anchor is the same with or without one', () => {
+    render(<NotebookCellComments cell={buildCell('server-id')} />);
+
+    expect(useAnchor).toHaveBeenCalledWith('md1');
+    expect(useAnchor).not.toHaveBeenCalledWith('server-id');
+  });
+
+  it('keeps the button revealed while the comments are open or there are any', () => {
+    anchor = anAnchor({ count: 2 });
+    const { rerender } = render(<NotebookCellComments cell={buildCell()} />);
+    expect(screen.getByRole('button', { name: 'Show comments (2)' }).parentElement).toHaveClass(
+      'notebook-cell-controls-pinned'
+    );
+
+    anchor = anAnchor({ count: 0, isOpen: true });
+    rerender(<NotebookCellComments cell={buildCell()} />);
+    expect(screen.getByRole('button', { name: 'Hide comments' }).parentElement).toHaveClass(
+      'notebook-cell-controls-pinned'
+    );
+  });
+
+  it('leaves the button to the cell hover when there is nothing to keep it for', () => {
     render(<NotebookCellComments cell={buildCell()} />);
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(useAnchor).not.toHaveBeenCalled();
+    const gutter = screen.getByRole('button', { name: 'Add comment' }).parentElement;
+    expect(gutter).toHaveClass('notebook-cell-controls');
+    expect(gutter).not.toHaveClass('notebook-cell-controls-pinned');
   });
 });
 

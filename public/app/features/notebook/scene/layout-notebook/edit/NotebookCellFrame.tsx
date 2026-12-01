@@ -307,6 +307,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     position: 'relative',
     scrollMarginTop: theme.spacing(14),
     scrollMarginBottom: theme.spacing(4),
+    // On the frame, not only while editing: the comment button is a control a reader gets too.
+    [`&:hover > .${NOTEBOOK_CELL_CONTROLS_CLASS}, &:focus-within > .${NOTEBOOK_CELL_CONTROLS_CLASS}`]: {
+      opacity: 1,
+      pointerEvents: 'auto',
+    },
   }),
   frameEditing: css({
     // Wide enough for the drag handle and the add-cell button side by side.
@@ -316,10 +321,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     [theme.breakpoints.up('md')]: {
       paddingLeft: theme.spacing(10),
       marginLeft: theme.spacing(-10),
-    },
-    [`&:hover > .${NOTEBOOK_CELL_CONTROLS_CLASS}, &:focus-within > .${NOTEBOOK_CELL_CONTROLS_CLASS}`]: {
-      opacity: 1,
-      pointerEvents: 'auto',
     },
   }),
   frameFocusable: css({
