@@ -1,54 +1,62 @@
 package search
 
 import (
-	"context"
 	"slices"
-	"time"
+	"sync"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// routedSearchBackend keeps local maintenance on the default backend. The
-// prototype can opt one index into the alternate backend.
+// The embedded backend handles startup and maintenance without depending on
+// the adapter. Only eligible searches open and update a remote index.
 type routedSearchBackend struct {
 	resource.SearchBackend
-	remote  resource.SearchBackend
-	key     resource.NamespacedResource
-	enabled func(string) bool
+	newRemote   func(resource.NamespacedResource) (*grpcSearchBackend, error)
+	enabled     func(string) bool
+	closeRemote func()
+
+	mu      sync.Mutex
+	remotes map[resource.NamespacedResource]*grpcSearchBackend
 }
 
-func (b *routedSearchBackend) backend(key resource.NamespacedResource) resource.SearchBackend {
-	if key == b.key && b.enabled(key.Namespace) {
-		return b.remote
+func (b *routedSearchBackend) RemoteBackendForSearch(key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) (resource.SearchBackend, error) {
+	if key.Namespace == "" || key.Group != dashboardGroup || key.Resource != dashboardResource ||
+		!supportsRemoteSearch(req) || !b.enabled(key.Namespace) {
+		return nil, nil
 	}
-	return b.SearchBackend
-}
-
-func (b *routedSearchBackend) GetIndex(key resource.NamespacedResource) resource.ResourceIndex {
-	return b.backend(key).GetIndex(key)
-}
-
-func (b *routedSearchBackend) PeekIndex(key resource.NamespacedResource) resource.ResourceIndex {
-	return b.backend(key).PeekIndex(key)
-}
-
-func (b *routedSearchBackend) GetOpenIndexes() []resource.NamespacedResource {
-	keys := b.SearchBackend.GetOpenIndexes()
-	if !b.enabled(b.key.Namespace) {
-		return keys
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if remote := b.remotes[key]; remote != nil {
+		return remote, nil
 	}
-	keys = slices.DeleteFunc(slices.Clone(keys), func(key resource.NamespacedResource) bool { return key == b.key })
-	if b.remote.PeekIndex(b.key) != nil {
-		keys = append(keys, b.key)
+	remote, err := b.newRemote(key)
+	if err != nil {
+		return nil, err
 	}
-	return keys
+	if b.remotes == nil {
+		b.remotes = make(map[resource.NamespacedResource]*grpcSearchBackend)
+	}
+	b.remotes[key] = remote
+	return remote, nil
 }
 
-func (b *routedSearchBackend) BuildIndex(ctx context.Context, key resource.NamespacedResource, size int64, reason string, build resource.BuildFn, update resource.UpdateFn, rebuild bool, lastImportTime time.Time, maxFreshSnapshotAge time.Duration, opts resource.BuildIndexOptions) (resource.ResourceIndex, error) {
-	return b.backend(key).BuildIndex(ctx, key, size, reason, build, update, rebuild, lastImportTime, maxFreshSnapshotAge, opts)
+func supportsRemoteSearch(req *resourcepb.ResourceSearchRequest) bool {
+	if req.GetIsDeleted() || len(req.GetFederated()) > 0 || len(req.GetFacet()) > 0 {
+		return false
+	}
+	unsupported := func(requirement *resourcepb.Requirement) bool {
+		return requirement.GetOperator() == string(resource.OperatorRegex) || requirement.GetOperator() == string(resource.OperatorNotRegex)
+	}
+	options := req.GetOptions()
+	return !slices.ContainsFunc(options.GetFields(), func(requirement *resourcepb.Requirement) bool {
+		return requirement.GetKey() == resource.SEARCH_FIELD_FOLDER_TREE || unsupported(requirement)
+	}) && !slices.ContainsFunc(options.GetLabels(), unsupported)
 }
 
 func (b *routedSearchBackend) Stop() {
-	b.remote.Stop()
+	if b.closeRemote != nil {
+		b.closeRemote()
+	}
 	b.SearchBackend.Stop()
 }

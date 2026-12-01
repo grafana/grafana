@@ -966,6 +966,10 @@ const (
 	// Allow recursive folder filters in per-resource search APIs
 	FlagSearchPerResourceFolderTree = "search.perResourceFolderTree"
 
+	// FlagSearchElasticsearchPilot
+	// Use the configured Elasticsearch search adapter for the pilot dashboard namespace
+	FlagSearchElasticsearchPilot = "search.elasticsearchPilot"
+
 	// FlagAlertingHybridSearch
 	// Enables hybrid (lexical and semantic) search for alert rules in unified storage
 	FlagAlertingHybridSearch = "alerting.hybridSearch"

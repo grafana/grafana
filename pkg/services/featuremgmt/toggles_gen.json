@@ -6574,6 +6574,20 @@
     },
     {
       "metadata": {
+        "name": "search.elasticsearchPilot",
+        "resourceVersion": "1796035611300",
+        "creationTimestamp": "2026-11-30T10:46:51Z"
+      },
+      "spec": {
+        "description": "Use the configured Elasticsearch search adapter for the pilot dashboard namespace",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-search-and-storage",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "search.perResourceFolderTree",
         "resourceVersion": "1793306194106",
         "creationTimestamp": "2026-10-22T13:32:34Z",

@@ -3014,6 +3014,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "search.elasticsearchPilot",
+			Description:  "Use the configured Elasticsearch search adapter for the pilot dashboard namespace",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaSearchAndStorageSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:        "alerting.hybridSearch",
 			Description: "Enables hybrid (lexical and semantic) search for alert rules in unified storage",
 			Stage:       FeatureStageExperimental,
