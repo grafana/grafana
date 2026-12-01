@@ -7,17 +7,56 @@
  */
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
-export function addHeadingIds(container: HTMLElement): void {
-  const used = new Set<string>();
+function collectHeadingContainers(container: HTMLElement): HTMLElement[] {
+  if (document.contains(container)) {
+    const containers = Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+    return containers.length > 0 ? containers : [container];
+  }
+  return [container];
+}
 
-  container.querySelectorAll(HEADING_SELECTOR).forEach((heading) => {
+export function reconcileHeadingIds(): void {
+  const containers = Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+  const headings = containers.flatMap((container) =>
+    Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
+  );
+  headings.forEach((heading) => {
+    heading.id = '';
+  });
+  const used = new Set<string>();
+  headings.forEach((heading) => {
+    const base = slugifyHeading(heading.textContent ?? '');
+    if (!base) {
+      return;
+    }
+    let id = base;
+    for (let suffix = 1; used.has(id); suffix++) {
+      id = `${base}-${suffix}`;
+    }
+    used.add(id);
+    heading.id = id;
+  });
+}
+
+export function addHeadingIds(container: HTMLElement): void {
+  const containers = collectHeadingContainers(container);
+  const headings = containers.flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(HEADING_SELECTOR)));
+
+  // Clear any ids these headings already had so a re-run (e.g. after an edit) does not keep
+  // accumulating `-1`, `-2` suffixes.
+  headings.forEach((heading) => {
+    heading.id = '';
+  });
+
+  const used = new Set<string>();
+  headings.forEach((heading) => {
     const base = slugifyHeading(heading.textContent ?? '');
     if (!base) {
       return;
     }
 
-    // Repeated headings in one cell get the same `-1`, `-2` suffixes GitHub gives them, so a link to
-    // the second one resolves to the second one.
+    // Repeated headings (within one cell or across cells) get the same `-1`, `-2` suffixes GitHub
+    // gives them, so a link to the second one resolves to it.
     let id = base;
     for (let suffix = 1; used.has(id); suffix++) {
       id = `${base}-${suffix}`;
@@ -46,7 +85,32 @@ export function slugifyHeading(text: string): string {
  * markdown so a fragment can never resolve to one of Grafana's app-level elements (or an id another
  * cell's heading happens to share with one). Returns null when no such heading exists.
  */
-export function findMarkdownHeading(id: string): HTMLElement | null {
+function headingIdMatches(candidate: string, wanted: string): boolean {
+  if (candidate === wanted) {
+    return true;
+  }
+  // A heading whose id was suffixed (e.g. `table-of-contents-1`) still answers to its base slug
+  // (`table-of-contents`) so an in-cell link written against the unsuffixed fragment resolves to the
+  // heading in the same cell rather than an earlier occurrence.
+  if (candidate.startsWith(`${wanted}-`)) {
+    const suffix = candidate.slice(wanted.length + 1);
+    return /^\d+$/.test(suffix);
+  }
+  return false;
+}
+
+export function findMarkdownHeading(id: string, container?: HTMLElement | null): HTMLElement | null {
+  // Prefer a heading in the same cell, so an intra-cell anchor link (e.g. "Back to Top") lands on
+  // that cell's own section instead of an earlier cell's.
+  if (container) {
+    const headings = container.querySelectorAll<HTMLElement>(HEADING_SELECTOR);
+    for (const heading of headings) {
+      if (headingIdMatches(heading.id, id)) {
+        return heading;
+      }
+    }
+  }
+
   const headings = document.querySelectorAll<HTMLElement>(
     '.markdown-html h1, .markdown-html h2, .markdown-html h3, .markdown-html h4, .markdown-html h5, .markdown-html h6'
   );

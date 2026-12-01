@@ -8,7 +8,7 @@ import { LoadingPlaceholder, useStyles2 } from '@grafana/ui';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { useFocusExtension } from './focusExtension';
-import { addHeadingIds, findMarkdownHeading, headingIdFromHash } from './markdownHeadingAnchors';
+import { addHeadingIds, findMarkdownHeading, headingIdFromHash, reconcileHeadingIds } from './markdownHeadingAnchors';
 import { headingBoldWeight, headingStyles } from './markdownHeadingStyles';
 
 const MarkdownCellEditor = lazy(() =>
@@ -106,6 +106,10 @@ export function MarkdownCell({
       return;
     }
     addHeadingIds(containerRef.current);
+    return () => {
+      // Reconcile the remaining cells once this one has left the DOM.
+      requestAnimationFrame(() => reconcileHeadingIds());
+    };
   }, [html, isEditing]);
 
   useEffect(() => {
@@ -218,7 +222,8 @@ function handleAnchorClick(event: MouseEvent) {
     return;
   }
 
-  const destination = findMarkdownHeading(id);
+  const container = anchor?.closest('.markdown-html') as HTMLElement | null;
+  const destination = findMarkdownHeading(id, container);
   if (!destination) {
     return;
   }
