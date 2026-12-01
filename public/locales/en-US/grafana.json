@@ -17066,6 +17066,7 @@
       "confirmText-disable-service-account": "Disable service account",
       "placeholder-search-service-account-by-name": "Search service account by name",
       "sub-title": "Service accounts and their tokens can be used to authenticate against the Grafana API. Find out more in our <2>documentation.</2>",
+      "sub-title-cloud-access-policies": "To send metrics, logs, traces or profiles to Grafana Cloud, use <2>Cloud access policies</2> instead.",
       "title-delete-service-account": "Delete service account",
       "title-disable-service-account": "Disable service account"
     },
