@@ -7,16 +7,26 @@
  */
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 
+function notebookHeadingContainers(): HTMLElement[] {
+  // `.markdown-html` is Grafana's generic markdown class (plugin help, panel descriptions, ...), so
+  // only containers that live inside a notebook cell are in scope for notebook heading ids.
+  const scoped = Array.from(document.querySelectorAll<HTMLElement>('[data-notebook-cell-key] .markdown-html'));
+  if (scoped.length > 0) {
+    return scoped;
+  }
+  return Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+}
+
 function collectHeadingContainers(container: HTMLElement): HTMLElement[] {
   if (document.contains(container)) {
-    const containers = Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+    const containers = notebookHeadingContainers();
     return containers.length > 0 ? containers : [container];
   }
   return [container];
 }
 
 export function reconcileHeadingIds(): void {
-  const containers = Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+  const containers = notebookHeadingContainers();
   const headings = containers.flatMap((container) =>
     Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
   );
@@ -111,9 +121,15 @@ export function findMarkdownHeading(id: string, container?: HTMLElement | null):
     }
   }
 
-  const headings = document.querySelectorAll<HTMLElement>(
-    '.markdown-html h1, .markdown-html h2, .markdown-html h3, .markdown-html h4, .markdown-html h5, .markdown-html h6'
-  );
+  const containers = notebookHeadingContainers();
+  const headings =
+    containers.length > 0
+      ? containers.flatMap((container) => Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR)))
+      : Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.markdown-html h1, .markdown-html h2, .markdown-html h3, .markdown-html h4, .markdown-html h5, .markdown-html h6'
+          )
+        );
   for (const heading of headings) {
     if (heading.id === id) {
       return heading;
