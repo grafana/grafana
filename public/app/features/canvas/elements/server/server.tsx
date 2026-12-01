@@ -1,6 +1,4 @@
-import { css } from '@emotion/css';
-
-import { type GrafanaTheme2, type LinkModel } from '@grafana/data';
+import { type LinkModel } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type ColorDimensionConfig, type ScalarDimensionConfig } from '@grafana/schema';
 import { type DimensionContext } from 'app/features/dimensions/context';
