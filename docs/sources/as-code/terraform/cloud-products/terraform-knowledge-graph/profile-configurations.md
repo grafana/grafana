@@ -9,16 +9,22 @@ keywords:
   - Profile Configuration
   - Profile Correlation
   - Pyroscope
-canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/terraform-knowledge-graph/profile-configurations/
+canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/cloud-products/terraform-knowledge-graph/profile-configurations/
 aliases:
   - ../../infrastructure-as-code/terraform/terraform-knowledge-graph/profile-configurations/
+  - ../../terraform-knowledge-graph/profile-configurations/
+  - ../../../infrastructure-as-code/terraform/terraform-knowledge-graph/profile-configurations/
 ---
 
 # Configure profile correlation using Terraform
 
-Profile configurations in [Knowledge Graph](/docs/grafana-cloud/knowledge-graph/) allow you to define how continuous profiling data is queried and correlated with entities. You can specify data sources, entity matching rules, and label mappings for performance profiling.
+Profile configurations in [Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/) allow you to define how continuous profiling data is queried and correlated with entities. You can specify data sources, entity matching rules, and label mappings for performance profiling.
 
-For information about configuring profile correlation in the Knowledge Graph UI, refer to [Configure profiles correlation](/docs/grafana-cloud/knowledge-graph/configure/profiles-correlation/).
+{{< admonition type="note" >}}
+The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
+{{< /admonition >}}
+
+For information about configuring profile correlation in the Knowledge Graph UI, refer to [Configure profiles correlation](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/profiles-correlation/).
 
 ## Basic profile configuration
 
@@ -298,7 +304,7 @@ After applying the Terraform configuration, verify that:
 
 ## Related documentation
 
-- [Configure profiles correlation in Knowledge Graph](/docs/grafana-cloud/knowledge-graph/configure/profiles-correlation/)
-- [Get started with Terraform for Knowledge Graph](../getting-started/)
-- [Pyroscope documentation](/docs/pyroscope/latest/)
-- [Grafana Agent profiling](/docs/agent/latest/flow/reference/components/pyroscope.scrape/)
+- [Configure profiles correlation in Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/profiles-correlation/)
+- [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
+- [Pyroscope documentation](https://grafana.com/docs/pyroscope/latest/)
+- [Grafana Agent profiling](https://grafana.com/docs/agent/latest/flow/reference/components/pyroscope.scrape/)

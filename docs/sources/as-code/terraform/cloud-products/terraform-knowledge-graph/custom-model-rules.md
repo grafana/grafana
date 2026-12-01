@@ -9,16 +9,22 @@ keywords:
   - Custom Model Rules
   - Entity Models
   - Prometheus
-canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/terraform-knowledge-graph/custom-model-rules/
+canonical: https://grafana.com/docs/grafana/latest/as-code/terraform/cloud-products/terraform-knowledge-graph/custom-model-rules/
 aliases:
   - ../../infrastructure-as-code/terraform/terraform-knowledge-graph/custom-model-rules/
+  - ../../terraform-knowledge-graph/custom-model-rules/
+  - ../../../infrastructure-as-code/terraform/terraform-knowledge-graph/custom-model-rules/
 ---
 
 # Create custom model rules using Terraform
 
-Custom model rules in [Knowledge Graph](/docs/grafana-cloud/knowledge-graph/) allow you to define how entities are discovered and modeled based on Prometheus queries. These rules enable you to create custom entity types, define their relationships, and specify how they should be enriched with additional data.
+Custom model rules in [Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/) allow you to define how entities are discovered and modeled based on Prometheus queries. These rules enable you to create custom entity types, define their relationships, and specify how they should be enriched with additional data.
 
-For information about managing entities and relations in the Knowledge Graph UI, refer to [Manage entities and relations](/docs/grafana-cloud/knowledge-graph/configure/manage-entities-relations/).
+{{< admonition type="note" >}}
+The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
+{{< /admonition >}}
+
+For information about managing entities and relations in the Knowledge Graph UI, refer to [Manage entities and relations](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/manage-entities-relations/).
 
 ## Basic custom model rules
 
@@ -430,6 +436,6 @@ After applying the Terraform configuration, verify that:
 
 ## Related documentation
 
-- [Manage entities and relations in Knowledge Graph](/docs/grafana-cloud/knowledge-graph/configure/manage-entities-relations/)
-- [Get started with Terraform for Knowledge Graph](../getting-started/)
-- [Knowledge graph basics](/docs/grafana-cloud/knowledge-graph/knowledge-graph-basics/)
+- [Manage entities and relations in Knowledge Graph](https://grafana.com/docs/grafana-cloud/knowledge-graph/configure/manage-entities-relations/)
+- [Get started with Terraform for Knowledge Graph](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-knowledge-graph/getting-started/)
+- [Knowledge graph basics](https://grafana.com/docs/grafana-cloud/knowledge-graph/knowledge-graph-basics/)
