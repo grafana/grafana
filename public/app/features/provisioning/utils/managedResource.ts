@@ -144,6 +144,11 @@ export function isTopPluginManagedFolder(
   );
 }
 
+/** True when a plugin-managed folder may not be changed outside the plugin; an unknown `managerAllowsEdits` counts. */
+export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem & { kind: string }): boolean {
+  return isPluginManagedFolder(item) && !item?.managerAllowsEdits;
+}
+
 /** True when a list item (folder DTO / search hit) is managed through the repository (git) flow. */
 export function isItemManagedByRepository(item?: ManagedResourceItem): boolean {
   return item?.managedBy === ManagerKind.Repo;

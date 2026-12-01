@@ -11,7 +11,10 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { type RepoType } from 'app/features/provisioning/Wizard/types';
 import { BulkMoveProvisionedResource } from 'app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource';
 import { DeleteProvisionedFolderForm } from 'app/features/provisioning/components/Folders/DeleteProvisionedFolderForm';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
+import {
+  isItemManagedByRepository,
+  isPluginManagedFolderReadOnly,
+} from 'app/features/provisioning/utils/managedResource';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowModalReactEvent } from 'app/types/events';
 import { type FolderDTO } from 'app/types/folders';
@@ -53,9 +56,11 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   const isProvisionedFolder = isItemManagedByRepository(folder);
   // Only a `folder` target repository has a root folder, and it shares the repository's name
   const isProvisionedRootFolder = repository?.target === 'folder' && folder.uid === repository.name;
+  const isPluginFolderReadOnly = isPluginManagedFolderReadOnly({ ...folder, kind: 'folder' });
   // The provisioned root folder and folders in a read-only repo can be neither moved nor deleted
-  const canMoveFolder = canEditFolders && !isProvisionedRootFolder && !isReadOnlyRepo;
-  const canDeleteFolders = canDeleteFoldersPermissions && !isProvisionedRootFolder && !isReadOnlyRepo;
+  const canMoveFolder = canEditFolders && !isProvisionedRootFolder && !isReadOnlyRepo && !isPluginFolderReadOnly;
+  const canDeleteFolders =
+    canDeleteFoldersPermissions && !isProvisionedRootFolder && !isReadOnlyRepo && !isPluginFolderReadOnly;
 
   const onMove = async (destinationUID: string) => {
     await moveFolder({ folderUID: folder.uid, destinationUID: destinationUID });
@@ -175,7 +180,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
     </Menu>
   );
 
-  if (!canViewPermissions && !canMoveFolder && !canDeleteFolders) {
+  if (!canViewPermissions && !canMoveFolder && !canDeleteFolders && !(isPluginFolderReadOnly && showManageOwners)) {
     return null;
   }
 

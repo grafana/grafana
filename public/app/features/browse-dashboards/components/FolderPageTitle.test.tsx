@@ -37,6 +37,14 @@ describe('FolderPageTitle', () => {
     expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
   });
 
+  it('keeps the title read-only on a plugin-managed folder whose plugin does not allow edits', () => {
+    render(<FolderPageTitle title="App folder" folder={{ ...pluginFolder, managerAllowsEdits: false }} />);
+
+    expect(screen.getByRole('heading', { name: 'App folder' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
+    expect(screen.getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+  });
+
   it('renders the extra controls', () => {
     render(
       <FolderPageTitle title="App folder" folder={pluginFolder}>
