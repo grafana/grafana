@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from 'test/test-utils';
 
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownCell, resetInitialHashRestorationForTests } from './MarkdownCell';
@@ -252,6 +252,75 @@ describe('MarkdownCell', () => {
       expect(() => fireEvent.click(screen.getByRole('link', { name: 'Broken' }))).not.toThrow();
       expect(scrollIntoView).not.toHaveBeenCalled();
       scrollIntoView.mockRestore();
+    });
+
+    it('leaves external links, suffix-matching paths, and links with different query params to the browser', async () => {
+      const markdown: CellContentKind = {
+        kind: 'Markdown',
+        spec: {
+          text: [
+            '[External](https://example.com/notebooks/nb1#herbs)',
+            '[Other route](/other-app/notebooks/nb1#herbs)',
+            '[Different query](/notebooks/nb1?from=now-6h#herbs)',
+            '## Herbs',
+          ].join('\n\n'),
+        },
+      };
+      const scrollIntoView = jest.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      const { container } = render(<MarkdownCell content={markdown} isEditing={false} onChange={jest.fn()} />, {
+        historyOptions: { initialEntries: ['/notebooks/nb1?from=now-1h'] },
+      });
+
+      let handledByComponent: boolean | undefined;
+      const stopJsdomNavigation = (e: Event) => {
+        handledByComponent = e.defaultPrevented;
+        e.preventDefault();
+      };
+      container.addEventListener('click', stopJsdomNavigation);
+
+      try {
+        for (const [name, expectedHref] of [
+          ['External', 'https://example.com/notebooks/nb1#herbs'],
+          ['Other route', '/other-app/notebooks/nb1#herbs'],
+          ['Different query', '/notebooks/nb1?from=now-6h#herbs'],
+        ]) {
+          handledByComponent = undefined;
+          const link = await screen.findByRole('link', { name });
+          expect(link).toHaveAttribute('href', expectedHref);
+          fireEvent.click(link);
+          expect(handledByComponent).toBe(false);
+        }
+      } finally {
+        container.removeEventListener('click', stopJsdomNavigation);
+      }
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(locationService.getLocation().hash).toBe('');
+      scrollIntoView.mockRestore();
+    });
+
+    it('scrolls smoothly when the link matches the current notebook under appSubUrl and search', async () => {
+      const originalAppSubUrl = config.appSubUrl;
+      config.appSubUrl = '/grafana';
+      const markdown: CellContentKind = {
+        kind: 'Markdown',
+        spec: { text: '[Herbs](/grafana/notebooks/nb1?from=now-1h#herbs)\n\n## Herbs' },
+      };
+      const scrollIntoView = jest.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      try {
+        render(<MarkdownCell content={markdown} isEditing={false} onChange={jest.fn()} />, {
+          historyOptions: { initialEntries: ['/notebooks/nb1?from=now-1h'] },
+        });
+
+        const click = fireEvent.click(await screen.findByRole('link', { name: 'Herbs' }));
+
+        expect(click).toBe(false);
+        expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+        expect(locationService.getLocation().hash).toBe('#herbs');
+      } finally {
+        config.appSubUrl = originalAppSubUrl;
+        scrollIntoView.mockRestore();
+      }
     });
   });
 

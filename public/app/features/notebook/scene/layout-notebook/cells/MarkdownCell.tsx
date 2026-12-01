@@ -3,8 +3,9 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 
 import { type GrafanaTheme2, renderTextPanelMarkdown } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { LoadingPlaceholder, MarkdownHTML, useStyles2 } from '@grafana/ui';
+import { toComparablePath } from 'app/core/navigation/comparablePath';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { useFocusExtension } from './focusExtension';
@@ -121,33 +122,21 @@ export function MarkdownCell({
     // Keep in-page hash links pointed at the current notebook URL so a modified click (or hover)
     // opens the notebook with its path and query preserved instead of resolving against the
     // document's <base href>.
+    const rewrittenAnchors = new WeakMap<HTMLAnchorElement, string>();
     const rewriteHashLinks = () => {
-      const { pathname, search } = locationService.getLocation();
+      const current = locationService.getLocation();
       el.querySelectorAll('a').forEach((anchor) => {
-        const href = anchor.getAttribute('href') ?? '';
-        const hashIndex = href.indexOf('#');
-        if (hashIndex < 0) {
+        const fragment =
+          rewrittenAnchors.get(anchor) ?? resolveInPageHash(anchor.getAttribute('href') ?? '', current);
+        if (!fragment) {
           return;
         }
-        // Only in-page fragment links belong to this notebook; leave external, cross-app and
-        // panel-hash links untouched.
-        let url: URL;
-        try {
-          url = new URL(href, `${window.location.origin}${pathname}${search}`);
-        } catch {
-          return;
-        }
-        // Match on the notebook path only: the rewritten href carries the app subpath (and possibly
-        // orgId/search params) that locationService's router-relative values omit.
-        if (url.pathname !== pathname && !url.pathname.endsWith(pathname)) {
-          return;
-        }
-        const fragment = href.slice(hashIndex);
+        rewrittenAnchors.set(anchor, fragment);
         // Use createHref so the app subpath (basename) and orgId are applied, matching other
         // notebook links; a bare pathname/search string omits them.
         const rewritten = locationService
           .getHistory()
-          .createHref({ pathname, search, hash: fragment });
+          .createHref({ pathname: current.pathname, search: current.search, hash: fragment });
         anchor.setAttribute('href', rewritten);
       });
     };
@@ -220,6 +209,47 @@ export function MarkdownCell({
 }
 
 /**
+ * Returns the `#fragment` if `href` points to the current notebook page (matching origin,
+ * app-subpath-stripped pathname, and query string), or undefined for external links, other routes,
+ * or links with different query parameters.
+ */
+function resolveInPageHash(href: string, current: { pathname: string; search: string }): string | undefined {
+  const hashIndex = href.indexOf('#');
+  if (hashIndex < 0) {
+    return undefined;
+  }
+
+  let resolved: URL;
+  try {
+    resolved = new URL(href, `${window.location.origin}${current.pathname}${current.search}`);
+  } catch {
+    return undefined;
+  }
+
+  if (resolved.origin !== window.location.origin) {
+    return undefined;
+  }
+
+  if (toComparablePath(resolved.pathname, config.appSubUrl) !== toComparablePath(current.pathname, config.appSubUrl)) {
+    return undefined;
+  }
+
+  // Compare against both the router-relative search and the createHref-normalized search (which
+  // may include orgId injected by HistoryWrapper) so rewritten in-page links still match.
+  if (resolved.search !== current.search) {
+    const normalizedCurrent = new URL(
+      locationService.getHistory().createHref({ pathname: current.pathname, search: current.search }),
+      window.location.origin
+    );
+    if (resolved.search !== normalizedCurrent.search) {
+      return undefined;
+    }
+  }
+
+  return href.slice(hashIndex);
+}
+
+/**
  * Jumps to the heading a table-of-contents link names, smoothly. The target may be in another cell,
  * so it is looked up in the document rather than inside this cell. Handling the click here also
  * keeps Grafana's global link interceptor from turning the hash into an instant jump.
@@ -232,29 +262,8 @@ function handleAnchorClick(event: MouseEvent) {
   }
 
   const anchor = event.target instanceof Element ? event.target.closest('a') : null;
-  const href = anchor?.getAttribute('href') ?? '';
-  const hashIndex = href.indexOf('#');
-  if (hashIndex < 0) {
-    return;
-  }
-
-  // Only in-page notebook fragments are handled here; external or cross-app links (including
-  // their own hashes) must be left to the browser.
-  const current = locationService.getLocation();
-  let resolved: URL;
-  try {
-    resolved = new URL(href, `${window.location.origin}${current.pathname}${current.search}`);
-  } catch {
-    return;
-  }
-  // Match on the notebook path only; the rewritten href carries the app subpath (and possibly
-  // orgId/search params) that locationService's router-relative values omit.
-  if (resolved.pathname !== current.pathname && !resolved.pathname.endsWith(current.pathname)) {
-    return;
-  }
-
-  const hash = href.slice(hashIndex);
-  const id = headingIdFromHash(hash);
+  const hash = resolveInPageHash(anchor?.getAttribute('href') ?? '', locationService.getLocation());
+  const id = hash ? headingIdFromHash(hash) : undefined;
   if (!id) {
     return;
   }
