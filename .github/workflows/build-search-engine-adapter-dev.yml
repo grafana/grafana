@@ -43,4 +43,4 @@ jobs:
           set -euo pipefail
           docker push "$IMAGE"
           digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE" | jq -er .digest)
-          printf 'Adapter image: `%s@%s`\n' "$IMAGE_REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Adapter image: %s@%s\n' "$IMAGE_REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"
