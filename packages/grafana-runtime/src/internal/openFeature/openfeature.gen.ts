@@ -62,8 +62,6 @@ export const FlagKeys = {
   AlertingListViewV2PreviewToggle: "alertingListViewV2PreviewToggle",
   /** Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting */
   AlertingMigrationWizardUI: "alertingMigrationWizardUI",
-  /** Enables the new Alerting navigation structure with improved menu grouping */
-  AlertingNavigationV2: "alertingNavigationV2",
   /** Uses Prometheus rules as the primary source of truth for ruler-enabled data sources */
   AlertingPrometheusRulesPrimary: "alertingPrometheusRulesPrimary",
   /** Enables the UI functionality to recover and view deleted alert rules */
@@ -710,17 +708,6 @@ export const useFlagAlertingListViewV2PreviewToggle = (options?: ReactFlagEvalua
  */
 export const useFlagAlertingMigrationWizardUI = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alertingMigrationWizardUI", false, options).value;
-};
-
-/**
- * Enables the new Alerting navigation structure with improved menu grouping
- *
- * **Details:**
- * - flag key: `alertingNavigationV2`
- * - default value: `true`
- */
-export const useFlagAlertingNavigationV2 = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alertingNavigationV2", true, options).value;
 };
 
 /**
