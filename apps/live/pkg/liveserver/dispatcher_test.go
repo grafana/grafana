@@ -57,9 +57,9 @@ func TestDispatcherOnSubscriptionReady(t *testing.T) {
 			}),
 		},
 	})
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
-	ctx := identity.WithRequester(context.Background(),
+	ctx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
 
 	reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: "stacks-1/ds/some-uid/search"})
@@ -81,9 +81,9 @@ func TestDispatcherNoSubscriptionReadyWithoutCallback(t *testing.T) {
 			live.ScopeGrafana: Features{"dashboard": &recordingHandler{}},
 		},
 	})
-	client, _, err := centrifuge.NewClient(context.Background(), node, newDummyTransport("test"))
+	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
 	require.NoError(t, err)
-	ctx := identity.WithRequester(context.Background(),
+	ctx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
 
 	reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: "stacks-1/grafana/dashboard/uid/abc"})
