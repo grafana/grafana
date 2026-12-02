@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 
 import { Trans, t } from '@grafana/i18n';
 import { Box, EmptyState, LoadingBar, Text, useStyles2 } from '@grafana/ui';
-import { type GrafanaPromRuleGroupDTO, PromRuleType } from 'app/types/unified-alerting-dto';
+import { type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { FolderListRow } from '../folder-browsing/FolderListRow';
 import { RuleListSkeleton } from '../rule-row/RuleListSkeleton';
@@ -199,7 +199,7 @@ function EmptyResult({ search }: { search: LegacyGroupsListingArg }) {
     return (
       <EmptyState
         variant="completed"
-        message={t('alerting.gma-rule-list.legacy-groups.no-groups', 'No legacy groups with alert rules')}
+        message={t('alerting.gma-rule-list.legacy-groups.no-groups', 'No legacy groups')}
       />
     );
   }
@@ -239,13 +239,10 @@ function groupKey(group: GrafanaPromRuleGroupDTO) {
   return `${group.folderUid}/${group.name}`;
 }
 
-/** Folders with at least one alert rule, in API order: by full path with alertingRuleGroupSortByFolderFullpath. */
+/** Folders in API order: by full path with alertingRuleGroupSortByFolderFullpath. */
 function groupByFolder(pages: LegacyGroupsPage[]): LegacyGroupsFolder[] {
   const byUid = new Map<string, LegacyGroupsFolder>();
   for (const group of pages.flatMap((page) => page.groups)) {
-    if (!group.rules.some((rule) => rule.type !== PromRuleType.Recording)) {
-      continue;
-    }
     let folder = byUid.get(group.folderUid);
     if (!folder) {
       folder = { uid: group.folderUid, path: splitFolderPath(group.file), groups: [] };

@@ -244,7 +244,7 @@ describe('LegacyGroupsView', () => {
     mockBoundingClientRect({ height: 40, width: 800 });
   });
 
-  it("lists folders that hold groups with alert rules in the server's order, with the parent path", async () => {
+  it("lists every folder that holds a group, recording-only ones too, in the server's order, with the parent path", async () => {
     server.use(
       prometheusRulesHandler(() => [
         promGroup('Zeta', 'zeta', 'latency', [{}]),
@@ -260,7 +260,7 @@ describe('LegacyGroupsView', () => {
 
     expect(await screen.findByRole('link', { name: 'Zeta' })).toBeInTheDocument();
     const folderLinks = screen.getAllByRole('link').map((link) => link.textContent);
-    expect(folderLinks).toEqual(['Platform', 'db', 'Teams/Ops', 'Zeta']);
+    expect(folderLinks).toEqual(['Alpha', 'Platform', 'db', 'Teams/Ops', 'Zeta']);
     expect(screen.getByRole('link', { name: 'db' }).closest('li')).toHaveTextContent('dbPlatform');
   });
 
@@ -361,15 +361,6 @@ describe('LegacyGroupsView', () => {
     await user.type(screen.getByRole('textbox', { name: 'Search by group name' }), 'users');
 
     expect(await screen.findByText('Looking for a folder? Use the folder filter.')).toBeInTheDocument();
-  });
-
-  it('says there are no groups with alert rules when only recording-rule groups exist', async () => {
-    server.use(prometheusRulesHandler(() => [promGroup('Alpha', 'alpha', 'recording-only', [{ type: 'recording' }])]));
-
-    render(<LegacyGroupsView />);
-
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Alpha' })).not.toBeInTheDocument();
   });
 
   it('shows how many groups each folder holds', async () => {
@@ -505,7 +496,7 @@ describe('LegacyGroupsView', () => {
     expect(await within(dialog).findByText('Platform / cpu already exists')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Convert' }));
 
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
   it('shows how many rules moved when an update fails, and Retry moves the rest', async () => {
@@ -523,7 +514,7 @@ describe('LegacyGroupsView', () => {
     expect(await within(dialog).findByText('1 of 2 rules moved')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
   it('counts a rule changed elsewhere once when a retry fails again', async () => {
@@ -571,7 +562,7 @@ describe('LegacyGroupsView', () => {
 
     expect(await screen.findByText('Failed to load more results')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
   it('moves a rule that someone else saved during the conversion by reading it again', async () => {
@@ -580,7 +571,7 @@ describe('LegacyGroupsView', () => {
     const { user } = await expandPlatform();
     await convertCpu(user);
 
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
   it('keeps the rules in the group when the user cannot create rules in the existing subfolder', async () => {
@@ -679,6 +670,6 @@ describe('LegacyGroupsView', () => {
     const { user } = await expandPlatform();
     await convertCpu(user);
 
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
+    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 });
