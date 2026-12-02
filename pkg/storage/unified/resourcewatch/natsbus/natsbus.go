@@ -117,7 +117,7 @@ var _ resourcebus.Subscription = subscription{}
 
 func (s subscription) WaitReady(ctx context.Context) error {
 	err := s.Subscription.WaitReady(ctx)
-	if errors.Is(err, natsclient.ErrPermissionViolation) || errors.Is(err, natsclient.ErrMaxSubscriptionsExceeded) {
+	if errors.Is(err, natsclient.ErrPermissionViolation) {
 		return fmt.Errorf("%w: %w", resourcebus.ErrSubscriptionRejected, err)
 	}
 	return err

@@ -3,10 +3,12 @@ package nats
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	natsclient "github.com/nats-io/nats.go"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -86,7 +88,7 @@ func TestVerifiedSubscriptionRejectsDeniedSubject(t *testing.T) {
 	require.NoError(t, allowed.WaitReady(ctx))
 }
 
-func TestVerifiedSubscriptionRejectsBrokerLimit(t *testing.T) {
+func TestVerifiedSubscriptionAfterBrokerLimit(t *testing.T) {
 	server, err := natsserver.NewServer(&natsserver.Options{
 		DontListen: true, NoLog: true, NoSigs: true, MaxSubs: 1,
 	})
@@ -95,18 +97,113 @@ func TestVerifiedSubscriptionRejectsBrokerLimit(t *testing.T) {
 	t.Cleanup(server.Shutdown)
 	require.True(t, server.ReadyForConnections(time.Second))
 	subscriber := newTestSubscriber(t, server)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 
 	first, err := subscriber.Subscribe(ctx, "grafana.first", func(string, []byte) {}, WithVerifiedReadiness(nil))
 	require.NoError(t, err)
-	defer func() { require.NoError(t, first.Unsubscribe()) }()
 	require.NoError(t, first.WaitReady(ctx))
 
 	excess, err := subscriber.Subscribe(ctx, "grafana.excess", func(string, []byte) {}, WithVerifiedReadiness(nil))
 	require.NoError(t, err)
-	defer func() { require.NoError(t, excess.Unsubscribe()) }()
-	require.ErrorIs(t, excess.WaitReady(ctx), natsclient.ErrMaxSubscriptionsExceeded)
+	conn, err := subscriber.get(ctx)
+	require.NoError(t, err)
+	require.NoError(t, conn.FlushWithContext(ctx))
+	require.ErrorIs(t, conn.LastError(), natsclient.ErrMaxSubscriptionsExceeded)
+	limitErrors := subscriber.metrics.asyncErrors.WithLabelValues(asyncErrorLabels(nil, natsclient.ErrMaxSubscriptionsExceeded))
+	require.Eventually(t, func() bool {
+		return testutil.ToFloat64(limitErrors) == 1
+	}, time.Second, time.Millisecond)
+
+	require.NoError(t, excess.Unsubscribe())
+	require.NoError(t, first.Unsubscribe())
+	received := make(chan string, 1)
+	next, err := subscriber.Subscribe(ctx, "grafana.next", func(_ string, data []byte) { received <- string(data) }, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, next.Unsubscribe()) }()
+	require.NoError(t, next.WaitReady(ctx))
+	require.ErrorIs(t, conn.LastError(), natsclient.ErrMaxSubscriptionsExceeded, "the previous connection error is still present")
+
+	publisher := newTestPublisher(t, server)
+	require.NoError(t, publisher.Publish(ctx, "grafana.next", []byte("delivered")))
+	select {
+	case message := <-received:
+		require.Equal(t, "delivered", message)
+	case <-ctx.Done():
+		t.Fatal("the subscription did not deliver after a slot became available")
+	}
+}
+
+func TestVerifiedSubscriptionSignalsSlowConsumerGap(t *testing.T) {
+	server := startTestServer(t)
+	subscriber := newTestSubscriber(t, server)
+	publisher := newTestPublisher(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	blocked, resume := make(chan struct{}), make(chan struct{})
+	gap := make(chan struct{}, 1)
+	handle, err := subscriber.Subscribe(ctx, "grafana.slow", func(_ string, data []byte) {
+		if string(data) == "block" {
+			close(blocked)
+			select {
+			case <-resume:
+			case <-ctx.Done():
+			}
+		}
+	}, WithVerifiedReadiness(nil), WithOnReconnect(func() {
+		select {
+		case gap <- struct{}{}:
+		default:
+		}
+	}))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, handle.Unsubscribe()) }()
+	raw := handle.(*reconnectingSubscription).Subscription.(*verifiedSubscription)
+	require.NoError(t, raw.SetPendingLimits(1, -1))
+	require.NoError(t, handle.WaitReady(ctx))
+	require.NoError(t, publisher.Publish(ctx, "grafana.slow", []byte("block")))
+	select {
+	case <-blocked:
+	case <-ctx.Done():
+		t.Fatal("first delivery did not start")
+	}
+	for range 4 {
+		require.NoError(t, publisher.Publish(ctx, "grafana.slow", []byte("queued")))
+	}
+	require.Eventually(t, func() bool {
+		drops, err := raw.Dropped()
+		return err == nil && drops > 0
+	}, time.Second, time.Millisecond)
+	close(resume)
+
+	select {
+	case <-gap:
+	case <-ctx.Done():
+		t.Fatal("the slow consumer drop did not signal recovery")
+	}
+}
+
+func TestReconnectVerificationTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var failure error
+		cfg := subscribeConfig{
+			onReconnect:     func() { t.Error("reconnect verification did not succeed") },
+			onDeliveryError: func(err error) { failure = err },
+		}
+		flush := func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		notifyWhenResubscribed(t.Context(), flush, cfg)
+		require.ErrorIs(t, failure, context.DeadlineExceeded)
+
+		failure = nil
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		notifyWhenResubscribed(ctx, flush, cfg)
+		require.NoError(t, failure, "subscription shutdown must not report a verification failure")
+	})
 }
 
 func TestSubscriberStarted(t *testing.T) {

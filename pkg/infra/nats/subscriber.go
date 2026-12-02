@@ -70,7 +70,8 @@ func WithOnReconnect(fn func()) SubscribeOption {
 
 // WithVerifiedReadiness makes WaitReady check the broker's permission result
 // for this subscription. Messages are delivered after WaitReady succeeds.
-// onDeliveryError, when set, is called if delivery terminates unexpectedly.
+// onDeliveryError, when set, is called if delivery or reconnect verification
+// fails. WithOnReconnect also signals when delivery resumes after client drops.
 func WithVerifiedReadiness(onDeliveryError func(error)) SubscribeOption {
 	return func(c *subscribeConfig) {
 		c.verifyReady = true
@@ -142,12 +143,24 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 		s.metrics.handlerDuration.Observe(time.Since(start).Seconds())
 	}
 
+	var verified *verifiedSubscription
+	if cfg.verifyReady {
+		deliveryCtx, cancel := context.WithCancel(ctx)
+		verified = &verifiedSubscription{
+			ctx:     deliveryCtx,
+			cancel:  cancel,
+			deliver: deliver,
+			onError: cfg.onDeliveryError,
+			onGap:   cfg.onReconnect,
+		}
+	}
+
 	var removeReconnect func()
 	if cfg.onReconnect != nil {
 		// Register before SUB so a reconnect during subscription setup cannot be lost.
 		onReconnect := cfg.onReconnect
-		if cfg.verifyReady {
-			onReconnect = func() { go notifyWhenResubscribed(ctx, nc, cfg) }
+		if verified != nil {
+			onReconnect = func() { go notifyWhenResubscribed(verified.ctx, nc.FlushWithContext, cfg) }
 		}
 		removeReconnect = s.onReconnect(onReconnect)
 	}
@@ -163,6 +176,9 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 		raw, err = nc.Subscribe(subject, deliver)
 	}
 	if err != nil {
+		if verified != nil {
+			verified.cancel()
+		}
 		if removeReconnect != nil {
 			removeReconnect()
 		}
@@ -180,15 +196,9 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 	}
 	ready := &readySubscription{Subscription: raw, conn: nc}
 	var sub Subscription = ready
-	if cfg.verifyReady {
-		deliveryCtx, cancel := context.WithCancel(ctx)
-		sub = &verifiedSubscription{
-			readySubscription: ready,
-			ctx:               deliveryCtx,
-			cancel:            cancel,
-			deliver:           deliver,
-			onError:           cfg.onDeliveryError,
-		}
+	if verified != nil {
+		verified.readySubscription = ready
+		sub = verified
 	}
 	if removeReconnect != nil {
 		sub = &reconnectingSubscription{Subscription: sub, remove: removeReconnect}
@@ -212,6 +222,7 @@ type verifiedSubscription struct {
 	cancel  context.CancelFunc
 	deliver natsclient.MsgHandler
 	onError func(error)
+	onGap   func()
 	mu      sync.Mutex
 	started bool
 }
@@ -225,11 +236,12 @@ func (s *verifiedSubscription) WaitReady(ctx context.Context) error {
 	if s.started {
 		return nil
 	}
-	if err := flushVerifiedSubscription(ctx, s.conn); err != nil {
+	if err := s.readySubscription.WaitReady(ctx); err != nil {
 		return err
 	}
 	// The server can reply to PING even if it rejected SUB. A nonblocking
 	// read surfaces that subscription's permission error or a queued message.
+	// Subjectless broker-limit errors are logged and counted by the connection.
 	first, err := s.NextMsg(0)
 	if errors.Is(err, natsclient.ErrSlowConsumer) {
 		first, err = s.NextMsg(0)
@@ -253,7 +265,12 @@ func (s *verifiedSubscription) run(msg *natsclient.Msg) {
 			s.deliver(msg)
 		}
 		next, err := s.NextMsgWithContext(s.ctx)
-		if err != nil && !errors.Is(err, natsclient.ErrSlowConsumer) {
+		switch {
+		case errors.Is(err, natsclient.ErrSlowConsumer):
+			if s.ctx.Err() == nil && s.onGap != nil {
+				s.onGap()
+			}
+		case err != nil:
 			if s.ctx.Err() == nil && s.onError != nil {
 				s.onError(err)
 			}
@@ -263,27 +280,19 @@ func (s *verifiedSubscription) run(msg *natsclient.Msg) {
 	}
 }
 
-func notifyWhenResubscribed(ctx context.Context, conn *natsclient.Conn, cfg subscribeConfig) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+func notifyWhenResubscribed(ctx context.Context, flush func(context.Context) error, cfg subscribeConfig) {
+	readyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	err := flushVerifiedSubscription(ctx, conn)
-	switch {
-	case err == nil && ctx.Err() == nil:
-		cfg.onReconnect()
-	case errors.Is(err, natsclient.ErrMaxSubscriptionsExceeded) && cfg.onDeliveryError != nil:
-		cfg.onDeliveryError(err)
+	err := flush(readyCtx)
+	if ctx.Err() != nil {
+		return
 	}
-}
-
-func flushVerifiedSubscription(ctx context.Context, conn *natsclient.Conn) error {
-	if err := conn.FlushWithContext(ctx); err != nil {
-		return err
+	if err != nil && cfg.onDeliveryError != nil {
+		cfg.onDeliveryError(fmt.Errorf("verify NATS subscription after reconnect: %w", err))
+		return
 	}
-	// The broker reports this rejection for the connection, without a subject.
-	if errors.Is(conn.LastError(), natsclient.ErrMaxSubscriptionsExceeded) {
-		return natsclient.ErrMaxSubscriptionsExceeded
-	}
-	return nil
+	// Callers without a failure callback can still request catch-up.
+	cfg.onReconnect()
 }
 
 // reconnectingSubscription unregisters its reconnect callback when unsubscribed.
