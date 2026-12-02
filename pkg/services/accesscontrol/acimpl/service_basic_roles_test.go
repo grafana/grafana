@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -25,11 +26,11 @@ import (
 func TestService_getBasicRolePermissions_doesNotShareBackingArrayAcrossOrgs(t *testing.T) {
 	s := setupBasicRoleService(t)
 
-	org2, err := s.getBasicRolePermissions(context.Background(), "Editor", 2)
+	org2, err := s.getBasicRolePermissions(t.Context(), "Editor", 2)
 	require.NoError(t, err)
 	require.Equal(t, []string{"folders:uid:org2-folder"}, folderScopes(org2))
 
-	org3, err := s.getBasicRolePermissions(context.Background(), "Editor", 3)
+	org3, err := s.getBasicRolePermissions(t.Context(), "Editor", 3)
 	require.NoError(t, err)
 	require.Equal(t, []string{"folders:uid:org3-folder"}, folderScopes(org3))
 
@@ -50,7 +51,7 @@ func TestService_getBasicRolePermissions_concurrentOrgsAreIsolated(t *testing.T)
 	for i := range orgs {
 		wg.Go(func() {
 			orgID := int64(i + 1)
-			perms, err := s.getBasicRolePermissions(context.Background(), "Editor", orgID)
+			perms, err := s.getBasicRolePermissions(t.Context(), "Editor", orgID)
 			errs[i], got[i] = err, folderScopes(perms)
 		})
 	}
@@ -79,15 +80,16 @@ func setupBasicRoleService(t *testing.T) *Service {
 	)
 
 	s := &Service{
-		cfg:            setting.NewCfg(),
-		features:       featuremgmt.WithFeatures(),
-		log:            log.New("accesscontrol-test"),
-		registrations:  accesscontrol.RegistrationList{},
-		roles:          accesscontrol.BuildBasicRoleDefinitions(),
-		store:          store,
-		cache:          localcache.ProvideService(),
-		permRegistry:   permreg.ProvidePermissionRegistry(),
-		actionResolver: resourcepermissions.NewActionSetService(),
+		openFeatureClient: openfeature.NewDefaultClient(),
+		cfg:               setting.NewCfg(),
+		features:          featuremgmt.WithFeatures(),
+		log:               log.New("accesscontrol-test"),
+		registrations:     accesscontrol.RegistrationList{},
+		roles:             accesscontrol.BuildBasicRoleDefinitions(),
+		store:             store,
+		cache:             localcache.ProvideService(),
+		permRegistry:      permreg.ProvidePermissionRegistry(),
+		actionResolver:    resourcepermissions.NewActionSetService(),
 	}
 
 	// Fixed-role registration builds the process-wide basic role by repeated

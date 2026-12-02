@@ -118,6 +118,24 @@ describe('NestedFolderPicker', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the badge of a selected plugin folder without its lock', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+    });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(within(trigger).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(trigger).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
   it('is disabled when the viewer has no access to the selected folder', async () => {
     server.use(
       http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 }))
@@ -745,10 +763,15 @@ describe('NestedFolderPicker', () => {
       expect(mockOnChange).toHaveBeenCalledWith(folderA_folderA.item.uid, folderA_folderA.item.title);
     });
 
-    it.each<{ name: string; flags: Parameters<typeof setTestFlags>[0]; permission: 'edit' | 'create' }>([
-      { name: 'the feature flag is off', flags: {}, permission: 'create' },
-      { name: 'the picker does not opt in', flags: readOnlyFlags, permission: 'edit' },
-    ])('does not show read only folders when $name', async ({ flags, permission }) => {
+    it.each<{
+      name: string;
+      flags: Parameters<typeof setTestFlags>[0];
+      permission: 'edit' | 'create';
+      sent: 'edit' | 'create';
+    }>([
+      { name: 'the feature flag is off', flags: {}, permission: 'create', sent: 'create' },
+      { name: 'the picker does not opt in', flags: readOnlyFlags, permission: 'edit', sent: 'edit' },
+    ])('does not show read only folders when $name', async ({ flags, permission, sent }) => {
       setTestFlags(flags);
       const requests: URLSearchParams[] = [];
       server.use(
@@ -765,8 +788,9 @@ describe('NestedFolderPicker', () => {
 
       expect(await screen.findByLabelText(folderA.item.title)).toBeInTheDocument();
       expect(screen.queryByRole('img', { name: 'Read only' })).not.toBeInTheDocument();
+      expect(requests.length).toBeGreaterThan(0);
       for (const params of requests) {
-        expect(params.get('permission')).toBe('edit');
+        expect(params.get('permission')).toBe(sent);
         expect(params.has('include')).toBe(false);
       }
     });

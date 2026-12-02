@@ -102,7 +102,7 @@ func StartGrafanaEnvWithManualCleanup(t *testing.T, grafDir, cfgPath string) (st
 // sqlutil.TestDBPeer and join the database instead of resetting it.
 func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string) (string, *server.TestEnv, *sqlutil.TestDB, func()) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := context.WithoutCancel(t.Context())
 
 	setting.IsEnterprise = extensions.IsEnterprise
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -203,7 +203,7 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 		require.NoError(t, err)
 		require.NotNil(t, storageBackend)
 		if backendService, ok := storageBackend.(services.Service); ok {
-			require.NoError(t, services.StartAndAwaitRunning(context.Background(), backendService))
+			require.NoError(t, services.StartAndAwaitRunning(context.WithoutCancel(t.Context()), backendService))
 		}
 
 		storage, err = sql.ProvideUnifiedStorageGrpcService(env.Cfg, env.FeatureToggles,
@@ -214,7 +214,7 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 		require.NoError(t, err)
 		err = grpcService.AwaitRunning(ctx)
 		require.NoError(t, err)
-		ctx := context.Background()
+		ctx := context.WithoutCancel(t.Context())
 		err = storage.StartAsync(ctx)
 		require.NoError(t, err)
 		err = storage.AwaitRunning(ctx)
@@ -284,7 +284,7 @@ func CreateGrafDir(t *testing.T, opts GrafanaOpts) (string, string) {
 // responsible for removing the returned directory.
 func CreateGrafDirShared(t *testing.T, opts GrafanaOpts) (string, string) {
 	t.Helper()
-	tmpDir, err := os.MkdirTemp("", "grafana-shared-*")
+	tmpDir, err := os.MkdirTemp("", "grafana-shared-*") //nolint:usetesting // must outlive the initializing test
 	require.NoError(t, err)
 	return createGrafDir(t, tmpDir, opts)
 }
@@ -946,18 +946,6 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		_, err = provisioningSect.NewKey("max_resources_per_repository", fmt.Sprintf("%d", opts.ProvisioningMaxResourcesPerRepository))
 		require.NoError(t, err)
 	}
-	if opts.ProvisioningKeysOnlyReList {
-		provisioningSect, err := getOrCreateSection("provisioning")
-		require.NoError(t, err)
-		_, err = provisioningSect.NewKey("keys_only_relist", "true")
-		require.NoError(t, err)
-	}
-	if opts.ProvisioningResourceLister != "" {
-		provisioningSect, err := getOrCreateSection("provisioning")
-		require.NoError(t, err)
-		_, err = provisioningSect.NewKey("resource_lister", opts.ProvisioningResourceLister)
-		require.NoError(t, err)
-	}
 	// Write max_repositories if explicitly set.
 	// Write when value != 10 (the default). Tests that want default (10) should explicitly set ProvisioningMaxRepositories = 10.
 	if opts.ProvisioningMaxRepositories != 10 {
@@ -1268,14 +1256,6 @@ type GrafanaOpts struct {
 
 	PendingDeletionResourceEnabled bool
 
-	// ProvisioningKeysOnlyReList sets [provisioning] keys_only_relist, making the
-	// connection informer's periodic re-list ask storage for keys instead of whole
-	// objects. Off by default, matching the shipped default.
-	ProvisioningKeysOnlyReList bool
-	// ProvisioningResourceLister sets [provisioning] resource_lister ("search" or "apis").
-	// Empty leaves the shipped default.
-	ProvisioningResourceLister string
-
 	// EnableKeysAPI turns on the per-resource list-keys endpoints, off by default.
 	EnableKeysAPI bool
 
@@ -1360,7 +1340,7 @@ func CreateUser(t *testing.T, store db.DB, cfg *setting.Cfg, cmd user.CreateUser
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -1368,12 +1348,12 @@ func CreateUser(t *testing.T, store db.DB, cfg *setting.Cfg, cmd user.CreateUser
 	)
 	require.NoError(t, err)
 
-	o, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: fmt.Sprintf("test org %d", time.Now().UnixNano())})
+	o, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: fmt.Sprintf("test org %d", time.Now().UnixNano())})
 	require.NoError(t, err)
 
 	cmd.OrgID = o.ID
 
-	u, err := usrSvc.Create(context.Background(), &cmd)
+	u, err := usrSvc.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return u
 }

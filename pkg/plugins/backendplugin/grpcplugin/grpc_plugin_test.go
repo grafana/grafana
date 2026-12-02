@@ -1,7 +1,6 @@
 package grpcplugin
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -65,7 +64,7 @@ func TestGrpcPluginFailedStartKillsProcess(t *testing.T) {
 		}
 	})
 
-	require.ErrorContains(t, p.Start(context.Background()), "plugin protocol version not supported")
+	require.ErrorContains(t, p.Start(t.Context()), "plugin protocol version not supported")
 	require.Eventually(t, client.Exited, 5*time.Second, 10*time.Millisecond,
 		"a failed start must not leave the process running")
 	require.True(t, p.Exited(), "a failed start must count as exited, or it is never restarted")
@@ -87,7 +86,7 @@ func TestGrpcPluginFailedLaunchIsExited(t *testing.T) {
 		},
 	}
 
-	require.Error(t, p.Start(context.Background()))
+	require.Error(t, p.Start(t.Context()))
 	// go-plugin's client never reports exited when the process fails to
 	// launch, so the plugin must drop it to be restarted.
 	require.True(t, p.Exited())
@@ -112,10 +111,10 @@ func TestGrpcPluginAccessPolicyTokenLifetime(t *testing.T) {
 		return ok
 	}
 
-	require.ErrorIs(t, p.Start(context.Background()), errNoProcess)
+	require.ErrorIs(t, p.Start(t.Context()), errNoProcess)
 	require.False(t, valid(issued[0]), "a failed start revokes its token immediately")
 
-	require.ErrorIs(t, p.Start(context.Background()), errNoProcess)
+	require.ErrorIs(t, p.Start(t.Context()), errNoProcess)
 	require.False(t, valid(issued[0]), "a restart revokes the replaced process's token")
 	require.False(t, valid(issued[1]), "a failed restart revokes its token immediately")
 
@@ -125,7 +124,7 @@ func TestGrpcPluginAccessPolicyTokenLifetime(t *testing.T) {
 	p.accessPolicyToken, err = localv3.IssueLocalAccessPolicyToken("lifetime-test-app", nil)
 	require.NoError(t, err)
 	current := p.accessPolicyToken
-	require.NoError(t, p.Stop(context.Background()))
+	require.NoError(t, p.Stop(t.Context()))
 	require.False(t, valid(current), "a stopped process's token must not work")
 	require.True(t, valid(other), "only this plugin instance's process token is revoked")
 }
@@ -143,7 +142,7 @@ func TestGrpcPluginRevokesTokenWhenProcessCannotStart(t *testing.T) {
 		return []string{plugin.EnvVarAPIAccessCAPToken + "=" + token}
 	})
 	require.NoError(t, err)
-	require.Error(t, p.Start(context.Background()))
+	require.Error(t, p.Start(t.Context()))
 	require.NotEmpty(t, token)
 	_, _, valid := localv3.LookupLocalAccessPolicyToken(token)
 	require.False(t, valid)
