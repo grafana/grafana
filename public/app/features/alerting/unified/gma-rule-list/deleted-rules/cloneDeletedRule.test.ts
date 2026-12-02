@@ -92,6 +92,16 @@ describe('alertRuleToFormDefaults', () => {
     expect(a.model).toEqual({ refId: 'A', expr: 'up == 0' });
   });
 
+  it('falls back to __expr__ when datasourceUID is absent (expression nodes in tombstones)', () => {
+    // The form-to-k8s converter omits datasourceUID for expression nodes.
+    // expressionsToQueries must restore '__expr__' so the form treats them as expressions.
+    const rule = makeAlertRule();
+    delete rule.spec.expressions.B.datasourceUID;
+    const result = alertRuleToFormDefaults(rule);
+    const b = result.queries!.find((q) => q.refId === 'B')!;
+    expect(b.datasourceUid).toBe('__expr__');
+  });
+
   it('parses relativeTimeRange from duration strings', () => {
     const result = alertRuleToFormDefaults(makeAlertRule());
     const a = result.queries!.find((q) => q.refId === 'A')!;
@@ -108,10 +118,63 @@ describe('alertRuleToFormDefaults', () => {
     expect(result.name).toBe('My Alert Rule');
   });
 
+  it('maps trigger.interval to evaluateEvery', () => {
+    const result = alertRuleToFormDefaults(makeAlertRule());
+    expect(result.evaluateEvery).toBe('1m');
+  });
+
   it('maps for and keepFiringFor', () => {
     const result = alertRuleToFormDefaults(makeAlertRule());
     expect(result.evaluateFor).toBe('5m');
     expect(result.keepFiringFor).toBe('1m');
+  });
+
+  it('maps missingSeriesEvalsToResolve when present', () => {
+    const result = alertRuleToFormDefaults(makeAlertRule({ missingSeriesEvalsToResolve: 3 }));
+    expect(result.missingSeriesEvalsToResolve).toBe(3);
+  });
+
+  it('maps simplified routing to manualRouting + contactPoints', () => {
+    const result = alertRuleToFormDefaults(
+      makeAlertRule({
+        notificationSettings: {
+          type: 'SimplifiedRouting',
+          receiver: 'my-contact-point',
+          muteTimeIntervals: ['business-hours'],
+          activeTimeIntervals: [],
+          groupBy: ['alertname'],
+          groupWait: '30s',
+          groupInterval: '5m',
+          repeatInterval: '4h',
+        },
+      })
+    );
+    expect(result.manualRouting).toBe(true);
+    expect(result.contactPoints?.grafana.selectedContactPoint).toBe('my-contact-point');
+    expect(result.contactPoints?.grafana.overrideGrouping).toBe(true);
+    expect(result.contactPoints?.grafana.groupBy).toEqual(['alertname']);
+    expect(result.contactPoints?.grafana.overrideTimings).toBe(true);
+    expect(result.contactPoints?.grafana.groupWaitValue).toBe('30s');
+    expect(result.contactPoints?.grafana.groupIntervalValue).toBe('5m');
+    expect(result.contactPoints?.grafana.repeatIntervalValue).toBe('4h');
+    expect(result.contactPoints?.grafana.muteTimeIntervals).toEqual(['business-hours']);
+  });
+
+  it('maps named routing tree to selectedPolicy', () => {
+    const result = alertRuleToFormDefaults(
+      makeAlertRule({
+        notificationSettings: { type: 'NamedRoutingTree', routingTree: 'my-policy' },
+      })
+    );
+    expect(result.manualRouting).toBe(false);
+    expect(result.selectedPolicy).toBe('my-policy');
+  });
+
+  it('sets manualRouting false when no notificationSettings', () => {
+    const result = alertRuleToFormDefaults(makeAlertRule({ notificationSettings: undefined }));
+    expect(result.manualRouting).toBe(false);
+    expect(result.contactPoints).toBeUndefined();
+    expect(result.selectedPolicy).toBeUndefined();
   });
 
   it('normalises Ok noDataState to OK', () => {
@@ -182,6 +245,17 @@ describe('recordingRuleToFormDefaults', () => {
     expect(result.queries![0].relativeTimeRange).toEqual({ from: 300, to: 0 });
   });
 
+  it('maps trigger.interval to evaluateEvery', () => {
+    const result = recordingRuleToFormDefaults(makeRecordingRule());
+    expect(result.evaluateEvery).toBe('1m');
+  });
+
+  it('maps paused to isPaused', () => {
+    const rule = makeRecordingRule();
+    rule.spec.paused = true;
+    expect(recordingRuleToFormDefaults(rule).isPaused).toBe(true);
+  });
+
   it('extracts folder uid from metadata annotation', () => {
     const result = recordingRuleToFormDefaults(makeRecordingRule());
     expect(result.folder).toEqual({ uid: 'folder-uid-abc', title: '' });
@@ -196,8 +270,8 @@ describe('navigateToClone', () => {
     const { push } = getLocationServiceMock();
     expect(push).toHaveBeenCalledTimes(1);
     const url: string = push.mock.calls[0][0];
-    expect(url).toContain('/alerting/new');
-    expect(url).not.toContain('grafana-recording');
+    // Must start with the bare path — no appSubUrl prefix (locationService adds it).
+    expect(url).toMatch(/^\/alerting\/new\?/);
     const params = new URLSearchParams(url.split('?')[1]);
     expect(params.get('returnTo')).toBe('/alerting/rules/alert/deleted');
     const defaults = JSON.parse(params.get('defaults')!);
@@ -210,11 +284,20 @@ describe('navigateToClone', () => {
     const { push } = getLocationServiceMock();
     expect(push).toHaveBeenCalledTimes(1);
     const url: string = push.mock.calls[0][0];
-    expect(url).toContain('/alerting/new/grafana-recording');
+    expect(url).toMatch(/^\/alerting\/new\/grafana-recording\?/);
     const params = new URLSearchParams(url.split('?')[1]);
     expect(params.get('returnTo')).toBe('/alerting/rules/recording/deleted');
     const defaults = JSON.parse(params.get('defaults')!);
     expect(defaults.type).toBe(RuleFormType.grafanaRecording);
     expect(defaults.metric).toBe('my_metric_total');
+  });
+
+  it('does not prepend appSubUrl — locationService handles subpath prefix', () => {
+    // createRelativeUrl would double the prefix on subpath installs; we pass a bare path.
+    navigateToClone(makeAlertRule(), 'alert');
+    const { push } = getLocationServiceMock();
+    const url: string = push.mock.calls[0][0];
+    // The URL must not start with appSubUrl (empty in tests, but the pattern must hold).
+    expect(url.startsWith('/alerting/new')).toBe(true);
   });
 });
