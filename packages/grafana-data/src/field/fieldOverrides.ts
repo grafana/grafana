@@ -863,6 +863,12 @@ export function getValueDataContext(
   };
 
   const { frame: contextFrame, field: contextField } = dataContext.value;
+  if (!contextFrame) {
+    // Canvas can supply a row index even when there are no query results.
+    dataContext.value.rowIndex = undefined;
+    return dataContext;
+  }
+
   const fields = contextFrame.fields.map(copyField);
   const fieldIndex = contextFrame.fields.indexOf(contextField);
 
