@@ -3,10 +3,9 @@ import { get } from 'lodash';
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
-import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
-import { getWithTimeout, logRequestFailure } from './request';
+import { getDiscoveryDocument } from './request';
 import { type AppManifest, type AppManifestKind, type AppManifestList, type AppManifestVersion } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
@@ -53,21 +52,7 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
 }
 
 async function fetchAppManifests(): Promise<AppManifest[]> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
-
-  let items: AppManifest[];
-  try {
-    const response = await getWithTimeout(MANIFESTS_URL);
-    if (!isAppManifestList(response)) {
-      throw new Error('API discovery: the response is not an AppManifestList');
-    }
-    items = response.items;
-  } catch (error) {
-    throw logRequestFailure(MANIFESTS_URL, error);
-  }
-
+  const { items } = await getDiscoveryDocument(MANIFESTS_URL, isAppManifestList);
   return items.filter(isValidManifest);
 }
 
