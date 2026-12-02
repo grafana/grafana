@@ -36,12 +36,14 @@ import { defaultOptions } from './panelcfg.gen';
 import { getPanelData } from './testsUtils';
 
 let tableNGTimeZone: string | undefined;
+let tableNGProps: React.ComponentProps<typeof TableNG>;
 jest.mock('@grafana/ui/unstable', () => {
   const actual = jest.requireActual('@grafana/ui/unstable');
   return {
     ...actual,
     TableNG: (props: React.ComponentProps<typeof TableNG>) => {
       tableNGTimeZone = props.timeZone;
+      tableNGProps = props;
       return <actual.TableNG {...props} />;
     },
   };
@@ -190,16 +192,27 @@ describe('LogsTable', () => {
     expect(headers[2].textContent).toEqual('body');
   });
 
-  it('filters log rows through local table transformations', async () => {
-    setUp(undefined, { showControls: false });
+  it.each([false, true])(
+    'filters log rows with table.refresh=%s while preserving the legacy header',
+    async (enabled) => {
+      setUp(undefined, { showControls: false }, CoreApp.Dashboard, undefined, { [FlagKeys.TableRefresh]: enabled });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Filter level' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'info' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Filter level' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: 'info' }));
+      await userEvent.click(screen.getByRole('button', { name: enabled ? 'Apply' : 'Ok' }));
 
-    expect(screen.getByText('log 1')).toBeInTheDocument();
-    expect(screen.queryByText('log 2')).not.toBeInTheDocument();
-  });
+      expect(tableNGProps).toEqual(
+        expect.objectContaining({
+          tableRefreshEnabled: false,
+          jsonSyntaxHighlightingEnabled: false,
+          contentAwareWidthsEnabled: enabled,
+          rangeFiltersEnabled: enabled,
+        })
+      );
+      expect(screen.getByText('log 1')).toBeInTheDocument();
+      expect(screen.queryByText('log 2')).not.toBeInTheDocument();
+    }
+  );
 
   it.each([CoreApp.Dashboard, CoreApp.Explore])(
     'keeps JSON fields plain in %s with new table features enabled',
