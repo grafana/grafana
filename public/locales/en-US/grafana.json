@@ -986,10 +986,6 @@
       "label-search-by-name-or-type": "Search by name or type",
       "placeholder-search": "Search"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contact Points",
-      "label-notification-templates": "Notification Templates"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "add contact point",
       "aria-label-export-all": "export all",
@@ -2684,10 +2680,6 @@
       "title-error-loading-alertmanager-config": "Error loading Alertmanager config",
       "title-notification-policies-have-changed": "Notification policies have changed"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Notification Policies",
-      "label-time-intervals": "Time intervals"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "View notification policy tree"
     },
@@ -2733,10 +2725,6 @@
       },
       "text-loading-notification-templates": "Loading notification templates",
       "title-failed-to-fetch-notification-templates": "Failed to fetch notification templates"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "New notification template",
-      "create-notification-templates-customize-notifications": "Create notification templates to customize your notifications."
     },
     "notifications-list": {
       "error-fetching": "Error fetching notifications",
