@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -65,6 +66,10 @@ func (s *cascadeDeleteStorage) updateCascadeDeleteRequester(ctx context.Context,
 		}
 		obj := cur.DeepCopy()
 		mutate(obj)
+		// The status is absent until a cascade starts, so a stamp that is cleared leaves none behind.
+		if cd := obj.Status.CascadeDelete; cd != nil && equality.Semantic.DeepEqual(*cd, foldersv1.FolderCascadeDeleteStatus{}) {
+			obj.Status.CascadeDelete = nil
+		}
 		return obj, nil
 	})
 	res, _, err := s.status.Update(ctx, f.Name, objInfo, nil, nil, false, &metav1.UpdateOptions{})

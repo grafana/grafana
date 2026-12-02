@@ -276,7 +276,18 @@ func TestCascadeDelete_FailedDeleteClearsTheRequester(t *testing.T) {
 
 	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
 	require.Error(t, err)
-	require.Nil(t, store.existing["root"].Status.CascadeDelete.Requester)
+	require.Nil(t, store.existing["root"].Status.CascadeDelete, "the status the stamp created is gone again")
+}
+
+func TestCascadeDelete_FailedDeleteKeepsTheStatusThatWasAlreadyThere(t *testing.T) {
+	setRequesterToggles(t, true)
+	store, _, s := newRequesterStore()
+	store.existing["root"].Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"dashboards/d1: boom"}}
+	store.deleteErr = errors.New("boom")
+
+	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
+	require.Error(t, err)
+	require.Equal(t, &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"dashboards/d1: boom"}}, store.existing["root"].Status.CascadeDelete)
 }
 
 func TestCascadeDelete_ConcurrentChangeBeforeTheStampIsAConflict(t *testing.T) {
@@ -335,6 +346,7 @@ func TestCascadeDelete_ClearsARequesterLeftOnALiveFolder(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, store.requesterSeen, "the delete is not attributed to a leftover requester")
 	require.NotNil(t, store.existing["root"].DeletionTimestamp)
+	require.Nil(t, store.existing["root"].Status.CascadeDelete, "clearing the requester leaves no empty status")
 }
 
 func TestCascadeDelete_ValidatesTheDeleteThatMarksTheFolderTerminating(t *testing.T) {
@@ -376,6 +388,6 @@ func TestCascadeDelete_ValidatesTheDeleteThatMarksTheFolderTerminating(t *testin
 		_, _, err := s.Delete(requesterCtx(requesterUser), "root", notEmptyOnRecheck, forceDelete())
 		require.True(t, apierrors.IsBadRequest(err), "got %v", err)
 		require.Nil(t, store.existing["root"].DeletionTimestamp)
-		require.Nil(t, store.existing["root"].Status.CascadeDelete.Requester, "the stamp is cleared")
+		require.Nil(t, store.existing["root"].Status.CascadeDelete, "the stamp is cleared")
 	})
 }
