@@ -29,8 +29,8 @@ import { type FormAmRoute } from '../../types/amroutes';
 import { matcherFieldOptions } from '../../utils/alertmanager';
 import {
   amRouteToFormAmRoute,
-  commonGroupByOptions,
   emptyArrayFieldMatcher,
+  groupByChoices,
   mapMultiSelectValueToStrings,
   promDurationValidator,
   repeatIntervalValidator,
@@ -274,7 +274,7 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
                     setValue('groupBy', [...(field.value || []), opt]);
                   }}
                   onChange={(value) => onChange(mapMultiSelectValueToStrings(value))}
-                  options={[...commonGroupByOptions, ...groupByOptions]}
+                  options={groupByChoices(keyOptions, groupByOptions)}
                 />
                 {error && <FieldValidationMessage>{error.message}</FieldValidationMessage>}
               </>
