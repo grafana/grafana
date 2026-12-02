@@ -38,7 +38,11 @@ export function InlineToast({ referenceElement, children, suffixIcon, placement 
   // see https://floating-ui.com/docs/arrow#order
   const middleware = [offset(8), ...getPositioningMiddleware(placement)];
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: true,
     placement,
     middleware,
@@ -47,8 +51,8 @@ export function InlineToast({ referenceElement, children, suffixIcon, placement 
   });
 
   useLayoutEffect(() => {
-    refs.setReference(referenceElement);
-  }, [referenceElement, refs]);
+    setReference(referenceElement);
+  }, [referenceElement, setReference]);
 
   const { styles: placementStyles } = useTransitionStyles(context, {
     initial: ({ side }) => {
@@ -62,7 +66,7 @@ export function InlineToast({ referenceElement, children, suffixIcon, placement 
 
   return (
     <Portal>
-      <div role="alert" style={{ display: 'inline-block', ...floatingStyles }} ref={refs.setFloating}>
+      <div role="alert" style={{ display: 'inline-block', ...floatingStyles }} ref={setFloating}>
         <span className={cx(styles.root)} style={placementStyles}>
           {children && <span>{children}</span>}
           {suffixIcon && <Icon name={suffixIcon} />}

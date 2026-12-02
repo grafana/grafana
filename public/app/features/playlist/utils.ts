@@ -1,9 +1,8 @@
 import { rangeUtil } from '@grafana/data';
 import { useFlagPlaylistsRBAC } from '@grafana/runtime/internal';
-import { AccessControlAction } from 'app/types/accessControl';
+import { playlistsWriteAccess } from 'app/core/navtree/pageAccess';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
-import { contextSrv } from '../../core/services/context_srv';
 import { getGrafanaSearcher } from '../search/service/searcher';
 import { type SearchQuery } from '../search/service/types';
 
@@ -30,8 +29,7 @@ export function isValidInterval(interval: string): boolean {
 }
 
 export function useCanWritePlaylists(): boolean {
-  const enabled = useFlagPlaylistsRBAC();
-  return enabled ? contextSrv.hasPermission(AccessControlAction.PlaylistsWrite) : contextSrv.isEditor;
+  return playlistsWriteAccess(useFlagPlaylistsRBAC());
 }
 
 /** Returns a copy with the dashboards loaded */
