@@ -14,10 +14,10 @@ import (
 // all of them are allowed:
 //   - create: create on the kind, without a name, in the destination folder;
 //   - update in place: update on the resource in its folder;
-//   - move: update on the resource in its current folder, and create on the
-//     kind, without a name, in the destination folder. Unified storage passes
-//     the name there; without it the check also matches the dashboard API's
-//     create in the destination;
+//   - move: update on the resource in its current folder, and create in the
+//     destination folder. For folders the create carries the name, as unified
+//     storage passes it; for other kinds it has no name, which also matches the
+//     dashboard API's create in the destination;
 //   - delete: delete on the resource in its current folder.
 type StorageWriteRule struct{}
 
@@ -67,9 +67,13 @@ func storageWriteChecks(c Change) ([]authlib.BatchCheckItem, error) {
 		if !c.isMove() {
 			return []authlib.BatchCheckItem{update}, nil
 		}
+		name := ""
+		if c.Resource == folderResource {
+			name = c.Name
+		}
 		return []authlib.BatchCheckItem{
 			update,
-			checkItem(storageCheckCreate, utils.VerbCreate, c.Resource, "", c.To.Folder),
+			checkItem(storageCheckCreate, utils.VerbCreate, c.Resource, name, c.To.Folder),
 		}, nil
 	case ActionDelete:
 		return []authlib.BatchCheckItem{
