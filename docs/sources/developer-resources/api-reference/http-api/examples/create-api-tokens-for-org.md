@@ -265,8 +265,8 @@ curl -sS -X POST \
             "y": 0
           },
           "datasource": {
-            "type": "grafana",
-            "uid": "-- Grafana --"
+            "type": "datasource",
+            "uid": "grafana"
           },
           "targets": [
             {
@@ -310,7 +310,7 @@ Grafana returns `201 Created` with the created `Dashboard` resource:
 ```
 
 {{< admonition type="note" >}}
-If you export a dashboard from the Grafana UI for external sharing (**Share** > **Export** > **Export for sharing externally**), Grafana replaces data source UIDs with input variables (`__inputs`), which `/apis/dashboard.grafana.app/v1` doesn't resolve automatically. Instead, export the raw resource definition (**Export** > **View YAML/JSON**) or fetch an existing dashboard with `GET /apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/<DASHBOARD_UID>`.
+If you export a dashboard from the Grafana UI with **Export for sharing externally** turned on, Grafana replaces data source UIDs with input variables (`__inputs`), which `/apis/dashboard.grafana.app/v1` doesn't resolve automatically. Instead, export the resource definition with **Export** > **Export as code** and leave **Export for sharing externally** turned off, or fetch an existing dashboard with `GET /apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/<DASHBOARD_UID>`.
 {{< /admonition >}}
 
 ### Verify the provisioned dashboard

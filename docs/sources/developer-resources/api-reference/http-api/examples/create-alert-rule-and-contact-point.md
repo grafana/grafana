@@ -134,7 +134,7 @@ A successful delivery returns `200 OK`:
 ```json
 {
   "status": "success",
-  "duration": 118
+  "duration": "118ms"
 }
 ```
 
