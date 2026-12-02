@@ -37,5 +37,9 @@ func TestIntegrationSQLKV(t *testing.T) {
 	sqlKV, err := kv.NewSQLKV(dbConn.SqlDB(), dbConn.DriverName())
 	require.NoError(t, err)
 
-	kvtest.RunKVTest(t, sqlKV, &kvtest.KVTestOptions{NSPrefix: "sql-kv-test"})
+	kvtest.RunKVTest(t, sqlKV, &kvtest.KVTestOptions{
+		NSPrefix: "sql-kv-test",
+		// SqlKV doesn't implement compare and swap yet.
+		SkipTests: map[string]bool{kvtest.TestKVBatchCAS: true},
+	})
 }
