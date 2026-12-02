@@ -98,8 +98,12 @@ func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb stri
 		return nil
 	}
 
+	return missingServicePermissionError(res.ServiceCall, group, resource, verb)
+}
+
+func missingServicePermissionError(serviceCall bool, group, resource, verb string) error {
 	missing := ErrServiceCannotDelegate
-	if res.ServiceCall {
+	if serviceCall {
 		missing = ErrServicePermissionMissing
 	}
 	return fmt.Errorf("%w: %s/%s:%s", missing, group, resource, verb)
@@ -233,14 +237,21 @@ func (s *searchServer) checkSearchServicePermission(ctx context.Context, id clai
 	if access, ok := s.access.(interface{ IsCompatibleWithRBAC(string, string) bool }); ok {
 		exempt = !access.IsCompatibleWithRBAC(group, resource)
 	}
-	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
+	s.recordSearchServicePermissionFailure(ctx, id, group, resource, verb, err, exempt)
 	if exempt {
 		return nil
+	}
+	return err
+}
+
+func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, verb string, err error, exempt bool) {
+	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
+	if exempt {
+		return
 	}
 	s.log.FromContext(ctx).Warn("Search service permission check failed", "error", err,
 		"group", group, "resource", resource, "verb", verb, "subject", id.GetSubject(),
 		"required_permission", fmt.Sprintf("%s/%s:%s", group, resource, verb))
-	return err
 }
 
 // batchSizeBucket keeps the batch size out of the label value, which would

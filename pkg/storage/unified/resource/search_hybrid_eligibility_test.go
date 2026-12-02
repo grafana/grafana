@@ -436,6 +436,8 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 				Namespace: tc.requestedNamespace, Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
 				Query: "database connectivity", SkipRerank: true,
 			}
+			logger := &permissionTestLogger{}
+			s.log = logger
 			counter := s.indexMetrics.SearchServicePermissionFailures
 			counter.Reset()
 			resolveCalls := backend.resolveCalls
@@ -445,7 +447,10 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 				var want []prometheus.Labels
 				if tc.missingMode != "" {
 					want = append(want, permissionFailureLabels(group, plural, "get", tc.missingMode, false))
+					require.Contains(t, logger.WarnLogs.Ctx, group+"/"+plural+":get")
+					require.Contains(t, logger.WarnLogs.Ctx, "subject")
 				}
+				require.Equal(t, len(want), logger.WarnLogs.Calls)
 				requirePermissionFailures(t, counter, "grafana_index_server_search_service_permission_failures_total", want...)
 				if tc.want == codes.PermissionDenied {
 					require.Equal(t, resolveCalls, backend.resolveCalls)
@@ -455,6 +460,8 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			hybrid, err := s.HybridSearch(ctx, req)
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
 			checkMetric()
+			logger = &permissionTestLogger{}
+			s.log = logger
 			counter.Reset()
 			result, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 				Key: &resourcepb.ResourceKey{Namespace: tc.requestedNamespace, Group: group, Resource: plural}, Query: req.Query,

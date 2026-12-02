@@ -108,7 +108,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
 	for _, key := range keys {
-		if err := s.authorizeClusterSearch(user, key, req.Filters); err != nil {
+		if err := s.authorizeClusterSearch(ctx, user, key, req.Filters); err != nil {
 			return nil, err
 		}
 		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
@@ -201,13 +201,14 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
 // any candidates. CRDs may be exempt from the tenant result-level RBAC path.
-func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
+func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
 	if !permission.Allowed {
-		recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, key.Group, key.Resource, "get", permission.ServiceCall, false)
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
 	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
