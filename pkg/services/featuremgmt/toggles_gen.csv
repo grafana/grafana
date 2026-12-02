@@ -265,7 +265,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-05-08,plugins.useMTPlugins,GA,@grafana/grafana-catalog,false,false,false
 2026-11-23,plugins.useMTPluginInstall,experimental,@grafana/grafana-catalog,false,false,false
 2026-05-15,globalDashboardVariables,experimental,@grafana/dashboards-squad,false,true,false
-2026-08-05,grafana.dashboardGlobalVariables,preview,@grafana/dashboards-squad,false,false,false
+2026-08-05,grafana.dashboardGlobalVariables,GA,@grafana/dashboards-squad,false,false,false
 2026-10-15,grafana.dashboardVariablesMigration,experimental,@grafana/dashboards-squad,false,false,false
 2026-10-28,grafana.dashboardPreferences,experimental,@grafana/dashboards-squad,false,false,false
 2026-11-09,grafana.draftDashboards,experimental,@grafana/dashboards-squad,false,false,false
