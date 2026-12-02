@@ -3190,6 +3190,7 @@
         },
         "group-name": "Nome del gruppo di valutazione",
         "group-text": "Tutte le regole nel gruppo selezionato vengono valutate ogni {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Intervallo di valutazione",
         "new-group": "Nuovo gruppo di valutazione",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Attiva per mettere in pausa la valutazione per questa regola di registrazione."
         },
         "select-folder-first-tooltip": "",
-        "ungroup-warning": "Questa azione è irreversibile. Dopo il salvataggio, non potrai più aggiungerla nuovamente a un gruppo.",
-        "ungroup-warning-title": "Questa operazione rimuoverà la regola di avviso dal suo gruppo"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -4977,6 +4977,10 @@
       "cancel-label": "Annulla",
       "create-label": "Crea",
       "name-label": "Nome cartella"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Crea",
@@ -11706,14 +11710,12 @@
       "remove-button": "Rimuovi {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Tutte le serie selezionate",
       "clear-filters": "Cancella tutto",
       "color-picker": "Modifica colore per {{seriesName}}",
       "faceted-by-labels": "Per etichette",
       "faceted-by-name": "Per nome",
       "faceted-deselect-all": "Deseleziona tutto",
       "faceted-select-all": "Seleziona tutto",
-      "only-this-series-selected": "Solo {{label}} selezionate",
       "pin-filter": "Fissa alla barra laterale",
       "right-axis-indicator": "(asse y destro)",
       "series-visibility": "Visibilità della serie",
@@ -12778,6 +12780,8 @@
       "has-error": "Sono presenti errori",
       "has-error-fields": "",
       "has-stacktrace": "",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "È campionato",
       "show-less": "mostra meno",
       "show-more": "mostra altro",
@@ -14069,6 +14073,8 @@
       "error-conflict": "Questo blocco appunti è stato modificato mentre stavi effettuando un'aggiunta. Riprova ad aggiungere il pannello alla versione più recente.",
       "error-generic": "Impossibile aggiungere il pannello al blocco appunti",
       "error-open-conflict": "",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Impossibile caricare i blocchi appunti",
       "list-error-body": "Si è verificato un errore durante il caricamento dei tuoi blocchi appunti. Riprova o creane uno nuovo.",
       "list-label": "",
@@ -14109,7 +14115,8 @@
       "conflict-confirm": "",
       "conflict-text": "",
       "conflict-title": "",
-      "error-conflict": ""
+      "error-conflict": "",
+      "error-title": ""
     },
     "delete": {
       "body": "Desideri davvero eliminare \"{{title}}\"?",
@@ -14262,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Scegli un colore, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Serie di colori per",
       "reverse-label": ""
     },
@@ -14550,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Elemento playlist, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Più elementi trovati: {{items}}",
       "no-dashboards-found": "Nessun dashboard trovato",
       "not-found": "Non trovato: {{items}}"
@@ -14586,6 +14604,7 @@
       "add-title-label": "Aggiungi per titolo",
       "cancel": "Annulla",
       "heading": "Aggiungi dashboard",
+      "interval-invalid": "",
       "interval-label": "Intervallo",
       "interval-placeholder": "5 m",
       "interval-required": "L'intervallo è obbligatorio",

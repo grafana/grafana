@@ -3190,6 +3190,7 @@
         },
         "group-name": "Értékelési csoport neve",
         "group-text": "A kijelölt csoport összes szabálya kiértékelésének gyakorisága: {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Értékelési intervallum",
         "new-group": "Új értékelési csoport",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Kapcsolja be az ehhez a felvételi szabályhoz tartozó értékelés szüneteltetéséhez."
         },
         "select-folder-first-tooltip": "Először válasszon ki egy mappát",
-        "ungroup-warning": "Ezt a műveletet nem lehet visszavonni. A mentés után nem tudja újra hozzáadni egy csoporthoz.",
-        "ungroup-warning-title": "Ez eltávolítja a riasztási szabályt a csoportjából"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -4977,6 +4977,10 @@
       "cancel-label": "Mégse",
       "create-label": "Létrehozás",
       "name-label": "Mappa neve"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Létrehozás",
@@ -11706,14 +11710,12 @@
       "remove-button": "{{children}} eltávolítása"
     },
     "viz-legend": {
-      "all-series-selected": "Összes sorozat kiválasztva",
       "clear-filters": "Összes törlése",
       "color-picker": "Szín szerkesztése a következőhöz: {{seriesName}}",
       "faceted-by-labels": "Címkék szerint",
       "faceted-by-name": "Név szerint",
       "faceted-deselect-all": "Összes kiválasztás megszüntetése",
       "faceted-select-all": "Összes kiválasztása",
-      "only-this-series-selected": "Csak a(z) {{label}} van kiválasztva",
       "pin-filter": "Kitűzés az oldalsávra",
       "right-axis-indicator": "(jobb y tengely)",
       "series-visibility": "Sorozat láthatósága",
@@ -12778,6 +12780,8 @@
       "has-error": "Hibákat tartalmaz",
       "has-error-fields": "Hibamezőket tartalmaz",
       "has-stacktrace": "Stacknyomkövetést tartalmaz",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Mintavételezett",
       "show-less": "kevesebb megjelenítése",
       "show-more": "több megjelenítése",
@@ -14069,6 +14073,8 @@
       "error-conflict": "Ez a jegyzetfüzet megváltozott, miközben Ön elemeket adott hozzá. Próbálja meg újra hozzáadni a panelt a legújabb verzióhoz.",
       "error-generic": "Nem sikerült hozzáadni a panelt a jegyzetfüzethez",
       "error-open-conflict": "Ez a jegyzetfüzet megváltozott a megnyitása óta. Töltse be újra, és próbálkozzon újra.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "A jegyzetfüzetek betöltése nem sikerült",
       "list-error-body": "Valami hiba történt a jegyzetfüzetei betöltése során. Próbálja újra, vagy hozzon létre egy újat.",
       "list-label": "Jegyzetfüzetek",
@@ -14109,7 +14115,8 @@
       "conflict-confirm": "Mentés és felülírás",
       "conflict-text": "Biztosan menti ezt a jegyzetfüzetet?",
       "conflict-title": "Valaki más frissítette ezt a jegyzetfüzetet",
-      "error-conflict": "Valaki más előbb mentette el ezt a jegyzetfüzetet."
+      "error-conflict": "Valaki más előbb mentette el ezt a jegyzetfüzetet.",
+      "error-title": ""
     },
     "delete": {
       "body": "Biztosan törölni kívánja a következőt: „{{title}}”?",
@@ -14262,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Válasszon színt, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Színsorozat alapja",
       "reverse-label": ""
     },
@@ -14550,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Lejátszásilista-elem, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Több találat: {{items}}",
       "no-dashboards-found": "Nem található irányítópult",
       "not-found": "Nincs találat: {{items}}"
@@ -14586,6 +14604,7 @@
       "add-title-label": "Hozzáadás cím szerint",
       "cancel": "Mégse",
       "heading": "Irányítópultok hozzáadása",
+      "interval-invalid": "",
       "interval-label": "Intervallum",
       "interval-placeholder": "5 perc",
       "interval-required": "Az intervallum megadása kötelező",
