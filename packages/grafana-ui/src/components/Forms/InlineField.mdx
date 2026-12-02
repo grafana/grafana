@@ -5,7 +5,7 @@ import { InlineField } from './InlineField';
 
 Use `InlineField` to render a label and a form control, such as `Input`, `Checkbox`, or `Combobox`, on one line. Pass the control as the child.
 
-In fieldset mode, `InlineField` renders a `fieldset` instead of a `div`, and renders a string label as a `span` instead of a `label`. The control gets `aria-labelledby` that points to the label. Set `useFieldset` to enable this mode. It is enabled by default when the child is a `RadioButtonGroup`.
+In fieldset mode, `InlineField` renders a `fieldset` instead of a `div`, and renders a string label as a `span` instead of a `label`. When the label is a string, the control gets `aria-labelledby` that points to it. Set `useFieldset` to enable this mode. It is enabled by default when the child is a `RadioButtonGroup`.
 
 Outside fieldset mode, `InlineField` sets `htmlFor` on a string label to the resolved input ID. It uses the `htmlFor` prop, the child's `id`, or a generated ID, in that order. A custom input can read the resolved ID from `useFieldContext` and pass it to the input.
 

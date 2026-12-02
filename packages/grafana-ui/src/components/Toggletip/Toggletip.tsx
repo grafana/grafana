@@ -54,8 +54,9 @@ export interface ToggletipProps {
 /**
  * A persistent overlay that shows supplemental content, passed as `content`, when the user activates
  * the trigger. The trigger is the element passed as `children`, not part of the overlay content.
- * Users dismiss the overlay by clicking outside, pressing Escape, or using the optional close button.
- * When `show` controls visibility, update it in `onClose`.
+ * Users can dismiss the overlay, for example by clicking outside, pressing Escape, or using the optional
+ * close button. When `show` controls visibility, update it in `onClose`. The content can include
+ * interactive elements.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-toggletip--docs
  */

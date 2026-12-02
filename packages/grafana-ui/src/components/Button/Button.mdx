@@ -116,8 +116,8 @@ import { Button } from '@grafana/ui';
 Use one of these styles for new buttons.
 
 - Use Primary (`variant="primary"`) for the main action.
-- Use Secondary (`variant="secondary"`) for all other actions, such as Cancel.
-- Use Destructive (`variant="destructive"`) for destructive or dangerous actions.
+- Use Secondary (`variant="secondary"`) for other actions, such as Cancel.
+- Use Destructive (`variant="destructive"`) for deleting or irreversible actions.
 - Use Secondary text (`variant="secondary" fill="text"`) for low-emphasis actions.
 
 The API also supports `accent`, `success` and `fill="outline"`. For example, `ClipboardButton` uses `success` to confirm that it copied text.
@@ -142,10 +142,10 @@ If you use Primary, reserve it for the most important action in that view. Use S
 
 ### Secondary
 
-Use the solid secondary `Button` for all actions other than the main action.
+Use the solid secondary `Button` for actions other than the main action.
 
 1. When next to the primary `Button`, the Secondary style can for example be used for "Cancel" or "Abort" actions.
-2. When a view has no primary action, use Secondary for all buttons.
+2. When a view has no primary action, use Secondary instead of Primary.
 
 <ExampleFrame>
   <Button variant="secondary" size="sm" style={{ margin: '5px' }}>
