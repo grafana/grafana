@@ -2041,6 +2041,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "text.newFeatures",
+			Description: "Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.",
+			Stage:       FeatureStageDeprecated,
+			Owner:       grafanaDatavizSquad,
+			Generate:    Generate{React: true},
+			Expression:  "false",
+		},
+		{
 			Name:        "interactiveLearning",
 			Description: "Enables the interactive learning app",
 			Stage:       FeatureStagePublicPreview,

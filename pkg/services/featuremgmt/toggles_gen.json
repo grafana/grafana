@@ -7130,16 +7130,15 @@
     {
       "metadata": {
         "name": "text.newFeatures",
-        "resourceVersion": "1792435530884",
+        "resourceVersion": "1796243748172",
         "creationTimestamp": "2026-08-12T12:33:51Z",
-        "deletionTimestamp": "2026-12-02T20:24:38Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-19 18:45:30.884278 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 20:35:48.172046 +0000 UTC"
         }
       },
       "spec": {
-        "description": "Enables the new features in text panel",
-        "stage": "preview",
+        "description": "Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.",
+        "stage": "deprecated",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
         "expression": "false"

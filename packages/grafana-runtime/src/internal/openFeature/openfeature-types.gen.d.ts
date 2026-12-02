@@ -120,6 +120,7 @@ declare module "@openfeature/core" {
     | "dashboardLevelTimeMacros"
     | "favoriteDatasources"
     | "grafana.newTextPanel"
+    | "text.newFeatures"
     | "alertingTriage"
     | "graphiteBackendMode"
     | "azureResourcePickerUpdates"

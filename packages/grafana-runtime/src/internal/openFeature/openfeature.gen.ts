@@ -436,6 +436,8 @@ export const FlagKeys = {
   TableRefresh: "table.refresh",
   /** Enables shared crosshair in table panel */
   TableSharedCrosshair: "tableSharedCrosshair",
+  /** Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect. */
+  TextNewFeatures: "text.newFeatures",
   /** Show transformation quick-start cards in empty transformations state */
   TransformationsEmptyPlaceholder: "transformationsEmptyPlaceholder",
   /** Enables unified navbars */
@@ -2765,6 +2767,17 @@ export const useFlagTableRefresh = (options?: ReactFlagEvaluationOptions): boole
  */
 export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("tableSharedCrosshair", false, options).value;
+};
+
+/**
+ * Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.
+ *
+ * **Details:**
+ * - flag key: `text.newFeatures`
+ * - default value: `false`
+ */
+export const useFlagTextNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("text.newFeatures", false, options).value;
 };
 
 /**
