@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -29,7 +28,7 @@ func TestIntegrationStoredVersionAfterCrossVersionUpdate(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	v1GVR := schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: dashboardV1.VERSION, Resource: "dashboards"}
 	v2GVR := schema.GroupVersionResource{Group: dashboardV2.GROUP, Version: dashboardV2.VERSION, Resource: "dashboards"}
 	v1Client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: v1GVR})
