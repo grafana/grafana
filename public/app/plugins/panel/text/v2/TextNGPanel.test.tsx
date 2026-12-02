@@ -631,11 +631,6 @@ describe('TextNGPanel', () => {
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
     const frameB = toDataFrame({ name: 'Frame B', fields: [{ name: 'host', values: ['web-2'] }] });
 
-    // Reports how many frames the render pass was handed, so the flag-off case covers
-    // the selection itself and not only the missing picker.
-    const reportFrameCount: InterpolateFunction = (_target, scopedVars) =>
-      `${scopedVars?.__dataContext?.value.data.length} frames`;
-
     it('does not show a frame picker for a single frame', () => {
       setup(createProps(replaceVariablesMock, { data: createData([frameA]) }), CoreApp.Dashboard);
 
