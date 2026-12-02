@@ -1,10 +1,9 @@
-import { isObject } from '@grafana/data';
-
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
 
+import { entries, field, hasList, isOptionalString } from './fields';
 import { logAPIDiscoveryWarning } from './logging';
 import { getDiscoveryDocument } from './request';
-import { type AppManifest, type AppManifestKind, type AppManifestList, type AppManifestVersion } from './types';
+import { type AppManifest, type AppManifestKind, type AppManifestVersion } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
@@ -50,7 +49,7 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
 }
 
 async function fetchAppManifests(): Promise<AppManifest[]> {
-  const { items } = await getDiscoveryDocument(MANIFESTS_URL, isAppManifestList);
+  const { items } = await getDiscoveryDocument(MANIFESTS_URL, hasList('items'));
   return items.map(toAppManifest).filter((manifest) => manifest !== undefined);
 }
 
@@ -80,24 +79,4 @@ function toAppManifestKind(value: unknown): AppManifestKind | undefined {
     return undefined;
   }
   return { kind, plural, scope };
-}
-
-function field(value: unknown, key: string): unknown {
-  return isObject(value) ? Reflect.get(value, key) : undefined;
-}
-
-function entries<T>(value: unknown, toEntry: (entry: unknown) => T | undefined): T[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  const mapped = value.map(toEntry);
-  return mapped.every((entry): entry is T => entry !== undefined) ? mapped : undefined;
-}
-
-function isOptionalString(value: unknown): value is string | undefined {
-  return value === undefined || typeof value === 'string';
-}
-
-function isAppManifestList(value: unknown): value is AppManifestList {
-  return isObject(value) && 'items' in value && Array.isArray(value.items);
 }
