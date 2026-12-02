@@ -76,8 +76,7 @@ func assertSearchResultsSnapshot(t *testing.T, path string, response *resourcepb
 }
 
 func TestBleveBackend(t *testing.T) {
-	tmpdir, err := os.MkdirTemp("", "grafana-bleve-test")
-	require.NoError(t, err)
+	tmpdir := t.TempDir()
 
 	// Register the dashboard provider so the static fields.* mapping is built
 	// from declared fields, as in production; without it custom fields drop.
@@ -95,8 +94,7 @@ func TestBleveBackend(t *testing.T) {
 }
 
 func TestBleveSearchRootFolderExpansion(t *testing.T) {
-	tmpdir, err := os.MkdirTemp("", "grafana-bleve-test")
-	require.NoError(t, err)
+	tmpdir := t.TempDir()
 
 	// Register the dashboard provider so the index is built from declared
 	// fields, as in production.
@@ -2736,9 +2734,9 @@ func TestCleanOldIndexes(t *testing.T) {
 	b, _ := setupBleveBackend(t, withRootDir(dir))
 
 	t.Run("with skip", func(t *testing.T) {
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		b.cleanOldIndexes(dir, "index-2")
 		files, err := os.ReadDir(dir)
@@ -2748,9 +2746,9 @@ func TestCleanOldIndexes(t *testing.T) {
 	})
 
 	t.Run("without skip", func(t *testing.T) {
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		b.cleanOldIndexes(dir, "")
 		files, err := os.ReadDir(dir)
@@ -2762,9 +2760,9 @@ func TestCleanOldIndexes(t *testing.T) {
 		dir := t.TempDir()
 		b, _ := setupBleveBackend(t, withRootDir(dir))
 
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		// Pretend a concurrent BuildIndex is using index-2.
 		inFlightDir := filepath.Join(dir, "index-2")

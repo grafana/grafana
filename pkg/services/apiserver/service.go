@@ -83,6 +83,11 @@ type RequestRouter interface {
 	// SetUpstream gives the router the started server's handler, so it can
 	// serve the server's groups.
 	SetUpstream(http.Handler)
+
+	// MiddlewareEnabled reports whether the router serves API groups ahead of
+	// the server. It then mounts the remote services itself, replacing the
+	// kubernetes aggregator.
+	MiddlewareEnabled() bool
 }
 
 type service struct {
@@ -608,6 +613,10 @@ func (s *service) start(ctx context.Context) error {
 
 	var runningServer *genericapiserver.GenericAPIServer
 	isKubernetesAggregatorEnabled := s.cfg.EnableKubernetesAggregator
+	if isKubernetesAggregatorEnabled && s.requestRouter != nil && s.requestRouter.MiddlewareEnabled() {
+		s.log.Info("kubernetes aggregator is not started: the router middleware serves the remote services")
+		isKubernetesAggregatorEnabled = false
+	}
 
 	if isKubernetesAggregatorEnabled {
 		aggregatorServer, err := s.aggregatorRunner.Configure(
