@@ -42,11 +42,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	grafanaauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -67,6 +69,7 @@ type FolderAPIBuilder struct {
 	maxNestedFolderDepth int
 	deleteChecks         *deleteCheckMetrics
 	countMetrics         *countMetrics
+	panelCount           *panelCounts
 
 	pendingDeletionResourceEnabled bool
 	// Nil when the resource is disabled; consumers requiring durable intent must fail closed.
@@ -172,6 +175,18 @@ func RegisterAPIService(cfg *setting.Cfg,
 		deleteChecks:                   newDeleteCheckMetrics(registerer, true), // the monolith always joins legacy storage
 		countMetrics:                   newCountMetrics(registerer, true),
 	}
+
+	// Unlike the standalone API, the embedded server's SQL connection and config belong
+	// to one Grafana instance. Never resolve a different stack against that connection.
+	local := legacysql.NewDatabaseProvider(sqlStore)
+	namespacer := request.GetNamespaceMapper(cfg)
+	WithLibraryPanelCount(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		ns, err := request.NamespaceInfoFrom(ctx, true)
+		if err != nil || ns.Value != namespacer(ns.OrgID) {
+			return nil, fmt.Errorf("library panel namespace does not match local database")
+		}
+		return local(ctx)
+	}, func(context.Context) (*setting.Cfg, error) { return cfg, nil }, unified)(builder)
 
 	// With the flag on, use the App Platform permission path and leave the legacy folderPermissionsSvc
 	// unwired (so its folderStorage wrapper isn't installed); otherwise keep the legacy path.
@@ -359,6 +374,9 @@ func (b *FolderAPIBuilder) storageForVersion(
 	storage[folders.StoragePath("counts")] = &subCountREST{
 		getter:   b.storage,
 		searcher: b.countMetrics.wrap(b.searcher, countCallerEndpoint),
+	}
+	if b.panelCount != nil && folders.GroupVersion() == foldersv1.FolderResourceInfo.GroupVersion() {
+		storage[folders.StoragePath("librarypanelcount")] = &subLibraryPanelCount{getter: b.storage, counts: b.panelCount}
 	}
 	storage[folders.StoragePath("access")] = &subAccessREST{
 		getter:       b.storage,

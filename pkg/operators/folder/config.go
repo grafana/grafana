@@ -2,36 +2,16 @@ package folder
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/trace"
-	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
-
-func legacyPanelGuardNamespaces(cfg *setting.Cfg) (sets.Set[string], error) {
-	value := cfg.SectionWithEnvOverrides("operator").Key("legacy_panel_guard_namespaces").String()
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
-	}
-	namespaces := sets.New[string]()
-	for _, entry := range strings.Split(value, ",") {
-		ns := strings.TrimSpace(entry)
-		info, err := types.ParseNamespace(ns)
-		if err != nil || info.StackID <= 0 || types.CloudNamespaceFormatter(info.StackID) != ns {
-			return nil, fmt.Errorf("invalid [operator] legacy_panel_guard_namespaces entry %q: expected a canonical stack namespace", ns)
-		}
-		namespaces.Insert(ns)
-	}
-	return namespaces, nil
-}
 
 // buildSearchClient connects straight to unified storage, since finding a folder's children needs
 // the search index and there is no global search endpoint yet.

@@ -25,7 +25,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
 
@@ -47,7 +46,9 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/migrations"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -360,7 +361,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
-	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter, opts ...cascadedelete.ControllerOption) *recordingWriter {
+	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter) *recordingWriter {
 		t.Helper()
 		clients := cascadedelete.NewDynamicClients(svc)
 		if deleter == nil {
@@ -377,7 +378,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Folders:   writer,
 			BatchSize: 2,
 		}
-		ctrl := cascadedelete.NewController(clients, r, nil, opts...)
+		ctrl := cascadedelete.NewController(clients, r, nil, cascadedelete.WithPanelGuard(svc, 10*time.Second))
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -481,16 +482,13 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			return err
 		}
 		poll(t, func() bool { return checkMirror(targetUID) == nil && checkMirror(controlUID) == nil })
-		startController(t, nil, cascadedelete.WithLegacyPanelGuard(svc, sets.New(ns), time.Second*10))
+		startController(t, nil)
 		deleteForced(e, target)
-		poll(t, func() bool {
-			f := e.getFolder(target)
-			require.NotNil(t, f, "folder disappeared while it still owned a panel")
-			require.Contains(t, f.Finalizers, folders.CascadeDeleteFinalizer)
-			return f.Status.CascadeDelete != nil && slices.Contains(f.Status.CascadeDelete.Errors, "folder still contains 1 legacy library elements")
-		})
+		waitForPanelGuard(t, e, target)
+		_, err := e.folders.Get(t.Context(), target, metav1.GetOptions{}, "librarypanelcount")
+		require.True(t, apierrors.IsForbidden(err), "the controller's unfiltered count must not be exposed to a user: %v", err)
 		// Use the tenant API, not the standalone dashboard API (unified-only).
-		err := panels.Delete(t.Context(), targetUID, metav1.DeleteOptions{})
+		err = panels.Delete(t.Context(), targetUID, metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "the dashboard outside the folder still references the panel: %v", err)
 		require.Contains(t, e.getFolder(target).Finalizers, folders.CascadeDeleteFinalizer)
 		require.NoError(t, e.dashes.Delete(t.Context(), referencing, metav1.DeleteOptions{}))
@@ -504,6 +502,43 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		_, err = panels.Get(t.Context(), controlUID, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.NoError(t, checkMirror(controlUID))
+
+		t.Run("migration changes the owner while the folder is terminating", func(t *testing.T) {
+			const migrating = "e2e-panel-migration"
+			e.createFolder(migrating, "")
+			uid := create(migrating)
+			env := helper.GetEnv()
+			key := &resourcepb.ResourceKey{Namespace: ns, Group: dashv0.GROUP, Resource: dashv0.LIBRARY_PANEL_RESOURCE, Name: uid}
+			poll(t, func() bool { return checkMirror(uid) == nil })
+			obj, err := env.ResourceClient.Read(e.ctx, &resourcepb.ReadRequest{Key: key})
+			require.NoError(t, err)
+			// Simulate a missing mirror without deleting the authoritative SQL panel.
+			_, err = env.ResourceClient.Delete(e.ctx, &resourcepb.DeleteRequest{Key: key, ResourceVersion: obj.ResourceVersion})
+			require.NoError(t, err)
+			deleteForced(e, migrating)
+			waitForPanelGuard(t, e, migrating)
+			db := env.SQLStore
+			require.NoError(t, migrations.EnsureMigrationLogTable(e.ctx, db, env.Cfg))
+			const marker = "cascade-controller-test"
+			const table = "unifiedstorage_migration_log"
+			require.NoError(t, db.WithDbSession(e.ctx, func(s *sqlstore.DBSession) error {
+				_, err := s.Exec("INSERT INTO "+table+" (migration_id, "+db.Quote("sql")+", success, "+db.Quote("error")+", "+db.Quote("timestamp")+") VALUES (?, ?, ?, ?, ?)", "librarypanels migration", marker, true, "", time.Now())
+				return err
+			}))
+			t.Cleanup(func() {
+				require.NoError(t, db.WithDbSession(e.ctx, func(s *sqlstore.DBSession) error {
+					_, err := s.Exec("DELETE FROM "+table+" WHERE migration_id = ? AND "+db.Quote("sql")+" = ?", "librarypanels migration", marker)
+					return err
+				}))
+			})
+			poll(t, func() bool { return e.getFolder(migrating) == nil })
+			require.NoError(t, db.WithDbSession(e.ctx, func(s *sqlstore.DBSession) error {
+				n, err := s.Table("library_element").Where("org_id = ? AND folder_uid = ? AND uid = ?", orgID, migrating, uid).Count()
+				require.EqualValues(t, 1, n, "the migrated guard must ignore, not delete, stale SQL rows")
+				return err
+			}))
+			require.NoError(t, checkMirror(controlUID))
+		})
 	})
 
 	t.Run("alert rules are deleted before the folder is released", func(t *testing.T) {
@@ -665,6 +700,16 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			require.False(t, e.dashboardExists(d), "dashboard %s should be gone", d)
 		}
 		require.NotNil(t, e.getFolder("e2e-allowed-top"), "the parent must be left alone")
+	})
+}
+
+func waitForPanelGuard(t *testing.T, e *cascadeEnv, name string) {
+	t.Helper()
+	poll(t, func() bool {
+		f := e.getFolder(name)
+		require.NotNil(t, f, "folder disappeared while it still owned a panel")
+		require.Contains(t, f.Finalizers, folders.CascadeDeleteFinalizer)
+		return f.Status.CascadeDelete != nil && slices.Contains(f.Status.CascadeDelete.Errors, "library panels remaining in folder: 1")
 	})
 }
 

@@ -122,7 +122,7 @@ type Reconciler struct {
 	// BatchSize caps the deletes issued per reconcile; DefaultBatchSize when <= 0.
 	BatchSize int
 
-	panelGuard *legacyPanelGuard
+	panelGuard *panelGuard
 }
 
 // Reconcile deletes up to a batch of f's direct children and records progress in

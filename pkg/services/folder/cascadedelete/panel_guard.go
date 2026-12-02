@@ -8,60 +8,46 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
+
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 )
 
-// WithLegacyPanelGuard requires an authoritative SQL panel count before releasing a folder
-// in the selected namespaces. It is for stacks where library panels are still legacy-owned.
-func WithLegacyPanelGuard(folders dynamic.Interface, namespaces sets.Set[string], timeout time.Duration) ControllerOption {
-	return func(c *Controller) {
-		c.reconciler.panelGuard = &legacyPanelGuard{folders, namespaces, timeout}
-	}
+// WithPanelGuard checks the owning store before releasing the folder. The folder API, not
+// the controller, has the tenant's migration state and storage configuration.
+func WithPanelGuard(folders dynamic.Interface, timeout time.Duration) ControllerOption {
+	return func(c *Controller) { c.reconciler.panelGuard = &panelGuard{folders, timeout} }
 }
 
-type legacyPanelGuard struct {
-	folders    dynamic.Interface
-	namespaces sets.Set[string]
-	timeout    time.Duration
+type panelGuard struct {
+	folders dynamic.Interface
+	timeout time.Duration
 }
 
-func (g *legacyPanelGuard) check(ctx context.Context, namespace, folder string) error {
-	if !g.namespaces.Has(namespace) {
-		return nil
-	}
+func (g *panelGuard) check(ctx context.Context, namespace, folder string) error {
 	if g.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, g.timeout)
 		defer cancel()
 	}
-	obj, err := g.folders.Resource(folderGVR).Namespace(namespace).Get(ctx, folder, metav1.GetOptions{}, "counts")
+	obj, err := g.folders.Resource(folderGVR).Namespace(namespace).Get(ctx, folder, metav1.GetOptions{}, "librarypanelcount")
 	if err != nil {
-		return fmt.Errorf("verify legacy library elements: %w", err)
+		return fmt.Errorf("verify library panel count: %w", err)
 	}
 	stats, _, err := unstructured.NestedSlice(obj.Object, "counts")
-	if err != nil {
-		return err
+	if err != nil || len(stats) != 1 {
+		return errors.New("expected one authoritative library panel count")
 	}
-	// The unified index can miss a legacy-only panel or retain a stale copy. Only a
-	// single, explicit zero from sql-fallback establishes emptiness for this guard.
-	seen := false
-	for _, entry := range stats {
-		stat, ok := entry.(map[string]any)
-		if !ok || stat["group"] != "sql-fallback" || stat["resource"] != "library_elements" {
-			continue
-		}
-		n, ok := stat["count"].(int64)
-		if !ok || n < 0 || seen {
-			return errors.New("invalid legacy library element count")
-		}
-		if n > 0 {
-			return fmt.Errorf("folder still contains %d legacy library elements", n)
-		}
-		seen = true
+	stat, ok := stats[0].(map[string]any)
+	if !ok || stat["group"] != dashv0.GROUP || stat["resource"] != dashv0.LIBRARY_PANEL_RESOURCE {
+		return errors.New("expected a library panel count")
 	}
-	if !seen {
-		return errors.New("folder counts did not report authoritative legacy library elements")
+	n, ok := stat["count"].(int64)
+	if !ok || n < 0 {
+		return errors.New("invalid library panel count")
+	}
+	if n != 0 {
+		return fmt.Errorf("library panels remaining in folder: %d", n)
 	}
 	return nil
 }

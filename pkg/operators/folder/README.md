@@ -4,9 +4,9 @@ Watches `Folder` objects and, for each terminating folder carrying the `folder.g
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
 
-For stacks where legacy SQL is authoritative for library panels (including dual-write mode 1), set `[operator] legacy_panel_guard_namespaces` to an explicit comma-separated list such as `stacks-123,stacks-456`. An empty list disables the guard. Before releasing the finalizer, the controller calls `folders/{uid}/counts` and requires an explicit zero for `sql-fallback/library_elements`. Grant the controller `get` on `folders/counts` and configure the folder API to include legacy counts. A missing count, failed read, or remaining legacy element holds the finalizer. A stale unified copy is not evidence that the legacy panel still exists.
+Before releasing a terminating folder, the controller requires an explicit zero from `folders/{uid}/librarypanelcount`. The folder API resolves the tenant's library-panel migration status on each check. It counts legacy SQL in legacy and dual-write modes, and unified storage after migration; the mirror is not evidence of presence or absence. Deploy the folder API with this subresource and grant the controller `get` on it before upgrading the controller. An unavailable owner, unsupported API, or remaining panel holds the finalizer for retry. This check does not delete panels.
 
-The guard does not delete panels. Remove them through the tenant's library-panel API, resolving dashboard references first, then let the controller retry. Re-evaluate the guard after migration: a unified-only stack no longer reports the legacy count.
+To unblock a folder that still owns panels, resolve dashboard references and remove the panels through the tenant’s owning library-panel API. The controller checks again on retry; no operator configuration change is needed when panels migrate.
 
 ## Permissions
 

@@ -68,6 +68,11 @@ var migrationLogIDs = map[schema.GroupResource]string{
 	schema.ParseGroupResource(libraryPanelResource): "librarypanels migration",
 }
 
+// NewFolderSessionStatusReader shares the migration log IDs used to resolve folder contents.
+func NewFolderSessionStatusReader(sess *sqlstore.DBSession, helper *legacysql.LegacyDatabaseHelper, cfg *setting.Cfg) contract.MigrationStatusReader {
+	return migrations.NewSessionStatusReader(sess, helper, cfg, migrationLogIDs)
+}
+
 // From mode 4 on nothing writes the legacy table, so its rows are leftovers and counting
 // them would warn about resources that no longer exist. A successful migration log entry
 // marks a table stale and takes precedence over config, as it does for the dual-writer's
@@ -113,7 +118,7 @@ func (s *LegacyStatsGetter) GetStats(ctx context.Context, in *resourcepb.Resourc
 
 	rsp := &resourcepb.ResourceStatsResponse{}
 	err = helper.DB.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
-		reader := migrations.NewSessionStatusReader(sess, helper, s.Cfg, migrationLogIDs)
+		reader := NewFolderSessionStatusReader(sess, helper, s.Cfg)
 
 		// extraWhere, when non-empty, is ANDed onto the org+folder filter. It must be a
 		// literal fragment with no bound parameters.

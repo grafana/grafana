@@ -96,24 +96,6 @@ func newSearchCfg(sections map[string]map[string]string) *setting.Cfg {
 	return cfg
 }
 
-func TestLegacyPanelGuardNamespaces(t *testing.T) {
-	cfg := setting.NewCfg()
-	got, err := legacyPanelGuardNamespaces(cfg)
-	require.NoError(t, err)
-	require.Empty(t, got)
-	key := cfg.SectionWithEnvOverrides("operator").Key("legacy_panel_guard_namespaces")
-	key.SetValue("stacks-7, stacks-8")
-	got, err = legacyPanelGuardNamespaces(cfg)
-	require.NoError(t, err)
-	require.Len(t, got, 2)
-	require.True(t, got.HasAll("stacks-7", "stacks-8"))
-	for _, v := range []string{"*", "stacks-07", "stacks-0", "stacks-+7", "stacks-7,"} {
-		key.SetValue(v)
-		_, err := legacyPanelGuardNamespaces(cfg)
-		require.ErrorContains(t, err, "legacy_panel_guard_namespaces")
-	}
-}
-
 func TestLegacyDBTimeouts(t *testing.T) {
 	t.Run("deleting is unbounded by default, so a large folder still finishes", func(t *testing.T) {
 		list, del := legacyDBTimeouts(setting.NewCfg())
