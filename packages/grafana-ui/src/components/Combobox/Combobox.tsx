@@ -21,7 +21,7 @@ import { blockStaleOptions, useHighlightFreshOptions } from './staleOptions';
 import { type ComboboxOption } from './types';
 import { useComboboxFloat } from './useComboboxFloat';
 import { useOptions } from './useOptions';
-import { isKeyboardEvent } from './utils';
+import { getComboboxOptionId, isKeyboardEvent } from './utils';
 
 // TODO: It would be great if ComboboxOption["label"] was more generic so that if consumers do pass it in (for async),
 // then the onChange handler emits ComboboxOption with the label as non-undefined.
@@ -295,6 +295,7 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     labelId,
     inputId: id,
     items: filteredOptions,
+    getItemId: (index) => getComboboxOptionId(filteredOptions[index]),
     itemToString,
     selectedItem,
     isItemDisabled: (item) => !!item?.infoOption || isOptionStale(item),
