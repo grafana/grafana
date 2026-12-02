@@ -138,7 +138,7 @@ If you leave **Password** or the TLS/SSL certificate settings empty, the Postgre
 
 On Windows, the driver uses `pgpass.conf` and the certificate files in `%APPDATA%\postgresql\` instead.
 
-Grafana doesn't pass its environment variables to the data source by default, so the driver can't find these files. To use them, add `grafana-postgresql-datasource` to `forward_host_env_vars` in the Grafana configuration file, and then restart Grafana:
+Grafana doesn't pass its environment variables to the data source by default, so the driver can't find these files. To use them, add `grafana-postgresql-datasource` to `forward_host_env_vars` in your Grafana configuration file, and restart Grafana:
 
 ```ini
 [plugins]
