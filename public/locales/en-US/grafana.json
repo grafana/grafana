@@ -1499,6 +1499,33 @@
       "interval": "Evaluated every {{interval}}",
       "labels_one": "{{formatted}} label",
       "labels_other": "{{formatted}} labels",
+      "legacy-groups": {
+        "alert-count_one": "{{count}} alert rule",
+        "alert-count_other": "{{count}} alert rules",
+        "folder-group-count_one": "{{count}} group",
+        "folder-group-count_other": "{{count}} groups",
+        "group-interval": "Every {{interval}}",
+        "groups-error": "Failed to load groups",
+        "hide-rules": "Hide rules in {{group}}",
+        "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
+        "list-label": "Legacy evaluation groups by folder",
+        "no-groups": "No legacy groups",
+        "no-match": "No groups match",
+        "no-match-hint": "Looking for a folder? Use the folder filter.",
+        "plugin-managed": "Plugin",
+        "provisioned": "Provisioned",
+        "recording-count_one": "{{count}} recording rule",
+        "recording-count_other": "{{count}} recording rules",
+        "recording-rule": "Recording rule",
+        "rules-in": "Rules in {{group}}",
+        "search-folder": "Filter by folder",
+        "search-group": "Search by group name",
+        "show-rules": "Show rules in {{group}}",
+        "some-plugin-managed_one": "{{count}} plugin-managed",
+        "some-plugin-managed_other": "{{count}} plugin-managed",
+        "some-provisioned_one": "{{count}} provisioned",
+        "some-provisioned_other": "{{count}} provisioned"
+      },
       "recorded-metric": {
         "records": "Records",
         "to": "to"
@@ -2500,6 +2527,7 @@
       "alert-rules": "Alert rules",
       "alerts": "Alerts",
       "contact-points": "Contact points",
+      "legacy-groups": "Legacy evaluation groups",
       "notification-policies": "Notification policies",
       "recently-deleted": "Recently deleted",
       "recording-rules": "Recording rules",
@@ -4431,6 +4459,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "All tabs are closed",
+      "all-closed-hint": "Press {{shortcut}} to reopen the last one, or reopen them all.",
+      "close-canvas-shortcut": "Close canvas ({{shortcut}})",
+      "close-named-tab": "Close {{label}}",
+      "close-other-tabs": "Close other tabs",
+      "close-tab": "Close tab",
+      "close-tabs-right": "Close tabs to the right",
+      "open-as-page": "Open as a Grafana page",
+      "reopen-all": "Reopen all tabs"
+    },
     "skip-content-button": "Skip to main content",
     "st-loading": {
       "background-tooltip": "Preparing {{itemName}}",
@@ -11712,14 +11751,12 @@
       "remove-button": "Remove {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "All series selected",
       "clear-filters": "Clear all",
       "color-picker": "Edit color for {{seriesName}}",
       "faceted-by-labels": "By labels",
       "faceted-by-name": "By name",
       "faceted-deselect-all": "Deselect all",
       "faceted-select-all": "Select all",
-      "only-this-series-selected": "Only {{label}} selected",
       "pin-filter": "Pin to sidebar",
       "right-axis-indicator": "(right y-axis)",
       "series-visibility": "Series visibility",
@@ -12784,6 +12821,8 @@
       "has-error": "Has errors",
       "has-error-fields": "Has error fields",
       "has-stacktrace": "Has a stack trace",
+      "is-from-time-machine": "Dropped log, temporarily available",
+      "is-from-time-machine-tooltip": "This log line was dropped by Adaptive Logs but remains available for a limited time",
       "is-sampled": "Is sampled",
       "show-less": "show less",
       "show-more": "show more",
@@ -14075,6 +14114,8 @@
       "error-conflict": "This notebook changed while you were adding to it. Try again to add the panel to the latest version.",
       "error-generic": "Failed to add the panel to the notebook",
       "error-open-conflict": "This notebook changed since it was opened. Reload it and try again.",
+      "include-annotations": "Include annotations",
+      "include-annotations-description": "Copy the annotations this panel is showing now. They won't update afterwards.",
       "list-error": "Failed to load notebooks",
       "list-error-body": "Something went wrong loading your notebooks. Try again, or create a new one instead.",
       "list-label": "Notebooks",
@@ -14115,7 +14156,8 @@
       "conflict-confirm": "Save and overwrite",
       "conflict-text": "Would you still like to save this notebook?",
       "conflict-title": "Someone else has updated this notebook",
-      "error-conflict": "Someone else saved this notebook first."
+      "error-conflict": "Someone else saved this notebook first.",
+      "error-title": "Notebook not saved"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14268,6 +14310,13 @@
       "swatch-placeholder-aria-label": "Pick a color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "Assign colors by",
+      "assignment-series-index": "Series index",
+      "assignment-series-index-description": "Use the next color for each series",
+      "assignment-series-name": "Series name",
+      "assignment-series-name-description": "Give each series the same color everywhere its name appears",
+      "assignment-value": "Value",
+      "assignment-value-description": "Give each value the same color everywhere it appears. Different values can share a color.",
       "color-by-label": "Color series by",
       "reverse-label": "Reverse colors"
     },
