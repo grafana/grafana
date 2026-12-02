@@ -2084,6 +2084,35 @@ describe('getLinksSupplier', () => {
     expect(replaceSpy.mock.calls[1][1]).toHaveProperty('foo', { text: 'bar', value: 'bar' });
   });
 
+  it('keeps links available when Canvas has no query data', () => {
+    locationUtil.initialize({
+      config: { appSubUrl: '' } as GrafanaConfig,
+      getVariablesUrlParams: () => ({}),
+      getTimeRangeForUrl: () => ({ from: 'now-7d', to: 'now' }),
+    });
+    const frames: DataFrame[] = [];
+    const frame = frames[0];
+    const field: Field = {
+      name: 'Default field',
+      type: FieldType.string,
+      values: [],
+      config: { links: [{ title: 'Open', url: '/help' }] },
+    };
+    const scopedVars: ScopedVars = { __dataContext: { value: { data: frames, frame, field } } };
+    let linkScopedVars: ScopedVars | undefined;
+    const replaceVariables: InterpolateFunction = (value, scopedVars) => {
+      linkScopedVars = scopedVars;
+      return value;
+    };
+
+    const [link] = getLinksSupplier(frame, field, scopedVars, replaceVariables)({ valueRowIndex: 0 });
+
+    expect(link).toMatchObject({ title: 'Open', href: '/help' });
+    const dataContext = linkScopedVars?.__dataContext?.value;
+    expect(dataContext).toMatchObject({ data: [], field });
+    expect(dataContext?.rowIndex).toBeUndefined();
+  });
+
   // A dashboard refresh empties the previous result's field values in place.
   it('keeps the clicked row for onClick links when the panel data is emptied before the click', () => {
     locationUtil.initialize({
