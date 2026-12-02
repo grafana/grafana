@@ -28,7 +28,7 @@ export function FolderPageTitle({ title, folder, sourcePath, children }: Props) 
   const [saveFolder] = useUpdateFolder();
   const permissions = getFolderPermissions(folder);
   const folderItem = folder && { ...folder, kind: 'folder' };
-  // Repository-managed folders are renamed through their repository, and a plugin's only when it allows edits.
+  // Repository-managed folders are renamed through their repository, and plugin-managed folders only when their plugin allows edits.
   const canRename =
     Boolean(folder) &&
     permissions.canEditFolders &&
