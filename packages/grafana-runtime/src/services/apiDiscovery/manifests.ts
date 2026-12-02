@@ -1,5 +1,3 @@
-import { get } from 'lodash';
-
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
@@ -16,13 +14,6 @@ import {
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
-const UI_STRING_FIELDS: Record<keyof AppManifestKindUI, true> = {
-  icon: true,
-  route: true,
-  createRoute: true,
-  label: true,
-  labelPlural: true,
-};
 
 /**
  * Returns the app manifests the server lists, with the kinds each app defines.
@@ -70,85 +61,77 @@ async function fetchAppManifests(): Promise<AppManifest[]> {
 }
 
 function toAppManifest(value: unknown): AppManifest | undefined {
-  if (!isValidManifest(value)) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
-      group: String(get(value, 'spec.group')),
-    });
+  const spec = field(value, 'spec');
+  const appName = field(spec, 'appName');
+  const group = field(spec, 'group');
+  const versions = entries(field(spec, 'versions'), toAppManifestVersion);
+  if (typeof appName !== 'string' || typeof group !== 'string' || !versions) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', { group: String(group) });
     return undefined;
   }
-  const { appName, group, versions } = value.spec;
-  return {
-    spec: {
-      appName,
-      group,
-      versions: versions.map(({ name, kinds }) => ({ name, kinds: kinds?.map(toAppManifestKind) })),
-    },
-  };
+  return { spec: { appName, group, versions } };
 }
 
-function toAppManifestKind(manifestKind: AppManifestKind): AppManifestKind {
-  const { kind, plural, resource, scope, folderScoped, extensions } = manifestKind;
-  const ui = extensions?.ui;
-  return {
-    kind,
-    plural,
-    resource,
-    scope,
-    folderScoped,
-    extensions: ui && {
-      ui: { icon: ui.icon, route: ui.route, createRoute: ui.createRoute, label: ui.label, labelPlural: ui.labelPlural },
-    },
-  };
+function toAppManifestVersion(value: unknown): AppManifestVersion | undefined {
+  const name = field(value, 'name');
+  const kinds = entries(field(value, 'kinds'), toAppManifestKind);
+  return typeof name === 'string' && kinds ? { name, kinds } : undefined;
 }
 
-function isValidManifest(value: unknown): value is AppManifest {
-  return (
-    isObject(value) &&
-    'spec' in value &&
-    isObject(value.spec) &&
-    'group' in value.spec &&
-    typeof value.spec.group === 'string' &&
-    'appName' in value.spec &&
-    typeof value.spec.appName === 'string' &&
-    'versions' in value.spec &&
-    Array.isArray(value.spec.versions) &&
-    value.spec.versions.every(isManifestVersion)
-  );
+function toAppManifestKind(value: unknown): AppManifestKind | undefined {
+  const kind = field(value, 'kind');
+  const plural = field(value, 'plural');
+  const resource = field(value, 'resource');
+  const scope = field(value, 'scope');
+  const folderScoped = field(value, 'folderScoped');
+  const rawUI = field(field(value, 'extensions'), 'ui');
+  const ui = rawUI === undefined ? undefined : toAppManifestKindUI(rawUI);
+  if (
+    typeof kind !== 'string' ||
+    (scope !== 'Namespaced' && scope !== 'Cluster') ||
+    !isOptionalString(plural) ||
+    !isOptionalString(resource) ||
+    (folderScoped !== undefined && typeof folderScoped !== 'boolean') ||
+    (rawUI !== undefined && !ui)
+  ) {
+    return undefined;
+  }
+  return { kind, plural, resource, scope, folderScoped, extensions: ui && { ui } };
 }
 
-function isManifestVersion(value: unknown): value is AppManifestVersion {
-  return (
-    isObject(value) &&
-    'name' in value &&
-    typeof value.name === 'string' &&
-    (!('kinds' in value) || (Array.isArray(value.kinds) && value.kinds.every(isManifestKind)))
-  );
+function toAppManifestKindUI(value: unknown): AppManifestKindUI | undefined {
+  const icon = field(value, 'icon');
+  const route = field(value, 'route');
+  const createRoute = field(value, 'createRoute');
+  const label = field(value, 'label');
+  const labelPlural = field(value, 'labelPlural');
+  if (
+    !isObject(value) ||
+    !isOptionalString(icon) ||
+    !isOptionalString(route) ||
+    !isOptionalString(createRoute) ||
+    !isOptionalString(label) ||
+    !isOptionalString(labelPlural)
+  ) {
+    return undefined;
+  }
+  return { icon, route, createRoute, label, labelPlural };
 }
 
-function isManifestKind(value: unknown): value is AppManifestKind {
-  return (
-    isObject(value) &&
-    'kind' in value &&
-    typeof value.kind === 'string' &&
-    'scope' in value &&
-    (value.scope === 'Namespaced' || value.scope === 'Cluster') &&
-    isOptionalString(value, 'plural') &&
-    isOptionalString(value, 'resource') &&
-    (!('folderScoped' in value) || typeof value.folderScoped === 'boolean') &&
-    (!('extensions' in value) || isKindExtensions(value.extensions))
-  );
+function field(value: unknown, key: string): unknown {
+  return isObject(value) ? Reflect.get(value, key) : undefined;
 }
 
-function isKindExtensions(value: unknown): boolean {
-  return isObject(value) && (!('ui' in value) || isKindUI(value.ui));
+function entries<T>(value: unknown, toEntry: (entry: unknown) => T | undefined): T[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const mapped = value.map(toEntry);
+  return mapped.every((entry): entry is T => entry !== undefined) ? mapped : undefined;
 }
 
-function isKindUI(value: unknown): value is AppManifestKindUI {
-  return isObject(value) && Object.keys(UI_STRING_FIELDS).every((key) => isOptionalString(value, key));
-}
-
-function isOptionalString(value: object, key: string): boolean {
-  return !(key in value) || typeof get(value, key) === 'string';
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
 }
 
 function isAppManifestList(value: unknown): value is AppManifestList {

@@ -25,11 +25,11 @@ const dashboardManifest: AppManifest = {
 };
 
 const pluginManifest: AppManifest = {
-  spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [{ name: 'v1alpha1' }] },
+  spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [{ name: 'v1alpha1', kinds: [] }] },
 };
 
 const otherPluginManifest: AppManifest = {
-  spec: { appName: 'other-app', group: 'otherapp.ext.grafana.app', versions: [{ name: 'v1alpha1' }] },
+  spec: { appName: 'other-app', group: 'otherapp.ext.grafana.app', versions: [{ name: 'v1alpha1', kinds: [] }] },
 };
 
 function fetchError(status: number): FetchError {
@@ -158,6 +158,7 @@ describe('getAppManifests', () => {
 
   it.each([
     ['a version without a name', { kinds: [] }],
+    ['a version without kinds', { name: 'v1alpha1' }],
     ['a kind without a scope', { name: 'v1alpha1', kinds: [{ kind: 'Widget' }] }],
     ['a scope that is not Namespaced or Cluster', { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Global' }] }],
     [
