@@ -120,3 +120,24 @@ func TestCanonicalLibraryPanelSpecPreservesUnknownSettings(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, original.Status.Missing, roundTrip.Status.Missing)
 }
+
+func TestLibraryPanelVersionConversionsKeepLegacyGraph(t *testing.T) {
+	const legacy = `{
+		"type":"graph","title":"Display","lines":true,"bars":false,
+		"aliasColors":{"series":"blue"},"options":{"legacy":true}
+	}`
+	flat, status, err := LegacyModelToLibraryPanel("Library title", json.RawMessage(legacy))
+	require.NoError(t, err)
+	alpha := &dashv0.LibraryPanel{Spec: flat, Status: status}
+	beta, err := LibraryPanelToV1Beta1(alpha)
+	require.NoError(t, err)
+	require.Equal(t, "graph", beta.Spec.Panel["type"], "version conversion must not migrate the visualization plugin")
+
+	roundTrip, err := LibraryPanelToV0Alpha1(beta)
+	require.NoError(t, err)
+	model, err := LibraryPanelToLegacyModel(roundTrip)
+	require.NoError(t, err)
+	before, err := LibraryPanelToLegacyModel(alpha)
+	require.NoError(t, err)
+	require.JSONEq(t, string(before), string(model))
+}

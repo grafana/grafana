@@ -712,10 +712,354 @@ export type DashboardWithAccessInfo = {
   spec: Unstructured;
   status: DashboardStatus;
 };
-export type LibraryPanelSpec = {
-  panel: {
-    [key: string]: any;
+export type LibraryPanelDataSourceRef = {
+  /** The plugin type-id */
+  type?: string;
+  /** Specific datasource instance */
+  uid?: string;
+};
+export type LibraryPanelHttpRequestMethod = 'GET' | 'PUT' | 'POST' | 'DELETE' | 'PATCH';
+export type LibraryPanelFetchOptions = {
+  body?: string;
+  headers?: string[][];
+  method: LibraryPanelHttpRequestMethod;
+  /** These are 2D arrays of strings, each representing a key-value pair
+    We are defining this way because we can't generate a go struct that
+    that would have exactly two strings in each sub-array */
+  queryParams?: string[][];
+  url: string;
+};
+export type LibraryPanelInfinityOptions = {
+  body?: string;
+  datasourceUid: string;
+  headers?: string[][];
+  method: LibraryPanelHttpRequestMethod;
+  /** These are 2D arrays of strings, each representing a key-value pair
+    We are defining them this way because we can't generate a go struct that
+    that would have exactly two strings in each sub-array */
+  queryParams?: string[][];
+  url: string;
+};
+export type LibraryPanelActionType = 'fetch' | 'infinity';
+export type LibraryPanelActionVariableType = 'string';
+export type LibraryPanelActionVariable = {
+  key: string;
+  name: string;
+  type: LibraryPanelActionVariableType;
+};
+export type LibraryPanelAction = {
+  confirmation?: string;
+  fetch?: LibraryPanelFetchOptions;
+  infinity?: LibraryPanelInfinityOptions;
+  oneClick?: boolean;
+  style?: {
+    backgroundColor?: string;
   };
+  title: string;
+  type: LibraryPanelActionType;
+  variables?: LibraryPanelActionVariable[];
+};
+export type LibraryPanelFieldColorModeId =
+  | 'thresholds'
+  | 'palette-classic'
+  | 'palette-classic-by-name'
+  | 'continuous-viridis'
+  | 'continuous-magma'
+  | 'continuous-plasma'
+  | 'continuous-inferno'
+  | 'continuous-cividis'
+  | 'continuous-GrYlRd'
+  | 'continuous-RdYlGr'
+  | 'continuous-BlYlRd'
+  | 'continuous-YlRd'
+  | 'continuous-BlPu'
+  | 'continuous-YlBl'
+  | 'continuous-blues'
+  | 'continuous-reds'
+  | 'continuous-greens'
+  | 'continuous-purples'
+  | 'fixed'
+  | 'shades';
+export type LibraryPanelFieldColorSeriesByMode = 'min' | 'max' | 'last';
+export type LibraryPanelFieldColor = {
+  /** The fixed color value for fixed or shades color modes. */
+  fixedColor?: string;
+  mode: LibraryPanelFieldColorModeId;
+  seriesBy?: LibraryPanelFieldColorSeriesByMode;
+};
+export type LibraryPanelValueMappingResult = {
+  /** Text to use when the value matches */
+  color?: string;
+  /** Icon to display when the value matches. Only specific visualizations. */
+  icon?: string;
+  /** Position in the mapping array. Only used internally. */
+  index?: number;
+  /** Text to display when the value matches */
+  text?: string;
+};
+export type LibraryPanelMappingType = 'value' | 'range' | 'regex' | 'special';
+export type LibraryPanelValueMap = {
+  /** Map with <value_to_match>: ValueMappingResult. For example: { "10": { text: "Perfection!", color: "green" } } */
+  options: {
+    [key: string]: LibraryPanelValueMappingResult;
+  };
+  type: LibraryPanelMappingType & 'value';
+};
+export type LibraryPanelRangeMap = {
+  /** Range to match against and the result to apply when the value is within the range */
+  options: {
+    /** Min value of the range. It can be null which means -Infinity */
+    from: number | null;
+    result: LibraryPanelValueMappingResult;
+    /** Max value of the range. It can be null which means +Infinity */
+    to: number | null;
+  };
+  type: LibraryPanelMappingType & 'range';
+};
+export type LibraryPanelRegexMap = {
+  /** Regular expression to match against and the result to apply when the value matches the regex */
+  options: {
+    /** Regular expression to match against */
+    pattern: string;
+    result: LibraryPanelValueMappingResult;
+  };
+  type: LibraryPanelMappingType & 'regex';
+};
+export type LibraryPanelSpecialValueMatch = 'true' | 'false' | 'null' | 'nan' | 'null+nan' | 'empty';
+export type LibraryPanelSpecialValueMap = {
+  options: {
+    match: LibraryPanelSpecialValueMatch;
+    result: LibraryPanelValueMappingResult;
+  };
+  type: LibraryPanelMappingType & 'special';
+};
+export type LibraryPanelValueMapping =
+  | LibraryPanelValueMap
+  | LibraryPanelRangeMap
+  | LibraryPanelRegexMap
+  | LibraryPanelSpecialValueMap;
+export type LibraryPanelThresholdsMode = 'absolute' | 'percentage';
+export type LibraryPanelThreshold = {
+  /** Color represents the color of the visual change that will occur in the dashboard when the threshold value is met or exceeded. */
+  color: string;
+  /** Value represents a specified metric for the threshold, which triggers a visual change in the dashboard when this value is met or exceeded.
+    Nulls currently appear here when serializing -Infinity to JSON. */
+  value: number | null;
+  /** Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number. */
+  valueExpr?: string;
+};
+export type LibraryPanelThresholdsConfig = {
+  mode: LibraryPanelThresholdsMode;
+  /** Must be sorted by 'value', first value is always -Infinity */
+  steps: LibraryPanelThreshold[];
+};
+export type LibraryPanelFieldConfig = {
+  /** Define interactive HTTP requests that can be triggered from data visualizations. */
+  actions?: LibraryPanelAction[];
+  color?: LibraryPanelFieldColor;
+  /** custom is specified by the FieldConfig field
+    in panel plugin schemas. */
+  custom?: object;
+  /** Specify the number of decimals Grafana includes in the rendered value.
+    If you leave this field blank, Grafana automatically truncates the number of decimals based on the value.
+    For example 1.1234 will display as 1.12 and 100.456 will display as 100.
+    To display all decimals, set the unit to `String`. */
+  decimals?: number;
+  /** Human readable field metadata */
+  description?: string;
+  /** The display value for this field.  This supports template variables blank is auto */
+  displayName?: string;
+  /** This can be used by data sources that return and explicit naming structure for values and labels
+    When this property is configured, this value is used rather than the default naming strategy. */
+  displayNameFromDS?: string;
+  /** True if data source field supports ad-hoc filters */
+  filterable?: boolean;
+  /** The behavior when clicking on a result */
+  links?: any[];
+  /** Convert input values into a display string */
+  mappings?: LibraryPanelValueMapping[];
+  /** The maximum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields. */
+  max?: number;
+  /** The minimum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields. */
+  min?: number;
+  /** Alternative to empty string */
+  noValue?: string;
+  /** An explicit path to the field in the datasource.  When the frame meta includes a path,
+    This will default to `${frame.meta.path}/${field.name}
+    
+    When defined, this value can be used as an identifier within the datasource scope, and
+    may be used to update the results */
+  path?: string;
+  thresholds?: LibraryPanelThresholdsConfig;
+  /** Unit a field should use. The unit you select is applied to all fields except time.
+    You can use the units ID available in Grafana or a custom unit.
+    Available units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts
+    As custom unit, you can use the following formats:
+    `suffix:<suffix>` for custom unit that should go after value.
+    `prefix:<prefix>` for custom unit that should go before value.
+    `time:<format>` For custom date time formats type for example `time:YYYY-MM-DD`.
+    `si:<base scale><unit characters>` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character.
+    `count:<unit>` for a custom count unit.
+    `currency:<unit>` for custom a currency unit. */
+  unit?: string;
+  /** True if data source can write a value to the path. Auth/authz are supported separately */
+  writeable?: boolean;
+};
+export type LibraryPanelMatcherScope = 'series' | 'nested' | 'annotation' | 'exemplar';
+export type LibraryPanelMatcherConfig = {
+  /** The matcher id. This is used to find the matcher implementation from registry. */
+  id: string;
+  /** The matcher options. This is specific to the matcher implementation. */
+  options?: any;
+  scope?: LibraryPanelMatcherScope;
+};
+export type LibraryPanelDynamicConfigValue = {
+  id: string;
+  value?: any;
+};
+export type LibraryPanelFieldConfigSource = {
+  defaults: LibraryPanelFieldConfig;
+  /** Overrides are the options applied to specific fields overriding the defaults. */
+  overrides: {
+    matcher: LibraryPanelMatcherConfig;
+    properties: LibraryPanelDynamicConfigValue[];
+  }[];
+};
+export type LibraryPanelGridPos = {
+  /** Panel height. The height is the number of rows from the top edge of the panel. */
+  h: number;
+  /** Whether the panel is fixed within the grid. If true, the panel will not be affected by other panels' interactions */
+  static?: boolean;
+  /** Panel width. The width is the number of columns from the left edge of the panel. */
+  w: number;
+  /** Panel x. The x coordinate is the number of columns from the left edge of the grid */
+  x: number;
+  /** Panel y. The y coordinate is the number of rows from the top edge of the grid */
+  y: number;
+};
+export type LibraryPanelLibraryPanelRef = {
+  /** Library panel name */
+  name: string;
+  /** Library panel uid */
+  uid: string;
+};
+export type LibraryPanelDatasourceControlSourceRef = {
+  /** The plugin type-id */
+  group: string;
+  type: 'datasource';
+};
+export type LibraryPanelDashboardLinkPlacement = 'inControlsMenu';
+export type LibraryPanelDashboardLinkType = 'link' | 'dashboards';
+export type LibraryPanelDashboardLink = {
+  /** If true, all dashboards links will be displayed in a dropdown. If false, all dashboards links will be displayed side by side. Only valid if the type is dashboards */
+  asDropdown: boolean;
+  /** Icon name to be displayed with the link */
+  icon: string;
+  /** If true, includes current template variables values in the link as query params */
+  includeVars: boolean;
+  /** If true, includes current time range in the link as query params */
+  keepTime: boolean;
+  origin?: LibraryPanelDatasourceControlSourceRef;
+  placement?: LibraryPanelDashboardLinkPlacement;
+  /** List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards */
+  tags: string[];
+  /** If true, the link will be opened in a new tab */
+  targetBlank: boolean;
+  /** Title to display with the link */
+  title: string;
+  /** Tooltip to display when the user hovers their mouse over it */
+  tooltip: string;
+  type: LibraryPanelDashboardLinkType;
+  /** Link URL. Only required/valid if the type is link */
+  url?: string;
+};
+export type LibraryPanelTarget = object;
+export type LibraryPanelDataTransformerConfig = {
+  /** Disabled transformations are skipped */
+  disabled?: boolean;
+  filter?: LibraryPanelMatcherConfig;
+  /** Unique identifier of transformer */
+  id: string;
+  /** Options to be passed to the transformer
+    Valid options depend on the transformer id */
+  options: any;
+  /** Unique identifier of the instance of the transformer */
+  refId?: string;
+  /** Where to pull DataFrames from as input to transformation */
+  topic?: 'series' | 'annotations' | 'alertStates';
+};
+export type LibraryPanelPanel = {
+  /** When a panel is migrated from a previous version (Angular to React), this field is set to the original panel type.
+    This is used to determine the original panel type when migrating to a new version so the plugin migration can be applied. */
+  autoMigrateFrom?: string;
+  /** Sets panel queries cache timeout. */
+  cacheTimeout?: string;
+  datasource?: LibraryPanelDataSourceRef;
+  /** Panel description. */
+  description?: string;
+  fieldConfig?: LibraryPanelFieldConfigSource;
+  gridPos?: LibraryPanelGridPos;
+  /** Controls if the timeFrom or timeShift overrides are shown in the panel header */
+  hideTimeOverride?: boolean;
+  /** Unique identifier of the panel. Generated by Grafana when creating a new panel. It must be unique within a dashboard, but not globally. */
+  id?: number;
+  /** The min time interval setting defines a lower limit for the $__interval and $__interval_ms variables.
+    This value must be formatted as a number followed by a valid time
+    identifier like: "40s", "3d", etc.
+    See: https://grafana.com/docs/grafana/latest/panels-visualizations/query-transform-data/#query-options */
+  interval?: string;
+  libraryPanel?: LibraryPanelLibraryPanelRef;
+  /** Panel links. */
+  links?: LibraryPanelDashboardLink[];
+  /** The maximum number of data points that the panel queries are retrieving. */
+  maxDataPoints?: number;
+  /** Option for repeated panels that controls max items per row
+    Only relevant for horizontally repeated panels */
+  maxPerRow?: number;
+  /** It depends on the panel plugin. They are specified by the Options field in panel plugin schemas. */
+  options?: object;
+  /** The version of the plugin that is used for this panel. This is used to find the plugin to display the panel and to migrate old panel configs. */
+  pluginVersion?: string;
+  /** Overrides the data source configured time-to-live for a query cache item in milliseconds */
+  queryCachingTTL?: number;
+  /** Name of template variable to repeat for. */
+  repeat?: string;
+  /** Direction to repeat in if 'repeat' is set.
+    `h` for horizontal, `v` for vertical. */
+  repeatDirection?: 'h' | 'v';
+  /** Depends on the panel plugin. See the plugin documentation for details. */
+  targets?: LibraryPanelTarget[];
+  /** Compare the current time range with a previous period
+    For example "1d" to compare current period but shifted back 1 day */
+  timeCompare?: string;
+  /** Overrides the relative time range for individual panels,
+    which causes them to be different than what is selected in
+    the dashboard time picker in the top-right corner of the dashboard. You can use this to show metrics from different
+    time periods or days on the same dashboard.
+    The value is formatted as time operation like: `now-5m` (Last 5 minutes), `now/d` (the day so far),
+    `now-5d/d`(Last 5 days), `now/w` (This week so far), `now-2y/y` (Last 2 years).
+    Note: Panel time overrides have no effect when the dashboard’s time range is absolute.
+    See: https://grafana.com/docs/grafana/latest/panels-visualizations/query-transform-data/#query-options */
+  timeFrom?: string;
+  /** Overrides the time range for individual panels by shifting its start and end relative to the time picker.
+    For example, you can shift the time range for the panel to be two hours earlier than the dashboard time picker setting `2h`.
+    Note: Panel time overrides have no effect when the dashboard’s time range is absolute.
+    See: https://grafana.com/docs/grafana/latest/panels-visualizations/query-transform-data/#query-options */
+  timeShift?: string;
+  /** Panel title. */
+  title?: string;
+  /** List of transformations that are applied to the panel data before rendering.
+    When there are multiple transformations, Grafana applies them in the order they are listed.
+    Each transformation creates a result set that then passes on to the next transformation in the processing pipeline. */
+  transformations?: LibraryPanelDataTransformerConfig[];
+  /** Whether to display the panel without a background. */
+  transparent?: boolean;
+  /** The panel plugin type id. This is used to find the plugin to display the panel. */
+  type: string;
+  [key: string]: any;
+};
+export type LibraryPanelSpec = {
+  panel: LibraryPanelPanel;
   title: string;
 };
 export type LibraryPanelStatus = {

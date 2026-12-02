@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
@@ -14,12 +15,15 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	requestcontext "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/warning"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/libraryelements"
 )
 
 type libraryPanelAuthorizer func(ctx context.Context, obj runtime.Object, verb, namespace string) error
@@ -121,6 +125,9 @@ func (s *libraryPanelAccessStorage) Create(ctx context.Context, obj runtime.Obje
 		return nil, err
 	}
 	syncLibraryPanelSettings(obj, nil)
+	if options != nil {
+		warnOnAlphaLibraryPanelSchema(ctx, obj, options.FieldValidation)
+	}
 	return s.store.Create(ctx, obj, createValidation, options)
 }
 
@@ -147,6 +154,9 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 			return nil, false, updateErr
 		}
 		syncLibraryPanelSettings(newObj, nil)
+		if options != nil {
+			warnOnAlphaLibraryPanelSchema(ctx, newObj, options.FieldValidation)
+		}
 		// If another request creates the panel after our lookup, make the caller
 		// retry so the next attempt uses update authorization for that object.
 		createInfo := rest.DefaultUpdatedObjectInfo(newObj, func(_ context.Context, obj, actualOld runtime.Object) (runtime.Object, error) {
@@ -185,6 +195,9 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 	}
 
 	syncLibraryPanelSettings(newObj, oldObj)
+	if options != nil {
+		warnOnAlphaLibraryPanelSchema(ctx, newObj, options.FieldValidation)
+	}
 	return s.store.Update(
 		ctx,
 		name,
@@ -194,6 +207,29 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		forceAllowCreate,
 		options,
 	)
+}
+
+func warnOnAlphaLibraryPanelSchema(ctx context.Context, obj runtime.Object, fieldValidation string) {
+	// Beta requests already apply their own validation before reaching this store.
+	info, ok := requestcontext.RequestInfoFrom(ctx)
+	if !ok || info.APIVersion != dashv0.VERSION || fieldValidation == metav1.FieldValidationIgnore {
+		return
+	}
+	panel, ok := obj.(*dashv0.LibraryPanel)
+	if !ok {
+		return
+	}
+	spec, err := libraryelements.ToCanonicalLibraryPanelSpec(panel)
+	if err == nil {
+		var data []byte
+		data, err = json.Marshal(spec)
+		if err == nil {
+			err = dashv1.ValidateLibraryPanelSpec(data)
+		}
+	}
+	if err != nil {
+		warning.AddWarning(ctx, "", err.Error())
+	}
 }
 
 func syncLibraryPanelSettings(obj, previous runtime.Object) {
