@@ -35,6 +35,7 @@ func TestIntegrationProvisioningNATS_ConnectionReconciledOverNATS(t *testing.T) 
 			ready    = prefix + `bus_ready_subscriptions{group="provisioning.grafana.app",kind="Connection",version="v0alpha1"}`
 			requests = prefix + `list_requests_total{group="provisioning.grafana.app",kind="Connection",version="v0alpha1"}`
 			failures = prefix + `list_errors_total{group="provisioning.grafana.app",kind="Connection",version="v0alpha1"}`
+			keys     = prefix + `list_identity_projections_total{group="provisioning.grafana.app",kind="Connection",projection="keys",version="v0alpha1"}`
 			adds     = prefix + `event_deliveries_total{action="add",group="provisioning.grafana.app",kind="Connection",source="live",version="v0alpha1"}`
 			latency  = prefix + `event_delivery_latency_seconds_count{group="provisioning.grafana.app",kind="Connection",source="live",version="v0alpha1"}`
 		)
@@ -44,6 +45,7 @@ func TestIntegrationProvisioningNATS_ConnectionReconciledOverNATS(t *testing.T) 
 			assert.EqualValues(collect, 1, samples[requests])
 			assert.Contains(collect, samples, failures)
 			assert.Zero(collect, samples[failures])
+			assert.EqualValues(collect, 1, samples[keys], "the SDK must use unified storage's keys projection")
 		}, liveDeliveryWait, liveDeliveryTick, "the SDK subscription and initial LIST must be ready before creating the connection")
 
 		reconcileConnection(t, helper, "sdk-bus-connection")

@@ -2,7 +2,9 @@ package provisioning
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"iter"
 	"strconv"
 	"time"
 
@@ -10,12 +12,14 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/metrics"
 	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
+	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	unifiedresource "github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch/natsbus"
@@ -110,9 +114,48 @@ func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps
 	}
 	recovery := operator.NewBusRecovery(bus, group, operator.BusRecoveryDefaults{
 		AllowDegradedStart: true,
+		KeyListerFactory:   connectionKeysFactory(deps.Keys),
 	})
 	config := runner.NewSDKAppConfig(*r.provisioningRESTCfg, recovery)
 
 	ctx = metrics.WithInformerEventMetrics(ctx, eventMetrics)
 	return controller.RunConnectionApp(ctx, deps, config, r.Options.Workers, ready)
+}
+
+// connectionKeysFactory adapts the host's cluster-wide, unfiltered keys lister.
+func connectionKeysFactory(keys keysapi.Lister) operator.KeyListerFactory {
+	if keys == nil {
+		return nil
+	}
+	return func(_ resource.Kind, opts operator.ClientListerOptions) (operator.ResourceKeyLister, error) {
+		scope := opts.ListWatchOptions
+		if scope.Namespace != resource.NamespaceAll || len(scope.LabelFilters) != 0 || len(scope.FieldSelectors) != 0 {
+			return nil, operator.ErrProjectionUnsupported
+		}
+		return connectionKeysLister{keys}, nil
+	}
+}
+
+type connectionKeysLister struct{ keysapi.Lister }
+
+func (l connectionKeysLister) ListKeys(ctx context.Context) (string, iter.Seq2[operator.ResourceKey, error]) {
+	version, keys := l.Lister.ListKeys(ctx)
+	rv := strconv.FormatInt(version, 10)
+	if keys == nil {
+		return rv, nil
+	}
+	return rv, func(yield func(operator.ResourceKey, error) bool) {
+		for key, err := range keys {
+			if errors.Is(err, keysapi.ErrUnsupported) {
+				err = fmt.Errorf("%w: %w", operator.ErrProjectionUnsupported, err)
+			}
+			if err != nil {
+				yield(operator.ResourceKey{}, err)
+				return
+			}
+			if !yield(operator.ResourceKey{Namespace: key.Namespace, Name: key.Name, ResourceVersion: key.ResourceVersion}, nil) {
+				return
+			}
+		}
+	}
 }

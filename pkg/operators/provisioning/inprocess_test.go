@@ -3,11 +3,13 @@ package provisioning
 import (
 	"context"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -186,65 +188,129 @@ func TestConnectionControllerService_Run(t *testing.T) {
 
 func TestConnectionControllerSDKBusPilot(t *testing.T) {
 	featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: true})
-	synctest.Test(t, func(t *testing.T) {
-		reg := prometheus.NewRegistry()
-		api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
-		subscriber := &connectionPilotSubscriber{messages: make(chan nats.MessageHandler, 1), ready: make(chan struct{})}
-		op := NewConnectionOperator(
-			WithConnectionFactory(connection.NewMockFactory(t)),
-			WithKeysLister(func(schema.GroupVersionResource) keysapi.Lister { return nil }),
-			WithInformerMetrics(informer.NewControllerMetrics(reg)),
-		)
-		svc := runInProcess(setting.NewCfg(), reg, provisioningapis.ConnectionControllerServiceName, op,
-			func(context.Context) (*clientrest.Config, error) {
-				return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
-			},
-			inprocess.Options{Tracer: tracing.NewNoopTracerService(), Subscriber: subscriber})
-		done := make(chan error, 1)
-		go func() { done <- svc.Run(t.Context()) }()
-		defer func() {
-			svc.StopAsync()
-			require.NoError(t, <-done)
-		}()
-		synctest.Wait()
-		require.Empty(t, api.listed, "LIST must wait for subscription readiness")
-		require.Len(t, subscriber.messages, 1)
-		handler := <-subscriber.messages
-		subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "")
-		require.Equal(t, subject, subscriber.subject)
+	for _, tc := range []struct {
+		name       string
+		withKeys   bool
+		keysError  error
+		projection string
+	}{
+		{name: "no keys lister", projection: "full"},
+		{name: "keys", withKeys: true, projection: "keys"},
+		{name: "keys unsupported", withKeys: true, keysError: keysapi.ErrUnsupported, projection: "full"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				reg := prometheus.NewRegistry()
+				api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
+				subscriber := &connectionPilotSubscriber{messages: make(chan nats.MessageHandler, 1), ready: make(chan struct{})}
+				var keys sdkPilotKeysLister
+				keys.err = tc.keysError
+				op := NewConnectionOperator(
+					WithConnectionFactory(connection.NewMockFactory(t)),
+					WithKeysLister(func(schema.GroupVersionResource) keysapi.Lister {
+						if tc.withKeys {
+							return &keys
+						}
+						return nil
+					}),
+					WithInformerMetrics(informer.NewControllerMetrics(reg)),
+				)
+				const resync = time.Minute
+				cfg := setting.NewCfg()
+				cfg.ProvisioningControllerResyncInterval = resync
+				svc := runInProcess(cfg, reg, provisioningapis.ConnectionControllerServiceName, op,
+					func(context.Context) (*clientrest.Config, error) {
+						return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
+					},
+					inprocess.Options{Tracer: tracing.NewNoopTracerService(), Subscriber: subscriber})
+				done := make(chan error, 1)
+				go func() { done <- svc.Run(t.Context()) }()
+				defer func() {
+					svc.StopAsync()
+					require.NoError(t, <-done)
+				}()
+				synctest.Wait()
+				require.Empty(t, api.listed, "LIST must wait for subscription readiness")
+				require.Zero(t, keys.calls.Load(), "keys LIST must wait for subscription readiness")
+				require.Len(t, subscriber.messages, 1)
+				handler := <-subscriber.messages
+				subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "")
+				require.Equal(t, subject, subscriber.subject)
 
-		close(subscriber.ready)
-		synctest.Wait()
-		require.Len(t, api.listed, 1, "the initial LIST must use the operator API client")
-		require.Equal(t, "loopback", <-api.listed)
+				close(subscriber.ready)
+				synctest.Wait()
+				if tc.withKeys {
+					require.EqualValues(t, 1, keys.calls.Load())
+				}
+				if tc.projection == "full" {
+					require.Len(t, api.listed, 1, "fallback LIST must use the operator API client")
+					require.Equal(t, "loopback", <-api.listed)
+				} else {
+					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
+				}
 
-		payload, err := proto.Marshal(&resourcepb.WatchNotification{
-			Type: resourcepb.WatchNotification_ADDED, Namespace: "default", Name: "connection",
-			ResourceVersion: time.Now().Add(-time.Second).UnixMicro(),
+				payload, err := proto.Marshal(&resourcepb.WatchNotification{
+					Type: resourcepb.WatchNotification_ADDED, Namespace: "default", Name: "connection",
+					ResourceVersion: time.Now().Add(-time.Second).UnixMicro(),
+				})
+				require.NoError(t, err)
+				handler(subject, payload)
+				synctest.Wait()
+				require.Len(t, api.read, 1, "the live event must start reconciliation")
+				require.Equal(t, "connection", <-api.read)
+				require.Empty(t, api.listed, "the live event did not need another LIST")
+
+				families, err := reg.Gather()
+				require.NoError(t, err)
+				gauges := map[string]float64{}
+				var projection string
+				for _, family := range families {
+					switch family.GetName() {
+					case "grafana_provisioning_informer_list_identity_projections_total":
+						for _, sample := range family.GetMetric() {
+							if sample.GetCounter().GetValue() > 0 {
+								for _, label := range sample.GetLabel() {
+									if label.GetName() == "projection" {
+										projection = label.GetValue()
+									}
+								}
+							}
+						}
+					case "grafana_provisioning_informer_bus_ready_subscriptions":
+						gauges[family.GetName()] = family.GetMetric()[0].GetGauge().GetValue()
+					case "grafana_provisioning_informer_event_delivery_latency_seconds":
+						gauges[family.GetName()] = float64(family.GetMetric()[0].GetHistogram().GetSampleCount())
+					}
+				}
+				require.Equal(t, tc.projection, projection)
+				require.Equal(t, map[string]float64{
+					"grafana_provisioning_informer_bus_ready_subscriptions":        1,
+					"grafana_provisioning_informer_event_delivery_latency_seconds": 1,
+				}, gauges)
+				if tc.projection == "keys" {
+					// The SDK jitters the scheduled LIST by up to ten percent.
+					time.Sleep(resync + resync/10)
+					synctest.Wait()
+					require.EqualValues(t, 2, keys.calls.Load(), "periodic recovery uses keys too")
+					require.Empty(t, api.listed)
+				}
+			})
 		})
-		require.NoError(t, err)
-		handler(subject, payload)
-		synctest.Wait()
-		require.Len(t, api.read, 1, "the live event must start reconciliation")
-		require.Equal(t, "connection", <-api.read)
-		require.Empty(t, api.listed, "the live event did not need another LIST")
+	}
+}
 
-		families, err := reg.Gather()
-		require.NoError(t, err)
-		gauges := map[string]float64{}
-		for _, family := range families {
-			switch family.GetName() {
-			case "grafana_provisioning_informer_bus_ready_subscriptions":
-				gauges[family.GetName()] = family.GetMetric()[0].GetGauge().GetValue()
-			case "grafana_provisioning_informer_event_delivery_latency_seconds":
-				gauges[family.GetName()] = float64(family.GetMetric()[0].GetHistogram().GetSampleCount())
-			}
+type sdkPilotKeysLister struct {
+	calls atomic.Int64
+	err   error
+}
+
+func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi.Key, error]) {
+	l.calls.Add(1)
+	return 1, func(yield func(keysapi.Key, error) bool) {
+		if l.err != nil {
+			yield(keysapi.Key{}, l.err)
 		}
-		require.Equal(t, map[string]float64{
-			"grafana_provisioning_informer_bus_ready_subscriptions":        1,
-			"grafana_provisioning_informer_event_delivery_latency_seconds": 1,
-		}, gauges)
-	})
+	}
 }
 
 type connectionPilotSubscriber struct {
