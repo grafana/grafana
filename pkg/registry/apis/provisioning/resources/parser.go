@@ -236,7 +236,13 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	obj.SetNamespace(r.repo.Namespace)
 
 	if !IsFolderMetadataFile(info.Path) {
+		// Dashboard API writes routed to the files endpoint carry their version-history
+		// message here. Keep it for Grafana; ToSaveBytes still leaves it out of the file.
+		message, _, _ := unstructured.NestedString(obj.Object, "metadata", "annotations", utils.AnnoKeyMessage)
 		parsed.InvalidAnnotations = omitNotUserAnnotations(obj.Object)
+		if message != "" {
+			parsed.Meta.SetMessage(message)
+		}
 	}
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
 		Kind:     utils.ManagerKindRepo,
