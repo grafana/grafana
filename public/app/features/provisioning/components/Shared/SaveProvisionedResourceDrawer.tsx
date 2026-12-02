@@ -38,15 +38,16 @@ import { ResourceEditFormSharedFields } from './ResourceEditFormSharedFields';
 type ProvisionedResourceAction = 'create' | 'update' | 'delete';
 
 /**
- * A k8s-style resource committed via provisioning: `apiVersion`/`kind`/`spec` become the committed
- * file and `metadata` carries the name plus, for existing resources, the manager annotations that
- * resolve the repository. Any generated client's resource (Playlist, LibraryPanel, ...) fits this.
+ * A k8s-style resource committed via provisioning: every top-level field except `status` becomes the
+ * committed file, with `metadata` reduced to the name. For existing resources, `metadata` also carries
+ * the manager annotations that resolve the repository. Any generated client's resource (Playlist,
+ * LibraryPanel, ...) fits this.
  */
 type ProvisionedResource = ManagedResource & {
   apiVersion?: string;
   kind?: string;
   metadata?: { name?: string };
-  /** Committed verbatim as the file body. */
+  /** Committed in the file body, with the other top-level fields except `status`. */
   spec?: Record<string, unknown>;
   status?: unknown;
 };
@@ -64,15 +65,15 @@ interface BaseDrawerProps {
   /**
    * The resource to commit (`create`/`update`) or remove (`delete`). It carries everything the drawer
    * needs: its `apiVersion`+`kind` resolve the kind in the kind registry (label, list refresh),
-   * its `spec` becomes the committed file, and for an existing resource its `metadata.annotations`
-   * resolve the repository.
+   * every top-level field except `status` becomes the committed file, and for an existing resource its
+   * `metadata.annotations` resolve the repository.
    */
   resource: ProvisionedResource;
   /**
    * Human-readable title for the drawer subtitle, the commit message and a new resource's file slug.
    * Passed explicitly rather than read from `spec.title` because the title field isn't consistent
    * across kinds (e.g. correlations and teams carry it on `spec.name`); the committed file body still
-   * comes from `resource.spec`.
+   * comes from `resource`.
    */
   title: string;
   /** Notification shown on a successful write to the configured branch. */
