@@ -1000,7 +1000,7 @@ importers:
         specifier: 4.0.1
         version: 4.0.1
       eslint-plugin-testing-library:
-        specifier: ^7.0.0
+        specifier: ^7.1.1
         version: 7.1.1(@typescript/typescript6@6.0.2)(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
       eslint-plugin-unicorn:
         specifier: ^56.0.0
