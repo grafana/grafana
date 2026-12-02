@@ -3190,6 +3190,7 @@
         },
         "group-name": "Name der Evaluierungsgruppe",
         "group-text": "Alle Regeln in der ausgewählten Gruppe werden alle {{evaluateEvery}} evaluiert.",
+        "grouped-rule-description": "",
         "interval-label": "Evaluierungsintervall",
         "new-group": "Neue Evaluierungsgruppe",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Aktivieren, um die Evaluierung für diese Aufnahmeregel zu pausieren."
         },
         "select-folder-first-tooltip": "Wählen Sie zuerst einen Ordner aus",
-        "ungroup-warning": "Diese Aktion kann nicht rückgängig gemacht werden. Nach dem Speichern können Sie sie nicht wieder einer Gruppe hinzufügen.",
-        "ungroup-warning-title": "Dadurch wird die Warnregel aus ihrer Gruppe entfernt"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3293,6 +3293,8 @@
         "action": "Regeln in Prometheus Alerting anzeigen",
         "body": "Ihre Warn- und Aufnahmeregeln werden hier nicht mehr angezeigt.",
         "inline-action": "Anzeigen",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} Datenquelle wird vom Plugin von Prometheus Alerting verwaltet",
         "inline_other": "{{count}} Datenquellen werden vom Plugin von Prometheus Alerting verwaltet",
         "title_one": "{{count}} Datenquelle wird vom Plugin von Prometheus Alerting verwaltet",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Aufnahmeregeln",
       "return-button": {
         "title": "Warnregeln"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Neue Benutzeroberfläche verwenden",
@@ -4971,6 +4977,10 @@
       "cancel-label": "Abbrechen",
       "create-label": "Erstellen",
       "name-label": "Ordnername"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Erstellen",
@@ -11700,14 +11710,12 @@
       "remove-button": "{{children}} entfernen"
     },
     "viz-legend": {
-      "all-series-selected": "Alle Reihen ausgewählt",
       "clear-filters": "Alles löschen",
       "color-picker": "Farbe bearbeiten für {{seriesName}}",
       "faceted-by-labels": "Nach Labels",
       "faceted-by-name": "Nach Name",
       "faceted-deselect-all": "Auswahl für alle aufheben",
       "faceted-select-all": "Alles auswählen",
-      "only-this-series-selected": "Nur {{label}} ausgewählt",
       "pin-filter": "An die Seitenleiste anheften",
       "right-axis-indicator": "(rechte y-Achse)",
       "series-visibility": "Reihensichtbarkeit",
@@ -12772,6 +12780,8 @@
       "has-error": "Hat Fehler",
       "has-error-fields": "Hat Fehlerfelder",
       "has-stacktrace": "Hat einen Stacktrace",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Ist gesampelt",
       "show-less": "weniger anzeigen",
       "show-more": "mehr anzeigen",
@@ -14063,6 +14073,8 @@
       "error-conflict": "Dieses Notizbuch wurde geändert, während Sie etwas hinzugefügt haben. Versuchen Sie erneut, das Panel zur neuesten Version hinzuzufügen.",
       "error-generic": "Das Panel konnte nicht zum Notizbuch hinzugefügt werden",
       "error-open-conflict": "Dieses Notizbuch wurde seit dem Öffnen geändert. Laden Sie es neu und versuchen Sie es erneut.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Notizbücher konnten nicht geladen werden",
       "list-error-body": "Beim Laden Ihrer Notizbücher ist ein Fehler aufgetreten. Versuchen Sie es erneut oder erstellen Sie stattdessen ein neues.",
       "list-label": "Notizbücher",
@@ -14103,7 +14115,8 @@
       "conflict-confirm": "Speichern und überschreiben",
       "conflict-text": "Möchten Sie dieses Notizbuch trotzdem speichern?",
       "conflict-title": "Eine andere Person hat dieses Notizbuch aktualisiert",
-      "error-conflict": "Eine andere Person hat dieses Notebook zuerst gespeichert."
+      "error-conflict": "Eine andere Person hat dieses Notebook zuerst gespeichert.",
+      "error-title": ""
     },
     "delete": {
       "body": "Sind Sie sicher, dass Sie „{{title}}“ löschen möchten?",
@@ -14256,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Wählen Sie eine Farbe, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Farbreihe nach",
       "reverse-label": ""
     },
@@ -14544,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Playlist-Element, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Mehrere Elemente gefunden: {{items}}",
       "no-dashboards-found": "Keine Dashboards gefunden",
       "not-found": "Nicht gefunden: {{items}}"
@@ -14580,6 +14604,7 @@
       "add-title-label": "Nach Titel hinzufügen",
       "cancel": "Abbrechen",
       "heading": "Dashboards hinzufügen",
+      "interval-invalid": "",
       "interval-label": "Intervall",
       "interval-placeholder": "5 m",
       "interval-required": "Intervall ist erforderlich",
@@ -15492,6 +15517,7 @@
       "actions": "",
       "classic-file-provisioning": "Verwaltet von: Dateibereitstellung",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Verwaltet von: Kubectl",
       "manage-repository": "Repository verwalten",
       "plugin": "Verwaltet von: Plugin {{id}}",

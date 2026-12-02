@@ -3166,6 +3166,7 @@
         },
         "group-name": "評估群組名稱",
         "group-text": "所選群組中的所有規則都會每 {{evaluateEvery}} 評估一次。",
+        "grouped-rule-description": "",
         "interval-label": "評估間隔",
         "new-group": "新的評估群組",
         "pause": {
@@ -3173,8 +3174,7 @@
           "recording": "開啟以暫停評估此錄製規則。"
         },
         "select-folder-first-tooltip": "請先選擇一個資料夾",
-        "ungroup-warning": "此動作是不可回復的。儲存後，您將無法將其重新新增至群組。",
-        "ungroup-warning-title": "這將從其群組中移除警報規則"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3269,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中檢視規則",
         "body": "這裡不再顯示其警示和錄製規則。",
         "inline-action": "檢視",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理",
         "title_other": "{{count}} 個資料來源由 Prometheus Alerting 外掛程式管理"
       },
@@ -3315,6 +3317,10 @@
       "recording-rules": "錄製規則",
       "return-button": {
         "title": "警報規則"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "使用新體驗",
@@ -4925,6 +4931,10 @@
       "cancel-label": "取消",
       "create-label": "建立",
       "name-label": "資料夾名稱"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "建立",
@@ -11613,14 +11623,12 @@
       "remove-button": "移除{{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "所有序列已選取",
       "clear-filters": "全部清除",
       "color-picker": "編輯 {{seriesName}} 的色彩",
       "faceted-by-labels": "依標籤",
       "faceted-by-name": "依名稱",
       "faceted-deselect-all": "全部取消選擇",
       "faceted-select-all": "全選",
-      "only-this-series-selected": "僅 {{label}} 已選取",
       "pin-filter": "固定至側邊欄",
       "right-axis-indicator": "（右 y 軸）",
       "series-visibility": "序列可見性",
@@ -12663,6 +12671,8 @@
       "has-error": "有錯誤",
       "has-error-fields": "有錯誤欄位",
       "has-stacktrace": "有堆疊追蹤",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "已採樣",
       "show-less": "顯示更少",
       "show-more": "顯示更多",
@@ -13949,6 +13959,8 @@
       "error-conflict": "您新增內容時，此筆記本已發生變更。請再試一次，將面板新增至最新版本。",
       "error-generic": "無法將面板新增至筆記本",
       "error-open-conflict": "此筆記本自開啟以來已發生變更。請重新載入，然後再試一次。",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "無法載入筆記本",
       "list-error-body": "載入您的筆記本時發生錯誤。請再試一次，或改為建立新的筆記本。",
       "list-label": "筆記本",
@@ -13989,7 +14001,8 @@
       "conflict-confirm": "儲存並覆寫",
       "conflict-text": "仍要儲存此筆記本嗎？",
       "conflict-title": "其他人已更新此筆記本",
-      "error-conflict": "其他人已先儲存此筆記本。"
+      "error-conflict": "其他人已先儲存此筆記本。",
+      "error-title": ""
     },
     "delete": {
       "body": "您確定要刪除「{{title}}」嗎？",
@@ -14141,6 +14154,13 @@
       "swatch-placeholder-aria-label": "挑選顏色，{{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "系列顏色依據",
       "reverse-label": ""
     },
@@ -14429,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "播放清單項目，{{itemType}}，{{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "找到多個項目：{{items}}",
       "no-dashboards-found": "未找到儀表板",
       "not-found": "未找到：{{items}}"
@@ -14465,6 +14489,7 @@
       "add-title-label": "依據標題新增",
       "cancel": "取消",
       "heading": "新增儀表板",
+      "interval-invalid": "",
       "interval-label": "間隔",
       "interval-placeholder": "5 分鐘",
       "interval-required": "須有間隔",
@@ -15372,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：檔案佈建",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理儲存庫",
       "plugin": "管理者：外掛程式 {{id}}",

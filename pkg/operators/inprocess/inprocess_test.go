@@ -56,6 +56,19 @@ func TestService(t *testing.T) {
 		require.Equal(t, op.Defaults, got)
 	})
 
+	t.Run("settings override the operator defaults field by field", func(t *testing.T) {
+		var got runner.Options
+		op := runOperator(func(_ context.Context, rt *runner.Runtime) error {
+			got = rt.Options
+			return nil
+		})
+		op.Defaults = runner.Options{Workers: 1, Resync: time.Minute, DrainTimeout: 30 * time.Second}
+
+		opts := Options{Settings: runner.Options{Resync: 5 * time.Minute}}
+		require.NoError(t, New(op, setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), opts).Run(t.Context()))
+		require.Equal(t, runner.Options{Workers: 1, Resync: 5 * time.Minute, DrainTimeout: 30 * time.Second}, got)
+	})
+
 	t.Run("drops a nil subscriber the server passed as an interface", func(t *testing.T) {
 		var subscriber nats.Subscriber = (*nats.SubscriberService)(nil)
 		got := subscriber
@@ -81,6 +94,38 @@ func TestService(t *testing.T) {
 
 		require.ErrorIs(t, svc.Run(t.Context()), context.Canceled)
 		require.Equal(t, services.Failed, svc.State())
+	})
+
+	t.Run("waits for the operator to stop past its shutdown timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			op := runner.Operator{Name: "test", Build: func(*runner.Runtime) (*runner.Parts, error) {
+				return &runner.Parts{
+					Run: func(ctx context.Context, ready func()) error {
+						ready()
+						<-ctx.Done()
+						<-release
+						return nil
+					},
+					ShutdownTimeout: time.Second,
+				}, nil
+			}}
+			svc := New(op, setting.NewCfg(), prometheus.NewRegistry(), loopbackReady(&rest.Config{}), Options{})
+
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			synctest.Wait()
+			svc.StopAsync()
+			time.Sleep(time.Minute)
+			select {
+			case err := <-runErr:
+				t.Fatalf("stopped before the operator returned: %v", err)
+			default:
+			}
+
+			close(release)
+			require.NoError(t, <-runErr)
+		})
 	})
 
 	t.Run("stops cleanly before it may start", func(t *testing.T) {

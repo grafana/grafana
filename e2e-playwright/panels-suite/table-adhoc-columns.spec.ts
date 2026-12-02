@@ -9,7 +9,7 @@ const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 const TESTDATA = { type: 'grafana-testdata-datasource', uid: 'PD8C576611E62080A' };
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 
