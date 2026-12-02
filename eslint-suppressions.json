@@ -491,35 +491,12 @@
     }
   },
   "packages/grafana-ui/src/components/DateTimePickers/DateTimePicker/DateTimePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/RelativeTimeRangePicker/RelativeTimeRangePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/TimeRangeInput.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/TimeRangePicker.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
   "packages/grafana-ui/src/components/DragAndDrop/useDragAndDrop.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Drawer/Drawer.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -571,11 +548,6 @@
       "count": 13
     }
   },
-  "packages/grafana-ui/src/components/InlineToast/InlineToast.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "packages/grafana-ui/src/components/Input/AutoSizeInput.tsx": {
     "react-hooks/refs": {
       "count": 4
@@ -594,11 +566,6 @@
   "packages/grafana-ui/src/components/Menu/hooks.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Modal/ModalBase.tsx": {
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "packages/grafana-ui/src/components/Modal/ModalsContext.tsx": {
@@ -790,11 +757,6 @@
   "packages/grafana-ui/src/components/Tooltip/PopoverController.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "packages/grafana-ui/src/components/Typeahead/Typeahead.tsx": {
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "packages/grafana-ui/src/components/VizLegend/types.ts": {
@@ -989,9 +951,6 @@
     }
   },
   "public/app/core/components/NestedFolderPicker/NestedFolderPicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -1018,11 +977,6 @@
   },
   "public/app/core/components/RolePickerDrawer/RolePickerDrawer.tsx": {
     "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
-  "public/app/core/components/SuggestionsInput/SuggestionsInput.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -1238,11 +1192,6 @@
   },
   "public/app/features/alerting/unified/components/contact-points/NewMessageTemplate.tsx": {
     "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/import-to-gma/ConfirmConvertModal.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -1874,9 +1823,6 @@
   "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/QueryCoauthoringViews.tsx": {
     "react-hooks/immutability": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/useQueryCoauthoringGroup.ts": {
@@ -2361,11 +2307,6 @@
       "count": 1
     }
   },
-  "public/app/features/datasources/components/picker/DataSourcePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "public/app/features/datasources/hooks.ts": {
     "@grafana/no-get-data-source-srv": {
       "count": 1
@@ -2465,7 +2406,7 @@
       "count": 2
     },
     "react-hooks/exhaustive-deps": {
-      "count": 5
+      "count": 1
     }
   },
   "public/app/features/explore/CorrelationTransformationAddModal.tsx": {
@@ -2532,11 +2473,6 @@
   },
   "public/app/features/explore/RichHistory/RichHistoryContainer.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/explore/RichHistory/RichHistoryQueriesTab.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -2816,11 +2752,6 @@
   "public/app/features/notebook/scene/NotebookSaveStatus.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "public/app/features/notebook/scene/layout-notebook/NotebookCellRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 1
     }
   },
   "public/app/features/notebook/scene/layout-notebook/NotebookLayoutManager.tsx": {
@@ -3374,9 +3305,6 @@
     },
     "react-hooks/immutability": {
       "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "public/app/plugins/datasource/grafana-testdata-datasource/components/SimulationQueryEditor.tsx": {
@@ -3586,9 +3514,6 @@
     "react-hooks/immutability": {
       "count": 1
     },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -3621,16 +3546,6 @@
   "public/app/plugins/panel/geomap/components/MeasureOverlay.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "public/app/plugins/panel/geomap/editor/FitMapViewEditor.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/geomap/editor/MapViewEditor.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/geomap/editor/StyleEditor.tsx": {
@@ -3700,11 +3615,6 @@
   "public/app/plugins/panel/logstable/LogDetailsContext.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "public/app/plugins/panel/logstable/LogsTable.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/logstable/LogsTableDetails.test.tsx": {
@@ -3810,20 +3720,12 @@
     }
   },
   "public/app/plugins/panel/timeseries/plugins/ExemplarMarker.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "public/app/plugins/panel/timeseries/plugins/ExemplarsPlugin.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/annotations/AnnotationMarker.tsx": {
-    "react-hooks/refs": {
       "count": 2
     }
   },
