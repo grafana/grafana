@@ -1,31 +1,17 @@
 import { isIconName } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
-import {
-  type AppManifest,
-  type AppManifestKind,
-  type AppManifestSpec,
-  getAPIGroup,
-  getAppManifests,
-} from '@grafana/runtime';
+import { type AppManifestKind, type AppManifestSpec, getAPIGroup, getAppManifests } from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
-import { checkFolderPermission } from 'app/features/browse-dashboards/permissions';
+import { contextSrv } from 'app/core/services/context_srv';
 
 import { addManifestKinds, appKindKey, createPage } from './coreKinds';
 
 const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
-export function kindsFromManifests(
-  manifests: AppManifest[],
-  installedPluginIds: ReadonlySet<string>,
-  preferredVersions: ReadonlyMap<string, string>
-): KindInfo[] {
-  return manifests.flatMap(({ spec }) => {
-    const pluginId = installedPluginId(spec, installedPluginIds);
-    const version = spec.versions.find((v) => v.name === preferredVersions.get(spec.group));
-    const kinds = version?.kinds ?? [];
-    return pluginId ? kinds.map((kind) => toKindInfo(spec, pluginId, kind)).filter((info) => info !== undefined) : [];
-  });
+export function kindsFromManifest(spec: AppManifestSpec, pluginId: string, version: string | undefined): KindInfo[] {
+  const kinds = spec.versions.find((v) => v.name === version)?.kinds ?? [];
+  return kinds.flatMap((kind) => toKindInfo(spec, pluginId, kind) ?? []);
 }
 
 function installedPluginId({ appName, group }: AppManifestSpec, installedPluginIds: ReadonlySet<string>) {
@@ -42,12 +28,11 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
   }
   const { icon, route, createRoute, label, labelPlural } = extensions?.ui ?? {};
   const key = appKindKey({ group: spec.group, kind });
-  const inFolders = scope === 'Namespaced' && (folderScoped ?? true);
   return {
     group: spec.group,
     kind,
     resource,
-    folderScoped: inFolders,
+    folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
     getLabel: translatedLabel(pluginId, key, 1, label ?? kind),
     getPluralLabel: translatedLabel(pluginId, key, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
@@ -57,9 +42,7 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
         : undefined,
     getCreateRoute:
       createRoute && isOwnPage(pluginId, createRoute)
-        ? createPage(createRoute, (folderAccess) =>
-            checkFolderPermission(`${spec.group}/${resource}:create`, inFolders ? folderAccess : undefined)
-          )
+        ? createPage(createRoute, () => contextSrv.hasPermission(`${spec.group}/${resource}:create`))
         : undefined,
   };
 }
@@ -88,9 +71,12 @@ export async function loadManifestKinds(): Promise<void> {
   const manifests = await getAppManifests();
   if (manifests.length > 0) {
     const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
-    const plugins = manifests.filter(({ spec }) => installedPluginId(spec, installed));
-    const groups = await Promise.all(plugins.map(({ spec }) => getAPIGroup(spec.group)));
-    const preferred = new Map(groups.flatMap((info) => (info ? [[info.group, info.preferredVersion] as const] : [])));
-    addManifestKinds(kindsFromManifests(plugins, installed, preferred));
+    const kinds = await Promise.all(
+      manifests.map(async ({ spec }) => {
+        const pluginId = installedPluginId(spec, installed);
+        return pluginId ? kindsFromManifest(spec, pluginId, (await getAPIGroup(spec.group))?.preferredVersion) : [];
+      })
+    );
+    addManifestKinds(kinds.flat());
   }
 }
