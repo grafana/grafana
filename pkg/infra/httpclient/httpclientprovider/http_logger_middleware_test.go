@@ -26,7 +26,7 @@ func TestHTTPLoggerMiddleware(t *testing.T) {
 	})
 
 	t.Run("Should return next http.RoundTripper if not enabled", func(t *testing.T) {
-		tempPath := path.Join(os.TempDir(), fmt.Sprintf("http_logger_test_%d.har", time.Now().UnixMilli()))
+		tempPath := path.Join(t.TempDir(), fmt.Sprintf("http_logger_test_%d.har", time.Now().UnixMilli()))
 		ctx := &testContext{}
 		finalRoundTripper := ctx.createRoundTripper("finalrt")
 		mw := HTTPLoggerMiddleware(config.PluginSettings{"example-datasource": {"har_log_enabled": "false", "har_log_path": tempPath}})
@@ -46,7 +46,7 @@ func TestHTTPLoggerMiddleware(t *testing.T) {
 	})
 
 	t.Run("Should add HTTP logger if enabled", func(t *testing.T) {
-		f, err := os.CreateTemp("", "example_*.har")
+		f, err := os.CreateTemp(t.TempDir(), "example_*.har")
 		require.NoError(t, err)
 		defer func() {
 			err = f.Close()

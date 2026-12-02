@@ -1,7 +1,6 @@
 package appplugin
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -63,7 +62,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 	for _, mode := range modes {
 		t.Run(fmt.Sprintf("DualWriterMode %d", mode), func(t *testing.T) {
 			helper := setupHelperFull(t, mode, manifestFile, features...)
-			ctx := context.Background()
+			ctx := t.Context()
 
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,

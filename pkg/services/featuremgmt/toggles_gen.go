@@ -92,7 +92,7 @@ const (
 	FlagProvisioningExport = "provisioningExport"
 
 	// FlagAppPlatformSdkNatsInformers
-	// Use Grafana App SDK informers for supported controllers in NATS-enabled deployments
+	// Use Grafana App SDK informers for supported controllers
 	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"
 
 	// FlagGrafanaFrontendLegacyFeatureToggleHandling
@@ -182,6 +182,10 @@ const (
 	// FlagDatasourcesChunkedQueryStreaming
 	// Allow requesting query results as chunked jsonl rather than single json blob
 	FlagDatasourcesChunkedQueryStreaming = "datasources.chunkedQueryStreaming"
+
+	// FlagDatasourcesChunkedQueries
+	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
+	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
 
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
@@ -966,6 +970,10 @@ const (
 	// Allow recursive folder filters in per-resource search APIs
 	FlagSearchPerResourceFolderTree = "search.perResourceFolderTree"
 
+	// FlagSearchElasticsearchPilot
+	// Use the configured Elasticsearch search adapter for the pilot dashboard namespace
+	FlagSearchElasticsearchPilot = "search.elasticsearchPilot"
+
 	// FlagAlertingHybridSearch
 	// Enables hybrid (lexical and semantic) search for alert rules in unified storage
 	FlagAlertingHybridSearch = "alerting.hybridSearch"
@@ -973,10 +981,6 @@ const (
 	// FlagSplunkUseLegacyResultsApi
 	// Makes the Splunk data source use the deprecated REST API v1 search result endpoints instead of v2
 	FlagSplunkUseLegacyResultsApi = "splunk.useLegacyResultsApi"
-
-	// FlagDatetimeUseLuxon
-	// Uses the Luxon-backed compatibility implementation for Grafana date and time APIs
-	FlagDatetimeUseLuxon = "datetime.useLuxon"
 
 	// FlagAuthTokenRotationGracePeriod
 	// Keeps a recently rotated previous session token valid instead of forcing an urgent re-rotation, which should prevent multi-tab race-condition logouts
@@ -1057,6 +1061,10 @@ const (
 	// FlagAlertingFolderHasRulesLabel
 	// Maintain the alerting.grafana.app/has-rules label on folders that contain Grafana-managed alert or recording rules, so folders holding rules can be queried by label selector
 	FlagAlertingFolderHasRulesLabel = "alerting.folderHasRulesLabel"
+
+	// FlagAlertingRemoteSmtpDisabled
+	// Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled
+	FlagAlertingRemoteSmtpDisabled = "alerting.remoteSmtpDisabled"
 
 	// FlagDatasourcesApiServerConnectToHostedGrafanaDatabases
 	// Connect to hosted grafana databases from datasource API servers

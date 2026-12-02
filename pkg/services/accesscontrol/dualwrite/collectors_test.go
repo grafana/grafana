@@ -73,7 +73,7 @@ func setupTestEnv(t *testing.T) *testEnv {
 	require.NoError(t, err)
 
 	// Create test org
-	orgID, err := orgService.GetOrCreate(context.Background(), "test")
+	orgID, err := orgService.GetOrCreate(t.Context(), "test")
 	require.NoError(t, err)
 	require.Equal(t, int64(1), orgID)
 
@@ -85,7 +85,7 @@ func setupTestEnv(t *testing.T) *testEnv {
 		teamSvc:   teamService,
 		orgSvc:    orgService,
 		folderSvc: nil, // Set per test if needed
-		ctx:       context.Background(),
+		ctx:       t.Context(),
 	}
 }
 
@@ -957,7 +957,7 @@ func TestZanzanaCollector(t *testing.T) {
 		}, nil)
 
 		collector := zanzanaCollector([]string{"member"}, 100)
-		result, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		result, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 
 		require.NoError(t, err)
 		require.Len(t, result, 1)
@@ -1003,7 +1003,7 @@ func TestZanzanaCollector(t *testing.T) {
 		}, nil)
 
 		collector := zanzanaCollector([]string{"member", "admin"}, 100)
-		result, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		result, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 
 		require.NoError(t, err)
 		require.Len(t, result, 2)
@@ -1051,7 +1051,7 @@ func TestZanzanaCollector(t *testing.T) {
 		}, nil).Once()
 
 		collector := zanzanaCollector([]string{"member"}, 100)
-		result, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		result, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 
 		require.NoError(t, err)
 		require.Len(t, result, 2)
@@ -1068,7 +1068,7 @@ func TestZanzanaCollector(t *testing.T) {
 		}, nil)
 
 		collector := zanzanaCollector([]string{"member"}, 100)
-		result, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		result, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 
 		require.NoError(t, err)
 		require.Empty(t, result)
@@ -1082,7 +1082,7 @@ func TestZanzanaCollector(t *testing.T) {
 		mockClient.On("Read", mock.Anything, mock.Anything).Return(nil, fmt.Errorf("client error"))
 
 		collector := zanzanaCollector([]string{"member"}, 100)
-		_, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		_, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 
 		require.Error(t, err)
 
@@ -1109,7 +1109,7 @@ func TestZanzanaCollector(t *testing.T) {
 
 		customPageSize := int32(250)
 		collector := zanzanaCollector([]string{"member"}, customPageSize)
-		_, err := collector(context.Background(), mockClient, "team:team1", "org:1")
+		_, err := collector(t.Context(), mockClient, "team:team1", "org:1")
 		require.NoError(t, err)
 
 		require.NotNil(t, capturedPageSize, "PageSize should be set in ReadRequest")

@@ -1,3 +1,4 @@
+import { omit } from 'lodash';
 import { useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
@@ -6,6 +7,7 @@ import { type VizPanel } from '@grafana/scenes';
 import { Button, Checkbox, TextArea, Stack, Alert, Box, Field } from '@grafana/ui';
 import { createErrorNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
+import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 import { saveLibPanel } from 'app/features/library-panels/state/api';
 import { dispatch } from 'app/store/store';
@@ -14,6 +16,7 @@ import { type DashboardScene } from '../scene/DashboardScene';
 import { getLibraryPanelBehavior } from '../utils/utils';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
+import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 import { getLibraryPanelsWithUnsavedChanges } from './getLibraryPanelsWithUnsavedChanges';
 import { getSaveDashboardErrorInfo } from './saveErrors';
 import { type DashboardChangeInfo, SaveButton, SaveDashboardErrorAlert } from './shared';
@@ -55,7 +58,12 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
     );
   };
 
-  const onSave = async (overwrite: boolean) => {
+  // The overwrite prompt after a failed save continues the action the user started, so it must
+  // keep publishing if that save was Save and publish.
+  const [publishIntent, setPublishIntent] = useState(false);
+
+  const onSave = async (overwrite: boolean, publish = false) => {
+    setPublishIntent(publish);
     // Saved first, so the dashboard's post-save snapshot no longer holds them as unsaved
     const savedLibraryPanels = await saveLibraryPanels(
       libraryPanelsToSave.filter((panel) => getLibraryPanelBehavior(panel)?.hasUnsavedOptionChanges())
@@ -85,8 +93,13 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       },
       rawDashboardJSON: changedSaveModel,
       overwrite,
+      publish,
     });
     if (result.status === 'success') {
+      if (publish) {
+        // The save response carries no labels, so update the open dashboard to match what was stored
+        dashboard.setK8sLabels(omit(dashboard.state.meta.k8s?.labels ?? {}, LabelKeyLifecycle));
+      }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();
     }
@@ -99,8 +112,15 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
   );
 
   const saveButton = (overwrite: boolean) => (
-    <SaveButton isValid={canSave} isLoading={state.loading} onSave={onSave} overwrite={overwrite} />
+    <SaveButton
+      isValid={canSave}
+      isLoading={state.loading}
+      onSave={(ow) => onSave(ow, ow && publishIntent)}
+      overwrite={overwrite}
+    />
   );
+
+  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
 
   const isMessageTooLongError = (message?: string) => {
     return message && message.length > 500;
@@ -180,6 +200,9 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
         {errorInfo && <SaveDashboardErrorAlert info={errorInfo} />}
         <Stack alignItems="center">
           {saveButton(false)}
+          {SaveAndPublishButton && (
+            <SaveAndPublishButton disabled={!hasChanges || state.loading} onClick={() => onSave(false, true)} />
+          )}
           {cancelButton}
           {!canSave && (
             <div>

@@ -1,12 +1,17 @@
 import { renderTextPanelMarkdown, textUtil, type DataFrame } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
+import { type CodeMirrorEditorLanguage, type CodeMirrorThemeOverrides } from '@grafana/ui/unstable';
 
 import { CodeLanguage, type CodeOptions, defaultCodeLanguage, type Options, TextMode } from '../panelcfg.gen';
 
 import { type TextNGEditorChange } from './editor/TextNGEditor';
 
 export const EMPTY_CONTENT = ' ';
+
+export const TRANSPARENT_EDITOR_THEME: CodeMirrorThemeOverrides = {
+  '&': { backgroundColor: 'transparent' },
+  '.cm-gutters': { backgroundColor: 'transparent' },
+};
 
 export function isTextNewFeaturesEnabled(): boolean {
   return getFeatureFlagClient().getBooleanValue(FlagKeys.TextNewFeatures, false);

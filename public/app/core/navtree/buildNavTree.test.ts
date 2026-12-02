@@ -242,34 +242,13 @@ describe('buildNavTree', () => {
       expect(findById(buildNavTree(), NavID.alerting)).toBeUndefined();
     });
 
-    it('uses legacy ids without the V2 navigation toggle', () => {
+    it('groups notification items and renames rules', () => {
       setup({
         permissions: [
           AccessControlAction.AlertingRuleRead,
           AccessControlAction.AlertingNotificationsRead,
           AccessControlAction.AlertingInstanceRead,
         ],
-        // The toggle is on by default, so the legacy shape has to be asked for
-        openFeatureFlags: { alertingNavigationV2: false },
-      });
-
-      expect(ids(findById(buildNavTree(), NavID.alerting)?.children ?? [])).toEqual([
-        'alert-list',
-        'receivers',
-        'am-routes',
-        'silences',
-        'groups',
-      ]);
-    });
-
-    it('groups notification items and renames rules under V2 navigation', () => {
-      setup({
-        permissions: [
-          AccessControlAction.AlertingRuleRead,
-          AccessControlAction.AlertingNotificationsRead,
-          AccessControlAction.AlertingInstanceRead,
-        ],
-        openFeatureFlags: { alertingNavigationV2: true },
       });
 
       expect(ids(findById(buildNavTree(), NavID.alerting)?.children ?? [])).toEqual([
@@ -307,23 +286,13 @@ describe('buildNavTree', () => {
 
         expect(ids(alertingChildren())).toEqual(['silences', 'groups']);
       });
-
-      it('hides recently deleted in legacy navigation when the flag is on', () => {
-        const recentlyDeleted = (openFeatureFlags: Record<string, boolean>) => {
-          setup({ orgRole: 'Admin', openFeatureFlags: { alertingNavigationV2: false, ...openFeatureFlags } });
-          return findById(alertingChildren(), 'alerts/recently-deleted');
-        };
-
-        expect(recentlyDeleted({})).toBeDefined();
-        expect(recentlyDeleted({ 'alerting.gmaOnlyListView': true })).toBeUndefined();
-      });
     });
 
-    it('moves alert groups into alert activity under V2 when state history writes to Prometheus', () => {
+    it('moves alert groups into alert activity when state history writes to Prometheus', () => {
       const alertingChildren = (openFeatureFlags: Record<string, boolean>) => {
         setup({
           permissions: [AccessControlAction.AlertingInstanceRead],
-          openFeatureFlags: { alertingNavigationV2: true, ...openFeatureFlags },
+          openFeatureFlags,
           config: {
             unifiedAlerting: {
               ...config.unifiedAlerting,
@@ -848,6 +817,23 @@ describe('getInitialNavTree', () => {
       expect(findById(tree, NavID.cfgGeneral)?.hideFromBreadcrumbs).toBe(true);
       expect(findById(tree, NavID.cfg)?.hideFromBreadcrumbs).toBeUndefined();
       expect(findById(tree, NavID.cfgAccess)?.hideFromBreadcrumbs).toBeUndefined();
+    });
+
+    it('shows the overview pages in breadcrumbs without a link, and nothing else', () => {
+      withBootdata(administration());
+
+      const tree = getInitialNavTree();
+
+      expect(findById(tree, NavID.cfg)?.noBreadcrumbLink).toBe(true);
+      expect(findById(tree, NavID.cfgAccess)?.noBreadcrumbLink).toBe(true);
+      expect(findById(tree, 'org-settings')?.noBreadcrumbLink).toBeUndefined();
+      expect(findById(tree, NavID.cfgGeneral)?.noBreadcrumbLink).toBeUndefined();
+    });
+
+    it('leaves the overview pages linked when the toggle is off', () => {
+      withBootdata(administration(), false);
+
+      expect(findById(getInitialNavTree(), NavID.cfg)?.noBreadcrumbLink).toBeUndefined();
     });
 
     it('lands on the first destination the section nav lists when there is no Default preferences', () => {
