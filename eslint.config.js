@@ -37,6 +37,36 @@ const generatedFiles = ['**/*.gen.ts', '**/*_gen.ts'];
 
 const enterpriseIgnores = ['public/app/extensions/**/*', 'e2e/extensions/**/*'];
 
+const monacoCompatibilityLayer = [
+  'packages/grafana-ui/src/components/Monaco/**',
+  'packages/grafana-ui/src/index.ts',
+  'packages/grafana-ui/src/internal/index.ts',
+];
+
+const monacoRuntimeBoundaries = [
+  'public/app/core/monacoEnv.ts',
+  'public/app/features/plugins/loader/sharedDependencies.ts',
+  'public/app/features/plugins/sandbox/distortions.ts',
+  'public/lib/monaco-languages/kusto.ts',
+];
+
+const monacoConsumersToMigrate = [
+  'packages/grafana-sql/src/components/visual-query-builder/Preview.tsx',
+  'packages/grafana-ui/src/components/Table/TableCellInspector.tsx',
+  'public/app/core/components/MonacoDiffEditor/MonacoDiffEditor.tsx',
+  'public/app/core/components/VersionHistory/VersionHistoryComparison.tsx',
+  'public/app/features/alerting/unified/components/export/FileExportPreview.tsx',
+  'public/app/features/dashboard-scene/lifecycle/CompareDrawer.tsx',
+  'public/app/features/dashboard-scene/settings/version-history/VersionHistoryComparison.tsx',
+  'public/app/features/dashboard-scene/sidebar/DashboardCodePane.tsx',
+  'public/app/features/dashboard/components/SaveDashboard/SaveDashboardDiff.tsx',
+  'public/app/features/theme-playground/ThemePlayground.tsx',
+  'public/app/plugins/datasource/grafana-testdata-datasource/components/CSVContentEditor.tsx',
+  'public/app/plugins/datasource/grafana-testdata-datasource/components/RawFrameEditor.tsx',
+  'public/app/plugins/panel/text/v1/TextPanel.tsx',
+  'public/app/plugins/panel/text/v1/TextPanelEditor.tsx',
+];
+
 // [FIXME] add comment about this applying everywhere
 const baseImportConfig = {
   patterns: [
@@ -731,6 +761,25 @@ module.exports = [
           ],
         }),
       ],
+    },
+  },
+
+  {
+    name: 'grafana/no-monaco',
+    files: [`**/${jsTsFiles}`],
+    ignores: [...commonTestIgnores, ...enterpriseIgnores],
+    plugins: {
+      '@grafana': grafanaPlugin,
+    },
+    rules: {
+      '@grafana/no-monaco': 'error',
+    },
+  },
+  {
+    name: 'grafana/monaco-allowlist',
+    files: [...monacoCompatibilityLayer, ...monacoRuntimeBoundaries, ...monacoConsumersToMigrate],
+    rules: {
+      '@grafana/no-monaco': 'off',
     },
   },
 
