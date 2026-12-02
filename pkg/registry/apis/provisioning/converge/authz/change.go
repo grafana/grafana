@@ -40,7 +40,12 @@ type Location struct {
 // Change is one change to one resource. A move is an update whose From and To
 // folders differ.
 type Change struct {
-	ID       string
+	// ID identifies the change within its ChangeSet; decisions are keyed by it.
+	ID string
+	// Refs are the caller's references this change stands for, such as several
+	// operations collapsed into one change. A decision on the change applies to
+	// all of them.
+	Refs     []string
 	Action   Action
 	Resource schema.GroupResource
 	Name     string
@@ -58,8 +63,12 @@ func (c Change) isMove() bool {
 	return c.Action == ActionUpdate && c.From.Folder != c.To.Folder
 }
 
-// clone copies the locations, so that the copy does not share them with c.
+// clone copies the locations and references, so that the copy does not share
+// them with c.
 func (c Change) clone() Change {
+	if c.Refs != nil {
+		c.Refs = append([]string(nil), c.Refs...)
+	}
 	if c.From != nil {
 		from := *c.From
 		c.From = &from
