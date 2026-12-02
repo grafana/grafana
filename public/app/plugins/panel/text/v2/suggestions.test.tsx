@@ -32,7 +32,7 @@ import { createData, createProps } from './test-utils';
 jest.mock('./SandboxFrame');
 
 beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true, [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterAll(() => {
@@ -334,8 +334,8 @@ describe('textSuggestionsSupplier', () => {
       }
     );
 
-    it('offers nothing when the text.newFeatures flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true, [FlagKeys.TextNewFeatures]: false });
+    it('offers nothing when the grafana.newTextPanel flag is off', () => {
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
 
       expect(suggest([usage()])).toBeUndefined();
     });

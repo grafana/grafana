@@ -148,9 +148,7 @@ function trackTextPanelUsage(dashboard: DashboardScene) {
 function isTextV2WithNewFeatures() {
   const flags = getFeatureFlagClient();
 
-  return (
-    flags.getBooleanValue(FlagKeys.GrafanaNewTextPanel, false) && flags.getBooleanValue(FlagKeys.TextNewFeatures, false)
-  );
+  return flags.getBooleanValue(FlagKeys.GrafanaNewTextPanel, false);
 }
 
 function trackTablePanelUsage(dashboard: DashboardScene) {

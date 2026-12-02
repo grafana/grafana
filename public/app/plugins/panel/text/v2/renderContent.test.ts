@@ -32,7 +32,7 @@ import {
 } from './renderContent';
 
 beforeEach(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterAll(() => {
@@ -441,8 +441,8 @@ describe('interpolateTemplate', () => {
       );
     });
 
-    it('leaves reducer macros alone when the text.newFeatures flag is off', () => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+    it('leaves reducer macros alone when the grafana.newTextPanel flag is off', () => {
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
 
       expect(interpolate('${__data.fields.CPU:reduce:max}', usage, RenderMode.Once)).toBe(
         '${__data.fields.CPU:reduce:max}'
@@ -487,8 +487,8 @@ describe('interpolateTemplate', () => {
   });
 
   describe('handlebars', () => {
-    it('leaves expressions alone when the text.newFeatures flag is off', () => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+    it('leaves expressions alone when the grafana.newTextPanel flag is off', () => {
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
 
       expect(interpolate('{{#each data}}{{host}}{{/each}}', [hosts], RenderMode.Once)).toBe(
         '{{#each data}}{{host}}{{/each}}'

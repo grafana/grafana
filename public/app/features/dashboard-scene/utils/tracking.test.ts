@@ -559,7 +559,7 @@ describe('dashboard tracking', () => {
   describe('text panel usage tracking', () => {
     const mermaidMarkdown = '# Diagram\n\n```mermaid\ngraph TD;\nA-->B;\n```';
 
-    testWithFlags({ 'grafana.newTextPanel': true, 'text.newFeatures': true, ...defaultFlags });
+    testWithFlags({ 'grafana.newTextPanel': true, ...defaultFlags });
 
     it('counts the features used by every text panel on the dashboard', () => {
       const scene = buildSceneWithTextPanels([
@@ -601,9 +601,8 @@ describe('dashboard tracking', () => {
     });
 
     it.each([
-      ['the v2 panel is off', { 'text.newFeatures': true }],
-      ['the new features are off', { 'grafana.newTextPanel': true }],
-      ['both flags are off', {}],
+      ['the v2 panel is off', { 'grafana.newTextPanel': false }],
+      ['the flag is unset', {}],
     ])('does not report when %s, since none of the features would render', (_, flags) => {
       setTestFlags(flags);
 
