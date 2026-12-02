@@ -1064,11 +1064,14 @@
     {
       "metadata": {
         "name": "appPlatform.sdkNatsInformers",
-        "resourceVersion": "1796038572999",
-        "creationTimestamp": "2026-11-30T11:36:12Z"
+        "resourceVersion": "1796045929345",
+        "creationTimestamp": "2026-11-30T11:36:12Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-11-30 13:38:49.345605 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+        "description": "Use Grafana App SDK informers for supported controllers",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-app-platform-squad",
         "requiresRestart": true,
@@ -2111,6 +2114,19 @@
     },
     {
       "metadata": {
+        "name": "datasources.chunkedQueries",
+        "resourceVersion": "1796141290040",
+        "creationTimestamp": "2026-12-01T16:08:10Z"
+      },
+      "spec": {
+        "description": "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "datasources.chunkedQueryStreaming",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-04-13T18:34:04Z"
@@ -2506,6 +2522,7 @@
         "name": "datetime.useLuxon",
         "resourceVersion": "1791915821598",
         "creationTimestamp": "2026-08-05T19:17:22Z",
+        "deletionTimestamp": "2026-12-01T22:56:08Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-10-13 18:23:41.598138 +0000 UTC"
         }
@@ -3060,6 +3077,20 @@
         "frontend": true,
         "hideFromDocs": true,
         "expression": "true"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.assistantPageCanvas",
+        "resourceVersion": "1794819031546",
+        "creationTimestamp": "2026-11-16T08:50:31Z"
+      },
+      "spec": {
+        "description": "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
       }
     },
     {
