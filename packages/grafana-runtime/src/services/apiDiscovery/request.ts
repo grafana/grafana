@@ -1,7 +1,8 @@
 import { lastValueFrom, timeout, TimeoutError } from 'rxjs';
 
 import { getFetchErrorContext } from '../../utils/getCachedPromise';
-import { getBackendSrv } from '../backendSrv';
+import { getBackendSrv, isFetchError } from '../backendSrv';
+import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryError } from './logging';
 
@@ -21,7 +22,35 @@ class DiscoveryRequestError extends Error {
   }
 }
 
-export async function getWithTimeout(url: string): Promise<unknown> {
+/**
+ * GETs a discovery document and returns it once `isValid` accepts its shape. Rejects without a user
+ * session, and after it logs the failure when the request fails, times out or returns another shape.
+ * With `notFound`, a 404 resolves to that value instead.
+ */
+export async function getDiscoveryDocument<T, N = never>(
+  url: string,
+  isValid: (value: unknown) => value is T,
+  options?: { notFound: N }
+): Promise<T | N> {
+  if (!isSignedInOrAnonymous()) {
+    throw new NoUserSessionError();
+  }
+
+  try {
+    const response = await getWithTimeout(url);
+    if (!isValid(response)) {
+      throw new Error(`API discovery: unexpected response from ${url}`);
+    }
+    return response;
+  } catch (error) {
+    if (options && isFetchError(error) && error.status === 404) {
+      return options.notFound;
+    }
+    throw logRequestFailure(url, error);
+  }
+}
+
+async function getWithTimeout(url: string): Promise<unknown> {
   // On the deadline, `timeout` errors and unsubscribes, which cancels the request.
   const { data } = await lastValueFrom(
     getBackendSrv()
@@ -31,7 +60,7 @@ export async function getWithTimeout(url: string): Promise<unknown> {
   return data;
 }
 
-export function logRequestFailure(url: string, error: unknown): DiscoveryRequestError {
+function logRequestFailure(url: string, error: unknown): DiscoveryRequestError {
   const timedOut = error instanceof TimeoutError;
   logAPIDiscoveryError('API discovery: request failed', error, {
     ...getFetchErrorContext(error),

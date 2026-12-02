@@ -1,12 +1,10 @@
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
-import { isFetchError } from '../backendSrv';
-import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
 import { invalidateAppManifests } from './manifests';
-import { getWithTimeout, logRequestFailure } from './request';
+import { getDiscoveryDocument } from './request';
 import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
@@ -83,6 +81,7 @@ function invalidateAPIGroups(): void {
 
 /**
  * Makes discovery answer from `groups` without requests or a session, until `invalidateAPIDiscovery()`.
+ * It resets the groups only: app manifests from `setAppManifestsForTesting()` stay.
  *
  * @internal
  */
@@ -116,41 +115,14 @@ async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | un
 }
 
 async function fetchAPIGroupList(): Promise<GroupsByName> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
-
-  try {
-    const response = await getWithTimeout(ROOT_URL);
-    if (!isK8sAPIGroupList(response)) {
-      throw new Error('API discovery: the response is not an APIGroupList');
-    }
-
-    const infos = response.groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
-    return new Map(infos.map((info) => [info.group, info]));
-  } catch (error) {
-    throw logRequestFailure(ROOT_URL, error);
-  }
+  const response = await getDiscoveryDocument(ROOT_URL, isK8sAPIGroupList);
+  const infos = response.groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
+  return new Map(infos.map((info) => [info.group, info]));
 }
 
 async function fetchAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
-
-  const url = `${ROOT_URL}/${group}/`;
-  try {
-    const response = await getWithTimeout(url);
-    if (!isK8sAPIGroup(response)) {
-      throw new Error('API discovery: the response is not an APIGroup');
-    }
-    return toAPIGroupInfo(response);
-  } catch (error) {
-    if (isFetchError(error) && error.status === 404) {
-      return undefined;
-    }
-    throw logRequestFailure(url, error);
-  }
+  const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/`, isK8sAPIGroup, { notFound: undefined });
+  return response && toAPIGroupInfo(response);
 }
 
 // Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.

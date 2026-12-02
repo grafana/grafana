@@ -32,10 +32,13 @@ function isAggregatedDiscoveryRequest(request: Request): boolean {
  * Handlers for the plain `GET /apis` group list and `GET /apis/<group>/`, serving only `served`, and for
  * `GET /apis/discovery/v1alpha2/manifests`, listing `manifests`.
  */
-export function getAPIDiscoveryHandlers(
-  served: Readonly<Record<string, readonly string[]>> = SERVED_API_VERSIONS,
-  manifests: readonly unknown[] = []
-) {
+export function getAPIDiscoveryHandlers({
+  served = SERVED_API_VERSIONS,
+  manifests = [],
+}: {
+  served?: Readonly<Record<string, readonly string[]>>;
+  manifests?: readonly unknown[];
+} = {}) {
   return [
     http.get('/apis/discovery/v1alpha2/manifests', () =>
       HttpResponse.json({

@@ -85,7 +85,7 @@ describe('API discovery handlers', () => {
   });
 
   it('serve only the given groups', async () => {
-    const handlers = getAPIDiscoveryHandlers({ 'iam.grafana.app': ['v0alpha1'] });
+    const handlers = getAPIDiscoveryHandlers({ served: { 'iam.grafana.app': ['v0alpha1'] } });
 
     const list = await (await request('/apis', undefined, handlers))?.json();
     const folder = await request('/apis/folder.grafana.app/', undefined, handlers);
@@ -102,7 +102,7 @@ describe('API discovery handlers', () => {
 
   it('list only the given manifests', async () => {
     const manifest = { spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [] } };
-    const handlers = getAPIDiscoveryHandlers(SERVED_API_VERSIONS, [manifest]);
+    const handlers = getAPIDiscoveryHandlers({ manifests: [manifest] });
 
     const body = await (await request('/apis/discovery/v1alpha2/manifests', undefined, handlers))?.json();
 

@@ -3,10 +3,9 @@ import { get } from 'lodash';
 import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
-import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logAPIDiscoveryWarning } from './logging';
-import { getWithTimeout, logRequestFailure } from './request';
+import { getDiscoveryDocument } from './request';
 import {
   type AppManifest,
   type AppManifestKind,
@@ -61,31 +60,37 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
     throw new Error('setAppManifestsForTesting function can only be called from tests.');
   }
 
-  invalidateAppManifests();
-  replaceCachedPromise(MANIFESTS_CACHE_KEY, structuredClone([...manifests]));
+  replaceCachedPromise(MANIFESTS_CACHE_KEY, structuredClone(manifests));
 }
 
 async function fetchAppManifests(): Promise<AppManifest[]> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
+  const { items } = await getDiscoveryDocument(MANIFESTS_URL, isAppManifestList);
+  return items.map(toAppManifest).filter((manifest) => manifest !== undefined);
+}
 
-  let items: AppManifest[];
-  try {
-    const response = await getWithTimeout(MANIFESTS_URL);
-    if (!isAppManifestList(response)) {
-      throw new Error('API discovery: the response is not an AppManifestList');
-    }
-    items = response.items;
-  } catch (error) {
-    throw logRequestFailure(MANIFESTS_URL, error);
+function toAppManifest(value: unknown): AppManifest | undefined {
+  if (!isValidManifest(value)) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
+      group: String(get(value, 'spec.group')),
+    });
+    return undefined;
   }
+  const { appName, group, versions } = value.spec;
+  return {
+    spec: {
+      appName,
+      group,
+      versions: versions.map(({ name, kinds }) => ({ name, kinds: kinds?.map(toAppManifestKind) })),
+    },
+  };
+}
 
-  return items.filter(isValidManifest);
+function toAppManifestKind({ kind, plural, scope }: AppManifestKind): AppManifestKind {
+  return { kind, plural, scope };
 }
 
 function isValidManifest(value: unknown): value is AppManifest {
-  const valid =
+  return (
     isObject(value) &&
     'spec' in value &&
     isObject(value.spec) &&
@@ -95,13 +100,8 @@ function isValidManifest(value: unknown): value is AppManifest {
     typeof value.spec.appName === 'string' &&
     'versions' in value.spec &&
     Array.isArray(value.spec.versions) &&
-    value.spec.versions.every(isManifestVersion);
-  if (!valid) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
-      group: String(get(value, 'spec.group')),
-    });
-  }
-  return valid;
+    value.spec.versions.every(isManifestVersion)
+  );
 }
 
 function isManifestVersion(value: unknown): value is AppManifestVersion {
@@ -119,7 +119,7 @@ function isManifestKind(value: unknown): value is AppManifestKind {
     'kind' in value &&
     typeof value.kind === 'string' &&
     'scope' in value &&
-    typeof value.scope === 'string' &&
+    (value.scope === 'Namespaced' || value.scope === 'Cluster') &&
     isOptionalString(value, 'plural') &&
     isOptionalString(value, 'resource') &&
     (!('folderScoped' in value) || typeof value.folderScoped === 'boolean') &&

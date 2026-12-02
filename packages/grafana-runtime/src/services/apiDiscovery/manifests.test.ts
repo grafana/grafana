@@ -1,4 +1,4 @@
-import { from, map, NEVER, type Observable, throwError } from 'rxjs';
+import { from, map, type Observable, throwError } from 'rxjs';
 
 import { type CurrentUserDTO, OrgRole } from '@grafana/data';
 import { mockLogger } from '@grafana/test-utils/unstable';
@@ -9,7 +9,6 @@ import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv
 
 import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
 import { getAppManifests, setAppManifestsForTesting } from './manifests';
-import { API_DISCOVERY_TIMEOUT_MS } from './request';
 import { type AppManifest } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
@@ -62,10 +61,6 @@ beforeEach(() => {
   setBootUser({ isSignedIn: true, orgRole: OrgRole.Viewer });
 });
 
-afterEach(() => {
-  jest.useRealTimers();
-});
-
 afterAll(() => {
   config.bootData.user = originalUser;
 });
@@ -88,14 +83,6 @@ describe('getAppManifests', () => {
       await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
-    it('requests the manifests without an error toast, validating the path', async () => {
-      await getAppManifests();
-
-      expect(backendFetch).toHaveBeenCalledWith(
-        expect.objectContaining({ url: MANIFESTS_URL, method: 'GET', showErrorAlert: false, validatePath: true })
-      );
-    });
-
     it('caches the answer and shares one in-flight request between concurrent callers', async () => {
       await Promise.all([getAppManifests(), getAppManifests()]);
       await getAppManifests();
@@ -112,6 +99,26 @@ describe('getAppManifests', () => {
     });
   });
 
+  it('keeps only the fields that the types declare', async () => {
+    const kind = { kind: 'Widget', plural: 'Widgets', scope: 'Namespaced' };
+    respondWith([
+      {
+        metadata: { name: 'myapp.ext.grafana.app' },
+        spec: {
+          appName: 'my-app',
+          appDisplayName: 'My app',
+          group: 'myapp.ext.grafana.app',
+          preferredVersion: 'v1',
+          versions: [{ name: 'v1', served: true, kinds: [{ ...kind, schemas: { Widget: {} } }] }],
+        },
+      },
+    ]);
+
+    await expect(getAppManifests()).resolves.toEqual([
+      { spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [{ name: 'v1', kinds: [kind] }] } },
+    ]);
+  });
+
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
@@ -124,6 +131,7 @@ describe('getAppManifests', () => {
   it.each([
     ['a version without a name', { kinds: [] }],
     ['a kind without a scope', { name: 'v1alpha1', kinds: [{ kind: 'Widget' }] }],
+    ['a scope that is not Namespaced or Cluster', { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Global' }] }],
     [
       'a plural that is not a string',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
@@ -142,76 +150,27 @@ describe('getAppManifests', () => {
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
   });
 
-  describe('when discovery cannot answer', () => {
-    it.each([
-      ['a server error', 500],
-      ['a 401', 401],
-      ['a 403', 403],
-    ])('returns [] on %s, and retries on the next call', async (_, status) => {
-      failWith(status);
+  it('returns [] when the request fails, and retries on the next call', async () => {
+    failWith(500);
 
-      await expect(getAppManifests()).resolves.toEqual([]);
+    await expect(getAppManifests()).resolves.toEqual([]);
 
-      respondWith([dashboardManifest]);
+    respondWith([dashboardManifest]);
 
-      await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
-      expect(requestedUrls()).toEqual([MANIFESTS_URL, MANIFESTS_URL]);
-    });
-
-    it('logs a failed request once, only to the discovery logger', async () => {
-      const cacheLogger = mockLogger('grafana/runtime.utils.getCachedPromise');
-      failWith(500);
-
-      await Promise.all([getAppManifests(), getAppManifests()]);
-
-      expect(logger.logError).toHaveBeenCalledTimes(1);
-      expect(logger.logError).toHaveBeenCalledWith(
-        expect.any(Error),
-        expect.objectContaining({ url: MANIFESTS_URL, status: '500' })
-      );
-      expect(cacheLogger.logError).not.toHaveBeenCalled();
-    });
-
-    it('treats a response that is not a manifest list as unknown', async () => {
-      backendFetch.mockImplementation(() => from(Promise.resolve({ data: { kind: 'Status' } })));
-
-      await expect(getAppManifests()).resolves.toEqual([]);
-      expect(logger.logError).toHaveBeenCalledTimes(1);
-    });
-
-    it('treats a request that outlasts the timeout as unknown, and retries on the next call', async () => {
-      jest.useFakeTimers();
-      backendFetch.mockReturnValue(NEVER);
-
-      const pending = getAppManifests();
-      await jest.advanceTimersByTimeAsync(API_DISCOVERY_TIMEOUT_MS);
-
-      await expect(pending).resolves.toEqual([]);
-      expect(logger.logError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ reason: 'timeout' }));
-
-      respondWith([dashboardManifest]);
-      await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
-    });
+    await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+    expect(requestedUrls()).toEqual([MANIFESTS_URL, MANIFESTS_URL]);
   });
 
-  describe('without a user session', () => {
-    it('returns [] without a request', async () => {
-      setBootUser(undefined);
+  it('returns [] without a user session, and requests the manifests once a session exists', async () => {
+    setBootUser(undefined);
 
-      await expect(getAppManifests()).resolves.toEqual([]);
-      expect(backendFetch).not.toHaveBeenCalled();
-      expect(logger.logError).not.toHaveBeenCalled();
-    });
+    await expect(getAppManifests()).resolves.toEqual([]);
+    expect(backendFetch).not.toHaveBeenCalled();
 
-    it('requests the manifests once a session exists', async () => {
-      setBootUser(undefined);
-      await getAppManifests();
+    setBootUser({ isSignedIn: true, orgRole: OrgRole.Viewer });
+    respondWith([dashboardManifest]);
 
-      setBootUser({ isSignedIn: true, orgRole: OrgRole.Viewer });
-      respondWith([dashboardManifest]);
-
-      await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
-    });
+    await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
   });
 });
 

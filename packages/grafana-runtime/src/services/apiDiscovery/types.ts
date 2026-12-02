@@ -62,7 +62,7 @@ export interface AppManifestKind {
   readonly kind: string;
   readonly plural?: string;
   readonly resource?: string;
-  readonly scope: string;
+  readonly scope: 'Namespaced' | 'Cluster';
   readonly folderScoped?: boolean;
   readonly extensions?: { readonly ui?: AppManifestKindUI };
 }
