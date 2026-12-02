@@ -883,7 +883,8 @@
       "label-disabled": "Fuente de datos",
       "message": {
         "please-select-a-data-source": "Selecciona una fuente de datos"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Periodo durante el cual debe cumplirse la condición de umbral para activar una alerta. Al seleccionar «Ninguno» se activa la alerta inmediatamente una vez que se cumple la condición.",
@@ -1937,7 +1938,8 @@
           "title": "Fuente de datos"
         },
         "label": "Fuente de datos",
-        "required-message": "Selecciona una fuente de datos"
+        "required-message": "Selecciona una fuente de datos",
+        "rules-sources-error": ""
       },
       "error": "Error al importar las reglas de alerta: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Vista previa de la configuración",
         "preview-rules-aria": "Vista previa de las reglas de alerta",
         "routing": "Enrutamiento de notificaciones",
-        "routing-none": "No se ha seleccionado ningún árbol de políticas.",
         "routing-tree": "Árbol de políticas: {{name}}",
         "rules-error": "",
         "rules-skipped": "Las reglas de alerta no se importarán.",
@@ -3189,6 +3190,7 @@
         },
         "group-name": "Nombre del grupo de evaluación",
         "group-text": "Todas las reglas del grupo seleccionado se evalúan cada {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Intervalo de evaluación",
         "new-group": "Nuevo grupo de evaluación",
         "pause": {
@@ -3196,8 +3198,7 @@
           "recording": "Activa para pausar la evaluación de esta regla de registro."
         },
         "select-folder-first-tooltip": "Selecciona primero una carpeta",
-        "ungroup-warning": "Esta acción es irreversible. Después de guardar, no podrás volver a añadirlo a un grupo.",
-        "ungroup-warning-title": "Esta acción eliminará la regla de alerta de su grupo"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3292,6 +3293,8 @@
         "action": "Ver reglas en Prometheus Alerting",
         "body": "Sus reglas de alerta y registro ya no se muestran aquí.",
         "inline-action": "Ver",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} fuente de datos se gestiona mediante el plugin Prometheus Alerting",
         "inline_other": "{{count}} fuentes de datos se gestionan mediante el plugin Prometheus Alerting",
         "title_one": "{{count}} fuente de datos se gestiona mediante el plugin Prometheus Alerting",
@@ -3340,6 +3343,10 @@
       "recording-rules": "Reglas de registro",
       "return-button": {
         "title": "Reglas de alerta"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Utilizar la nueva experiencia",
@@ -4343,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Borrar",
-      "text-loading": "Cargando..."
+      "text-loading": "Cargando...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "No tienes los permisos necesarios para leer las reglas de alerta.",
@@ -4969,6 +4977,10 @@
       "cancel-label": "Cancelar",
       "create-label": "Crear",
       "name-label": "Nombre de la carpeta"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Crear",
@@ -11698,14 +11710,12 @@
       "remove-button": "Eliminar {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Todas las series seleccionadas",
       "clear-filters": "Borrar todo",
       "color-picker": "Editar color para {{seriesName}}",
       "faceted-by-labels": "Por etiquetas",
       "faceted-by-name": "Por nombre",
       "faceted-deselect-all": "Deseleccionar todo",
       "faceted-select-all": "Seleccionar todos",
-      "only-this-series-selected": "Solo se ha seleccionado {{label}}",
       "pin-filter": "Anclar a la barra lateral",
       "right-axis-indicator": "(eje y derecho)",
       "series-visibility": "Visibilidad de las series",
@@ -12770,6 +12780,8 @@
       "has-error": "Contiene errores",
       "has-error-fields": "Contiene campos con errores",
       "has-stacktrace": "Tiene una traza de pilas",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Está muestreado",
       "show-less": "mostrar menos",
       "show-more": "mostrar más",
@@ -14061,6 +14073,8 @@
       "error-conflict": "Este cuaderno ha cambiado mientras estabas añadiendo contenido. Intenta de nuevo añadir el panel a la última versión.",
       "error-generic": "No se ha podido añadir el panel al cuaderno",
       "error-open-conflict": "Este cuaderno ha cambiado desde que se abrió. Vuelve a cargarlo e inténtalo de nuevo.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Error al cargar los cuadernos",
       "list-error-body": "Se ha producido un error al cargar tus cuadernos. Inténtalo de nuevo o crea uno nuevo.",
       "list-label": "Cuadernos",
@@ -14101,7 +14115,8 @@
       "conflict-confirm": "Guardar y sobrescribir",
       "conflict-text": "¿Seguro que quieres guardar este cuaderno?",
       "conflict-title": "Otra persona ha actualizado este cuaderno",
-      "error-conflict": "Otra persona ha guardado este cuaderno antes."
+      "error-conflict": "Otra persona ha guardado este cuaderno antes.",
+      "error-title": ""
     },
     "delete": {
       "body": "¿Seguro que quieres eliminar «{{title}}»?",
@@ -14254,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Elige un color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Colorear series por",
       "reverse-label": ""
     },
@@ -14542,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Elemento de la lista de reproducción, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Se han encontrado varios elementos: {{items}}",
       "no-dashboards-found": "No se ha encontrado ningún tablero",
       "not-found": "No se ha encontrado: {{items}}"
@@ -14578,6 +14604,7 @@
       "add-title-label": "Añadir por título",
       "cancel": "Cancelar",
       "heading": "Añadir paneles de control",
+      "interval-invalid": "",
       "interval-label": "Intervalo",
       "interval-placeholder": "5 min",
       "interval-required": "El intervalo es obligatorio",
@@ -15490,6 +15517,7 @@
       "actions": "",
       "classic-file-provisioning": "Administrado por: aprovisionamiento de archivos",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Administrado por: Kubectl",
       "manage-repository": "Gestionar repositorio",
       "plugin": "Administrado por: plugin {{id}}",
@@ -18161,6 +18189,7 @@
           "binary-operation": "Operación binaria",
           "reduce-row": "Reducir fila",
           "row-index": "Índice de fila",
+          "template": "",
           "unary-operation": "Operación unaria"
         }
       },
@@ -18863,6 +18892,18 @@
         "prepare-spatial-field": "Preparar campo espacial",
         "transform": "Transformar"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

@@ -5923,6 +5923,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "username": {
+            "description": "Username is the login/username attribute for the current identity.",
+            "type": "string"
           }
         }
       },
