@@ -2,6 +2,7 @@ import { noop } from 'lodash';
 import { render, screen } from 'test/test-utils';
 import { byLabelText, byRole } from 'testing-library-selector';
 
+import { selectors } from '@grafana/e2e-selectors';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { Button } from '@grafana/ui';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
@@ -133,7 +134,7 @@ describe('EditNotificationPolicyForm', function () {
   });
 });
 
-describe('EditNotificationPolicyForm label matchers', () => {
+describe('EditNotificationPolicyForm with Label management', () => {
   beforeAll(() => {
     // The picker's option list is virtualized and needs a size to render options in JSDOM.
     mockBoundingClientRect({ width: 200, height: 400 });
@@ -172,6 +173,28 @@ describe('EditNotificationPolicyForm label matchers', () => {
           { name: 'cluster', operator: MatcherOperator.equal, value: 'eu-west' },
         ],
       }),
+      expect.anything()
+    );
+  });
+
+  it('offers the labels Label management curates to group by', async () => {
+    const onSubmit = jest.fn();
+    const { user } = renderRouteForm({ id: '1', receiver: 'default' }, onSubmit);
+
+    await user.click(screen.getByLabelText(/override grouping/i));
+    await user.click(screen.getByRole('combobox', { name: 'Group by' }));
+    const stage = (await screen.findAllByTestId(selectors.components.Select.option)).find((option) =>
+      option.textContent?.startsWith('stage')
+    );
+    if (!stage) {
+      throw new Error('Group by does not offer stage');
+    }
+    expect(stage).toHaveTextContent('From Label management');
+    await user.click(stage);
+    await user.click(ui.submitBtn.get());
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining<Partial<FormAmRoute>>({ groupBy: expect.arrayContaining(['stage']) }),
       expect.anything()
     );
   });
