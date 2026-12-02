@@ -444,7 +444,7 @@ func (d *Dispatcher) OnSubscribe(ctx context.Context, client *centrifuge.Client,
 		return centrifuge.SubscribeReply{}, &centrifuge.Error{Code: uint32(code), Message: text}
 	}
 	logger.Debug("Client subscribed", "user", client.UserID(), "client", client.ID(), "channel", e.Channel)
-	return centrifuge.SubscribeReply{
+	subscribeReply := centrifuge.SubscribeReply{
 		Options: centrifuge.SubscribeOptions{
 			EmitPresence:   reply.Presence,
 			EmitJoinLeave:  reply.JoinLeave,
@@ -452,7 +452,22 @@ func (d *Dispatcher) OnSubscribe(ctx context.Context, client *centrifuge.Client,
 			EnableRecovery: reply.Recover,
 			Data:           reply.Data,
 		},
-	}, nil
+	}
+	if reply.OnSubscriptionReady != nil {
+		ready := make(chan struct{})
+		subscribeReply.SubscriptionReady = ready
+		go func() {
+			select {
+			case <-ready:
+				// Centrifuge also closes ready when subscription setup fails.
+				if client.Context().Err() == nil && client.IsSubscribed(e.Channel) {
+					reply.OnSubscriptionReady()
+				}
+			case <-client.Context().Done():
+			}
+		}()
+	}
+	return subscribeReply, nil
 }
 
 // OnPublish authorizes and answers a client publication.

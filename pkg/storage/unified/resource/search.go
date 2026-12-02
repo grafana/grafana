@@ -1181,7 +1181,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(errRes)
 	}
 	user, _ := types.AuthInfoFrom(ctx)
-	if err := s.authorizeClusterSearch(user, req.Key, req.Filters); err != nil {
+	if err := s.authorizeClusterSearch(ctx, user, req.Key, req.Filters); err != nil {
 		return nil, err
 	}
 	if err := s.checkAllowedReadService(user, req.Key.Group, req.Key.Resource); err != nil {
