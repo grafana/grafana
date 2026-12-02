@@ -17,6 +17,10 @@ function group(label: string, value: LabelValue, rows: WorkbenchRow[]): GenericG
   return { type: 'group', metadata: { label, value }, rows, instanceCounts: counts };
 }
 
+function instance(pod: string) {
+  return { key: `pod=${pod}`, labels: { pod }, series: [] };
+}
+
 function expansion(overrides: Partial<ExpansionState> = {}): ExpansionState {
   return { mode: 'default', groups: new Map(), openRules: new Set(), ...overrides };
 }
@@ -53,10 +57,7 @@ describe('flattenWorkbenchRows', () => {
         [
           'group-team-a-alert-r1',
           {
-            instances: [
-              { labels: { pod: 'p1' }, series: [] },
-              { labels: { pod: 'p2' }, series: [] },
-            ],
+            instances: [instance('p1'), instance('p2')],
             commonLabels: {},
           },
         ],
@@ -70,6 +71,18 @@ describe('flattenWorkbenchRows', () => {
       'p2',
       'group',
     ]);
+  });
+
+  it("keeps an instance's row key when a refresh adds an instance before it", () => {
+    const openRules = new Set(['group-team-a-alert-r1']);
+    const keyOfP2 = (instances: Array<ReturnType<typeof instance>>) =>
+      flattenWorkbenchRows(
+        rows,
+        expansion({ openRules }),
+        new Map([['group-team-a-alert-r1', { instances, commonLabels: {} }]])
+      ).flatRows.find((row) => row.type === 'instance' && row.instance.labels.pod === 'p2')?.key;
+
+    expect(keyOfP2([instance('p1'), instance('p2')])).toBe(keyOfP2([instance('p0'), instance('p1'), instance('p2')]));
   });
 
   it('scopes an expanded rule to the labels of the groups above it, with "no value" as an empty string', () => {

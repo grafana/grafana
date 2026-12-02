@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
-import { type DataFrame, type Labels, findCommonLabels } from '@grafana/data';
+import { type DataFrame, type Labels, LoadingState, findCommonLabels } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { useQueryRunner } from '@grafana/scenes-react';
 import { Box } from '@grafana/ui';
@@ -18,7 +18,7 @@ export function extractInstancesFromData(series: DataFrame[] | undefined) {
   }
 
   // 1. Group series by labels, ignoring alertstate
-  const groups = new Map<string, { labels: Labels; series: DataFrame[] }>();
+  const groups = new Map<string, { key: string; labels: Labels; series: DataFrame[] }>();
   series.forEach((series) => {
     const valueField = series.fields.find((f) => f.type !== 'time');
     if (!valueField) {
@@ -29,7 +29,7 @@ export function extractInstancesFromData(series: DataFrame[] | undefined) {
     const key = JSON.stringify(keyLabels);
 
     if (!groups.has(key)) {
-      groups.set(key, { labels: keyLabels, series: [] });
+      groups.set(key, { key, labels: keyLabels, series: [] });
     }
     groups.get(key)!.series.push(series);
   });
@@ -67,6 +67,10 @@ export function AlertRuleInstancesLoader({ ruleKey, ruleUID, groupLabels, onChan
   useEffect(() => {
     if (isLoading) {
       onChange(ruleKey, undefined);
+      return;
+    }
+    // A refresh first sets the previous series to Loading; rebuilding the same instances then is wasted work.
+    if (data?.state === LoadingState.Loading) {
       return;
     }
     const instances = extractInstancesFromData(data?.series);

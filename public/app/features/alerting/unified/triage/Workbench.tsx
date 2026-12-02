@@ -263,8 +263,8 @@ export function Workbench({
 }: WorkbenchProps) {
   const styles = useStyles2(getStyles);
 
-  const [allExpanded, setAllExpanded] = useState(true);
   const [expansion, setExpansion] = useState(INITIAL_EXPANSION);
+  const allExpanded = expansion.mode !== 'collapsed';
   const [instancesByRule, setInstancesByRule] = useState(() => new Map<string, RuleInstances>());
 
   const toggleExpandAll = () => {
@@ -274,7 +274,6 @@ export function Workbench({
       // Expand all only opens groups; a rule's instances are opened one rule at a time.
       setExpansion((prev) => ({ mode: 'expanded', groups: new Map(), openRules: prev.openRules }));
     }
-    setAllExpanded(!allExpanded);
   };
 
   const handleInstancesChange = useCallback((ruleKey: string, instances: RuleInstances | undefined) => {

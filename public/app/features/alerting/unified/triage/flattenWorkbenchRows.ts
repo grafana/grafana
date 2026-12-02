@@ -57,10 +57,11 @@ export function flattenWorkbenchRows(
       } else if (loaded.instances.length === 0) {
         flatRows.push({ type: 'noInstances', key: `${key}-empty`, depth, ruleUID });
       } else {
-        loaded.instances.forEach((instance, index) => {
+        loaded.instances.forEach((instance) => {
+          // Keyed by labels, so an open instance drawer stays on its instance when a refresh adds or removes others.
           flatRows.push({
             type: 'instance',
-            key: `${key}-instance-${index}`,
+            key: `${key}-instance-${instance.key}`,
             depth,
             ruleUID,
             instance,
