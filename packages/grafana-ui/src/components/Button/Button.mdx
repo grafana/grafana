@@ -98,7 +98,7 @@ import { Button } from '@grafana/ui';
 
 - `variant`: `primary`, `secondary`, `accent`, `destructive` or `success`. Defaults to `primary`, or to `accent` when `fill` is `text`.
 - `fill`: `solid` (default), `outline` or `text`.
-- `size`: `xs`, `sm`, `md` (default) or `lg`. Use `sm`, `md` or `lg` for new buttons. The active theme determines the rendered dimensions and typography.
+- `size`: `xs`, `sm`, `md` (default) or `lg`. Use `sm`, `md` or `lg` for new buttons.
 - `icon` adds an icon, and `iconPlacement` puts it on the `left` (default) or `right` of the label.
 - `fullWidth` makes the button grow to fill its container.
 - `type` defaults to `button`, so set `type="submit"` to submit a form.
@@ -116,17 +116,17 @@ import { Button } from '@grafana/ui';
 Use one of these styles for new buttons.
 
 - Use Primary (`variant="primary"`) for the main action.
-- Use Secondary (`variant="secondary"`) for standard actions, such as Cancel.
-- Use Destructive (`variant="destructive"`) for deleting or irreversible actions.
+- Use Secondary (`variant="secondary"`) for all other actions, such as Cancel.
+- Use Destructive (`variant="destructive"`) for destructive or dangerous actions.
 - Use Secondary text (`variant="secondary" fill="text"`) for low-emphasis actions.
 
 The API also supports `accent`, `success` and `fill="outline"`. For example, `ClipboardButton` uses `success` to confirm that it copied text.
 
 ### Primary
 
-Use at most one primary action per view. A page, drawer, or modal each counts as its own view, so each can have one. Sections within a view share that view's limit.
+Use Primary for the main call to action. Use at most one primary action per view. A page, drawer, or modal each counts as its own view, so each can have one. Sections within a view share that view's limit.
 
-If you use Primary, reserve it for the most important action in that view. Give supporting actions lower emphasis.
+If you use Primary, reserve it for the most important action in that view. Use Secondary for the other actions in that view, such as Cancel.
 
 <ExampleFrame>
   <Button variant="primary" size="sm" style={{ margin: '5px' }}>
@@ -142,10 +142,10 @@ If you use Primary, reserve it for the most important action in that view. Give 
 
 ### Secondary
 
-Use the solid secondary `Button` for standard actions.
+Use the solid secondary `Button` for all actions other than the main action.
 
 1. When next to the primary `Button`, the Secondary style can for example be used for "Cancel" or "Abort" actions.
-2. Use Secondary for standard actions in a view without a primary action.
+2. When a view has no primary action, use Secondary for all buttons.
 
 <ExampleFrame>
   <Button variant="secondary" size="sm" style={{ margin: '5px' }}>
@@ -236,20 +236,6 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
 
   </div>
 </Stack>
-
-### Hierarchy and button pairings
-
-- **Primary/Destructive Button -- High Emphasis:**
-
-  Use high emphasis for the main action in the current view. See [Primary](#primary) for how to choose that action.
-
-- **Secondary/Icon Button -- Default Emphasis:**
-
-  Use lower emphasis for supporting actions in the same view. Group related actions together.
-
-- **Secondary text Button** for low emphasis.
-
-  Use this style for complementary actions that should draw less attention than the main action.
 
 ### Placement
 

@@ -6,11 +6,9 @@ import * as TagListStories from './TagList.story';
 
 ## When to use
 
-Use `TagList` to show a group of short labels, such as categories or environments. Leave the tags static when they provide information. Pass `onClick` when each label performs an action, such as filtering results by that tag.
+Use `TagList` to show a group of tags with a maximum number of tags to display at one time. By default, each tag gets its color from its name.
 
 ## Never use for
-
-Grafana `main` supports `Tag.onRemove`. Stable Grafana releases through 13.3.2 lack this prop.
 
 To let users remove labels, render individual `Tag` components with `onRemove` in a `<ul>` with one `<li>` per tag. See the [Tag removal example](?path=/docs/information-tag--docs#removal).
 
@@ -18,9 +16,7 @@ Use [TagsInput](?path=/docs/inputs-tagsinput--docs) for text entry and editing. 
 
 ## Do's and don'ts
 
-Use a positive `displayMax` to show only the first few tags where space is limited. The list shows the number of hidden tags as a plain `+ N` count. Omit `displayMax` when users need to see or act on every tag.
-
-Keep labels short and meaningful. Keep clickable tags outside other buttons and links.
+Use `displayMax` to show only the first few tags where space is limited. The list shows the number of hidden tags as a plain `+ N` count. Omit `displayMax` when users need to see or act on every tag.
 
 ## Usage
 

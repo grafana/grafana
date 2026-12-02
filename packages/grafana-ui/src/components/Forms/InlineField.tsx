@@ -32,7 +32,7 @@ export interface Props extends Omit<FieldProps, 'css' | 'horizontal' | 'descript
 }
 
 /**
- * Renders a label next to a form control. The input ID resolves from `htmlFor`, the child's `id`, or a generated ID, in that order. Outside fieldset mode, a string label points to that ID.
+ * Renders a label and a form control, passed as the child, on one line. In fieldset mode (`useFieldset`, on by default for a `RadioButtonGroup` child), it renders a `fieldset` and a `span` label, and the control gets `aria-labelledby`. Otherwise, a string label points to the input ID, which resolves from `htmlFor`, the child's `id`, or a generated ID, in that order.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/forms-inlinefield--docs
  */

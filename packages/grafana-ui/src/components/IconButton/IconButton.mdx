@@ -39,37 +39,29 @@ The IconButton used to have a property called `ariaLabel` which got deprecated. 
 
 ### Variants
 
-For new UI using the visual design refresh, use `primary` to emphasize the main icon-only action.
+Use `primary` to emphasize the main icon-only action.
 Use `secondary`, the default, for other icon-only actions. See the [Button guide on primary actions](?path=/docs/inputs-button--docs#primary).
 
 <table>
   <thead>
     <tr>
       <th scope="col">Type</th>
-      <th scope="col">Style</th>
       <th scope="col">Purpose</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <th scope="row">Primary</th>
-      <td>Filled when the visual design refresh is enabled; no fill at rest otherwise.</td>
       <td>The main icon-only action.</td>
     </tr>
     <tr>
       <th scope="row">Secondary</th>
-      <td>No fill at rest; a background appears on hover when enabled.</td>
       <td>Other icon-only actions. This is the default variant.</td>
     </tr>
   </tbody>
 </table>
 
 The `variant` prop also accepts `destructive` and `warning`.
-
-### Anatomy
-
-- Icon
-- Background, visible at rest for `primary` when the visual design refresh is enabled, and on hover for enabled buttons.
 
 ### Placement
 
@@ -78,7 +70,7 @@ The `variant` prop also accepts `destructive` and `warning`.
 ### Icon sizes
 
 The `size` prop sets the icon size. Use `xs`, `sm`, `md` (the default), `lg`, or `xl`.
-The deprecated values `xxl` and `xxxl` render at `xl`.
+`xxl` and `xxxl` are deprecated values, and render at `xl`.
 
 ### Behaviors
 

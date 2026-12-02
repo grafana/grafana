@@ -10,13 +10,14 @@ Use `Card` to group information and actions for one item, such as a dashboard wi
 
 ## Never use for
 
-Use `TextLink` for a standalone link and `Button` for a standalone action.
+- **A standalone link.** Use `TextLink`.
+- **A standalone action.** Use `Button`.
 
 ## Do's and don'ts
 
 Use `Card.Heading` for the title, `Card.Description` for explanatory text, `Card.Meta` for details such as a folder name, and `Card.Figure` for an icon or image. Put a [TagList](?path=/docs/information-taglist--docs) in `Card.Tags` to display tags. Place the `Card` subcomponents directly inside `Card` so it can lay them out.
 
-Pass `href` when the card takes users to a destination. Pass `onClick` when activating the card runs an action, such as opening a dialog. When there is no single destination or default action, leave the card static and put explicit controls in `Card.Actions`. Put supporting controls such as an icon button for more options in `Card.SecondaryActions`.
+Pass a `href` prop to `Card` to make the entire card function as a link to take the user somewhere. Pass `onClick` when activating the card runs an action, such as opening a dialog. When there is no single destination or default action, leave the card static and put explicit controls in `Card.Actions`. Put supporting controls such as an icon button for more options in `Card.SecondaryActions`.
 
 Keep links and buttons out of `Card.Heading`. Use `isCompact` to reduce the card's padding in dense layouts.
 
@@ -36,23 +37,30 @@ import { Card } from '@grafana/ui';
 
 ### Navigation
 
-Use `href` to make the heading a link to the card's destination.
-
 <Canvas of={CardStories.AsALink} />
 
 ### Actions
 
-Use `onClick` for a default action. Clicking within `Card.Meta` does not trigger the card's default action.
+Clicking within `Card.Meta` does not trigger the card's default action.
 
 <Canvas of={CardStories.AsAButton} />
-
-Use `Card.Actions` and `Card.SecondaryActions` for explicit controls on a static card.
 
 <Canvas of={CardStories.ActionCards} />
 
 ### Metadata
 
 Pass separate strings as expressions or as an array. When passing an array of elements, give each element a stable `key`.
+
+```tsx
+<Card.Meta>{['Folder: Operations', 'Updated 2 hours ago']}</Card.Meta>
+
+<Card.Meta>
+  {[
+    <span key="folder">Folder: Operations</span>,
+    <span key="updated">Updated 2 hours ago</span>,
+  ]}
+</Card.Meta>
+```
 
 <Canvas of={CardStories.MultipleMetadataElements} />
 
@@ -85,8 +93,6 @@ For navigation, `Card.Heading` renders a native link. For an enabled action, it 
 `Card.Heading` provides a visual title. Use semantic headings in the surrounding layout where users need to navigate by heading. For a list of cards, use a `<ul>` or `<ol>` with each card in an `<li>`.
 
 When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
-
-For an icon-only heading link, pass `aria-label` to `Card.Heading` to name the link.
 
 If the card is selectable, the radio gets its accessible name from the disabled heading link. Give each option a distinct heading or label. If the heading is empty and has no label, the radio uses "option."
 
