@@ -138,8 +138,8 @@ import { Banner, Button, LinkButton } from '@grafana/ui';
 
 `Banner` handles:
 
-- **Role:** a severity is a live region, which screen readers announce when it appears: `role="alert"` for `error` and `warning`, and `role="status"` for `info` and `success`. A neutral banner is a section landmark named by its title, which screen readers list with the page's landmarks but don't announce. Pass `role` to override it.
-- **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it. A banner without a title or an `aria-label` has no name, so a neutral one isn't a landmark, and a severity's live region announces only its content.
+- **Role:** a severity is a live region: `role="alert"` for `error` and `warning`, and `role="status"` for `info` and `success`. Screen readers announce an `alert` as soon as it appears. They announce a `status` reliably only when its content changes after it appears, so an `info` or `success` banner that appears with its content may not be announced. A neutral banner is a section landmark named by its title, which screen readers list with the page's landmarks but don't announce. Pass `role` to override it.
+- **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it. A banner without a title or an `aria-label` has no name, so a neutral one isn't a landmark, and a severity's live region reads out only its content when it is announced.
 - **Close button:** the close icon button has the label "Close alert". A `buttonContent` button is named by its content.
 - **Loading:** with `isLoading`, the spinner has the label "Loading". The dismiss control stays, so the user can still dismiss the banner while it loads.
 
@@ -147,6 +147,7 @@ You provide:
 
 - A `title` that makes sense on its own, or an `aria-label` when the banner has no title.
 - The right `variant`. Keep `error` and `warning` for messages that need attention now, because they are announced as soon as they appear.
+- A way to announce an `info` or `success` message that screen readers must not miss, such as the result of an action. Render the banner before the message is needed and then change its content, or announce the message another way.
 - Custom colors with enough contrast, when you pass them.
 
 ## Props

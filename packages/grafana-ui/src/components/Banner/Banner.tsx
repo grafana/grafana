@@ -30,9 +30,10 @@ type NoCustomColors = { [K in keyof BannerCustomColors]?: never };
 
 type SeverityProps = NoCustomColors & {
   /**
-   * The kind of message. A severity sets the banner's colors and icon, and makes it a live region that screen readers
-   * announce: `alert` for `error` and `warning`, `status` for `info` and `success`. `neutral`, the default, is for a
-   * message without a severity, such as a feature announcement: a section landmark named by its title or
+   * The kind of message. A severity sets the banner's colors and icon, and makes it a live region: `alert` for `error`
+   * and `warning`, which screen readers announce as soon as the banner appears, and `status` for `info` and `success`,
+   * which they announce reliably only when its content changes after the banner appears. `neutral`, the default, is
+   * for a message without a severity, such as a feature announcement: a section landmark named by its title or
    * `aria-label`, which isn't announced.
    */
   variant: BannerSeverity;

@@ -185,7 +185,7 @@ export const Examples: StoryFn<BannerProps> = () => (
         </Banner>
         {severities.map((severity) => (
           <Banner variant={severity} key={severity}>
-            A {severity} message without a title. Its content is all a screen reader announces.
+            A {severity} message without a title. Its content is all a screen reader reads out.
           </Banner>
         ))}
         <Banner variant="info" isCompact buttonContent="Dismiss" onRemove={action('Dismiss button clicked')}>

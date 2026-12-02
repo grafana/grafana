@@ -23,10 +23,11 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    */
   title?: string;
   /**
-   * The ARIA role of the banner. `alert` and `status` are live regions, which screen readers announce when the banner
-   * appears: use `alert` for urgent messages and `status` for advisory ones. Without a role, the banner is a section
-   * landmark named by its title or `aria-label`, and isn't announced, which suits a promotional banner. Without a role,
-   * a title or an `aria-label`, it has no name, so it isn't a landmark.
+   * The ARIA role of the banner. `alert` and `status` are live regions. Use `alert` for urgent messages: screen readers
+   * announce it as soon as the banner appears. Use `status` for advisory ones: screen readers announce it reliably only
+   * when its content changes after the banner appears, not when the banner appears with its content. Without a role,
+   * the banner is a section landmark named by its title or `aria-label`, and isn't announced, which suits a promotional
+   * banner. Without a role, a title or an `aria-label`, it has no name, so it isn't a landmark.
    */
   role?: AriaRole;
   /** The icon shown beside the title. Without an icon, and when not loading, the banner shows no icon tile. */
