@@ -147,7 +147,11 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
     gets the requester's ID token exchanged on behalf of the requester, for the group's audience
     and the request's namespace. A cluster-scoped request uses the stack's namespace and may only
     read. A service identity may only use the stack's namespace. Anything else gets the stack's
-    discovery token. Only `Authorization` carries the result. A request the signer refuses or can't
+    discovery token. Only `Authorization` carries the result, except for an entry whose `router`
+    block names the MT router: the group goes there instead of `host`, and only `X-Access-Token`
+    carries the token, the header the MT router reads. Its discovery polls do the same, for
+    `remote_services_router_audience`. The kube-aggregator parses the same file but doesn't know
+    the block, so it keeps using `host`. A request the signer refuses or can't
     sign is a `localProxyError`: it answers with its own status (503 with `Retry-After` when the
     exchange fails) and never reaches the backend. The breaker excludes it (`errNotSent`) rather
     than counting it as a success. Remote requests also carry `Grafana-Upstream-Traceparent`, since
