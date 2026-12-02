@@ -5,29 +5,77 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
+
+	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-app-sdk/simple"
+	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	appcontroller "github.com/grafana/grafana/apps/provisioning/pkg/controller"
 	versioned "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
 
-// ProvideHistoryJobCleanup builds the historic-job cleanup pipeline shared by the
-// provisioning API server and the standalone jobs operator: a HistoryJobController
-// registered on the historic-job DeltaSource selected by natsEnabled. Cleanup is
-// age-based, so expiration is both the age past which jobs are deleted and the
-// source's resync period. Deletes run under ctx, which should be the context the
-// source runs under so shutdown also cancels in-flight deletes.
+// ProvideHistoryJobCleanup builds the age-based cleanup runner shared by the
+// provisioning API server and the standalone jobs operator. Expiration is
+// both the age threshold and the interval between sweeps.
 //
-// The returned source is not started; the caller owns its lifecycle and must call
-// Run. Callers decide whether cleanup is enabled and how a non-positive
-// expiration is handled.
-func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration) (informer.DeltaSource, error) {
-	historyJobController := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
+// Pass the same ctx to Run. The fallback uses this context for DELETE requests,
+// so cancelling it during shutdown also cancels any in-flight deletes.
+func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration, sdkConfig simple.AppConfig) (app.Runnable, error) {
+	cleaner := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
+		return newHistoryJobApp(sdkConfig, cleaner.Watcher(), expiration)
+	}
+
 	source, err := informer.NewHistoricJobDeltaSource(natsEnabled, client, expiration)
 	if err != nil {
 		return nil, fmt.Errorf("build history job delta source: %w", err)
 	}
-	if _, err := source.AddEventHandler(historyJobController.EventHandler(ctx)); err != nil {
+	if _, err := source.AddEventHandler(cleaner.EventHandler(ctx)); err != nil {
 		return nil, fmt.Errorf("add history job controller event handler: %w", err)
 	}
-	return source, nil
+	return historyJobDeltaRunner{source: source}, nil
+}
+
+func newHistoryJobApp(config simple.AppConfig, watcher operator.ResourceWatcher, expiration time.Duration) (app.Runnable, error) {
+	info := provisioning.HistoricJobResourceInfo
+	gvk := info.GroupVersionKind()
+	kind := resource.Kind{
+		Schema: resource.NewSimpleSchema(
+			gvk.Group, gvk.Version, resource.NewWrappedObject(&provisioning.HistoricJob{}), &resource.UntypedList{},
+			resource.WithKind(gvk.Kind), resource.WithPlural(info.GroupVersionResource().Resource),
+		),
+		Codecs: map[resource.KindEncoding]resource.Codec{
+			resource.KindEncodingJSON: resource.NewPassthroughJSONCodec(),
+		},
+	}
+	config.Name = "provisioning-history-job-cleanup"
+	config.UnmanagedKinds = []simple.AppUnmanagedKind{{
+		Kind:    kind,
+		Watcher: watcher,
+		ReconcileOptions: simple.UnmanagedKindReconcileOptions{
+			WatchNeeds: operator.WatchOptions{Resync: &operator.WatchResyncOptions{
+				// The cleaner needs the creation timestamp to decide when a job expires.
+				Detail:   operator.WatchDetailMetadata,
+				Interval: expiration,
+			}},
+		},
+	}}
+	cleanup, err := simple.NewApp(config)
+	if err != nil {
+		return nil, fmt.Errorf("create history job cleanup app: %w", err)
+	}
+	return cleanup.Runner(), nil
+}
+
+type historyJobDeltaRunner struct {
+	source informer.DeltaSource
+}
+
+func (r historyJobDeltaRunner) Run(ctx context.Context) error {
+	r.source.Run(ctx.Done())
+	return nil
 }
