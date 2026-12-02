@@ -9,7 +9,7 @@ import { Drawer } from '../Drawer/Drawer';
 import { Field } from '../Forms/Field';
 import { Modal } from '../Modal/Modal';
 
-import { Combobox } from './Combobox';
+import { Combobox, type ComboboxBaseProps } from './Combobox';
 import { type ComboboxOption } from './types';
 import { DEBOUNCE_TIME_MS } from './useOptions';
 
@@ -57,6 +57,36 @@ const iconOptions: Array<ComboboxOption<string>> = [
   { label: 'Option 3', value: '3', description: 'This is option 3', icon: 'user' },
   { label: 'Option 4', value: '4', icon: 'add-user' },
 ];
+
+interface StatefulComboboxProps<T extends string | number> {
+  options: ComboboxBaseProps<T>['options'];
+  initialValue?: T | ComboboxOption<T> | null;
+  onChange: (option: ComboboxOption<T> | null) => void;
+  isClearable?: boolean;
+  createCustomValue?: boolean;
+  renderOption?: ComboboxBaseProps<T>['renderOption'];
+}
+
+// Combobox shows the controlled `value` once the menu closes, so tests that check the input after a pick need a
+// parent that applies it.
+function StatefulCombobox<T extends string | number>({
+  initialValue = null,
+  onChange,
+  isClearable,
+  ...rest
+}: StatefulComboboxProps<T>) {
+  const [value, setValue] = React.useState(initialValue);
+  const handleChange = (option: ComboboxOption<T> | null) => {
+    setValue(option);
+    onChange(option);
+  };
+
+  return isClearable ? (
+    <Combobox {...rest} isClearable value={value} onChange={handleChange} />
+  ) : (
+    <Combobox {...rest} value={value} onChange={handleChange} />
+  );
+}
 
 describe('Combobox', () => {
   let user: ReturnType<typeof userEvent.setup>;
@@ -188,7 +218,7 @@ describe('Combobox', () => {
   });
 
   it('should allow selecting a value by clicking directly', async () => {
-    render(<Combobox options={options} onChange={onChangeHandler} value={null} />);
+    render(<StatefulCombobox options={options} onChange={onChangeHandler} />);
 
     const input = screen.getByRole('combobox');
     await userEvent.click(input);
@@ -239,7 +269,7 @@ describe('Combobox', () => {
   });
 
   it('icon renders in options', async () => {
-    render(<Combobox options={iconOptions} value={'1'} onChange={onChangeHandler} placeholder="Select an option" />);
+    render(<StatefulCombobox options={iconOptions} initialValue={'1'} onChange={onChangeHandler} />);
     await userEvent.click(screen.getByRole('combobox'));
     expect(screen.getByText('Option 2')).toBeVisible();
     expect(screen.getByTestId('icon-text-fields')).toBeVisible();
@@ -271,9 +301,8 @@ describe('Combobox', () => {
 
   it('selects the source option from a custom descendant and keeps its string label in the input', async () => {
     render(
-      <Combobox
+      <StatefulCombobox
         options={options}
-        value={null}
         onChange={onChangeHandler}
         renderOption={(option) => (
           <span>
@@ -293,9 +322,8 @@ describe('Combobox', () => {
 
   it('selects an option with custom content by keyboard', async () => {
     render(
-      <Combobox
+      <StatefulCombobox
         options={options}
-        value={null}
         onChange={onChangeHandler}
         renderOption={(option) => <span>{option.label} custom</span>}
       />
@@ -310,7 +338,7 @@ describe('Combobox', () => {
   });
 
   it('selects value by clicking that needs scrolling', async () => {
-    render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
+    render(<StatefulCombobox options={options} onChange={onChangeHandler} />);
 
     await userEvent.click(screen.getByRole('combobox'));
     fireEvent.scroll(screen.getByRole('listbox'), { target: { scrollY: 200 } });
@@ -321,7 +349,7 @@ describe('Combobox', () => {
   });
 
   it('selects value by searching and pressing enter', async () => {
-    render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
+    render(<StatefulCombobox options={options} onChange={onChangeHandler} />);
 
     const input = screen.getByRole('combobox');
     await userEvent.type(input, 'Option 3');
@@ -343,7 +371,7 @@ describe('Combobox', () => {
   });
 
   it('selects value by using keyboard only', async () => {
-    render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
+    render(<StatefulCombobox options={options} onChange={onChangeHandler} />);
 
     const input = screen.getByRole('combobox');
     await userEvent.click(input);
@@ -367,7 +395,9 @@ describe('Combobox', () => {
   });
 
   it('clears selected value', async () => {
-    render(<Combobox options={options} value={options[1].value} onChange={onChangeHandler} isClearable />);
+    render(
+      <StatefulCombobox options={options} initialValue={options[1].value} onChange={onChangeHandler} isClearable />
+    );
 
     expect(screen.getByDisplayValue('Option 2')).toBeInTheDocument();
     const input = screen.getByRole('combobox');
@@ -592,10 +622,70 @@ describe('Combobox', () => {
     });
   });
 
+  describe('when the parent does not apply a change to value', () => {
+    it('shows the label of the current value again after a pick', async () => {
+      render(<Combobox options={options} value={options[0].value} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await user.click(screen.getByRole('option', { name: 'Option 2' }));
+
+      expect(onChangeHandler).toHaveBeenCalledWith(options[1]);
+      expect(input).toHaveAttribute('aria-expanded', 'false');
+      expect(input).toHaveValue('Option 1');
+    });
+
+    it('shows the label of the current value again after a clear', async () => {
+      render(<Combobox options={options} value={options[1].value} onChange={onChangeHandler} isClearable />);
+
+      await user.click(screen.getByTitle('Clear value'));
+
+      expect(onChangeHandler).toHaveBeenCalledWith(null);
+      expect(screen.getByRole('combobox')).toHaveValue('Option 2');
+    });
+
+    it('keeps the label when Escape is pressed on a closed input that cannot be cleared', async () => {
+      render(<Combobox options={options} value={options[0].value} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      act(() => input.focus());
+      await user.keyboard('{Escape}');
+
+      expect(onChangeHandler).not.toHaveBeenCalled();
+      expect(input).toHaveValue('Option 1');
+    });
+
+    it('shows the label of the current value once a parent controlling isOpen closes the menu', async () => {
+      const { rerender } = render(
+        <Combobox options={options} value={options[0].value} onChange={onChangeHandler} isOpen />
+      );
+
+      await user.click(screen.getByRole('option', { name: 'Option 2' }));
+      expect(onChangeHandler).toHaveBeenCalledWith(options[1]);
+
+      rerender(<Combobox options={options} value={options[0].value} onChange={onChangeHandler} isOpen={false} />);
+
+      expect(screen.getByRole('combobox')).toHaveValue('Option 1');
+    });
+
+    it('shows the pick once the parent applies it later', async () => {
+      const { rerender } = render(<Combobox options={options} value={options[0].value} onChange={onChangeHandler} />);
+
+      const input = screen.getByRole('combobox');
+      await user.click(input);
+      await user.click(screen.getByRole('option', { name: 'Option 2' }));
+      expect(input).toHaveValue('Option 1');
+
+      rerender(<Combobox options={options} value={options[1].value} onChange={onChangeHandler} />);
+
+      expect(input).toHaveValue('Option 2');
+    });
+  });
+
   describe('create custom value', () => {
     it('should allow creating a custom value', async () => {
       const onChangeHandler = jest.fn();
-      render(<Combobox options={options} value={null} onChange={onChangeHandler} createCustomValue />);
+      render(<StatefulCombobox options={options} onChange={onChangeHandler} createCustomValue />);
       const input = screen.getByRole('combobox');
       await userEvent.type(input, 'Use custom value');
       await userEvent.keyboard('{Enter}');
@@ -606,7 +696,7 @@ describe('Combobox', () => {
 
     it('should not allow creating a custom value when it is an existing value', async () => {
       const onChangeHandler = jest.fn();
-      render(<Combobox options={options} value={null} onChange={onChangeHandler} createCustomValue />);
+      render(<StatefulCombobox options={options} onChange={onChangeHandler} createCustomValue />);
       const input = screen.getByRole('combobox');
       await userEvent.type(input, '4');
       await userEvent.keyboard('{Enter}');
@@ -625,7 +715,7 @@ describe('Combobox', () => {
 
       const onChangeHandler = jest.fn();
 
-      render(<Combobox options={options} value={null} onChange={onChangeHandler} createCustomValue />);
+      render(<StatefulCombobox options={options} onChange={onChangeHandler} createCustomValue />);
       const input = screen.getByRole('combobox');
 
       await userEvent.type(input, 'Use custom value');
@@ -762,7 +852,7 @@ describe('Combobox', () => {
 
     it('should allow async options and select value', async () => {
       const asyncOptions = jest.fn(() => Promise.resolve(simpleAsyncOptions));
-      render(<Combobox options={asyncOptions} value={null} onChange={onChangeHandler} />);
+      render(<StatefulCombobox options={asyncOptions} onChange={onChangeHandler} />);
 
       const input = screen.getByRole('combobox');
       await user.click(input);

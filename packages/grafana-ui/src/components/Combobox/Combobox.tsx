@@ -280,9 +280,12 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     [isOpenProp, onIsOpenChangeProp, updateOptions, resetSearch]
   );
 
+  const [selectionCount, setSelectionCount] = useState(0);
+
   const {
     isOpen,
     highlightedIndex,
+    inputValue,
 
     getInputProps,
     getMenuProps,
@@ -290,6 +293,7 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
 
     selectItem,
     setHighlightedIndex,
+    setInputValue,
   } = useCombobox({
     menuId,
     labelId,
@@ -306,6 +310,8 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     // Instead, stateReducer is called in the same tick as state changes, before that state is committed and rendered.
 
     onSelectedItemChange: ({ selectedItem }) => {
+      setSelectionCount((count) => count + 1);
+
       // `selectedItem` type is `ComboboxOption<T> | null`
       // It can be null when `selectItem()` is called with null, and we never do that unless `isClearable` is true.
       // So, when `isClearable` is false, `selectedItem` is always non-null. However, the types don't reflect that,
@@ -391,6 +397,25 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
       return changes;
     },
   });
+
+  // A pick, a clear or Escape on a closed input writes to the input, but Downshift only resyncs the input when the
+  // controlled `selectedItem` changes. If the parent never applies the change to `value` (it ignores it, or a request
+  // fails), the input would keep the rejected label, so once the menu is closed show the controlled value's label
+  // instead. The check runs on the render after the change, by which point a parent that applies it has done so, so
+  // that case doesn't flash the old label. A parent controlling `isOpen` may close the menu later, so the check waits
+  // until then. Callers that omit `value` keep the old behaviour of showing the pick.
+  const selectedItemLabel = itemToString(selectedItem);
+  const checkedSelectionCountRef = useRef(selectionCount);
+  useEffect(() => {
+    if (checkedSelectionCountRef.current === selectionCount || isOpen) {
+      return;
+    }
+
+    checkedSelectionCountRef.current = selectionCount;
+    if (valueProp !== undefined && inputValue !== selectedItemLabel) {
+      setInputValue(selectedItemLabel);
+    }
+  }, [selectionCount, isOpen, inputValue, selectedItemLabel, setInputValue, valueProp]);
 
   // A parent can close a controlled menu without Downshift reporting it, so forget the typing on any close.
   useEffect(() => {
