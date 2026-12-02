@@ -311,6 +311,10 @@ func (c *connection) connectOptions() ([]natsclient.Option, error) {
 		}),
 	}
 
+	if c.role == roleSubscriber {
+		options = append(options, natsclient.PermissionErrOnSubscribe(true))
+	}
+
 	// The in-process connection has no transport to secure; requesting TLS on it
 	// fails every connect with ErrSecureConnWanted.
 	if tls := c.config.TLS(); tls.Enabled && !c.config.inProcess() {

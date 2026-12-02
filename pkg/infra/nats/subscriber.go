@@ -2,7 +2,9 @@ package nats
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/grafana/dskit/services"
@@ -41,8 +43,10 @@ type Subscriber interface {
 
 // subscribeConfig holds the resolved options for a Subscribe call.
 type subscribeConfig struct {
-	queue       string
-	onReconnect func()
+	queue           string
+	onReconnect     func()
+	verifyReady     bool
+	onDeliveryError func(error)
 }
 
 // SubscribeOption customises a single Subscribe call.
@@ -62,6 +66,16 @@ func WithQueueGroup(queue string) SubscribeOption {
 // goroutine. The callback is removed when the subscription is unsubscribed.
 func WithOnReconnect(fn func()) SubscribeOption {
 	return func(c *subscribeConfig) { c.onReconnect = fn }
+}
+
+// WithVerifiedReadiness makes WaitReady check the broker's permission result
+// for this subscription. Messages are delivered after WaitReady succeeds.
+// onDeliveryError, when set, is called if delivery terminates unexpectedly.
+func WithVerifiedReadiness(onDeliveryError func(error)) SubscribeOption {
+	return func(c *subscribeConfig) {
+		c.verifyReady = true
+		c.onDeliveryError = onDeliveryError
+	}
 }
 
 // SubscriberService owns the subscriber lifecycle and implements Subscriber. It is a dskit service that bridges to the monolith background-service contract via Run.
@@ -120,14 +134,26 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 	var remove func()
 	if cfg.onReconnect != nil {
 		// Register before SUB so a reconnect during subscription setup cannot be lost.
-		remove = s.onReconnect(cfg.onReconnect)
+		onReconnect := cfg.onReconnect
+		if cfg.verifyReady {
+			onReconnect = func() {
+				go s.notifyWhenResubscribed(ctx, cfg)
+			}
+		}
+		remove = s.onReconnect(onReconnect)
 	}
 	sub, err := s.subscribe(ctx, subject, func(nc *natsclient.Conn, cb natsclient.MsgHandler) (*natsclient.Subscription, error) {
+		if cfg.verifyReady {
+			if cfg.queue != "" {
+				return nc.QueueSubscribeSync(subject, cfg.queue)
+			}
+			return nc.SubscribeSync(subject)
+		}
 		if cfg.queue != "" {
 			return nc.QueueSubscribe(subject, cfg.queue, cb)
 		}
 		return nc.Subscribe(subject, cb)
-	}, handler)
+	}, handler, cfg)
 	if err != nil {
 		if remove != nil {
 			remove()
@@ -140,6 +166,20 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 		sub = &reconnectingSubscription{Subscription: sub, remove: remove}
 	}
 	return sub, nil
+}
+
+func (s *SubscriberService) notifyWhenResubscribed(ctx context.Context, cfg subscribeConfig) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	conn, err := s.get(ctx)
+	if err != nil || conn.FlushWithContext(ctx) != nil || ctx.Err() != nil {
+		return
+	}
+	if errors.Is(conn.LastError(), natsclient.ErrMaxSubscriptionsExceeded) && cfg.onDeliveryError != nil {
+		cfg.onDeliveryError(natsclient.ErrMaxSubscriptionsExceeded)
+		return
+	}
+	cfg.onReconnect()
 }
 
 // reconnectingSubscription unregisters its reconnect callback when unsubscribed.
@@ -156,7 +196,7 @@ func (s *reconnectingSubscription) Unsubscribe() error {
 // subscribe centralises the connection lookup, the metrics-instrumented handler
 // wrapper, and error accounting shared by Subscribe and QueueSubscribe. The nats
 // client re-establishes the subscription automatically on reconnect.
-func (s *SubscriberService) subscribe(ctx context.Context, subject string, sub func(*natsclient.Conn, natsclient.MsgHandler) (*natsclient.Subscription, error), handler MessageHandler) (Subscription, error) {
+func (s *SubscriberService) subscribe(ctx context.Context, subject string, sub func(*natsclient.Conn, natsclient.MsgHandler) (*natsclient.Subscription, error), handler MessageHandler, cfg subscribeConfig) (Subscription, error) {
 	nc, err := s.get(ctx)
 	if err != nil {
 		return nil, err
@@ -181,16 +221,75 @@ func (s *SubscriberService) subscribe(ctx context.Context, subject string, sub f
 			"status", nc.Status(),
 			"last_err", nc.LastError())
 	}
-	return &readySubscription{Subscription: natsSub, conn: nc}, nil
+	ready := &readySubscription{Subscription: natsSub, conn: nc}
+	if cfg.verifyReady {
+		ready.verified = &verifiedDelivery{ctx: ctx, deliver: cb, onError: cfg.onDeliveryError}
+	}
+	return ready, nil
 }
 
 type readySubscription struct {
 	*natsclient.Subscription
-	conn *natsclient.Conn
+	conn     *natsclient.Conn
+	verified *verifiedDelivery
+}
+
+type verifiedDelivery struct {
+	ctx     context.Context
+	deliver natsclient.MsgHandler
+	onError func(error)
+	mu      sync.Mutex
+	started bool
 }
 
 // WaitReady lets snapshot-to-live consumers wait until the server has processed
 // SUB. Ordinary subscribers can still queue subscriptions while disconnected.
 func (s *readySubscription) WaitReady(ctx context.Context) error {
-	return s.conn.FlushWithContext(ctx)
+	if s.verified == nil {
+		return s.conn.FlushWithContext(ctx)
+	}
+	delivery := s.verified
+	delivery.mu.Lock()
+	defer delivery.mu.Unlock()
+	if delivery.started {
+		return nil
+	}
+	if err := s.conn.FlushWithContext(ctx); err != nil {
+		return err
+	}
+	// This rejection is reported for the connection, without a subject.
+	if errors.Is(s.conn.LastError(), natsclient.ErrMaxSubscriptionsExceeded) {
+		return natsclient.ErrMaxSubscriptionsExceeded
+	}
+	// A PONG alone also succeeds when the broker rejects this SUB. Read the
+	// subscription's permission state and retain any first queued message.
+	first, err := s.NextMsg(0)
+	if errors.Is(err, natsclient.ErrSlowConsumer) {
+		first, err = s.NextMsg(0)
+	}
+	if err != nil && !errors.Is(err, natsclient.ErrTimeout) {
+		return err
+	}
+	delivery.started = true
+	go delivery.run(s.Subscription, first)
+	return nil
+}
+
+func (d *verifiedDelivery) run(sub *natsclient.Subscription, first *natsclient.Msg) {
+	if first != nil && d.ctx.Err() == nil {
+		d.deliver(first)
+	}
+	for d.ctx.Err() == nil {
+		msg, err := sub.NextMsgWithContext(d.ctx)
+		if errors.Is(err, natsclient.ErrSlowConsumer) {
+			continue
+		}
+		if err != nil {
+			if d.ctx.Err() == nil && d.onError != nil {
+				d.onError(err)
+			}
+			return
+		}
+		d.deliver(msg)
+	}
 }

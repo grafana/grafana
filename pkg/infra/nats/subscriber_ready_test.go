@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	natsclient "github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -18,6 +20,7 @@ func TestSubscriptionWaitReady(t *testing.T) {
 	}{
 		{name: "plain"},
 		{name: "reconnect", opts: []SubscribeOption{WithOnReconnect(func() {})}},
+		{name: "verified", opts: []SubscribeOption{WithVerifiedReadiness(nil)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("acknowledges capture before first publish", func(t *testing.T) {
@@ -52,6 +55,58 @@ func TestSubscriptionWaitReady(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestVerifiedSubscriptionRejectsDeniedSubject(t *testing.T) {
+	server, err := natsserver.NewServer(&natsserver.Options{
+		DontListen: true, NoLog: true, NoSigs: true, NoAuthUser: "pilot",
+		Users: []*natsserver.User{{
+			Username: "pilot",
+			Permissions: &natsserver.Permissions{Subscribe: &natsserver.SubjectPermission{
+				Allow: []string{"grafana.allowed"},
+			}},
+		}},
+	})
+	require.NoError(t, err)
+	go server.Start()
+	t.Cleanup(server.Shutdown)
+	require.True(t, server.ReadyForConnections(time.Second))
+	subscriber := newTestSubscriber(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	denied, err := subscriber.Subscribe(ctx, "grafana.denied", func(string, []byte) {}, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, denied.Unsubscribe()) }()
+	require.ErrorIs(t, denied.WaitReady(ctx), natsclient.ErrPermissionViolation)
+
+	allowed, err := subscriber.Subscribe(ctx, "grafana.allowed", func(string, []byte) {}, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, allowed.Unsubscribe()) }()
+	require.NoError(t, allowed.WaitReady(ctx))
+}
+
+func TestVerifiedSubscriptionRejectsBrokerLimit(t *testing.T) {
+	server, err := natsserver.NewServer(&natsserver.Options{
+		DontListen: true, NoLog: true, NoSigs: true, MaxSubs: 1,
+	})
+	require.NoError(t, err)
+	go server.Start()
+	t.Cleanup(server.Shutdown)
+	require.True(t, server.ReadyForConnections(time.Second))
+	subscriber := newTestSubscriber(t, server)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	first, err := subscriber.Subscribe(ctx, "grafana.first", func(string, []byte) {}, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, first.Unsubscribe()) }()
+	require.NoError(t, first.WaitReady(ctx))
+
+	excess, err := subscriber.Subscribe(ctx, "grafana.excess", func(string, []byte) {}, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, excess.Unsubscribe()) }()
+	require.ErrorIs(t, excess.WaitReady(ctx), natsclient.ErrMaxSubscriptionsExceeded)
 }
 
 func TestSubscriberStarted(t *testing.T) {
