@@ -85,7 +85,7 @@ describe('the unified settings nav tweak', () => {
     const tree = getInitialNavTree();
 
     const general = findNavById(tree, NavID.cfgGeneral);
-    expect(navIds(general?.children ?? [])).toEqual(['org-settings', HUB_OVERVIEW_NAV_ID, 'provisioning']);
+    expect(navIds(general?.children ?? [])).toEqual([HUB_OVERVIEW_NAV_ID, 'org-settings', 'provisioning']);
     expect(findNavById(tree, HUB_OVERVIEW_NAV_ID)?.url).toBe(SETTINGS_HUB_ROOT);
     expect(hubIds(tree)).toContain('settings-hub/grafana-k8s-app/settings');
   });

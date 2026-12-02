@@ -26,7 +26,9 @@ import { SafeDynamicImport } from '../core/components/DynamicImports/SafeDynamic
 import { type RouteDescriptor } from '../core/navigation/types';
 import { getPublicDashboardRoutes } from '../features/dashboard/routes';
 import { getProvisioningRoutes } from '../features/provisioning/utils/routes';
+import { isLegacySettingsHidden, isSettingsHubEnabled } from '../features/unified-settings/hub/enabled';
 import { getUnifiedSettingsRoutes } from '../features/unified-settings/routes';
+import { SETTINGS_HUB_ROOT } from '../features/unified-settings/types';
 
 const isDevEnv = config.buildInfo.env === 'development';
 const LazyConfigureIRM = lazy(() =>
@@ -408,7 +410,12 @@ export function getAppRoutes(): RouteDescriptor[] {
     // ADMIN
     {
       path: '/admin',
-      component: () => <AdministrationLanding navId="cfg" header={<ConnectionsRedirectNotice />} />,
+      component: () =>
+        isSettingsHubEnabled() ? (
+          <Navigate replace to={SETTINGS_HUB_ROOT} />
+        ) : (
+          <AdministrationLanding navId="cfg" header={<ConnectionsRedirectNotice />} />
+        ),
     },
     {
       path: '/admin/authentication',
@@ -434,9 +441,9 @@ export function getAppRoutes(): RouteDescriptor[] {
     {
       path: '/admin/settings',
       roles: () => contextSrv.evaluatePermission([AccessControlAction.SettingsRead]),
-      component: SafeDynamicImport(
-        () => import(/* webpackChunkName: "AdminSettings" */ 'app/features/admin/AdminSettings')
-      ),
+      component: isLegacySettingsHidden()
+        ? () => <Navigate replace to={SETTINGS_HUB_ROOT} />
+        : SafeDynamicImport(() => import(/* webpackChunkName: "AdminSettings" */ 'app/features/admin/AdminSettings')),
     },
     {
       path: '/admin/upgrading',

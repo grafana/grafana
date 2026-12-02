@@ -6,6 +6,8 @@ import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
+import { isLegacySettingsHidden } from 'app/features/unified-settings/hub/enabled';
+import { getPreloadedDestinations } from 'app/features/unified-settings/hub/preloaded';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { ASSISTANT_PLUGIN_ID } from '../components/AssistantOverview/constants';
@@ -128,7 +130,7 @@ export const usePluginDetailsTabs = (
     }
 
     if (pluginConfig.meta.type === PluginType.app) {
-      if (pluginConfig.configPages) {
+      if (pluginConfig.configPages && !isConfiguredInSettingsHub(plugin)) {
         for (const configPage of pluginConfig.configPages) {
           navModelChildren.push({
             text: configPage.title,
@@ -202,9 +204,18 @@ function useDefaultPage(plugin: CatalogPlugin | undefined, pluginConfig: Grafana
     return PluginTabIds.OVERVIEW;
   }
 
-  if (pluginConfig.configPages?.length) {
+  if (pluginConfig.configPages?.length && !isConfiguredInSettingsHub(plugin)) {
     return pluginConfig.configPages[0].id;
   }
 
   return PluginTabIds.OVERVIEW;
+}
+
+/** The settings hub lists this plugin and replaces its config pages */
+function isConfiguredInSettingsHub(plugin: CatalogPlugin | undefined): boolean {
+  return (
+    plugin !== undefined &&
+    isLegacySettingsHidden() &&
+    getPreloadedDestinations().some((destination) => destination.pluginId === plugin.id)
+  );
 }

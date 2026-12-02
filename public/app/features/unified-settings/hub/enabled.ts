@@ -14,3 +14,11 @@ export function isSettingsHubEnabled(): boolean {
     contextSrv.hasPermission(AccessControlAction.PluginsWrite)
   );
 }
+
+/** Whether the settings pages the hub replaces are hidden. Only with the hub on, so nothing becomes unreachable. */
+export function isLegacySettingsHidden(): boolean {
+  return (
+    isSettingsHubEnabled() &&
+    getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaUnifiedSettingsHideLegacy, false)
+  );
+}

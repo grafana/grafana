@@ -23,7 +23,19 @@ jest.mock('app/core/services/context_srv', () => ({
   },
 }));
 
+jest.mock('app/features/unified-settings/hub/enabled', () => ({
+  isLegacySettingsHidden: jest.fn(() => false),
+}));
+
+jest.mock('app/features/unified-settings/hub/preloaded', () => ({
+  getPreloadedDestinations: jest.fn(() => []),
+}));
+
 const mockUsePluginConfig = jest.requireMock('./usePluginConfig').usePluginConfig;
+const mockIsLegacySettingsHidden = jest.requireMock('app/features/unified-settings/hub/enabled').isLegacySettingsHidden;
+const mockGetPreloadedDestinations = jest.requireMock(
+  'app/features/unified-settings/hub/preloaded'
+).getPreloadedDestinations;
 
 const mockPlugin: CatalogPlugin = {
   id: 'test-plugin',
@@ -134,6 +146,34 @@ describe('usePluginDetailsTabs', () => {
     const configTab = result.current.navModel.children?.find((tab) => tab.id === 'config-page-1');
     expect(configTab).toBeDefined();
     expect(configTab?.text).toBe('Configuration');
+  });
+
+  describe('when the plugin is configured in the settings hub', () => {
+    beforeEach(() => {
+      mockUsePluginConfig.mockReturnValue({ loading: false, error: undefined, value: mockPluginConfig });
+      mockGetPreloadedDestinations.mockReturnValue([{ pluginId: 'test-plugin' }]);
+    });
+
+    afterEach(() => {
+      mockIsLegacySettingsHidden.mockReturnValue(false);
+      mockGetPreloadedDestinations.mockReturnValue([]);
+    });
+
+    it('hides config pages and opens the overview when legacy settings are hidden', () => {
+      mockIsLegacySettingsHidden.mockReturnValue(true);
+
+      const { result } = renderHook(() => usePluginDetailsTabs(mockPlugin, undefined, false), { wrapper });
+
+      expect(result.current.navModel.children?.find((tab) => tab.id === 'config-page-1')).toBeUndefined();
+      expect(result.current.activePageId).toBe('overview');
+    });
+
+    it('keeps config pages while legacy settings are shown', () => {
+      const { result } = renderHook(() => usePluginDetailsTabs(mockPlugin, undefined, false), { wrapper });
+
+      expect(result.current.navModel.children?.find((tab) => tab.id === 'config-page-1')).toBeDefined();
+      expect(result.current.activePageId).toBe('config-page-1');
+    });
   });
 
   it('should default to overview tab for grafana-assistant-app', () => {

@@ -2,8 +2,8 @@ import { type NavModelItem } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { addDataSourcesNav } from 'app/features/unified-settings/hub/dataSourcesNav';
-import { isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
-import { addSettingsDestinations } from 'app/features/unified-settings/hub/navNodes';
+import { isLegacySettingsHidden, isSettingsHubEnabled } from 'app/features/unified-settings/hub/enabled';
+import { addSettingsDestinations, removeReplacedSettings } from 'app/features/unified-settings/hub/navNodes';
 import { getPreloadedDestinations } from 'app/features/unified-settings/hub/preloaded';
 
 import { NavID, NavWeight } from './constants';
@@ -85,6 +85,10 @@ const NAV_TWEAKS: NavTweak[] = [
         // eslint-disable-next-line @grafana/no-config-datasources -- boot data is all there is at this point
         Object.values(config.datasources)
       ),
+  },
+  {
+    when: isLegacySettingsHidden,
+    apply: (tree) => removeReplacedSettings(tree, getPreloadedDestinations()),
   },
 ];
 
