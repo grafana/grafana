@@ -122,7 +122,10 @@ export function QueryCoauthoringPromptInput({
   const localUserGestureRef = useRef(false);
   const hasOutsideUserGestureRef = userGestureRef ?? localUserGestureRef;
   const menuId = useId();
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: !!mention,
     placement: 'bottom-start',
     strategy: 'fixed',
@@ -237,7 +240,7 @@ export function QueryCoauthoringPromptInput({
         <TextArea
           ref={(element) => {
             inputRef.current = element;
-            refs.setReference(element);
+            setReference(element);
           }}
           className={styles.promptInput}
           value={value}
@@ -267,7 +270,7 @@ export function QueryCoauthoringPromptInput({
           <div
             id={menuId}
             ref={(element) => {
-              refs.setFloating(element);
+              setFloating(element);
               if (mentionMenuRef) {
                 mentionMenuRef.current = element;
               }
@@ -500,7 +503,11 @@ function QueryCoauthoringOptionChip({
   const styles = useStyles2(getQueryCoauthoringStyles);
   const [open, setOpen] = useState(false);
   const isOpen = open && !peeking;
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: isOpen,
     onOpenChange: setOpen,
     placement: 'top',
@@ -516,7 +523,7 @@ function QueryCoauthoringOptionChip({
   return (
     <>
       <Button
-        ref={refs.setReference}
+        ref={setReference}
         {...getReferenceProps({ onPointerDown, onClick })}
         className={className}
         style={hidden ? { display: 'none' } : undefined}
@@ -534,7 +541,7 @@ function QueryCoauthoringOptionChip({
       {isOpen && (
         <Portal>
           <div
-            ref={refs.setFloating}
+            ref={setFloating}
             id={tooltipId}
             role="tooltip"
             className={styles.optionTooltip}
