@@ -293,8 +293,7 @@ export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
       <div className={styles.editor}>
         <BaseCodeEditor
           value={value}
-          // The underlying editor also supplies a ViewUpdate. Inline inputs expose only the value.
-          onChange={(nextValue) => onChange(nextValue)}
+          onChange={onChange}
           theme={editorTheme}
           basicSetup={INLINE_BASIC_SETUP}
           height="auto"

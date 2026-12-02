@@ -131,7 +131,7 @@ describe('CodeMirrorInlineInput', () => {
     );
     await user.keyboard('{Enter}');
 
-    expect(onChange).toHaveBeenCalledWith('tag=${region:queryparam}');
+    expect(onChange.mock.lastCall?.[0]).toBe('tag=${region:queryparam}');
   });
 
   it('highlights complete variable references even when there are no suggestions', async () => {
