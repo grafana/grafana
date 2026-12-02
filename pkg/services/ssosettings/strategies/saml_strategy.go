@@ -2,6 +2,7 @@ package strategies
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/grafana/grafana/pkg/configprovider"
@@ -50,7 +51,58 @@ func (s *ConfigProviderSAMLStrategy) GetProviderConfig(ctx context.Context, prov
 	if err != nil {
 		return nil, err
 	}
-	return NewSAMLStrategy(setting.ProvideProvider(&setting.Cfg{Raw: iniFile})).GetProviderConfig(ctx, provider)
+	values := map[string]string{}
+	if section, err := iniFile.GetSection("auth.saml"); err == nil {
+		values = section.KeysHash()
+	}
+	return NewSAMLStrategy(literalProvider{section: literalSection(values)}).GetProviderConfig(ctx, provider)
+}
+
+// literalProvider serves auth.saml verbatim, without variable expansion like %(key)s.
+// SAMLStrategy reads only Section.
+type literalProvider struct {
+	setting.Provider
+	section literalSection
+}
+
+func (p literalProvider) Section(string) setting.Section { return p.section }
+
+type literalSection map[string]string
+
+func (s literalSection) KeyValue(key string) setting.KeyValue {
+	return literalKeyValue{key: key, value: s[key]}
+}
+
+type literalKeyValue struct {
+	key   string
+	value string
+}
+
+func (kv literalKeyValue) Key() string { return kv.key }
+
+func (kv literalKeyValue) Value() string { return kv.value }
+
+func (kv literalKeyValue) MustString(defaultVal string) string {
+	if kv.value == "" {
+		return defaultVal
+	}
+	return kv.value
+}
+
+func (kv literalKeyValue) MustBool(defaultVal bool) bool {
+	b, err := strconv.ParseBool(kv.value)
+	if err != nil {
+		return defaultVal
+	}
+	return b
+}
+
+func (kv literalKeyValue) MustDuration(defaultVal time.Duration) time.Duration {
+	d, err := time.ParseDuration(kv.value)
+	if err != nil {
+		return defaultVal
+	}
+	return d
 }
 
 func (s *SAMLStrategy) loadSAMLSettings() map[string]any {

@@ -11,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
@@ -214,16 +215,40 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.NotContains(t, saml.Settings, "private_key")
 	})
 
-	t.Run("propagates SAML fallback errors", func(t *testing.T) {
-		errBoom := errors.New("boom")
+	t.Run("serves the stored SAML row when the SAML fallback fails", func(t *testing.T) {
 		svc := &readOnlyDBService{
-			store:         storeWith(),
-			oauthFallback: fallbackWith(nil),
-			samlFallback:  &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
+			logger: log.New("test"),
+			store: storeWith(&models.SSOSettings{Provider: social.SAMLProviderName, Source: models.DB, Settings: map[string]any{
+				"enabled":     true,
+				"private_key": "top-secret",
+			}}),
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {"enabled": true}}),
+			samlFallback:  &ssosettingstests.FakeFallbackStrategy{ExpectedError: errors.New("boom")},
 		}
 
-		_, err := svc.List(t.Context())
-		require.ErrorIs(t, err, errBoom)
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		github := getSettingByProvider("github", got)
+		require.NotNil(t, github)
+		assert.Equal(t, true, github.Settings["enabled"])
+		saml := getSettingByProvider(social.SAMLProviderName, got)
+		require.NotNil(t, saml)
+		assert.EqualValues(t, models.DB, saml.Source)
+		assert.Equal(t, map[string]any{"enabled": true, "private_key": setting.RedactedPassword}, saml.Settings)
+	})
+
+	t.Run("omits SAML when the SAML fallback fails and no row is stored", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			logger:        log.New("test"),
+			store:         storeWith(),
+			oauthFallback: fallbackWith(nil),
+			samlFallback:  &ssosettingstests.FakeFallbackStrategy{ExpectedError: errors.New("boom")},
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		assert.Len(t, got, len(ssosettings.AllOAuthProviders))
+		assert.Nil(t, getSettingByProvider(social.SAMLProviderName, got))
 	})
 
 	t.Run("propagates OAuth fallback errors", func(t *testing.T) {
@@ -383,6 +408,17 @@ client_id = legacy
 		}
 
 		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), "github")
+		require.ErrorIs(t, err, errBoom)
+	})
+
+	t.Run("propagates SAML fallback errors", func(t *testing.T) {
+		errBoom := errors.New("boom")
+		svc := &readOnlyDBService{
+			store:        storeWith(),
+			samlFallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
+		}
+
+		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), social.SAMLProviderName)
 		require.ErrorIs(t, err, errBoom)
 	})
 }

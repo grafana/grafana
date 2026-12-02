@@ -63,6 +63,11 @@ func TestTenantConfigProvider_GetSections(t *testing.T) {
 					Operator: metav1.LabelSelectorOpIn,
 					Values:   sections,
 				},
+				{
+					Key:      "source",
+					Operator: metav1.LabelSelectorOpNotIn,
+					Values:   []string{"us"},
+				},
 			},
 		}, settings.selector)
 		assert.Equal(t, iniFile, res)
@@ -92,6 +97,11 @@ func TestTenantConfigProvider_Get(t *testing.T) {
 					Key:      "section",
 					Operator: metav1.LabelSelectorOpIn,
 					Values:   []string{"auth", "auth.ldap", "users"},
+				},
+				{
+					Key:      "source",
+					Operator: metav1.LabelSelectorOpNotIn,
+					Values:   []string{"us"},
 				},
 			},
 		}, settings.selector)

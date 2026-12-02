@@ -10,6 +10,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	iamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/configprovider"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/database"
@@ -27,6 +28,7 @@ var errReadOnly = apierrors.NewMethodNotSupported(iamv0.SSOSettingResourceInfo.G
 // service) and rejects writes. Stored rows are served unfiltered; the
 // in-process configurable-providers filter needs per-instance config unavailable here.
 type readOnlyDBService struct {
+	logger        log.Logger
 	store         ssosettings.Store
 	oauthFallback ssosettings.FallbackStrategy
 	samlFallback  ssosettings.FallbackStrategy
@@ -38,7 +40,7 @@ var _ ssosettings.Service = (*readOnlyDBService)(nil)
 // OAuth and SAML reads merge stored rows over the tenant's config. A nil cfgProvider
 // serves stored DB rows only.
 func ProvideReadOnlyDBService(sql legacysql.LegacyDatabaseProvider, cfgProvider configprovider.ConfigProvider) *readOnlyDBService {
-	s := &readOnlyDBService{store: database.ProvideStore(sql)}
+	s := &readOnlyDBService{logger: log.New("ssosettings.readonly"), store: database.ProvideStore(sql)}
 	if cfgProvider != nil {
 		s.oauthFallback = strategies.NewOAuthStrategy(cfgProvider)
 		s.samlFallback = strategies.NewConfigProviderSAMLStrategy(cfgProvider)
@@ -86,11 +88,18 @@ func (s *readOnlyDBService) listWithFallback(ctx context.Context, stored []*mode
 		if fb == nil {
 			continue
 		}
+		db := getSettingByProvider(provider, stored)
 		system, err := fb.GetProviderConfig(ctx, provider)
 		if err != nil {
-			return nil, err
+			if provider != social.SAMLProviderName {
+				return nil, err
+			}
+			s.logger.FromContext(ctx).Warn("Failed to load the SAML fallback, serving the stored row only", "error", err)
+			if db != nil {
+				result = append(result, db)
+			}
+			continue
 		}
-		db := getSettingByProvider(provider, stored)
 		result = append(result, withFallback(db, provider, system))
 	}
 

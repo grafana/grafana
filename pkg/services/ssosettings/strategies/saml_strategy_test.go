@@ -152,6 +152,26 @@ func TestConfigProviderSAMLStrategy(t *testing.T) {
 		require.Equal(t, "SAML", result["name"])
 	})
 
+	t.Run("does not expand ini references", func(t *testing.T) {
+		file, err := ini.Load([]byte("[auth.saml]\nname = %(private_key)s\nprivate_key = top-secret\n"))
+		require.NoError(t, err)
+		result, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{file: file}).
+			GetProviderConfig(t.Context(), social.SAMLProviderName)
+		require.NoError(t, err)
+		require.Equal(t, "%(private_key)s", result["name"])
+	})
+
+	t.Run("parses booleans with strconv", func(t *testing.T) {
+		for value, want := range map[string]bool{"true": true, "1": true, "yes": false, "on": false} {
+			file, err := ini.Load([]byte("[auth.saml]\nenabled = " + value + "\n"))
+			require.NoError(t, err)
+			result, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{file: file}).
+				GetProviderConfig(t.Context(), social.SAMLProviderName)
+			require.NoError(t, err)
+			require.Equal(t, want, result["enabled"], value)
+		}
+	})
+
 	t.Run("propagates config provider errors", func(t *testing.T) {
 		errBoom := errors.New("boom")
 		_, err := NewConfigProviderSAMLStrategy(fakeConfigProvider{err: errBoom}).
