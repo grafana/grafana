@@ -825,6 +825,42 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(true);
     });
 
+    it('keeps publishing when Save and publish is overwritten after a version mismatch', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard({ saveError: 'version-mismatch' });
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+      expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0]).toMatchObject({ overwrite: true, publish: true });
+      expect(dashboard.isDraft()).toBe(false);
+    });
+
+    it('keeps a draft a draft when Save is overwritten after a version mismatch', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard({ saveError: 'version-mismatch' });
+
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0]).toMatchObject({ overwrite: true, publish: false });
+      expect(dashboard.isDraft()).toBe(true);
+    });
+
     it('does not offer Save and publish for a published dashboard', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup();
