@@ -3158,15 +3158,6 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
-			Name:         "datetime.useLuxon",
-			Description:  "Uses the Luxon-backed compatibility implementation for Grafana date and time APIs",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaFrontendPlatformSquad,
-			HideFromDocs: true,
-			Expression:   "true",
-			Generate:     Generate{Go: true},
-		},
-		{
 			Name:        "grafana.preserveDashboardLoginTabTitle",
 			Description: "Preserves dashboard names in login tab titles when grafana.preserveLoginTabTitle is enabled",
 			Stage:       FeatureStageExperimental,
