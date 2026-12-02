@@ -1133,7 +1133,7 @@ describe('AppChrome', () => {
       });
 
       await screen.findByRole('main');
-      
+
       // Check html element has scroll-padding-top set via Global styles
       const htmlStyles = getComputedStyle(document.documentElement);
       expect(htmlStyles.scrollPaddingTop).toBe('48px');
@@ -1145,14 +1145,14 @@ describe('AppChrome', () => {
       const { context } = setup(<Page navId="child1">Children</Page>);
 
       act(() => {
-        context.chrome.update({ 
-          actions: [{ component: () => null }],
+        context.chrome.update({
+          actions: [],
           megaMenuDocked: true,
         });
       });
 
       await screen.findByRole('main');
-      
+
       // Check html element has scroll-padding-top set for 2 levels
       const htmlStyles = getComputedStyle(document.documentElement);
       expect(htmlStyles.scrollPaddingTop).toBe('96px');
@@ -1165,8 +1165,10 @@ describe('AppChrome', () => {
         context.chrome.update({ chromeless: true });
       });
 
-      await screen.findByRole('main');
-      
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: 'Skip to main content' })).not.toBeInTheDocument();
+      });
+
       // No header in chromeless mode - html should have no scroll-padding
       const htmlStyles = getComputedStyle(document.documentElement);
       expect(htmlStyles.scrollPaddingTop).not.toBe('48px');
@@ -1181,7 +1183,7 @@ describe('AppChrome', () => {
       });
 
       await screen.findByRole('main');
-      
+
       // No header in kiosk mode - html should have no scroll-padding
       const htmlStyles = getComputedStyle(document.documentElement);
       expect(htmlStyles.scrollPaddingTop).not.toBe('48px');
@@ -1191,12 +1193,12 @@ describe('AppChrome', () => {
     it('sets no scroll-padding-top on pageContainer when extension sidebar is open (already below header)', async () => {
       mockUseExtensionSidebarContext.mockReturnValue(openSidebarContext);
       mockUseMediaQueryMinWidth.mockReturnValue(true);
-      
+
       setup(<Page navId="child1">Children</Page>);
 
       const pageContainer = await screen.findByRole('main');
       const pageContainerStyles = stylesFor(pageContainer);
-      
+
       // Extension sidebar open: pageContainer is the scroll container but already starts
       // below the header due to padding on parent content div, so no scroll-padding needed
       expect(pageContainerStyles).not.toContain('scroll-padding-top: 48px');

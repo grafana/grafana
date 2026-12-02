@@ -1,4 +1,5 @@
 import { css, cx } from '@emotion/css';
+import { Global } from '@emotion/react';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import classNames from 'clsx';
 import { Resizable } from 're-resizable';
@@ -208,6 +209,15 @@ export function AppChrome({ children }: Props) {
         'main-view--chrome-hidden': state.chromeless,
       })}
     >
+      {!state.chromeless && !pageAreaContained && (
+        <Global
+          styles={{
+            html: {
+              scrollPaddingTop: headerLevels * getChromeHeaderLevelHeight(),
+            },
+          }}
+        />
+      )}
       {!state.chromeless && (
         <>
           <LinkButton
