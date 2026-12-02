@@ -1,6 +1,7 @@
 package graphite
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
