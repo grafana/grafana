@@ -124,6 +124,19 @@ metadata:
 		require.Equal(t, string(utils.ManagerKindRepo), annotations[utils.AnnoKeyManagerKind], "Grafana still stamps its own annotations")
 	})
 
+	t.Run("keeps the version-history message for Grafana but not in the file", func(t *testing.T) {
+		parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
+			Path: "dashboard.json",
+			Data: []byte(`{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":"dash","annotations":{"grafana.app/message":"Save from API","example.com/invalid":true}},"spec":{"title":"Test dashboard"}}`),
+		})
+		require.NoError(t, err)
+		require.Equal(t, "Save from API", parsed.Meta.GetMessage())
+
+		data, err := parsed.ToSaveBytes()
+		require.NoError(t, err)
+		require.NotContains(t, string(data), utils.AnnoKeyMessage)
+	})
+
 	t.Run("a null annotation keeps the others", func(t *testing.T) {
 		info := &repository.FileInfo{
 			Path: "dashboard.yaml",
