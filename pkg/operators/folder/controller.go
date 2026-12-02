@@ -2,23 +2,25 @@ package folder
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
-	"os"
+	"time"
 
-	"github.com/grafana/dskit/services"
-	"github.com/grafana/grafana-app-sdk/logging"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/internal/supervision"
-	"github.com/grafana/grafana/pkg/server"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	"github.com/grafana/grafana/pkg/services/folder/cleaner"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 var folderGVR = schema.GroupVersionResource{
@@ -34,101 +36,157 @@ var dashboardGVR = schema.GroupVersionResource{
 	Resource: "dashboards",
 }
 
-// RunFolderController runs the folder cascade-delete controller: it watches Folder objects and, for
-// each terminating folder carrying the cascade finalizer, deletes its contents and releases it.
+// Operator runs the folder cascade-delete controller: it watches Folder objects and, for each
+// terminating folder carrying the cascade finalizer, deletes its contents and releases it.
 //
 // The delta source is NATS-backed when [nats] is enabled — falling back to
 // re-list-only if the live subscription can't open, rather than blocking
 // readiness on it — otherwise a plain apiserver watch, matching the pattern
 // in pkg/registry/apis/provisioning/informer's delta sources.
-func RunFolderController(ctx context.Context, deps server.OperatorDependencies) (runErr error) {
-	logger := logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	})).With("logger", "folder-controller")
-	logger.Info("starting folder controller")
+var Operator = runner.Operator{
+	Name:        "folder-controller",
+	Description: "Delete the contents of folders being cascade-deleted",
+	Build:       build,
+}
 
-	restClient, err := buildRESTClient(deps.Config, "folders_server_url", folderGVR.Group)
+func build(rt *runner.Runtime) (*runner.Parts, error) {
+	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	dashboardClient, err := buildRESTClient(deps.Config, "dashboards_server_url", dashboardGVR.Group)
+	dashboardClient, err := runner.RESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	searchClient, closeSearchClient, err := buildSearchClient(deps.Config, deps.Tracer, deps.Registerer)
-	if err != nil {
-		return err
-	}
-	defer closeSearchClient()
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	if deps.Config.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
+	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
-			cascadedelete.WithPendingMetrics(deps.Registerer),
+			cascadedelete.WithPendingMetrics(rt.Registerer),
 		)
 	}
-	controller := cascadedelete.NewDefaultControllerWithOptions(groupRouter{
-		byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
-		fallback: folders,
-	}, searchClient, controllerOptions)
-	// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
-	defer controller.ShutDown()
-	handler := controller.Handler()
 
-	subscriber := nats.ProvideSubscriber(nats.ProvideNATSConfig(deps.Config, nil), deps.Registerer)
+	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
+		searchClient, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
+		if err != nil {
+			return err
+		}
+		defer closeSearchClient()
+		handlers, closeHandlers, err := legacyHandlers(ctx, rt)
+		if err != nil {
+			return err
+		}
+		defer closeHandlers()
+		legacyKinds := make([]string, 0, len(handlers))
+		for _, h := range handlers {
+			legacyKinds = append(legacyKinds, string(h.Kind))
+		}
+		// An empty list means no legacy database is wired and the cascade covers unified storage
+		// alone, which is otherwise silent.
+		rt.Logger.Info("folder cascade child kinds in a legacy database", "kinds", legacyKinds)
+		controller := cascadedelete.NewDefaultControllerWithOptions(groupRouter{
+			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
+			fallback: folders,
+		}, searchClient, controllerOptions, handlers...)
+		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
+		defer controller.ShutDown()
+		handler := controller.Handler()
 
-	var reg cache.ResourceEventHandlerRegistration
-	if nats.Enabled(subscriber) {
-		var stopSubscriber func() error
-		ctx, stopSubscriber = supervision.Watch(ctx, subscriber)
-		defer func() {
-			deps.HealthNotifier.SetNotReady()
-			runErr = errors.Join(runErr, stopSubscriber())
-		}()
-		if err := services.StartAndAwaitRunning(ctx, subscriber); err != nil {
-			if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-				err = context.Cause(ctx)
+		var reg cache.ResourceEventHandlerRegistration
+		if nats.Enabled(rt.Subscriber) {
+			inf := newFolderInformer(rt.Subscriber, keysapi.NewHTTPLister(restClient, folderGVR))
+			reg, err = inf.AddEventHandler(handler)
+			if err != nil {
+				return err
 			}
-			return fmt.Errorf("failed to start NATS subscriber: %w", err)
+			go inf.Run(ctx.Done())
+		} else {
+			factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(folders, cascadedelete.ResyncPeriod, "", nil)
+			reg, err = factory.ForResource(folderGVR).Informer().AddEventHandler(handler)
+			if err != nil {
+				return err
+			}
+			factory.Start(ctx.Done())
 		}
 
-		inf := newFolderInformer(subscriber, keysapi.NewHTTPLister(restClient, folderGVR))
+		return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
+			controller.Run(ctx, cascadedelete.DefaultWorkers)
+		}, reg.HasSynced)
+	}}, nil
+}
 
-		reg, err = inf.AddEventHandler(handler)
-		if err != nil {
-			return err
-		}
-		go inf.Run(ctx.Done())
-	} else {
-		factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(folders, cascadedelete.ResyncPeriod, "", nil)
-		informer := factory.ForResource(folderGVR).Informer()
-
-		reg, err = informer.AddEventHandler(handler)
-		if err != nil {
-			return err
-		}
-		factory.Start(ctx.Done())
+// legacyHandlers builds the child-kind handlers for resources that live in a stack's legacy
+// database rather than unified storage. Without a registered factory, or without
+// [legacy_databases] configured, there are none and the cascade covers unified storage only.
+func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.KindHandler, func(), error) {
+	if legacyDBFactory == nil {
+		return nil, func() {}, nil
 	}
-
-	if !cache.WaitForCacheSync(ctx.Done(), reg.HasSynced) {
-		logger.Error("failed to sync folder informer cache")
-		return context.Cause(ctx)
+	provider, closeDB, err := legacyDBFactory(ctx, rt)
+	if closeDB == nil {
+		// Callers defer the returned closer unconditionally.
+		closeDB = func() {}
 	}
+	if err != nil {
+		// build returns before it defers the closer, so whatever the factory opened is closed here.
+		closeDB()
+		return nil, func() {}, fmt.Errorf("open legacy database: %w", err)
+	}
+	if provider == nil {
+		return nil, closeDB, nil
+	}
+	store := newRuleStore(rt, provider)
+	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
+	// alone rather than the wired ContentsCleaner, which also deletes library elements.
+	list, del := legacyDBTimeouts(rt.Cfg)
+	handler := cascadedelete.NewAlertRuleHandler(
+		boundedRuleLister{store, list},
+		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
+	)
+	return []cascadedelete.KindHandler{handler}, closeDB, nil
+}
 
-	workersDone := make(chan struct{})
-	go func() {
-		defer close(workersDone)
-		controller.Run(ctx, cascadedelete.DefaultWorkers)
-	}()
+// boundedRuleLister and boundedContentsDeleter give one legacy-database call its own deadline. A
+// zero timeout leaves the call unbounded; see [legacyDBTimeouts].
+type boundedRuleLister struct {
+	inner   cascadedelete.RuleUIDLister
+	timeout time.Duration
+}
 
-	logger.Info("folder controller is ready")
-	deps.HealthNotifier.SetReady()
+func (l boundedRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
+	if l.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, l.timeout)
+		defer cancel()
+	}
+	return l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+}
 
-	<-ctx.Done()
-	deps.HealthNotifier.SetNotReady()
-	logger.Info("folder controller shutting down")
-	<-workersDone
-	return nil
+type boundedContentsDeleter struct {
+	inner   cascadedelete.FolderContentsDeleter
+	timeout time.Duration
+}
+
+func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, d.timeout)
+		defer cancel()
+	}
+	return d.inner.DeleteInFolder(ctx, namespace, folderUID, user)
+}
+
+// newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
+// the delete path, so the rest are left unset.
+func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider) *rules.RuleStore {
+	// DeletedRuleRetention is this operator's, and applies to every stack it serves; 0 deletes
+	// rules permanently, as it does anywhere else. See the README.
+	return &rules.RuleStore{
+		Cfg:                    setting.UnifiedAlertingSettings{DeletedRuleRetention: rt.Cfg.UnifiedAlerting.DeletedRuleRetention},
+		FeatureToggles:         featuremgmt.WithFeatures(),
+		Logger:                 log.New("ngalert.rulestore"),
+		LegacyDatabaseProvider: provider,
+	}
 }

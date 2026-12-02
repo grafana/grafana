@@ -15,6 +15,8 @@ import {
   isManaged,
   isManagedByRepository,
   isManagedResourceReadOnly,
+  isPluginManagedFolder,
+  isTopPluginManagedFolder,
   type ManagedResource,
 } from './managedResource';
 
@@ -123,6 +125,37 @@ describe('managedResource helpers', () => {
       expect(isAppGeneratedResource('my-dashboard')).toBe(false);
       expect(isAppGeneratedResource('grafana-slo-app-x')).toBe(false); // hyphens, not the underscore prefix
       expect(isAppGeneratedResource(undefined)).toBe(false);
+    });
+  });
+
+  describe('isPluginManagedFolder', () => {
+    it('returns true only for a folder managed by a plugin', () => {
+      expect(isPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Plugin })).toBe(true);
+      expect(isPluginManagedFolder({ kind: 'dashboard', managedBy: ManagerKind.Plugin })).toBe(false);
+      expect(isPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Repo })).toBe(false);
+      expect(isPluginManagedFolder({ kind: 'folder' })).toBe(false);
+      expect(isPluginManagedFolder(undefined)).toBe(false);
+    });
+  });
+
+  describe('isTopPluginManagedFolder', () => {
+    const appFolder = { kind: 'folder', managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+
+    it.each([
+      { name: 'no parent', parent: undefined },
+      { name: 'an unmanaged parent', parent: {} },
+      { name: 'a repository-managed parent', parent: { managedBy: ManagerKind.Repo, managerId: 'my-app' } },
+      { name: 'a parent of another plugin', parent: { managedBy: ManagerKind.Plugin, managerId: 'other-app' } },
+    ])('returns true for a plugin-managed folder with $name', ({ parent }) => {
+      expect(isTopPluginManagedFolder(appFolder, parent)).toBe(true);
+    });
+
+    it('returns false below a folder of the same plugin, and for anything but a plugin-managed folder', () => {
+      expect(isTopPluginManagedFolder(appFolder, appFolder)).toBe(false);
+      expect(isTopPluginManagedFolder({ ...appFolder, kind: 'dashboard' })).toBe(false);
+      expect(isTopPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Repo, managerId: 'repo-1' })).toBe(
+        false
+      );
     });
   });
 

@@ -878,7 +878,8 @@
       "label-disabled": "데이터 소스",
       "message": {
         "please-select-a-data-source": "데이터 소스를 선택하세요"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "경고를 트리거하기 위해 임계값 조건을 충족해야 하는 기간입니다. '없음'을 선택하면 조건이 충족되는 즉시 경고가 트리거됩니다.",
@@ -1927,7 +1928,8 @@
           "title": "데이터 소스"
         },
         "label": "데이터 소스",
-        "required-message": "데이터 소스를 선택하세요"
+        "required-message": "데이터 소스를 선택하세요",
+        "rules-sources-error": ""
       },
       "error": "경고 규칙 가져오기 실패: {{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "구성 미리 보기",
         "preview-rules-aria": "경고 규칙 미리 보기",
         "routing": "알림 라우팅",
-        "routing-none": "선택된 정책 트리 없음",
         "routing-tree": "정책 트리: {{name}}",
         "rules-error": "",
         "rules-skipped": "경고 규칙은 가져오지 않습니다.",
@@ -3165,6 +3166,7 @@
         },
         "group-name": "평가 그룹 이름",
         "group-text": "선택한 그룹의 모든 규칙은 {{evaluateEvery}}마다 평가됩니다.",
+        "grouped-rule-description": "",
         "interval-label": "평가 간격",
         "new-group": "새 평가 그룹",
         "pause": {
@@ -3172,8 +3174,7 @@
           "recording": "이 기록 규칙에 대한 평가를 일시 중지하려면 켜세요."
         },
         "select-folder-first-tooltip": "먼저 폴더를 선택하세요",
-        "ungroup-warning": "이 작업은 되돌릴 수 없습니다. 저장한 후에는 그룹에 다시 추가할 수 없습니다.",
-        "ungroup-warning-title": "이렇게 하면 해당 그룹에서 경보 규칙이 제거됩니다"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3268,6 +3269,8 @@
         "action": "Prometheus Alerting에서 규칙 보기",
         "body": "해당 경보 및 기록 규칙은 더 이상 여기에 표시되지 않습니다.",
         "inline-action": "보기",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}}개의 데이터 소스가 Prometheus Alerting 플러그인에서 관리됩니다.",
         "title_other": "{{count}}개의 데이터 소스가 Prometheus Alerting 플러그인에서 관리됩니다."
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "경고 규칙"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "새로운 환경 사용",
         "view-previous-experience-deprecated": "이전 환경으로 되돌리기(지원 중단 예정)"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "규칙 로딩 중 오류 발생",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Grafana 규칙 구성 로딩 실패:",
       "failed-to-load-grafana-rules-state": "Grafana 규칙 상태 로딩 실패:",
       "failed-to-load-rules-config": "<2>{{dataSource}}</2>에서 규칙 구성 로딩 실패",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "초기화",
-      "text-loading": "로딩 중..."
+      "text-loading": "로딩 중...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "죄송하지만, 경고 규칙을 읽는 데 필요한 권한이 없습니다.",
@@ -4922,6 +4931,10 @@
       "cancel-label": "취소",
       "create-label": "생성",
       "name-label": "폴더 이름"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "생성",
@@ -6563,6 +6576,10 @@
       "paused": "이 대시보드는 관리자가 일시 중지했습니다",
       "try-again-later": "나중에 다시 시도하세요"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "정말 이 패널을 제거하시겠어요?"
@@ -8012,6 +8029,9 @@
       "title-delete-all-transformations": "모든 변환을 삭제하시겠어요?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -10432,6 +10452,24 @@
         "otherGroup": "기타"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10949,6 +10987,10 @@
         "placement-options": {
           "label-bottom": "하단",
           "label-right": "오른쪽"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11044,6 +11086,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "원 클릭"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "링크 추가",
@@ -11578,14 +11623,12 @@
       "remove-button": "{{children}} 제거"
     },
     "viz-legend": {
-      "all-series-selected": "모든 계열 선택됨",
       "clear-filters": "전체 초기화",
       "color-picker": "{{seriesName}}에 대한 색상 편집",
       "faceted-by-labels": "라벨 기준",
       "faceted-by-name": "이름 기준",
       "faceted-deselect-all": "전체 선택 해제",
       "faceted-select-all": "전체 선택",
-      "only-this-series-selected": "{{label}}만 선택됨",
       "pin-filter": "사이드바에 고정",
       "right-axis-indicator": "(오른쪽 y축)",
       "series-visibility": "계열 표시 여부",
@@ -12628,6 +12671,8 @@
       "has-error": "오류 있음",
       "has-error-fields": "오류 필드가 있음",
       "has-stacktrace": "스택 추적이 있음",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "샘플링됨",
       "show-less": "접기",
       "show-more": "더 보기",
@@ -13678,6 +13723,7 @@
       "open": "메인 메뉴",
       "pin-error": "고정된 메뉴 항목을 업데이트하지 못했습니다",
       "pinned-list-label": "고정된 항목",
+      "section-resize": "",
       "undock": "메뉴 고정 해제"
     },
     "megamenu-item": {
@@ -13871,12 +13917,32 @@
         "undo-label": "Assistant 편집"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "취소",
       "confirm-discard": "무시",
       "confirm-keep": "유지",
       "confirm-text": "이 노트북을 보는 동안 변경한 내용을 유지하시겠어요?",
       "confirm-title": "저장되지 않은 패널 변경 사항"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -13893,6 +13959,8 @@
       "error-conflict": "추가하는 동안 이 노트북이 변경되었습니다. 패널을 최신 버전에 추가하려면 다시 시도하세요.",
       "error-generic": "패널을 노트북에 추가하지 못함",
       "error-open-conflict": "이 노트북을 연 이후 변경 사항이 발생했습니다. 노트북을 새로 고침한 후 다시 시도하세요.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "노트북 로딩 실패",
       "list-error-body": "노트북 로딩 중 오류 발생. 다시 시도하거나 대신 새 노트북을 생성하세요.",
       "list-label": "노트북",
@@ -13933,7 +14001,8 @@
       "conflict-confirm": "저장 및 덮어쓰기",
       "conflict-text": "그래도 이 노트북을 저장하시겠습니까?",
       "conflict-title": "다른 사람이 이 노트북을 업데이트했습니다",
-      "error-conflict": "다른 사용자가 먼저 이 노트북을 저장했습니다."
+      "error-conflict": "다른 사용자가 먼저 이 노트북을 저장했습니다.",
+      "error-title": ""
     },
     "delete": {
       "body": "'{{title}}'을(를) 삭제하시겠어요?",
@@ -14085,6 +14154,13 @@
       "swatch-placeholder-aria-label": "색상 선택, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "기준별 색상 시리즈",
       "reverse-label": ""
     },
@@ -14373,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "플레이리스트 항목, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "여러 항목 찾음: {{items}}",
       "no-dashboards-found": "찾은 대시보드 없음",
       "not-found": "찾을 수 없음: {{items}}"
@@ -14409,6 +14489,7 @@
       "add-title-label": "제목별로 추가",
       "cancel": "취소",
       "heading": "대시보드 추가",
+      "interval-invalid": "",
       "interval-label": "간격",
       "interval-placeholder": "5분",
       "interval-required": "간격은 필수 입력 항목입니다.",
@@ -15316,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "관리 주체: 파일 프로비저닝",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "관리자: Kubectl",
       "manage-repository": "리포지토리 관리",
       "plugin": "관리자: {{id}} ",
@@ -17153,6 +17235,13 @@
       "wide-list": "와이드 형식 목록",
       "wide-list-desc": "가로, 이름 및 값, 영역 스파크라인, 단일 색상"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "통계",
       "stat-color-background": "통계 - 배경 색상",
@@ -17698,6 +17787,10 @@
       "time-zone-option": "시간대",
       "time-zone-selection": "시간대 선택"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "시간 범위 적용",
       "default-error": "날짜({{dateExample}}) 또는 상대 시간({{relativeTimeExample1}}, {{relativeTimeExample2}})을 입력하세요.",
@@ -17715,6 +17808,12 @@
       "to": "종료",
       "zoom-out-button": "시간 범위 확대",
       "zoom-out-tooltip-new": "시간 범위 축소 <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "시간 범위 적용",
@@ -17944,6 +18043,7 @@
           "binary-operation": "이항 연산",
           "reduce-row": "행 줄이기",
           "row-index": "행 인덱스",
+          "template": "",
           "unary-operation": "단항 연산"
         }
       },
@@ -18646,6 +18746,18 @@
         "prepare-spatial-field": "공간 필드 준비",
         "transform": "변환"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

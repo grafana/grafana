@@ -1,7 +1,6 @@
 package graphite
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -92,7 +91,7 @@ func TestProcessQuery(t *testing.T) {
 
 		service := ProvideService(httpclient.NewProvider(), noop.NewTracerProvider().Tracer("graphite-tests"))
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{
 				DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{
 					ID:  0,
@@ -111,7 +110,7 @@ func TestProcessQuery(t *testing.T) {
 			logger: backend.Logger,
 		}
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{})
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{})
 		assert.Nil(t, rsp)
 		assert.Error(t, err)
 	})
@@ -146,7 +145,7 @@ func TestProcessQuery(t *testing.T) {
 			},
 		}
 
-		rsp, err := service.QueryData(context.Background(), &backend.QueryDataRequest{
+		rsp, err := service.QueryData(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{
 				DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{
 					ID:  0,
@@ -779,7 +778,7 @@ func TestRunQueryE2E(t *testing.T) {
 				Queries: tt.queries,
 			}
 
-			result, err := service.RunQuery(context.Background(), req, dsInfo)
+			result, err := service.RunQuery(t.Context(), req, dsInfo)
 
 			if tt.expectError {
 				if err != nil {
