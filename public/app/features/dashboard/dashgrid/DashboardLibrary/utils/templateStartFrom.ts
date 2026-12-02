@@ -7,8 +7,22 @@ import { isPendingChangesEnabled } from 'app/features/dashboard-scene/lifecycle/
 import { loadLibraryDashboard } from 'app/features/dashboard-scene/pages/templateDashboardLoader';
 import { getDashboardTemplateExtension } from 'app/features/dashboard-scene/settings/enterprise-components/DashboardTemplateExtension';
 
-/** The parameters of a template page's URL that Grafana reads when the dashboard is saved, to attribute it. */
-const ATTRIBUTION_PARAMS = ['sourceEntryPoint', 'libraryItemId', 'creationOrigin', 'assistantSource'];
+/**
+ * The parameters of a template page's URL that Grafana reads when the dashboard is saved, to credit it to the
+ * template and to where it was picked (library item, origin, entry point, content kind, data source types, custom
+ * template). The draft's page carries them, so saving the draft reports as saving from the template page does.
+ */
+const ATTRIBUTION_PARAMS = [
+  'sourceEntryPoint',
+  'libraryItemId',
+  'gnetId',
+  'creationOrigin',
+  'assistantSource',
+  'contentKind',
+  'datasourceTypes',
+  'pluginId',
+  'dashboardTemplateUid',
+];
 
 /**
  * What the Assistant can start a conversation from instead of the template page at `templateUrl`: the

@@ -63,8 +63,11 @@ describe('getTemplateStartFrom', () => {
     expect(startFrom?.query).toEqual({
       sourceEntryPoint: 'empty_dashboard_prompt',
       libraryItemId: '1',
+      gnetId: '1',
       creationOrigin: 'dashboard_library_template_dashboard',
       assistantSource: 'assistant_button',
+      contentKind: 'template_dashboard',
+      pluginId: 'grafana-testdata-datasource',
     });
     expect(startFrom?.fallbackUrl).toBe(templateUrl);
   });
@@ -85,7 +88,11 @@ describe('getTemplateStartFrom', () => {
     const startFrom = await getTemplateStartFrom('/dashboard/template?dashboardTemplateUid=tpl-1');
 
     expect(loadTemplate).toHaveBeenCalledWith('tpl-1');
-    expect(startFrom).toEqual({ spec, query: {}, fallbackUrl: '/dashboard/template?dashboardTemplateUid=tpl-1' });
+    expect(startFrom).toEqual({
+      spec,
+      query: { dashboardTemplateUid: 'tpl-1' },
+      fallbackUrl: '/dashboard/template?dashboardTemplateUid=tpl-1',
+    });
     expect(CustomDashboardTemplateInteractions.loaded).toHaveBeenCalledWith({ templateUid: 'tpl-1', mode: 'use' });
     expect(loadLibraryDashboard).not.toHaveBeenCalled();
   });
