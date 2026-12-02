@@ -32,13 +32,16 @@ test.describe('Panels test: Trend', { tag: ['@panels', '@trend'] }, () => {
 
     await expect(legendVisibilitySwitch, 'legend is enabled by default').toBeChecked();
 
-    await expect(page.getByRole('button', { name: 'Torque (NM)' }), 'legend item is visible').toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Torque (NM)', exact: true }),
+      'legend item is visible'
+    ).toBeVisible();
 
     await legendVisibilityClickableLabel.click();
     await expect(legendVisibilitySwitch).not.toBeChecked();
 
     await expect(
-      page.getByRole('button', { name: 'Torque (NM)' }),
+      page.getByRole('button', { name: 'Torque (NM)', exact: true }),
       'legend item is no longer visible'
     ).not.toBeVisible();
   });
