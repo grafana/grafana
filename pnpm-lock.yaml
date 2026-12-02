@@ -2655,8 +2655,8 @@ importers:
         specifier: 7.1.5
         version: 7.1.5(@rspack/core@2.2.4(@swc/helpers@0.5.17))(webpack@5.105.0)
       csstype:
-        specifier: 3.1.3
-        version: 3.1.3
+        specifier: 3.2.4
+        version: 3.2.4
       fs-extra:
         specifier: ^11.4.0
         version: 11.4.0
@@ -9137,11 +9137,8 @@ packages:
     resolution: {integrity: sha512-AZL67abkUzIuvcHqk7c09cezpGNcxUxU4Ioi/05xHk4DQeTkWmGYftIE6ctU6AEt+Gn4n1lDStOtj7FKycP71A==}
     engines: {node: '>=8'}
 
-  csstype@3.1.3:
-    resolution: {integrity: sha512-M1uQkMl8rQK/szD0LNhtqxIPLpimGm8sOBwU7lLnCpSbTyY3yeU1Vc7l4KT5zT4s/yOxHH5O7tIuuLOCnLADRw==}
-
-  csstype@3.2.3:
-    resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
+  csstype@3.2.4:
+    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
   csv-generate@3.4.3:
     resolution: {integrity: sha512-w/T+rqR0vwvHqWs/1ZyMDWtHHSJaN06klRqJXBEpDJaM/+dZkso0OKh1VcuuYvK3XM53KysVNq8Ko/epCK8wOw==}
@@ -16206,7 +16203,7 @@ snapshots:
       '@emotion/memoize': 0.9.0
       '@emotion/unitless': 0.10.0
       '@emotion/utils': 1.4.2
-      csstype: 3.1.3
+      csstype: 3.2.4
 
   '@emotion/sheet@1.4.0': {}
 
@@ -20809,7 +20806,7 @@ snapshots:
   '@types/react-refresh@0.14.7':
     dependencies:
       '@types/babel__core': 7.20.5
-      csstype: 3.2.3
+      csstype: 3.2.4
 
   '@types/react-router-dom@5.3.3':
     dependencies:
@@ -20841,7 +20838,7 @@ snapshots:
 
   '@types/react@19.2.18':
     dependencies:
-      csstype: 3.2.3
+      csstype: 3.2.4
 
   '@types/redux-mock-store@1.5.0':
     dependencies:
@@ -22689,9 +22686,7 @@ snapshots:
     dependencies:
       cssom: 0.3.8
 
-  csstype@3.1.3: {}
-
-  csstype@3.2.3: {}
+  csstype@3.2.4: {}
 
   csv-generate@3.4.3: {}
 
@@ -23171,7 +23166,7 @@ snapshots:
   dom-helpers@5.2.1:
     dependencies:
       '@babel/runtime': 7.29.7
-      csstype: 3.1.3
+      csstype: 3.2.4
 
   dom-serializer@0.2.2:
     dependencies:
@@ -26783,7 +26778,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.5.5
       css-tree: 1.1.3
-      csstype: 3.1.3
+      csstype: 3.2.4
       fastest-stable-stringify: 2.0.2
       inline-style-prefixer: 7.0.1
       react: 19.2.8
