@@ -378,7 +378,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}
 		owner, err := rest.UnversionedRESTClientFor(dynamic.ConfigFor(svcCfg))
 		require.NoError(t, err)
-		ctrl := cascadedelete.NewController(clients, r, nil, cascadedelete.WithPanelOwner(ns, owner))
+		ctrl := cascadedelete.NewController(clients, r, nil, cascadedelete.WithPanelOwner(owner))
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})

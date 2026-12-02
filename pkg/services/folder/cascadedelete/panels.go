@@ -12,18 +12,18 @@ import (
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 )
 
-// WithPanelOwner delegates only the selected tenant's cleanup to its embedded dashboard API.
-func WithPanelOwner(namespace string, owner rest.Interface) ControllerOption {
+// WithPanelOwner delegates panel cleanup to the tenant's embedded dashboard API.
+func WithPanelOwner(owner rest.Interface) ControllerOption {
 	return func(c *Controller) {
 		c.reconciler.cleanupPanels = func(ctx context.Context, f *folders.Folder) error {
-			if f.Namespace != namespace {
-				return nil
+			if f.Namespace == "" {
+				return errors.New("missing terminating folder namespace")
 			}
 			if f.UID == "" {
 				return errors.New("missing terminating folder UID")
 			}
 			var code int
-			err := owner.Post().AbsPath("apis", dashv0.GROUP, dashv0.VERSION, "namespaces", namespace, "folderpanelcleanups").
+			err := owner.Post().AbsPath("apis", dashv0.GROUP, dashv0.VERSION, "namespaces", f.Namespace, "folderpanelcleanups").
 				Param("folder", f.Name).Param("uid", string(f.UID)).Do(ctx).StatusCode(&code).Error()
 			if err != nil {
 				return err

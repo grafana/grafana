@@ -29,7 +29,7 @@ The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.g
 
 ### Library panels on a test tenant
 
-Set `[operator] panel_owner_namespace` to one tenant namespace and `panel_owner_server_url` to **that tenant's embedded Grafana API**, not the standalone dashboard server. Grant the operator `dashboard.grafana.app/folderpanelcleanups:create` there. Other namespaces keep their existing behavior. Deploy the owner endpoint before configuring the route; a missing or unreachable owner keeps the folder terminating.
+On a controller isolated to one tenant, set `[operator] panel_owner_server_url` to **that tenant's embedded Grafana API**, not the standalone dashboard server. The URL enables panel cleanup for every folder this controller reconciles; the request uses the folder's namespace. Do not point a shared controller at a single tenant's URL. Leave the URL unset to keep the existing behavior. Grant the operator `dashboard.grafana.app/folderpanelcleanups:create` on the owner and deploy the endpoint before configuring the URL. A rejected or failed cleanup keeps the folder terminating.
 
 After the other children are gone, the controller sends the terminating folder's name and UID to the owner. The owner checks dashboard references and deletes panels from the stores the tenant writes to. A connected panel blocks release; after the external reference is removed the controller retries. This route does not use or change the legacy rule DB provider.
 
