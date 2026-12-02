@@ -342,6 +342,30 @@ describe('ResourceTreeView', () => {
     expect(await viewLink()).toHaveAttribute('href', '/a/gadget-app/gadgets/g1');
   });
 
+  it('should sanitize a route that a kind builds', async () => {
+    const group = 'scripts.ext.grafana.app';
+    addKinds([
+      {
+        group,
+        kind: 'Script',
+        resource: 'scripts',
+        folderScoped: false,
+        getLabel: () => 'Script',
+        getPluralLabel: () => 'Scripts',
+        icon: 'cube',
+        getRoute: () => 'javascript:alert(1)',
+      },
+    ]);
+    setupQueries(
+      [{ path: 'script.json', hash: 'eee' }],
+      [{ path: 'script.json', hash: 'eee', name: 's1', title: 'My script', group, resource: 'scripts' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+
+    const row = await screen.findByRole('row', { name: /My script/ });
+    expect(within(row).getByText('View').closest('a')).toHaveAttribute('href', 'about:blank');
+  });
+
   it('should pass the title to a route that carries it', async () => {
     const group = 'reports.ext.grafana.app';
     addKinds([

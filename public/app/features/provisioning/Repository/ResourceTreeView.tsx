@@ -49,10 +49,8 @@ interface ResourceTreeViewProps {
 type TreeCell<T extends keyof FlatTreeItem = keyof FlatTreeItem> = CellProps<FlatTreeItem, FlatTreeItem[T]>;
 
 function getGrafanaLink(item: TreeItem) {
-  if (item.resourceName) {
-    return item.kind?.getRoute?.(item.resourceName, item.resourceTitle);
-  }
-  return undefined;
+  const route = item.resourceName && item.kind?.getRoute?.(item.resourceName, item.resourceTitle);
+  return route ? textUtil.sanitizeUrl(route) : undefined;
 }
 
 export function ResourceTreeView({ repo }: ResourceTreeViewProps) {

@@ -1,4 +1,4 @@
-import { urlUtil } from '@grafana/data';
+import { textUtil, urlUtil } from '@grafana/data';
 import { type ResourceListItem } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 
@@ -60,7 +60,8 @@ export function createGrafanaLinkResolver(
       return undefined;
     }
 
-    return findKindByResource(resource.group, resource.resource)?.getRoute?.(resource.name, resource.title);
+    const route = findKindByResource(resource.group, resource.resource)?.getRoute?.(resource.name, resource.title);
+    return route && textUtil.sanitizeUrl(route);
   };
 }
 

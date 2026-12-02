@@ -1,4 +1,5 @@
 import { type ResourceListItem } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { createGrafanaLinkResolver } from './markdownResourceLinks';
 
@@ -61,6 +62,27 @@ describe('createGrafanaLinkResolver', () => {
     );
 
     expect(resolve('panels/graph.json')).toBeUndefined();
+  });
+
+  it('sanitizes a route that a kind builds', () => {
+    addKinds([
+      {
+        group: 'scripts.ext.grafana.app',
+        kind: 'Script',
+        resource: 'scripts',
+        folderScoped: false,
+        getLabel: () => 'Script',
+        getPluralLabel: () => 'Scripts',
+        icon: 'cube',
+        getRoute: () => 'javascript:alert(1)',
+      },
+    ]);
+    const resolve = createGrafanaLinkResolver(
+      [resource({ group: 'scripts.ext.grafana.app', resource: 'scripts', name: 's1', path: 'script.json' })],
+      undefined
+    );
+
+    expect(resolve('script.json')).toBe('about:blank');
   });
 
   it('returns undefined for a path with no synced resource', () => {
