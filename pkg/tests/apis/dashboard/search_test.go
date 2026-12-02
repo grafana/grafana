@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -51,7 +50,7 @@ func TestIntegrationSearchPermissionFiltering(t *testing.T) {
 
 func testIntegrationSearchDevDashboards(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction: true,
@@ -251,7 +250,7 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 
 func testIntegrationSearchOwnerReferences(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -347,7 +346,7 @@ func testIntegrationSearchOwnerReferences(t *testing.T) {
 
 func testIntegrationSearchCreatedBy(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -457,7 +456,7 @@ func testIntegrationSearchPermissionFiltering(t *testing.T) {
 
 func runSearchPermissionTest(t *testing.T, mode rest.DualWriterMode) {
 	t.Run(fmt.Sprintf("search permission filtering with dual writer mode %d", mode), func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 			AppModeProduction:    true,

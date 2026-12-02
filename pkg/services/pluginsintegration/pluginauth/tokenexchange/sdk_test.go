@@ -1,7 +1,6 @@
 package tokenexchange
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -90,7 +89,7 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 			client, err := rest.HTTPClientFor(kubeConfig)
 			require.NoError(t, err)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			if tc.obo {
 				inbound, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
 					Namespace: tc.namespace, Audiences: []string{"example-app"},

@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 func TestClientStats_AccumulatesFromRecorder(t *testing.T) {
 	rec := RegisterClientMetrics(prometheus.NewRegistry()).Recorder(provisioning.GitRepositoryType)
 
-	ctx, stats := WithClientStats(context.Background())
+	ctx, stats := WithClientStats(t.Context())
 
 	rec.HTTPRequest(ctx, metrics.HTTPRequestSample{Operation: metrics.OperationUploadPack, StatusCode: 200, Duration: time.Millisecond, Attempt: 1})
 	rec.HTTPRequest(ctx, metrics.HTTPRequestSample{Operation: metrics.OperationUploadPack, StatusCode: 500, Duration: time.Millisecond, Attempt: 2}) // a retry
@@ -46,15 +45,15 @@ func TestClientStats_NoStatsInContextIsNoop(t *testing.T) {
 	rec := RegisterClientMetrics(prometheus.NewRegistry()).Recorder(provisioning.GitRepositoryType)
 
 	assert.NotPanics(t, func() {
-		rec.HTTPRequest(context.Background(), metrics.HTTPRequestSample{Operation: metrics.OperationSmartInfo, StatusCode: 200, Attempt: 1})
-		rec.ObjectsFetched(context.Background(), metrics.ObjectsFetchedSample{Count: 1, Bytes: 1})
-		rec.CacheAccess(context.Background(), metrics.CacheAccessSample{Hit: true})
+		rec.HTTPRequest(t.Context(), metrics.HTTPRequestSample{Operation: metrics.OperationSmartInfo, StatusCode: 200, Attempt: 1})
+		rec.ObjectsFetched(t.Context(), metrics.ObjectsFetchedSample{Count: 1, Bytes: 1})
+		rec.CacheAccess(t.Context(), metrics.CacheAccessSample{Hit: true})
 	})
 }
 
 // The zero value of a freshly scoped context reads as all-zero, which is how a
 // scope that did no git work reports.
 func TestClientStats_ZeroWhenNoWork(t *testing.T) {
-	_, stats := WithClientStats(context.Background())
+	_, stats := WithClientStats(t.Context())
 	assert.Equal(t, ClientStatsSnapshot{}, stats.Snapshot())
 }

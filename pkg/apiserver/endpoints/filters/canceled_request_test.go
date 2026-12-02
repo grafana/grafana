@@ -24,7 +24,7 @@ func (w *connResponseWriter) CloseNotify() <-chan bool { return make(chan bool) 
 // mirroring what the net/http server does when a client disconnects.
 func canceledContextRequest(t *testing.T) *http.Request {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	return httptest.NewRequest(http.MethodPost, "/apis/query.grafana.app/v0alpha1/namespaces/stacks-1/query", nil).WithContext(ctx)
 }
@@ -53,7 +53,7 @@ func TestWithCanceledRequestStatus(t *testing.T) {
 	t.Run("keeps 504 when the deadline was exceeded rather than canceled", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 
-		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 		defer cancel()
 		req := httptest.NewRequest(http.MethodPost, "/apis/query.grafana.app/v0alpha1/namespaces/stacks-1/query", nil).WithContext(ctx)
 

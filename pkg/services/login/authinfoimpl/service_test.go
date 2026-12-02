@@ -1,7 +1,6 @@
 package authinfoimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/services/login"
@@ -21,7 +20,7 @@ func TestAuthInfoService_GetUserAuthModuleLabels(t *testing.T) {
 
 	svc := ProvideService(store, nil, nil)
 
-	actual, err := svc.GetUserAuthModuleLabels(context.Background(), userID)
+	actual, err := svc.GetUserAuthModuleLabels(t.Context(), userID)
 	require.NoError(t, err)
 
 	expected := []string{login.GetAuthProviderLabel(login.OktaAuthModule), login.GetAuthProviderLabel(login.LDAPAuthModule), login.GetAuthProviderLabel(login.SAMLAuthModule)}

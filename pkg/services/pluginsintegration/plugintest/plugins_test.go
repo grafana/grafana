@@ -138,7 +138,7 @@ func TestIntegrationPluginManager(t *testing.T) {
 
 	testCtx := pluginsintegration.CreateIntegrationTestCtx(t, cfg, coreRegistry)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	verifyCorePluginCatalogue(t, ctx, testCtx.PluginStore)
 	verifyPluginStaticRoutes(t, ctx, testCtx.PluginStore, testCtx.PluginStore)
 	verifyBackendProcesses(t, testCtx.PluginRegistry.Plugins(ctx))
