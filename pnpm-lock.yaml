@@ -1090,8 +1090,8 @@ importers:
         specifier: ^9.0.0
         version: 9.4.0
       papaparse:
-        specifier: 5.5.3
-        version: 5.5.3
+        specifier: 5.7.1
+        version: 5.7.1
       pdf-parse:
         specifier: ^1.1.1
         version: 1.1.1(supports-color@7.2.0)
@@ -1558,7 +1558,7 @@ importers:
         version: 10.11.0
       papaparse:
         specifier: ^5.5.3
-        version: 5.5.3
+        version: 5.7.1
       react-use:
         specifier: ^17.6.1
         version: 17.6.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -12611,8 +12611,8 @@ packages:
   pako@2.0.4:
     resolution: {integrity: sha512-v8tweI900AUkZN6heMU/4Uy4cXRc2AYNRggVmTR+dEncawDJgCdLMximOVA2p4qO57WMynangsfGRb5WD6L1Bg==}
 
-  papaparse@5.5.3:
-    resolution: {integrity: sha512-5QvjGxYVjxO59MGU2lHVYpRWBBtKHnlIAcSe1uNFCkkptUh63NFRj0FJQm7nR67puEruUci/ZkjmEFrjCAyP4A==}
+  papaparse@5.7.1:
+    resolution: {integrity: sha512-qOR+UDWv6D3hMxnWWOk0ZpBdCkd+kw5Yh7aXOaNSQU8A+73EA2bhW7EiUix/hY0yulUi5FRvt7PpYSI2VDvY0g==}
 
   param-case@3.0.4:
     resolution: {integrity: sha512-RXlj7zCYokReqWpOPH9oYivUzLYZ5vAPIfEmCTNViosC78F8F0H9y7T7gG2M39ymgutxF5gcFEsyZQSph9Bp3A==}
@@ -27203,7 +27203,7 @@ snapshots:
 
   pako@2.0.4: {}
 
-  papaparse@5.5.3: {}
+  papaparse@5.7.1: {}
 
   param-case@3.0.4:
     dependencies:
