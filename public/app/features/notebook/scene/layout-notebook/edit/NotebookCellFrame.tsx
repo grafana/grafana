@@ -148,17 +148,23 @@ export function NotebookCellFrame({
 
   // Native listeners rather than handlers on the div: the content is not itself interactive, and what it
   // listens for is only a mouse or focus arriving somewhere inside it, which the keyboard does by focus.
+  // A panel or collapsed cell has the frame itself take that focus (see focusFrame), which `focusin` on the
+  // content never hears: `focus` on the frame does, and unlike `focusin` it is not heard for the controls
+  // inside it, such as the comment button, which does its own activating.
   useEffect(() => {
     const node = contentRef.current;
-    if (!node || !activateComments || !releaseComments) {
+    const frame = frameRef.current;
+    if (!node || !frame || !activateComments || !releaseComments) {
       return;
     }
     const goIntoCell = hasComments ? activateComments : releaseComments;
     node.addEventListener('click', goIntoCell);
     node.addEventListener('focusin', goIntoCell);
+    frame.addEventListener('focus', goIntoCell);
     return () => {
       node.removeEventListener('click', goIntoCell);
       node.removeEventListener('focusin', goIntoCell);
+      frame.removeEventListener('focus', goIntoCell);
     };
   }, [hasComments, activateComments, releaseComments]);
 
@@ -354,6 +360,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   // into each other without room for both.
   frameCommented: css({
     paddingBottom: theme.spacing(1.5),
+    // The focus outline of a panel or collapsed cell gives way to the comments' (see commentsPresent), so the
+    // ring is drawn as a shadow, inside it.
+    [`&:focus > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      boxShadow: `0 0 0 1px ${theme.colors.accent.main}`,
+    },
   }),
   frameFocusable: css({
     '&:focus': {
@@ -396,15 +407,21 @@ const getStyles = (theme: GrafanaTheme2) => ({
   contentWithActions: css({
     paddingRight: theme.spacing(4),
   }),
+  // `&&&&`: a focused panel or collapsed cell paints its own dashed outline on this node (see frameFocusable),
+  // which would otherwise replace these, the active one included.
   commentsPresent: css({
-    outline: `2px solid ${colorManipulator.alpha(theme.colors.warning.border, 0.35)}`,
-    outlineOffset: theme.spacing(0.5),
-    borderRadius: theme.shape.radius.default,
+    '&&&&': {
+      outline: `2px solid ${colorManipulator.alpha(theme.colors.warning.border, 0.35)}`,
+      outlineOffset: theme.spacing(0.5),
+      borderRadius: theme.shape.radius.default,
+    },
   }),
   commentsActive: css({
-    outline: `2px solid ${theme.colors.warning.border}`,
-    outlineOffset: theme.spacing(0.5),
-    borderRadius: theme.shape.radius.default,
+    '&&&&': {
+      outline: `2px solid ${theme.colors.warning.border}`,
+      outlineOffset: theme.spacing(0.5),
+      borderRadius: theme.shape.radius.default,
+    },
   }),
   dragging: css({
     opacity: 0.9,

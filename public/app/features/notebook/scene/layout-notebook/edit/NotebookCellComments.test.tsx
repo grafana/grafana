@@ -1,5 +1,5 @@
 import { DragDropContext, Droppable } from '@hello-pangea/dnd';
-import { cleanup, fireEvent, render, screen } from 'test/test-utils';
+import { act, cleanup, fireEvent, render, screen } from 'test/test-utils';
 
 import {
   type CommentsAnchor,
@@ -196,6 +196,30 @@ describe('a cell with comments in its frame', () => {
     fireEvent.focusIn(content());
     expect(activate).toHaveBeenCalledTimes(2);
     expect(release).not.toHaveBeenCalled();
+  });
+
+  // Arrow keys and Tab into a panel or collapsed cell focus the frame itself, which the content never hears.
+  const frame = () => content().parentElement!;
+
+  it('makes its box the active one when the frame itself takes focus', () => {
+    anchor = anAnchor({ count: 2 });
+    renderFrame();
+
+    act(() => frame().focus());
+
+    expect(frame()).toHaveFocus();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('lets go of the active box when the frame of a cell without comments takes focus', () => {
+    anchor = anAnchor({ count: 0 });
+    renderFrame();
+
+    act(() => frame().focus());
+
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(activate).not.toHaveBeenCalled();
   });
 
   it('lets go of the active box when a cell without comments is clicked, rather than opening one', () => {
