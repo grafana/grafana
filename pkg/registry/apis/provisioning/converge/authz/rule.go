@@ -1,9 +1,9 @@
 // Package authz decides whether a requester may apply a change to a resource.
 //
 // A change is judged by a set of rules. The default rules repeat the checks
-// unified storage, the folder API and the dashboard API apply to direct writes.
-// They should be deduplicated in the future, so that these per-resource checks
-// run exactly the same code as a direct write.
+// unified storage and the folder API apply to direct writes. They should be
+// deduplicated in the future, so that these per-resource checks run exactly the
+// same code as a direct write.
 package authz
 
 import (
@@ -38,9 +38,9 @@ type Rule interface {
 type RuleSet []Rule
 
 // DefaultRules returns the rules that match a direct write through unified
-// storage, the folder API and the dashboard API.
+// storage and the folder API.
 func DefaultRules() RuleSet {
-	return RuleSet{StorageWriteRule{}, FolderMoveRule{}, DashboardMoveRule{}}
+	return RuleSet{StorageWriteRule{}, FolderMoveRule{}}
 }
 
 // Evaluation holds the checks a rule set needs for one change.
