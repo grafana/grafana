@@ -19,7 +19,6 @@ import { getMockDataSource } from '../mocks/dataSourcesMocks';
 import { DataSourceTestingStatus, type Props } from './DataSourceTestingStatus';
 import { type SuggestedDashboardsLoaderChildProps } from './SuggestedDashboardsLoader';
 
-// Mock contextSrv
 const render = (ui: ReactElement) =>
   rtlRender(ui, {
     wrapper: ({ children }) => (
@@ -27,6 +26,7 @@ const render = (ui: ReactElement) =>
     ),
   });
 
+// Mock contextSrv
 jest.mock('app/core/services/context_srv', () => ({
   contextSrv: {
     hasAccessToExplore: jest.fn(() => true),
