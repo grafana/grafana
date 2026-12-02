@@ -985,8 +985,8 @@ importers:
         specifier: 6.10.2
         version: 6.10.2(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-plugin-lodash:
-        specifier: 8.0.0
-        version: 8.0.0(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))
+        specifier: 8.1.0
+        version: 8.1.0(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-plugin-no-barrel-files:
         specifier: ^1.1.1
         version: 1.2.2(@typescript/typescript6@6.0.2)(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
@@ -9929,8 +9929,8 @@ packages:
     peerDependencies:
       eslint: ^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9
 
-  eslint-plugin-lodash@8.0.0:
-    resolution: {integrity: sha512-7DA8485FolmWRzh+8t4S8Pzin2TTuWfb0ZW3j/2fYElgk82ZanFz8vDcvc4BBPceYdX1p/za+tkbO68maDBGGw==}
+  eslint-plugin-lodash@8.1.0:
+    resolution: {integrity: sha512-2ULyk2quC7j43VADNOJxpmohba5dbIZ34vx/iFx83Gyf3UAexNX0x1UNDUQFbv1j0vCaxDlY9hZlXGfylKaYYw==}
     engines: {node: '>=10'}
     peerDependencies:
       eslint: '>=9.0.0'
@@ -23520,7 +23520,7 @@ snapshots:
       safe-regex-test: 1.1.0
       string.prototype.includes: 2.0.1
 
-  eslint-plugin-lodash@8.0.0(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0)):
+  eslint-plugin-lodash@8.1.0(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0)):
     dependencies:
       eslint: 9.32.0(jiti@2.7.0)(supports-color@7.2.0)
       lodash: 4.18.1
