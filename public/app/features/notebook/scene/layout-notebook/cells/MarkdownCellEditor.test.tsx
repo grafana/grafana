@@ -47,6 +47,7 @@ jest.mock('@grafana/ui/internal', () => {
 });
 
 const content: CellContentKind = { kind: 'Markdown', spec: { text: '**bold**' } };
+const emptyContent: CellContentKind = { kind: 'Markdown', spec: { text: '' } };
 
 describe('MarkdownCellEditor', () => {
   it('uses notebook history instead of a separate CodeMirror history', () => {
@@ -62,6 +63,42 @@ describe('MarkdownCellEditor', () => {
     await user.type(screen.getByLabelText('Markdown'), '!');
 
     expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '**bold**!' } });
+  });
+
+  it('asks to delete the cell on Backspace while its document is empty', async () => {
+    const onBackspace = jest.fn();
+    const { user } = render(
+      <MarkdownCellEditor content={emptyContent} onChange={jest.fn()} onBackspace={onBackspace} />
+    );
+
+    await user.click(screen.getByLabelText('Markdown'));
+    await user.keyboard('{Backspace}');
+
+    expect(onBackspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves modified Backspace with the editor and deletes on a plain one', async () => {
+    const onBackspace = jest.fn();
+    const { user } = render(
+      <MarkdownCellEditor content={emptyContent} onChange={jest.fn()} onBackspace={onBackspace} />
+    );
+
+    await user.click(screen.getByLabelText('Markdown'));
+    await user.keyboard('{Control>}{Backspace}{/Control}');
+    expect(onBackspace).not.toHaveBeenCalled();
+
+    await user.keyboard('{Backspace}');
+    expect(onBackspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Backspace to the editor while text remains', async () => {
+    const onBackspace = jest.fn();
+    const { user } = render(<MarkdownCellEditor content={content} onChange={jest.fn()} onBackspace={onBackspace} />);
+
+    await user.click(screen.getByLabelText('Markdown'));
+    await user.keyboard('{Backspace}');
+
+    expect(onBackspace).not.toHaveBeenCalled();
   });
 
   it('preserves schema fields the cell does not render', async () => {

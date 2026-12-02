@@ -2756,6 +2756,81 @@ describe('NotebookLayoutManager', () => {
       }
     );
   });
+
+  describe('backspace on an empty cell', () => {
+    function emptyCell(elementName: string) {
+      return new NotebookCellItem({
+        elementName,
+        source: 'user',
+        content: { kind: 'Markdown', spec: { text: '' } },
+      });
+    }
+
+    it('removes an empty cell and puts the caret back in the one above', async () => {
+      const cells = buildNarrativeCells(['a', 'b']);
+      cells.push(emptyCell('blank'), ...buildNarrativeCells(['c']));
+      const { manager, user } = renderManager(buildManager(cells, true));
+
+      const editors = await screen.findAllByLabelText('Markdown');
+      await user.click(editors[2]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'b', 'c', 'paragraph-1']);
+      await waitFor(() => expect(editors[1]).toHaveFocus());
+    });
+
+    it('removes an empty code cell without asking for confirmation', async () => {
+      const cells = buildNarrativeCells(['a']);
+      cells.push(
+        new NotebookCellItem({
+          elementName: 'blank',
+          source: 'user',
+          content: { kind: 'Code', spec: { code: '', language: 'sql' } },
+        }),
+        ...buildNarrativeCells(['b'])
+      );
+      const publish = jest.spyOn(appEvents, 'publish');
+      const { manager, user } = renderManager(buildManager(cells, true));
+
+      await user.click(await screen.findByLabelText('Code'));
+      await user.keyboard('{Backspace}');
+
+      expect(publish).not.toHaveBeenCalled();
+      expect(cellNames(manager)).toEqual(['a', 'b', 'paragraph-1']);
+      await waitFor(() => expect(screen.getByDisplayValue('Cell a')).toHaveFocus());
+    });
+
+    it('hands the caret to the next cell when the first cell is empty', async () => {
+      const { manager, user } = renderManager(buildManager([emptyCell('blank'), ...buildNarrativeCells(['a'])], true));
+
+      await user.click((await screen.findAllByLabelText('Markdown'))[0]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      await waitFor(() => expect(screen.getByDisplayValue('Cell a')).toHaveFocus());
+    });
+
+    it('keeps a cell that still has text', async () => {
+      const { manager, user } = renderManager(buildManager(buildNarrativeCells(['a']), true));
+
+      await user.click(await screen.findByDisplayValue('Cell a'));
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      expect(manager.state.cells[0].state.content).toEqual({ kind: 'Markdown', spec: { text: 'Cell ' } });
+    });
+
+    it('keeps the only cell so the notebook still has a place to type', async () => {
+      const { manager, user } = renderManager(buildManager([], true));
+
+      const editor = await screen.findByLabelText('Markdown');
+      await user.click(editor);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['paragraph-1']);
+      expect(editor).toHaveFocus();
+    });
+  });
 });
 
 // What NotebookLayoutManagerRenderer's onAdvance hands to insertCellAfter on Enter — pulled out here
