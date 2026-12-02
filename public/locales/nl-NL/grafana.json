@@ -883,7 +883,8 @@
       "label-disabled": "Gegevensbron",
       "message": {
         "please-select-a-data-source": "Selecteer een gegevensbron"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "De periode waarin aan de drempelvoorwaarde moet worden voldaan om een waarschuwing te activeren. Als je 'Geen' selecteert, wordt de waarschuwing onmiddellijk geactiveerd zodra aan de voorwaarde is voldaan.",
@@ -1937,7 +1938,8 @@
           "title": "Gegevensbron"
         },
         "label": "Gegevensbron",
-        "required-message": "Selecteer een gegevensbron"
+        "required-message": "Selecteer een gegevensbron",
+        "rules-sources-error": ""
       },
       "error": "Kan waarschuwingsregels niet importeren: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Voorbeeldweergave van configuratie",
         "preview-rules-aria": "Voorbeeld waarschuwingsregels bekijken",
         "routing": "Meldingsroutering",
-        "routing-none": "Geen beleidsboom geselecteerd",
         "routing-tree": "Beleidsboom: {{name}}",
         "rules-error": "",
         "rules-skipped": "Waarschuwingsregels worden niet geïmporteerd.",
@@ -3189,6 +3190,7 @@
         },
         "group-name": "Naam evaluatiegroep",
         "group-text": "Alle regels in de geselecteerde groep worden elke {{evaluateEvery}} geëvalueerd.",
+        "grouped-rule-description": "",
         "interval-label": "Evaluatie-interval",
         "new-group": "Nieuwe evaluatiegroep",
         "pause": {
@@ -3196,8 +3198,7 @@
           "recording": "Schakel in om de evaluatie voor deze opnameregel te pauzeren."
         },
         "select-folder-first-tooltip": "Selecteer eerst een map",
-        "ungroup-warning": "Deze actie is onomkeerbaar. Nadat je het hebt opgeslagen, kun je het niet meer aan een groep toevoegen.",
-        "ungroup-warning-title": "Hiermee wordt de waarschuwingsregel uit de groep verwijderd"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3292,6 +3293,8 @@
         "action": "Regels bekijken in Prometheus Alerting",
         "body": "Hun waarschuwings- en opnameregels worden hier niet meer weergegeven.",
         "inline-action": "Weergeven",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} gegevensbron wordt beheerd door de Prometheus Alerting-plug-in",
         "inline_other": "{{count}} gegevensbronnen worden beheerd door de Prometheus Alerting-plug-in",
         "title_one": "{{count}} gegevensbron wordt beheerd door de Prometheus Alerting-plug-in",
@@ -3341,6 +3344,10 @@
       "return-button": {
         "title": "Waarschuwingsregels"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Nieuwe ervaring gebruiken",
         "view-previous-experience-deprecated": "Terug naar de vorige ervaring (verouderd)"
@@ -3353,6 +3360,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Er is een fout opgetreden bij het laden van regels",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Kan Grafana-regelsconfiguratie niet laden:",
       "failed-to-load-grafana-rules-state": "Kan Grafana-regelsstatus niet laden:",
       "failed-to-load-rules-config": "Kan regelsconfiguratie vanuit <2>{{dataSource}}</2> niet laden",
@@ -4342,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Wissen",
-      "text-loading": "Laden..."
+      "text-loading": "Laden...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sorry, je hebt niet de vereiste toestemmingen om waarschuwingsregels te lezen.",
@@ -4968,6 +4977,10 @@
       "cancel-label": "Annuleren",
       "create-label": "Aanmaken",
       "name-label": "Mapnaam"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Aanmaken",
@@ -6613,6 +6626,10 @@
       "paused": "Dit dashboard is gepauzeerd door de beheerder",
       "try-again-later": "Probeer het later opnieuw"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Ben je zeker dat je dit paneel wilt verwijderen?"
@@ -8069,6 +8086,9 @@
       "title-delete-all-transformations": "Alle transformaties verwijderen?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -10516,6 +10536,25 @@
         "otherGroup": "Anders"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -11034,6 +11073,11 @@
         "placement-options": {
           "label-bottom": "Onder",
           "label-right": "Rechts"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11129,6 +11173,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Eén-klik"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Link toevoegen",
@@ -11663,14 +11710,12 @@
       "remove-button": "{{children}} verwijderen"
     },
     "viz-legend": {
-      "all-series-selected": "Alle reeksen geselecteerd",
       "clear-filters": "Alles wissen",
       "color-picker": "Kleur bewerken voor {{seriesName}}",
       "faceted-by-labels": "Op labels",
       "faceted-by-name": "Op naam",
       "faceted-deselect-all": "Alles deselecteren",
       "faceted-select-all": "Alles selecteren",
-      "only-this-series-selected": "Slechts {{label}} geselecteerd",
       "pin-filter": "Vastzetten op zijbalk",
       "right-axis-indicator": "(rechter y-as)",
       "series-visibility": "Zichtbaarheid van reeksen",
@@ -12735,6 +12780,8 @@
       "has-error": "Bevat fouten",
       "has-error-fields": "Bevat foutvelden",
       "has-stacktrace": "Heeft een stacktrace",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Is bemonsterd",
       "show-less": "minder weergeven",
       "show-more": "meer weergeven",
@@ -13785,6 +13832,7 @@
       "open": "Hoofdmenu",
       "pin-error": "Kan vastgezette menu-items niet bijwerken",
       "pinned-list-label": "Vastgezette items",
+      "section-resize": "",
       "undock": "Menu ontkoppelen"
     },
     "megamenu-item": {
@@ -13983,12 +14031,32 @@
         "undo-label": "Bewerking door Assistant"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Annuleren",
       "confirm-discard": "Negeren",
       "confirm-keep": "Behouden",
       "confirm-text": "Wil je de wijzigingen behouden die je hebt aangebracht tijdens het bekijken van deze notitieboek?",
       "confirm-title": "Niet-opgeslagen paneelwijzigingen"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -14005,6 +14073,8 @@
       "error-conflict": "Dit notitieboek is gewijzigd terwijl je er iets aan toevoegde. Probeer het paneel opnieuw toe te voegen aan de nieuwste versie.",
       "error-generic": "Kan het paneel niet toevoegen aan het notitieboek",
       "error-open-conflict": "Dit notitieboek is gewijzigd sinds het werd geopend. Laad het opnieuw en probeer het opnieuw.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Kan notitieboeken niet laden",
       "list-error-body": "Er ging iets mis bij het laden van je notitieboeken. Probeer het opnieuw of maak in plaats daarvan een nieuw notitieboek.",
       "list-label": "Notitieboeken",
@@ -14045,7 +14115,8 @@
       "conflict-confirm": "Opslaan en overschrijven",
       "conflict-text": "Wil je dit notitieblok nog steeds opslaan?",
       "conflict-title": "Iemand anders heeft dit notitieblok bijgewerkt",
-      "error-conflict": "Iemand anders heeft dit notitieblok eerder opgeslagen."
+      "error-conflict": "Iemand anders heeft dit notitieblok eerder opgeslagen.",
+      "error-title": ""
     },
     "delete": {
       "body": "Weet je zeker dat je \"{{title}}\" wilt verwijderen?",
@@ -14198,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Kies een kleur, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Kleurenseries op",
       "reverse-label": ""
     },
@@ -14486,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Afspeellijstitem, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Meerdere items gevonden: {{items}}",
       "no-dashboards-found": "Geen dashboards gevonden",
       "not-found": "Niet gevonden: {{items}}"
@@ -14522,6 +14604,7 @@
       "add-title-label": "Op titel toevoegen",
       "cancel": "Annuleren",
       "heading": "Dashboards toevoegen",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5 min",
       "interval-required": "Interval is vereist",
@@ -15434,6 +15517,7 @@
       "actions": "",
       "classic-file-provisioning": "Beheerd door: Bestandsprocedure",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Beheerd door: Kubectl",
       "manage-repository": "Repository beheren",
       "plugin": "Beheerd door: Plugin {{id}}",
@@ -17295,6 +17379,13 @@
       "wide-list": "Brede lijst",
       "wide-list-desc": "Horizontaal, naam en waarde, gebiedssparkline, één kleur"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "Stat",
       "stat-color-background": "Stat - kleur achtergrond",
@@ -17842,6 +17933,10 @@
       "time-zone-option": "Tijdzone",
       "time-zone-selection": "Selectie van tijdzones"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Tijdsbereik toepassen",
       "default-error": "Voer een datum ({{dateExample}}) of relatieve tijd in ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17859,6 +17954,12 @@
       "to": "tot",
       "zoom-out-button": "Tijdsbereik uitzoomen",
       "zoom-out-tooltip-new": "Tijdsbereik uitzoomen <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Tijdsbereik toepassen",
@@ -18088,6 +18189,7 @@
           "binary-operation": "Binaire bewerking",
           "reduce-row": "Rij verkleinen",
           "row-index": "Rij-index",
+          "template": "",
           "unary-operation": "Unaire bewerking"
         }
       },
@@ -18790,6 +18892,18 @@
         "prepare-spatial-field": "Ruimtelijk veld voorbereiden",
         "transform": "Transformeren"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

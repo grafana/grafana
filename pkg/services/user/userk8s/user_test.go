@@ -2955,7 +2955,7 @@ func setupServiceAndCtx(t *testing.T, s svcTestSetup) (*UserK8sService, context.
 
 	ctx := contextWithReqContext()
 	if s.noReqContext {
-		ctx = context.Background()
+		ctx = t.Context()
 	}
 	if !s.noRequester && s.requesterOrgID != 0 {
 		ctx = identity.WithRequester(ctx, &identity.StaticRequester{OrgID: s.requesterOrgID})

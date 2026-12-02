@@ -34,15 +34,15 @@ func TestPluginSettingsStoreProvider(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			settings := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
-				"example-app": {Enabled: true, Pinned: true, JSONData: map[string]any{"endpoint": "before"}},
+				"example-app": {Enabled: true, JSONData: map[string]any{"endpoint": "before"}},
 				"other-app":   {Enabled: true, JSONData: map[string]any{"endpoint": "other"}},
 			}}
 			cfg := setting.NewCfg()
 			dw := dualwrite.ProvideServiceForTests(cfg)
-			deps := PluginDependencies{Cfg: cfg, DualWrite: dw}
+			deps := PluginDependencies{Cfg: cfg, DualWrite: dw, AccessClient: claims.FixedAccessClient(true)}
 			if local {
 				deps = ProvidePluginLoaderDependencies(nil, nil, nil, nil, settings, nil, nil,
-					nil, nil, nil, nil, nil, cfg, dw, nil, nil, nil, nil, nil).PluginDependencies
+					nil, claims.FixedAccessClient(true), nil, nil, nil, cfg, dw, nil, nil, nil, nil, nil).PluginDependencies
 			} else {
 				deps.Settings.LegacyStore = func(_ context.Context, id string) (grafanarest.Storage, error) {
 					return appsettings.NewLegacySettingsStore(id, id, settings), nil
@@ -80,7 +80,6 @@ func TestPluginSettingsStoreProvider(t *testing.T) {
 				var got apppluginV0.Settings
 				require.NoError(t, json.Unmarshal(res.Body.Bytes(), &got))
 				require.Equal(t, settings.Plugins[id].JSONData, got.Spec.JsonData.Object)
-				require.Equal(t, settings.Plugins[id].Pinned, got.Spec.Pinned)
 
 				got.Spec.JsonData.Object["endpoint"] = id + "-updated"
 				body, err := json.Marshal(got)
