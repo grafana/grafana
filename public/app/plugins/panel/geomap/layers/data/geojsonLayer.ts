@@ -53,15 +53,6 @@ interface StyleCheckerState {
   rule?: FeatureRuleConfig;
 }
 
-export const DEFAULT_STYLE_RULE: FeatureStyleConfig = {
-  style: defaultStyleConfig,
-  check: {
-    property: '',
-    operation: ComparisonOperation.EQ,
-    value: '',
-  },
-};
-
 export const geojsonLayer: MapLayerRegistryItem<GeoJSONMapperConfig> = {
   id: 'geojson',
   name: 'GeoJSON',
