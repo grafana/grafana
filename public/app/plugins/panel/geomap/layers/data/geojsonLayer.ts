@@ -9,7 +9,6 @@ import { map as rxjsmap, first } from 'rxjs/operators';
 
 import { type MapLayerRegistryItem } from '@grafana/data';
 import { getTemplateSrv } from '@grafana/runtime';
-import { ComparisonOperation } from '@grafana/schema';
 
 import { GeomapStyleRulesEditor } from '../../editor/GeomapStyleRulesEditor';
 import { StyleEditor } from '../../editor/StyleEditor';
@@ -52,15 +51,6 @@ interface StyleCheckerState {
   point?: Style | Style[];
   rule?: FeatureRuleConfig;
 }
-
-export const DEFAULT_STYLE_RULE: FeatureStyleConfig = {
-  style: defaultStyleConfig,
-  check: {
-    property: '',
-    operation: ComparisonOperation.EQ,
-    value: '',
-  },
-};
 
 export const geojsonLayer: MapLayerRegistryItem<GeoJSONMapperConfig> = {
   id: 'geojson',
