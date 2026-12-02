@@ -11,7 +11,10 @@ import (
 )
 
 // JitterStrategy represents a modifier to alert rule timing that affects how evaluations are distributed.
-// JitterByGroup and JitterByRule both jitter by evaluation unit: a sequence, or a rule that is not in one.
+// Jitter is either off or on; when on, it jitters by evaluation unit: a sequence, or a rule that is not in one.
+//
+// TODO: replace JitterStrategy with a boolean once grafana-enterprise and grafana-ruler stop mapping
+// JitterByGroup and JitterByRule to and from the ruler proto's jitter strategy.
 type JitterStrategy int
 
 func (s JitterStrategy) String() string {
@@ -21,23 +24,18 @@ func (s JitterStrategy) String() string {
 const (
 	JitterNever JitterStrategy = iota
 	JitterByGroup
+	// Deprecated: JitterByRule behaves like JitterByGroup.
 	JitterByRule
 )
 
-// JitterStrategyFrom returns the JitterStrategy indicated by the current Grafana feature toggles.
-func JitterStrategyFrom(cfg setting.UnifiedAlertingSettings, toggles featuremgmt.FeatureToggles) JitterStrategy {
-	strategy := JitterByGroup
+// JitterStrategyFrom returns the JitterStrategy indicated by the configuration.
+//
+// TODO: drop the unused toggles parameter together with JitterStrategy.
+func JitterStrategyFrom(cfg setting.UnifiedAlertingSettings, _ featuremgmt.FeatureToggles) JitterStrategy {
 	if cfg.DisableJitter {
 		return JitterNever
 	}
-	if toggles == nil {
-		return strategy
-	}
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	if toggles.IsEnabledGlobally(featuremgmt.FlagJitterAlertRulesWithinGroups) {
-		strategy = JitterByRule
-	}
-	return strategy
+	return JitterByGroup
 }
 
 // jitterOffsetInTicks gives the jitter offset for an evaluation unit, in terms of a number of ticks relative to

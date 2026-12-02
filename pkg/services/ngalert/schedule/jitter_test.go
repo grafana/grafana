@@ -6,8 +6,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestJitter(t *testing.T) {
@@ -75,4 +77,10 @@ func TestJitter(t *testing.T) {
 			require.Equal(t, offset(r, JitterByGroup), offset(r, JitterByRule))
 		}
 	})
+}
+
+func TestJitterStrategyFrom(t *testing.T) {
+	require.Equal(t, JitterByGroup, JitterStrategyFrom(setting.UnifiedAlertingSettings{}, featuremgmt.WithFeatures()))
+	require.Equal(t, JitterByGroup, JitterStrategyFrom(setting.UnifiedAlertingSettings{}, nil))
+	require.Equal(t, JitterNever, JitterStrategyFrom(setting.UnifiedAlertingSettings{DisableJitter: true}, featuremgmt.WithFeatures()))
 }
