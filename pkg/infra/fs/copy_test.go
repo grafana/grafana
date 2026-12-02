@@ -12,7 +12,7 @@ import (
 )
 
 func TestCopyFile(t *testing.T) {
-	src, err := os.CreateTemp("", "")
+	src, err := os.CreateTemp(t.TempDir(), "")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		err := os.RemoveAll(src.Name())
@@ -21,7 +21,7 @@ func TestCopyFile(t *testing.T) {
 	err = os.WriteFile(src.Name(), []byte("Contents"), 0600)
 	require.NoError(t, err)
 
-	dst, err := os.CreateTemp("", "")
+	dst, err := os.CreateTemp(t.TempDir(), "")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		err := os.RemoveAll(dst.Name())
@@ -80,7 +80,7 @@ func TestCopyFile_SameFile(t *testing.T) {
 func TestCopyFile_Permissions(t *testing.T) {
 	const perms = os.FileMode(0700)
 
-	src, err := os.CreateTemp("", "")
+	src, err := os.CreateTemp(t.TempDir(), "")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		err := os.RemoveAll(src.Name())
@@ -91,7 +91,7 @@ func TestCopyFile_Permissions(t *testing.T) {
 	err = os.Chmod(src.Name(), perms)
 	require.NoError(t, err)
 
-	dst, err := os.CreateTemp("", "")
+	dst, err := os.CreateTemp(t.TempDir(), "")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		err := os.RemoveAll(dst.Name())
@@ -110,7 +110,7 @@ func TestCopyFile_Permissions(t *testing.T) {
 // Test case where destination directory doesn't exist.
 func TestCopyFile_NonExistentDestDir(t *testing.T) {
 	// nolint:gosec
-	src, err := os.CreateTemp("", "")
+	src, err := os.CreateTemp(t.TempDir(), "")
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		err := os.RemoveAll(src.Name())

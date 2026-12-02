@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -20,7 +19,7 @@ func TestIntegrationGetUserPermissions_ContractRegistrations(t *testing.T) {
 		t.Run(fmt.Sprintf("cache=%t", cache), func(t *testing.T) {
 			s := setupTestEnv(t, false)
 			s.cfg.RBAC.PermissionCache = cache
-			ctx := context.Background()
+			ctx := t.Context()
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleViewer}
 			baseline := accesscontrol.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}
 			fixed := accesscontrol.Permission{Action: "users:create"}

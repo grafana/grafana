@@ -1210,6 +1210,10 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 	return 0, err
 }
 
+func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
+	return k.latestResourceVersion(ctx)
+}
+
 func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, error) {
 	key, err := k.eventStore.LastEventKey(ctx)
 	if errors.Is(err, ErrNotFound) {
@@ -2225,6 +2229,9 @@ func applyPagination(keys []DataKey, lastSeenRV int64, sortAscending bool) []Dat
 	return pagedKeys
 }
 
+// A page or value read can stall, but a healthy scan may need many reads.
+const listModifiedSinceReadTimeout = 30 * time.Second
+
 // ListModifiedSince returns all resources that have changed since the given
 // resource version. If searchLookback is non-zero, a lookback window is applied
 // so that events committed concurrently with the previous call are not missed.
@@ -2281,7 +2288,12 @@ func (k *kvStorageBackend) ListModifiedSince(ctx context.Context, key Namespaced
 	// Events past the retention period may already be pruned.
 	useDataStore := time.Since(effectiveRvTime) > k.maxEventStoreAge()
 
-	latestEvent, err := k.eventStore.LastEventKey(ctx)
+	readCtx, cancel := context.WithTimeout(ctx, listModifiedSinceReadTimeout)
+	latestEvent, err := k.eventStore.LastEventKey(readCtx)
+	if readErr := readCtx.Err(); readErr != nil {
+		err = readErr
+	}
+	cancel()
 	if errors.Is(err, ErrNotFound) {
 		// A write committed since the caller's last successful call would still
 		// have its event, so an empty event store means nothing changed since.
@@ -2356,6 +2368,9 @@ func convertEventType(action DataAction) resourcepb.WatchEvent_Type {
 }
 
 func (k *kvStorageBackend) getValueFromDataStore(ctx context.Context, dataKey DataKey) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, listModifiedSinceReadTimeout)
+	defer cancel()
+
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.getValueFromDataStore")
 	defer span.End()
 
@@ -2369,7 +2384,7 @@ func (k *kvStorageBackend) getValueFromDataStore(ctx context.Context, dataKey Da
 		return []byte{}, err
 	}
 
-	return value, nil
+	return value, ctx.Err()
 }
 
 // listModifiedSinceDataStore skips resources whose latest version is at or above belowRv.
@@ -2377,7 +2392,7 @@ func (k *kvStorageBackend) listModifiedSinceDataStore(ctx context.Context, key N
 	return func(yield func(*ModifiedResource, error) bool) {
 		var lastSeenResource *ModifiedResource
 		var lastSeenDataKey DataKey
-		for dataKey, err := range k.dataStore.Keys(ctx, ListRequestKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}, SortOrderAsc) {
+		for dataKey, err := range k.dataStore.keys(ctx, ListRequestKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}, SortOrderAsc, listModifiedSinceReadTimeout) {
 			if err != nil {
 				yield(&ModifiedResource{}, err)
 				return
@@ -2454,7 +2469,7 @@ func (k *kvStorageBackend) listModifiedSinceEventStore(ctx context.Context, key 
 	return func(yield func(*ModifiedResource, error) bool) {
 		// we only care about the latest revision of every resource in the list
 		seen := make(map[string]struct{})
-		for evtKeyStr, err := range k.eventStore.ListKeysSince(ctx, sinceRv, SortOrderDesc) {
+		for evtKeyStr, err := range k.eventStore.listKeysSince(ctx, sinceRv, SortOrderDesc, listModifiedSinceReadTimeout) {
 			if err != nil {
 				yield(&ModifiedResource{}, err)
 				return
@@ -2525,7 +2540,7 @@ func (k *kvStorageBackend) ListHistory(ctx context.Context, req *resourcepb.List
 	if req.NextPageToken != "" {
 		token, err := GetContinueToken(req.NextPageToken)
 		if err != nil {
-			return 0, fmt.Errorf("invalid continue token: %w", err)
+			return 0, apierrors.NewBadRequest(fmt.Sprintf("invalid continue token: %v", err))
 		}
 		lastSeenRV = ToSnowflakeRV(token.ResourceVersion)
 		tokenSortAscending = token.SortAscending
@@ -2940,18 +2955,26 @@ func (k *kvStorageBackend) GetResourceStats(ctx context.Context, nsr NamespacedR
 	return k.dataStore.GetResourceStats(ctx, nsr, minCount)
 }
 
-// GetResourceStatsWithLimit is like GetResourceStats but stops counting each
-// namespace at countLimit. See dataStore.GetResourceStatsWithLimit.
+// GetResourceStatsWithLimit counts only live objects, up to countLimit per namespace.
 func (k *kvStorageBackend) GetResourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, false)
+}
+
+func (k *kvStorageBackend) getResourceStatsWithDeleted(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, true)
+}
+
+func (k *kvStorageBackend) resourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.GetResourceStatsWithLimit", trace.WithAttributes(
 		attribute.String("namespace", nsr.Namespace),
 		attribute.String("group", nsr.Group),
 		attribute.String("resource", nsr.Resource),
 		attribute.Int("countLimit", countLimit),
+		attribute.Bool("includeDeleted", includeDeleted),
 	))
 	defer span.End()
 
-	return k.dataStore.GetResourceStatsWithLimit(ctx, nsr, minCount, countLimit)
+	return k.dataStore.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, includeDeleted)
 }
 
 // ListStoredResources discovers resource identities in the storage backend.
@@ -3105,6 +3128,14 @@ func (b *kvStorageBackend) inBulkStep(ctx context.Context, fn func(context.Conte
 func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings, iter BulkRequestIterator) (*resourcepb.BulkResponse, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.ProcessBulk")
 	defer span.End()
+
+	// Checked before the collections are cleared, so a rejected import keeps
+	// the data already stored there.
+	for _, key := range setting.Collection {
+		if errs := validation.IsValidNewObjectScope(key.Namespace, key.Name); errs != nil {
+			return nil, apierrors.NewBadRequest(errs[0])
+		}
+	}
 
 	usingExternalTx := false
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
@@ -3268,7 +3299,11 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 				continue
 			}
 
-			if errs := validation.IsReservedName(dataKey.Name); errs != nil {
+			errs := validation.IsReservedName(dataKey.Name)
+			if errs == nil {
+				errs = validation.IsValidNewObjectScope(dataKey.Namespace, dataKey.Name)
+			}
+			if errs != nil {
 				rsp.Rejected = append(rsp.Rejected, &resourcepb.BulkResponse_Rejected{
 					Key:    req.Key,
 					Action: req.Action,

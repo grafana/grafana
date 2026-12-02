@@ -98,7 +98,7 @@ func TestGetPluginDashboards(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.desc, func(t *testing.T) {
-				resp, err := s.LoadPluginDashboard(context.Background(), tc.req)
+				resp, err := s.LoadPluginDashboard(t.Context(), tc.req)
 				tc.errorFn(t, err)
 				tc.respValueFn(t, resp)
 
@@ -153,7 +153,7 @@ func TestGetPluginDashboards(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.desc, func(t *testing.T) {
-				resp, err := s.ListPluginDashboards(context.Background(), tc.req)
+				resp, err := s.ListPluginDashboards(t.Context(), tc.req)
 				tc.errorFn(t, err)
 				tc.respValueFn(t, resp)
 
