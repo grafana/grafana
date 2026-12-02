@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -106,6 +107,7 @@ func (p *simpleClientProvider) GetOrCreateHandler(namespace string) client.K8sHa
 
 // This is used just so wire has something unique to return
 type DashboardsAPIBuilder struct {
+	panelReleaseWriter      panelReleaseWriter
 	dashboardService        dashboards.DashboardService
 	features                featuremgmt.FeatureToggles
 	accessControl           accesscontrol.AccessControl
@@ -166,7 +168,8 @@ func RegisterAPIService(
 	dashboardActivityChannel live.DashboardActivityChannel,
 	configProvider configprovider.ConfigProvider,
 ) *DashboardsAPIBuilder {
-	cfg, err := configProvider.Get(context.Background())
+	ctx := context.Background()
+	cfg, err := configProvider.Get(ctx)
 	if err != nil {
 		logging.DefaultLogger.Error("failed to load settings configuration instance", "stackId", cfg.StackID, "err", err)
 		return nil
@@ -212,6 +215,9 @@ func RegisterAPIService(
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
 	}
 
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRegisterAPIServer, false, openfeature.TransactionContext(ctx)) {
+		builder.panelReleaseWriter = newPanelReleaseWriter(restConfigProvider)
+	}
 	// Opt into the App Platform permission path (lazy ResourcePermission client) when the flag is on.
 	if features.IsEnabledGlobally(featuremgmt.FlagKubernetesAuthzResourcePermissionApis) { //nolint:staticcheck
 		builder.restConfigProvider = restConfigProvider
@@ -359,9 +365,15 @@ func (b *DashboardsAPIBuilder) Validate(ctx context.Context, a admission.Attribu
 		case admission.Delete:
 			return b.validateDelete(ctx, a)
 		case admission.Create:
-			return b.validateCreate(ctx, a, o)
+			if err := b.validateCreate(ctx, a, o); err != nil {
+				return err
+			}
+			return b.preparePanelReleases(ctx, a)
 		case admission.Update:
-			return b.validateUpdate(ctx, a, o)
+			if err := b.validateUpdate(ctx, a, o); err != nil {
+				return err
+			}
+			return b.preparePanelReleases(ctx, a)
 		case admission.Connect:
 			return nil
 		}
@@ -1044,6 +1056,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 			b.accessClient,
 			newDTOFunc,
 			nil, // no publicDashboardService in standalone mode
+			false,
 		)
 		if err != nil {
 			return err
@@ -1068,6 +1081,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 		b.accessClient,
 		newDTOFunc,
 		b.publicDashboardService,
+		b.panelReleaseWriter != nil,
 	)
 	if err != nil {
 		return err

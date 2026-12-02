@@ -28,6 +28,7 @@ type dtoBuilder = func(dashboard runtime.Object, access *dashboard.DashboardAcce
 
 // The DTO returns everything the UI needs in a single request
 type DTOConnector struct {
+	panelReleaseSave       bool
 	getter                 rest.Getter
 	accessClient           authlib.AccessClient
 	builder                dtoBuilder
@@ -40,8 +41,10 @@ func NewDTOConnector(
 	accessClient authlib.AccessClient,
 	builder dtoBuilder,
 	publicDashboardService publicdashboards.Service,
+	panelReleaseSave bool,
 ) (rest.Storage, error) {
 	return &DTOConnector{
+		panelReleaseSave:       panelReleaseSave,
 		getter:                 getter,
 		accessClient:           accessClient,
 		builder:                builder,
@@ -99,6 +102,9 @@ func (r *DTOConnector) Connect(ctx context.Context, name string, opts runtime.Ob
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if r.panelReleaseSave {
+			w.Header().Set(panelReleaseSaveHeader, "1")
+		}
 		// Skip the access info and return the dashboard that may be loaded with large object support
 		if req.URL.Query().Get("includeAccess") == "false" {
 			responder.Object(200, rawobj)
