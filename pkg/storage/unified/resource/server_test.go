@@ -893,7 +893,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -940,7 +940,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -1060,7 +1060,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: %d
 `, tt.limit)
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1126,7 +1126,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1271,7 +1271,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 	tcr := tracing.NewNoopTracerService()
 	overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
