@@ -9,7 +9,6 @@ import { map as rxjsmap, first } from 'rxjs/operators';
 
 import { type MapLayerRegistryItem } from '@grafana/data';
 import { getTemplateSrv } from '@grafana/runtime';
-import { ComparisonOperation } from '@grafana/schema';
 
 import { GeomapStyleRulesEditor } from '../../editor/GeomapStyleRulesEditor';
 import { StyleEditor } from '../../editor/StyleEditor';
