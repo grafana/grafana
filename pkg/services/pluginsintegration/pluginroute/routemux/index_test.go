@@ -32,7 +32,7 @@ func TestRouteIndexCandidate(t *testing.T) {
 	require.Empty(t, problems)
 	index := newRouteIndex("g.ext.grafana.app")
 	for _, route := range routes {
-		index.add("v1", route)
+		index.add("v1", route, anyMethod)
 	}
 
 	root := "/apis/g.ext.grafana.app/v1/"

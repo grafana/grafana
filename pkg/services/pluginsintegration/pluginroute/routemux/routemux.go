@@ -43,11 +43,13 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 			// manifestroutes.Parse has already registered every declared
 			// pattern on a scratch mux, and definition.WithTrailingSlashes every
 			// pattern it adds, so registering them again cannot fail.
+			var declared methodSet
 			for method := range manifestroutes.Operations(&route.Operations) {
 				mux.Handle(method+" "+root+route.Pattern, handler)
+				declared |= methodBit(method)
 				mounted++
 			}
-			index.add(version.Name, route)
+			index.add(version.Name, route, declared)
 		}
 	}
 	if mounted == 0 {
@@ -61,7 +63,7 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 		// The path is a route's, since paths the apiserver serves are never
 		// mounted, so an undeclared method is refused here rather than passed on
 		// to answer 404.
-		if allowed := allowedMethods(mux, r); len(allowed) > 0 {
+		if allowed := allowedMethods(mux, r, index.methods(r.URL.Path)); len(allowed) > 0 {
 			methodNotAllowed(w, r, allowed)
 			return
 		}
@@ -92,15 +94,31 @@ var servedMethods = []string{
 // ServeMux makes for its own 405s, leaving out the fallback. Registering a
 // method-less pattern per path instead would conflict with another route's
 // wildcard.
-func allowedMethods(mux *http.ServeMux, r *http.Request) []string {
+//
+// declared holds the methods of the routes indexed under r's path, which are
+// the only routes that can match it, so only those methods are looked up. r's
+// own method has already failed to match.
+func allowedMethods(mux *http.ServeMux, r *http.Request, declared methodSet) []string {
+	declared &^= methodBit(r.Method)
 	var allowed []string
 	// A shallow copy is enough to look up a route, and this runs for every
 	// request the apiserver serves, so the headers are not cloned.
 	probe := *r
+	get := false
 	for _, method := range servedMethods {
+		bit := methodBit(method)
+		if declared&bit == 0 {
+			// ServeMux matches HEAD against a GET pattern, so with no HEAD
+			// operation to match, HEAD is served exactly when GET is.
+			if method == http.MethodHead && get {
+				allowed = append(allowed, method)
+			}
+			continue
+		}
 		probe.Method = method
 		if _, pattern := mux.Handler(&probe); pattern != "" && pattern != fallbackPattern {
 			allowed = append(allowed, method)
+			get = get || method == http.MethodGet
 		}
 	}
 	return allowed
