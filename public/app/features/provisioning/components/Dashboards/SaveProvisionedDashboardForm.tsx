@@ -93,6 +93,7 @@ export function SaveProvisionedDashboardForm({
   // what was written — on the update path getSaveModel() would re-include values the
   // save-option toggles omitted.
   const savedSpecRef = useRef<Dashboard | DashboardV2Spec | undefined>(undefined);
+  const saveAsSourceRef = useRef<typeof dashboard.state | undefined>(undefined);
   const mountedRef = useRef(true);
   useEffect(() => {
     return () => {
@@ -250,7 +251,7 @@ export function SaveProvisionedDashboardForm({
       const model = savedSpecRef.current ?? dashboard.getSaveModel();
       const resourceData = wrapper.resource.upsert || wrapper.resource.dryRun;
       const saveResponse = createSaveResponseFromResource(resourceData);
-      await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid);
+      await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid, saveAsSourceRef.current);
       dashboardWatcher.clearIgnoreSave();
       if (pendingChanges) {
         await finishCommittingPendingChanges(dashboard, pendingChanges, { showSaved });
@@ -434,6 +435,7 @@ export function SaveProvisionedDashboardForm({
     // Deriving from body.spec avoids re-running getSaveAsModel() on the new/save-as path.
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     savedSpecRef.current = body.spec as Dashboard | DashboardV2Spec;
+    saveAsSourceRef.current = isNew ? dashboard.state : undefined;
 
     reportInteraction('grafana_provisioning_dashboard_save_submitted', {
       workflow,
