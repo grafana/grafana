@@ -536,8 +536,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.False(t, e.dashboardExists(bad))
 	})
 	// The controller deletes the contents as its own identity, so the requester's access to them is
-	// checked when the delete is requested: alert.rules:delete and dashboards:delete on the folder, and
-	// folders:write on its parent.
+	// checked when the delete is requested: alert.rules:delete, dashboards:delete, and variables:delete
+	// on the folder, and folders:write on its parent.
 	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
 		t.Helper()
 		actions := append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
@@ -554,8 +554,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		name    string
 		granted []string
 	}{
-		{"alert rules", []string{dashboards.ActionDashboardsDelete}},
-		{"dashboards", []string{accesscontrol.ActionAlertingRuleDelete}},
+		{"alert rules", []string{dashboards.ActionDashboardsDelete, accesscontrol.ActionVariablesDelete}},
+		{"dashboards", []string{accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}},
+		{"variables", []string{accesscontrol.ActionAlertingRuleDelete, dashboards.ActionDashboardsDelete}},
 	} {
 		t.Run("a delete without delete access to "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
 			name := "denied-" + strings.ReplaceAll(tc.name, " ", "")
@@ -590,7 +591,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		e.waitIndexed("e2e-allowed-a", 2)
 		e.waitIndexed("e2e-allowed-b", 1)
 		e.waitIndexed("e2e-allowed-c", 1)
-		user := userWith(t, "allowed", accesscontrol.ActionAlertingRuleDelete, dashboards.ActionDashboardsDelete)
+		user := userWith(t, "allowed", accesscontrol.ActionAlertingRuleDelete, dashboards.ActionDashboardsDelete,
+			accesscontrol.ActionVariablesDelete)
 
 		startController(t, nil)
 		zero := int64(0)
