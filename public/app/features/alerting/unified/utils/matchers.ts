@@ -28,6 +28,15 @@ const matcherOperators = [
   MatcherOperator.equal,
 ];
 
+export function looseParseMatcher(matcherQuery: string): Matcher | undefined {
+  try {
+    return parseMatcher(matcherQuery);
+  } catch {
+    // Try to createa a matcher than matches all values for a given key
+    return { name: matcherQuery, value: '', isRegex: true, isEqual: true };
+  }
+}
+
 /**
  * Parse a single matcher, examples:
  *  foo="bar" => { name: foo, value: bar, isRegex: false, isEqual: true }
