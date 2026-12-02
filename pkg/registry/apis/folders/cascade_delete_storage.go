@@ -745,12 +745,12 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	if err := checkDeletePreconditions(f, options); err != nil {
 		return nil, false, err
 	}
-	// Validate once, before stamping, so a rejected delete leaves no stamp; the stamp only changes status.
+	// Validate before stamping so a rejected delete leaves no stamp. The delete that marks the folder
+	// terminating validates again: content added meanwhile does not change the folder's version.
 	if deleteValidation != nil {
 		if err := deleteValidation(ctx, f); err != nil {
 			return nil, false, err
 		}
-		deleteValidation = rest.ValidateAllObjectFunc
 	}
 	svcCtx := identity.WithServiceIdentityContext(base, ns.OrgID)
 	stamped, err := s.recordCascadeDeleteRequester(svcCtx, f, requester)

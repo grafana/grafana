@@ -316,7 +316,7 @@ func TestCascadeDelete_ClearsARequesterLeftOnALiveFolder(t *testing.T) {
 	require.NotNil(t, store.existing["root"].DeletionTimestamp)
 }
 
-func TestCascadeDelete_ValidatesOnceWhenStamping(t *testing.T) {
+func TestCascadeDelete_ValidatesTheDeleteThatMarksTheFolderTerminating(t *testing.T) {
 	count := func(calls *int) rest.ValidateObjectFunc {
 		return func(context.Context, runtime.Object) error { *calls++; return nil }
 	}
@@ -327,7 +327,7 @@ func TestCascadeDelete_ValidatesOnceWhenStamping(t *testing.T) {
 		var calls int
 		_, _, err := s.Delete(requesterCtx(requesterUser), "root", count(&calls), forceDelete())
 		require.NoError(t, err)
-		require.Equal(t, 1, calls)
+		require.Equal(t, 2, calls, "once before the stamp, once in the delete")
 	})
 
 	t.Run("a delete whose stamp failed", func(t *testing.T) {
@@ -337,6 +337,24 @@ func TestCascadeDelete_ValidatesOnceWhenStamping(t *testing.T) {
 		var calls int
 		_, _, err := s.Delete(requesterCtx(requesterUser), "root", count(&calls), forceDelete())
 		require.NoError(t, err)
-		require.Equal(t, 1, calls)
+		require.Equal(t, 2, calls)
+	})
+
+	t.Run("content added while the stamp is written rejects the delete", func(t *testing.T) {
+		setRequesterToggles(t, true)
+		store, status, s := newRequesterStore()
+		var childCreated bool
+		status.before = func() { childCreated = true }
+		notEmptyOnRecheck := func(context.Context, runtime.Object) error {
+			if childCreated {
+				return apierrors.NewBadRequest("folder is not empty")
+			}
+			return nil
+		}
+
+		_, _, err := s.Delete(requesterCtx(requesterUser), "root", notEmptyOnRecheck, forceDelete())
+		require.True(t, apierrors.IsBadRequest(err), "got %v", err)
+		require.Nil(t, store.existing["root"].DeletionTimestamp)
+		require.Nil(t, store.existing["root"].Status.CascadeDelete.Requester, "the stamp is cleared")
 	})
 }
