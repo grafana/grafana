@@ -192,8 +192,8 @@ func (ds *distributorServer) HybridSearch(ctx context.Context, r *resourcepb.Hyb
 		ns = r.GetKey().GetNamespace()
 	}
 	if ns == "" {
-		// With tenant attribution, fail over only if the replica confirms it never attempted to charge quota.
-		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, r.GetQuotaTenantNamespace() == "", ResourceClient.HybridSearch)
+		// All cluster queries can charge service quota, including calls without tenant attribution.
+		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, false, ResourceClient.HybridSearch)
 	}
 	return distributeWithFailover(ctx, ds, ns, "HybridSearch", r, ResourceClient.HybridSearch)
 }

@@ -289,13 +289,19 @@ func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 		wantAttempts int
 	}{
 		{
-			name: "key selector", wantAttempts: 2,
+			name: "key selector with ambiguous failure", wantAttempts: 1,
 			request: &resourcepb.HybridSearchRequest{
 				Key: &resourcepb.ResourceKey{Group: group, Resource: resource}, Query: "database",
 			},
 		},
 		{
-			name: "resources selector", wantAttempts: 2,
+			name: "resources selector with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
+			},
+		},
+		{
+			name: "resources selector with pre-quota failure", preQuota: true, wantAttempts: 2,
 			request: &resourcepb.HybridSearchRequest{
 				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
 			},
