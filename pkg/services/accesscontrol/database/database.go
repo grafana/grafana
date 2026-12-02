@@ -2,15 +2,18 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 )
 
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/accesscontrol/database")
@@ -218,6 +221,7 @@ func (s *AccessControlStore) SearchUsersPermissions(ctx context.Context, orgID i
 		Scope  string `xorm:"scope"`
 	}
 	dbPerms := make([]UserRBACPermission, 0)
+	var searchPrefix string
 
 	if err := s.sql.WithDbSession(ctx, func(sess *db.Session) error {
 		roleNameFilterJoin := ""
@@ -258,7 +262,12 @@ func (s *AccessControlStore) SearchUsersPermissions(ctx context.Context, orgID i
 		SELECT
 			user_id,
 			p.action,
-			p.scope
+			p.scope`
+		if ctx.Done() != nil && s.sql.GetDBType() == migrator.MySQL {
+			searchPrefix = strings.TrimSpace(q) + " /* grafana-permission-search:" + uuid.NewString() + " */"
+			q = searchPrefix
+		}
+		q += `
 		FROM (
 			` + direct + `
 			UNION ALL
@@ -318,6 +327,11 @@ func (s *AccessControlStore) SearchUsersPermissions(ctx context.Context, orgID i
 
 		return sess.SQL(q, params...).Find(&dbPerms)
 	}); err != nil {
+		if searchPrefix != "" && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			if killErr := interruptMySQLPermissionSearch(ctx, s.sql.GetEngine().DB().DB, searchPrefix); killErr != nil {
+				return nil, errors.Join(err, fmt.Errorf("interrupt MySQL permission search: %w", killErr))
+			}
+		}
 		return nil, err
 	}
 
