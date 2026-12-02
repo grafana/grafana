@@ -88,9 +88,9 @@ export function buildDashboardDetails(dashboard: GnetDashboard): DashboardDetail
 }
 
 /**
- * Navigate to dashboard template route with mappings
+ * The dashboard template route with mappings
  */
-export function navigateToTemplate(
+export function getCommunityTemplateUrl(
   dashboardTitle: string,
   gnetId: number,
   datasourceUid: string,
@@ -100,7 +100,7 @@ export function navigateToTemplate(
   contentKind: ContentKind,
   datasourceTypes?: string[],
   assistantSource?: AssistantSource
-): void {
+): string {
   const searchParams = new URLSearchParams({
     datasource: datasourceUid,
     title: dashboardTitle,
@@ -122,10 +122,7 @@ export function navigateToTemplate(
     searchParams.set('assistantSource', assistantSource);
   }
 
-  locationService.push({
-    pathname: DASHBOARD_LIBRARY_ROUTES.Template,
-    search: searchParams.toString(),
-  });
+  return `${DASHBOARD_LIBRARY_ROUTES.Template}?${searchParams.toString()}`;
 }
 
 interface UseCommunityDashboardParams {
@@ -135,6 +132,12 @@ interface UseCommunityDashboardParams {
   eventLocation: EventLocation;
   onShowMapping?: (context: MappingContext) => void;
   assistantSource?: AssistantSource;
+  /**
+   * Opens the template page once the dashboard is fetched and its data sources mapped, in place of navigating to it:
+   * Customize with Assistant starts the Assistant from it there, so the Assistant never opens on a dashboard that
+   * failed to load or whose mapping the user cancelled.
+   */
+  openTemplate?: (templateUrl: string) => void;
 }
 
 /**
@@ -249,6 +252,7 @@ export async function onUseCommunityDashboard({
   eventLocation,
   onShowMapping,
   assistantSource,
+  openTemplate = (templateUrl) => locationService.push(templateUrl),
 }: UseCommunityDashboardParams): Promise<void> {
   // Note: item_clicked tracking is done by the caller (CommunityDashboardSection or SuggestedDashboards)
   // with the correct discoveryMethod before calling this function
@@ -283,16 +287,18 @@ export async function onUseCommunityDashboard({
 
     if (!needsMapping) {
       // No mapping needed - all datasources auto-mapped, no constants
-      navigateToTemplate(
-        dashboard.name,
-        dashboard.id,
-        datasourceUid,
-        mappingResult.mappings,
-        sourceEntryPoint,
-        eventLocation,
-        CONTENT_KINDS.COMMUNITY_DASHBOARD,
-        datasourceTypes,
-        assistantSource
+      openTemplate(
+        getCommunityTemplateUrl(
+          dashboard.name,
+          dashboard.id,
+          datasourceUid,
+          mappingResult.mappings,
+          sourceEntryPoint,
+          eventLocation,
+          CONTENT_KINDS.COMMUNITY_DASHBOARD,
+          datasourceTypes,
+          assistantSource
+        )
       );
     } else {
       // Show mapping form for unmapped datasources and/or constants
@@ -305,16 +311,18 @@ export async function onUseCommunityDashboard({
           existingMappings: mappingResult.mappings,
           contentKind: CONTENT_KINDS.COMMUNITY_DASHBOARD,
           onInterpolateAndNavigate: (mappings) =>
-            navigateToTemplate(
-              dashboard.name,
-              dashboard.id,
-              datasourceUid,
-              mappings,
-              sourceEntryPoint,
-              eventLocation,
-              CONTENT_KINDS.COMMUNITY_DASHBOARD,
-              datasourceTypes,
-              assistantSource
+            openTemplate(
+              getCommunityTemplateUrl(
+                dashboard.name,
+                dashboard.id,
+                datasourceUid,
+                mappings,
+                sourceEntryPoint,
+                eventLocation,
+                CONTENT_KINDS.COMMUNITY_DASHBOARD,
+                datasourceTypes,
+                assistantSource
+              )
             ),
         });
       }

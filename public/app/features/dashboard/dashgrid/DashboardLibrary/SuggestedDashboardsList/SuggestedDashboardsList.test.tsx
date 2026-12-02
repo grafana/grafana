@@ -2,15 +2,24 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
 import { locationService } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { TrackingProvider } from '../TrackingContext';
 import { fetchCommunityDashboards } from '../api/dashboardLibraryApi';
 import { EVENT_LOCATIONS, SOURCE_ENTRY_POINTS } from '../constants';
 import { type GnetDashboard } from '../types';
 import { onUseCommunityDashboard } from '../utils/communityDashboardHelpers';
+import { openTemplateForAssistant } from '../utils/openTemplateForAssistant';
 import { createMockGnetDashboard, createMockPluginDashboard } from '../utils/test-utils';
 
 import { SuggestedDashboardsList } from './SuggestedDashboardsList';
+
+jest.mock('../utils/openTemplateForAssistant', () => ({ openTemplateForAssistant: jest.fn() }));
+
+jest.mock('@grafana/assistant', () => ({
+  ...jest.requireActual('@grafana/assistant'),
+  useAssistant: jest.fn(() => ({ isAvailable: true, openAssistant: jest.fn() })),
+}));
 
 jest.mock('../api/dashboardLibraryApi', () => ({
   fetchCommunityDashboards: jest.fn(),
@@ -228,6 +237,49 @@ describe('SuggestedDashboardsList', () => {
           dashboard: expect.objectContaining({ id: 1 }),
           datasourceUid: 'test-ds-uid',
         })
+      );
+    });
+  });
+
+  describe('Customize with Assistant', () => {
+    beforeEach(() => {
+      setTestFlags({ suggestedDashboardsAssistantButton: true });
+    });
+
+    it('opens the Assistant on a provisioned dashboard, from its draft where it can', async () => {
+      const dashboard = createMockPluginDashboard({ title: 'Click Me', uid: 'click-uid', pluginId: 'test-plugin' });
+      const { user } = await setup({ provisionedDashboards: [dashboard] });
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Click Me' }));
+
+      await waitFor(() => {
+        expect(openTemplateForAssistant).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /^\/dashboard\/template\?.*libraryItemId=click-uid.*&assistantSource=assistant_button$/
+          ),
+          expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding' })
+        );
+      });
+      expect(locationService.push).not.toHaveBeenCalled();
+    });
+
+    it('opens the Assistant on a community dashboard only once it is fetched and mapped', async () => {
+      mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
+      const { user } = await setup({ communityDashboards: [communityDashboard1] });
+      await waitFor(() => expect(screen.getByText('Community Dashboard 1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Community Dashboard 1' }));
+
+      await waitFor(() => expect(onUseCommunityDashboard).toHaveBeenCalled());
+      const { assistantSource, openTemplate } = jest.mocked(onUseCommunityDashboard).mock.calls[0][0];
+      expect(assistantSource).toBe('assistant_button');
+      // Nothing opens the Assistant until the dashboard's page is ready to open.
+      expect(openTemplateForAssistant).not.toHaveBeenCalled();
+
+      openTemplate?.('/dashboard/template?gnetId=1');
+      expect(openTemplateForAssistant).toHaveBeenCalledWith(
+        '/dashboard/template?gnetId=1',
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding' })
       );
     });
   });

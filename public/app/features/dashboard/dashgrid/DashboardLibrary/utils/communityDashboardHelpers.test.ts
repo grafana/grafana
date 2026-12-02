@@ -17,7 +17,7 @@ import {
   buildDashboardDetails,
   buildGrafanaComUrl,
   getLogoUrl,
-  navigateToTemplate,
+  getCommunityTemplateUrl,
   onUseCommunityDashboard,
   interpolateDashboardForCompatibilityCheck,
 } from './communityDashboardHelpers';
@@ -146,29 +146,21 @@ describe('communityDashboardHelpers', () => {
     });
   });
 
-  describe('navigateToTemplate', () => {
-    it('should navigate to the template route with the correct parameters', () => {
-      const dashboardTitle = 'Test Dashboard';
-      const gnetId = 123;
-      const datasourceUid = 'test-datasource';
-      const mappings: InputMapping[] = [];
-      const sourceEntryPoint = SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON;
-      const eventLocation = EVENT_LOCATIONS.MODAL_VIEW;
-      const contentKind = CONTENT_KINDS.COMMUNITY_DASHBOARD;
+  describe('getCommunityTemplateUrl', () => {
+    it('should build the template route with the correct parameters', () => {
+      const url = getCommunityTemplateUrl(
+        'Test Dashboard',
+        123,
+        'test-datasource',
+        [],
+        SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+        EVENT_LOCATIONS.MODAL_VIEW,
+        CONTENT_KINDS.COMMUNITY_DASHBOARD
+      );
 
-      const mockLocationServicePush = jest.fn();
-      locationService.push = mockLocationServicePush;
-
-      navigateToTemplate(dashboardTitle, gnetId, datasourceUid, mappings, sourceEntryPoint, eventLocation, contentKind);
-
-      expect(mockLocationServicePush).toHaveBeenCalledWith({
-        pathname: DASHBOARD_LIBRARY_ROUTES.Template,
-        search: expect.any(String),
-      });
-
-      const callArgs = mockLocationServicePush.mock.calls[0][0];
-      const searchParams = new URLSearchParams(callArgs.search);
-
+      const [pathname, search] = url.split('?');
+      expect(pathname).toBe(DASHBOARD_LIBRARY_ROUTES.Template);
+      const searchParams = new URLSearchParams(search);
       expect(searchParams.get('title')).toBe('Test Dashboard');
       expect(searchParams.get('gnetId')).toBe('123');
       expect(searchParams.get('datasource')).toBe('test-datasource');
@@ -243,12 +235,60 @@ describe('communityDashboardHelpers', () => {
       });
 
       expect(locationServicePushSpy).toHaveBeenCalled();
-      expect(locationServicePushSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          pathname: expect.any(String),
-          search: expect.stringContaining('gnetId=123'),
-        })
-      );
+      expect(locationServicePushSpy).toHaveBeenCalledWith(expect.stringContaining('gnetId=123'));
+    });
+
+    it('opens the template its caller’s way, once the dashboard is fetched and mapped', async () => {
+      const openTemplate = jest.fn();
+      mockFetchCommunityDashboard.mockResolvedValue({ json: createMockDashboardJson() });
+      mockTryAutoMapDatasources.mockResolvedValue({ allMapped: true, mappings: [], unmappedDsInputs: [] });
+      mockParseConstantInputs.mockReturnValue([]);
+
+      await onUseCommunityDashboard({
+        dashboard: createMockGnetDashboard(),
+        datasourceUid: 'test-ds-uid',
+        sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+        eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
+        assistantSource: 'assistant_button',
+        openTemplate,
+      });
+
+      expect(openTemplate).toHaveBeenCalledWith(expect.stringContaining('assistantSource=assistant_button'));
+      expect(locationServicePushSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens the template its caller’s way only once the user confirms the mapping', async () => {
+      const openTemplate = jest.fn();
+      const onShowMapping = jest.fn();
+      mockFetchCommunityDashboard.mockResolvedValue({ json: createMockDashboardJson() });
+      mockTryAutoMapDatasources.mockResolvedValue({
+        allMapped: false,
+        mappings: [],
+        unmappedDsInputs: [
+          {
+            name: 'DS_PROM',
+            pluginId: 'prometheus',
+            type: InputType.DataSource,
+            info: 'prometheus',
+            value: '',
+            label: 'Prometheus',
+          },
+        ],
+      });
+      mockParseConstantInputs.mockReturnValue([]);
+
+      await onUseCommunityDashboard({
+        dashboard: createMockGnetDashboard(),
+        datasourceUid: 'test-ds-uid',
+        sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+        eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
+        onShowMapping,
+        openTemplate,
+      });
+
+      expect(openTemplate).not.toHaveBeenCalled();
+      onShowMapping.mock.calls[0][0].onInterpolateAndNavigate([]);
+      expect(openTemplate).toHaveBeenCalledWith(expect.stringContaining('gnetId=123'));
     });
 
     it('should show mapping form when datasources are unmapped', async () => {
