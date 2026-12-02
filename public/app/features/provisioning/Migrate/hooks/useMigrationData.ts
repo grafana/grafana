@@ -7,6 +7,7 @@ import { useDispatch } from 'app/types/store';
 
 import { isAppGeneratedResource } from '../../utils/managedResource';
 import { type ListedResource, type ResourceKindInfo, resourceKindInfos } from '../../utils/resourceKinds';
+import { type FolderRef, type FolderWarning, type UnsupportedCounts } from '../unsupported';
 
 /**
  * A single resource that can be migrated, tagged with its kind so the selection
@@ -56,6 +57,18 @@ export interface FolderRow {
    * folder's row, not this one.
    */
   directResources: MigratableResource[];
+  /**
+   * Set when this folder, or a folder beneath or above it, holds resources the migration cannot
+   * move.
+   */
+  warning?: FolderWarning;
+  /** The unsupported resources directly in this folder, listed next to its other resources. */
+  unsupportedResources?: UnsupportedCounts;
+}
+
+/** A folder from the full folder list: its place in the tree, and its title to show in messages. */
+interface FolderListing extends FolderRef {
+  title: string;
 }
 
 interface State {
@@ -67,6 +80,12 @@ interface State {
    * of `data`.
    */
   containers: FolderRow[];
+  /**
+   * Every folder on the instance, including the ones with nothing to migrate. A folder that holds
+   * only unsupported resources has no row, but it still flags the folders above it, so the
+   * unsupported-resource roll-up needs the whole folder tree.
+   */
+  allFolders: FolderListing[];
   isLoading: boolean;
   isError: boolean;
   /**
@@ -247,6 +266,7 @@ export function useMigrationData(
   const [state, setState] = useState<State>({
     data: [],
     containers: [],
+    allFolders: [],
     isLoading: true,
     isError: false,
     failedKinds: [],
@@ -299,6 +319,9 @@ export function useMigrationData(
       setState({
         data: rows,
         containers,
+        allFolders: folders
+          .filter((folder) => !isAppGeneratedResource(folder.uid))
+          .map(({ uid, title, parentUid }) => ({ uid, title, parentUid })),
         isLoading: false,
         isError,
         failedKinds,
