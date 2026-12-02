@@ -1,8 +1,10 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { type ReactNode } from 'react';
+import { OpenFeatureProvider } from '@openfeature/react-sdk';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { type ReactElement, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom-v5-compat';
 
-import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { DashboardLibraryInteractions } from 'app/features/dashboard/dashgrid/DashboardLibrary/interactions';
 
 import { getMockDataSource } from '../mocks/dataSourcesMocks';
@@ -10,6 +12,15 @@ import { trackBuildDashboardDropdownClicked, trackCreateDashboardClicked, trackD
 
 import { BuildDashboardButton } from './BuildDashboardButton';
 import { type SuggestedDashboardsLoaderChildProps } from './SuggestedDashboardsLoader';
+
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <MemoryRouter>
+        <OpenFeatureProvider client={getTestFeatureFlagClient()}>{children}</OpenFeatureProvider>
+      </MemoryRouter>
+    ),
+  });
 
 jest.mock('app/features/dashboard/dashgrid/DashboardLibrary/interactions', () => ({
   DashboardLibraryInteractions: {
@@ -83,15 +94,11 @@ describe('BuildDashboardButton', () => {
 
   describe('feature flag off', () => {
     beforeEach(() => {
-      config.featureToggles.suggestedDashboards = false;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: false });
     });
 
     it('should render a LinkButton with correct href', () => {
-      render(
-        <MemoryRouter>
-          <BuildDashboardButton {...defaultProps} />
-        </MemoryRouter>
-      );
+      render(<BuildDashboardButton {...defaultProps} />);
 
       const link = screen.getByRole('link', { name: /Build a dashboard/i });
       expect(link).toBeInTheDocument();
@@ -99,22 +106,14 @@ describe('BuildDashboardButton', () => {
     });
 
     it('should not render the dropdown menu items', () => {
-      render(
-        <MemoryRouter>
-          <BuildDashboardButton {...defaultProps} />
-        </MemoryRouter>
-      );
+      render(<BuildDashboardButton {...defaultProps} />);
 
       expect(screen.queryByText('From suggestions')).not.toBeInTheDocument();
       expect(screen.queryByText('Blank')).not.toBeInTheDocument();
     });
 
     it('should fire tracking on click', () => {
-      render(
-        <MemoryRouter>
-          <BuildDashboardButton {...defaultProps} />
-        </MemoryRouter>
-      );
+      render(<BuildDashboardButton {...defaultProps} />);
 
       fireEvent.click(screen.getByRole('link', { name: /Build a dashboard/i }));
 
@@ -130,17 +129,13 @@ describe('BuildDashboardButton', () => {
 
   describe('feature flag on', () => {
     beforeEach(() => {
-      config.featureToggles.suggestedDashboards = true;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: true });
       mockLoaderChildProps = {
         fetchStatus: 'done',
         hasDashboards: true,
         triggerFetch: mockTriggerFetch,
         openModal: mockOpenModal,
       };
-    });
-
-    afterEach(() => {
-      config.featureToggles.suggestedDashboards = false;
     });
 
     it('should render a dropdown button with "Build a dashboard" text', () => {
@@ -249,20 +244,16 @@ describe('BuildDashboardButton', () => {
     });
 
     it('renders nothing when blocked on mobile, even with the feature flag off', () => {
-      config.featureToggles.suggestedDashboards = false;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: false });
       mockUseIsMobileEditDeprecated.mockReturnValue(true);
 
-      const { container } = render(
-        <MemoryRouter>
-          <BuildDashboardButton {...defaultProps} />
-        </MemoryRouter>
-      );
+      const { container } = render(<BuildDashboardButton {...defaultProps} />);
 
       expect(container).toBeEmptyDOMElement();
     });
 
     it('renders nothing when blocked on mobile, even with the feature flag on', () => {
-      config.featureToggles.suggestedDashboards = true;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: true });
       mockUseIsMobileEditDeprecated.mockReturnValue(true);
 
       const { container } = render(<BuildDashboardButton {...defaultProps} />);

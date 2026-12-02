@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react';
 import { type PropsWithChildren } from 'react';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 
@@ -92,7 +91,7 @@ const wrapper = ({ children }: PropsWithChildren) => (
 describe('usePluginDetailsTabs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    config.featureToggles.externalServiceAccounts = false;
+    setTestFlags({ [FlagKeys.ExternalServiceAccounts]: false });
   });
 
   afterEach(async () => {

@@ -1,18 +1,12 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, waitFor } from 'test/test-utils';
 
-import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type GrafanaDatasource } from '../datasource';
 import { type GrafanaQuery, GrafanaQueryType } from '../types';
 
 import { QueryEditor } from './QueryEditor';
-
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  config: {
-    featureToggles: {},
-  },
-}));
 
 jest.mock('app/features/live/info', () => ({
   getManagedChannelInfo: jest.fn(() => Promise.resolve({ channels: [], channelFields: {} })),
@@ -29,7 +23,7 @@ describe('QueryEditor', () => {
 
   describe('Random Walk configuration', () => {
     it('should render random walk editor when feature toggle is enabled', async () => {
-      config.featureToggles.dashboardTemplates = true;
+      setTestFlags({ [FlagKeys.DashboardTemplates]: true });
 
       const query: GrafanaQuery = {
         refId: 'A',
@@ -50,7 +44,7 @@ describe('QueryEditor', () => {
     });
 
     it('should not render random walk editor when feature toggle is disabled', async () => {
-      config.featureToggles.dashboardTemplates = false;
+      setTestFlags({ [FlagKeys.DashboardTemplates]: false });
 
       const query: GrafanaQuery = {
         refId: 'A',

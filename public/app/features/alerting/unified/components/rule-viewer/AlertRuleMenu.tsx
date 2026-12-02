@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAssistant } from '@grafana/assistant';
 import { AppEvents } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { useFlagAlertingEnrichmentPerRule } from '@grafana/runtime/internal';
 import { type Button, type ComponentSize, Dropdown, Menu } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import MenuItemPauseRule from 'app/features/alerting/unified/components/MenuItemPauseRule';
@@ -137,12 +137,11 @@ const AlertRuleMenuItems = ({
     (rulerRuleType.grafana.rule(rulerRule) && isPausedRule(rulerRule)) ||
     (prometheusRuleType.grafana.rule(promRule) && promRule.isPaused);
 
+  const isEnrichmentPerRuleEnabled = useFlagAlertingEnrichmentPerRule();
+
   // todo: make this new menu item for enrichments an extension of the alertrulemenu items. For first iteration, we'll keep it here.
   const canManageEnrichments =
-    ruleUid &&
-    handleManageEnrichments &&
-    config.featureToggles.alertingEnrichmentPerRule &&
-    isGranted(enrichmentReadAbility);
+    ruleUid && handleManageEnrichments && isEnrichmentPerRuleEnabled && isGranted(enrichmentReadAbility);
 
   return (
     <>

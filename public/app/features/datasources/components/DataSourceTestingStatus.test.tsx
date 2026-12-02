@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { type ReactNode } from 'react';
+import { OpenFeatureProvider } from '@openfeature/react-sdk';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { type ReactElement, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom-v5-compat';
 
 import {
@@ -8,7 +9,9 @@ import {
   type ComponentTypeWithExtensionMeta,
   type PluginExtensionDataSourceConfigStatusContext,
 } from '@grafana/data';
-import { setPluginLinksHook, type UsePluginLinksOptions, setPluginComponentsHook, config } from '@grafana/runtime';
+import { setPluginLinksHook, type UsePluginLinksOptions, setPluginComponentsHook } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { DashboardLibraryInteractions } from 'app/features/dashboard/dashgrid/DashboardLibrary/interactions';
 
 import { getMockDataSource } from '../mocks/dataSourcesMocks';
@@ -17,6 +20,13 @@ import { DataSourceTestingStatus, type Props } from './DataSourceTestingStatus';
 import { type SuggestedDashboardsLoaderChildProps } from './SuggestedDashboardsLoader';
 
 // Mock contextSrv
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>{children}</OpenFeatureProvider>
+    ),
+  });
+
 jest.mock('app/core/services/context_srv', () => ({
   contextSrv: {
     hasAccessToExplore: jest.fn(() => true),
@@ -370,13 +380,9 @@ describe('<DataSourceTestingStatus />', () => {
       });
 
     beforeEach(() => {
-      config.featureToggles.suggestedDashboards = true;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: true });
       mockOpenModal.mockClear();
       jest.mocked(DashboardLibraryInteractions.entryPointClicked).mockClear();
-    });
-
-    afterEach(() => {
-      config.featureToggles.suggestedDashboards = false;
     });
 
     it('should show a spinner while the loader is loading', () => {
@@ -533,11 +539,7 @@ describe('<DataSourceTestingStatus />', () => {
 
     beforeEach(() => {
       jest.spyOn(console, 'warn').mockImplementation(() => {});
-      config.featureToggles.suggestedDashboards = false;
-    });
-
-    afterEach(() => {
-      config.featureToggles.suggestedDashboards = false;
+      setTestFlags({ [FlagKeys.SuggestedDashboards]: false });
     });
 
     it('should render success message without "suggested dashboards" link', () => {

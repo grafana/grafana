@@ -5,7 +5,7 @@ import { useAsync } from 'react-use';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { useFlagCreateAlertRuleFromPanel } from '@grafana/runtime/internal';
 import { type VizPanel } from '@grafana/scenes';
 import { Alert, Button, type ButtonVariant, Tooltip, useStyles2 } from '@grafana/ui';
 import { LogMessages, logInfo, trackCreateRuleFromPanelDrawerOpened } from 'app/features/alerting/unified/Analytics';
@@ -35,6 +35,7 @@ export const ScenesNewRuleFromPanelButton = ({
 }: ScenesNewRuleFromPanelButtonProps) => {
   const styles = useStyles2(getStyles);
   const location = useLocation();
+  const shouldUseDrawer = useFlagCreateAlertRuleFromPanel();
 
   const { loading, value: formValues } = useAsync(() => scenesPanelToRuleFormValues(panel), [panel]);
   const [isOpen, setIsOpen] = useState(false);
@@ -90,8 +91,6 @@ export const ScenesNewRuleFromPanelButton = ({
     () => scenesPanelToRuleFormValues(panel),
     location
   );
-
-  const shouldUseDrawer = config.featureToggles.createAlertRuleFromPanel;
 
   if (shouldUseDrawer) {
     return (

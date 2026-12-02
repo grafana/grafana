@@ -3,7 +3,7 @@ import { type FormEvent } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { useFlagPanelTitleSearch } from '@grafana/runtime/internal';
 import { Button, Checkbox, Stack, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 import { SortPicker } from 'app/core/components/Select/SortPicker';
 import { TagFilter, type TermCount } from 'app/core/components/TagFilter/TagFilter';
@@ -73,6 +73,7 @@ export const ActionRow = ({
   onOwnerReferenceChange,
 }: ActionRowProps) => {
   const styles = useStyles2(getStyles);
+  const isPanelTitleSearchEnabled = useFlagPanelTitleSearch();
 
   const layout = getValidQueryLayout(state);
 
@@ -89,7 +90,7 @@ export const ActionRow = ({
         {onOwnerReferenceChange && (
           <OwnersFilter values={state.ownerReference ?? []} onChange={onOwnerReferenceChange} />
         )}
-        {config.featureToggles.panelTitleSearch && (
+        {isPanelTitleSearchEnabled && (
           <Checkbox
             data-testid="include-panels"
             disabled={layout === SearchLayout.Folders}

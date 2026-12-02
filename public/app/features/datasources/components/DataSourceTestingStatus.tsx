@@ -18,6 +18,7 @@ import {
   usePluginComponents,
   renderLimitedComponents,
 } from '@grafana/runtime';
+import { useFlagSuggestedDashboards } from '@grafana/runtime/internal';
 import { type AlertVariant, Alert, useTheme2, Link, useStyles2, Spinner } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { CONTENT_KINDS, SOURCE_ENTRY_POINTS } from 'app/features/dashboard/dashgrid/DashboardLibrary/constants';
@@ -74,6 +75,7 @@ const AlertSuccessMessage = ({
   onDashboardLinkClicked,
 }: AlertMessageProps) => {
   const theme = useTheme2();
+  const isSuggestedDashboardsEnabled = useFlagSuggestedDashboards();
 
   const hasTitle = Boolean(title);
   const styles = getStyles(theme, hasTitle);
@@ -81,7 +83,7 @@ const AlertSuccessMessage = ({
 
   return (
     <div className={styles.content}>
-      {config.featureToggles.suggestedDashboards && hasDashboards ? (
+      {isSuggestedDashboardsEnabled && hasDashboards ? (
         <Trans i18nKey="data-source-testing-status-page.success-more-details-links">
           Next, you can start to visualize data by{' '}
           <Link
@@ -218,6 +220,7 @@ export function DataSourceTestingStatus({ testingStatus, exploreUrl, dataSource 
     });
   };
   const styles = useStyles2(getTestingStatusStyles);
+  const isSuggestedDashboardsEnabled = useFlagSuggestedDashboards();
 
   // Extensions context
   const extensionStatusContext: PluginExtensionDataSourceConfigStatusContext = {
@@ -270,7 +273,7 @@ export function DataSourceTestingStatus({ testingStatus, exploreUrl, dataSource 
             <>
               {detailsMessage ? <>{String(detailsMessage)}</> : null}
               {severity === 'success' ? (
-                config.featureToggles.suggestedDashboards ? (
+                isSuggestedDashboardsEnabled ? (
                   <SuggestedDashboardsLoader
                     datasourceUid={dataSource.uid}
                     sourceEntryPoint={SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_SUCCESS_BANNER}

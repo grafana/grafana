@@ -5,7 +5,11 @@ import { type GrafanaTheme2, PluginContextProvider, type UrlQueryMap, PluginType
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { type PageInfoItem, useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import {
+  type PageInfoItem,
+  useFlagDatasourceConnectionsTab,
+  useFlagExternalServiceAccounts,
+} from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
@@ -32,6 +36,7 @@ type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission,
 
 export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails }: Props): JSX.Element {
   const styles = useStyles2(getStyles);
+  const isExternalServiceAccountsEnabled = useFlagExternalServiceAccounts();
   const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
   const columns: Array<Column<Permission>> = useMemo(
@@ -122,10 +127,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   const permissions = plugin.iam?.permissions || plugin.details?.iam?.permissions;
 
   const displayPermissions =
-    config.featureToggles.externalServiceAccounts &&
-    pageId === PluginTabIds.IAM &&
-    permissions &&
-    permissions.length > 0;
+    isExternalServiceAccountsEnabled && pageId === PluginTabIds.IAM && permissions && permissions.length > 0;
 
   if (displayPermissions) {
     return (

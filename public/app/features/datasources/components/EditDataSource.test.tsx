@@ -1,6 +1,6 @@
-import { screen, render } from '@testing-library/react';
 import { useEffect } from 'react';
 import { Provider } from 'react-redux';
+import { screen, render } from 'test/test-utils';
 
 import { type DataSourceJsonData, type PluginExtensionDataSourceConfigContext, PluginState } from '@grafana/data';
 import { setPluginComponentsHook, setPluginLinksHook, useDataSourceInstanceSettings } from '@grafana/runtime';

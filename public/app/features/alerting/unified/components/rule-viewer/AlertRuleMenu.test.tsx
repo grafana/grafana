@@ -4,6 +4,8 @@ import { byLabelText, byRole } from 'testing-library-selector';
 import { useAssistant } from '@grafana/assistant';
 import { GrafanaEdition } from '@grafana/data/internal';
 import { config, setPluginLinksHook } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import AlertRuleMenu from 'app/features/alerting/unified/components/rule-viewer/AlertRuleMenu';
 import { mockFolderApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
 import {
@@ -970,8 +972,9 @@ describe('AlertRuleMenu', () => {
     });
 
     describe('handleManageEnrichments', () => {
-      testWithFeatureToggles({
-        enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
+      testWithFeatureToggles({ enable: ['alertEnrichment'] });
+      beforeEach(() => {
+        setTestFlags({ [FlagKeys.AlertingEnrichmentPerRule]: true });
       });
 
       it('calls handleManageEnrichments when Manage enrichments menu item is clicked', async () => {
@@ -1233,8 +1236,8 @@ describe('AlertRuleMenu', () => {
   describe('Feature Flags', () => {
     describe('alertingEnrichmentPerRule', () => {
       describe('when feature flag is disabled', () => {
-        testWithFeatureToggles({
-          disable: ['alertingEnrichmentPerRule'],
+        beforeEach(() => {
+          setTestFlags({ [FlagKeys.AlertingEnrichmentPerRule]: false });
         });
 
         it('hides Manage enrichments when feature flag is disabled', async () => {
@@ -1262,8 +1265,9 @@ describe('AlertRuleMenu', () => {
       });
 
       describe('when feature flag is enabled', () => {
-        testWithFeatureToggles({
-          enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
+        testWithFeatureToggles({ enable: ['alertEnrichment'] });
+        beforeEach(() => {
+          setTestFlags({ [FlagKeys.AlertingEnrichmentPerRule]: true });
         });
 
         it('shows Manage enrichments when feature flag is enabled and all conditions are met', async () => {
@@ -1293,8 +1297,9 @@ describe('AlertRuleMenu', () => {
       });
 
       describe('when feature flags are enabled but permission is missing', () => {
-        testWithFeatureToggles({
-          enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
+        testWithFeatureToggles({ enable: ['alertEnrichment'] });
+        beforeEach(() => {
+          setTestFlags({ [FlagKeys.AlertingEnrichmentPerRule]: true });
         });
 
         it('hides Manage enrichments when enrichment ability is not allowed', async () => {
@@ -1592,8 +1597,9 @@ describe('AlertRuleMenu', () => {
   describe('Edge Cases', () => {
     describe('Missing Data', () => {
       describe('with enrichment feature flags enabled', () => {
-        testWithFeatureToggles({
-          enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
+        testWithFeatureToggles({ enable: ['alertEnrichment'] });
+        beforeEach(() => {
+          setTestFlags({ [FlagKeys.AlertingEnrichmentPerRule]: true });
         });
 
         it('hides Manage enrichments when ruleUid is missing even if all other conditions are met', async () => {

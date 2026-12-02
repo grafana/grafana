@@ -2,7 +2,8 @@ import { debounce, union, without } from 'lodash';
 import { type PropsWithChildren, createContext, useContext, useEffect, useRef } from 'react';
 
 import { AppEvents } from '@grafana/data';
-import { config, getAppEvents } from '@grafana/runtime';
+import { getAppEvents } from '@grafana/runtime';
+import { useFlagAlertingDisableSendAlertsExternal } from '@grafana/runtime/internal';
 import { AlertmanagerChoice, type GrafanaAlertingConfiguration } from 'app/plugins/datasource/alertmanager/types';
 import { dispatch } from 'app/store/store';
 
@@ -47,7 +48,7 @@ export const SettingsProvider = (props: PropsWithChildren) => {
   // this will be used to infer the correct "delivery mode" and update the correct list of datasources with "wantsAlertsReceived"
   const interestedAlertmanagers: string[] = [];
 
-  const forwardingDisabled = config.featureToggles.alertingDisableSendAlertsExternal === true;
+  const forwardingDisabled = useFlagAlertingDisableSendAlertsExternal();
 
   const { currentData: configuration, isLoading: isLoadingConfiguration } =
     alertmanagerApi.endpoints.getGrafanaAlertingConfiguration.useQuery();
