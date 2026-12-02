@@ -2,10 +2,11 @@ import { isObject } from '@grafana/data';
 
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
 
+import { entries, field, hasList } from './fields';
 import { logAPIDiscoveryWarning } from './logging';
 import { invalidateAppManifests } from './manifests';
 import { getDiscoveryDocument } from './request';
-import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
+import { type APIGroupInfo } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
@@ -115,42 +116,38 @@ async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | un
 }
 
 async function fetchAPIGroupList(): Promise<GroupsByName> {
-  const response = await getDiscoveryDocument(ROOT_URL, isK8sAPIGroupList);
-  const infos = response.groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
+  const { groups } = await getDiscoveryDocument(ROOT_URL, hasList('groups'));
+  const infos = groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
   return new Map(infos.map((info) => [info.group, info]));
 }
 
 async function fetchAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
-  const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/`, isK8sAPIGroup, { notFound: undefined });
+  const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/`, isAPIGroup, { notFound: undefined });
   return response && toAPIGroupInfo(response);
 }
 
 // Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.
-function toAPIGroupInfo(apiGroup: K8sAPIGroup): APIGroupInfo | undefined {
-  const entries: unknown[] = apiGroup.versions ?? [];
-  if (typeof apiGroup.name !== 'string' || !entries.every(isGroupVersion)) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed API group', { group: String(apiGroup.name) });
+function toAPIGroupInfo(value: unknown): APIGroupInfo | undefined {
+  const group = field(value, 'name');
+  const versions = entries(field(value, 'versions') ?? [], toVersion);
+  if (typeof group !== 'string' || !versions) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed API group', { group: String(group) });
     return undefined;
   }
-
-  const versions = entries.map(({ version }) => version);
   if (versions.length === 0) {
     return undefined;
   }
   // Kubernetes lists versions in order of preference, so the first one stands in for a missing preferredVersion.
-  const preferredVersion = versions.find((version) => version === apiGroup.preferredVersion?.version) ?? versions[0];
-  return { group: apiGroup.name, versions, preferredVersion };
+  const preferred = toVersion(field(value, 'preferredVersion'));
+  return { group, versions, preferredVersion: versions.find((version) => version === preferred) ?? versions[0] };
 }
 
-function isGroupVersion(value: unknown): value is GroupVersionForDiscovery {
-  return isObject(value) && 'version' in value && typeof value.version === 'string';
+function toVersion(value: unknown): string | undefined {
+  const version = field(value, 'version');
+  return typeof version === 'string' ? version : undefined;
 }
 
-// Only the top level is checked here. `toAPIGroupInfo` checks each group.
-function isK8sAPIGroupList(value: unknown): value is K8sAPIGroupList {
-  return isObject(value) && 'groups' in value && Array.isArray(value.groups);
-}
-
-function isK8sAPIGroup(value: unknown): value is K8sAPIGroup {
-  return isObject(value) && 'versions' in value && (value.versions === null || Array.isArray(value.versions));
+function isAPIGroup(value: unknown): value is object {
+  const versions = field(value, 'versions');
+  return isObject(value) && (versions === null || Array.isArray(versions));
 }

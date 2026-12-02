@@ -17,23 +17,6 @@ export interface APIGroupInfo {
   readonly preferredVersion: string;
 }
 
-export interface GroupVersionForDiscovery {
-  version: string;
-}
-
-/** The Kubernetes `APIGroup`, served by `GET /apis/<group>/`. Only the fields discovery reads. */
-export interface K8sAPIGroup {
-  name: string;
-  /** `null` when empty, because Go writes an empty list that way. */
-  versions: GroupVersionForDiscovery[] | null;
-  preferredVersion?: GroupVersionForDiscovery;
-}
-
-/** The Kubernetes `APIGroupList`, served by `GET /apis`. */
-export interface K8sAPIGroupList {
-  groups: K8sAPIGroup[];
-}
-
 /**
  * An app-sdk `apps.grafana.app/v1alpha2` AppManifest, as returned by {@link getAppManifests}. Only the
  * fields callers read.
@@ -83,9 +66,4 @@ export interface AppManifestKindUI {
   readonly label?: string;
   /** The plural of `label`. */
   readonly labelPlural?: string;
-}
-
-/** The list served by `GET /apis/discovery/v1alpha2/manifests`. */
-export interface AppManifestList {
-  items: AppManifest[];
 }
