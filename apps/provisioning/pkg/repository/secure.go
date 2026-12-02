@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 var (
@@ -23,7 +23,20 @@ var (
 	// ErrTokenNotFound is ErrSecretNotFound scoped to the repository token, letting
 	// the controller regenerate only when the token itself is the missing secret.
 	ErrTokenNotFound = errors.New("token secure value not found")
+
+	// ErrSecretDecryptFailed indicates the secret exists but could not be read right
+	// now -- the decrypt service was unreachable, or the keeper/KMS returned an error.
+	// It is a transient, infrastructure-side failure outside the user's control, so
+	// callers should classify it as a service issue to retry rather than as an invalid
+	// repository configuration to fix.
+	ErrSecretDecryptFailed = errors.New("secure value could not be decrypted")
 )
+
+// decryptTimeout bounds a single decrypt call so a hung or unreachable secrets
+// service can't block a reconcile indefinitely. It covers the gRPC client's
+// internal retries, which share this context. Reconcile retries on failure, so
+// this is a fail-fast bound, not a hard SLA.
+const decryptTimeout = 30 * time.Second
 
 type secretTypeLabel string
 
@@ -36,9 +49,9 @@ const (
 type Decrypter = func(r *provisioning.Repository) SecureValues
 
 type SecureValues interface {
-	Token(ctx context.Context) (common.RawSecureValue, error)
-	WebhookSecret(ctx context.Context) (common.RawSecureValue, error)
-	CommitSigningKey(ctx context.Context) (common.RawSecureValue, error)
+	Token(ctx context.Context) (resource.RawSecureValue, error)
+	WebhookSecret(ctx context.Context) (resource.RawSecureValue, error)
+	CommitSigningKey(ctx context.Context) (resource.RawSecureValue, error)
 }
 
 type secureValues struct {
@@ -48,7 +61,7 @@ type secureValues struct {
 	namespace string
 }
 
-func (s *secureValues) get(ctx context.Context, sv common.InlineSecureValue, st secretTypeLabel) (_ common.RawSecureValue, err error) {
+func (s *secureValues) get(ctx context.Context, sv resource.InlineSecureValue, st secretTypeLabel) (_ resource.RawSecureValue, err error) {
 	if !sv.Create.IsZero() {
 		return sv.Create, nil // If this was called before the value is actually saved
 	}
@@ -66,9 +79,12 @@ func (s *secureValues) get(ctx context.Context, sv common.InlineSecureValue, st 
 		}
 	}()
 
+	ctx, cancel := context.WithTimeout(ctx, decryptTimeout)
+	defer cancel()
+
 	results, err := s.svc.Decrypt(ctx, provisioning.GROUP, s.namespace, sv.Name)
 	if err != nil {
-		return "", fmt.Errorf("failed to call decrypt service: %w", err)
+		return "", fmt.Errorf("%w: failed to call decrypt service: %w", ErrSecretDecryptFailed, err)
 	}
 
 	v, found := results[sv.Name]
@@ -84,10 +100,10 @@ func (s *secureValues) get(ctx context.Context, sv common.InlineSecureValue, st 
 		if isNotFoundErr(err) {
 			return "", fmt.Errorf("%w: %q: %w", ErrSecretNotFound, sv.Name, err)
 		}
-		return "", fmt.Errorf("decrypt %q: %w", sv.Name, err)
+		return "", fmt.Errorf("%w: decrypt %q: %w", ErrSecretDecryptFailed, sv.Name, err)
 	}
 
-	return common.RawSecureValue(*v.Value()), nil
+	return resource.RawSecureValue(*v.Value()), nil
 }
 
 // isNotFoundErr reports whether a per-item decrypt error means the secret does not
@@ -96,7 +112,7 @@ func isNotFoundErr(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "not found")
 }
 
-func (s *secureValues) Token(ctx context.Context) (common.RawSecureValue, error) {
+func (s *secureValues) Token(ctx context.Context) (resource.RawSecureValue, error) {
 	v, err := s.get(ctx, s.names.Token, secretTypeToken)
 	if errors.Is(err, ErrSecretNotFound) {
 		return "", fmt.Errorf("%w: %w", ErrTokenNotFound, err)
@@ -104,11 +120,11 @@ func (s *secureValues) Token(ctx context.Context) (common.RawSecureValue, error)
 	return v, err
 }
 
-func (s *secureValues) WebhookSecret(ctx context.Context) (common.RawSecureValue, error) {
+func (s *secureValues) WebhookSecret(ctx context.Context) (resource.RawSecureValue, error) {
 	return s.get(ctx, s.names.WebhookSecret, secretTypeWebhookSecret)
 }
 
-func (s *secureValues) CommitSigningKey(ctx context.Context) (common.RawSecureValue, error) {
+func (s *secureValues) CommitSigningKey(ctx context.Context) (resource.RawSecureValue, error) {
 	return s.get(ctx, s.names.CommitSigningKey, secretTypeCommitSigningKey)
 }
 

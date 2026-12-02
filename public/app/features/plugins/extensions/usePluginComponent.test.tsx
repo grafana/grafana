@@ -1,10 +1,13 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { JSX } from 'react';
+import userEvent from '@testing-library/user-event';
+import { type JSX, useState } from 'react';
 
 import { type AppPluginConfig, PluginContextProvider, type PluginMeta, PluginType } from '@grafana/data';
-import { config } from '@grafana/runtime';
 
+import { ExposedComponentOriginContext, useExposedComponentOriginPluginId } from './ExposedComponentOriginContext';
 import { ExtensionRegistriesProvider } from './ExtensionRegistriesContext';
+import * as errors from './errors';
+import { isGrafanaDevMode } from './isGrafanaDevMode';
 import { log } from './logs/log';
 import { resetLogMock } from './logs/testUtils';
 import { AddedComponentsRegistry } from './registry/AddedComponentsRegistry';
@@ -15,14 +18,9 @@ import { type PluginExtensionRegistries } from './registry/types';
 import { basicApp } from './test-fixtures/config.apps';
 import { useLoadAppPlugins } from './useLoadAppPlugins';
 import { usePluginComponent } from './usePluginComponent';
-import { isGrafanaDevMode } from './utils';
 
 jest.mock('./useLoadAppPlugins');
-jest.mock('./utils', () => ({
-  ...jest.requireActual('./utils'),
-
-  // Manually set the dev mode to false
-  // (to make sure that by default we are testing a production scneario)
+jest.mock('./isGrafanaDevMode', () => ({
   isGrafanaDevMode: jest.fn().mockReturnValue(false),
 }));
 
@@ -178,6 +176,127 @@ describe('usePluginComponent()', () => {
     expect(await screen.findByText('Hello World')).toBeVisible();
   });
 
+  it.each([
+    ['logs-app', undefined, 'logs-app'],
+    ['assistant-app', undefined, 'assistant-app'],
+    ['grafana', 'logs-app', 'logs-app'],
+    [undefined, undefined, 'unknown'],
+  ])('preserves the caller %s separately from the component owner', (callerId, inheritedOrigin, expected) => {
+    function Origin() {
+      return <div>Origin: {useExposedComponentOriginPluginId() ?? 'unknown'}</div>;
+    }
+    registries.exposedComponentsRegistry.register({
+      pluginId,
+      configs: [{ ...exposedComponentConfig, component: Origin }],
+    });
+    function Consumer() {
+      const { component: Component } = usePluginComponent(exposedComponentId);
+      return Component && <Component />;
+    }
+    const consumer = (
+      <ExposedComponentOriginContext.Provider value={inheritedOrigin}>
+        <ExtensionRegistriesProvider registries={registries}>
+          <Consumer />
+        </ExtensionRegistriesProvider>
+      </ExposedComponentOriginContext.Provider>
+    );
+    render(
+      callerId ? (
+        <PluginContextProvider meta={{ ...pluginMeta, id: callerId }}>{consumer}</PluginContextProvider>
+      ) : (
+        consumer
+      )
+    );
+    expect(screen.getByText(`Origin: ${expected}`)).toBeVisible();
+  });
+
+  it('keeps the hook caller when the returned component renders under another app', () => {
+    function Origin() {
+      return <div>Origin: {useExposedComponentOriginPluginId()}</div>;
+    }
+    registries.exposedComponentsRegistry.register({
+      pluginId,
+      configs: [{ ...exposedComponentConfig, component: Origin }],
+    });
+    const { result } = renderHook(() => usePluginComponent(exposedComponentId), {
+      wrapper: ({ children }) => (
+        <PluginContextProvider meta={{ ...pluginMeta, id: 'caller-app' }}>
+          <ExtensionRegistriesProvider registries={registries}>{children}</ExtensionRegistriesProvider>
+        </PluginContextProvider>
+      ),
+    });
+    const Component = result.current.component!;
+    render(
+      <PluginContextProvider meta={{ ...pluginMeta, id: 'other-app' }}>
+        <Component />
+      </PluginContextProvider>
+    );
+    expect(screen.getByText('Origin: caller-app')).toBeVisible();
+  });
+
+  it('preserves local edits when the consuming plugin context rerenders', async () => {
+    function Editor() {
+      const [draft, setDraft] = useState('');
+      return <input aria-label="Draft" value={draft} onChange={(event) => setDraft(event.target.value)} />;
+    }
+    registries.exposedComponentsRegistry.register({
+      pluginId,
+      configs: [{ ...exposedComponentConfig, component: Editor }],
+    });
+    function Consumer() {
+      const { component: Component } = usePluginComponent(exposedComponentId);
+      return Component && <Component />;
+    }
+    function Host() {
+      return (
+        <PluginContextProvider meta={pluginMeta}>
+          <ExtensionRegistriesProvider registries={registries}>
+            <Consumer />
+          </ExtensionRegistriesProvider>
+        </PluginContextProvider>
+      );
+    }
+    const { rerender } = render(<Host />);
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Draft' }), 'Unsaved notebook edit');
+
+    rerender(<Host />);
+
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('Unsaved notebook edit');
+  });
+
+  it('hides a mounted component when the consuming plugin removes its declared dependency', () => {
+    jest.mocked(isGrafanaDevMode).mockReturnValue(true);
+    registries.exposedComponentsRegistry.register({ pluginId, configs: [exposedComponentConfig] });
+    function Consumer() {
+      const { component: Component } = usePluginComponent(exposedComponentId);
+      return Component && <Component />;
+    }
+    function Host({ allowed }: { allowed: boolean }) {
+      return (
+        <PluginContextProvider
+          meta={{
+            ...pluginMeta,
+            dependencies: {
+              ...pluginMeta.dependencies!,
+              extensions: { exposedComponents: allowed ? [exposedComponentId] : [] },
+            },
+          }}
+        >
+          <ExtensionRegistriesProvider registries={registries}>
+            <Consumer />
+          </ExtensionRegistriesProvider>
+        </PluginContextProvider>
+      );
+    }
+    const { rerender } = render(<Host allowed />);
+    expect(screen.getByText('Hello World')).toBeVisible();
+
+    rerender(<Host allowed={false} />);
+
+    expect(screen.queryByText('Hello World')).not.toBeInTheDocument();
+    expect(log.error).toHaveBeenCalledWith(errors.EXPOSED_COMPONENT_DEPENDENCY_MISSING);
+  });
+
   it('should only render the hook once', async () => {
     // Add extensions to the registry
     act(() => {
@@ -311,7 +430,7 @@ describe('usePluginComponent()', () => {
   });
 
   it('should pass a writable copy of the props (in dev mode)', async () => {
-    config.buildInfo.env = 'development';
+    jest.mocked(isGrafanaDevMode).mockReturnValue(true);
 
     type Props = {
       a: {
@@ -367,7 +486,7 @@ describe('usePluginComponent()', () => {
   });
 
   it('should pass a writable copy of the props (in production mode)', async () => {
-    config.buildInfo.env = 'production';
+    jest.mocked(isGrafanaDevMode).mockReturnValue(false);
 
     type Props = {
       a: {

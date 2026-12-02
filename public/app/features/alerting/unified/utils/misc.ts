@@ -1,11 +1,9 @@
 import { isString, sortBy } from 'lodash';
 
 import { type Labels, type UrlQueryMap } from '@grafana/data';
-import { GrafanaEdition } from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
-import { type FetchError, config, isFetchError } from '@grafana/runtime';
+import { type FetchError, isFetchError } from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
-import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError, getRequestConfigFromError, getStatusFromError } from 'app/core/utils/errors';
 import kbn from 'app/core/utils/kbn';
 import { escapePathSeparators } from 'app/features/alerting/unified/utils/rule-id';
@@ -22,7 +20,6 @@ import {
   type DataSourceRuleGroupIdentifier,
   type FilterState,
   type RuleIdentifier,
-  type RuleWithLocation,
   type RulesSource,
   type SilenceFilterState,
 } from 'app/types/unified-alerting';
@@ -34,9 +31,8 @@ import {
 } from 'app/types/unified-alerting-dto';
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
-import { getRulesSourceName } from './datasource';
+import * as environment from './environment';
 import {
-  type KnownErrorCodes,
   getErrorMessageFromApiMachineryErrorResponse,
   getErrorMessageFromCode,
   isApiMachineryError,
@@ -44,6 +40,7 @@ import {
 import { getMatcherQueryParams } from './matchers';
 import { rulesNav } from './navigation';
 import * as ruleId from './rule-id';
+import { getRulesSourceName } from './rulesSource';
 import { createAbsoluteUrl, createRelativeUrl } from './url';
 
 export function createViewLink(ruleSource: RulesSource, rule: CombinedRule, returnTo?: string): string {
@@ -62,15 +59,6 @@ export function createViewLinkV2(
   const identifier = ruleId.fromRule(ruleSourceName, groupIdentifier.namespace.name, groupIdentifier.groupName, rule);
 
   return rulesNav.detailsPageLink(ruleSourceName, identifier, returnTo ? { returnTo } : undefined);
-}
-
-export function createViewLinkFromRuleWithLocation(ruleWithLocation: RuleWithLocation) {
-  const ruleSourceName = ruleWithLocation.ruleSourceName;
-  const identifier = ruleId.fromRuleWithLocation(ruleWithLocation);
-  const paramId = encodeURIComponent(ruleId.stringifyIdentifier(identifier));
-  const paramSource = encodeURIComponent(ruleSourceName);
-
-  return createRelativeUrl(`/alerting/${paramSource}/${paramId}/view`);
 }
 
 export function createExploreLink(datasource: DataSourceRef, query: string) {
@@ -139,13 +127,6 @@ export const getFiltersFromUrlParams = (queryParams: UrlQueryMap): FilterState =
   return { queryString, alertState, dataSource, groupBy, ruleType, receivers };
 };
 
-export const getNotificationPoliciesFilters = (searchParams: URLSearchParams) => {
-  return {
-    queryString: searchParams.get('queryString') ?? undefined,
-    contactPoint: searchParams.get('contactPoint') ?? undefined,
-  };
-};
-
 export const getSilenceFiltersFromUrlParams = (queryParams: UrlQueryMap): SilenceFilterState => {
   const queryString = queryParams.queryString === undefined ? undefined : String(queryParams.queryString);
   const silenceState = queryParams.silenceState === undefined ? undefined : String(queryParams.silenceState);
@@ -207,6 +188,24 @@ export function makeEditContactPointLink(name: string, options?: Record<string, 
   return createRelativeUrl(`/alerting/notifications/receivers/${encodeURIComponent(name)}/edit`, options);
 }
 
+/**
+ * Link to edit/view a time interval we have the resource for. k8s resources are addressed by
+ * their `metadata.name` in the path; others (Alertmanager config) by name in the `muteName` query param.
+ */
+export function makeTimeIntervalResourceLink(
+  timeInterval: { name: string; metadata?: { name?: string } },
+  alertmanager: string
+) {
+  const resourceName = timeInterval.metadata?.name;
+  if (!resourceName) {
+    return makeEditTimeIntervalLink(timeInterval.name, { alertmanager });
+  }
+  return createRelativeUrl(`/alerting/routes/mute-timing/${encodeURIComponent(resourceName)}/edit`, { alertmanager });
+}
+
+/**
+ * Link to edit a time interval when only its display name is known. The edit page resolves it by name.
+ */
 export function makeEditTimeIntervalLink(name: string, options?: Record<string, string>) {
   return createRelativeUrl('/alerting/routes/mute-timing/edit', {
     ...options,
@@ -273,20 +272,18 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
 }
 
 export function isOpenSourceEdition() {
-  const buildInfo = config.buildInfo;
-  return buildInfo.edition === GrafanaEdition.OpenSource;
+  return environment.isOpenSourceEdition();
 }
 
 export function isAdmin() {
-  return contextSrv.hasRole('Admin') || contextSrv.isGrafanaAdmin;
+  return environment.isAdmin();
 }
 
 export function isLocalDevEnv() {
-  const buildInfo = config.buildInfo;
-  return buildInfo.env === 'development';
+  return environment.isLocalDevEnv();
 }
 
-export function isErrorLike(error: unknown): error is Error {
+function isErrorLike(error: unknown): error is Error {
   return Boolean(error && typeof error === 'object' && 'message' in error);
 }
 
@@ -320,15 +317,6 @@ export function getErrorCode(error: unknown): string | undefined {
   }
 
   return;
-}
-
-/* this function will check if the error passed as the first argument contains an error code */
-export function isErrorMatchingCode(error: Error | undefined, code: KnownErrorCodes): boolean {
-  if (!error) {
-    return false;
-  }
-
-  return getErrorCode(error) === code;
 }
 
 export function stringifyErrorLike(error: unknown): string {

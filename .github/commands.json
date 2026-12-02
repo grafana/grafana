@@ -120,7 +120,7 @@
     "name": "area/explore",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/908"
+      "url": "https://github.com/orgs/grafana/projects/482"
     }
   },
   {
@@ -277,14 +277,6 @@
   },
   {
     "type": "label",
-    "name": "area/panel/graph",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/56"
-    }
-  },
-  {
-    "type": "label",
     "name": "area/panel/heatmap",
     "action": "addToProject",
     "addToProject": {
@@ -408,7 +400,7 @@
     "name": "type/build-packaging",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/632"
+      "url": "https://github.com/orgs/grafana/projects/467"
     }
   },
   {
@@ -424,7 +416,7 @@
     "name": "area/transformations",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/908"
+      "url": "https://github.com/orgs/grafana/projects/202"
     }
   },
   {
@@ -432,7 +424,7 @@
     "name": "area/correlations",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/908"
+      "url": "https://github.com/orgs/grafana/projects/56"
     }
   },
   {
@@ -440,7 +432,7 @@
     "name": "area/expressions/sql",
     "action": "addToProject",
     "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/908"
+      "url": "https://github.com/orgs/grafana/projects/699"
     }
   },
   {
@@ -1017,14 +1009,6 @@
     "action": "addToProject",
     "addToProject": {
       "url": "https://github.com/orgs/grafana/projects/112"
-    }
-  },
-  {
-    "type": "label",
-    "name": "area/panel/singlestat",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/56"
     }
   },
   {

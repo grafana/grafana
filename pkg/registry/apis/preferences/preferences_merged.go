@@ -43,6 +43,9 @@ func newMerger(cfg *setting.Cfg) *merger {
 // preference defines. It is also what merging resolves to for a requester
 // with no preferences at all (e.g. an unauthenticated request).
 func DefaultSpec(cfg *setting.Cfg) preferences.PreferencesSpec {
+	if cfg == nil {
+		cfg = &setting.Cfg{}
+	}
 	spec := preferences.PreferencesSpec{
 		Theme:     &cfg.DefaultTheme,
 		Timezone:  &cfg.DateFormats.DefaultTimezone,
@@ -145,6 +148,11 @@ func merge(defaults preferences.PreferencesSpec, items []preferences.Preferences
 			latest = t
 		}
 		sources = append(sources, item.Name)
+	}
+
+	// Resolved here so the configured defaults fill the slot below.
+	if p.Spec.HomeDashboardUID != nil && *p.Spec.HomeDashboardUID == preferences.GlobalHomeDashboardUID {
+		p.Spec.HomeDashboardUID = nil
 	}
 
 	// Home precedence, highest first (matches legacy GetHomeDashboard):

@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
+	"time"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	dashboardapp "github.com/grafana/grafana/apps/dashboard/pkg/apis"
@@ -48,7 +49,7 @@ const DASHBOARD_ERRORS_TODAY = "errors_today"
 // fields (no resource path); DashboardDocumentBuilder fills them in from the
 // parsed spec and the usage-insights stats.
 var DashboardSearchFields = resource.NewManifestBackedProvider(
-	[]app.Manifest{dashboardapp.LocalManifest()},
+	dashboardapp.LocalManifest().ManifestData,
 ).Fields(dashV1.DashboardResourceInfo.GroupVersionResource())
 
 func DashboardBuilder(namespaced resource.NamespacedDocumentSupplier) (resource.DocumentBuilderInfo, error) {
@@ -93,7 +94,10 @@ type DashboardStats interface {
 
 type DashboardStatsLookup = func(ctx context.Context, uid string) map[string]int64
 
-var _ resource.DocumentBuilder = &DashboardDocumentBuilder{}
+var _ resource.DocumentBuilder = (*DashboardDocumentBuilder)(nil)
+
+// Shared index refreshes do not inherit a request deadline.
+const dashboardBlobReadTimeout = 30 * time.Second
 
 func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resourcepb.ResourceKey, rv int64, value []byte) (*resource.IndexableDocument, error) {
 	if s.Namespace != "" && s.Namespace != key.Namespace {
@@ -113,12 +117,14 @@ func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resou
 
 	blob := obj.GetBlob()
 	if blob != nil {
-		rsp, err := s.Blob.GetResourceBlob(ctx, key, blob, true)
-		if err != nil {
-			return nil, err
+		readCtx, cancel := context.WithTimeout(ctx, dashboardBlobReadTimeout)
+		defer cancel()
+		rsp, err := s.Blob.GetResourceBlob(readCtx, key, blob, true)
+		if readErr := readCtx.Err(); readErr != nil && !errors.Is(err, readErr) {
+			err = errors.Join(err, readErr)
 		}
-		if rsp.Error != nil {
-			return nil, fmt.Errorf("error reading blob: %+v", rsp.Error)
+		if err != nil {
+			return nil, fmt.Errorf("error reading blob: %w", err)
 		}
 		value = rsp.Value
 	}

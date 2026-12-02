@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences/dashboardpreferencestest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
@@ -27,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/usertest"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -39,7 +41,7 @@ func TestUserService(t *testing.T) {
 		cacheService: localcache.ProvideService(),
 		teamService:  &teamtest.FakeService{},
 		tracer:       tracing.InitializeTracerForTest(),
-		db:           db.InitTestDB(t), //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+		sql:          legacysql.NewDatabaseProvider(db.InitTestDB(t)), //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	}
 	userService.cfg = setting.NewCfg()
 
@@ -164,6 +166,33 @@ func TestUserService(t *testing.T) {
 	})
 }
 
+func TestCreatePropagatesLoginConflictErrors(t *testing.T) {
+	expectedErr := errors.New("database unavailable")
+	service := LegacyService{
+		store:      &FakeUserStore{ExpectedError: expectedErr},
+		orgService: orgtest.NewOrgServiceFake(),
+		cfg:        setting.NewCfg(),
+		tracer:     tracing.InitializeTracerForTest(),
+	}
+
+	_, err := service.Create(context.Background(), &user.CreateUserCommand{
+		Email: "user@example.com",
+		Login: "user",
+	})
+	require.ErrorIs(t, err, expectedErr)
+}
+
+func TestCreateServiceAccountPropagatesLoginConflictErrors(t *testing.T) {
+	expectedErr := errors.New("database unavailable")
+	service := LegacyService{
+		store:  &FakeUserStore{ExpectedError: expectedErr},
+		tracer: tracing.InitializeTracerForTest(),
+	}
+
+	_, err := service.CreateServiceAccount(context.Background(), &user.CreateUserCommand{Login: "service-account"})
+	require.ErrorIs(t, err, expectedErr)
+}
+
 func TestService_Update(t *testing.T) {
 	setup := func(opts ...func(svc *LegacyService)) *LegacyService {
 		service := &LegacyService{
@@ -203,6 +232,50 @@ func TestService_Update(t *testing.T) {
 			Password:    passwordPtr("asd"),
 		})
 		require.ErrorIs(t, err, user.ErrPasswordTooShort)
+	})
+
+	t.Run("should return error if new password matches current password", func(t *testing.T) {
+		service := setup(func(svc *LegacyService) {
+			stored, err := user.Password("test").Hash("salt")
+			require.NoError(t, err)
+			svc.cfg = setting.NewCfg()
+			svc.store = &FakeUserStore{ExpectedUser: &user.User{Password: stored, Salt: "salt"}}
+		})
+
+		err := service.Update(context.Background(), &user.UpdateUserCommand{
+			OldPassword: passwordPtr("test"),
+			Password:    passwordPtr("test"),
+		})
+		require.ErrorIs(t, err, user.ErrNewPasswordSameAsOld)
+	})
+
+	t.Run("should return error if new password matches stored password without old password", func(t *testing.T) {
+		service := setup(func(svc *LegacyService) {
+			stored, err := user.Password("test").Hash("salt")
+			require.NoError(t, err)
+			svc.cfg = setting.NewCfg()
+			svc.store = &FakeUserStore{ExpectedUser: &user.User{Password: stored, Salt: "salt"}}
+		})
+
+		err := service.Update(context.Background(), &user.UpdateUserCommand{
+			Password: passwordPtr("test"),
+		})
+		require.ErrorIs(t, err, user.ErrNewPasswordSameAsOld)
+	})
+
+	t.Run("should update password when new password differs from current", func(t *testing.T) {
+		service := setup(func(svc *LegacyService) {
+			stored, err := user.Password("test").Hash("salt")
+			require.NoError(t, err)
+			svc.cfg = setting.NewCfg()
+			svc.store = &FakeUserStore{ExpectedUser: &user.User{Password: stored, Salt: "salt"}}
+		})
+
+		err := service.Update(context.Background(), &user.UpdateUserCommand{
+			OldPassword: passwordPtr("test"),
+			Password:    passwordPtr("newpassword"),
+		})
+		require.NoError(t, err)
 	})
 
 	t.Run("Can set using org", func(t *testing.T) {
@@ -387,6 +460,24 @@ func TestService_GetSignedInUser_FallbackOnlyOnNotFound(t *testing.T) {
 		require.Equal(t, "from-legacy", got.Login)
 	})
 
+	t.Run("k8s not-found preserves skip-team lookup when falling back for a service account", func(t *testing.T) {
+		legacy := &usertest.FakeUserService{
+			GetSignedInUserFn: func(_ context.Context, query *user.GetSignedInUserQuery) (*user.SignedInUser, error) {
+				require.True(t, query.SkipTeamLookup)
+				return &user.SignedInUser{UserID: 5, UserUID: "sa-uid", IsServiceAccount: true}, nil
+			},
+		}
+		s := newWrapperServiceForTest(
+			&usertest.FakeUserService{ExpectedError: user.ErrUserNotFound},
+			legacy,
+		)
+
+		got, err := s.GetSignedInUser(context.Background(), &user.GetSignedInUserQuery{OrgID: 1, UserID: 5, SkipTeamLookup: true})
+		require.NoError(t, err)
+		require.Equal(t, "sa-uid", got.UserUID)
+		require.True(t, got.IsServiceAccount)
+	})
+
 	t.Run("k8s forbidden is surfaced, no fallback to legacy", func(t *testing.T) {
 		forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "iam.grafana.app", Resource: "users"}, "u", errors.New("nope"))
 		s := newWrapperServiceForTest(
@@ -433,6 +524,187 @@ func TestService_GetSignedInUser_FallbackOnlyOnNotFound(t *testing.T) {
 	})
 }
 
+func TestLegacyService_GetSignedInUserSkipsTeamLookup(t *testing.T) {
+	teamSvc := teamtest.NewFakeService()
+	teamSvc.ExpectedError = errors.New("team lookup should not be called")
+	s := LegacyService{
+		store:       &FakeUserStore{ExpectedSignedInUser: &user.SignedInUser{UserID: 5, UserUID: "sa-uid", OrgID: 1, IsServiceAccount: true}},
+		teamService: teamSvc,
+		tracer:      tracing.InitializeTracerForTest(),
+	}
+
+	got, err := s.GetSignedInUser(context.Background(), &user.GetSignedInUserQuery{
+		OrgID:          1,
+		UserID:         5,
+		SkipTeamLookup: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "sa-uid", got.UserUID)
+	require.True(t, got.IsServiceAccount)
+}
+
+func TestLegacyService_DeleteDeletesUserPreferences(t *testing.T) {
+	t.Run("deletes the tier in each of the user's orgs, read before the row is deleted", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1, 2)
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.Equal(t, []int64{7}, f.orgs.lookups)
+		require.True(t, f.store.deleteRan)
+		require.ElementsMatch(t, []string{"default/u7", "org-2/u7"}, f.cleaner.Calls)
+	})
+
+	t.Run("a failed delete keeps the tier", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		boom := errors.New("boom")
+		f.store.ExpectedDeleteUserError = boom
+
+		err := f.delete(t)
+
+		require.ErrorIs(t, err, boom)
+		require.Empty(t, f.cleaner.Calls)
+	})
+
+	t.Run("a missing user", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.store.ExpectedError = user.ErrUserNotFound
+
+		err := f.delete(t)
+
+		require.ErrorIs(t, err, user.ErrUserNotFound)
+		require.Empty(t, f.cleaner.Calls)
+	})
+
+	t.Run("a failed org lookup still deletes the user", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.orgs.ExpectedError = errors.New("boom")
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.True(t, f.store.deleteRan)
+		require.Empty(t, f.cleaner.Calls)
+	})
+
+	t.Run("a failed cleanup still deletes the user", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.cleaner.ExpectedError = errors.New("boom")
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.True(t, f.store.deleteRan)
+		require.ElementsMatch(t, []string{"default/u7"}, f.cleaner.Calls)
+	})
+
+	t.Run("service accounts have no tier", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.store.ExpectedUser.IsServiceAccount = true
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.Empty(t, f.orgs.lookups)
+		require.Empty(t, f.cleaner.Calls)
+	})
+
+	t.Run("Cloud deletes the stack's tier once", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1, 2)
+		f.svc.cfg.StackID = "123"
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"stacks-123/u7"}, f.cleaner.Calls)
+	})
+
+	t.Run("no cleaner", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.svc.preferences = nil
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.True(t, f.store.deleteRan)
+		require.Empty(t, f.orgs.lookups)
+	})
+
+	t.Run("a store that returns no user", func(t *testing.T) {
+		f := newDeletePreferencesFixture(t, 1)
+		f.store.ExpectedUser = nil
+
+		err := f.delete(t)
+
+		require.NoError(t, err)
+		require.True(t, f.store.deleteRan)
+		require.Empty(t, f.orgs.lookups)
+		require.Empty(t, f.cleaner.Calls)
+	})
+}
+
+// deletePreferencesFixture deletes user 7 ("u7"), who is a member of the orgs the fixture is created with.
+type deletePreferencesFixture struct {
+	svc     *LegacyService
+	store   *deleteRecordingUserStore
+	orgs    *orgListBeforeDeleteService
+	cleaner *dashboardpreferencestest.FakeUserCleaner
+}
+
+func newDeletePreferencesFixture(t *testing.T, orgIDs ...int64) *deletePreferencesFixture {
+	t.Helper()
+	store := &deleteRecordingUserStore{FakeUserStore: FakeUserStore{ExpectedUser: &user.User{ID: 7, UID: "u7"}}}
+	orgs := &orgListBeforeDeleteService{t: t, store: store}
+	for _, orgID := range orgIDs {
+		orgs.ExpectedUserOrgDTO = append(orgs.ExpectedUserOrgDTO, &org.UserOrgDTO{OrgID: orgID})
+	}
+	cleaner := &dashboardpreferencestest.FakeUserCleaner{}
+	return &deletePreferencesFixture{
+		svc: &LegacyService{
+			store:       store,
+			orgService:  orgs,
+			cfg:         setting.NewCfg(),
+			tracer:      tracing.InitializeTracerForTest(),
+			preferences: cleaner,
+		},
+		store:   store,
+		orgs:    orgs,
+		cleaner: cleaner,
+	}
+}
+
+func (f *deletePreferencesFixture) delete(t *testing.T) error {
+	return f.svc.Delete(t.Context(), &user.DeleteUserCommand{UserID: 7})
+}
+
+// deleteRecordingUserStore records whether Delete ran.
+type deleteRecordingUserStore struct {
+	FakeUserStore
+	deleteRan bool
+}
+
+func (s *deleteRecordingUserStore) Delete(ctx context.Context, userID int64) error {
+	s.deleteRan = true
+	return s.FakeUserStore.Delete(ctx, userID)
+}
+
+// orgListBeforeDeleteService records the user ID of each GetUserOrgList and fails the test if one
+// runs after the user row is deleted.
+type orgListBeforeDeleteService struct {
+	orgtest.FakeOrgService
+	t       *testing.T
+	store   *deleteRecordingUserStore
+	lookups []int64
+}
+
+func (s *orgListBeforeDeleteService) GetUserOrgList(ctx context.Context, query *org.GetUserOrgListQuery) ([]*org.UserOrgDTO, error) {
+	if s.store.deleteRan {
+		s.t.Error("GetUserOrgList ran after the user row was deleted")
+	}
+	s.lookups = append(s.lookups, query.UserID)
+	return s.FakeOrgService.GetUserOrgList(ctx, query)
+}
+
 // ctxCapturingUserService records the context passed to GetProfile so tests can
 // assert which identity the k8s lookup runs as.
 type ctxCapturingUserService struct {
@@ -448,6 +720,11 @@ func (f *ctxCapturingUserService) GetProfile(ctx context.Context, _ *user.GetUse
 func (f *ctxCapturingUserService) GetByID(ctx context.Context, _ *user.GetUserByIDQuery) (*user.User, error) {
 	f.gotCtx = ctx
 	return &user.User{}, nil
+}
+
+func (f *ctxCapturingUserService) Update(ctx context.Context, _ *user.UpdateUserCommand) error {
+	f.gotCtx = ctx
+	return nil
 }
 
 func (f *ctxCapturingUserService) GetSignedInUser(ctx context.Context, _ *user.GetSignedInUserQuery) (*user.SignedInUser, error) {
@@ -524,6 +801,44 @@ func TestService_GetByID_SelfReadElevatesToServiceIdentity(t *testing.T) {
 	})
 }
 
+func TestService_Update_SelfUpdateElevatesToServiceIdentity(t *testing.T) {
+	enableK8sUsersRedirect(t)
+
+	const selfUID = "u-self"
+	const selfID int64 = 5
+	caller := &identity.StaticRequester{Type: claims.TypeUser, UserUID: selfUID, UserID: selfID, OrgID: 2}
+
+	t.Run("updating self by UID runs as the service identity", func(t *testing.T) {
+		k8s := &ctxCapturingUserService{}
+		s := newWrapperServiceForTest(k8s, &usertest.FakeUserService{})
+
+		ctx := identity.WithRequester(context.Background(), caller)
+		require.NoError(t, s.Update(ctx, &user.UpdateUserCommand{UserID: selfID, UID: selfUID}))
+		require.True(t, identity.IsServiceIdentity(k8s.gotCtx))
+	})
+
+	t.Run("updating self by internal ID only is elevated", func(t *testing.T) {
+		k8s := &ctxCapturingUserService{}
+		s := newWrapperServiceForTest(k8s, &usertest.FakeUserService{})
+
+		ctx := identity.WithRequester(context.Background(), caller)
+		require.NoError(t, s.Update(ctx, &user.UpdateUserCommand{UserID: selfID}))
+		require.True(t, identity.IsServiceIdentity(k8s.gotCtx))
+	})
+
+	t.Run("updating another user keeps the caller identity", func(t *testing.T) {
+		k8s := &ctxCapturingUserService{}
+		s := newWrapperServiceForTest(k8s, &usertest.FakeUserService{})
+
+		ctx := identity.WithRequester(context.Background(), caller)
+		require.NoError(t, s.Update(ctx, &user.UpdateUserCommand{UserID: 99}))
+		require.False(t, identity.IsServiceIdentity(k8s.gotCtx))
+		got, err := identity.GetRequester(k8s.gotCtx)
+		require.NoError(t, err)
+		require.Equal(t, selfUID, got.GetRawIdentifier())
+	})
+}
+
 func newWrapperServiceForTest(k8sService, legacyService user.Service) *Service {
 	return &Service{
 		legacyService:     legacyService,
@@ -572,10 +887,9 @@ func TestIntegrationCreateUser(t *testing.T) {
 	cfg := setting.NewCfg()
 	ss := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	userStore := &sqlStore{
-		db:      ss,
-		dialect: ss.GetDialect(),
-		logger:  log.NewNopLogger(),
-		cfg:     cfg,
+		sql:    legacysql.NewDatabaseProvider(ss),
+		logger: log.NewNopLogger(),
+		cfg:    cfg,
 	}
 
 	t.Run("SkipOrgSetup=true: InsertOrgUser is not called, DefaultOrgRole is ignored", func(t *testing.T) {
@@ -592,7 +906,7 @@ func TestIntegrationCreateUser(t *testing.T) {
 			teamService:  &teamtest.FakeService{},
 			tracer:       tracing.InitializeTracerForTest(),
 			cfg:          setting.NewCfg(),
-			db:           ss,
+			sql:          legacysql.NewDatabaseProvider(ss),
 		}
 		_, err := userService.Create(context.Background(), &user.CreateUserCommand{
 			Email:          "skip@example.com",
@@ -622,7 +936,7 @@ func TestIntegrationCreateUser(t *testing.T) {
 			teamService:  &teamtest.FakeService{},
 			tracer:       tracing.InitializeTracerForTest(),
 			cfg:          cfg,
-			db:           ss,
+			sql:          legacysql.NewDatabaseProvider(ss),
 		}
 		_, err := userService.Create(context.Background(), &user.CreateUserCommand{
 			Email: "fallback@example.com",
@@ -644,7 +958,7 @@ func TestIntegrationCreateUser(t *testing.T) {
 			teamService:  &teamtest.FakeService{},
 			tracer:       tracing.InitializeTracerForTest(),
 			cfg:          setting.NewCfg(),
-			db:           ss,
+			sql:          legacysql.NewDatabaseProvider(ss),
 		}
 		_, err := userService.Create(context.Background(), &user.CreateUserCommand{
 			Email: "email",

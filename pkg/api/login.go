@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -23,7 +25,6 @@ import (
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	loginservice "github.com/grafana/grafana/pkg/services/login"
-	"github.com/grafana/grafana/pkg/services/secrets"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util"
@@ -95,8 +96,7 @@ func (hs *HTTPServer) CookieOptionsFromCfg() cookies.CookieOptions {
 }
 
 func (hs *HTTPServer) LoginView(c *contextmodel.ReqContext) {
-	var tokenRotationErr authn.TokenNeedsRotationError
-	if errors.As(c.LookupTokenErr, &tokenRotationErr) {
+	if _, ok := errors.AsType[authn.TokenNeedsRotationError](c.LookupTokenErr); ok {
 		c.Redirect(hs.Cfg.AppSubURL + "/")
 		return
 	}
@@ -118,7 +118,7 @@ func (hs *HTTPServer) LoginView(c *contextmodel.ReqContext) {
 		return
 	}
 
-	if loginError, ok := hs.tryGetEncryptedCookie(c, loginErrorCookieName); ok {
+	if loginError, ok := hs.tryGetSignedCookie(c, loginErrorCookieName); ok {
 		// this cookie is only set whenever an OAuth login fails
 		// therefore the loginError should be passed to the view data
 		// and the view should return immediately before attempting
@@ -161,8 +161,12 @@ func (hs *HTTPServer) LoginView(c *contextmodel.ReqContext) {
 }
 
 func (hs *HTTPServer) getAutoLoginRedirectURL(c *contextmodel.ReqContext) string {
-	samlAutoLogin := hs.samlAutoLoginEnabled()
-	oauthInfos := hs.SocialService.GetOAuthInfoProviders()
+	samlAutoLogin := hs.samlAutoLoginEnabled(c.Req.Context())
+	oauthInfos, err := hs.SocialService.GetOAuthInfoProviders(c.Req.Context())
+	if err != nil {
+		hs.log.Error("Failed to load OAuth providers", "error", err)
+		return ""
+	}
 
 	autoLoginProvidersLen := 0
 	for _, provider := range oauthInfos {
@@ -289,7 +293,7 @@ func (hs *HTTPServer) loginUserWithUser(user *user.User, c *contextmodel.ReqCont
 
 func (hs *HTTPServer) Logout(c *contextmodel.ReqContext) {
 	// FIXME: restructure saml client to implement authn.LogoutClient
-	if hs.samlSingleLogoutEnabled() {
+	if hs.samlSingleLogoutEnabled(c.Req.Context()) {
 		if c.GetAuthenticatedBy() == loginservice.SAMLAuthModule {
 			c.Redirect(hs.Cfg.AppSubURL + "/logout/saml")
 			return
@@ -309,30 +313,47 @@ func (hs *HTTPServer) Logout(c *contextmodel.ReqContext) {
 	c.Redirect(redirect.URL)
 }
 
-func (hs *HTTPServer) tryGetEncryptedCookie(ctx *contextmodel.ReqContext, cookieName string) (string, bool) {
+// signedCookieMaxValueLen bounds the value accepted from a client-supplied signed cookie.
+const signedCookieMaxValueLen = 1024
+
+// signedCookieMAC returns the MAC binding value to the given cookie name. The value is a
+// server-generated, non-secret string, so it needs integrity rather than confidentiality.
+// The general-purpose secrets service must not be used here: its Decrypt accepts any
+// ciphertext the instance produced, which turns the endpoint into a decryption oracle.
+func (hs *HTTPServer) signedCookieMAC(cookieName, value string) []byte {
+	mac := hmac.New(sha256.New, []byte(hs.Cfg.SecretKey))
+	mac.Write([]byte("signed-cookie:" + cookieName + ":" + value))
+	return mac.Sum(nil)
+}
+
+func (hs *HTTPServer) tryGetSignedCookie(ctx *contextmodel.ReqContext, cookieName string) (string, bool) {
 	cookie := ctx.GetCookie(cookieName)
-	if cookie == "" {
+	if cookie == "" || len(cookie) > 2*(sha256.Size+signedCookieMaxValueLen) {
 		return "", false
 	}
 
 	decoded, err := hex.DecodeString(cookie)
-	if err != nil {
+	if err != nil || len(decoded) < sha256.Size {
 		return "", false
 	}
 
-	decryptedError, err := hs.SecretsService.Decrypt(ctx.Req.Context(), decoded)
-	return string(decryptedError), err == nil
-}
-
-func (hs *HTTPServer) trySetEncryptedCookie(ctx *contextmodel.ReqContext, cookieName string, value string, maxAge int) error {
-	encryptedError, err := hs.SecretsService.Encrypt(ctx.Req.Context(), []byte(value), secrets.WithoutScope())
-	if err != nil {
-		return err
+	tag, value := decoded[:sha256.Size], string(decoded[sha256.Size:])
+	if !hmac.Equal(tag, hs.signedCookieMAC(cookieName, value)) {
+		return "", false
 	}
 
-	cookies.WriteCookie(ctx.Resp, cookieName, hex.EncodeToString(encryptedError), maxAge, hs.CookieOptionsFromCfg)
+	return value, true
+}
 
-	return nil
+func (hs *HTTPServer) setSignedCookie(ctx *contextmodel.ReqContext, cookieName string, value string, maxAge int) {
+	if len(value) > signedCookieMaxValueLen {
+		value = value[:signedCookieMaxValueLen]
+	}
+
+	// hex encoding keeps the cookie recognizable to the frontend service, which does not
+	// reflect hex values.
+	payload := append(hs.signedCookieMAC(cookieName, value), value...)
+	cookies.WriteCookie(ctx.Resp, cookieName, hex.EncodeToString(payload), maxAge, hs.CookieOptionsFromCfg)
 }
 
 func (hs *HTTPServer) redirectWithError(c *contextmodel.ReqContext, err error, v ...any) {
@@ -347,60 +368,57 @@ func (hs *HTTPServer) RedirectResponseWithError(c *contextmodel.ReqContext, err 
 }
 
 func (hs *HTTPServer) redirectURLWithErrorCookie(c *contextmodel.ReqContext, err error) string {
-	if err := hs.trySetEncryptedCookie(c, loginErrorCookieName, getLoginExternalError(err), 60); err != nil {
-		hs.log.Error("Failed to set encrypted cookie", "err", err)
-	}
+	hs.setSignedCookie(c, loginErrorCookieName, getLoginExternalError(err), 60)
 
 	return hs.Cfg.AppSubURL + "/login"
 }
 
-func (hs *HTTPServer) samlEnabled() bool {
-	return hs.authnService.IsClientEnabled(authn.ClientSAML)
+func (hs *HTTPServer) samlEnabled(ctx context.Context) bool {
+	return hs.authnService.IsClientEnabled(ctx, authn.ClientSAML)
 }
 
-func (hs *HTTPServer) samlName() string {
-	config, ok := hs.authnService.GetClientConfig(authn.ClientSAML)
+func (hs *HTTPServer) samlName(ctx context.Context) string {
+	config, ok := hs.authnService.GetClientConfig(ctx, authn.ClientSAML)
 	if !ok {
 		return ""
 	}
 	return config.GetDisplayName()
 }
 
-func (hs *HTTPServer) samlSingleLogoutEnabled() bool {
-	config, ok := hs.authnService.GetClientConfig(authn.ClientSAML)
+func (hs *HTTPServer) samlSingleLogoutEnabled(ctx context.Context) bool {
+	config, ok := hs.authnService.GetClientConfig(ctx, authn.ClientSAML)
 	if !ok {
 		return false
 	}
-	return hs.samlEnabled() && config.IsSingleLogoutEnabled()
+	return hs.samlEnabled(ctx) && config.IsSingleLogoutEnabled()
 }
 
-func (hs *HTTPServer) samlAutoLoginEnabled() bool {
-	config, ok := hs.authnService.GetClientConfig(authn.ClientSAML)
+func (hs *HTTPServer) samlAutoLoginEnabled(ctx context.Context) bool {
+	config, ok := hs.authnService.GetClientConfig(ctx, authn.ClientSAML)
 	if !ok {
 		return false
 	}
-	return hs.samlEnabled() && config.IsAutoLoginEnabled()
+	return hs.samlEnabled(ctx) && config.IsAutoLoginEnabled()
 }
 
-func (hs *HTTPServer) samlSkipOrgRoleSyncEnabled() bool {
-	config, ok := hs.authnService.GetClientConfig(authn.ClientSAML)
+func (hs *HTTPServer) samlSkipOrgRoleSyncEnabled(ctx context.Context) bool {
+	config, ok := hs.authnService.GetClientConfig(ctx, authn.ClientSAML)
 	if !ok {
 		return false
 	}
-	return hs.samlEnabled() && config.IsSkipOrgRoleSyncEnabled()
+	return hs.samlEnabled(ctx) && config.IsSkipOrgRoleSyncEnabled()
 }
 
-func (hs *HTTPServer) samlAllowAssignGrafanaAdminEnabled() bool {
-	config, ok := hs.authnService.GetClientConfig(authn.ClientSAML)
+func (hs *HTTPServer) samlAllowAssignGrafanaAdminEnabled(ctx context.Context) bool {
+	config, ok := hs.authnService.GetClientConfig(ctx, authn.ClientSAML)
 	if !ok {
 		return false
 	}
-	return hs.samlEnabled() && config.IsAllowAssignGrafanaAdminEnabled()
+	return hs.samlEnabled(ctx) && config.IsAllowAssignGrafanaAdminEnabled()
 }
 
 func getLoginExternalError(err error) string {
-	var createTokenErr *auth.CreateTokenErr
-	if errors.As(err, &createTokenErr) {
+	if createTokenErr, ok := errors.AsType[*auth.CreateTokenErr](err); ok {
 		return createTokenErr.ExternalErr
 	}
 
@@ -428,21 +446,37 @@ func getFirstPublicErrorMessage(err *errutil.Error) string {
 	return errPublic.Message
 }
 
+// newExternallySyncedResolver returns an isExternallySynced function that caches
+// the result per auth module. Each OAuth lookup reads SSO settings twice (client
+// enabled and client config), so caching avoids those reads per user on list
+// endpoints. Not safe for concurrent use.
+func (hs *HTTPServer) newExternallySyncedResolver(ctx context.Context, cfg *setting.Cfg) func(authModule string) bool {
+	cache := make(map[string]bool)
+	return func(authModule string) bool {
+		if synced, ok := cache[authModule]; ok {
+			return synced
+		}
+		synced := hs.isExternallySynced(ctx, cfg, authModule)
+		cache[authModule] = synced
+		return synced
+	}
+}
+
 // isExternalySynced is used to tell if the user roles are externally synced
 // true means that the org role sync is handled by Grafana
 // Note: currently the users authinfo is overridden each time the user logs in
 // https://github.com/grafana/grafana/blob/4181acec72f76df7ad02badce13769bae4a1f840/pkg/services/login/authinfoservice/database/database.go#L61
 // this means that if the user has multiple auth providers and one of them is set to sync org roles
 // then isExternallySynced will be true for this one provider and false for the others
-func (hs *HTTPServer) isExternallySynced(cfg *setting.Cfg, authModule string) bool {
+func (hs *HTTPServer) isExternallySynced(ctx context.Context, cfg *setting.Cfg, authModule string) bool {
 	// provider enabled in config
-	if !hs.isProviderEnabled(cfg, authModule) {
+	if !hs.isProviderEnabled(ctx, cfg, authModule) {
 		return false
 	}
 	// first check SAML, LDAP and JWT
 	switch authModule {
 	case loginservice.SAMLAuthModule:
-		return !hs.samlSkipOrgRoleSyncEnabled()
+		return !hs.samlSkipOrgRoleSyncEnabled(ctx)
 	case loginservice.LDAPAuthModule:
 		return !cfg.LDAPSkipOrgRoleSync
 	case loginservice.JWTModule:
@@ -450,7 +484,7 @@ func (hs *HTTPServer) isExternallySynced(cfg *setting.Cfg, authModule string) bo
 	}
 	switch authModule {
 	case loginservice.GoogleAuthModule, loginservice.OktaAuthModule, loginservice.AzureADAuthModule, loginservice.GitLabAuthModule, loginservice.GithubAuthModule, loginservice.GrafanaComAuthModule, loginservice.GenericOAuthModule:
-		config, ok := hs.authnService.GetClientConfig(oauthModuleToAuthnClient(authModule))
+		config, ok := hs.authnService.GetClientConfig(ctx, oauthModuleToAuthnClient(authModule))
 		if !ok {
 			return false
 		}
@@ -462,8 +496,8 @@ func (hs *HTTPServer) isExternallySynced(cfg *setting.Cfg, authModule string) bo
 // isGrafanaAdminExternallySynced returns true if Grafana server admin role is being managed by an external auth provider, and false otherwise.
 // Grafana admin role sync is available for JWT, OAuth providers and LDAP.
 // For JWT and OAuth providers there is an additional config option `allow_assign_grafana_admin` that has to be enabled for Grafana Admin role to be synced.
-func (hs *HTTPServer) isGrafanaAdminExternallySynced(cfg *setting.Cfg, authModule string) bool {
-	if !hs.isExternallySynced(cfg, authModule) {
+func (hs *HTTPServer) isGrafanaAdminExternallySynced(ctx context.Context, cfg *setting.Cfg, authModule string) bool {
+	if !hs.isExternallySynced(ctx, cfg, authModule) {
 		return false
 	}
 
@@ -471,11 +505,11 @@ func (hs *HTTPServer) isGrafanaAdminExternallySynced(cfg *setting.Cfg, authModul
 	case loginservice.JWTModule:
 		return cfg.JWTAuth.AllowAssignGrafanaAdmin
 	case loginservice.SAMLAuthModule:
-		return hs.samlAllowAssignGrafanaAdminEnabled()
+		return hs.samlAllowAssignGrafanaAdminEnabled(ctx)
 	case loginservice.LDAPAuthModule:
 		return true
 	default:
-		config, ok := hs.authnService.GetClientConfig(oauthModuleToAuthnClient(authModule))
+		config, ok := hs.authnService.GetClientConfig(ctx, oauthModuleToAuthnClient(authModule))
 		if !ok {
 			return false
 		}
@@ -483,16 +517,16 @@ func (hs *HTTPServer) isGrafanaAdminExternallySynced(cfg *setting.Cfg, authModul
 	}
 }
 
-func (hs *HTTPServer) isProviderEnabled(cfg *setting.Cfg, authModule string) bool {
+func (hs *HTTPServer) isProviderEnabled(ctx context.Context, cfg *setting.Cfg, authModule string) bool {
 	switch authModule {
 	case loginservice.SAMLAuthModule:
-		return hs.authnService.IsClientEnabled(authn.ClientSAML)
+		return hs.authnService.IsClientEnabled(ctx, authn.ClientSAML)
 	case loginservice.LDAPAuthModule:
 		return cfg.LDAPAuthEnabled
 	case loginservice.JWTModule:
 		return cfg.JWTAuth.Enabled
 	case loginservice.GoogleAuthModule, loginservice.OktaAuthModule, loginservice.AzureADAuthModule, loginservice.GitLabAuthModule, loginservice.GithubAuthModule, loginservice.GrafanaComAuthModule, loginservice.GenericOAuthModule:
-		return hs.authnService.IsClientEnabled(oauthModuleToAuthnClient(authModule))
+		return hs.authnService.IsClientEnabled(ctx, oauthModuleToAuthnClient(authModule))
 	}
 	return false
 }

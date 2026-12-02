@@ -4,6 +4,7 @@
 process.env.TZ = 'Pacific/Easter'; // UTC-06:00 or UTC-05:00 depending on daylight savings
 
 const esModules = [
+  '@faker-js/faker',
   '@wojtekmaj/date-utils',
   'ol',
   'd3',
@@ -12,12 +13,14 @@ const esModules = [
   'delaunator',
   'get-user-locale',
   'internmap',
+  'is-any-array',
   'robust-predicates',
   'leven',
   'nanoid',
   'marked',
   'memoize',
   'mimic-function',
+  'ml-regression-polynomial',
   'monaco-promql',
   'react-calendar',
   '@kusto/monaco-kusto',
@@ -28,6 +31,8 @@ const esModules = [
   '@bsull/augurs',
   '@grafana/react-data-grid',
   '@grafana/llm',
+  '@grafana/prometheus',
+  '@grafana/plugin-ui',
   'pkce-challenge',
   'quickselect',
   'rbush',
@@ -38,7 +43,23 @@ const esModules = [
   '@react-hookz/web',
   '@ver0/deep-equal',
   '@marcbachmann/cel-js',
+  'yaml',
 ].join('|');
+
+// Keep these options in line with createSwcRule in scripts/rspack/rspack.common.ts so tests
+// compile code the same way as the production build (for example, swc's default
+// useDefineForClassFields: true, which tsconfig's es2018 target would otherwise turn off).
+function swcTransform(parser) {
+  return [
+    require.resolve('@swc/jest'),
+    {
+      jsc: {
+        parser,
+        transform: { react: { runtime: 'automatic' } },
+      },
+    },
+  ];
+}
 
 module.exports = {
   verbose: false,
@@ -51,16 +72,26 @@ module.exports = {
     customExportConditions: ['@grafana-app/source', 'browser'],
   },
   transform: {
-    '^.+\\.(ts|tsx|js|jsx)$': [require.resolve('ts-jest')],
+    '^.+\\.ts$': swcTransform({ syntax: 'typescript' }),
+    '^.+\\.tsx$': swcTransform({ syntax: 'typescript', tsx: true }),
+    '^.+\\.(js|jsx|mjs)$': swcTransform({ syntax: 'ecmascript', jsx: true }),
   },
   transformIgnorePatterns: [
     // Transform listed ESM packages at the top level or nested under another package
     // (e.g. @grafana/plugin-ui → uuid). Top-level still uses prefix matching so
     // entries like `d3` continue to cover related packages (d3-force, etc.).
-    `/node_modules/(?!(?:${esModules})|(?:.*/(?:${esModules})/))`,
+    // pnpm stores packages in node_modules/.pnpm/<name>@<version>/node_modules/<name>, so the
+    // `.pnpm` segment is skipped and the inner node_modules segment decides.
+    `/node_modules/(?!\\.pnpm/|(?:${esModules})|(?:.*/(?:${esModules})/))`,
   ],
   moduleDirectories: ['public', 'node_modules'],
-  roots: ['<rootDir>/public/app', '<rootDir>/public/test', '<rootDir>/packages', '<rootDir>/scripts/tests'],
+  roots: [
+    '<rootDir>/public/app',
+    '<rootDir>/public/swagger',
+    '<rootDir>/public/test',
+    '<rootDir>/packages',
+    '<rootDir>/scripts/tests',
+  ],
   testRegex: '(\\.|/)(test)\\.(jsx?|tsx?)$',
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'cjs'],
   setupFiles: ['jest-canvas-mock', './public/test/jest-setup.ts'],
@@ -73,7 +104,7 @@ module.exports = {
   moduleNameMapper: {
     '\\.(svg|png|jpg)': '<rootDir>/public/test/mocks/images.ts',
     '\\.css': '<rootDir>/public/test/mocks/style.ts',
-    'react-inlinesvg': '<rootDir>/public/test/mocks/react-inlinesvg.tsx',
+    '^react-inlinesvg$': '<rootDir>/public/test/mocks/react-inlinesvg.tsx',
     // resolve directly as monaco and kusto don't have main property in package.json which jest needs
     '^monaco-editor$': 'monaco-editor/esm/vs/editor/editor.api.js',
     '@kusto/monaco-kusto': '@kusto/monaco-kusto/release/esm/monaco.contribution.js',
@@ -93,8 +124,6 @@ module.exports = {
   testPathIgnorePatterns: [
     '/node_modules/',
     // Decoupled plugins run their own tests so ignoring them here.
-    '<rootDir>/public/app/plugins/datasource/azuremonitor',
-    '<rootDir>/public/app/plugins/datasource/cloudwatch',
     '<rootDir>/public/app/plugins/datasource/grafana-testdata-datasource',
     '<rootDir>/public/app/plugins/datasource/graphite',
   ],

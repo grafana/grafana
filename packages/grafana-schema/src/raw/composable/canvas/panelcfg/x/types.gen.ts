@@ -12,7 +12,7 @@
 
 import * as ui from '@grafana/schema';
 
-export const pluginVersion = "13.2.2";
+export const pluginVersion = "13.4.0-pre";
 
 export enum HorizontalConstraint {
   Center = 'center',

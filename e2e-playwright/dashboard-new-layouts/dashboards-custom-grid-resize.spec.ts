@@ -2,15 +2,9 @@ import { type Page } from '@playwright/test';
 
 import { type DashboardPage, type DashboardPageArgs, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { test, expect } from './fixtures';
-import { getPanelBox, flows, undockMegaMenu } from './helpers';
+import { expect, test } from './fixtures';
+import { flows, getPanelBox, undockMegaMenu } from './helpers';
 import { type Panels, type Sidebar } from './page-objects';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-  },
-});
 
 test.use({
   viewport: { width: 1920, height: 1080 },
@@ -30,7 +24,7 @@ test.describe(
       sidebar,
       panels,
     }) => {
-      await prepareTestDashboard(gotoDashboardPage, selectors, sidebar);
+      await prepareTestDashboard(page, gotoDashboardPage, selectors, sidebar);
 
       const panelBoxBeforeResize = await getPanelBox(panels, 'New panel');
 
@@ -65,7 +59,7 @@ test.describe(
       canvas,
       panels,
     }) => {
-      await prepareTestDashboard(gotoDashboardPage, selectors, sidebar);
+      await prepareTestDashboard(page, gotoDashboardPage, selectors, sidebar);
 
       const panelBoxBeforeResize = await getPanelBox(panels, 'New panel');
 
@@ -99,12 +93,18 @@ test.describe(
 );
 
 async function prepareTestDashboard(
+  page: Page,
   gotoDashboardPage: (args: DashboardPageArgs) => Promise<DashboardPage>,
   selectors: E2ESelectorGroups,
   sidebar: Sidebar
 ) {
   const dashboardPage = await gotoDashboardPage({});
   await undockMegaMenu(dashboardPage, selectors);
+
+  // New dashboards default to auto grid (grafana.dashboardAutoGridDefault is GA and on by
+  // default), but these tests exercise custom grid resize, so pin the layout via the
+  // empty-state layout picker.
+  await page.getByRole('button', { name: 'Custom grid' }).click();
 
   await sidebar.addOptions.addPanel();
   await sidebar.closePane();

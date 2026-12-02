@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -10,7 +9,7 @@ import (
 	"github.com/google/go-github/v82/github"
 	"golang.org/x/oauth2"
 
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
+	"github.com/grafana/grafana-app-sdk/resource"
 )
 
 // Factory creates new GitHub clients.
@@ -64,26 +63,26 @@ func WithCustomServerURL(serverURL string) ClientOption {
 	}
 }
 
-func (r *Factory) New(ctx context.Context, owner, repo string, ghToken common.RawSecureValue, opts ...ClientOption) (Client, error) {
+func (r *Factory) New(owner, repo string, ghToken resource.RawSecureValue, opts ...ClientOption) (Client, error) {
 	var options ClientOptions
 	for _, opt := range opts {
 		opt(&options)
 	}
 
-	if r.Client != nil {
-		return NewClient(github.NewClient(r.Client), owner, repo), nil
-	}
-
 	httpClient := &http.Client{}
+	if r.Client != nil {
+		client := *r.Client
+		httpClient = &client
+	}
 	if !ghToken.IsZero() {
-		tokenSrc := oauth2.StaticTokenSource(
-			&oauth2.Token{AccessToken: string(ghToken)},
-		)
-		httpClient = oauth2.NewClient(ctx, tokenSrc)
+		httpClient.Transport = &oauth2.Transport{
+			Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: string(ghToken)}),
+			Base:   httpClient.Transport,
+		}
 	}
 
 	ghClient := github.NewClient(httpClient)
-	if options.customServerURL != "" {
+	if options.customServerURL != "" && r.Client == nil {
 		enterprise, err := ghClient.WithEnterpriseURLs(options.customServerURL, options.customServerURL)
 		if err != nil {
 			return nil, fmt.Errorf("failed to configure GitHub Enterprise URLs for %q: %w", options.customServerURL, err)

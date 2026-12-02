@@ -11,20 +11,20 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 //go:generate mockery --name GithubFactory --structname MockGithubFactory --inpackage --filename factory_mock.go --with-expecter
 type GithubFactory interface {
-	New(ctx context.Context, ghToken common.RawSecureValue, opts ...ClientOption) (Client, error)
+	New(ctx context.Context, ghToken resource.RawSecureValue, opts ...ClientOption) (Client, error)
 }
 
 type ConnectionSecrets struct {
-	PrivateKey common.RawSecureValue
-	Token      common.RawSecureValue
+	PrivateKey resource.RawSecureValue
+	Token      resource.RawSecureValue
 }
 
 // ConnectionConfig exposes the GitHub parameters a connection needs. The github.com
@@ -108,7 +108,7 @@ func (c *Connection) Test(ctx context.Context) (*provisioning.TestResults, error
 	if c.secrets.Token.IsZero() || !c.obj.Secure.PrivateKey.Create.IsZero() {
 		// In case the token is not generated, we create one on the fly
 		// to testing that the other fields are valid.
-		token, err := GenerateJWTToken(c.cfg.AppID(), c.secrets.PrivateKey)
+		token, _, err := GenerateJWTToken(c.cfg.AppID(), c.secrets.PrivateKey)
 		if err != nil {
 			// Error generating JWT token means the privateKey is not valid.
 			logger.Info("JWT token generation failed during connection test", "appID", c.cfg.AppID())
@@ -352,7 +352,7 @@ func (c *Connection) GenerateRepositoryToken(ctx context.Context, repo *provisio
 	}
 
 	return &connection.ExpirableSecureValue{
-		Token:     common.RawSecureValue(installationToken.Token),
+		Token:     resource.RawSecureValue(installationToken.Token),
 		ExpiresAt: installationToken.ExpiresAt,
 	}, nil
 }
@@ -374,7 +374,7 @@ func (c *Connection) ListRepositories(ctx context.Context) ([]provisioning.Exter
 		return nil, fmt.Errorf("failed to create installation access token: %w", err)
 	}
 
-	installationGhClient, err := c.ghFactory.New(ctx, common.RawSecureValue(token.Token), WithCustomServerURL(c.cfg.CustomServerURL()))
+	installationGhClient, err := c.ghFactory.New(ctx, resource.RawSecureValue(token.Token), WithCustomServerURL(c.cfg.CustomServerURL()))
 	if err != nil {
 		return nil, err
 	}
@@ -398,17 +398,19 @@ func (c *Connection) ListRepositories(ctx context.Context) ([]provisioning.Exter
 
 // GenerateConnectionToken generates a JWT token for GitHub App authentication.
 // Implements the connection.TokenConnection interface.
-func (c *Connection) GenerateConnectionToken(_ context.Context) (common.RawSecureValue, error) {
+func (c *Connection) GenerateConnectionToken(_ context.Context) (*connection.ExpirableSecureValue, error) {
 	if !c.obj.Spec.IsGitHub() {
-		return "", errors.New("connection is not a GitHub connection")
+		return nil, errors.New("connection is not a GitHub connection")
 	}
 
-	token, err := GenerateJWTToken(c.cfg.AppID(), c.secrets.PrivateKey)
+	token, expiresAt, err := GenerateJWTToken(c.cfg.AppID(), c.secrets.PrivateKey)
 	if err != nil {
-		return "", err
+		// A malformed or unparseable configured private key is a configuration
+		// problem the user must fix (re-upload the key), not a transient failure.
+		return nil, fmt.Errorf("%w: %w", connection.ErrAuthentication, err)
 	}
 
-	return token, nil
+	return &connection.ExpirableSecureValue{Token: token, ExpiresAt: expiresAt}, nil
 }
 
 // ValidateToken checks the stored JWT. A token that does not parse with the
@@ -521,6 +523,7 @@ func toAppPermissionString(permissions Permission) string {
 }
 
 var (
-	_ connection.Connection      = (*Connection)(nil)
-	_ connection.TokenConnection = (*Connection)(nil)
+	_ connection.Connection       = (*Connection)(nil)
+	_ connection.TokenConnection  = (*Connection)(nil)
+	_ connection.RepositoryLister = (*Connection)(nil)
 )

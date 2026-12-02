@@ -24,6 +24,7 @@ import {
   makeFramePerSeries,
   prepareTimelineFields,
   prepareTimelineLegendItems,
+  ZERO_DURATION_END_OFFSET,
 } from './utils';
 
 const theme = createTheme();
@@ -283,6 +284,46 @@ describe('prepare timeline graph', () => {
       [undefined, 'ERROR', undefined, null, undefined, 'WARNING', null, undefined],
     ]);
   });
+
+  describe('with start and end time fields', () => {
+    const range: TimeRange = { from: dateTime(0), to: dateTime(100), raw: { from: dateTime(0), to: dateTime(100) } };
+
+    const prepare = (start: number[], end: number[]) => {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'start', type: FieldType.time, values: start },
+          { name: 'end', type: FieldType.time, values: end },
+          { name: 'state', type: FieldType.string, values: ['a', 'b', 'c'].slice(0, start.length) },
+        ],
+      });
+      const info = prepareTimelineFields([frame], false, range, theme);
+      return { frame, fields: info.frames![0].fields.map((f) => f.values) };
+    };
+
+    it('handles when the end and the start time are equal by moving the end to just after the start', () => {
+      const { fields } = prepare([10, 20, 30], [20, 20, 31]);
+
+      expect(fields).toEqual([
+        [10, 20, 20 + ZERO_DURATION_END_OFFSET, 30, 31],
+        ['a', 'b', null, 'c', null],
+      ]);
+    });
+
+    it('treats a state that ends before it starts like one that ends when it starts', () => {
+      const { fields } = prepare([10, 20, 30], [15, 18, 31]);
+
+      expect(fields).toEqual([
+        [10, 15, 20, 20 + ZERO_DURATION_END_OFFSET, 30, 31],
+        ['a', null, 'b', null, 'c', null],
+      ]);
+    });
+
+    it('does not modify the end times of the input frame', () => {
+      const { frame } = prepare([10, 20, 30], [20, 20, 31]);
+
+      expect(frame.fields[1].values).toEqual([20, 20, 31]);
+    });
+  });
 });
 
 describe('prepareFieldsForPagination', () => {
@@ -487,6 +528,42 @@ describe('prepareTimelineLegendItems', () => {
 
     expect(result).toHaveLength(1);
   });
+
+  it.each([
+    { displayMode: LegendDisplayMode.List, expectedItems: 2 },
+    { displayMode: LegendDisplayMode.Hidden, expectedItems: undefined },
+  ])('should return $expectedItems legend items when displayMode is $displayMode', ({ displayMode, expectedItems }) => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2] },
+          {
+            name: 'value',
+            type: FieldType.number,
+            values: [10, 90],
+            config: {
+              color: { mode: FieldColorModeId.Thresholds },
+              thresholds: {
+                mode: ThresholdsMode.Absolute,
+                steps: [
+                  { value: -Infinity, color: 'green' },
+                  { value: 50, color: 'red' },
+                ],
+              },
+            },
+          },
+        ],
+      }),
+    ];
+
+    const result = prepareTimelineLegendItems(
+      frames,
+      { showLegend: true, displayMode, placement: 'bottom', calcs: [] },
+      theme
+    );
+
+    expect(result?.length).toBe(expectedItems);
+  });
 });
 
 describe('duration', () => {
@@ -638,5 +715,38 @@ describe('prepareTimelineFields with percentage threshold merging', () => {
     expect(mergedField.values[0]).toBe('0%+');
     expect(mergedField.values[1]).toBeNull();
     expect(mergedField.values[2]).toBe('80%+');
+  });
+
+  it('warns when a prepared frame has a null time cell (#130379)', () => {
+    const frames = [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1000, null, 3000] },
+          { name: 'value', type: FieldType.string, values: ['ok', 'warn', 'ok'] },
+        ],
+      }),
+    ];
+    const result = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(result.frames).toBeUndefined();
+    expect(result.warn).toEqual(
+      'Query A returned a time field with null values; filter out rows with empty timestamps'
+    );
+  });
+
+  it('uses a generic message when the invalid frame has no refId (#130379)', () => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1000, null, 3000] },
+          { name: 'value', type: FieldType.string, values: ['ok', 'warn', 'ok'] },
+        ],
+      }),
+    ];
+    const result = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(result.frames).toBeUndefined();
+    expect(result.warn).toEqual(
+      'A query returned a time field with null values; filter out rows with empty timestamps'
+    );
   });
 });

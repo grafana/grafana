@@ -2,6 +2,7 @@ package pluginconfig
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,6 +32,9 @@ type RequestConfigProvider struct {
 	logger      log.Logger
 }
 
+// seriesLimitKey is read by the Prometheus data source, which has no SDK constant for it.
+const seriesLimitKey = "GF_SERIES_LIMIT"
+
 func NewRequestConfigProvider(cfg *PluginInstanceCfg, ssoSettings pluginsso.SettingsProvider) *RequestConfigProvider {
 	return &RequestConfigProvider{
 		cfg:         cfg,
@@ -59,6 +63,21 @@ func (s *RequestConfigProvider) PluginRequestConfig(ctx context.Context, pluginI
 		}
 		sort.Strings(features)
 		m[featuretoggles.EnabledFeatures] = strings.Join(features, ",")
+	}
+
+	if providerURL := s.cfg.openFeatureProviderURL(); s.cfg.OpenFeature.ProviderType != "" && providerURL != "" {
+		m[openFeatureProviderURLKey] = providerURL
+		m[openFeatureProviderTypeKey] = string(s.cfg.OpenFeature.ProviderType)
+		m[openFeatureCacheTTLKey] = s.cfg.openFeatureCacheTTLSeconds()
+
+		if len(s.cfg.OpenFeature.ContextAttrs) > 0 {
+			attrs, err := json.Marshal(s.cfg.OpenFeature.ContextAttrs)
+			if err != nil {
+				s.logger.Error("Failed to marshal OpenFeature context attributes", "error", err)
+			} else {
+				m[openFeatureContextKey] = string(attrs)
+			}
+		}
 	}
 
 	if slices.Contains[[]string, string](s.cfg.AWSForwardSettingsPlugins, pluginID) {
@@ -190,6 +209,10 @@ func (s *RequestConfigProvider) PluginRequestConfig(ctx context.Context, pluginI
 
 	if s.cfg.ResponseLimit > 0 {
 		m[backend.ResponseLimit] = strconv.FormatInt(s.cfg.ResponseLimit, 10)
+	}
+
+	if s.cfg.DataProxySeriesLimit > 0 {
+		m[seriesLimitKey] = strconv.FormatInt(s.cfg.DataProxySeriesLimit, 10)
 	}
 
 	if s.cfg.SigV4AuthEnabled {

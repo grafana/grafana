@@ -3,16 +3,20 @@ package builders
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -51,7 +55,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 // registry-backed builders extract them, as they do in production.
 func iamTestRegistry(t *testing.T) *resource.SearchFieldsRegistry {
 	t.Helper()
-	sel, hashes, providers, err := resource.SearchFieldsForManifests(iamManifests)
+	sel, hashes, providers, err := resource.SearchFieldsForManifests(iam.LocalManifest().ManifestData)
 	require.NoError(t, err)
 	return resource.NewSearchFieldsRegistry(sel, hashes, providers)
 }
@@ -163,6 +167,58 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	}, []string{
 		"aaa",
 	})
+}
+
+type stalledDashboardBlob struct {
+	resource.BlobSupport
+	err error
+}
+
+func (b stalledDashboardBlob) GetResourceBlob(ctx context.Context, _ *resourcepb.ResourceKey, _ *utils.BlobInfo, _ bool) (*resourcepb.GetBlobResponse, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, fmt.Errorf("missing blob read deadline")
+	}
+	<-ctx.Done()
+	if b.err != nil {
+		return nil, b.err
+	}
+	return nil, ctx.Err()
+}
+
+func TestDashboardDocumentBuilderBlobReadDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		parentTimeout time.Duration
+		blobErr       error
+	}{
+		{name: "default deadline"},
+		{name: "shorter parent deadline", parentTimeout: time.Second},
+		{name: "preserves blob error", blobErr: errors.New("blob read failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				want := dashboardBlobReadTimeout
+				if tc.parentTimeout > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.parentTimeout)
+					defer cancel()
+					want = tc.parentTimeout
+				}
+				blob := (&utils.BlobInfo{UID: "body", Size: 1}).String()
+				value := fmt.Appendf(nil, `{"metadata":{"name":"dashboard","annotations":{%q:%q}}}`, utils.AnnoKeyBlob, blob)
+				builder := &DashboardDocumentBuilder{Blob: stalledDashboardBlob{err: tc.blobErr}}
+				start := time.Now()
+				doc, err := builder.BuildDocument(ctx, &resourcepb.ResourceKey{Name: "dashboard"}, 1, value)
+				require.Nil(t, doc)
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+				if tc.blobErr != nil {
+					require.ErrorIs(t, err, tc.blobErr)
+				}
+				require.Equal(t, want, time.Since(start))
+			})
+		})
+	}
 }
 
 func BenchmarkDashboardBuildDocument(b *testing.B) {

@@ -8,10 +8,12 @@ import (
 	"strings"
 	"time"
 
+	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgdelete"
 	"github.com/grafana/grafana/pkg/services/quota"
@@ -20,6 +22,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/legacysql/legacywatch"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/sql/sqltemplate"
 	"github.com/grafana/grafana/pkg/util"
 )
@@ -59,6 +63,26 @@ type sqlStore struct {
 	log             log.Logger
 	deleteRenderers []orgdelete.Renderer
 	cfg             *setting.Cfg
+	// watch announces org membership changes; nil when publishing is disabled.
+	watch *legacywatch.Publisher
+	// preferences deletes the DashboardPreferences of a user removed from an org; nil when cleanup is not wired.
+	preferences dashboardpreferences.UserCleaner
+}
+
+// queueUserNotification announces, once sess commits, a change to usr's User
+// resource in the org's namespace: the resource is a membership of that org.
+// Callers pass the user they already loaded in the transaction, so announcing
+// adds no queries.
+func (ss *sqlStore) queueUserNotification(sess *db.Session, t resourcepb.WatchNotification_Type, orgID int64, usr user.User) {
+	if !ss.watch.Enabled() || usr.IsServiceAccount || usr.UID == "" {
+		return
+	}
+	sess.PublishAfterCommit(&legacywatch.LegacyWatchNotification{
+		Type:     t,
+		Resource: iamv0alpha1.UserResourceInfo.GroupResource(),
+		OrgID:    orgID,
+		Name:     usr.UID,
+	})
 }
 
 // quoteTable resolves a table name and quotes it for use in raw SQL.
@@ -602,6 +626,9 @@ func (ss *sqlStore) AddOrgUser(ctx context.Context, cmd *org.AddOrgUserCommand) 
 		if err != nil {
 			return err
 		}
+		// This is how users created without an org (invite completion, login
+		// sync with org roles) first become visible.
+		ss.queueUserNotification(sess, legacywatch.Added, cmd.OrgID, usr)
 
 		var userOrgs []*org.UserOrgDTO
 		sess.Table(dbHelper.Table("org_user"))
@@ -766,7 +793,19 @@ func (ss *sqlStore) UpdateOrgUser(ctx context.Context, cmd *org.UpdateOrgUserCom
 			return err
 		}
 
-		return validateOneAdminLeftInOrg(dbHelper, cmd.OrgID, sess)
+		if err := validateOneAdminLeftInOrg(dbHelper, cmd.OrgID, sess); err != nil {
+			return err
+		}
+
+		// The role is part of the User resource. The notification needs the
+		// user's UID, which costs one lookup, so only when publishing; a failed
+		// lookup skips the notification rather than failing the update.
+		if ss.watch.Enabled() {
+			if usr, exists, err := getUserByID(dbHelper, sess, cmd.UserID, true); err == nil && exists {
+				ss.queueUserNotification(sess, legacywatch.Modified, cmd.OrgID, usr)
+			}
+		}
+		return nil
 	})
 }
 
@@ -833,6 +872,7 @@ type searchOrgUsersQuery struct {
 	UserTable        string
 	OrgID            int64
 	FilterByUserID   bool
+	UserUID          string
 	UserID           int64
 	AccessAll        bool
 	AccessUserIDs    []any
@@ -844,10 +884,6 @@ type searchOrgUsersQuery struct {
 }
 
 func (q searchOrgUsersQuery) Validate() error { return nil }
-
-func accessControlQueryFields(filter accesscontrol.SQLFilter) (bool, []any) {
-	return strings.TrimSpace(filter.Where) == "1 = 1", filter.Args
-}
 
 func filteredHiddenUsers(requester identity.Requester, hiddenUsersMap map[string]struct{}) []string {
 	if requester != nil && requester.GetIsGrafanaAdmin() {
@@ -883,6 +919,7 @@ func newSearchOrgUsersQuery(dbHelper *legacysql.LegacyDatabaseHelper, query *org
 		UserTable:        dbHelper.Table("user"),
 		OrgID:            query.OrgID,
 		FilterByUserID:   query.UserID != 0,
+		UserUID:          query.UserUID,
 		UserID:           query.UserID,
 		AccessAll:        accessAll,
 		AccessUserIDs:    accessUserIDs,
@@ -915,7 +952,7 @@ func (ss *sqlStore) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUser
 			if err != nil {
 				return err
 			}
-			accessAll, accessUserIDs = accessControlQueryFields(acFilter)
+			accessAll, accessUserIDs = acFilter.AllowsAllRecords(), acFilter.Args
 		}
 
 		var hiddenUserLogins []string
@@ -1076,7 +1113,14 @@ func (ss *sqlStore) RemoveOrgUser(ctx context.Context, cmd *org.RemoveOrgUserCom
 		return fmt.Errorf("get legacy DB: %w", err)
 	}
 
-	return dbHelper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	// Set once the user has left cmd.OrgID, so that their preferences are deleted only after the
+	// removal commits.
+	var leftUserUID string
+	var remainingOrgIDs []int64
+	err = dbHelper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		// A SQLite retry runs the callback again.
+		leftUserUID, remainingOrgIDs = "", nil
+
 		// check if user exists
 		usr, exists, err := getUserByID(dbHelper, sess, cmd.UserID, true)
 		if err != nil {
@@ -1111,6 +1155,9 @@ func (ss *sqlStore) RemoveOrgUser(ctx context.Context, cmd *org.RemoveOrgUserCom
 		if err := validateOneAdminLeftInOrg(dbHelper, cmd.OrgID, sess); err != nil {
 			return err
 		}
+		// Whether or not the user is also deleted below, its User resource in this
+		// org is gone. The team_member rows removed above are not announced.
+		ss.queueUserNotification(sess, legacywatch.Deleted, cmd.OrgID, usr)
 
 		// check user other orgs and update user current org
 		var userOrgs []*org.UserOrgDTO
@@ -1122,6 +1169,11 @@ func (ss *sqlStore) RemoveOrgUser(ctx context.Context, cmd *org.RemoveOrgUserCom
 
 		if err != nil {
 			return err
+		}
+
+		leftUserUID = usr.UID
+		for _, userOrg := range userOrgs {
+			remainingOrgIDs = append(remainingOrgIDs, userOrg.OrgID)
 		}
 
 		if len(userOrgs) > 0 {
@@ -1156,6 +1208,14 @@ func (ss *sqlStore) RemoveOrgUser(ctx context.Context, cmd *org.RemoveOrgUserCom
 
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	if leftUserUID != "" {
+		dashboardpreferences.UserLeftOrgs(ctx, ss.preferences, ss.cfg, leftUserUID, []int64{cmd.OrgID}, remainingOrgIDs)
+	}
+	return nil
 }
 
 func (ss *sqlStore) deleteUserInTransaction(dbHelper *legacysql.LegacyDatabaseHelper, sess *db.Session, cmd *user.DeleteUserCommand) error {

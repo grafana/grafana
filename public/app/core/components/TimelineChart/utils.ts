@@ -35,7 +35,8 @@ import {
   MappingType,
 } from '@grafana/schema';
 import { FIXED_UNIT, UPlotConfigBuilder, type UPlotConfigPrepFn, type VizLegendItem } from '@grafana/ui';
-import { preparePlotData2, getStackingGroups } from '@grafana/ui/internal';
+import { preparePlotData2, getStackingGroups, shouldShowLegend } from '@grafana/ui/internal';
+import { findFrameWithNullTimeValue } from 'app/features/panel/frames/validation';
 
 import { getConfig, type TimelineCoreOptions } from './timeline';
 
@@ -333,6 +334,26 @@ function mergeThresholdValues(field: Field, theme: GrafanaTheme2): Field | undef
   };
 }
 
+/**
+ * Duration to use when the start and end of the state are equal. Timestamps are whole
+ * milliseconds, so this can't occur naturally and the tooltip can safely show it as 0ms.
+ */
+export const ZERO_DURATION_END_OFFSET = 0.5;
+
+/** If a state ends at or before its start, set its end to just after the start so it still shows on the diagram. */
+function ensureEndAfterStart(startField: Field, endField: Field): Field {
+  return {
+    ...endField,
+    values: endField.values.map((end, i) => {
+      const start = startField.values[i];
+      if (end == null || start == null || end > start) {
+        return end;
+      }
+      return start + ZERO_DURATION_END_OFFSET;
+    }),
+  };
+}
+
 // This will return a set of frames with only graphable values included
 export function prepareTimelineFields(
   series: DataFrame[] | undefined,
@@ -381,7 +402,7 @@ export function prepareTimelineFields(
 
       let endFrame: DataFrame = {
         length: frame.length,
-        fields: [frame.fields[endFieldIdx]],
+        fields: [ensureEndAfterStart(frame.fields[startFieldIdx], frame.fields[endFieldIdx])],
       };
 
       frame = outerJoinDataFrames({
@@ -474,6 +495,22 @@ export function prepareTimelineFields(
   }
   if (!frames.length) {
     return { warn: t('timeline.missing-field.all', 'No graphable fields') };
+  }
+
+  const invalidFrame = findFrameWithNullTimeValue(frames);
+  if (invalidFrame) {
+    return {
+      warn: invalidFrame.refId
+        ? t(
+            'timeseries.time-series-panel.null-time-value-query',
+            'Query {{refId}} returned a time field with null values; filter out rows with empty timestamps',
+            { refId: invalidFrame.refId }
+          )
+        : t(
+            'timeseries.time-series-panel.null-time-value',
+            'A query returned a time field with null values; filter out rows with empty timestamps'
+          ),
+    };
   }
 
   return { frames };
@@ -604,7 +641,7 @@ export function prepareTimelineLegendItems(
   options: VizLegendOptions,
   theme: GrafanaTheme2
 ): VizLegendItem[] | undefined {
-  if (!frames || options.showLegend === false) {
+  if (!frames || !shouldShowLegend(options)) {
     return undefined;
   }
 

@@ -4,8 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom-v5-compat';
 import { locationUtil } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { Alert, Button, Stack, Text } from '@grafana/ui';
-import { useGetFolderQueryFacade, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
+import { useGetCombinedFolderQuery, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { Page } from 'app/core/components/Page/Page';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { useListAllVariablesQuery } from '../variables-management/api';
 import { VariablesTable } from '../variables-management/components/VariablesTable';
@@ -14,10 +16,12 @@ import { getVariableFolderUid } from '../variables-management/utils';
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
 import { useNavModel } from './hooks/useNavModel';
 
+const VARIABLE_EDIT_URL = '/dashboards/variables/edit/';
+
 export function BrowseFolderVariablesPage() {
   const { uid: folderUID = '' } = useParams();
   const navigate = useNavigate();
-  const { data: folderDTO, isLoading: isFolderLoading } = useGetFolderQueryFacade(folderUID);
+  const { data: folderDTO, isLoading: isFolderLoading } = useGetCombinedFolderQuery(folderUID);
   const [saveFolder] = useUpdateFolder();
   const navModel = useNavModel(folderDTO, 'variables');
 
@@ -51,6 +55,8 @@ export function BrowseFolderVariablesPage() {
     : undefined;
 
   const isLoading = isFolderLoading || isVariablesLoading;
+  const canCreate = contextSrv.hasPermission(AccessControlAction.VariablesCreate);
+  const canWrite = contextSrv.hasPermission(AccessControlAction.VariablesWrite);
 
   return (
     <Page
@@ -68,19 +74,17 @@ export function BrowseFolderVariablesPage() {
         {folderDTO && (
           <Stack direction="column" gap={3}>
             <div>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Text element="h3">
-                  <Trans i18nKey="browse-dashboards.folder-variables.list-heading">Folder variables</Trans>
-                </Text>
-                <Button
-                  disabled={!folderDTO.canEdit}
-                  onClick={() =>
-                    navigate(locationUtil.assureBaseUrl(`/dashboards/variables/new?folderUid=${folderUID}`))
-                  }
-                >
-                  <Trans i18nKey="browse-dashboards.folder-variables.new">New folder variable</Trans>
-                </Button>
-              </Stack>
+              {canCreate && folderDTO.canEdit && (
+                <Stack direction="row" justifyContent="flex-end" alignItems="center">
+                  <Button
+                    onClick={() =>
+                      navigate(locationUtil.assureBaseUrl(`/dashboards/variables/new?folderUid=${folderUID}`))
+                    }
+                  >
+                    <Trans i18nKey="browse-dashboards.folder-variables.new">New folder variable</Trans>
+                  </Button>
+                </Stack>
+              )}
               {folderVariables.length === 0 ? (
                 <Text color="secondary">
                   <Trans i18nKey="browse-dashboards.folder-variables.empty">
@@ -94,12 +98,21 @@ export function BrowseFolderVariablesPage() {
                   selected={new Set()}
                   onToggleFolder={() => {}}
                   onSetSelected={() => {}}
-                  onEdit={(variable) => {
-                    const name = variable.metadata.name;
-                    if (name) {
-                      navigate(locationUtil.assureBaseUrl(`/dashboards/variables/edit/${name}`));
-                    }
-                  }}
+                  selectable={false}
+                  onEdit={
+                    canWrite
+                      ? (variable) => {
+                          const name = variable.metadata.name;
+                          if (name) {
+                            navigate(
+                              locationUtil.assureBaseUrl(
+                                `${VARIABLE_EDIT_URL}${encodeURIComponent(name)}?folderUid=${folderUID}`
+                              )
+                            );
+                          }
+                        }
+                      : undefined
+                  }
                 />
               )}
             </div>

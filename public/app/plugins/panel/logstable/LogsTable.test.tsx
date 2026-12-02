@@ -1,5 +1,5 @@
 import { OpenFeatureTestProvider } from '@openfeature/react-sdk';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { Provider } from 'react-redux';
@@ -7,6 +7,7 @@ import { Provider } from 'react-redux';
 import {
   type AbsoluteTimeRange,
   CoreApp,
+  type DataQueryRequest,
   type EventBus,
   EventBusSrv,
   type FieldConfigSource,
@@ -17,8 +18,11 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { mockTransformationsRegistry, organizeFieldsTransformer } from '@grafana/data/internal';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { defaultTableOptions } from '@grafana/schema';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
+import { type TableNG } from '@grafana/ui/unstable';
 import { LOGS_DATAPLANE_BODY_NAME, LOGS_DATAPLANE_TIMESTAMP_NAME } from 'app/features/logs/logsFrame';
 import { DownloadFormat, downloadLogs } from 'app/features/logs/utils';
 import { extractFieldsTransformer } from 'app/features/transformers/extractFields/extractFields';
@@ -30,6 +34,18 @@ import { LogsTable } from './LogsTable';
 import { type Options } from './options/types';
 import { defaultOptions } from './panelcfg.gen';
 import { getPanelData } from './testsUtils';
+
+let tableNGTimeZone: string | undefined;
+jest.mock('@grafana/ui/unstable', () => {
+  const actual = jest.requireActual('@grafana/ui/unstable');
+  return {
+    ...actual,
+    TableNG: (props: React.ComponentProps<typeof TableNG>) => {
+      tableNGTimeZone = props.timeZone;
+      return <actual.TableNG {...props} />;
+    },
+  };
+});
 
 jest.mock('app/features/logs/utils', () => ({
   ...jest.requireActual('app/features/logs/utils'),
@@ -49,16 +65,10 @@ const mockEventBus: EventBus = {
   newScopedBus: jest.fn(),
 };
 
-// Mock TableNG to disable virtualization, otherwise the lack of viewport in our testing env will cause the table to only render a single column
-jest.mock('@grafana/ui/unstable', () => {
-  const actual = jest.requireActual('@grafana/ui/unstable');
-  const MockTableNG = actual.TableNG;
-  return {
-    ...actual,
-    TableNG: (props: React.ComponentProps<typeof MockTableNG>) => (
-      <MockTableNG {...props} enableVirtualization={false} />
-    ),
-  };
+// react-data-grid sizes its virtualized viewport from the client box, which jsdom reports as 0 - without
+// this the table only renders a single column.
+beforeAll(() => {
+  mockBoundingClientRect({ width: 800, height: 600 });
 });
 
 const publishMockFn = jest.fn();
@@ -80,7 +90,8 @@ const setUp = (
   props?: Partial<React.ComponentProps<typeof LogsTable>>,
   options?: Partial<Options>,
   app = CoreApp.Dashboard,
-  panelContext?: Partial<PanelContext>
+  panelContext?: Partial<PanelContext>,
+  flagValueMap: Record<string, boolean> = {}
 ) => {
   const store = configureStore();
   return render(
@@ -128,7 +139,7 @@ const setUp = (
     {
       wrapper: ({ children }) => (
         <Provider store={store}>
-          <OpenFeatureTestProvider>{children}</OpenFeatureTestProvider>
+          <OpenFeatureTestProvider flagValueMap={flagValueMap}>{children}</OpenFeatureTestProvider>
         </Provider>
       ),
     }
@@ -140,6 +151,12 @@ describe('LogsTable', () => {
 
   beforeAll(() => {
     mockTransformationsRegistry([organizeFieldsTransformer, extractFieldsTransformer]);
+  });
+
+  it('passes panel timezone to TableNG for value filtering', async () => {
+    setUp({ timeZone: 'Pacific/Auckland' });
+    await screen.findByRole('grid');
+    expect(tableNGTimeZone).toBe('Pacific/Auckland');
   });
 
   beforeEach(() => {
@@ -172,6 +189,44 @@ describe('LogsTable', () => {
     expect(headers[1].textContent).toEqual('level');
     expect(headers[2].textContent).toEqual('body');
   });
+
+  it('filters log rows through local table transformations', async () => {
+    setUp(undefined, { showControls: false });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Filter level' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'info' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+
+    expect(screen.getByText('log 1')).toBeInTheDocument();
+    expect(screen.queryByText('log 2')).not.toBeInTheDocument();
+  });
+
+  it.each([CoreApp.Dashboard, CoreApp.Explore])(
+    'keeps JSON fields plain in %s with new table features enabled',
+    async (app) => {
+      const data = getPanelData();
+      const frame = toDataFrame({
+        ...data.series[0],
+        fields: [
+          ...data.series[0].fields,
+          { name: 'payload', type: FieldType.other, config: {}, values: [{ count: 42 }, [1, 2, 3]] },
+        ],
+      });
+      setUp(
+        { data: getPanelData({ series: [frame] }) },
+        { displayedFields: [LOGS_DATAPLANE_TIMESTAMP_NAME, 'payload'], showControls: false },
+        app,
+        undefined,
+        { [FlagKeys.TableRefreshNewFeatures]: true }
+      );
+      const objectCell = await screen.findByRole('gridcell', { name: /count/ });
+      const arrayCell = await screen.findByRole('gridcell', { name: /\[\s*1,\s*2,\s*3\s*\]/ });
+      expect(objectCell).toHaveTextContent(/\{\s*"count":\s*42\s*\}/);
+      expect(arrayCell).toHaveTextContent(/\[\s*1,\s*2,\s*3\s*\]/);
+      expect(objectCell.querySelector('span[style*="color"]')).not.toBeInTheDocument();
+      expect(arrayCell.querySelector('span[style*="color"]')).not.toBeInTheDocument();
+    }
+  );
 
   describe('Panel controls', () => {
     it('should display', async () => {
@@ -423,6 +478,96 @@ describe('LogsTable', () => {
       });
 
       expect(await screen.findByText('Data is missing a time field')).toBeInTheDocument();
+    });
+  });
+
+  describe('Loki time column tooltip', () => {
+    const lokiTooltip =
+      "Sorting this column only changes the order of the displayed results. To update the query's time-based sort order, use the Sort control on the right.";
+
+    it('shows a tooltip on the timestamp column when the query uses Loki', async () => {
+      const { container } = setUp({
+        data: getPanelData({
+          request: {
+            targets: [{ refId: 'A', datasource: { type: 'loki' } }],
+          } as DataQueryRequest,
+        }),
+      });
+
+      await waitFor(() => expect(screen.queryByText('Selected fields')).toBeInTheDocument());
+
+      expect(screen.getByRole('button', { name: lokiTooltip })).toBeInTheDocument();
+      const timestampHeader = Array.from(container.querySelectorAll('[role="columnheader"]')).find((header) =>
+        header.textContent?.includes('timestamp')
+      );
+      expect(timestampHeader).toContainElement(screen.getByRole('button', { name: lokiTooltip }));
+    });
+
+    it('does not show a timestamp tooltip for other data sources', async () => {
+      setUp({
+        data: getPanelData({
+          request: {
+            targets: [{ refId: 'A', datasource: { type: 'elasticsearch' } }],
+          } as DataQueryRequest,
+        }),
+      });
+
+      await waitFor(() => expect(screen.queryByText('Selected fields')).toBeInTheDocument());
+
+      expect(screen.queryByRole('button', { name: lokiTooltip })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('filter popover menu', () => {
+    let selectionSpy: jest.SpyInstance;
+
+    // user-event drives its own selection on mouse down, which the mocked selection doesn't support, so use fireEvent.
+    function selectTextIn(cell: Element, text: string) {
+      selectionSpy = jest.spyOn(document, 'getSelection').mockReturnValue({
+        toString: () => text,
+        rangeCount: 1,
+        getRangeAt: () => ({ commonAncestorContainer: cell }),
+      } as unknown as Selection);
+    }
+
+    afterEach(() => {
+      selectionSpy?.mockRestore();
+    });
+
+    it('adds a line contains filter for the selected text and closes the menu', async () => {
+      const onClickFilterString = jest.fn();
+      const [frame] = getPanelData().series;
+      setUp({ data: getPanelData({ series: [{ ...frame, refId: 'A' }] }) }, { onClickFilterString });
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell, 'log 1');
+      fireEvent.click(cell);
+      fireEvent.click(await screen.findByText('Add as line contains filter'));
+
+      expect(onClickFilterString).toHaveBeenCalledTimes(1);
+      expect(onClickFilterString).toHaveBeenCalledWith('log 1', 'A');
+      // The selection is still active, but clicking the menu must not reopen it.
+      expect(screen.queryByText('Add as line contains filter')).not.toBeInTheDocument();
+    });
+
+    it('does not show the menu when the selection is not inside a cell', async () => {
+      setUp(undefined, { onClickFilterString: jest.fn() });
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell.parentElement!, 'log 1');
+      fireEvent.click(cell);
+
+      expect(screen.queryByText('Add as line contains filter')).not.toBeInTheDocument();
+    });
+
+    it('does not show the menu when no filter callbacks are provided', async () => {
+      setUp();
+      const cell = (await screen.findByText('log 1')).closest('[role="gridcell"]')!;
+
+      selectTextIn(cell, 'log 1');
+      fireEvent.click(cell);
+
+      expect(screen.queryByText('Copy selection')).not.toBeInTheDocument();
     });
   });
 });

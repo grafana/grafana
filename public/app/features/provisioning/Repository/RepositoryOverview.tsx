@@ -1,5 +1,4 @@
 import { css, cx } from '@emotion/css';
-import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useMemo } from 'react';
 
 import { textUtil, type GrafanaTheme2 } from '@grafana/data';
@@ -22,14 +21,18 @@ import { type Repository, type ResourceCount } from 'app/api/clients/provisionin
 import { RecentJobs } from '../Job/RecentJobs';
 import { QuotaLimitNote } from '../Shared/QuotaLimitNote';
 import { MissingFolderMetadataBanner } from '../components/Folders/MissingFolderMetadataBanner';
+import { WorkflowBadges } from '../components/WorkflowBadges';
 import { hasMissingFolderMetadata } from '../utils/folderMetadata';
+import { getRemoteConfig } from '../utils/git';
 import { isQuotaReachedOrExceeded } from '../utils/quota';
+import { getRepositoryResourcesUrl } from '../utils/repository';
 import { isGitHubBased } from '../utils/repositoryTypes';
-import { getKindInfoByStat, getRepositoryRoute } from '../utils/resourceKinds';
+import { getKindInfoByStat } from '../utils/resourceKinds';
 import { formatTimestamp } from '../utils/time';
 
 import { RepositoryHealthCard } from './RepositoryHealthCard';
 import { RepositoryPullStatusCard } from './RepositoryPullStatusCard';
+import { RepositoryStatusAlert } from './RepositoryStatusAlert';
 
 type StatCell<T extends keyof ResourceCount = keyof ResourceCount> = CellProps<ResourceCount, ResourceCount[T]>;
 
@@ -43,7 +46,6 @@ function getColumnCount(hasWebhook: boolean): { xxlColumn: 5 | 4; lgColumn: 3 | 
 export function RepositoryOverview({ repo }: { repo: Repository }) {
   const styles = useStyles2(getStyles);
   const repoName = repo.metadata?.name ?? '';
-  const showFolderMetadataCheck = useBooleanFlagValue('provisioningFolderMetadata', false);
 
   const status = repo.status;
   const { conditions, quota } = status ?? {};
@@ -78,14 +80,9 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         id: 'actions',
         header: '',
         cell: ({ row: { original } }: StatCell) => {
-          const info = getKindInfoByStat(original);
-          // Unknown kinds have no destination, so no action.
-          if (!info) {
-            return null;
-          }
           return (
             <Stack justifyContent="flex-end">
-              <LinkButton href={getRepositoryRoute(info, repo)} size="sm" variant="secondary">
+              <LinkButton href={getRepositoryResourcesUrl(repoName, original.resource)} size="sm" variant="secondary">
                 <Trans i18nKey="provisioning.repository-overview.view-resource">View</Trans>
               </LinkButton>
             </Stack>
@@ -94,12 +91,13 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         size: 100,
       },
     ],
-    [repo]
+    [repoName]
   );
   return (
     <Box padding={2}>
       <Stack direction="column" gap={2}>
-        {showFolderMetadataCheck && hasMissingFolderMetadata(conditions) && (
+        <RepositoryStatusAlert repository={repo} />
+        {hasMissingFolderMetadata(conditions) && (
           <MissingFolderMetadataBanner repositoryName={repoName} variant="repo" />
         )}
         <Grid columns={{ xs: 1, sm: 2, lg: lgColumn, xxl: xxlColumn }} gap={2} alignItems={'flex-start'}>
@@ -110,7 +108,14 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
               data-testid={selectors.pages.Provisioning.RepositoryOverview.resourcesCard}
             >
               <Card.Heading>
-                <Trans i18nKey="provisioning.repository-overview.resources">Resources</Trans>
+                <Stack direction="row" gap={1} alignItems="center" wrap>
+                  <Trans i18nKey="provisioning.repository-overview.resources">Resources</Trans>
+                  <WorkflowBadges
+                    workflows={repo.spec?.workflows}
+                    type={repo.spec?.type}
+                    branch={getRemoteConfig(repo.spec)?.branch}
+                  />
+                </Stack>
               </Card.Heading>
               <Card.Description>
                 {status?.stats ? (

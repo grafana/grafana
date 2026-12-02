@@ -13,11 +13,15 @@ import (
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/authentication/user"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func newMutatorTestAttributes(obj, old runtime.Object, op admission.Operation) admission.Attributes {
+	return newMutatorTestAttributesWithSubresource(obj, old, op, "")
+}
+
+func newMutatorTestAttributesWithSubresource(obj, old runtime.Object, op admission.Operation, subresource string) admission.Attributes {
 	return admission.NewAttributesRecord(
 		obj,
 		old,
@@ -25,7 +29,7 @@ func newMutatorTestAttributes(obj, old runtime.Object, op admission.Operation) a
 		"default",
 		"test",
 		provisioning.ConnectionResourceInfo.GroupVersionResource(),
-		"",
+		subresource,
 		op,
 		nil,
 		false,
@@ -126,80 +130,124 @@ func TestAdmissionMutator_Mutate(t *testing.T) {
 
 func TestAdmissionMutator_MutateUpdateOAuthToken(t *testing.T) {
 	tests := []struct {
-		name      string
-		newType   provisioning.ConnectionType
-		newURL    string
-		newOAuth  *provisioning.ConnectionOAuthConfig
-		newSecure provisioning.ConnectionSecure
-		oldOAuth  *provisioning.ConnectionOAuthConfig
-		wantToken common.InlineSecureValue
+		name         string
+		newType      provisioning.ConnectionType
+		newURL       string
+		newServerURL string
+		oldServerURL string
+		newGitOAuth  *provisioning.GitOAuthConnectionConfig
+		oldGitOAuth  *provisioning.GitOAuthConnectionConfig
+		newOAuth     *provisioning.ConnectionOAuthConfig
+		newSecure    provisioning.ConnectionSecure
+		oldOAuth     *provisioning.ConnectionOAuthConfig
+		wantToken    resource.InlineSecureValue
 	}{
 		{
 			name:      "removes token when connection type is changed",
-			newType:   provisioning.GitlabConnectionType,
+			newType:   provisioning.GitlabOAuthConnectionType,
 			newOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 		{
 			name:      "removes token when connection URL is changed",
 			newURL:    "https://gitlab.example.com",
 			newOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
+		},
+		{
+			name:         "removes token when github enterprise server URL is changed",
+			newServerURL: "https://new-ghes.example.com",
+			oldServerURL: "https://old-ghes.example.com",
+			newOAuth:     &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			oldOAuth:     &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			wantToken:    resource.InlineSecureValue{Remove: true},
+		},
+		{
+			name:         "keeps token when github enterprise server URL is unchanged",
+			newServerURL: "https://ghes.example.com",
+			oldServerURL: "https://ghes.example.com",
+			newOAuth:     &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			oldOAuth:     &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			wantToken:    resource.InlineSecureValue{},
+		},
+		{
+			name:        "removes token when git oauth token URL is changed",
+			newGitOAuth: &provisioning.GitOAuthConnectionConfig{TokenURL: "https://new.example.com/oauth/token"},
+			oldGitOAuth: &provisioning.GitOAuthConnectionConfig{TokenURL: "https://old.example.com/oauth/token"},
+			newOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			oldOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			wantToken:   resource.InlineSecureValue{Remove: true},
+		},
+		{
+			name:        "removes token when git oauth scopes are changed",
+			newGitOAuth: &provisioning.GitOAuthConnectionConfig{Scopes: []string{"read_repository", "write_repository"}},
+			oldGitOAuth: &provisioning.GitOAuthConnectionConfig{Scopes: []string{"read_repository"}},
+			newOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			oldOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			wantToken:   resource.InlineSecureValue{Remove: true},
+		},
+		{
+			name:        "keeps token when git oauth settings are unchanged",
+			newGitOAuth: &provisioning.GitOAuthConnectionConfig{TokenURL: "https://git.example.com/oauth/token", Scopes: []string{"read_repository"}},
+			oldGitOAuth: &provisioning.GitOAuthConnectionConfig{TokenURL: "https://git.example.com/oauth/token", Scopes: []string{"read_repository"}},
+			newOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			oldOAuth:    &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
+			wantToken:   resource.InlineSecureValue{},
 		},
 		{
 			name:      "keeps token when oauth credentials are unchanged",
 			newOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{},
+			wantToken: resource.InlineSecureValue{},
 		},
 		{
 			name:      "removes token when oauth client ID is changed",
 			newOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "new-client"},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "old-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 		{
 			name:     "removes token when oauth client secret is changed",
 			newOAuth: &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			newSecure: provisioning.ConnectionSecure{
-				ClientSecret: common.InlineSecureValue{Create: "new-secret-value"},
+				ClientSecret: resource.InlineSecureValue{Create: "new-secret-value"},
 			},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 		{
 			name:     "removes token when oauth client secret reference is changed",
 			newOAuth: &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			newSecure: provisioning.ConnectionSecure{
-				ClientSecret: common.InlineSecureValue{Name: "new-secret"},
+				ClientSecret: resource.InlineSecureValue{Name: "new-secret"},
 			},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 		{
 			name:     "keeps token when oauth client secret reference is unchanged",
 			newOAuth: &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
 			newSecure: provisioning.ConnectionSecure{
-				ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+				ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 			},
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "same-client"},
-			wantToken: common.InlineSecureValue{},
+			wantToken: resource.InlineSecureValue{},
 		},
 		{
 			name:      "keeps token when connection is not oauth",
-			wantToken: common.InlineSecureValue{},
+			wantToken: resource.InlineSecureValue{},
 		},
 		{
 			name:      "removes token when connection switches away from oauth",
 			oldOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "old-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 		{
 			name:      "removes token when connection switches to oauth",
 			newOAuth:  &provisioning.ConnectionOAuthConfig{ClientID: "new-client"},
-			wantToken: common.InlineSecureValue{Remove: true},
+			wantToken: resource.InlineSecureValue{Remove: true},
 		},
 	}
 
@@ -211,21 +259,25 @@ func TestAdmissionMutator_MutateUpdateOAuthToken(t *testing.T) {
 			obj := &provisioning.Connection{
 				ObjectMeta: metav1.ObjectMeta{Name: "test"},
 				Spec: provisioning.ConnectionSpec{
-					Type:  cmp.Or(tt.newType, provisioning.GithubConnectionType),
-					URL:   tt.newURL,
-					OAuth: tt.newOAuth,
+					Type:                  cmp.Or(tt.newType, provisioning.GithubConnectionType),
+					URL:                   tt.newURL,
+					OAuth:                 tt.newOAuth,
+					GitHubEnterpriseOAuth: githubEnterpriseConfig(tt.newServerURL),
+					GitOAuth:              tt.newGitOAuth,
 				},
 				Secure: tt.newSecure,
 			}
 			old := &provisioning.Connection{
 				ObjectMeta: metav1.ObjectMeta{Name: "test"},
 				Spec: provisioning.ConnectionSpec{
-					Type:  provisioning.GithubConnectionType,
-					OAuth: tt.oldOAuth,
+					Type:                  provisioning.GithubConnectionType,
+					OAuth:                 tt.oldOAuth,
+					GitHubEnterpriseOAuth: githubEnterpriseConfig(tt.oldServerURL),
+					GitOAuth:              tt.oldGitOAuth,
 				},
 				Secure: provisioning.ConnectionSecure{
-					Token:        common.InlineSecureValue{Name: "old-token"},
-					ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+					Token:        resource.InlineSecureValue{Name: "old-token"},
+					ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 				},
 			}
 
@@ -236,90 +288,137 @@ func TestAdmissionMutator_MutateUpdateOAuthToken(t *testing.T) {
 	}
 }
 
+func TestAdmissionMutator_Mutate_SkipsSubresourcePatches(t *testing.T) {
+	factory := NewMockFactory(t)
+	// No EXPECT() set up for Mutate: the mock will fail the test if it's called,
+	// confirming extras never run for status patches.
+
+	conn := &provisioning.Connection{
+		ObjectMeta: metav1.ObjectMeta{Name: "test"},
+		Spec:       provisioning.ConnectionSpec{Type: provisioning.GithubConnectionType},
+	}
+	old := conn.DeepCopy()
+
+	m := NewAdmissionMutator(factory)
+	attr := newMutatorTestAttributesWithSubresource(conn, old, admission.Update, "status")
+
+	require.NoError(t, m.Mutate(t.Context(), attr, nil))
+}
+
+func TestAdmissionMutator_Mutate_RunsForBundledSpecChange(t *testing.T) {
+	old := &provisioning.Connection{
+		ObjectMeta: metav1.ObjectMeta{Name: "test"},
+		Spec:       provisioning.ConnectionSpec{Type: provisioning.GithubConnectionType, URL: "https://old.example.com"},
+		Secure:     provisioning.ConnectionSecure{Token: resource.InlineSecureValue{Name: "old-token"}},
+	}
+	// Bundled onto a /status request: URL change without a new token must
+	// still trigger the OAuth token removal in Mutate.
+	conn := old.DeepCopy()
+	conn.Spec.OAuth = &provisioning.ConnectionOAuthConfig{ClientID: "client"}
+	old.Spec.OAuth = &provisioning.ConnectionOAuthConfig{ClientID: "client"}
+	conn.Spec.URL = "https://new.example.com"
+
+	factory := NewMockFactory(t)
+	factory.EXPECT().Mutate(mock.Anything, mock.Anything).Return(nil).Once()
+
+	m := NewAdmissionMutator(factory)
+	attr := newMutatorTestAttributesWithSubresource(conn, old, admission.Update, "status")
+
+	require.NoError(t, m.Mutate(t.Context(), attr, nil))
+	assert.True(t, conn.Secure.Token.Remove, "URL change should invalidate the stored OAuth token even on a bundled status request")
+}
+
+func githubEnterpriseConfig(serverURL string) *provisioning.GitHubEnterpriseOAuthConnectionConfig {
+	if serverURL == "" {
+		return nil
+	}
+	return &provisioning.GitHubEnterpriseOAuthConnectionConfig{ServerURL: serverURL}
+}
+
 func TestCopySecureValues(t *testing.T) {
 	tests := []struct {
 		name             string
 		new              *provisioning.Connection
 		old              *provisioning.Connection
-		wantPrivateKey   common.InlineSecureValue
-		wantToken        common.InlineSecureValue
-		wantClientSecret common.InlineSecureValue
+		wantPrivateKey   resource.InlineSecureValue
+		wantToken        resource.InlineSecureValue
+		wantClientSecret resource.InlineSecureValue
 	}{
 		{
 			name: "copies private key from old to new when new is zero",
 			new:  &provisioning.Connection{},
 			old: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{Name: "old-key"},
+					PrivateKey: resource.InlineSecureValue{Name: "old-key"},
 				},
 			},
-			wantPrivateKey: common.InlineSecureValue{Name: "old-key"},
+			wantPrivateKey: resource.InlineSecureValue{Name: "old-key"},
 		},
 		{
 			name: "copies token from old to new when new is zero",
 			new:  &provisioning.Connection{},
 			old: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					Token: common.InlineSecureValue{Name: "old-token"},
+					Token: resource.InlineSecureValue{Name: "old-token"},
 				},
 			},
-			wantToken: common.InlineSecureValue{Name: "old-token"},
+			wantToken: resource.InlineSecureValue{Name: "old-token"},
 		},
 		{
 			name: "copies client secret from old to new when new is zero",
 			new:  &provisioning.Connection{},
 			old: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+					ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 				},
 			},
-			wantClientSecret: common.InlineSecureValue{Name: "old-secret"},
+			wantClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 		},
 		{
 			name: "does not overwrite existing values in new",
 			new: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey:   common.InlineSecureValue{Name: "new-key"},
-					Token:        common.InlineSecureValue{Name: "new-token"},
-					ClientSecret: common.InlineSecureValue{Name: "new-secret"},
+					PrivateKey:   resource.InlineSecureValue{Name: "new-key"},
+					Token:        resource.InlineSecureValue{Name: "new-token"},
+					ClientSecret: resource.InlineSecureValue{Name: "new-secret"},
 				},
 			},
 			old: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey:   common.InlineSecureValue{Name: "old-key"},
-					Token:        common.InlineSecureValue{Name: "old-token"},
-					ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+					PrivateKey:   resource.InlineSecureValue{Name: "old-key"},
+					Token:        resource.InlineSecureValue{Name: "old-token"},
+					ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 				},
 			},
-			wantPrivateKey:   common.InlineSecureValue{Name: "new-key"},
-			wantToken:        common.InlineSecureValue{Name: "new-token"},
-			wantClientSecret: common.InlineSecureValue{Name: "new-secret"},
+			wantPrivateKey:   resource.InlineSecureValue{Name: "new-key"},
+			wantToken:        resource.InlineSecureValue{Name: "new-token"},
+			wantClientSecret: resource.InlineSecureValue{Name: "new-secret"},
 		},
 		{
 			name:           "handles nil old connection",
 			new:            &provisioning.Connection{},
 			old:            nil,
-			wantPrivateKey: common.InlineSecureValue{},
+			wantPrivateKey: resource.InlineSecureValue{},
 		},
 		{
 			name:           "handles old connection with zero secure values",
 			new:            &provisioning.Connection{},
 			old:            &provisioning.Connection{},
-			wantPrivateKey: common.InlineSecureValue{},
+			wantPrivateKey: resource.InlineSecureValue{},
 		},
 		{
 			name: "copies all values when all are zero in new",
 			new:  &provisioning.Connection{},
 			old: &provisioning.Connection{
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey:   common.InlineSecureValue{Name: "old-key"},
-					Token:        common.InlineSecureValue{Name: "old-token"},
-					ClientSecret: common.InlineSecureValue{Name: "old-secret"},
+					PrivateKey:   resource.InlineSecureValue{Name: "old-key"},
+					Token:        resource.InlineSecureValue{Name: "old-token"},
+					ClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 				},
 			},
-			wantPrivateKey:   common.InlineSecureValue{Name: "old-key"},
-			wantToken:        common.InlineSecureValue{Name: "old-token"},
-			wantClientSecret: common.InlineSecureValue{Name: "old-secret"},
+			wantPrivateKey:   resource.InlineSecureValue{Name: "old-key"},
+			wantToken:        resource.InlineSecureValue{Name: "old-token"},
+			wantClientSecret: resource.InlineSecureValue{Name: "old-secret"},
 		},
 	}
 

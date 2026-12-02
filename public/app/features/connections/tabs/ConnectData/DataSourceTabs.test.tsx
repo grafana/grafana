@@ -2,11 +2,11 @@ import { type RenderResult, screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { render } from 'test/test-utils';
 
-import { LayoutModes, PluginType } from '@grafana/data';
+import { type GrafanaConfig, LayoutModes, locationUtil, PluginType } from '@grafana/data';
 import { setPluginLinksHook, setPluginComponentsHook, setPluginFunctionsHook } from '@grafana/runtime';
 import { setDatasourcePluginMetas } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
-import * as api from 'app/features/datasources/api';
+import { getDataSources } from 'app/features/datasources/api';
 import { getMockDataSources } from 'app/features/datasources/mocks/dataSourcesMocks';
 import { configureStore } from 'app/store/configureStore';
 
@@ -14,6 +14,11 @@ import { getPluginsStateMock } from '../../../plugins/admin/mocks/mockHelpers';
 import Connections from '../../Connections';
 import { ROUTES } from '../../constants';
 import { navIndex } from '../../mocks/store.navIndex.mock';
+
+jest.mock('app/features/datasources/api', () => ({
+  ...jest.requireActual('app/features/datasources/api'),
+  getDataSources: jest.fn(),
+}));
 
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
 setPluginComponentsHook(() => ({ components: [], isLoading: false }));
@@ -121,39 +126,34 @@ jest.mock('@grafana/runtime', () => {
         },
       }),
     }),
+    // Resolve instance settings synchronously so the FavoriteButton in
+    // EditDataSourceActions does not update state after the test's render.
+    useDataSourceInstanceSettings: jest.fn((uid: string) => ({
+      isLoading: false,
+      settings: {
+        id: 1,
+        uid: uid,
+        type: PluginType.datasource,
+        name: uid,
+        access: 'proxy',
+        readOnly: false,
+        jsonData: {},
+        meta: {
+          id: uid,
+          name: uid,
+          type: PluginType.datasource,
+          backend: true,
+          isBackend: true,
+        },
+      },
+    })),
   };
 });
-
-jest.mock('@grafana/runtime/unstable', () => ({
-  ...jest.requireActual('@grafana/runtime/unstable'),
-  // Resolve instance settings synchronously so the FavoriteButton in
-  // EditDataSourceActions does not update state after the test's render.
-  useDataSourceInstanceSettings: jest.fn((uid: string) => ({
-    isLoading: false,
-    settings: {
-      id: 1,
-      uid: uid,
-      type: PluginType.datasource,
-      name: uid,
-      access: 'proxy',
-      readOnly: false,
-      jsonData: {},
-      meta: {
-        id: uid,
-        name: uid,
-        type: PluginType.datasource,
-        backend: true,
-        isBackend: true,
-      },
-    },
-  })),
-}));
-
 describe('DataSourceEditTabs', () => {
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
-    (api.getDataSources as jest.Mock) = jest.fn().mockResolvedValue(mockDatasources);
-    (contextSrv.hasPermission as jest.Mock) = jest.fn().mockReturnValue(true);
+    jest.mocked(getDataSources).mockResolvedValue(mockDatasources);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     setDatasourcePluginMetas({
       [mockDatasources[0].type]: {
         id: mockDatasources[0].type,
@@ -176,6 +176,7 @@ describe('DataSourceEditTabs', () => {
 
   afterEach(() => {
     setDatasourcePluginMetas({});
+    jest.restoreAllMocks();
   });
 
   it('should render Permissions and Insights tabs', async () => {
@@ -191,5 +192,31 @@ describe('DataSourceEditTabs', () => {
     expect(insightsTab).toBeInTheDocument();
     expect(insightsTab).toHaveTextContent('Insights');
     expect(insightsTab).toHaveAttribute('href', '/connections/datasources/edit/x/insights');
+  });
+
+  describe('with appSubUrl', () => {
+    beforeAll(() => {
+      locationUtil.initialize({
+        config: { appSubUrl: '/grafana' } as GrafanaConfig,
+        getVariablesUrlParams: jest.fn(),
+        getTimeRangeForUrl: jest.fn(),
+      });
+    });
+
+    afterAll(() => {
+      locationUtil.initialize({
+        config: { appSubUrl: '' } as GrafanaConfig,
+        getVariablesUrlParams: jest.fn(),
+        getTimeRangeForUrl: jest.fn(),
+      });
+    });
+
+    it('prefixes the tab hrefs with the subpath exactly once', async () => {
+      const path = ROUTES.DataSourcesEdit.replace(':uid', mockDatasources[0].uid);
+      renderPage(path);
+
+      const permissionsTab = await screen.findByTestId('data-testid Tab Permissions');
+      expect(permissionsTab).toHaveAttribute('href', '/grafana/connections/datasources/edit/x/permissions');
+    });
   });
 });

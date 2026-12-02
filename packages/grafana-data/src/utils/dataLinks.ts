@@ -11,6 +11,7 @@ import { serializeStateToUrlParam, toURLRange } from './url';
 
 export const DataLinkBuiltInVars = {
   keepTime: '__url_time_range',
+  keepTabs: '__url_tab_state',
   timeRangeFrom: '__from',
   timeRangeTo: '__to',
   includeVars: '__all_variables',
@@ -78,12 +79,13 @@ export function mapInternalLinkToExplore(options: LinkToExploreOptions): LinkMod
             event.preventDefault();
           }
 
+          const query = interpolatedParams?.query ?? interpolatedQuery;
           onClickFn({
-            datasourceUid: internalLink.datasourceUid,
-            queries: [interpolatedQuery],
+            datasourceUid: query?.datasource?.uid ?? internalLink.datasourceUid,
+            queries: query ? [query] : [],
             panelsState: interpolatedPanelsState,
             correlationHelperData: interpolatedCorrelationData,
-            range,
+            range: interpolatedParams?.timeRange ?? range,
           });
         }
       : undefined,

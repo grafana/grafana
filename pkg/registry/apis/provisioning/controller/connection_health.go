@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -30,7 +31,7 @@ type ConnectionHealthCheckerInterface interface {
 // and patch operations to be applied in a single status patch request.
 type ConnectionHealthResultWithPatchOps struct {
 	TestResults    *provisioning.TestResults
-	HealthStatus   provisioning.HealthStatus
+	HealthStatus   provisioning.ConnectionHealthStatus
 	ReadyCondition metav1.Condition
 	PatchOps       []map[string]interface{}
 }
@@ -79,7 +80,7 @@ func (hc *ConnectionHealthChecker) ShouldCheckHealth(conn *provisioning.Connecti
 }
 
 // hasRecentHealthCheck checks if a health check was performed recently (for timing purposes)
-func (hc *ConnectionHealthChecker) hasRecentHealthCheck(healthStatus provisioning.HealthStatus) bool {
+func (hc *ConnectionHealthChecker) hasRecentHealthCheck(healthStatus provisioning.ConnectionHealthStatus) bool {
 	if healthStatus.Checked == 0 {
 		return false // Never checked
 	}
@@ -92,12 +93,12 @@ func (hc *ConnectionHealthChecker) hasRecentHealthCheck(healthStatus provisionin
 }
 
 // hasHealthStatusChanged checks if the health status has meaningfully changed
-func (hc *ConnectionHealthChecker) hasHealthStatusChanged(old, new provisioning.HealthStatus) bool {
+func (hc *ConnectionHealthChecker) hasHealthStatusChanged(old, new provisioning.ConnectionHealthStatus) bool {
 	if old.Healthy != new.Healthy {
 		return true
 	}
 
-	if len(old.Message) != len(new.Message) {
+	if !slices.Equal(old.Message, new.Message) {
 		return true
 	}
 
@@ -109,18 +110,13 @@ func (hc *ConnectionHealthChecker) hasHealthStatusChanged(old, new provisioning.
 		return true
 	}
 
-	for i, oldMsg := range old.Message {
-		if i >= len(new.Message) || oldMsg != new.Message[i] {
-			return true
-		}
-	}
-
 	return false
 }
 
-// classifyConnectionError determines the appropriate Ready condition reason based on test results.
+// classifyTestResultReason determines the appropriate Ready condition reason based on test results.
+// Shared by Repository and Connection health checks.
 // Returns one of: Available, InvalidSpec, AuthenticationFailed, or ServiceUnavailable.
-func classifyConnectionError(testResults *provisioning.TestResults) string {
+func classifyTestResultReason(testResults *provisioning.TestResults) string {
 	if testResults.Success {
 		return provisioning.ReasonAvailable
 	}
@@ -128,14 +124,22 @@ func classifyConnectionError(testResults *provisioning.TestResults) string {
 	// Map HTTP status codes to condition reasons
 	// We only map status codes that connections actually return
 	switch testResults.Code {
-	case 401, 403: // Authentication/authorization failed
+	case 401:
 		return provisioning.ReasonAuthenticationFailed
+	case 403:
+		// A write-permission-denied 403 leaves the repository accessible
+		// (isRepositoryAccessible special-cases it) -- the credentials work, so
+		// it's not an auth failure, just a configuration gap. Fall through to the
+		// default case below instead of over-classifying it.
+		if !isRepositoryAccessible(testResults) {
+			return provisioning.ReasonAuthenticationFailed
+		}
 	case 503: // Service unavailable
 		return provisioning.ReasonServiceUnavailable
-	default:
-		// All other errors (404, 422, 500, etc.) are spec/configuration issues
-		return provisioning.ReasonInvalidSpec
 	}
+
+	// All other errors (400, 404, 422, 500, etc.) are spec/configuration issues
+	return provisioning.ReasonInvalidSpec
 }
 
 // RefreshHealthWithPatchOps performs a health check on an existing connection
@@ -161,24 +165,26 @@ func (hc *ConnectionHealthChecker) RefreshHealthWithPatchOps(ctx context.Context
 	return ConnectionHealthResultWithPatchOps{
 		TestResults:    testResults,
 		HealthStatus:   newHealthStatus,
-		ReadyCondition: buildReadyConditionWithReason(newHealthStatus, classifyConnectionError(testResults)),
+		ReadyCondition: buildReadyConditionWithReason(newHealthStatus, classifyTestResultReason(testResults)),
 		PatchOps:       patchOps,
 	}, nil
 }
 
 // refreshHealth performs a comprehensive health check
 // Returns test results, health status, and any error
-func (hc *ConnectionHealthChecker) refreshHealth(ctx context.Context, conn *provisioning.Connection, existingStatus provisioning.HealthStatus) (*provisioning.TestResults, provisioning.HealthStatus, error) {
+func (hc *ConnectionHealthChecker) refreshHealth(ctx context.Context, conn *provisioning.Connection, existingStatus provisioning.ConnectionHealthStatus) (*provisioning.TestResults, provisioning.ConnectionHealthStatus, error) {
 	logger := logging.FromContext(ctx)
 	start := time.Now()
 	outcome := utils.SuccessOutcome
+	cause := ""
 	defer func() {
-		hc.healthMetricsRecorder.RecordHealthCheck("connection", outcome, time.Since(start).Seconds())
+		hc.healthMetricsRecorder.RecordHealthCheck("connection", outcome, cause, time.Since(start).Seconds())
 	}()
 
 	res, err := hc.tester.TestConnection(ctx, conn)
 	if err != nil {
 		outcome = utils.ErrorOutcome
+		cause = classifyHealthCheckErrorCause(err)
 		logger.Error("failed to test connection", "error", err)
 		return nil, existingStatus, fmt.Errorf("failed to test connection: %w", err)
 	}
@@ -192,7 +198,7 @@ func (hc *ConnectionHealthChecker) refreshHealth(ctx context.Context, conn *prov
 			}
 		}
 
-		healthStatus := provisioning.HealthStatus{
+		healthStatus := provisioning.ConnectionHealthStatus{
 			Healthy: false,
 			Error:   provisioning.HealthFailureHealth,
 			Checked: time.Now().UnixMilli(),
@@ -204,7 +210,7 @@ func (hc *ConnectionHealthChecker) refreshHealth(ctx context.Context, conn *prov
 
 	// Health check succeeded
 	now := time.Now()
-	healthStatus := provisioning.HealthStatus{
+	healthStatus := provisioning.ConnectionHealthStatus{
 		Healthy: true,
 		Checked: now.UnixMilli(),
 	}

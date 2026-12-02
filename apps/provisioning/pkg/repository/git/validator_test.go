@@ -8,8 +8,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestValidate(t *testing.T) {
@@ -167,8 +167,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -226,8 +226,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -247,8 +247,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -270,8 +270,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -292,8 +292,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.SecureValues{
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -335,6 +335,30 @@ func TestValidate(t *testing.T) {
 					},
 				},
 			},
+		},
+		{
+			// A connection has no inline Secure.Token at admission time (the
+			// controller mints one later), so this must not be mistaken for
+			// "no credential configured" and slip past the http:// rejection.
+			name: "http url with connection is rejected",
+			obj: &provisioning.Repository{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-repo",
+				},
+				Spec: provisioning.RepositorySpec{
+					Type: provisioning.GitRepositoryType,
+					Git: &provisioning.GitRepositoryConfig{
+						URL:    "http://localhost:3000/grafana/grafana.git",
+						Branch: "main",
+						Path:   "grafana",
+					},
+					Connection: &provisioning.ConnectionInfo{
+						Name: "test-connection",
+					},
+				},
+			},
+			expectedError: true,
+			errorContains: []string{"http:// is not allowed when a token is configured"},
 		},
 	}
 

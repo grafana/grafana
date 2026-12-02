@@ -11,11 +11,11 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/git"
 	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 type githubRepository struct {
@@ -50,7 +50,7 @@ func NewRepository(
 	config *provisioning.Repository,
 	gitRepo git.GitRepository,
 	factory *Factory,
-	token common.RawSecureValue,
+	token resource.RawSecureValue,
 ) (GithubRepository, error) {
 	return newRepository(ctx, config, gitRepo, factory, token, WithCustomServerURL(gitRepo.URL()))
 }
@@ -60,7 +60,7 @@ func newRepository(
 	config *provisioning.Repository,
 	gitRepo git.GitRepository,
 	factory *Factory,
-	token common.RawSecureValue,
+	token resource.RawSecureValue,
 	opts ...ClientOption,
 ) (GithubRepository, error) {
 	owner, repo, err := ParseOwnerRepoGithub(gitRepo.URL())
@@ -68,7 +68,7 @@ func newRepository(
 		return nil, fmt.Errorf("parse owner and repo: %w", err)
 	}
 
-	ghClient, err := factory.New(ctx, owner, repo, token, opts...)
+	ghClient, err := factory.New(owner, repo, token, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("create github client: %w", err)
 	}
@@ -171,6 +171,7 @@ func (r *githubRepository) testResultFromGetDefaultBranchError(err error) *provi
 
 	switch {
 	case errors.Is(err, repository.ErrFileNotFound):
+		code = http.StatusNotFound
 		detail = fmt.Sprintf("repository %q not found, or the configured token does not have access to it", url)
 	case errors.Is(err, repository.ErrUnauthorized):
 		path = field.NewPath("spec", r.config.Spec.Type.String(), "token")

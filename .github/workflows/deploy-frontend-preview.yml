@@ -4,6 +4,10 @@ name: Deploy frontend preview
 # request and uploads it to the preview assets bucket, to use with the new
 # frontend PR preview feature
 #
+# PRs with backend changes still deploy, but the status comment warns that the
+# preview may not work correctly. Backend-only PRs are not deployed; the bot
+# comments instead.
+#
 # NOTE: the `/deploy-to-fs` command is temporary, while we test this
 # mechanism. The plan is to later fold it into `/deploy-to-hg`: that command
 # will deploy a frontend preview for frontend-only PRs, and an ephemeral
@@ -42,6 +46,8 @@ jobs:
       should-deploy: ${{ steps.check.outputs.should-deploy }}
       pr-number: ${{ steps.pr.outputs.number }}
       head-sha: ${{ steps.check.outputs.head-sha }}
+      has-backend-changes: ${{ steps.check.outputs.has-backend-changes }}
+      backend-only: ${{ steps.check.outputs.backend-only }}
     steps:
       # Checkout the default branch (not the PR merge ref) so the local
       # actions used by this job always run trusted code
@@ -85,6 +91,25 @@ jobs:
           gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" -f "labels[]=deploy-frontend-preview"
           gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" -f content=rocket
 
+  comment-backend-only:
+    name: Comment that the PR is backend-only
+    needs: check
+    if: github.event_name == 'issue_comment' && needs.check.outputs.backend-only == 'true'
+    runs-on: ubuntu-arm64-small
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment that there is nothing to preview
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: frontend-preview
+          number: ${{ needs.check.outputs.pr-number }}
+          GITHUB_TOKEN: ${{ github.token }}
+          message: |
+            ### Frontend preview
+
+            ℹ️ This PR only contains backend changes, so there is no frontend to preview and nothing was deployed.
+
   comment-building:
     name: Comment that the build started
     needs: check
@@ -94,7 +119,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Comment that the build started
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: frontend-preview
           number: ${{ needs.check.outputs.pr-number }}
@@ -103,6 +128,8 @@ jobs:
             ### Frontend preview
 
             ⏳ The preview build for commit ${{ needs.check.outputs.head-sha }} is in progress.
+
+            ${{ needs.check.outputs.has-backend-changes == 'true' && '⚠️ **Warning:** this PR contains backend changes. The preview only swaps the frontend assets of an existing instance, so it may not work correctly.' || '' }}
 
   build:
     name: Build frontend
@@ -123,21 +150,20 @@ jobs:
         with:
           ref: ${{ needs.check.outputs.head-sha }}
           persist-credentials: false
-
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: ./.github/actions/setup-node
 
-      - name: Install dependencies
-        uses: ./.github/actions/yarn-install
 
-      - name: Build frontend
-        run: yarn build
+      - name: Restore or build frontend
+        uses: ./.github/actions/build-frontend
+        with:
+          sourcemaps: 'false'
 
       - name: Upload build artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: frontend-preview-build
-          path: public/build
+          path: dist/frontend/
           retention-days: 1
 
   deploy:
@@ -168,7 +194,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: frontend-preview-build
-          path: public/build
+          path: dist/frontend
 
       # The deploy name is the folder users put in the preview assets cookie.
       # It must match the backend's validation: alphanumeric and underscores
@@ -184,19 +210,20 @@ jobs:
       - name: Stage manifests to upload last
         run: |
           mkdir -p preview-manifest
-          mv public/build/assets-manifest*.json preview-manifest/
+          mv dist/frontend/build/assets-manifest*.json preview-manifest/
 
       - name: Upload assets (manifests excluded)
         uses: grafana/shared-workflows/actions/push-to-gcs@main
         with:
           environment: dev
           bucket: ${{ env.BUCKET_NAME }}
-          # Assets live under <deploy-name>/public/build/ to match the layout
-          # the assets manifest and CDN paths expect
-          bucket_path: ${{ steps.deploy-name.outputs.deploy-name }}/public/build
-          path: public/build
+          bucket_path: ${{ steps.deploy-name.outputs.deploy-name }}/public
+          path: dist/frontend
           service_account: github-gf-frontend-preview-dev@grafanalabs-workload-identity.iam.gserviceaccount.com
           parent: false
+          # The action's default ACL is rejected by the bucket's uniform
+          # bucket-level access. Public read comes from an IAM binding instead.
+          predefinedAcl: ""
 
       - name: Upload manifests to switch the preview to this build
         uses: grafana/shared-workflows/actions/push-to-gcs@main
@@ -207,6 +234,7 @@ jobs:
           path: preview-manifest
           service_account: github-gf-frontend-preview-dev@grafanalabs-workload-identity.iam.gserviceaccount.com
           parent: false
+          predefinedAcl: ""
 
       - name: Set preview URL
         id: preview-url
@@ -229,7 +257,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update comment to say the preview is live
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: frontend-preview
           number: ${{ needs.check.outputs.pr-number }}
@@ -239,7 +267,10 @@ jobs:
 
             ✅ The preview for commit ${{ needs.check.outputs.head-sha }} is live: **[open the preview](${{ steps.preview-url.outputs.url }})**.
 
-            Each new push to this PR builds and deploys the preview again automatically.
+            - Each new push to this PR builds and deploys the preview again automatically.
+            - Share the above link for others to preview it in their browsers too.
+
+            ${{ needs.check.outputs.has-backend-changes == 'true' && '⚠️ **Warning:** this PR contains backend changes. The preview only swaps the frontend assets of an existing instance, so it may not work correctly.' || '' }}
 
   comment-failure:
     name: Comment that the deploy failed
@@ -250,7 +281,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Update comment to say the deploy failed
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: frontend-preview
           number: ${{ needs.check.outputs.pr-number }}
@@ -274,7 +305,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Update comment to say the deploy was cancelled
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: frontend-preview
           number: ${{ needs.check.outputs.pr-number }}
