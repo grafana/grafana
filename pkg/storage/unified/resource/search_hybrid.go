@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 	"k8s.io/apimachinery/pkg/selection"
@@ -60,7 +61,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	}
 	defer func() {
 		metricutil.ObserveWithExemplar(ctx,
-			s.vectorMetrics.HybridSearchDuration.WithLabelValues(group, resource, status.Code(retErr).String()),
+			s.vectorMetrics.HybridSearchDuration.WithLabelValues(group, resource, status.Code(retErr).String(), hybridSearchSource(ctx)),
 			time.Since(start).Seconds(),
 		)
 	}()
@@ -107,7 +108,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
 	for _, key := range keys {
-		if err := s.authorizeClusterSearch(user, key, req.Filters); err != nil {
+		if err := s.authorizeClusterSearch(ctx, user, key, req.Filters); err != nil {
 			return nil, err
 		}
 		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
@@ -155,6 +156,39 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	return &resourcepb.HybridSearchResponse{Results: results, Kinds: kinds}, nil
 }
 
+const (
+	hybridSearchCallerIDKey       = "x-grafana-caller-id"
+	HybridSearchCallerIDAssistant = "grafana-assistant-app"
+	HybridSearchSourceAssistant   = "assistant"
+	HybridSearchSourceGCX         = "gcx"
+	HybridSearchSourceCmdK        = "cmdk"
+	HybridSearchSourceUnknown     = "unknown"
+)
+
+func hybridSearchSource(ctx context.Context) string {
+	if incoming, ok := metadata.FromIncomingContext(ctx); ok {
+		if values, present := incoming[hybridSearchCallerIDKey]; present {
+			return recognizedHybridSearchSource(values)
+		}
+	}
+	if outgoing, ok := metadata.FromOutgoingContext(ctx); ok {
+		return recognizedHybridSearchSource(outgoing.Get(hybridSearchCallerIDKey))
+	}
+	return HybridSearchSourceUnknown
+}
+
+func recognizedHybridSearchSource(values []string) string {
+	if len(values) == 1 {
+		switch values[0] {
+		case HybridSearchCallerIDAssistant:
+			return HybridSearchSourceAssistant
+		case HybridSearchSourceAssistant, HybridSearchSourceGCX, HybridSearchSourceCmdK:
+			return values[0]
+		}
+	}
+	return HybridSearchSourceUnknown
+}
+
 func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey) error {
 	if key.Namespace == ClusterNamespace || strings.HasPrefix(key.Namespace, clusterSearchQuotaPrefix) {
 		return status.Error(codes.PermissionDenied, "reserved search namespace")
@@ -167,11 +201,15 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
 // any candidates. CRDs may be exempt from the tenant result-level RBAC path.
-func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
+func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
+	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
+	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
 	}

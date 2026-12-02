@@ -9,6 +9,7 @@ import {
 } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
 import {
   isItemManagedByRepository,
+  isPluginManagedFolderReadOnly,
   isTopPluginManagedFolder,
   type ManagedResourceItem,
 } from 'app/features/provisioning/utils/managedResource';
@@ -47,8 +48,7 @@ export const FolderRepo = memo(function FolderRepo({
       <ManagedResourceBadge
         managerKind={ManagerKind.Plugin}
         name={folder?.managerId}
-        // Search hits don't carry managerAllowsEdits, so only a known `false` shows the lock.
-        isReadOnly={canEdit && folder?.managerAllowsEdits === false}
+        isReadOnly={canEdit && isPluginManagedFolderReadOnly(folder)}
       />
     );
   }

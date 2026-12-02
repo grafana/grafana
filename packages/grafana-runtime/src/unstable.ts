@@ -17,6 +17,7 @@ export {
   getKindRegistry,
   kindLabel,
   type CoreKindKey,
+  type KindCreateRouteOptions,
   type KindInfo,
   type KindLabelOptions,
   type KindRegistry,
