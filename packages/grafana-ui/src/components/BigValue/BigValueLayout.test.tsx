@@ -124,6 +124,30 @@ describe('BigValueLayout', () => {
     });
   });
 
+  describe('getTitleStyles', () => {
+    it('does not allow the title to shrink away when WCAG text spacing wraps it', () => {
+      const layout = buildLayout(
+        getProps({
+          width: 180,
+          height: 80,
+          sparkline: undefined,
+          textMode: BigValueTextMode.ValueAndName,
+          value: {
+            text: '12.3',
+            numeric: 12.3,
+            title: 'Overall Service Api Latency my-resource-name',
+          },
+        })
+      );
+
+      expect(layout.getTitleStyles()).toMatchObject({
+        flexShrink: 0,
+        overflowWrap: 'anywhere',
+        maxWidth: '100%',
+      });
+    });
+  });
+
   describe('percentChangeColor', () => {
     const theme = createTheme();
     const themeVisualizationColors = theme.visualization;
