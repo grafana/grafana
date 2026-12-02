@@ -105,17 +105,21 @@ func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb stri
 	return fmt.Errorf("%w: %s/%s:%s", missing, group, resource, verb)
 }
 
+func recordServicePermissionFailure(counter *prometheus.CounterVec, group, resource, verb string, serviceCall, exempt bool) {
+	mode := "delegated"
+	if serviceCall {
+		mode = "direct"
+	}
+	counter.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
+}
+
 func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, verb string) error {
 	err := checkServiceTokenPermissions(id, group, resource, verb)
 	if err == nil {
 		return nil
 	}
-	mode := "direct"
-	if errors.Is(err, ErrServiceCannotDelegate) {
-		mode = "delegated"
-	}
 	exempt := !c.IsCompatibleWithRBAC(group, resource)
-	c.metrics.servicePermissionFailures.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
+	recordServicePermissionFailure(c.metrics.servicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
 	if exempt {
 		return nil
 	}
@@ -225,15 +229,11 @@ func (s *searchServer) checkSearchServicePermission(ctx context.Context, id clai
 	if err == nil {
 		return nil
 	}
-	mode := "direct"
-	if errors.Is(err, ErrServiceCannotDelegate) {
-		mode = "delegated"
-	}
 	exempt := false
 	if access, ok := s.access.(interface{ IsCompatibleWithRBAC(string, string) bool }); ok {
 		exempt = !access.IsCompatibleWithRBAC(group, resource)
 	}
-	s.indexMetrics.SearchServicePermissionFailures.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
+	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
 	if exempt {
 		return nil
 	}

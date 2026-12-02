@@ -206,6 +206,9 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
+	if !permission.Allowed {
+		recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, key.Group, key.Resource, "get", permission.ServiceCall, false)
+	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
 	}
