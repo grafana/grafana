@@ -172,6 +172,49 @@ describe('Banner', () => {
       expect(link).toHaveClass(screen.getByRole('link', { name: 'Reference' }).className);
     });
 
+    it('keeps a destructive Button and LinkButton destructive, at the default size and fill, beside a restyled Button', () => {
+      const onDelete = jest.fn();
+      render(
+        <>
+          <Banner
+            title="Orphaned resource"
+            variant="warning"
+            action={
+              <Stack>
+                <Button variant="secondary">Convert to local</Button>
+                <Button variant="destructive" size="sm" fill="outline" className="custom" onClick={onDelete}>
+                  Delete
+                </Button>
+                <LinkButton variant="destructive" size="lg" fullWidth href="/remove">
+                  Remove
+                </LinkButton>
+              </Stack>
+            }
+          />
+          <Button variant="destructive">Button reference</Button>
+          <LinkButton variant="destructive" href="/reference">
+            Link reference
+          </LinkButton>
+          <BannerActionButton severity="warning">Action reference</BannerActionButton>
+        </>
+      );
+
+      const deleteButton = screen.getByRole('button', { name: 'Delete' });
+      expect(deleteButton).toHaveClass(screen.getByRole('button', { name: 'Button reference' }).className, {
+        exact: true,
+      });
+      deleteButton.click();
+      expect(onDelete).toHaveBeenCalledTimes(1);
+
+      const removeLink = screen.getByRole('link', { name: 'Remove' });
+      expect(removeLink).toHaveAttribute('href', '/remove');
+      expect(removeLink).toHaveClass(screen.getByRole('link', { name: 'Link reference' }).className, { exact: true });
+
+      expect(screen.getByRole('button', { name: 'Convert to local' })).toHaveClass(
+        screen.getByRole('button', { name: 'Action reference' }).className
+      );
+    });
+
     // Tooltip needs its one child as an element, not as an array, so the restyling keeps a single child single.
     it('restyles a Button wrapped in a Tooltip, keeping the Tooltip working', async () => {
       render(

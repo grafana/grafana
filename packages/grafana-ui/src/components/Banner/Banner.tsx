@@ -66,7 +66,8 @@ export type BannerProps = Omit<AbstractBannerProps, DerivedProps> &
  * message. A neutral banner takes a `themeColor`, or, as an escape hatch, all four custom colors.
  *
  * A Button or LinkButton in `action`, at any depth, is rendered as a BannerActionButton in the banner's colors. A
- * BannerActionButton in the content is given the banner's colors too.
+ * destructive one stays a destructive Button or LinkButton, at the same size. A BannerActionButton in the content is
+ * given the banner's colors too.
  */
 export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
   (

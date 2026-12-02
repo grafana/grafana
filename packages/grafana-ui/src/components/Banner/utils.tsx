@@ -44,20 +44,30 @@ const isBannerActionButton = (element: ReactElement<unknown>): element is ReactE
  * Renders the buttons in a banner's action, at any depth, in the banner's colors, so that every action button in a
  * banner looks the same. A Button becomes a BannerActionButton, and a LinkButton becomes a BannerActionButton link. They
  * keep their other props, such as onClick, href, icon, tooltip, disabled and ref, but their variant, fill, size and
- * fullWidth are dropped, and their className is replaced, as BannerActionButton sets its own appearance. A
- * BannerActionButton without a severity or customColor gets the banner's colors, and one with its own keeps them unless
- * `replaceOwnColor` is set. Any other element is rendered as passed.
+ * fullWidth are dropped, and their className is replaced, as BannerActionButton sets its own appearance. A destructive
+ * Button or LinkButton stays destructive, so that it stands out from the other actions: it keeps its variant and its
+ * other props, but its fill, size, fullWidth and className are dropped, so that it has the default solid fill and the
+ * same size as the other action buttons. A BannerActionButton without a severity or customColor gets the banner's
+ * colors, and one with its own keeps them unless `replaceOwnColor` is set. Any other element is rendered as passed.
  */
 export const restyleAction = (action: ReactNode, color: BannerActionColor, replaceOwnColor = false): ReactNode =>
   mapElements(action, (element) => {
     if (isButton(element)) {
-      const { variant, fill, size, fullWidth, ...buttonProps } = element.props;
-      return <BannerActionButton {...buttonProps} {...color} />;
+      const { variant, fill, size, fullWidth, className, ...buttonProps } = element.props;
+      return variant === 'destructive' ? (
+        <Button {...buttonProps} variant="destructive" />
+      ) : (
+        <BannerActionButton {...buttonProps} {...color} />
+      );
     }
 
     if (isLinkButton(element)) {
-      const { variant, fill, size, fullWidth, ...linkProps } = element.props;
-      return <BannerActionButton {...linkProps} as="a" {...color} />;
+      const { variant, fill, size, fullWidth, className, ...linkProps } = element.props;
+      return variant === 'destructive' ? (
+        <LinkButton {...linkProps} variant="destructive" />
+      ) : (
+        <BannerActionButton {...linkProps} as="a" {...color} />
+      );
     }
 
     if (isBannerActionButton(element) && (replaceOwnColor || (!element.props.severity && !element.props.customColor))) {
