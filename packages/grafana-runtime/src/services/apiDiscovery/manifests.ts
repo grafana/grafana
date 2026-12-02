@@ -106,7 +106,7 @@ function isManifestKind(value: unknown): value is AppManifestKind {
     'kind' in value &&
     typeof value.kind === 'string' &&
     'scope' in value &&
-    typeof value.scope === 'string' &&
+    (value.scope === 'Namespaced' || value.scope === 'Cluster') &&
     isOptionalString(value, 'plural')
   );
 }

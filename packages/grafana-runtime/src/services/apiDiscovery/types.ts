@@ -61,7 +61,7 @@ export interface AppManifestVersion {
 export interface AppManifestKind {
   readonly kind: string;
   readonly plural?: string;
-  readonly scope: string;
+  readonly scope: 'Namespaced' | 'Cluster';
 }
 
 /** The list served by `GET /apis/discovery/v1alpha2/manifests`. */

@@ -124,6 +124,7 @@ describe('getAppManifests', () => {
   it.each([
     ['a version without a name', { kinds: [] }],
     ['a kind without a scope', { name: 'v1alpha1', kinds: [{ kind: 'Widget' }] }],
+    ['a scope that is not Namespaced or Cluster', { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Global' }] }],
     [
       'a plural that is not a string',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
