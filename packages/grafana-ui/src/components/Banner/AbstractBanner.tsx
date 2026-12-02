@@ -30,11 +30,15 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    * banner. Without a role, a title or an `aria-label`, it has no name, so it isn't a landmark.
    */
   role?: AriaRole;
-  /** The icon shown beside the title. Without an icon, and when not loading, the banner shows no icon tile. */
+  /**
+   * The icon shown beside the title. Without an icon, and when not loading, the banner shows no icon tile. To show that
+   * the banner is loading, set `isLoading` instead of passing `spinner`.
+   */
   icon?: IconName;
   /**
-   * Replaces the icon with a spinner of the same size and color. The dismiss control stays, so the user can still
-   * dismiss the banner while it loads.
+   * Replaces the icon with a spinner of the same size and color, labelled "Loading" for screen readers. The dismiss
+   * control stays, so the user can still dismiss the banner while it loads. Use this, not `icon="spinner"`, so that the
+   * spinner is labelled, and so that the loading state is described by what it means rather than by how it looks.
    */
   isLoading?: boolean;
   /** Reduces the banner's padding to 4px top and bottom and 12px left and right, for a shorter banner. */

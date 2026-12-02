@@ -97,6 +97,19 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 <Banner title="Quota limit reached" variant="warning" action={<Button>Request increase</Button>} onRemove={onDismiss} />
 ```
 
+### Loading
+
+- Do set `isLoading` to show that something is loading. It shows a spinner in place of the icon, labelled "Loading" for screen readers, and keeps the dismiss control.
+- Don't pass `icon="spinner"` to show that something is loading. It has no label, and it won't follow future changes to how a banner shows loading. `Banner` doesn't accept it.
+
+```tsx
+// Don't: a spinner as the icon
+<Banner title="Preparing your trial" icon="spinner" />
+
+// Do: the loading state
+<Banner title="Preparing your trial" isLoading />
+```
+
 ### Colors and spacing
 
 - Do give a neutral banner a `themeColor`: `primary` (the default), `secondary`, `tertiary` or `accent`.

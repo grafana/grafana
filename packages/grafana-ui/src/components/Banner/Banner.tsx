@@ -3,6 +3,7 @@ import * as React from 'react';
 import { selectors } from '@grafana/e2e-selectors';
 
 import { useTheme2 } from '../../themes/ThemeContext';
+import { type IconName } from '../../types/icon';
 
 import { AbstractBanner, type AbstractBannerProps } from './AbstractBanner';
 import { type BannerCustomColors, type BannerThemeColor, getBannerColors } from './Banner.styles';
@@ -58,7 +59,20 @@ type NeutralCustomColorProps = BannerCustomColors & {
   themeColor?: never;
 };
 
-export type BannerProps = Omit<AbstractBannerProps, DerivedProps> &
+// A spinner icon would show the loading state without the label that isLoading gives it, and without following any
+// later change to how a banner shows that it is loading, so Banner only takes isLoading for it.
+export type BannerIconName = Exclude<IconName, 'spinner' | 'fa fa-spinner'>;
+
+type IconProps = {
+  /**
+   * The icon shown beside the title. Defaults to the severity's icon. Without an icon, and when not loading, the banner
+   * shows no icon tile. To show that the banner is loading, set `isLoading`: a spinner isn't accepted here.
+   */
+  icon?: BannerIconName;
+};
+
+export type BannerProps = Omit<AbstractBannerProps, DerivedProps | 'icon'> &
+  IconProps &
   (SeverityProps | NeutralThemeColorProps | NeutralCustomColorProps);
 
 /**

@@ -70,6 +70,20 @@ describe('Banner', () => {
       render(<Banner title="Try the new editor" icon="rocket" />);
       expect(screen.getByTestId('icon-rocket')).toBeInTheDocument();
     });
+
+    // The checks are the @ts-expect-error lines, which fail type checking if Banner's icon accepts a spinner again.
+    it('takes isLoading, not a spinner icon, to show that it is loading', () => {
+      render(
+        <>
+          {/* @ts-expect-error Banner shows loading with isLoading, not with a spinner icon. */}
+          <Banner title="Spinner icon" icon="spinner" />
+          {/* @ts-expect-error The deprecated spinner icon name is refused too. */}
+          <Banner title="Deprecated spinner icon" icon="fa fa-spinner" />
+          <Banner title="Loading" isLoading />
+        </>
+      );
+      expect(within(screen.getByRole('region', { name: 'Loading' })).getByTestId('Spinner')).toBeInTheDocument();
+    });
   });
 
   describe('colors', () => {
