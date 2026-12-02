@@ -621,21 +621,6 @@ describe('TextNGPanel', () => {
       expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
-
-    // A panel saved while the flag was on keeps its per-row mode, so the gate has to
-    // hold at render time and not only in the options pane.
-    it('renders a saved per-row panel once, unpaged, when the grafana.newTextPanel flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-
-      setupPaged({ pageSize: 10 });
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
-      expect(renderedRows()).toEqual([]);
-      expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-      expect(screen.queryByTestId(FOOTER_TEST_ID)).not.toBeInTheDocument();
-    });
   });
 
   describe('frame selector', () => {
@@ -696,21 +681,6 @@ describe('TextNGPanel', () => {
 
       expect(within(left).getByRole('combobox')).toHaveValue('Frame C');
       expect(center).toHaveTextContent('1 - 10 of 150 rows');
-    });
-
-    it('hides the picker and ignores a saved frame index when the grafana.newTextPanel flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-      const props = createProps(reportFrameCount, {
-        data: createData([frameA, frameB]),
-        options: { content: 'hello', mode: TextMode.Markdown, frameIndex: 1 },
-      });
-
-      setup(props, CoreApp.Dashboard);
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('2 frames');
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
     it('holds the frame selector in the editor footer while editing, not in a row of its own', async () => {
@@ -1045,23 +1015,6 @@ describe('TextNGPanel', () => {
         securityLevel: 'strict',
         htmlLabels: false,
       });
-    });
-
-    it('leaves the fence as code when the grafana.newTextPanel flag is off', async () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      });
-      replaceVariablesMock.mockImplementation((str: string) => str);
-      setup(
-        Object.assign({}, defaultProps, { options: { content: fence, mode: TextMode.Markdown } }),
-        CoreApp.Dashboard
-      );
-
-      const content = screen.getByTestId('TextNGPanel-converted-content');
-      // Let any pending lazy import settle before asserting nothing rendered.
-      await act(async () => {});
-      expect(content.querySelector('code.language-mermaid')).not.toBeNull();
-      expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].mermaid).toBeUndefined();
     });
   });
 

@@ -441,14 +441,6 @@ describe('interpolateTemplate', () => {
       );
     });
 
-    it('leaves reducer macros alone when the grafana.newTextPanel flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-
-      expect(interpolate('${__data.fields.CPU:reduce:max}', usage, RenderMode.Once)).toBe(
-        '${__data.fields.CPU:reduce:max}'
-      );
-    });
-
     it('resolves inside handlebars output', () => {
       expect(interpolate('{{#if data.length}}${__data.fields.CPU:reduce:max}{{/if}}', usage, RenderMode.Once)).toBe(
         '75.0%'
@@ -487,14 +479,6 @@ describe('interpolateTemplate', () => {
   });
 
   describe('handlebars', () => {
-    it('leaves expressions alone when the grafana.newTextPanel flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-
-      expect(interpolate('{{#each data}}{{host}}{{/each}}', [hosts], RenderMode.Once)).toBe(
-        '{{#each data}}{{host}}{{/each}}'
-      );
-    });
-
     it('renders the whole result set for Once', () => {
       expect(interpolate('{{#each data}}- {{host}}\n{{/each}}', [hosts], RenderMode.Once)).toBe('- web-1\n- web-2\n');
     });

@@ -333,12 +333,6 @@ describe('textSuggestionsSupplier', () => {
         expect(suggest([{ ...services(), meta: { preferredVisualisationType } }])).toBeUndefined();
       }
     );
-
-    it('offers nothing when the grafana.newTextPanel flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-
-      expect(suggest([usage()])).toBeUndefined();
-    });
   });
 
   describe('generated panel', () => {

@@ -77,15 +77,6 @@ describe('TextNGFormatToolbar', () => {
       expect(screen.queryByRole('button', { name: 'Checklist' })).not.toBeInTheDocument();
     });
 
-    it('hides the diagram action when the grafana.newTextPanel flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-
-      setup(TextMode.Markdown);
-
-      expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Mermaid diagram' })).not.toBeInTheDocument();
-    });
-
     it('renders nothing in code mode', () => {
       setup(TextMode.Code);
 

@@ -51,14 +51,6 @@ describe('getTextVariableSuggestions', () => {
     expect(valuesOf(RenderMode.Once)).not.toContain(DataLinkBuiltInVars.valueTime);
   });
 
-  it('keeps the suggestions unchanged when the grafana.newTextPanel flag is off', () => {
-    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-    const values = valuesOf(RenderMode.Once);
-
-    expect(values).toEqual(expect.arrayContaining(['__data.fields.cpu', DataLinkBuiltInVars.valueTime]));
-    expect(values.some((value) => value.includes(':reduce:'))).toBe(false);
-  });
-
   it('keeps row macros unchanged when rendering every row', () => {
     const values = valuesOf(RenderMode.PerRow);
 

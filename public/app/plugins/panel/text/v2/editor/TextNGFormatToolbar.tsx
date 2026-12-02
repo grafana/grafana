@@ -6,7 +6,6 @@ import { t } from '@grafana/i18n';
 import { Stack, ToolbarButton } from '@grafana/ui';
 
 import { TextMode } from '../../panelcfg.gen';
-import { isTextNewFeaturesEnabled } from '../utils';
 
 import { insertAtCursor, toggleLinePrefix, toggleOrderedList, toggleSurround } from './editorCommands';
 
@@ -91,16 +90,14 @@ function getFormatActions(mode: TextMode): FormatAction[] {
     run: (view) => insertAtCursor(view, isHtml ? HTML_TABLE_SNIPPET : MARKDOWN_TABLE_SNIPPET),
   };
 
-  const diagramAction: FormatAction[] = isTextNewFeaturesEnabled()
-    ? [
-        {
-          key: 'diagram',
-          tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
-          icon: 'code-branch',
-          run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
-        },
-      ]
-    : [];
+  const diagramAction: FormatAction[] = [
+    {
+      key: 'diagram',
+      tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
+      icon: 'code-branch',
+      run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
+    },
+  ];
 
   const insertVariable: FormatAction = {
     key: 'variable',

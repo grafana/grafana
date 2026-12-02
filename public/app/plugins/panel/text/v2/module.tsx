@@ -7,9 +7,8 @@ import { TextNGPanel } from './TextNGPanel';
 import { hasRenderableData, MAX_RENDERED_ROWS } from './renderContent';
 import { textSuggestionsSupplier } from './suggestions';
 import { textPanelMigrationHandler } from './textPanelMigrationHandler';
-import { isTextNewFeaturesEnabled } from './utils';
 
-const showForData = (_options: Options, data?: DataFrame[]) => isTextNewFeaturesEnabled() && hasRenderableData(data);
+const showForData = (_options: Options, data?: DataFrame[]) => hasRenderableData(data);
 
 export const textNGPanelOptions: PanelOptionsSupplier<Options> = (builder) => {
   const category = [t('textng.category-text', 'Text')];
@@ -84,8 +83,6 @@ export const plugin = new PanelPlugin<Options>(TextNGPanel)
   .setMigrationHandler(textPanelMigrationHandler)
   .setSuggestionsSupplier(textSuggestionsSupplier);
 
-if (isTextNewFeaturesEnabled()) {
-  plugin.useFieldConfig({
-    disableStandardOptions: Object.values(FieldConfigProperty).filter((id) => !SUPPORTED_FIELD_CONFIGS.has(id)),
-  });
-}
+plugin.useFieldConfig({
+  disableStandardOptions: Object.values(FieldConfigProperty).filter((id) => !SUPPORTED_FIELD_CONFIGS.has(id)),
+});

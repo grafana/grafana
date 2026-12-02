@@ -87,13 +87,6 @@ describe('textNGPanelOptions', () => {
 
       expect(getItem(path).showIf?.(perRow, data)).toBe(true);
     });
-
-    it('is hidden when the grafana.newTextPanel flag is off, even with rows', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      const data = [toDataFrame({ fields: [{ name: 'a', values: [1] }] })];
-
-      expect(getItem(path).showIf?.(perRow, data)).toBe(false);
-    });
   });
 });
 
@@ -113,17 +106,13 @@ describe('field config', () => {
     return ids;
   }
 
-  it('registers only the field config options that macros read', async () => {
-    expect(await getFieldConfigIds(true)).toEqual([
+  it.each([false, true])('registers supported field config with the entry-point flag %s', async (enabled) => {
+    expect(await getFieldConfigIds(enabled)).toEqual([
       FieldConfigProperty.Unit,
       FieldConfigProperty.Decimals,
       FieldConfigProperty.NoValue,
       FieldConfigProperty.Mappings,
       FieldConfigProperty.Thresholds,
     ]);
-  });
-
-  it('registers no field config at all when the grafana.newTextPanel flag is off', async () => {
-    expect(await getFieldConfigIds(false)).toEqual([]);
   });
 });

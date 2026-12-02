@@ -33,11 +33,11 @@ describe('TextNGFeedbackButton', () => {
     expect(onFeedback).toHaveBeenCalledTimes(1);
   });
 
-  it('offers no entry point while the new features flag is off', () => {
+  it('offers feedback independently of the entry-point flag', () => {
     setTestFlags({});
 
     render(<TextNGFeedbackButton />);
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Give feedback' })).toBeInTheDocument();
   });
 });
