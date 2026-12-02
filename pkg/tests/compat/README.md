@@ -65,20 +65,32 @@ Change or remove a fixture only together with the older versions that check it.
 
 ## Running locally
 
-Check out the older version next to this one, then run the phases the workflow runs, for the packages both checkouts ship.
+Check out the older version next to this one, then run the phases the workflow runs, for the packages both checkouts can build.
 For the upgrade-then-rollback round trip:
 
-```sh
+```bash
+(
+set -eo pipefail
 git worktree add ../grafana-old <older-ref>
-pkgs=(); for d in pkg/tests/compat/*/; do [ -d "../grafana-old/$d" ] && pkgs+=("./$d"); done
+compat_packages() { go list ./pkg/tests/compat/... | grep '/pkg/tests/compat/' | LC_ALL=C sort; }
+newer=$(compat_packages)
+older=$(cd ../grafana-old && compat_packages)
+shared=$(LC_ALL=C comm -12 <(printf '%s\n' "$newer") <(printf '%s\n' "$older"))
+if [ -z "$shared" ]; then
+  echo "No buildable compatibility suites in common" >&2
+  exit 1
+fi
+pkgs=()
+while IFS= read -r pkg; do pkgs+=("$pkg"); done <<< "$shared"
 export GRAFANA_COMPAT_DIR=$(mktemp -d)/upgrade-rollback
 (cd ../grafana-old && GRAFANA_COMPAT_ROLE=older go test -count=1 -run '^TestCompatSetup$' "${pkgs[@]}")
 GRAFANA_COMPAT_ROLE=newer go test -count=1 -run '^TestCompatUpdate$' "${pkgs[@]}"
 (cd ../grafana-old && GRAFANA_COMPAT_ROLE=older go test -count=1 -run '^TestCompatVerify$' "${pkgs[@]}")
+)
 ```
 
 For rollback then re-upgrade, swap the directories.
-For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.sh` and set `GOFLAGS=-tags=enterprise`.
+For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.sh` and export `GOFLAGS=-tags=enterprise` before listing packages and running the phases.
 
 Smoke resource assertion failures log their owners from CODEOWNERS and add a resource entry to the GitHub Actions job summary.
 For every failed phase, including a crash or timeout, the phase runner adds a package-owner entry with the version role and round trip. A crash can leave only the package entry.
