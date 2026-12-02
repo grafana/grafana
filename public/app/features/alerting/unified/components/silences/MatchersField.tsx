@@ -1,18 +1,14 @@
 import { css, cx } from '@emotion/css';
-import { useCallback, useMemo, useRef } from 'react';
 import { Controller, useFieldArray, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Combobox, type ComboboxOption, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
+import { Button, Field, IconButton, Select, useStyles2 } from '@grafana/ui';
 import { MatcherOperator } from 'app/plugins/datasource/alertmanager/types';
 
-import { labelsApi } from '../../api/labelsApi';
-import { usePluginBridge } from '../../hooks/usePluginBridge';
-import { SupportedPlugin } from '../../types/pluginBridges';
 import { type SilenceFormFields } from '../../types/silence-form';
 import { matcherFieldOptions } from '../../utils/alertmanager';
-import { catalogFirst, labelOptions } from '../rule-editor/labels/labelSources';
+import { MatcherLabelPicker, useLabelCatalogOptions } from '../MatcherLabelPicker';
 
 interface Props {
   className?: string;
@@ -32,30 +28,8 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
 
   const { fields: matchers = [], append, remove } = useFieldArray<SilenceFormFields>({ name: 'matchers' });
 
-  // Matchers use the same picker as alert rule labels: it offers the labels Label management curates,
-  // when it's installed, and always takes any label or value.
-  const { installed: labelCatalogInstalled = false } = usePluginBridge(SupportedPlugin.Labels);
-  const { currentData: catalogLabels = [] } = labelsApi.endpoints.getLabels.useQuery(undefined, {
-    skip: !labelCatalogInstalled,
-  });
-  const [fetchLabelValues] = labelsApi.endpoints.getLabelValues.useLazyQuery();
-  const catalogKeys = useMemo(() => new Set(catalogLabels.map((label) => label.name)), [catalogLabels]);
-  const keyOptions = useMemo(() => labelOptions(catalogFirst(catalogKeys, []), { describe: true }), [catalogKeys]);
+  const { keyOptions, valuesFor } = useLabelCatalogOptions();
   const formMatchers = watch('matchers');
-  const valuesFor = useCallback(
-    (key: string) =>
-      async (query: string): Promise<Array<ComboboxOption<string>>> => {
-        if (!catalogKeys.has(key)) {
-          return [];
-        }
-        const result = await fetchLabelValues({ key }, true).unwrap();
-        const values = (result?.values ?? []).map((value) => value.name);
-        const lowerQuery = query.toLowerCase();
-        const matching = catalogFirst(values, []).filter(({ value }) => value.toLowerCase().includes(lowerQuery));
-        return labelOptions(matching, { describe: true });
-      },
-    [catalogKeys, fetchLabelValues]
-  );
 
   return (
     <div className={className}>
@@ -89,7 +63,7 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
                         },
                       }}
                       render={({ field: { onChange, onBlur, value } }) => (
-                        <MatcherPicker
+                        <MatcherLabelPicker
                           id={`matcher-${index}-label`}
                           placeholder={t('alerting.matchers-field.placeholder-label', 'label')}
                           options={keyOptions}
@@ -140,7 +114,7 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
                         },
                       }}
                       render={({ field: { onChange, onBlur, value } }) => (
-                        <MatcherPicker
+                        <MatcherLabelPicker
                           id={`matcher-${index}-value`}
                           placeholder={t('alerting.matchers-field.placeholder-value', 'value')}
                           options={valuesFor(formMatchers?.[index]?.name ?? '')}
@@ -184,43 +158,6 @@ const MatchersField = ({ className, scopedToRule }: Props) => {
         </div>
       </Field>
     </div>
-  );
-};
-
-interface MatcherPickerProps {
-  id: string;
-  placeholder: string;
-  options: Array<ComboboxOption<string>> | ((query: string) => Promise<Array<ComboboxOption<string>>>);
-  value: string;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-}
-
-/**
- * The label picker, holding a matcher's label or value. Text typed and left without picking an option is kept,
- * as it was when matchers were text fields, instead of being cleared.
- */
-const MatcherPicker = ({ id, placeholder, options, value, onChange, onBlur }: MatcherPickerProps) => {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <Combobox<string>
-      id={id}
-      inputRef={inputRef}
-      placeholder={placeholder}
-      width={22}
-      options={options}
-      value={value ? { label: value, value } : null}
-      onChange={(option) => onChange(option.value)}
-      onBlur={() => {
-        const typed = inputRef.current?.value ?? '';
-        if (typed && typed !== value) {
-          onChange(typed);
-        }
-        onBlur();
-      }}
-      createCustomValue
-    />
   );
 };
 
