@@ -20,6 +20,7 @@ import { useGetLabelsFromDataSourceName } from '../useAlertRuleSuggestions';
 
 import { LabelManagementLine } from './LabelManagementLine';
 import { AddButton, RemoveButton } from './LabelsButtons';
+import { catalogFirst, labelOptions } from './labelSources';
 
 const useGetOpsLabelsKeys = (skip: boolean) => {
   const { currentData, isLoading: isloadingLabels } = labelsApi.endpoints.getLabels.useQuery(undefined, {
@@ -138,29 +139,19 @@ function useCombinedLabels(
     return new Set(labelsOpsKeys.map((label) => label.name));
   }, [labelsOpsKeys]);
 
-  //------- Convert the keys from the ops labels to options for the dropdown
-  const keysFromGopsLabels = useMemo(() => {
-    return mapLabelsToOptions(Array.from(opsLabelKeysSet).filter(isKeyAllowed), labelsInSubform);
-  }, [opsLabelKeysSet, labelsInSubform]);
-
   //------- Convert the keys from the existing alerts to options for the dropdown
   const keysFromExistingAlerts = useMemo(() => {
     return mapLabelsToOptions(Array.from(labelsByKeyFromExisingAlerts.keys()).filter(isKeyAllowed), labelsInSubform);
   }, [labelsByKeyFromExisingAlerts, labelsInSubform]);
 
-  // create two groups of labels, one for ops and one for custom
-  const groupedOptions = [
-    {
-      label: t('alerting.use-combined-labels.grouped-options.label.from-alerts', 'From alerts'),
-      options: keysFromExistingAlerts,
-      expanded: true,
-    },
-    {
-      label: t('alerting.use-combined-labels.grouped-options.label.from-system', 'From system'),
-      options: keysFromGopsLabels,
-      expanded: true,
-    },
-  ];
+  //------- With Label management, its catalog comes first, then the keys only other rules use, each saying where it comes from
+  const keyOptions = useMemo(() => {
+    const taken = new Set(labelsInSubform.map((label) => label.key));
+    const suggestions = catalogFirst(opsLabelKeysSet, labelsByKeyFromExisingAlerts.keys()).filter(({ value }) =>
+      isKeyAllowed(value)
+    );
+    return labelOptions(suggestions, { describe: labelsPluginInstalled, taken });
+  }, [opsLabelKeysSet, labelsByKeyFromExisingAlerts, labelsInSubform, labelsPluginInstalled]);
 
   // Create an async options loader for a specific key
   // This is called by Combobox when the dropdown menu opens
@@ -189,13 +180,13 @@ function useCombinedLabels(
           }
         }
 
-        // Combine: existing values first, then unique ops values (Set preserves first occurrence)
-        const combinedValues = [...new Set([...existingValues, ...opsValues])];
-
+        // Label management's values first, then the ones only other rules use
         const valueQueryLowerCase = valueQuery.toLowerCase();
-        const filteredValues = combinedValues.filter((value) => value.toLowerCase().includes(valueQueryLowerCase));
+        const suggestions = catalogFirst(opsValues, existingValues).filter(({ value }) =>
+          value.toLowerCase().includes(valueQueryLowerCase)
+        );
 
-        return mapLabelsToOptions(filteredValues);
+        return labelOptions(suggestions, { describe: opsValues.length > 0 });
       };
     },
     [labelsByKeyFromExisingAlerts, labelsPluginInstalled, opsLabelKeysSet, fetchLabelValues]
@@ -204,7 +195,7 @@ function useCombinedLabels(
   return {
     loading: isLoading || isLoadingLabels,
     keysFromExistingAlerts,
-    groupedOptions,
+    keyOptions,
     createAsyncValuesLoader,
   };
 }
@@ -237,7 +228,7 @@ export function LabelsWithSuggestions({ dataSourceName }: LabelsWithSuggestionsP
     SupportedPlugin.Labels
   );
 
-  const { loading, keysFromExistingAlerts, groupedOptions, createAsyncValuesLoader } = useCombinedLabels(
+  const { loading, keysFromExistingAlerts, keyOptions, createAsyncValuesLoader } = useCombinedLabels(
     dataSourceName,
     labelsPluginInstalled,
     loadingLabelsPlugin,
@@ -270,11 +261,7 @@ export function LabelsWithSuggestions({ dataSourceName }: LabelsWithSuggestionsP
                     <AlertLabelDropdown
                       {...rest}
                       defaultValue={value ? { label: value, value: value } : undefined}
-                      options={
-                        labelsPluginInstalled
-                          ? groupedOptions.flatMap((group) => group.options)
-                          : keysFromExistingAlerts
-                      }
+                      options={labelsPluginInstalled ? keyOptions : keysFromExistingAlerts}
                       isLoading={loading}
                       onChange={(newValue: SelectableValue) => {
                         if (newValue) {

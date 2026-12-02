@@ -2295,6 +2295,10 @@
       "notes": "Notes",
       "returns": "Returns"
     },
+    "label-sources": {
+      "from-label-management": "From Label management",
+      "used-by-alert-rules": "Used by other alert rules"
+    },
     "labels-editor-modal": {
       "title-edit-labels": "Edit labels"
     },
@@ -4218,14 +4222,6 @@
       "title-recreate": "Recreate",
       "title-unsilence": "Unsilence",
       "title-view": "View"
-    },
-    "use-combined-labels": {
-      "grouped-options": {
-        "label": {
-          "from-alerts": "From alerts",
-          "from-system": "From system"
-        }
-      }
     },
     "use-create-dropdown-menu-actions": {
       "label-delete": "Delete",
