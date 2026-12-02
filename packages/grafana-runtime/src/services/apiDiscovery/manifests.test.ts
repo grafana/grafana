@@ -168,6 +168,10 @@ describe('getAppManifests', () => {
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
     ],
     [
+      'a resource that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', resource: 1 }] },
+    ],
+    [
       'a folderScoped that is not a boolean',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', folderScoped: 'yes' }] },
     ],

@@ -44,7 +44,7 @@ describe('kindsFromManifest', () => {
       folderScoped: true,
       icon: 'apps',
     });
-    expect(kind.getLabel()).toBe('Widget');
+    expect(kind.getLabel({ upperFirst: false })).toBe('widget');
     expect(kind.getPluralLabel({ upperFirst: false })).toBe('widgets');
     expect(kind.getRoute?.('a b/c')).toBe('/a/my-app/widgets/a%20b%2Fc');
   });
@@ -61,6 +61,12 @@ describe('kindsFromManifest', () => {
     expect(kind.getRoute).toBeUndefined();
   });
 
+  it('falls back to the kind with an s without a plural', () => {
+    const [kind] = kindsOf([{ kind: 'Gadget', resource: 'gadgets', scope: AppManifestKindScope.Cluster }]);
+
+    expect(kind.getPluralLabel({ upperFirst: false })).toBe('Gadgets');
+  });
+
   it.each<[AppManifestKindScope, boolean | undefined, boolean]>([
     [AppManifestKindScope.Namespaced, undefined, true],
     [AppManifestKindScope.Namespaced, false, false],
@@ -71,7 +77,7 @@ describe('kindsFromManifest', () => {
     expect(kind.folderScoped).toBe(expected);
   });
 
-  it('reads the version that discovery prefers, and skips a group that discovery does not serve', () => {
+  it('reads the version it is given, and no kinds without one', () => {
     const versions = [
       { name: 'v1', kinds: [{ ...widget, kind: 'Old' }] },
       { name: 'v2', kinds: [widget] },
@@ -139,10 +145,10 @@ describe('getCreateRoute', () => {
   });
 
   it('ignores the folder, because the create page takes none', () => {
-    jest.spyOn(contextSrv, 'hasPermissionInMetadata').mockReturnValue(true);
-    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+    jest.spyOn(contextSrv, 'hasPermissionInMetadata').mockReturnValue(false);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
 
-    expect(createRoute()?.({ folderUid: 'f1', folderAccess })).toBeUndefined();
+    expect(createRoute()?.({ folderUid: 'f1', folderAccess })).toBe('/a/my-app/widgets/new');
   });
 
   it('ignores a create route outside the app', () => {
@@ -153,8 +159,10 @@ describe('getCreateRoute', () => {
 });
 
 describe('loadManifestKinds', () => {
-  function load(manifests: AppManifest[]) {
-    setAPIDiscoveryForTesting([{ group, versions: ['v1'], preferredVersion: 'v1' }]);
+  function load(manifests: AppManifest[], preferredVersion = 'v1') {
+    setAPIDiscoveryForTesting(
+      manifests.map(({ spec }) => ({ group: spec.group, versions: ['v1', 'v2'], preferredVersion }))
+    );
     setAppManifestsForTesting(manifests);
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     setAppPluginMetas({ 'my-app': { id: 'my-app' } as AppPluginConfig });
@@ -165,6 +173,18 @@ describe('loadManifestKinds', () => {
     await load([manifest([widget])]);
 
     expect(findKind(group, 'Widget')?.resource).toBe('widgets');
+  });
+
+  it('reads the version that discovery prefers', async () => {
+    const versions = [
+      { name: 'v1', kinds: [{ ...widget, kind: 'Older' }] },
+      { name: 'v2', kinds: [{ ...widget, kind: 'Newer' }] },
+    ];
+
+    await load([manifest([], { versions })], 'v2');
+
+    expect(findKind(group, 'Newer')).toBeDefined();
+    expect(findKind(group, 'Older')).toBeUndefined();
   });
 
   it('skips the manifests of core apps and of plugins this instance has not installed', async () => {
