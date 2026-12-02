@@ -456,6 +456,21 @@ describe('AppRootPage', () => {
           renderUnderRouter('admin-page');
           expect(await screen.findByText('Access denied')).toBeVisible();
         });
+
+        it('names the role a denied page needs, the viewer’s own role and who can change it', async () => {
+          renderUnderRouter('admin-page');
+          expect(
+            await screen.findByText(
+              /It needs the Admin role, and yours is Viewer\. An administrator of this organization can change your role\./
+            )
+          ).toBeVisible();
+        });
+
+        it('names the permission a denied page needs', async () => {
+          renderUnderRouter('page-with-action-no-role');
+          expect(await screen.findByText('grafana-awesomeapp.user-settings:read')).toBeVisible();
+          expect(screen.getByText(/which an administrator of this organization can grant/)).toBeVisible();
+        });
       });
       describe('Editor role access', () => {
         beforeEach(() => {
