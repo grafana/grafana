@@ -8,7 +8,7 @@ WIRE_TAGS = "oss"
 include .citools/Variables.mk
 
 GO = go
-GO_VERSION = 1.27.3
+GO_VERSION = 1.27.4
 GO_HOST_OS := $(shell $(GO) env GOHOSTOS)
 GO_HOST_ARCH := $(shell $(GO) env GOHOSTARCH)
 GO_LINT_FILES ?= $(shell ./scripts/go-workspace/golangci-lint-includes.sh)
@@ -419,7 +419,6 @@ $(TARGZ_FILE): dist/frontend data/plugins-bundled | bin/$(OS)/$(ARCH)/grafana$(i
 	OS="$(OS)" \
 	ARCH="$(ARCH)" \
 	$(if $(ARM),GOARM="$(ARM)") \
-	GO="$(GO)" \
 	bash scripts/build-targz.sh
 
 .PHONY: build-deb

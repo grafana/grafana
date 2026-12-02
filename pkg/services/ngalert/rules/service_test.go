@@ -17,7 +17,7 @@ import (
 )
 
 func TestService_forwardsStoreMethods(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	requester := &user.SignedInUser{UserID: 27, OrgID: 41}
 	userUID := ngmodels.UserUID("writer")
@@ -39,7 +39,6 @@ func TestService_forwardsStoreMethods(t *testing.T) {
 	scheduled := []ngmodels.AlertRuleKeyWithVersion{{AlertRuleKey: key, Version: 71}}
 	folders := []string{"first-folder", "second-folder"}
 	uids := []string{"first-rule", "second-rule"}
-	status := []byte(`{"state":"ok"}`)
 
 	tests := []struct {
 		name string
@@ -58,6 +57,9 @@ func TestService_forwardsStoreMethods(t *testing.T) {
 		{"GetOrCreateNamespaceByTitle", []any{ctx, "New title", int64(41), requester, "new-parent"}, []any{folderRef, true}, func(s *Service) []any {
 			return serviceThreeResults(s.GetOrCreateNamespaceByTitle(ctx, "New title", 41, requester, "new-parent"))
 		}},
+		{"GetOrCreateNamespaceByUID", []any{ctx, "new-uid", "New title", int64(41), requester, "new-parent"}, []any{folderRef, true}, func(s *Service) []any {
+			return serviceThreeResults(s.GetOrCreateNamespaceByUID(ctx, "new-uid", "New title", 41, requester, "new-parent"))
+		}},
 		{"GetNamespaceChildren", []any{ctx, "parent-namespace", int64(41), requester}, []any{[]*folder.FolderReference{folderRef}}, func(s *Service) []any {
 			return serviceResult(s.GetNamespaceChildren(ctx, "parent-namespace", 41, requester))
 		}},
@@ -71,6 +73,7 @@ func TestService_forwardsStoreMethods(t *testing.T) {
 		}},
 		{"ListAlertRulesByGroup", []any{ctx, page}, []any{rules, "next-group"}, func(s *Service) []any { return serviceThreeResults(s.ListAlertRulesByGroup(ctx, page)) }},
 		{"Count", []any{ctx, int64(41)}, []any{int64(89)}, func(s *Service) []any { return serviceResult(s.Count(ctx, 41)) }},
+		{"CountByOrg", []any{ctx}, []any{map[int64]int64{41: 89}}, func(s *Service) []any { return serviceResult(s.CountByOrg(ctx)) }},
 		{"CountRuleGroups", []any{ctx, int64(41)}, []any{int64(97)}, func(s *Service) []any { return serviceResult(s.CountRuleGroups(ctx, 41)) }},
 		{"InsertAlertRules", []any{ctx, &userUID, inserts}, []any{inserted}, func(s *Service) []any { return serviceResult(s.InsertAlertRules(ctx, &userUID, inserts)) }},
 		{"UpdateAlertRules", []any{ctx, &userUID, updates}, nil, func(s *Service) []any { return []any{s.UpdateAlertRules(ctx, &userUID, updates)} }},
@@ -82,7 +85,6 @@ func TestService_forwardsStoreMethods(t *testing.T) {
 		}},
 		{"GetAlertRulesKeysForScheduling", []any{ctx}, []any{scheduled}, func(s *Service) []any { return serviceResult(s.GetAlertRulesKeysForScheduling(ctx)) }},
 		{"ListContactPointRoutings", []any{ctx, routingQuery}, []any{routings}, func(s *Service) []any { return serviceResult(s.ListContactPointRoutings(ctx, routingQuery)) }},
-		{"SaveAlertRuleStatus", []any{ctx, int64(41), "status-rule", status}, nil, func(s *Service) []any { return []any{s.SaveAlertRuleStatus(ctx, 41, "status-rule", status)} }},
 		{"DeleteInFolders", []any{ctx, int64(41), folders, requester}, nil, func(s *Service) []any { return []any{s.DeleteInFolders(ctx, 41, folders, requester)} }},
 		{"CountInFolders", []any{ctx, int64(41), folders, requester}, []any{int64(103)}, func(s *Service) []any { return serviceResult(s.CountInFolders(ctx, 41, folders, requester)) }},
 		{"CountInFoldersByType", []any{ctx, int64(41), folders, ngmodels.RuleTypeFilterRecording, requester}, []any{int64(109)}, func(s *Service) []any {
@@ -95,7 +97,7 @@ func TestService_forwardsStoreMethods(t *testing.T) {
 		{"CleanUpDeletedAlertRules", []any{ctx}, []any{int64(107)}, func(s *Service) []any { return serviceResult(s.CleanUpDeletedAlertRules(ctx)) }},
 	}
 
-	covered := map[string]bool{"Kind": true, "GetAlertRulesForScheduling": true, "RenameReceiverInNotificationSettings": true, "RenameTimeIntervalInNotificationSettings": true, "isRuleService": true}
+	covered := map[string]bool{"Kind": true, "GetAlertRulesForScheduling": true, "RenameReceiverInNotificationSettings": true, "RenameTimeIntervalInNotificationSettings": true, "isRuleService": true, "CalculateChanges": true, "CalculateRuleCreate": true, "CalculateRuleUpdate": true, "CalculateRuleDelete": true, "CalculateRuleGroupsDelete": true}
 	for _, tc := range tests {
 		covered[tc.name] = true
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,7 +145,7 @@ func TestService_preservesNilAndEmptyResults(t *testing.T) {
 		{name: "empty", rules: ngmodels.RulesGroup{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			query := &ngmodels.ListAlertRulesQuery{OrgID: 41}
 			spy := &serviceStoreSpy{
@@ -158,7 +160,7 @@ func TestService_preservesNilAndEmptyResults(t *testing.T) {
 }
 
 func TestService_preservesRulePointer(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	query := &ngmodels.GetAlertRuleByUIDQuery{OrgID: 41, UID: "requested-rule"}
 	rule := &ngmodels.AlertRule{OrgID: 41, UID: query.UID}
@@ -180,7 +182,7 @@ func TestService_forwardsEmptyVariadics(t *testing.T) {
 		{name: "empty", uids: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			wantErr := errors.New("empty UID request")
 			namespaces := map[string]string{"rule": "folder"}
@@ -257,6 +259,11 @@ func (s *serviceStoreSpy) GetOrCreateNamespaceByTitle(ctx context.Context, title
 	return s.out[0].(*folder.FolderReference), s.out[1].(bool), s.err
 }
 
+func (s *serviceStoreSpy) GetOrCreateNamespaceByUID(ctx context.Context, uid, title string, orgID int64, user identity.Requester, parentUID string) (*folder.FolderReference, bool, error) {
+	s.check("GetOrCreateNamespaceByUID", ctx, uid, title, orgID, user, parentUID)
+	return s.out[0].(*folder.FolderReference), s.out[1].(bool), s.err
+}
+
 func (s *serviceStoreSpy) GetNamespaceChildren(ctx context.Context, uid string, orgID int64, user identity.Requester) ([]*folder.FolderReference, error) {
 	s.check("GetNamespaceChildren", ctx, uid, orgID, user)
 	return s.out[0].([]*folder.FolderReference), s.err
@@ -308,6 +315,11 @@ func (s *serviceStoreSpy) Count(ctx context.Context, orgID int64) (int64, error)
 	return s.out[0].(int64), s.err
 }
 
+func (s *serviceStoreSpy) CountByOrg(ctx context.Context) (map[int64]int64, error) {
+	s.check("CountByOrg", ctx)
+	return s.out[0].(map[int64]int64), s.err
+}
+
 func (s *serviceStoreSpy) CountRuleGroups(ctx context.Context, orgID int64) (int64, error) {
 	s.check("CountRuleGroups", ctx, orgID)
 	return s.out[0].(int64), s.err
@@ -351,11 +363,6 @@ func (s *serviceStoreSpy) GetAlertRulesKeysForScheduling(ctx context.Context) ([
 func (s *serviceStoreSpy) ListContactPointRoutings(ctx context.Context, query ngmodels.ListContactPointRoutingsQuery) (map[ngmodels.AlertRuleKey]ngmodels.ContactPointRouting, error) {
 	s.check("ListContactPointRoutings", ctx, query)
 	return s.out[0].(map[ngmodels.AlertRuleKey]ngmodels.ContactPointRouting), s.err
-}
-
-func (s *serviceStoreSpy) SaveAlertRuleStatus(ctx context.Context, orgID int64, ruleUID string, data []byte) error {
-	s.check("SaveAlertRuleStatus", ctx, orgID, ruleUID, data)
-	return s.err
 }
 
 func (s *serviceStoreSpy) DeleteInFolders(ctx context.Context, orgID int64, folderUIDs []string, user identity.Requester) error {
@@ -405,7 +412,7 @@ func (s *serviceSchedulingSpy) GetAlertRulesForScheduling(ctx context.Context, q
 
 func TestService_forwardsSchedulingQueryMutation(t *testing.T) {
 	for _, err := range []error{nil, errors.New("scheduling failure")} {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		query := &ngmodels.GetAlertRulesForSchedulingQuery{PopulateFolders: true, RuleGroups: []string{"scheduled-group"}}
 		spy := &serviceSchedulingSpy{err: err}
@@ -459,7 +466,7 @@ func TestService_forwardsRenameCallbacks(t *testing.T) {
 		t.Run(method, func(t *testing.T) {
 			for _, dryRun := range []bool{false, true} {
 				for _, err := range []error{nil, errors.New("rename failure")} {
-					ctx, cancel := context.WithCancel(context.Background())
+					ctx, cancel := context.WithCancel(t.Context())
 					cancel()
 					spy := &serviceRenameSpy{
 						t: t, ctx: ctx, method: method, dryRun: dryRun, err: err,

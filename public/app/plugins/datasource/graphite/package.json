@@ -9,14 +9,14 @@
     "@grafana/runtime": "workspace:*",
     "@grafana/schema": "workspace:*",
     "@grafana/ui": "workspace:*",
-    "@reduxjs/toolkit": "2.12.0",
+    "@reduxjs/toolkit": "2.15.0",
     "lodash": "^4.17.23",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-use": "17.6.1",
     "redux": "5.0.1",
     "rxjs": "7.8.2",
-    "semver": "7.8.5"
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@grafana/plugin-configs": "workspace:*",
@@ -24,7 +24,7 @@
     "@testing-library/react": "16.3.0",
     "@types/jest": "29.5.14",
     "@types/lodash": "^4.17.25",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.11",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@types/semver": "7.8.0",

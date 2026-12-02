@@ -1,5 +1,6 @@
 import { type CellProps, type Column, type HeaderProps } from 'react-table';
 
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem, type DashboardViewItemKind } from 'app/features/search/types';
 
 /**
@@ -55,8 +56,14 @@ export interface DashboardsTreeItem<T extends DashboardViewItemWithUIItems = Das
   item: T;
   level: number;
   isOpen: boolean;
+  /** An open folder whose first page of children has not arrived */
+  isLoading?: boolean;
   parentUID?: string;
+  /** The parent folder's manager fields, so a row can tell whether a managed subtree starts at it. */
+  parentManager?: ManagedResourceItem;
   disabled?: boolean;
+  /** The user can see this folder but can't create dashboards in it */
+  readOnly?: boolean;
 }
 
 interface RendererUserProps {
