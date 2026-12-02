@@ -232,11 +232,11 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	}
 
 	dashboardsServerURL := operatorSec.Key("dashboards_server_url").String()
-	if dashboardsServerURL == "" {
+	if dashboardsServerURL == "" && !c.Cfg.ProvisioningRouterClient {
 		return nil, fmt.Errorf("dashboards_server_url is required in [operator] section")
 	}
 	foldersServerURL := operatorSec.Key("folders_server_url").String()
-	if foldersServerURL == "" {
+	if foldersServerURL == "" && !c.Cfg.ProvisioningRouterClient {
 		return nil, fmt.Errorf("folders_server_url is required in [operator] section")
 	}
 	provisioningServerURL := operatorSec.Key("provisioning_server_url").String()
