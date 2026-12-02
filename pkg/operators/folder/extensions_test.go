@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -65,6 +66,27 @@ func TestLegacyHandlers_AlertRuleHandlerWhenAProviderIsOpen(t *testing.T) {
 	require.NotNil(t, handlers[0].Deleter)
 }
 
+func TestLegacyHandlers_DeleteRelistUsesListTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rt := testRuntime(time.Hour)
+		rt.Cfg.SectionWithEnvOverrides("operator").Key("legacy_db_list_timeout").SetValue("3s")
+		withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+			return func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+				deadline, ok := ctx.Deadline()
+				require.True(t, ok)
+				require.Equal(t, 3*time.Second, time.Until(deadline))
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}, nil, nil
+		})
+		handlers, closeDB, err := legacyHandlers(t.Context(), rt)
+		require.NoError(t, err)
+		defer closeDB()
+		_, err = handlers[0].Deleter.Delete(t.Context(), "stacks-123", "folder", cascadedelete.Child{Kind: cascadedelete.ChildAlertRule, Name: "folder"})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+}
+
 func TestLegacyHandlers_FactoryErrorStopsStartup(t *testing.T) {
 	closed := false
 	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
@@ -118,7 +140,7 @@ func TestLegacyHandlers_NilCloserIsReplaced(t *testing.T) {
 }
 
 func TestNewRuleStore_CarriesTheRetentionAndTheStacksDatabase(t *testing.T) {
-	store := newRuleStore(testRuntime(72*time.Hour), legacysql.NewDatabaseProvider(nil))
+	store := newRuleStore(testRuntime(72*time.Hour), legacysql.NewDatabaseProvider(nil), 0)
 
 	require.Equal(t, 72*time.Hour, store.Cfg.DeletedRuleRetention, "the store stamps this on the rules it soft-deletes")
 	require.NotNil(t, store.LegacyDatabaseProvider, "without it the queries run against bare table names")

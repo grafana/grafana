@@ -138,30 +138,22 @@ func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.Ki
 	if provider == nil {
 		return nil, closeDB, nil
 	}
-	store := newRuleStore(rt, provider)
+	list, del := legacyDBTimeouts(rt.Cfg)
+	store := newRuleStore(rt, provider, list)
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
-	list, del := legacyDBTimeouts(rt.Cfg)
 	handler := cascadedelete.NewAlertRuleHandler(
-		boundedRuleLister{store, list},
+		configuredRuleLister{store},
 		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
 	)
 	return []cascadedelete.KindHandler{handler}, closeDB, nil
 }
 
-// boundedRuleLister and boundedContentsDeleter give one legacy-database call its own deadline. A
-// zero timeout leaves the call unbounded; see [legacyDBTimeouts].
-type boundedRuleLister struct {
-	inner   cascadedelete.RuleUIDLister
-	timeout time.Duration
+type configuredRuleLister struct {
+	inner cascadedelete.RuleUIDLister
 }
 
-func (l boundedRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
-	if l.timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, l.timeout)
-		defer cancel()
-	}
+func (l configuredRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
 	uids, err := l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
 	if errors.Is(err, ErrLegacyDBNotConfigured) {
 		return nil, nil
@@ -185,7 +177,7 @@ func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, f
 
 // newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
 // the delete path, so the rest are left unset.
-func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider) *rules.RuleStore {
+func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider, listTimeout time.Duration) *rules.RuleStore {
 	// DeletedRuleRetention is this operator's, and applies to every stack it serves; 0 deletes
 	// rules permanently, as it does anywhere else. See the README.
 	return &rules.RuleStore{
@@ -193,5 +185,6 @@ func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider)
 		FeatureToggles:         featuremgmt.WithFeatures(),
 		Logger:                 log.New("ngalert.rulestore"),
 		LegacyDatabaseProvider: provider,
+		FolderRuleListTimeout:  listTimeout,
 	}
 }
