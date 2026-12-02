@@ -377,6 +377,10 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
       // Hidden with its divider while the plugin renders nothing, for example for a user it has nothing to offer.
       '&:has(> div:empty)': {
         display: 'none',
+        // The footer divider then follows the section directly, which already leaves room below its last row.
+        '& + hr': {
+          marginTop: 0,
+        },
       },
     }),
     // The section above already leaves room below its last row.
