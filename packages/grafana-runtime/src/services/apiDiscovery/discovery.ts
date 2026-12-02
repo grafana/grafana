@@ -83,6 +83,7 @@ function invalidateAPIGroups(): void {
 
 /**
  * Makes discovery answer from `groups` without requests or a session, until `invalidateAPIDiscovery()`.
+ * It resets the groups only: app manifests from `setAppManifestsForTesting()` stay.
  *
  * @internal
  */
