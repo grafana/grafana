@@ -27,35 +27,34 @@ func LongRunning(group string, versions []Version, isLongRunning func(*spec3.Ope
 	// declared on its own is not matched by its route's GET pattern.
 	mux := http.NewServeMux()
 	index := newRouteIndex(group)
-	var methods methodSet
+	methods := map[string]bool{}
 	for _, version := range versions {
 		root := "/apis/" + schema.GroupVersion{Group: group, Version: version.Name}.String() + "/"
 		for _, route := range version.Routes {
 			ops := manifestroutes.Operations(&route.Operations)
-			var long methodSet
+			hasLongRunning := false
 			for method, op := range ops {
 				isLong := isLongRunning(op)
 				if isLong {
-					long |= methodBit(method)
+					methods[method] = true
+					hasLongRunning = true
+					// ServeMux matches HEAD against GET unless HEAD is declared.
+					if method == http.MethodGet && ops[http.MethodHead] == nil {
+						methods[http.MethodHead] = true
+					}
 				}
 				mux.Handle(method+" "+root+route.Pattern, longRunningMarker(isLong))
 			}
-			// ServeMux matches HEAD against a GET pattern.
-			if ops[http.MethodHead] == nil && long&methodBit(http.MethodGet) != 0 {
-				long |= methodBit(http.MethodHead)
-			}
-			if long != 0 {
-				index.add(version.Name, route, long)
-				methods |= long
+			if hasLongRunning {
+				index.add(version.Name, route)
 			}
 		}
 	}
-	if methods == 0 {
+	if len(methods) == 0 {
 		return nil
 	}
 	return func(r *http.Request) bool {
-		method := methodBit(r.Method)
-		if methods&method == 0 || index.methods(r.URL.Path)&method == 0 {
+		if !methods[r.Method] || !index.candidate(r.URL) {
 			return false
 		}
 		h, _ := mux.Handler(r)

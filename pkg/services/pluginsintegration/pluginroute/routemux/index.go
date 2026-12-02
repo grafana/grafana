@@ -1,7 +1,7 @@
 package routemux
 
 import (
-	"net/http"
+	"net/url"
 	"strings"
 
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
@@ -17,9 +17,6 @@ import (
 // with a literal segment other than status. So the first segment of a path
 // decides whether a route can match it, a path the index rejects is never a
 // manifest route's, and one it accepts still has to match one in the mux.
-//
-// Each entry holds the methods it was added for, so a caller that cares about
-// only some operations can reject the rest from the path and method alone.
 type routeIndex struct {
 	prefix   string // /apis/<group>/
 	versions map[string]*[2]scopeIndex
@@ -27,45 +24,17 @@ type routeIndex struct {
 
 // scopeIndex holds one scope's routes: cluster (0) or namespaced (1).
 type scopeIndex struct {
-	roots map[string]methodSet // first path segment of a version route
+	roots map[string]bool // first path segment of a version route
 	// kinds holds, by plural, the first segments below {plural}/{name}/ of the
 	// kind's routes.
-	kinds map[string]map[string]methodSet
-}
-
-// methodSet is a set of HTTP methods, one bit each.
-type methodSet uint8
-
-const anyMethod = ^methodSet(0)
-
-func methodBit(method string) methodSet {
-	switch method {
-	case http.MethodGet:
-		return 1 << 0
-	case http.MethodHead:
-		return 1 << 1
-	case http.MethodPost:
-		return 1 << 2
-	case http.MethodPut:
-		return 1 << 3
-	case http.MethodPatch:
-		return 1 << 4
-	case http.MethodDelete:
-		return 1 << 5
-	case http.MethodOptions:
-		return 1 << 6
-	case http.MethodTrace:
-		return 1 << 7
-	}
-	return 0
+	kinds map[string]map[string]bool
 }
 
 func newRouteIndex(group string) *routeIndex {
 	return &routeIndex{prefix: "/apis/" + group + "/", versions: map[string]*[2]scopeIndex{}}
 }
 
-// add indexes route for methods.
-func (x *routeIndex) add(version string, route manifestroutes.Route, methods methodSet) {
+func (x *routeIndex) add(version string, route manifestroutes.Route) {
 	scopes := x.versions[version]
 	if scopes == nil {
 		scopes = &[2]scopeIndex{}
@@ -78,48 +47,55 @@ func (x *routeIndex) add(version string, route manifestroutes.Route, methods met
 
 	if route.Kind != nil {
 		if scope.kinds == nil {
-			scope.kinds = map[string]map[string]methodSet{}
+			scope.kinds = map[string]map[string]bool{}
 		}
 		plural := route.Kind.Resource
 		if scope.kinds[plural] == nil {
-			scope.kinds[plural] = map[string]methodSet{}
+			scope.kinds[plural] = map[string]bool{}
 		}
-		first, _, _ := strings.Cut(route.Subresource, "/")
-		scope.kinds[plural][first] |= methods
+		first := routeRoot(route.Subresource)
+		scope.kinds[plural][first] = true
 		return
 	}
 
 	if scope.roots == nil {
-		scope.roots = map[string]methodSet{}
+		scope.roots = map[string]bool{}
 	}
-	root, _, _ := strings.Cut(route.Path, "/")
-	scope.roots[root] |= methods
+	root := routeRoot(route.Path)
+	scope.roots[root] = true
 }
 
-// candidate reports whether path can be for a manifest route.
-func (x *routeIndex) candidate(path string) bool {
-	return x.methods(path) != 0
+// ServeMux unescapes literal pattern segments before matching.
+func routeRoot(path string) string {
+	segment, _, _ := strings.Cut(path, "/")
+	segment, _ = url.PathUnescape(segment)
+	return segment
 }
 
-// methods returns the methods of the routes path can be for.
-func (x *routeIndex) methods(path string) methodSet {
-	rest, ok := strings.CutPrefix(path, x.prefix)
+// candidate reports whether the URL can be for a manifest route.
+func (x *routeIndex) candidate(u *url.URL) bool {
+	// RawPath can encode slashes within a segment, which Path cannot
+	// distinguish from separators. Let ServeMux interpret those requests.
+	if u.RawPath != "" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(u.Path, x.prefix)
 	if !ok {
-		return 0
+		return false
 	}
 	version, rest, ok := strings.Cut(rest, "/")
 	if !ok {
-		return 0
+		return false
 	}
 	scopes := x.versions[version]
 	if scopes == nil {
-		return 0
+		return false
 	}
 	scope := &scopes[0]
 	if after, ok := strings.CutPrefix(rest, "namespaces/"); ok {
 		namespace, after, ok := strings.Cut(after, "/")
 		if !ok || namespace == "" {
-			return 0
+			return false
 		}
 		scope, rest = &scopes[1], after
 	}
@@ -128,7 +104,7 @@ func (x *routeIndex) methods(path string) methodSet {
 	if subresources, ok := scope.kinds[root]; ok {
 		name, sub, ok := strings.Cut(below, "/")
 		if !ok || name == "" {
-			return 0
+			return false
 		}
 		first, _, _ := strings.Cut(sub, "/")
 		return subresources[first]

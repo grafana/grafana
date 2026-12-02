@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana/pkg/plugins/definition"
 )
@@ -19,6 +20,10 @@ func TestLongRunningRoutes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := plugin()
 			p.Manifests[0].Versions[0].OpenAPI.Paths["/things"].Get.AddExtension(extensionLongRunning, true)
+			stream := testOperation("stream")
+			stream.AddExtension(extensionLongRunning, true)
+			p.Manifests[0].Versions[0].OpenAPI.Paths["/%73tream"] = spec3.PathProps{Get: stream}
+			p.Manifests[0].Versions[0].OpenAPI.Paths["/stream"] = spec3.PathProps{Post: testOperation("postStream")}
 			client := &fakeRouteClient{}
 			opts := allowAll(testOptions())
 			opts.ClientV3 = client
@@ -34,6 +39,8 @@ func TestLongRunningRoutes(t *testing.T) {
 				return ok
 			}
 			require.False(t, hasDeadline(root+"/things"), "a long-running route has no deadline")
+			require.False(t, hasDeadline(root+"/stream"), "an escaped route pattern has no deadline")
+			require.False(t, hasDeadline(root+"/%73tream"), "an escaped request path has no deadline")
 			require.True(t, hasDeadline(root+"/namespaces/default/widgets"), "any other route keeps its deadline")
 		})
 	}

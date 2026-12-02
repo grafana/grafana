@@ -1,6 +1,7 @@
 package routemux
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,7 @@ func TestRouteIndexCandidate(t *testing.T) {
 	require.Empty(t, problems)
 	index := newRouteIndex("g.ext.grafana.app")
 	for _, route := range routes {
-		index.add("v1", route, anyMethod)
+		index.add("v1", route)
 	}
 
 	root := "/apis/g.ext.grafana.app/v1/"
@@ -61,6 +62,8 @@ func TestRouteIndexCandidate(t *testing.T) {
 		"/apis/other.ext.grafana.app/v1/report":           false,
 		"/openapi/v3/apis/g.ext.grafana.app/v1":           false,
 	} {
-		require.Equal(t, want, index.candidate(path), path)
+		u, err := url.Parse(path)
+		require.NoError(t, err)
+		require.Equal(t, want, index.candidate(u), path)
 	}
 }
