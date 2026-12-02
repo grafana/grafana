@@ -3,6 +3,7 @@ package test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -32,6 +33,7 @@ const (
 	TestKVBatchGet       = "batch get operations"
 	TestKVBatchDelete    = "batch delete operations"
 	TestKVBatch          = "batch operations"
+	TestKVBatchCAS       = "batch compare and swap"
 	TestKVProperties     = "property-based test"
 
 	// Use `eventsSection` as the section for the tests, as the sqlkv implementation
@@ -85,6 +87,7 @@ func RunKVTest(t *testing.T, kv kvpkg.KV, opts *KVTestOptions) {
 		{TestKVBatchGet, runTestKVBatchGet},
 		{TestKVBatchDelete, runTestKVBatchDelete},
 		{TestKVBatch, runTestKVBatch},
+		{TestKVBatchCAS, runTestKVBatchCompareAndSwap},
 		{TestKVProperties, runTestKVProperties},
 	}
 
@@ -1438,5 +1441,211 @@ func runTestKVBatch(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 
 		_, err = kv.Get(ctx, section, nk("error-context-key3"))
 		assert.ErrorIs(t, err, kvpkg.ErrNotFound, "fourth operation should not have been executed")
+	})
+}
+
+func getKVValue(t *testing.T, ctx context.Context, kv kvpkg.KV, section, key string) string {
+	t.Helper()
+	reader, err := kv.Get(ctx, section, key)
+	require.NoError(t, err)
+	value, err := kvpkg.ReadAllAndClose(reader)
+	require.NoError(t, err)
+	return string(value)
+}
+
+func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(cancel)
+	nsPrefix += "-batch-cas"
+	section := testSection
+	nk := func(k string) string { return namespacedKey(nsPrefix, k) }
+	cas := func(key, expected, value string) kvpkg.BatchOp {
+		return kvpkg.BatchOp{Mode: kvpkg.BatchOpCompareAndSwap, Key: key, Expected: []byte(expected), Value: []byte(value)}
+	}
+	// A swap to the same value guards a delete in the same batch.
+	guardedDelete := func(key, expected string) []kvpkg.BatchOp {
+		return []kvpkg.BatchOp{cas(key, expected, expected), {Mode: kvpkg.BatchOpDelete, Key: key}}
+	}
+
+	t.Run("succeeds when value matches", func(t *testing.T) {
+		key := nk("match")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v1"))
+
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "v2")}))
+		assert.Equal(t, "v2", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("succeeds when swapping to the same value", func(t *testing.T) {
+		key := nk("same-value")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v1"))
+
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "v1")}))
+		assert.Equal(t, "v1", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("fails when value differs", func(t *testing.T) {
+		key := nk("mismatch")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v2"))
+
+		err := kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "v3")})
+		require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed)
+		var batchErr *kvpkg.BatchError
+		require.ErrorAs(t, err, &batchErr)
+		assert.Equal(t, 0, batchErr.Index)
+		assert.Equal(t, "v2", getKVValue(t, ctx, kv, section, key))
+	})
+
+	// SQL collations can compare text case, trailing-space and accent insensitively.
+	t.Run("compares bytes exactly", func(t *testing.T) {
+		key := nk("exact")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("Token"))
+
+		for _, expected := range []string{"token", "Token ", "Tokén", "Toke"} {
+			err := kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, expected, "replaced")})
+			require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed, "expected %q", expected)
+		}
+		assert.Equal(t, "Token", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("fails for non-existent key", func(t *testing.T) {
+		key := nk("missing")
+		err := kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "v2")})
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+		_, err = kv.Get(ctx, section, key)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+	})
+
+	t.Run("requires expected and value", func(t *testing.T) {
+		key := nk("empty")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v1"))
+		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "", "v2")}), kvpkg.ErrEmptyValue)
+		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "")}), kvpkg.ErrEmptyValue)
+		// An invalid operation fails the batch before an earlier one can run.
+		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "other", "v2"), cas(key, "", "v2")}), kvpkg.ErrEmptyValue)
+		assert.Equal(t, "v1", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("sees earlier operations in the batch", func(t *testing.T) {
+		key := nk("in-batch")
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{
+			{Mode: kvpkg.BatchOpCreate, Key: key, Value: []byte("v1")},
+			cas(key, "v1", "v2"),
+		}))
+		assert.Equal(t, "v2", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("failure rolls back earlier operations", func(t *testing.T) {
+		guarded := nk("rollback-guarded")
+		other := nk("rollback-other")
+		saveKVHelper(t, kv, ctx, section, guarded, strings.NewReader("v2"))
+
+		err := kv.Batch(ctx, section, []kvpkg.BatchOp{
+			{Mode: kvpkg.BatchOpPut, Key: other, Value: []byte("written")},
+			cas(guarded, "v1", "v3"),
+		})
+		require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed)
+		var batchErr *kvpkg.BatchError
+		require.ErrorAs(t, err, &batchErr)
+		assert.Equal(t, 1, batchErr.Index)
+		_, err = kv.Get(ctx, section, other)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+		assert.Equal(t, "v2", getKVValue(t, ctx, kv, section, guarded))
+	})
+
+	t.Run("concurrent swaps - only one succeeds", func(t *testing.T) {
+		key := nk("concurrent")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v0"))
+
+		const writers = 4
+		var wg sync.WaitGroup
+		errs := make([]error, writers)
+		start := make(chan struct{})
+		for i := range writers {
+			wg.Go(func() {
+				<-start
+				errs[i] = kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v0", fmt.Sprintf("from-%d", i))})
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		winner := -1
+		for i, err := range errs {
+			if err == nil {
+				require.Equal(t, -1, winner, "more than one swap succeeded")
+				winner = i
+				continue
+			}
+			require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed, "losers must see the winner's value")
+		}
+		require.NotEqual(t, -1, winner, "no swap succeeded")
+		assert.Equal(t, fmt.Sprintf("from-%d", winner), getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("guarded delete succeeds when value matches", func(t *testing.T) {
+		key := nk("guarded-delete-match")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v1"))
+
+		require.NoError(t, kv.Batch(ctx, section, guardedDelete(key, "v1")))
+		_, err := kv.Get(ctx, section, key)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+	})
+
+	t.Run("guarded delete keeps the key when value differs", func(t *testing.T) {
+		key := nk("guarded-delete-mismatch")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("Token"))
+
+		for _, expected := range []string{"v1", "token", "Token "} {
+			err := kv.Batch(ctx, section, guardedDelete(key, expected))
+			require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed, "expected %q", expected)
+		}
+		assert.Equal(t, "Token", getKVValue(t, ctx, kv, section, key))
+	})
+
+	t.Run("concurrent guarded deletes and swaps - only one succeeds", func(t *testing.T) {
+		key := nk("guarded-delete-concurrent")
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v0"))
+
+		batches := [][]kvpkg.BatchOp{
+			guardedDelete(key, "v0"),
+			guardedDelete(key, "v0"),
+			{cas(key, "v0", "swapped-0")},
+			{cas(key, "v0", "swapped-1")},
+		}
+		var wg sync.WaitGroup
+		errs := make([]error, len(batches))
+		start := make(chan struct{})
+		for i, ops := range batches {
+			wg.Go(func() {
+				<-start
+				errs[i] = kv.Batch(ctx, section, ops)
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		winner := -1
+		for i, err := range errs {
+			if err == nil {
+				require.Equal(t, -1, winner, "more than one batch succeeded")
+				winner = i
+				continue
+			}
+			if !errors.Is(err, kvpkg.ErrNotFound) {
+				require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed)
+			}
+		}
+		require.NotEqual(t, -1, winner, "no batch succeeded")
+		if winner < 2 {
+			_, err := kv.Get(ctx, section, key)
+			require.ErrorIs(t, err, kvpkg.ErrNotFound)
+		} else {
+			assert.Equal(t, fmt.Sprintf("swapped-%d", winner-2), getKVValue(t, ctx, kv, section, key))
+		}
+	})
+
+	t.Run("guarded delete fails for non-existent key", func(t *testing.T) {
+		err := kv.Batch(ctx, section, guardedDelete(nk("guarded-delete-missing"), "v1"))
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
 	})
 }
