@@ -39,7 +39,7 @@ const (
 func TestIntegrationRuleSequenceSearch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelperWithRuleSequences(t)
 	common.CreateTestFolder(t, helper, sequenceFolderA)
 	common.CreateTestFolder(t, helper, sequenceFolderB)

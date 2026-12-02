@@ -83,7 +83,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get without fallback", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -113,7 +113,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get with fallback due to conversion error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-fallback"
 		orgID := int64(2)
 		options := metav1.GetOptions{ResourceVersion: "123"}
@@ -160,7 +160,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get initial error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-error"
 		orgID := int64(3)
 		options := metav1.GetOptions{}
@@ -180,7 +180,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get with fallback fails", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-fallback-error"
 		orgID := int64(4)
 		options := metav1.GetOptions{}
@@ -219,7 +219,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 	t.Run("empty preferred delegates to Get", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -234,7 +234,7 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 
 	t.Run("uses requested version", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d2"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -250,7 +250,7 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 
 	t.Run("preferred Get error falls back to default Get", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d-fallback-err"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -267,7 +267,7 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 
 	t.Run("fallback on conversion failure", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d3"
 		orgID := int64(2)
 		options := metav1.GetOptions{}
@@ -345,7 +345,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(1), metav1.ListOptions{}).Return(expectedResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 1, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 1, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Equal(t, expectedResult, result)
 
@@ -367,7 +367,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV1.On("List", mock.Anything, int64(2), metav1.ListOptions{}).Return(initialResult, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-fallback", int64(2), metav1.GetOptions{ResourceVersion: "456"}, mock.Anything).Return(&fallbackResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 2, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 2, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -397,7 +397,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-1-fallback", int64(3), metav1.GetOptions{ResourceVersion: "111"}, mock.Anything).Return(&fallbackResult1, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-2-fallback", int64(3), metav1.GetOptions{ResourceVersion: "222"}, mock.Anything).Return(&fallbackResult2, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 3, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 3, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -424,7 +424,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-v2alpha1", int64(4), metav1.GetOptions{ResourceVersion: "333"}, mock.Anything).Return(&fallbackResultV2Alpha1, nil).Once()
 		setup.mockClientV1.On("Get", mock.Anything, "dashboard-v1beta1", int64(4), metav1.GetOptions{ResourceVersion: "444"}, mock.Anything).Return(&fallbackResultV1Beta1, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 4, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 4, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -441,7 +441,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(5), metav1.ListOptions{}).Return(nil, expectedErr).Once()
 
-		_, err := setup.handler.List(context.Background(), 5, metav1.ListOptions{})
+		_, err := setup.handler.List(t.Context(), 5, metav1.ListOptions{})
 		require.Error(t, err)
 		require.Equal(t, expectedErr, err)
 
@@ -462,7 +462,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV1.On("List", mock.Anything, int64(6), metav1.ListOptions{}).Return(initialResult, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-fallback-error", int64(6), metav1.GetOptions{ResourceVersion: "555"}, mock.Anything).Return(nil, fallbackErr).Once()
 
-		_, err := setup.handler.List(context.Background(), 6, metav1.ListOptions{})
+		_, err := setup.handler.List(t.Context(), 6, metav1.ListOptions{})
 		require.Error(t, err)
 		require.Equal(t, fallbackErr, err)
 
@@ -476,7 +476,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(7), metav1.ListOptions{}).Return(emptyResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 7, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 7, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 0)
 
@@ -489,7 +489,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update without fallback", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v0alpha1.VERSION,
@@ -531,7 +531,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with different API version", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v2alpha1.VERSION,
@@ -573,7 +573,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v0alpha1.VERSION,
@@ -604,7 +604,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with different version and error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v2alpha1.VERSION,
@@ -635,7 +635,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with unknown API version", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": "unknown/v1",

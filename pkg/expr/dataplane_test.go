@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
@@ -97,7 +96,7 @@ func framesPassThroughService(t *testing.T, frames data.Frames) (data.Frames, er
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	require.Contains(t, res.Responses, "A")

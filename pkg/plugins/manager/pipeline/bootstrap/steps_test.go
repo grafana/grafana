@@ -1,7 +1,6 @@
 package bootstrap
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -76,7 +75,7 @@ func TestTemplateDecorateFunc(t *testing.T) {
 				},
 			},
 		}
-		p, err := TemplateDecorateFunc(context.TODO(), pluginWithoutVersion)
+		p, err := TemplateDecorateFunc(t.Context(), pluginWithoutVersion)
 		require.NoError(t, err)
 		require.Equal(t, "", p.Info.Version)
 	})
@@ -89,7 +88,7 @@ func TestTemplateDecorateFunc(t *testing.T) {
 				},
 			},
 		}
-		p, err := TemplateDecorateFunc(context.TODO(), pluginWithoutVersion)
+		p, err := TemplateDecorateFunc(t.Context(), pluginWithoutVersion)
 		require.NoError(t, err)
 		require.Equal(t, "", p.Info.Updated)
 	})
@@ -174,7 +173,7 @@ func TestSkipEnvVarsDecorateFunc(t *testing.T) {
 			f := SkipHostEnvVarsDecorateFunc(&config.PluginManagementCfg{
 				ForwardHostEnvVars: tc.forwardHostEnvVars,
 			})
-			p, err := f(context.Background(), &plugins.Plugin{JSONData: plugins.JSONData{ID: pluginID}})
+			p, err := f(t.Context(), &plugins.Plugin{JSONData: plugins.JSONData{ID: pluginID}})
 			require.NoError(t, err)
 			require.Equal(t, tc.expSkipHostEnvVars, p.SkipHostEnvVars)
 		})
