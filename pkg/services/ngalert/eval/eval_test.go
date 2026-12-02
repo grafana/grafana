@@ -1551,7 +1551,7 @@ func TestIsNonRetryableError(t *testing.T) {
 		},
 		{
 			name:     "plugin connection unavailable stays retryable",
-			err:      expr.MakeQueryError("A", "uid", plugins.ErrPluginGrpcConnectionUnavailableBaseFn(context.Background()).Errorf("rpc error: code = Unavailable desc = transport is closing")),
+			err:      expr.MakeQueryError("A", "uid", plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("rpc error: code = Unavailable desc = transport is closing")),
 			expected: false,
 		},
 		{
