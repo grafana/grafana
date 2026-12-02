@@ -79,6 +79,24 @@ describe('useMigrationData (folder-scoped kinds)', () => {
     expect(result.current.data.find((f) => f.uid === 'child')?.directResources.map((d) => d.uid)).toEqual(['d2']);
   });
 
+  it('returns every folder, including those with nothing to migrate, with their parents', async () => {
+    // "empty" holds no dashboards, so it has no row. A folder with only unsupported resources looks
+    // the same, and the unsupported-resource roll-up still has to see it.
+    mockSearch([folder('parent'), folder('empty', 'parent'), dashboard('d1', 'parent')]);
+
+    const { result } = renderHook(() => useMigrationData(dashboardKinds), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.data.map((f) => f.uid)).toEqual(['parent']);
+    expect(result.current.allFolders).toEqual(
+      expect.arrayContaining([
+        { uid: 'parent', title: 'parent', parentUid: undefined },
+        { uid: 'empty', title: 'empty', parentUid: 'parent' },
+      ])
+    );
+    expect(result.current.allFolders).toHaveLength(2);
+  });
+
   it('records the ancestor path for nested folders and leaves root/general rows pathless', async () => {
     mockSearch([
       folder('grandparent'),
