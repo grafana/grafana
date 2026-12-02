@@ -623,6 +623,11 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-3", "get")))
 		require.NoError(t, search("another-reader", "", "", "get"))
 
+		s.rateLimitPerTenant = 10
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-4", "get")))
+
 		s.rateLimitPerTenant = 1
 		require.Equal(t, codes.FailedPrecondition, status.Code(search(proxy, "", "stacks-4", "get")))
 		s.rateLimiter = nil

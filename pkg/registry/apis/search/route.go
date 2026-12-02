@@ -98,7 +98,8 @@ func (h *HybridHandler) HybridSearchRoute(group, version, resourceName, kindName
 }
 
 // ClusterHybridSearchRoute returns the route for a cluster kind. The server
-// must authorize the parent LIST before calling it with a service client.
+// must authorize the parent LIST and supply a service client with automatic
+// retries disabled, since a failed search may have consumed quota.
 func (h *HybridHandler) ClusterHybridSearchRoute(group, version, resourceName, kindName string) Route {
 	return h.hybridSearchRoute(group, version, resourceName, kindName, true)
 }
