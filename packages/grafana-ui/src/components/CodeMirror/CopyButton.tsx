@@ -12,8 +12,8 @@ import { InlineToast } from '../InlineToast/InlineToast';
 
 const SHOW_ERROR_DURATION = 2 * 1000;
 
-export function CopyButton({ view }: { view: EditorView }) {
-  const styles = useStyles2(getStyles);
+export function CopyButton({ view, topOffset }: { view: EditorView; topOffset: number }) {
+  const styles = useStyles2(getStyles, topOffset);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [showCopyError, setShowCopyError] = useState(false);
 
@@ -50,10 +50,10 @@ export function CopyButton({ view }: { view: EditorView }) {
   );
 }
 
-const getStyles = (theme: GrafanaTheme2) => ({
+const getStyles = (theme: GrafanaTheme2, topOffset: number) => ({
   container: css({
     position: 'absolute',
-    top: theme.spacing(1),
+    top: `calc(${topOffset}px + ${theme.spacing(1)})`,
     right: theme.spacing(1),
     zIndex: 1,
     display: 'flex',

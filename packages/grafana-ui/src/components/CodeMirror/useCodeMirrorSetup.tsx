@@ -1,6 +1,13 @@
 import { acceptCompletion } from '@codemirror/autocomplete';
 import { Prec } from '@codemirror/state';
-import { EditorView, keymap, placeholder as placeholderExtension, ViewPlugin } from '@codemirror/view';
+import {
+  EditorView,
+  keymap,
+  placeholder as placeholderExtension,
+  showPanel,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view';
 import { type ReactCodeMirrorProps, type ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 
@@ -104,14 +111,26 @@ export function useCodeMirrorSetup(props: BaseCodeEditorProps): CodeMirrorSetup 
 
   const editorRef = useRef<ReactCodeMirrorRef>(null);
   const [copyView, setCopyView] = useState<EditorView | null>(null);
-  const copyViewPlugin = useMemo(
-    () =>
-      ViewPlugin.define((view) => {
-        setCopyView(view);
-        return { destroy: () => setCopyView(null) };
-      }),
-    []
-  );
+  const [copyButtonOffset, setCopyButtonOffset] = useState(0);
+  const copyViewPlugin = useMemo(() => {
+    const measureOffset = {
+      read: (view: EditorView) => view.scrollDOM.offsetTop,
+      write: setCopyButtonOffset,
+    };
+
+    return ViewPlugin.define((view) => {
+      setCopyView(view);
+      view.requestMeasure(measureOffset);
+      return {
+        update: (update: ViewUpdate) => {
+          if (update.geometryChanged || update.state.facet(showPanel) !== update.startState.facet(showPanel)) {
+            update.view.requestMeasure(measureOffset);
+          }
+        },
+        destroy: () => setCopyView(null),
+      };
+    });
+  }, []);
   const handleChange = useStableCallback(onChange);
   const handleBlur = useStableCallback(() => {
     const editorView = editorRef.current?.view;
@@ -173,6 +192,6 @@ export function useCodeMirrorSetup(props: BaseCodeEditorProps): CodeMirrorSetup 
         )}
       </Alert>
     ) : null,
-    copyButton: showCopyButton && copyView ? <CopyButton view={copyView} /> : null,
+    copyButton: showCopyButton && copyView ? <CopyButton view={copyView} topOffset={copyButtonOffset} /> : null,
   };
 }
