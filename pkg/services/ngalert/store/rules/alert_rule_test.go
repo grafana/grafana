@@ -1436,14 +1436,21 @@ func TestIntegration_DeleteInFolder_LegacyDatabaseProvider(t *testing.T) {
 
 	rule := createRule(t, store, nil)
 
+	store.FolderRuleListTimeout = time.Minute
+	deleteCtx, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
 	requester := &user.SignedInUser{UserID: 42}
-	err := store.DeleteInFolders(t.Context(), rule.OrgID, []string{rule.NamespaceUID}, requester)
+	err := store.DeleteInFolders(deleteCtx, rule.OrgID, []string{rule.NamespaceUID}, requester)
 	require.NoError(t, err)
 
 	assert.Contains(t, requestedTables, "alert_rule")
 	assert.True(t, spy.withDbSessionCalled, "reads should run on dbHelper.DB, not st.SQLStore directly")
 
 	require.NotNil(t, gotCtx, "provider should have been called")
+	writeDeadline, ok := gotCtx.Deadline()
+	require.True(t, ok)
+	deleteDeadline, _ := deleteCtx.Deadline()
+	require.Equal(t, deleteDeadline, writeDeadline, "the write must retain the delete deadline after the bounded re-list")
 	got, err := identity.GetRequester(gotCtx)
 	require.NoError(t, err, "requester should be attached to ctx, not just passed as an argument")
 	assert.Same(t, requester, got)
