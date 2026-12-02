@@ -53,11 +53,32 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
 
 async function fetchAppManifests(): Promise<AppManifest[]> {
   const { items } = await getDiscoveryDocument(MANIFESTS_URL, isAppManifestList);
-  return items.filter(isValidManifest);
+  return items.map(toAppManifest).filter((manifest) => manifest !== undefined);
+}
+
+function toAppManifest(value: unknown): AppManifest | undefined {
+  if (!isValidManifest(value)) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
+      group: String(get(value, 'spec.group')),
+    });
+    return undefined;
+  }
+  const { appName, group, versions } = value.spec;
+  return {
+    spec: {
+      appName,
+      group,
+      versions: versions.map(({ name, kinds }) => ({ name, kinds: kinds?.map(toAppManifestKind) })),
+    },
+  };
+}
+
+function toAppManifestKind({ kind, plural, scope }: AppManifestKind): AppManifestKind {
+  return { kind, plural, scope };
 }
 
 function isValidManifest(value: unknown): value is AppManifest {
-  const valid =
+  return (
     isObject(value) &&
     'spec' in value &&
     isObject(value.spec) &&
@@ -67,13 +88,8 @@ function isValidManifest(value: unknown): value is AppManifest {
     typeof value.spec.appName === 'string' &&
     'versions' in value.spec &&
     Array.isArray(value.spec.versions) &&
-    value.spec.versions.every(isManifestVersion);
-  if (!valid) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed app manifest', {
-      group: String(get(value, 'spec.group')),
-    });
-  }
-  return valid;
+    value.spec.versions.every(isManifestVersion)
+  );
 }
 
 function isManifestVersion(value: unknown): value is AppManifestVersion {

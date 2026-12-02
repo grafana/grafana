@@ -99,6 +99,26 @@ describe('getAppManifests', () => {
     });
   });
 
+  it('keeps only the fields that the types declare', async () => {
+    const kind = { kind: 'Widget', plural: 'Widgets', scope: 'Namespaced' };
+    respondWith([
+      {
+        metadata: { name: 'myapp.ext.grafana.app' },
+        spec: {
+          appName: 'my-app',
+          appDisplayName: 'My app',
+          group: 'myapp.ext.grafana.app',
+          preferredVersion: 'v1',
+          versions: [{ name: 'v1', served: true, kinds: [{ ...kind, schemas: { Widget: {} } }] }],
+        },
+      },
+    ]);
+
+    await expect(getAppManifests()).resolves.toEqual([
+      { spec: { appName: 'my-app', group: 'myapp.ext.grafana.app', versions: [{ name: 'v1', kinds: [kind] }] } },
+    ]);
+  });
+
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
