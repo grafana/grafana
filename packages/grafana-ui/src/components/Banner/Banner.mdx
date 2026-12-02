@@ -82,7 +82,8 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 ### Actions and dismissal
 
 - Do offer at most two choices: dismissing the banner, or taking one action. The action is optional for the user, so don't make the banner depend on it.
-- Do pass a `Button` or `LinkButton` as `action`. Banner renders it as an outline button in its own colors, so its `variant`, `fill`, `size`, `fullWidth` and `className` are ignored. A `destructive` button is the exception: it stays a solid destructive button, so that it stands out from the other actions, but its `fill`, `size`, `fullWidth` and `className` are still ignored.
+- Do pass a single `Button` or `LinkButton` as `action`. Banner renders it as an outline button in its own colors, so its `variant`, `fill`, `size`, `fullWidth` and `className` are ignored. A `destructive` button is the exception: it stays a solid destructive button, so that it still reads as destructive, but its `fill`, `size`, `fullWidth` and `className` are still ignored.
+- Don't pass several buttons, or other content, in `action`. It holds the banner's one action. Banner restyles the buttons it finds there so that existing callers keep working, but a group of them is a second set of choices that competes with the message. A button that belongs to the message goes in the content, as a `BannerActionButton`.
 - Do use a `LinkButton` for an action that navigates, so that it keeps link behavior such as middle-click.
 - Do set `onRemove` to show a close icon, or also set `buttonContent` to show a short text button in its place, such as "Not now".
 - Do use a `BannerActionButton` for a button inside the content. Banner gives it the banner's colors.
@@ -95,6 +96,18 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 
 // Do: the action in `action`
 <Banner title="Quota limit reached" variant="warning" action={<Button>Request increase</Button>} onRemove={onDismiss} />
+
+// Don't: several buttons in `action`
+<Banner
+  title="Quota limit reached"
+  variant="warning"
+  action={
+    <>
+      <Button>Request increase</Button>
+      <Button>View usage</Button>
+    </>
+  }
+/>
 ```
 
 ### Loading

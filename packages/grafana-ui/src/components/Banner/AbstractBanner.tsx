@@ -96,7 +96,10 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    * a margin. This prop will be removed.
    */
   topSpacing?: number;
-  /** Custom action element rendered in the banner's button area, independently from the dismiss button. */
+  /**
+   * The banner's one action, rendered in its button area beside the dismiss control: a single `Button` or
+   * `LinkButton`, which may be wrapped, for example in a `Tooltip`. Don't pass several buttons or other content here.
+   */
   action?: ReactNode;
 }
 

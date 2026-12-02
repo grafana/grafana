@@ -81,9 +81,10 @@ export type BannerProps = Omit<AbstractBannerProps, DerivedProps | 'icon'> &
  * `variant` sets what kind of message it is: a severity for a status message, or `neutral` (the default) for any other
  * message. A neutral banner takes a `themeColor`, or, as an escape hatch, all four custom colors.
  *
- * A Button or LinkButton in `action`, at any depth, is rendered as a BannerActionButton in the banner's colors. A
- * destructive one stays a destructive Button or LinkButton, at the same size. A BannerActionButton in the content is
- * given the banner's colors too.
+ * `action` is for a single Button or LinkButton. So that existing callers keep working, a Button or LinkButton in
+ * `action`, at any depth, is rendered as a BannerActionButton in the banner's colors. A destructive one stays a
+ * destructive Button or LinkButton, at the same size. A BannerActionButton in the content is given the banner's colors
+ * too.
  */
 export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
   (
