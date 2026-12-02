@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -157,6 +158,9 @@ type writeTarget struct {
 // resolveWriteTarget checks the authenticated publisher and enrollment before
 // validation and storage. Its scope is never derived from request namespace spelling.
 func (s *VectorStoreServer) resolveWriteTarget(ctx context.Context, namespace, group, resource string) (writeTarget, error) {
+	if namespace == ClusterNamespace {
+		return writeTarget{}, status.Error(codes.PermissionDenied, "reserved search namespace")
+	}
 	if namespace == "" || group == "" || resource == "" {
 		return writeTarget{}, status.Error(codes.InvalidArgument, "namespace, group and resource are required")
 	}
@@ -312,6 +316,27 @@ func validateInputs(inputs []*resourcepb.EmbeddingInput, requireUID string, maxI
 	return nil
 }
 
+// stripContentNUL removes NUL bytes from every input's content in place.
+// Postgres text columns reject them. It runs before comparison with stored
+// content and embedding, so both see the same text as storage, and before the
+// required-content check, so all-NUL content is rejected as empty. The size
+// limit is checked on the original bytes first so a NUL can't be used to
+// exceed it.
+func stripContentNUL(inputs []*resourcepb.EmbeddingInput) error {
+	for i, in := range inputs {
+		if in == nil {
+			continue
+		}
+		if len(in.Content) > maxContentBytes {
+			return status.Errorf(codes.InvalidArgument, "inputs[%d]: content exceeds %d bytes", i, maxContentBytes)
+		}
+		if strings.Contains(in.Content, "\x00") {
+			in.Content = strings.ReplaceAll(in.Content, "\x00", "")
+		}
+	}
+	return nil
+}
+
 func validateSharedFolders(inputs []*resourcepb.EmbeddingInput) error {
 	for _, in := range inputs {
 		if in.Folder != "" {
@@ -372,6 +397,9 @@ func (s *VectorStoreServer) Upsert(ctx context.Context, req *resourcepb.VectorUp
 		return nil, err
 	}
 
+	if err := stripContentNUL(req.Inputs); err != nil {
+		return nil, err
+	}
 	if err := validateInputs(req.Inputs, "", maxWriteBatch); err != nil {
 		return nil, err
 	}
@@ -412,6 +440,9 @@ func (s *VectorStoreServer) UpsertSubresources(ctx context.Context, req *resourc
 	}
 	if utf8.RuneCountInString(req.Uid) > maxKeyFieldLen {
 		return nil, status.Errorf(codes.InvalidArgument, "uid exceeds %d chars", maxKeyFieldLen)
+	}
+	if err := stripContentNUL(req.Inputs); err != nil {
+		return nil, err
 	}
 	if err := validateInputs(req.Inputs, req.Uid, maxSubresourceWriteBatch); err != nil {
 		return nil, err

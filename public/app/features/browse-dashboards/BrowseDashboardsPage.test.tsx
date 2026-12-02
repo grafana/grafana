@@ -11,7 +11,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { config, setBackendSrv } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
+import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -69,6 +69,21 @@ jest.mock('@grafana/assistant', () => ({
   createAssistantContextItem: jest.fn((type: string, data: object) => ({ type, ...data })),
   isAssistantAvailable: jest.fn(() => of(true)),
 }));
+
+function mockPluginFolder(managerAllowsEdits?: string) {
+  const folder = folderHandlers.buildFolderResource({
+    uid: folderA.item.uid,
+    title: folderA.item.title,
+    managedBy: 'plugin',
+    managerId: 'my-app',
+    managerAllowsEdits,
+  });
+  server.use(
+    http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, () =>
+      HttpResponse.json(folder)
+    )
+  );
+}
 
 function render(ui: Parameters<typeof testRender>[0], options: Parameters<typeof testRender>[1] = {}) {
   return testRender(ui, {
@@ -302,6 +317,16 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     it('shows an "Edit title" button', async () => {
       render(<BrowseDashboardsPage queryParams={{}} />);
       expect(await screen.findByRole('button', { name: 'Edit title' })).toBeInTheDocument();
+    });
+
+    it('shows the plugin badge beside the editable folder title', async () => {
+      mockPluginFolder('true');
+
+      const { user } = render(<BrowseDashboardsPage queryParams={{}} />);
+      await user.hover(await screen.findByTestId('icon-exchange-alt'));
+      expect(await screen.findByText('Managed by: Plugin my-app')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Edit title' }));
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(folderA.item.title);
     });
 
     it('does not show the "Edit title" button if the user does not have permissions', async () => {
