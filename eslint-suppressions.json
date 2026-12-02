@@ -416,6 +416,9 @@
     }
   },
   "packages/grafana-sql/src/components/visual-query-builder/Preview.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    },
     "@grafana/require-no-margin": {
       "count": 1
     }
@@ -573,6 +576,41 @@
       "count": 2
     }
   },
+  "packages/grafana-ui/src/components/Monaco/CodeEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 2
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/ReactMonacoDiffEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 2
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/ReactMonacoDiffEditorLazy.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/ReactMonacoEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 2
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/ReactMonacoEditorLazy.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/suggestions.ts": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
+  "packages/grafana-ui/src/components/Monaco/types.ts": {
+    "@grafana/no-monaco": {
+      "count": 2
+    }
+  },
   "packages/grafana-ui/src/components/PanelChrome/PanelContext.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -644,6 +682,11 @@
       "count": 3
     },
     "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "packages/grafana-ui/src/components/Table/TableCellInspector.tsx": {
+    "@grafana/no-monaco": {
       "count": 1
     }
   },
@@ -815,6 +858,16 @@
       "count": 1
     }
   },
+  "packages/grafana-ui/src/index.ts": {
+    "@grafana/no-monaco": {
+      "count": 5
+    }
+  },
+  "packages/grafana-ui/src/internal/index.ts": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
   "packages/grafana-ui/src/options/builder/hideSeries.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
@@ -950,6 +1003,11 @@
       "count": 1
     }
   },
+  "public/app/core/components/MonacoDiffEditor/MonacoDiffEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 2
+    }
+  },
   "public/app/core/components/NestedFolderPicker/NestedFolderPicker.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -996,9 +1054,19 @@
       "count": 2
     }
   },
+  "public/app/core/components/VersionHistory/VersionHistoryComparison.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
   "public/app/core/config.ts": {
     "@grafana/no-config-panels": {
       "count": 1
+    }
+  },
+  "public/app/core/monacoEnv.ts": {
+    "@grafana/no-monaco": {
+      "count": 5
     }
   },
   "public/app/core/navigation/types.ts": {
@@ -1164,6 +1232,11 @@
   },
   "public/app/features/alerting/unified/components/alert-groups/GroupBy.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "public/app/features/alerting/unified/components/export/FileExportPreview.tsx": {
+    "@grafana/no-monaco": {
       "count": 1
     }
   },
@@ -1704,6 +1777,11 @@
       "count": 1
     }
   },
+  "public/app/features/dashboard-scene/lifecycle/CompareDrawer.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
   "public/app/features/dashboard-scene/lifecycle/useChangeHighlights.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -2006,6 +2084,11 @@
       "count": 4
     }
   },
+  "public/app/features/dashboard-scene/settings/version-history/VersionHistoryComparison.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
   "public/app/features/dashboard-scene/sharing/ShareButton/share-externally/EmailShare/ConfigEmailSharing/ConfigEmailSharing.tsx": {
     "@grafana/require-no-margin": {
       "count": 1
@@ -2023,6 +2106,11 @@
   },
   "public/app/features/dashboard-scene/sharing/public-dashboards/hooks.ts": {
     "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "public/app/features/dashboard-scene/sidebar/DashboardCodePane.tsx": {
+    "@grafana/no-monaco": {
       "count": 1
     }
   },
@@ -2093,6 +2181,11 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    }
+  },
+  "public/app/features/dashboard/components/SaveDashboard/SaveDashboardDiff.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
     }
   },
   "public/app/features/dashboard/components/ShareModal/ShareEmbed.tsx": {
@@ -2800,7 +2893,15 @@
       "count": 2
     }
   },
+  "public/app/features/plugins/loader/sharedDependencies.ts": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
   "public/app/features/plugins/sandbox/distortions.ts": {
+    "@grafana/no-monaco": {
+      "count": 1
+    },
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
@@ -2980,6 +3081,11 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 7
+    }
+  },
+  "public/app/features/theme-playground/ThemePlayground.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
     }
   },
   "public/app/features/transformers/FilterByValueTransformer/ValueMatchers/types.ts": {
@@ -3231,6 +3337,16 @@
       "count": 1
     },
     "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "public/app/plugins/datasource/grafana-testdata-datasource/components/CSVContentEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
+  "public/app/plugins/datasource/grafana-testdata-datasource/components/RawFrameEditor.tsx": {
+    "@grafana/no-monaco": {
       "count": 1
     }
   },
@@ -3613,6 +3729,16 @@
       "count": 1
     }
   },
+  "public/app/plugins/panel/text/v1/TextPanel.tsx": {
+    "@grafana/no-monaco": {
+      "count": 1
+    }
+  },
+  "public/app/plugins/panel/text/v1/TextPanelEditor.tsx": {
+    "@grafana/no-monaco": {
+      "count": 3
+    }
+  },
   "public/app/plugins/panel/text/v1/textPanelMigrationHandler.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -3713,6 +3839,11 @@
   },
   "public/app/types/unified-alerting-dto.ts": {
     "@typescript-eslint/consistent-type-assertions": {
+      "count": 1
+    }
+  },
+  "public/lib/monaco-languages/kusto.ts": {
+    "@grafana/no-monaco": {
       "count": 1
     }
   },
