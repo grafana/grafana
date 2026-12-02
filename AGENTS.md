@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- version: 2.4.1 -->
+<!-- version: 2.5.0 -->
 
 This file provides guidance to AI agents when working with code in the Grafana repository.
 
