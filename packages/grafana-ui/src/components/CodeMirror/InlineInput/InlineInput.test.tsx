@@ -103,6 +103,33 @@ describe('CodeMirrorInlineInput', () => {
     expect(await screen.findByRole('textbox', { name: 'URL' })).toHaveTextContent('https://example.com');
   });
 
+  it('highlights complete variable references even when there are no suggestions', async () => {
+    const onChange = jest.fn();
+    const variableSuggestions = [] as const;
+    const { rerender } = render(
+      <PublicCodeMirrorInlineInput
+        value="${region} ${job} ${incomplete"
+        onChange={onChange}
+        variableSuggestions={variableSuggestions}
+      />
+    );
+    const textbox = await screen.findByRole('textbox');
+    const tokens = Array.from(textbox.querySelectorAll('.cm-variable'));
+    expect(tokens.map((token) => token.textContent)).toEqual(['${region}', '${job}']);
+    expect(tokens[0]).toHaveStyle({
+      color: theme.colors.success.text,
+      fontWeight: String(theme.typography.fontWeightMedium),
+    });
+
+    rerender(
+      <PublicCodeMirrorInlineInput value="${server}" onChange={onChange} variableSuggestions={variableSuggestions} />
+    );
+    expect(textbox.querySelector('.cm-variable')).toHaveTextContent('${server}');
+
+    rerender(<PublicCodeMirrorInlineInput value="${server}" onChange={onChange} />);
+    expect(textbox.querySelector('.cm-variable')).toBeNull();
+  });
+
   it('applies the placeholder as aria-placeholder', async () => {
     render(<CodeMirrorInlineInput value="" onChange={jest.fn()} placeholder="Enter a URL" />);
     expect(await screen.findByRole('textbox')).toHaveAttribute('aria-placeholder', 'Enter a URL');

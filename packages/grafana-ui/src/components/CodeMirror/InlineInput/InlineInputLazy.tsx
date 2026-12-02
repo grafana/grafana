@@ -8,7 +8,7 @@ const LazyInlineInput = lazy(() =>
   import('./InlineInput').then((module) => ({ default: module.CodeMirrorInlineInput }))
 );
 
-/** A single-line text input with optional CodeMirror completions. */
+/** A single-line text input with optional Grafana variable suggestions. */
 export function CodeMirrorInlineInput(props: CodeMirrorInlineInputProps) {
   return (
     <Suspense
