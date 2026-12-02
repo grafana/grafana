@@ -1,5 +1,5 @@
-# Shared Traefik for the multi-worktree dev setup. Started by `mise run worktree:*`; see README.md.
-# GRAFANA_WORKTREES_HOME is set by scripts/worktree/worktree.mjs (default ~/.grafana-worktrees).
+# Shared Traefik for the multi-worktree dev setup. Started by `mise run worktree:*`; see README.md. Linux uses docker-compose.linux.yaml.
+# GRAFANA_WORKTREES_HOME is set by scripts/worktree (default ~/.grafana-worktrees).
 name: grafana-worktrees
 
 services:
@@ -10,10 +10,10 @@ services:
     ports:
       - '80:80'
     extra_hosts:
-      # Lets the proxy reach the dev servers and backend running on the host.
+      # Lets the proxy reach the backend and the frontend CDN running on the host.
       - 'host.docker.internal:host-gateway'
     volumes:
-      - '${GRAFANA_WORKTREES_HOME:?set by worktree.mjs}/traefik/dynamic:/dynamic:ro'
+      - '${GRAFANA_WORKTREES_HOME:?set by scripts/worktree}/traefik/dynamic:/dynamic:ro'
     command:
       - --api.dashboard=true
       - --entrypoints.web.address=:80

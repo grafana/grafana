@@ -160,6 +160,7 @@ func ReadWebAssetsFromCDN(ctx context.Context, buildDir string, baseURL string) 
 	if err != nil {
 		return nil, err
 	}
+	// #nosec G704 -- baseURL is configuration, or a validated `<name>.localhost` host in development mode.
 	response, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err

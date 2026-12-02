@@ -1,0 +1,18 @@
+# Linux variant of docker-compose.yaml; `scripts/worktree` picks it by OS. On Linux host.docker.internal points at the
+# Docker bridge, which services bound to 127.0.0.1 (the worktree server) cannot be reached on, so Traefik runs on the
+# host network instead and reaches everything on 127.0.0.1.
+name: grafana-worktrees
+
+services:
+  traefik:
+    image: traefik:v3.7
+    container_name: grafana-worktree-traefik
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - '${GRAFANA_WORKTREES_HOME:?set by scripts/worktree}/traefik/dynamic:/dynamic:ro'
+    command:
+      - --api.dashboard=true
+      - --entrypoints.web.address=:80
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true

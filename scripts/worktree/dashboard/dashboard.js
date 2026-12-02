@@ -19,6 +19,25 @@ function statusDot(up, label) {
   return element('span', { className: `dot ${up ? 'up' : 'down'}`, attributes: { title: label } });
 }
 
+function badge(kind) {
+  return element('span', { className: `badge ${kind}`, text: kind });
+}
+
+function backendStatusLine(backend) {
+  return element('p', {
+    className: 'muted',
+    text: `localhost:${backend.port} · ${backend.up ? 'running' : 'not running'}`,
+  });
+}
+
+function buildStatusLine(worktree) {
+  if (!worktree.built) {
+    return element('p', { className: 'muted', text: 'Not built yet' });
+  }
+  const minutes = Math.max(0, Math.round((Date.now() - worktree.builtAt) / 60000));
+  return element('p', { className: 'muted', text: minutes < 1 ? 'Built just now' : `Built ${minutes}m ago` });
+}
+
 function details(worktree) {
   if (worktree.description) {
     return element('p', { text: worktree.description });
@@ -36,27 +55,42 @@ function details(worktree) {
 function card(worktree) {
   return element(
     'a',
-    { className: 'card', attributes: { href: `http://${encodeURIComponent(worktree.name)}.localhost` } },
+    {
+      className: 'card',
+      attributes: {
+        href: `http://${encodeURIComponent(worktree.name)}.localhost`,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      },
+    },
     [
       element('h2', {}, [
-        statusDot(worktree.up, worktree.up ? 'frontend running' : 'frontend not running'),
+        statusDot(worktree.built, worktree.built ? 'frontend built' : 'frontend not built'),
         worktree.name,
+        badge('frontend'),
       ]),
       element('p', { className: 'muted', text: worktree.branch }),
+      buildStatusLine(worktree),
       details(worktree),
     ]
   );
 }
 
-function render(data) {
-  const { backend } = data;
-  document
-    .getElementById('backend')
-    .replaceChildren(
+function backendCard(backend) {
+  return element('div', { className: 'card static' }, [
+    element('h2', {}, [
       statusDot(backend.up, backend.up ? 'backend running' : 'backend not running'),
-      `Backend (${backend.name}) on localhost:${backend.port} is ${backend.up ? 'running' : 'not running'}. `,
-      element('a', { text: 'Traefik dashboard', attributes: { href: 'http://traefik.localhost' } })
-    );
+      backend.name,
+      badge('backend'),
+    ]),
+    element('p', { className: 'muted', text: backend.branch ?? 'branch unknown' }),
+    backendStatusLine(backend),
+    element('p', { className: 'muted', text: backend.path ?? '' }),
+  ]);
+}
+
+function render(data) {
+  document.getElementById('backend').replaceChildren(backendCard(data.backend));
   document
     .getElementById('grid')
     .replaceChildren(
@@ -71,7 +105,9 @@ async function refresh() {
     const response = await fetch('/api/worktrees', { cache: 'no-store' });
     render(await response.json());
   } catch {
-    document.getElementById('backend').textContent = 'Dashboard server is not reachable. Retrying…';
+    document
+      .getElementById('backend')
+      .replaceChildren(element('p', { className: 'muted', text: 'Dashboard server is not reachable. Retrying…' }));
   }
 }
 

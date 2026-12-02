@@ -12,16 +12,19 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// FrontendHeader names the local development frontend a request should be rendered with. A
-// trusted dev proxy sets it; see [setting.Cfg.FrontendDevWorktreeServerURLTemplate].
+// FrontendHeader names the worktree frontend a request should be rendered with. Only the local
+// dev proxy sets it.
 const FrontendHeader = "X-Grafana-Frontend"
 
-// frontendName is a single DNS label, so the substituted host can never leave the template's
-// `<label>.localhost` shape.
+// worktreeOriginFormat is where a worktree's frontend is served from. It is a variable only so
+// tests can point it at a fake.
+var worktreeOriginFormat = "http://%s.localhost"
+
+// frontendName is a single DNS label such as "my-branch".
 var frontendName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// GetWebAssetsForRequest returns the assets for the frontend selected by the request's
-// FrontendHeader, or the default assets when none is selected or it cannot be reached.
+// GetWebAssetsForRequest returns the assets of the worktree frontend the request selects, or the
+// default assets.
 func GetWebAssetsForRequest(ctx context.Context, req *http.Request, cfg *setting.Cfg, license licensing.Licensing) (*dtos.EntryPointAssets, error) {
 	if assets := WorktreeAssets(ctx, req, cfg); assets != nil {
 		return assets, nil
@@ -29,12 +32,13 @@ func GetWebAssetsForRequest(ctx context.Context, req *http.Request, cfg *setting
 	return GetWebAssets(ctx, BuildDir, cfg, license)
 }
 
-// WorktreeAssets reads the manifest of the frontend dev server the request selects. It returns
-// nil, leaving the caller to use its default assets, when the feature is off, no frontend is
-// selected, the selection is invalid, or that dev server cannot be reached. The target is built
-// only from the configured template and a validated DNS label, never from the request.
+// WorktreeAssets returns the assets of the worktree frontend the request selects. It returns nil,
+// meaning "use the default assets", when:
+//   - the app is not in development mode
+//   - the request selects no frontend, or the selection is not a valid name
+//   - the selected frontend's manifest cannot be read
 func WorktreeAssets(ctx context.Context, req *http.Request, cfg *setting.Cfg) *dtos.EntryPointAssets {
-	if cfg.Env != setting.Dev || cfg.FrontendDevWorktreeServerURLTemplate == "" {
+	if cfg.Env != setting.Dev {
 		return nil
 	}
 	values := req.Header.Values(FrontendHeader)
@@ -46,8 +50,8 @@ func WorktreeAssets(ctx context.Context, req *http.Request, cfg *setting.Cfg) *d
 		return nil
 	}
 
-	baseURL := fmt.Sprintf(cfg.FrontendDevWorktreeServerURLTemplate, values[0])
-	baseURL = strings.TrimSuffix(baseURL, "/") + "/"
+	// The name is a validated DNS label, so the host cannot leave `<label>.localhost`.
+	baseURL := strings.TrimSuffix(fmt.Sprintf(worktreeOriginFormat, values[0]), "/") + "/"
 
 	ctx, cancel := context.WithTimeout(ctx, devServerManifestTimeout)
 	defer cancel()
