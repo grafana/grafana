@@ -49,8 +49,7 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
     throw new Error('setAppManifestsForTesting function can only be called from tests.');
   }
 
-  invalidateAppManifests();
-  replaceCachedPromise(MANIFESTS_CACHE_KEY, structuredClone([...manifests]));
+  replaceCachedPromise(MANIFESTS_CACHE_KEY, structuredClone(manifests));
 }
 
 async function fetchAppManifests(): Promise<AppManifest[]> {
