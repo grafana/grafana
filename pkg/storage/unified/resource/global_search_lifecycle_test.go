@@ -1024,7 +1024,7 @@ func TestReconcileMatchesNamesStorageListsInAnotherOrder(t *testing.T) {
 	require.NoError(t, err)
 	writer, err := NewResourceServer(ResourceServerOptions{Backend: store})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = writer.Stop(context.Background()) })
+	t.Cleanup(func() { _ = writer.Stop(context.WithoutCancel(t.Context())) })
 	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type: authlib.TypeUser, Login: "testuser", UserID: 1, UserUID: "u1", OrgRole: authlib.RoleAdmin, IsGrafanaAdmin: true,
 	})

@@ -1,11 +1,10 @@
 // Package dashboards checks that dashboard history, trash, and restore survive a round
 // trip between Grafana versions: each version reads the versions and trash entries the
 // other one wrote, and restores what the other one deleted, for dashboards stored in the
-// classic v1 schema.
+// v1 and in the v2 schema.
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -23,8 +22,14 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/utils/ptr"
 
+	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
+	dashv2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
 )
@@ -38,7 +43,7 @@ func TestMain(m *testing.M) {
 func TestCompatSetup(t *testing.T) {
 	h := compat.NewHelper(t)
 	versions := dashboardVersions(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, err := resource(h, folderGVR).Create(ctx, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": folderGVR.GroupVersion().String(),
@@ -89,13 +94,21 @@ func TestCompatUpdate(t *testing.T) {
 			c := client{roundTrip: trip, h: h, served: versions, writes: written}.withWriter(t, trip.edit)
 			c.writes.Update = c.apiGroupVersion()
 			c.checkHistory(t, revision(1), revision(2))
-			c.save(t, history, revision(3))
+			converted := trip.setup.version != trip.edit.version
+			if converted {
+				c.saveConvertedV2(t, history, revision(3))
+			} else {
+				c.save(t, history, revision(3))
+			}
 			rollback := rolledBackRevision()
 			c.rollBack(t, history, 1, rollback.message)
 			c.checkHistory(t, revision(1), revision(2), revision(3), rollback)
 
 			c.restore(t, trashedBySetup)
 
+			if converted {
+				c.saveConvertedV2(t, trashedByUpdate, editedBeforeDelete)
+			}
 			c.writes.UpdateTrash = c.deleteToTrash(t, trashedByUpdate)
 			c.checkTrashed(t, trashedByUpdate)
 			writes[trip.name] = c.writes
@@ -110,7 +123,7 @@ func TestCompatVerify(t *testing.T) {
 	h := compat.NewHelper(t)
 	versions := dashboardVersions(t, h)
 	writes := readFixtureWrites(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, trip := range roundTrips {
 		t.Run(trip.name, func(t *testing.T) {
 			written, exists := writes[trip.name]
@@ -127,7 +140,7 @@ func TestCompatVerify(t *testing.T) {
 			} else {
 				requireWriterVersion(t, versions, written.Update)
 				c.checkHistory(t, revision(1), revision(2), revision(3), rolledBackRevision())
-				c.checkRestored(t, trashedBySetup)
+				c.checkRestored(t, trashedBySetup, written.Update)
 				c.restore(t, trashedByUpdate)
 				live = append(live, trashedBySetup)
 			}
@@ -147,14 +160,15 @@ var (
 // Fixture names and values are a contract with older versions: they verify them as
 // written here, so change or remove them only together with those versions.
 //
-// Setup creates three classic dashboard fixtures.
+// Setup creates these fixtures for v1, v2 with a grid,
+// and v1 then edited through v2 as the default UI does.
 //
 //	history          saved twice, as revision 1 and 2
 //	trashed-by-setup deleted right away
 //	trashed-by-update
 //
 // Update saves history as revision 3 and then rolls it back to revision 1, restores
-// trashed-by-setup, and deletes trashed-by-update.
+// trashed-by-setup, and deletes trashed-by-update after a v2 edit in the mixed case.
 // Verify restores trashed-by-update.
 // Every revision changes the title, the panel title, and the panel's query, and every
 // panel names its visualization and Prometheus datasource, so a version that drops the
@@ -203,6 +217,11 @@ var trashed = map[string]content{
 	trashedByUpdate: panel("Compat trashed by update", "Trashed by update", `up{trashed="update"}`),
 }
 
+var editedBeforeDelete = savedRevision{
+	content: panel("Compat trashed after v2 edit", "Edited before deletion", `up{trashed="after-v2-edit"}`),
+	message: "Edit before deleting",
+}
+
 // schemaFamily describes how to write fixtures through the stable API version.
 type schemaFamily struct {
 	version string
@@ -211,9 +230,14 @@ type schemaFamily struct {
 	fieldValidation string
 }
 
+type gridPosition struct {
+	x, y int64
+}
+
 type roundTrip struct {
 	name        string
 	setup, edit schemaFamily
+	position    gridPosition
 }
 
 // fixtureWrites carries the selected API versions and trash metadata from
@@ -265,9 +289,14 @@ const fixtureManifestFile = "dashboard-write-versions.json"
 
 var (
 	v1Family = schemaFamily{version: "v1", spec: v1Spec, fieldValidation: metav1.FieldValidationIgnore}
+	v2Family = schemaFamily{version: "v2", spec: v2Spec}
+
+	v2GridPosition = gridPosition{x: 4, y: 6}
 
 	roundTrips = []roundTrip{
 		{name: "v1", setup: v1Family, edit: v1Family},
+		{name: "v2", setup: v2Family, edit: v2Family, position: v2GridPosition},
+		{name: "v1v2", setup: v1Family, edit: v2Family},
 	}
 )
 
@@ -336,7 +365,7 @@ func (c client) create(t *testing.T, name string, want savedRevision) {
 	if want.message != "" {
 		annotations[utils.AnnoKeyMessage] = want.message
 	}
-	_, err := c.Create(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	_, err := c.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": c.apiGroupVersion(),
 		"kind":       "Dashboard",
 		"metadata":   map[string]any{"name": c.fixture(name), "annotations": annotations},
@@ -356,11 +385,31 @@ func (c client) writeSpec(t *testing.T, want content) map[string]any {
 	return c.writer.spec(t, want)
 }
 
+// saveConvertedV2 edits the spec fetched by the v2 editor while the dashboard is
+// still stored in v1. Keep every field supplied by the API's conversion.
+func (c client) saveConvertedV2(t *testing.T, name string, want savedRevision) {
+	t.Helper()
+	live := c.getDashboard(t, name)
+	spec := c.dashboardSpec(t, name, live)
+	require.NoError(t, unstructured.SetNestedField(spec, want.Title, "title"))
+	require.NoError(t, unstructured.SetNestedField(spec, want.Panel, "elements", "panel-1", "spec", "title"))
+
+	queryPath := []string{"elements", "panel-1", "spec", "data", "spec", "queries"}
+	queries, _, err := unstructured.NestedSlice(spec, queryPath...)
+	require.NoError(t, err)
+	require.Len(t, queries, 1, "queries in converted %s", c.fixture(name))
+	query, ok := queries[0].(map[string]any)
+	require.True(t, ok, "query in converted %s must be an object", c.fixture(name))
+	require.NoError(t, unstructured.SetNestedField(query, want.Query, "spec", "query", "spec", "expr"))
+	require.NoError(t, unstructured.SetNestedSlice(spec, queries, queryPath...))
+	c.saveSpec(t, live, spec, want.message)
+}
+
 // saveSpec sends the update the dashboard editor sends: it keeps the folder, sets the
 // spec, and leaves out the resourceVersion, so the save does not depend on it.
 func (c client) saveSpec(t *testing.T, live *unstructured.Unstructured, spec map[string]any, message string) {
 	t.Helper()
-	_, err := c.Update(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	_, err := c.Update(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": c.apiGroupVersion(),
 		"kind":       "Dashboard",
 		"metadata": map[string]any{"name": live.GetName(), "annotations": map[string]any{
@@ -399,25 +448,11 @@ func (c client) restore(t *testing.T, name string) {
 	require.NoError(t, unstructured.SetNestedField(metadata, "default", "annotations", utils.AnnoKeyGrantPermissions))
 	body, err := json.Marshal(map[string]any{"metadata": metadata, "spec": obj.Object["spec"]})
 	require.NoError(t, err, "restore payload for %s", c.fixture(name))
-	gvr := dashboardGR.WithVersion(c.version)
-	gv := gvr.GroupVersion()
-	restClient := c.h.Org1.Admin.RESTClient(t, &gv)
-	t.Cleanup(func() { utilnet.CloseIdleConnectionsFor(restClient.Client.Transport) })
-	result := restClient.Post().
-		Namespace(c.h.Namespacer(c.h.Org1.Admin.Identity.GetOrgID())).
-		Resource(gvr.Resource).
-		SetHeader("Content-Type", "application/json").
-		Body(body).
-		Do(t.Context())
-	raw, err := result.Raw()
-	require.NoError(t, err, "restore %s in %s: %s", c.fixture(name), c.version, raw)
-	var status int
-	result.StatusCode(&status)
-	require.Equal(t, http.StatusCreated, status, "restore %s in %s: %s", c.fixture(name), c.version, raw)
+	raw := c.post(t, c.version, body, http.StatusCreated)
 	var restored unstructured.Unstructured
 	require.NoError(t, json.Unmarshal(raw, &restored), "decode restored %s in %s", c.fixture(name), c.version)
 	require.Equal(t, c.fixture(name), restored.GetName(), "restored dashboard in %s", c.version)
-	c.checkRestored(t, name)
+	c.checkRestored(t, name, c.apiGroupVersion())
 }
 
 // checkHistory checks every saved revision of history, given oldest first, in the order
@@ -434,6 +469,19 @@ func (c client) checkHistory(t *testing.T, want ...savedRevision) {
 		live := v.checkLive(t, history, want[len(want)-1].content)
 		require.EqualValues(t, len(want), live.GetGeneration(), "%s in %s", v.fixture(history), v.version)
 	}
+
+	// Public reads convert the spec. Read the versions directly from storage to check
+	// that revisions 1 and 2 kept Setup's version and later revisions kept Update's.
+	var versions []string
+	for gen := len(want); gen >= 1; gen-- {
+		version := c.writes.Setup
+		if gen > 2 {
+			version = c.writes.Update
+		}
+		require.NotEmpty(t, version, "writer API version for revision %d of %s", gen, c.fixture(history))
+		versions = append(versions, version)
+	}
+	require.Equal(t, versions, c.storedAPIVersions(t, history, resourcepb.ListRequest_HISTORY), "stored API version of each revision of %s, newest first", c.fixture(history))
 }
 
 // historyError compares the history entries, which the API returns newest first, with
@@ -463,7 +511,7 @@ func (c client) deleteToTrash(t *testing.T, name string) trashMetadata {
 	live := c.getDashboard(t, name)
 	legacyID := live.GetLabels()[utils.LabelKeyDeprecatedInternalID] //nolint:staticcheck // The restore must preserve this legacy ID.
 	require.NotEmpty(t, legacyID, "legacy ID of %s before delete", c.fixture(name))
-	require.NoError(t, c.Delete(context.Background(), c.fixture(name), metav1.DeleteOptions{}))
+	require.NoError(t, c.Delete(t.Context(), c.fixture(name), metav1.DeleteOptions{}))
 	obj := c.trashEntry(t, name)
 	require.NotNil(t, obj, "%s in the trash in %s", c.fixture(name), c.version)
 	deletedAt := obj.GetDeletionTimestamp()
@@ -479,12 +527,12 @@ func (c client) deleteToTrash(t *testing.T, name string) trashMetadata {
 // checkTrashed returns the validated trash entry in the editing API's version for restore.
 func (c client) checkTrashed(t *testing.T, name string) *unstructured.Unstructured {
 	t.Helper()
-	want, _ := c.expectedTrash(name)
+	want, writerAPIVersion := c.expectedTrash(name)
 	wantTrash := c.expectedTrashMetadata(name)
 	require.NotEmpty(t, wantTrash.LegacyID, "manifest legacy ID for %s", c.fixture(name))
 	var forRestore *unstructured.Unstructured
 	for _, v := range c.views() {
-		_, err := v.Get(context.Background(), v.fixture(name), metav1.GetOptions{})
+		_, err := v.Get(t.Context(), v.fixture(name), metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "%s after delete: expected not found, got %v", v.fixture(name), err)
 		obj := v.trashEntry(t, name)
 		require.NotNil(t, obj, "%s in the trash in %s", v.fixture(name), v.version)
@@ -501,11 +549,23 @@ func (c client) checkTrashed(t *testing.T, name string) *unstructured.Unstructur
 			forRestore = obj
 		}
 	}
+	require.NotEmpty(t, writerAPIVersion, "writer API version for %s", c.fixture(name))
+	require.Equal(t, []string{writerAPIVersion}, c.storedAPIVersions(t, name, resourcepb.ListRequest_TRASH), "stored API version of %s in the trash", c.fixture(name))
 	require.NotNil(t, forRestore, "%s in the trash in %s", c.fixture(name), c.version)
+	row := c.trashRow(t, name)
+	require.NotNil(t, row, "%s on the recently deleted page", c.fixture(name))
+	require.NotNil(t, row.Fields, "trash row fields for %s", c.fixture(name))
+	require.Equal(t, want.Title, row.Fields.Object["title"], "trash row title for %s", c.fixture(name))
+	require.Equal(t, folder, row.Fields.Object["folder"], "trash row folder for %s", c.fixture(name))
+	require.Equal(t, wantTrash.DeletedBy, row.Fields.Object["deleted_by"], "trash row deleter for %s", c.fixture(name))
+	require.Equal(t, float64(wantTrash.DeletedAtMillis), row.Fields.Object["deletion_time"], "trash row deletion timestamp for %s", c.fixture(name))
 	return forRestore
 }
 
 func (c client) expectedTrash(name string) (content, string) {
+	if name == trashedByUpdate && c.setup.version != c.edit.version && c.writes.Update != "" {
+		return editedBeforeDelete.content, c.writes.Update
+	}
 	return trashed[name], c.writes.Setup
 }
 
@@ -518,7 +578,7 @@ func (c client) expectedTrashMetadata(name string) trashMetadata {
 
 // checkRestored checks a restored dashboard: it is back in its folder with its content,
 // and no longer in the trash.
-func (c client) checkRestored(t *testing.T, name string) {
+func (c client) checkRestored(t *testing.T, name, writerAPIVersion string) {
 	t.Helper()
 	want, _ := c.expectedTrash(name)
 	legacyID := c.expectedTrashMetadata(name).LegacyID
@@ -529,11 +589,115 @@ func (c client) checkRestored(t *testing.T, name string) {
 			"legacy ID of restored %s in %s", v.fixture(name), v.version)
 		require.Nil(t, v.trashEntry(t, name), "%s in the trash after restore in %s", v.fixture(name), v.version)
 	}
+	require.NotEmpty(t, writerAPIVersion, "restore API version for %s", c.fixture(name))
+	require.Equal(t, writerAPIVersion, c.storedAPIVersions(t, name, resourcepb.ListRequest_HISTORY)[0], "stored API version of restored %s", c.fixture(name))
+	require.Nil(t, c.trashRow(t, name), "%s on the recently deleted page after restore", c.fixture(name))
+}
+
+// storedAPIVersions reads the apiVersion of each persisted entry of name from storage, newest
+// first, as written and without conversion.
+func (c client) storedAPIVersions(t *testing.T, name string, source resourcepb.ListRequest_Source) []string {
+	t.Helper()
+	ctx := identity.WithRequester(t.Context(), c.h.Org1.Admin.Identity)
+	key := &resourcepb.ResourceKey{
+		Namespace: c.h.Namespacer(c.h.Org1.Admin.Identity.GetOrgID()),
+		Group:     dashboardGR.Group,
+		Resource:  dashboardGR.Resource,
+		Name:      c.fixture(name),
+	}
+	rsp, err := c.h.GetEnv().ResourceClient.List(ctx, &resourcepb.ListRequest{Source: source, Options: &resourcepb.ListOptions{Key: key}})
+	require.NoError(t, err)
+	var versions []string
+	for _, item := range rsp.Items {
+		var obj metav1.PartialObjectMetadata
+		require.NoError(t, json.Unmarshal(item.Value, &obj))
+		if obj.Name != c.fixture(name) {
+			continue
+		}
+		versions = append(versions, obj.APIVersion)
+	}
+	require.NotEmpty(t, versions, "%s in storage", c.fixture(name))
+	return versions
+}
+
+// trashRow looks up the dashboard through the recently deleted page's search endpoint.
+func (c client) trashRow(t *testing.T, name string) *searchv0.ResultItem {
+	t.Helper()
+	// Match the maximum page count in the Recently Deleted client.
+	const maxTrashPages = 8
+	query := searchv0.TrashQuery{
+		TypeMeta: metav1.TypeMeta{APIVersion: searchv0.APIVERSION, Kind: searchv0.KindTrashQuery},
+		Fields:   []string{"title", "folder", "tags", "deleted_by", "deletion_time"},
+		Limit:    100,
+	}
+	uid := c.fixture(name)
+	seen := map[string]struct{}{}
+	for range maxTrashPages {
+		body, err := json.Marshal(query)
+		require.NoError(t, err)
+		raw := c.post(t, v1Family.version, body, http.StatusOK, "trash")
+		page, err := decodeTrashResults(raw)
+		require.NoError(t, err, "decode trash page for %s: %s", uid, raw)
+		for _, item := range page.Items {
+			if item.Resource.Name == uid {
+				return &item
+			}
+		}
+
+		query.Continue = page.Metadata.Continue
+		if query.Continue == "" {
+			return nil
+		}
+		require.NotContains(t, seen, query.Continue, "trash pagination repeated a continuation token while looking for %s", uid)
+		seen[query.Continue] = struct{}{}
+	}
+	t.Fatalf("trash search for %s still has a continuation token after %d pages", uid, maxTrashPages)
+	return nil
+}
+
+func (c client) post(t *testing.T, version string, body []byte, wantStatus int, subresources ...string) []byte {
+	t.Helper()
+	gv := dashboardGR.WithVersion(version).GroupVersion()
+	admin := c.h.Org1.Admin
+	client := admin.RESTClient(t, &gv)
+	t.Cleanup(func() { utilnet.CloseIdleConnectionsFor(client.Client.Transport) })
+	request := client.Post().
+		Namespace(c.h.Namespacer(admin.Identity.GetOrgID())).
+		Resource(dashboardGR.Resource).
+		SubResource(subresources...).
+		SetHeader("Content-Type", "application/json").
+		Body(body)
+	result := request.Do(t.Context())
+	raw, err := result.Raw()
+	require.NoError(t, err, "POST %s: %s", request.URL().Path, raw)
+	var status int
+	result.StatusCode(&status)
+	require.Equal(t, wantStatus, status, "POST %s: %s", request.URL().Path, raw)
+	return raw
+}
+
+func decodeTrashResults(data []byte) (searchv0.TrashResults, error) {
+	var page searchv0.TrashResults
+	if err := json.Unmarshal(data, &page); err != nil {
+		return searchv0.TrashResults{}, err
+	}
+	if page.APIVersion != searchv0.APIVERSION || page.Kind != searchv0.KindTrashResults {
+		return searchv0.TrashResults{}, fmt.Errorf("expected %s %s, got %q %q", searchv0.APIVERSION, searchv0.KindTrashResults, page.APIVersion, page.Kind)
+	}
+	if page.Items == nil {
+		return searchv0.TrashResults{}, fmt.Errorf("expected a trash items array")
+	}
+	for i, item := range page.Items {
+		if item.Resource.Name == "" {
+			return searchv0.TrashResults{}, fmt.Errorf("trash item %d has no resource name", i)
+		}
+	}
+	return page, nil
 }
 
 func (c client) getDashboard(t *testing.T, name string) *unstructured.Unstructured {
 	t.Helper()
-	obj, err := c.Get(context.Background(), c.fixture(name), metav1.GetOptions{})
+	obj, err := c.Get(t.Context(), c.fixture(name), metav1.GetOptions{})
 	require.NoError(t, err, "get %s in %s", c.fixture(name), c.version)
 	require.Equal(t, c.fixture(name), obj.GetName(), "get dashboard in %s", c.version)
 	return obj
@@ -561,7 +725,11 @@ func (c client) readContent(t *testing.T, name string, obj *unstructured.Unstruc
 	var err error
 	switch c.version {
 	case "v0alpha1", "v1", "v1beta1":
-		got, err = parseV1(spec)
+		got, err = parseV1(spec, c.position)
+	case "v2alpha1":
+		got, err = parseV2Alpha1(spec, c.position)
+	case "v2", "v2beta1":
+		got, err = parseV2(spec, c.version, c.position)
 	default:
 		return content{}, false
 	}
@@ -603,7 +771,7 @@ func (c client) trashEntry(t *testing.T, name string) *unstructured.Unstructured
 
 func (c client) listRevisions(t *testing.T, name, label string) []unstructured.Unstructured {
 	t.Helper()
-	list, err := c.List(context.Background(), metav1.ListOptions{
+	list, err := c.List(t.Context(), metav1.ListOptions{
 		LabelSelector: label + "=true",
 		FieldSelector: "metadata.name=" + c.fixture(name),
 	})
@@ -619,7 +787,7 @@ func v1Spec(_ *testing.T, c content) map[string]any {
 		"panels": []any{map[string]any{
 			"id":      int64(1),
 			"title":   c.Panel,
-			"gridPos": classicGridPosition(0, panelWidth, panelHeight),
+			"gridPos": classicGridPosition(gridPosition{}),
 			"type":    c.Viz,
 			"targets": []any{map[string]any{
 				"refId":      "A",
@@ -630,8 +798,8 @@ func v1Spec(_ *testing.T, c content) map[string]any {
 	}
 }
 
-func parseV1(spec map[string]any) (content, error) {
-	if err := checkV1Wire(spec); err != nil {
+func parseV1(spec map[string]any, position gridPosition) (content, error) {
+	if err := checkV1Wire(spec, position); err != nil {
 		return content{}, err
 	}
 
@@ -665,17 +833,17 @@ func parseV1(spec map[string]any) (content, error) {
 	}, nil
 }
 
-func checkV1Wire(spec map[string]any) error {
+func checkV1Wire(spec map[string]any, position gridPosition) error {
 	panel := map[string]any{
 		"id":      1,
 		"targets": []any{map[string]any{"refId": "A", "datasource": map[string]any{}}},
 	}
-	panel["gridPos"] = classicGridPosition(0, panelWidth, panelHeight)
+	panel["gridPos"] = classicGridPosition(position)
 	return checkWireProjection([]any{panel}, spec["panels"], "spec.panels")
 }
 
-func classicGridPosition(y, width, height int) map[string]any {
-	return map[string]any{"x": int64(0), "y": int64(y), "w": int64(width), "h": int64(height)}
+func classicGridPosition(position gridPosition) map[string]any {
+	return map[string]any{"x": position.x, "y": position.y, "w": int64(panelWidth), "h": int64(panelHeight)}
 }
 
 // A projection checks every listed field, including empty objects and arrays. Maps
@@ -717,6 +885,153 @@ func checkWireProjection(want, got any, path string) error {
 		}
 	}
 	return nil
+}
+
+func v2Spec(t *testing.T, c content) map[string]any {
+	t.Helper()
+	query := dashv2.NewDashboardPanelQueryKind()
+	query.Spec.Query.Group = c.DatasourceType
+	query.Spec.Query.Datasource = &dashv2.DashboardV2DataQueryKindDatasource{Name: &c.DatasourceUID}
+	query.Spec.Query.Spec["expr"] = c.Query
+
+	panel := dashv2.NewDashboardPanelKind()
+	panel.Spec.Id = 1
+	panel.Spec.Title = c.Panel
+	panel.Spec.Description = ptr.To("")
+	panel.Spec.Data.Spec.Queries = []dashv2.DashboardPanelQueryKind{*query}
+	panel.Spec.VizConfig.Group = c.Viz
+
+	spec := dashv2.NewDashboardSpec()
+	spec.Title = c.Title
+	spec.Elements["panel-1"] = dashv2.DashboardElement{PanelKind: panel}
+	spec.Layout = fixtureLayout()
+	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(spec)
+	require.NoError(t, err)
+	return obj
+}
+
+func fixtureLayout() dashv2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind {
+	item := dashv2.NewDashboardGridLayoutItemKind()
+	item.Spec.X = v2GridPosition.x
+	item.Spec.Y = v2GridPosition.y
+	item.Spec.Width = panelWidth
+	item.Spec.Height = panelHeight
+	item.Spec.Element.Name = "panel-1"
+	grid := dashv2.NewDashboardGridLayoutKind()
+	grid.Spec.Items = []dashv2.DashboardGridLayoutItemKind{*item}
+	return dashv2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{GridLayoutKind: grid}
+}
+
+// checkV2Wire checks the layout and the fields that panel rendering depends on before
+// the generated Go types can turn missing fields into zero values.
+func checkV2Wire(spec map[string]any, version string, position gridPosition) error {
+	layout := map[string]any{
+		"kind": "GridLayout",
+		"spec": map[string]any{"items": []any{map[string]any{
+			"kind": "GridLayoutItem",
+			"spec": map[string]any{
+				"x": position.x, "y": position.y, "width": panelWidth, "height": panelHeight,
+				"element": map[string]any{"kind": "ElementReference", "name": "panel-1"},
+			},
+		}}},
+	}
+
+	query := map[string]any{"spec": map[string]any{}}
+	queryOptions := map[string]any{}
+	fieldDefaults := map[string]any{}
+	viz := map[string]any{"spec": map[string]any{
+		"options":     map[string]any{},
+		"fieldConfig": map[string]any{"defaults": fieldDefaults, "overrides": []any{}},
+	}}
+	if version != "v2alpha1" {
+		query["kind"] = "DataQuery"
+		viz["kind"] = "VizConfig"
+	}
+	data := map[string]any{
+		"queryOptions":    queryOptions,
+		"transformations": []any{},
+		"queries": []any{map[string]any{
+			"kind": "PanelQuery",
+			"spec": map[string]any{"refId": "A", "hidden": false, "query": query},
+		}},
+	}
+	panel := map[string]any{
+		"kind": "Panel",
+		"spec": map[string]any{
+			"id":    1,
+			"links": []any{},
+			"data": map[string]any{
+				"kind": "QueryGroup",
+				"spec": data,
+			},
+			"vizConfig": viz,
+		},
+	}
+	return checkWireProjection(map[string]any{
+		"layout":       layout,
+		"elements":     map[string]any{"panel-1": panel},
+		"links":        []any{},
+		"timeSettings": map[string]any{},
+	}, spec, "spec")
+}
+
+func parseV2(spec map[string]any, version string, position gridPosition) (content, error) {
+	if err := checkV2Wire(spec, version, position); err != nil {
+		return content{}, err
+	}
+	var dashboard dashv2.DashboardSpec
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(spec, &dashboard); err != nil {
+		return content{}, err
+	}
+	panel := dashboard.Elements["panel-1"].PanelKind
+	if len(dashboard.Elements) != 1 || panel == nil {
+		return content{}, fmt.Errorf("want panel-1 as the sole Panel element")
+	}
+	queries := panel.Spec.Data.Spec.Queries
+	if len(queries) != 1 {
+		return content{}, fmt.Errorf("want one panel query, got %d", len(queries))
+	}
+	query := queries[0].Spec.Query
+	expr, _ := query.Spec["expr"].(string)
+	got := content{
+		Title: dashboard.Title, Panel: panel.Spec.Title, Query: expr,
+		Viz: panel.Spec.VizConfig.Group, DatasourceType: query.Group,
+	}
+	if query.Datasource != nil {
+		got.DatasourceUID = ptr.Deref(query.Datasource.Name, "")
+	}
+	return got, nil
+}
+
+func parseV2Alpha1(spec map[string]any, position gridPosition) (content, error) {
+	if err := checkV2Wire(spec, "v2alpha1", position); err != nil {
+		return content{}, err
+	}
+	var dashboard dashv2alpha1.DashboardSpec
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(spec, &dashboard); err != nil {
+		return content{}, err
+	}
+	panel := dashboard.Elements["panel-1"].PanelKind
+	if len(dashboard.Elements) != 1 || panel == nil {
+		return content{}, fmt.Errorf("want panel-1 as the sole Panel element")
+	}
+	queries := panel.Spec.Data.Spec.Queries
+	if len(queries) != 1 {
+		return content{}, fmt.Errorf("want one panel query, got %d", len(queries))
+	}
+	query := queries[0].Spec
+	expr, _ := query.Query.Spec["expr"].(string)
+	got := content{
+		Title: dashboard.Title, Panel: panel.Spec.Title, Query: expr,
+		Viz: panel.Spec.VizConfig.Kind, DatasourceType: query.Query.Kind,
+	}
+	if query.Datasource != nil {
+		got.DatasourceUID = ptr.Deref(query.Datasource.Uid, "")
+		if dsType := query.Datasource.Type; dsType != nil && *dsType != got.DatasourceType {
+			return content{}, fmt.Errorf("datasource type %q disagrees with query kind %q", *dsType, got.DatasourceType)
+		}
+	}
+	return got, nil
 }
 
 func resource(h *apis.K8sTestHelper, gvr schema.GroupVersionResource) dynamic.ResourceInterface {

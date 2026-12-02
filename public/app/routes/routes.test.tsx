@@ -1,6 +1,9 @@
 import { type ComponentType, Suspense } from 'react';
 import { render, screen } from 'test/test-utils';
 
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -213,6 +216,34 @@ describe('variables route guards', () => {
       contextSrv.user.permissions = { [action]: true };
 
       expect(getRouteRolesGuard('/dashboards/variables/edit/:name')()).toEqual([]);
+    }
+  );
+});
+
+// Plugins build the link to a kind's create page from the path alone, so a page that moves breaks the
+// link without failing any build. The connection and datasource pages are left out: the first needs
+// provisioning on, and the second sits under the connections page's own routes.
+describe('create routes of the core kinds', () => {
+  let hasPermission: jest.SpyInstance;
+
+  // A user who can create every kind, so each kind gives its path
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
+    hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+    hasPermission.mockRestore();
+  });
+
+  it.each(['dashboard', 'notebook', 'playlist'] as const)(
+    'registers a route for the page that creates a %s',
+    (kind) => {
+      const path = CORE_KINDS[kind].getCreateRoute();
+
+      expect(path).toBeDefined();
+      expect(getAppRoutes().find((route) => route.path === path)).toBeDefined();
     }
   );
 });

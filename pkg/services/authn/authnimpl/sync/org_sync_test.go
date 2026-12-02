@@ -81,7 +81,7 @@ func TestOrgSync_SyncOrgRolesHook(t *testing.T) {
 				log:           log.NewNopLogger(),
 			},
 			args: args{
-				ctx: context.Background(),
+				ctx: t.Context(),
 				id: &authn.Identity{
 					ID:             "1",
 					Type:           claims.TypeUser,
@@ -200,7 +200,7 @@ func TestOrgSync_SyncOrgRolesHook_SkipsWhenSingleOrgAndKubernetesUsersRedirect(t
 				},
 			}
 
-			err := s.SyncOrgRolesHook(context.Background(), id, nil)
+			err := s.SyncOrgRolesHook(t.Context(), id, nil)
 			require.NoError(t, err)
 
 			if tt.expectSkip {
@@ -303,7 +303,7 @@ func TestOrgSync_SetDefaultOrgHook(t *testing.T) {
 				tracer:        tracing.InitializeTracerForTest(),
 			}
 
-			s.SetDefaultOrgHook(context.Background(), tt.identity, nil, tt.inputErr)
+			s.SetDefaultOrgHook(t.Context(), tt.identity, nil, tt.inputErr)
 		})
 	}
 }

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"os"
 
+	// Fallback IANA time zone database for hosts without one, such as Windows.
+	_ "time/tzdata"
+
 	"github.com/fatih/color"
 	"github.com/urfave/cli/v2"
 
