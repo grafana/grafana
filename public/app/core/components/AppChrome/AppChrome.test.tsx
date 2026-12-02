@@ -1577,8 +1577,11 @@ describe('AppChrome', () => {
       const oneLevel = `${getChromeHeaderLevelHeight()}px`;
       await waitFor(() => expect(windowScrollPaddingTop()).toBe(oneLevel));
 
-      act(() => mockPageCanvasPlugin.setCanvas!(canvasModel('report')));
-      await waitFor(() => expect(windowScrollPaddingTop()).toBe(''));
+      // A page tab: the page stays interactive, but it scrolls inside the canvas, below the top bar.
+      act(() => mockPageCanvasPlugin.setCanvas!(canvasModel('dash')));
+      await screen.findByRole('tablist', { name: 'Canvas' });
+      expect(document.getElementById('pageContent')).not.toHaveAttribute('inert');
+      expect(windowScrollPaddingTop()).toBe('');
 
       act(() => mockPageCanvasPlugin.setCanvas!(null));
       await waitFor(() => expect(windowScrollPaddingTop()).toBe(oneLevel));
