@@ -1,7 +1,6 @@
 package search_test
 
 import (
-	"context"
 	"fmt"
 	"runtime"
 	"testing"
@@ -92,7 +91,7 @@ func benchmarkPostRankExactCount(b *testing.B, total, visible int, limit int64, 
 	}
 	require.NoError(b, index.BulkIndex(&resource.BulkIndexRequest{Items: docs}))
 	ac := &countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace})
+	ctx := authlib.WithAuthInfo(b.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace})
 	q := listQuery(limit)
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(b, err)
@@ -129,7 +128,7 @@ func benchmarkBuildIndex(b *testing.B, docs int, fileThreshold int64) {
 	require.NoError(b, err)
 	defer backend.Stop()
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(b.Context(), &user.SignedInUser{Namespace: "ns"})
 	key := resource.NamespacedResource{
 		Namespace: "default",
 		Group:     "dashboard.grafana.app",
@@ -172,7 +171,7 @@ func runBenchmark(b *testing.B, testIndex resource.ResourceIndex) {
 		var memStatsBefore, memStatsAfter runtime.MemStats
 		runtime.ReadMemStats(&memStatsBefore)
 
-		_, err := testIndex.Search(context.Background(), nil, searchRequest, nil, nil)
+		_, err := testIndex.Search(b.Context(), nil, searchRequest, nil, nil)
 
 		elapsed := time.Since(start) // Calculate elapsed time
 		runtime.ReadMemStats(&memStatsAfter)

@@ -54,7 +54,7 @@ func NewDatabase(t testing.TB) string {
 // createDatabase creates a database via a maintenance connection.
 func createDatabase(t testing.TB, adminDSN, quotedName string) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	admin, err := pgx.Connect(ctx, adminDSN)
 	require.NoError(t, err, "connect to postgres to create test database")
 	defer func() { _ = admin.Close(ctx) }()
@@ -66,7 +66,7 @@ func createDatabase(t testing.TB, adminDSN, quotedName string) {
 // dropDatabase drops the database with the supplied name via a maintenance connection.
 func dropDatabase(t testing.TB, adminDSN, quotedName string) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := context.WithoutCancel(t.Context())
 	admin, err := pgx.Connect(ctx, adminDSN)
 	if err != nil {
 		t.Logf("pgtest: connect to drop test database %q: %v", quotedName, err)

@@ -878,7 +878,8 @@
       "label-disabled": "データソース",
       "message": {
         "please-select-a-data-source": "データソースを選択してください"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "アラートをトリガーするために、しきい値の条件を満たす必要がある期間。「なし」を選択すると、条件が満たされた時点ですぐにアラートが発生します。",
@@ -1927,7 +1928,8 @@
           "title": "データソース"
         },
         "label": "データソース",
-        "required-message": "データソースを選択してください"
+        "required-message": "データソースを選択してください",
+        "rules-sources-error": ""
       },
       "error": "アラートルールのインポートに失敗しました：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "設定をプレビュー",
         "preview-rules-aria": "アラートルールをプレビューする",
         "routing": "通知ルーティング",
-        "routing-none": "ポリシーツリーが選択されていません",
         "routing-tree": "ポリシーツリー：{{name}}",
         "rules-error": "",
         "rules-skipped": "アラートルールはインポートされません。",
@@ -3165,6 +3166,7 @@
         },
         "group-name": "評価グループ名",
         "group-text": "選択したグループ内のすべてのルールは、{{evaluateEvery}}毎に評価されます。",
+        "grouped-rule-description": "",
         "interval-label": "評価間隔",
         "new-group": "新しい評価グループ",
         "pause": {
@@ -3172,8 +3174,7 @@
           "recording": "この記録ルールの評価を一時停止するには、オンにします。"
         },
         "select-folder-first-tooltip": "先にフォルダーを選択してください",
-        "ungroup-warning": "この操作は元に戻せません。保存すると、再びグループに追加できなくなります。",
-        "ungroup-warning-title": "これにより、アラートルールがグループから削除されます"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3268,6 +3269,8 @@
         "action": "Prometheus Alertingでルールを表示",
         "body": "これらのアラートルールとレコーディングルールは、ここには表示されなくなりました。",
         "inline-action": "表示",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています",
         "title_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています"
       },
@@ -3314,6 +3317,10 @@
       "recording-rules": "記録ルール",
       "return-button": {
         "title": "アラートルール"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "新しいエクスペリエンスを使用",
@@ -4304,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "消去",
-      "text-loading": "読み込み中..."
+      "text-loading": "読み込み中...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "申し訳ありませんが、アラートルールの読み取りに必要な権限がありません。",
@@ -4923,6 +4931,10 @@
       "cancel-label": "キャンセル",
       "create-label": "作成",
       "name-label": "フォルダ名"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "作成",
@@ -11611,14 +11623,12 @@
       "remove-button": "{{children}}を削除"
     },
     "viz-legend": {
-      "all-series-selected": "すべての系列が選択されています",
       "clear-filters": "すべてをクリア",
       "color-picker": "{{seriesName}}の色を編集",
       "faceted-by-labels": "ラベル別",
       "faceted-by-name": "名前別",
       "faceted-deselect-all": "すべての選択を解除",
       "faceted-select-all": "すべて選択",
-      "only-this-series-selected": "{{label}}のみ選択済み",
       "pin-filter": "サイドバーにピン留め",
       "right-axis-indicator": "（右y軸）",
       "series-visibility": "系列の表示状態",
@@ -12661,6 +12671,8 @@
       "has-error": "エラーあり",
       "has-error-fields": "エラー関連フィールドあり",
       "has-stacktrace": "スタックトレースあり",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "サンプリング済み",
       "show-less": "表示を減らす",
       "show-more": "さらに表示する",
@@ -13947,6 +13959,8 @@
       "error-conflict": "追加中にこのノートブックが変更されました。パネルを最新バージョンに追加して、もう一度お試しください。",
       "error-generic": "パネルをノートブックに追加できませんでした",
       "error-open-conflict": "このノートブックは、開いてから変更されています。再読み込みして、もう一度お試しください。",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "ノートブックの読み込みに失敗しました",
       "list-error-body": "ノートブックの読み込み中に問題が発生しました。もう一度お試しいただくか、代わりに新しいノートブックを作成してください。",
       "list-label": "ノートブック",
@@ -13987,7 +14001,8 @@
       "conflict-confirm": "保存して上書き",
       "conflict-text": "それでもこのノートブックを保存しますか？",
       "conflict-title": "別のユーザーがこのノートブックを更新しました",
-      "error-conflict": "別のユーザーが先にこのノートブックを保存しました。"
+      "error-conflict": "別のユーザーが先にこのノートブックを保存しました。",
+      "error-title": ""
     },
     "delete": {
       "body": "「{{title}}」を削除してもよろしいですか？",
@@ -14139,6 +14154,13 @@
       "swatch-placeholder-aria-label": "色を選択してください。{{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "色分けの基準",
       "reverse-label": ""
     },
@@ -14427,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "プレイリスト項目、{{itemType}}、{{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "複数の項目が見つかりました：{{items}}",
       "no-dashboards-found": "ダッシュボードが見つかりませんでした",
       "not-found": "見つかりませんでした：{{items}}"
@@ -14463,6 +14489,7 @@
       "add-title-label": "タイトルで追加",
       "cancel": "キャンセル",
       "heading": "ダッシュボードを追加",
+      "interval-invalid": "",
       "interval-label": "間隔",
       "interval-placeholder": "5メートル",
       "interval-required": "間隔が必要です",
@@ -15370,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "管理元：ファイルプロビジョニング",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理元：Kubectl",
       "manage-repository": "リポジトリを管理",
       "plugin": "管理元：プラグイン{{id}}",
@@ -18015,6 +18043,7 @@
           "binary-operation": "二項演算",
           "reduce-row": "行の削減",
           "row-index": "行インデックス",
+          "template": "",
           "unary-operation": "単項演算"
         }
       },
@@ -18717,6 +18746,18 @@
         "prepare-spatial-field": "空間フィールドを準備",
         "transform": "変換"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

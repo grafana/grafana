@@ -32,9 +32,9 @@ import {
   updateRouteAction,
 } from '../../reducers/alertmanager/notificationPolicyRoutes';
 import { type FormAmRoute } from '../../types/amroutes';
-import { addUniqueIdentifierToRoute, extractNotificationPolicyProvenance } from '../../utils/amroutes';
+import { addUniqueIdentifierToRoute } from '../../utils/amroutes';
 import { K8sAnnotations, ROOT_ROUTE_NAME } from '../../utils/k8s/constants';
-import { getAnnotation, isProvisionedResource, shouldUseK8sApi } from '../../utils/k8s/utils';
+import { getAnnotation, shouldUseK8sApi } from '../../utils/k8s/utils';
 import { routeAdapter } from '../../utils/routeAdapter';
 import {
   type InsertPosition,
@@ -43,10 +43,6 @@ import {
   mergePartialAmRouteWithRouteTree,
   omitRouteFromRouteTree,
 } from '../../utils/routeTree';
-
-export function isRouteProvisioned(route: Route): boolean {
-  return isProvisionedResource(extractNotificationPolicyProvenance(route));
-}
 
 /**
  * Returns the k8s ObjectMeta for a notification policy route, or undefined

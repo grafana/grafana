@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -32,7 +31,7 @@ func TestIntegrationPlugins(t *testing.T) {
 
 	t.Run("create plugin", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -52,7 +51,7 @@ func TestIntegrationPlugins(t *testing.T) {
 
 	t.Run("get plugin install", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -75,7 +74,7 @@ func TestIntegrationPlugins(t *testing.T) {
 
 	t.Run("update plugin install", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -101,7 +100,7 @@ func TestIntegrationPlugins(t *testing.T) {
 
 	t.Run("list plugin installs", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -123,7 +122,7 @@ func TestIntegrationPlugins(t *testing.T) {
 
 	t.Run("delete plugin install", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -161,10 +160,10 @@ func TestIntegrationPlugins(t *testing.T) {
 					"metadata": {"name": "test-plugin"},
 					"spec": {"version": "1.0.0"}
 				}`)
-				_, err := client.Resource.Create(context.Background(), plugin, metav1.CreateOptions{})
+				_, err := client.Resource.Create(t.Context(), plugin, metav1.CreateOptions{})
 				statusError := helper.AsStatusError(err)
 				require.Equal(t, metav1.StatusReasonForbidden, statusError.Status().Reason)
-				err = client.Resource.Delete(context.Background(), "test-plugin", metav1.DeleteOptions{})
+				err = client.Resource.Delete(t.Context(), "test-plugin", metav1.DeleteOptions{})
 				statusError = helper.AsStatusError(err)
 				require.Equal(t, metav1.StatusReasonForbidden, statusError.Status().Reason)
 			})
