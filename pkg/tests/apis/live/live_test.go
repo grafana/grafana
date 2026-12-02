@@ -264,6 +264,28 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 			c.connect(t)
 			c.requireBurst(t, c.sendSubscribe(t, ch), ch)
 		})
+
+		// Subscribers of one channel share one stream: only the first starts
+		// it, and a stream that already finished is started again for the
+		// next subscriber.
+		t.Run("parallel subscribers", func(t *testing.T) {
+			ch := channel("parallel")
+			conns := make([]*centrifugeConn, 3)
+			for i := range conns {
+				conns[i] = dial(t, addr, wsPath(defaultNS), helper.Org1.Viewer)
+				conns[i].connect(t)
+			}
+			// Send every subscribe before reading any reply.
+			ids := make([]int, len(conns))
+			for i, c := range conns {
+				ids[i] = c.sendSubscribe(t, ch)
+			}
+			for i, c := range conns {
+				t.Run(fmt.Sprintf("connection %d", i), func(t *testing.T) {
+					c.requireBurst(t, ids[i], ch)
+				})
+			}
+		})
 	})
 }
 
