@@ -213,7 +213,7 @@ func (s *searchServer) clusterHybridTenantQuotaBucket(user types.AuthInfo, key *
 		return "", status.Error(codes.InvalidArgument, "invalid cluster search quota tenant")
 	}
 	if s.rateLimiter == nil {
-		return "", status.Error(codes.Unavailable, "cluster search tenant rate limiter unavailable")
+		return "", clusterHybridUnavailableBeforeQuota("cluster search tenant rate limiter unavailable")
 	}
 	if s.rateLimitPerTenant < 2 {
 		return "", status.Error(codes.FailedPrecondition, "cluster search service rate limit must allow a separate tenant budget")
@@ -283,7 +283,7 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 	for i, key := range keys {
 		target := hybridTarget{key: key, storageNamespace: key.Namespace}
 		if key.Namespace == "" && (s.vectorBackend == nil || s.embedder == nil || s.externalLexical == nil) {
-			return nil, status.Error(codes.Unavailable, "cluster hybrid search backend unavailable")
+			return nil, clusterHybridUnavailableBeforeQuota("cluster hybrid search backend unavailable")
 		}
 		sharedConfigured := s.sharedCollectionAllowlist.Allows(vector.Collection{Group: key.Group, Resource: key.Resource, IsExternal: true})
 		if s.vectorBackend != nil {
@@ -323,6 +323,15 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 		targets[i] = target
 	}
 	return targets, nil
+}
+
+const clusterHybridBeforeQuotaReason = "ClusterHybridSearchUnavailableBeforeQuota"
+
+// Use this only when no quota accounting has been attempted on this replica.
+func clusterHybridUnavailableBeforeQuota(message string) error {
+	return GRPCStatusError(&resourcepb.ErrorResult{
+		Code: http.StatusServiceUnavailable, Reason: clusterHybridBeforeQuotaReason, Message: message,
+	})
 }
 
 func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, targets []hybridTarget, semanticQuery string, depth int) ([]hybridCandidates, error) {

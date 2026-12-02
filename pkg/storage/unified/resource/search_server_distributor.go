@@ -192,7 +192,7 @@ func (ds *distributorServer) HybridSearch(ctx context.Context, r *resourcepb.Hyb
 		ns = r.GetKey().GetNamespace()
 	}
 	if ns == "" {
-		// A replica can return Unavailable after it has already charged tenant quota.
+		// With tenant attribution, fail over only if the replica confirms it never attempted to charge quota.
 		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, r.GetQuotaTenantNamespace() == "", ResourceClient.HybridSearch)
 	}
 	return distributeWithFailover(ctx, ds, ns, "HybridSearch", r, ResourceClient.HybridSearch)
@@ -409,11 +409,12 @@ func callWithRetries[Req, Resp any](
 			resp, err = call(client.(*RingClient).Client, ctx, req)
 		}
 
-		code := AsErrorResult(err).GetCode()
+		result := AsErrorResult(err)
 		// A client pool error means we could not connect to the instance.
 		// 429 is not retried: search rate limits are shared by all replicas, and
 		// each retry would use up more of the tenant's limit.
-		retryable := clientErr != nil || (retryUnavailable && code == http.StatusServiceUnavailable)
+		retryable := clientErr != nil || (result.GetCode() == http.StatusServiceUnavailable &&
+			(retryUnavailable || result.GetReason() == clusterHybridBeforeQuotaReason))
 		if !retryable || attempt == maxAttempts-1 {
 			break
 		}

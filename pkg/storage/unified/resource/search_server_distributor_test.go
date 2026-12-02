@@ -278,24 +278,37 @@ func TestDistributorHybridSearchForwardsNamespaceAndCredentials(t *testing.T) {
 
 func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 	const group, resource = "catalog.example.test", "systemschemas"
+	_, preQuotaErr := (&searchServer{}).prepareHybridTargets(t.Context(), &resourcepb.HybridSearchRequest{},
+		[]*resourcepb.ResourceKey{{Group: group, Resource: resource}})
+	require.Equal(t, codes.Unavailable, status.Code(preQuotaErr))
+	ambiguousErr := status.Error(codes.Unavailable, status.Convert(preQuotaErr).Message())
 	for _, tc := range []struct {
-		name    string
-		request *resourcepb.HybridSearchRequest
+		name         string
+		request      *resourcepb.HybridSearchRequest
+		preQuota     bool
+		wantAttempts int
 	}{
 		{
-			name: "key selector",
+			name: "key selector", wantAttempts: 2,
 			request: &resourcepb.HybridSearchRequest{
 				Key: &resourcepb.ResourceKey{Group: group, Resource: resource}, Query: "database",
 			},
 		},
 		{
-			name: "resources selector",
+			name: "resources selector", wantAttempts: 2,
 			request: &resourcepb.HybridSearchRequest{
 				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
 			},
 		},
 		{
-			name: "tenant quota attribution",
+			name: "tenant attribution with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
+		{
+			name: "tenant attribution with pre-quota failure", preQuota: true, wantAttempts: 2,
 			request: &resourcepb.HybridSearchRequest{
 				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
 				Query:     "database", QuotaTenantNamespace: "stacks-11794",
@@ -306,10 +319,6 @@ func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 			want := &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{{Title: "Database"}}}
 			mockClient := NewMockResourceClient(t)
 			attempts := 0
-			wantAttempts := 2
-			if tc.request.GetQuotaTenantNamespace() != "" {
-				wantAttempts = 1
-			}
 			mockClient.EXPECT().HybridSearch(mock.Anything, tc.request).RunAndReturn(
 				func(ctx context.Context, _ *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 					namespace, err := userutils.ExtractOrgID(ctx)
@@ -319,10 +328,13 @@ func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 					require.Equal(t, []string{"the-token"}, md.Get("x-access-token"))
 					attempts++
 					if attempts == 1 {
-						return nil, status.Error(codes.Unavailable, "search instance unavailable")
+						if tc.preQuota {
+							return nil, preQuotaErr
+						}
+						return nil, ambiguousErr
 					}
 					return want, nil
-				}).Times(wantAttempts)
+				}).Times(tc.wantAttempts)
 
 			// Tenant routing uses one owner at this replication factor. A
 			// cluster retry can reach both ACTIVE instances and skips JOINING.
@@ -343,7 +355,7 @@ func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 			ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
 			ctx = userutils.InjectOrgID(ctx, "stacks-11794")
 			response, err := ds.HybridSearch(ctx, tc.request)
-			if wantAttempts == 1 {
+			if tc.wantAttempts == 1 {
 				require.Equal(t, codes.Unavailable, status.Code(err))
 				require.Nil(t, response)
 				require.Len(t, instances, 1)

@@ -583,7 +583,9 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		s.rateLimitPerTenant = 1
 		require.Equal(t, codes.FailedPrecondition, status.Code(search(proxy, "", "stacks-4", "get")))
 		s.rateLimiter = nil
-		require.Equal(t, codes.Unavailable, status.Code(search(proxy, "", "stacks-4", "get")))
+		err := search(proxy, "", "stacks-4", "get")
+		require.Equal(t, codes.Unavailable, status.Code(err))
+		require.Equal(t, clusterHybridBeforeQuotaReason, AsErrorResult(err).GetReason())
 	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
 		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)
