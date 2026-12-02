@@ -1,7 +1,6 @@
 package kvstore
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -39,7 +38,7 @@ func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 	secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testCases := []*TestCase{
 		{
@@ -172,7 +171,7 @@ func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 		secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		namespace, typ := "listtest", "listtest"
 
@@ -247,7 +246,7 @@ func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 		secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
 		kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		namespace, typ := "listtest", "listtest"
 

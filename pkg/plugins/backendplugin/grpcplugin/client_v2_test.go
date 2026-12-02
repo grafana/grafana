@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/responsesize"
 )
 
@@ -95,7 +96,7 @@ func encodedResponse(t *testing.T) (*pluginv2.QueryDataResponse, map[string]int6
 func TestClientV2QueryDataRecordsResponseSizePerRefID(t *testing.T) {
 	protoResp, want := encodedResponse(t)
 	client := &ClientV2{DataClient: fakeDataClient{resp: protoResp}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	resp, err := client.QueryData(ctx, &backend.QueryDataRequest{})
 
@@ -110,7 +111,7 @@ func TestClientV2QueryChunkedDataRecordsResponseSizePerRefID(t *testing.T) {
 		{RefId: "B", FrameId: "1", Frame: make([]byte, 30)},
 		{RefId: "A", FrameId: "2", Frame: make([]byte, 50)},
 	}}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	err := client.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{}, rawDiscardWriter{})
 
@@ -121,7 +122,7 @@ func TestClientV2QueryChunkedDataRecordsResponseSizePerRefID(t *testing.T) {
 func TestClientV2QueryChunkedDataFallbackRecordsResponseSize(t *testing.T) {
 	protoResp, want := encodedResponse(t)
 	client := &ClientV2{DataClient: fakeDataClient{resp: protoResp, chunkedErr: status.Error(codes.Unimplemented, "no chunking")}}
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	err := client.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{}, rawDiscardWriter{})
 
@@ -329,11 +330,11 @@ func TestClientV2ReleasesEncodedFramesOnceDecoded(t *testing.T) {
 		query func(*ClientV2) error
 	}{
 		{"QueryData", func(c *ClientV2) error {
-			_, err := c.QueryData(context.Background(), &backend.QueryDataRequest{})
+			_, err := c.QueryData(t.Context(), &backend.QueryDataRequest{})
 			return err
 		}},
 		{"QueryChunkedData fallback", func(c *ClientV2) error {
-			return c.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{}, &typedWriter{})
+			return c.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{}, &typedWriter{})
 		}},
 	}
 	for _, tc := range tests {
@@ -460,7 +461,7 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 
 				for range 2 {
 					w := tc.writer()
-					require.NoError(t, client.QueryChunkedData(context.Background(), req, w))
+					require.NoError(t, client.QueryChunkedData(t.Context(), req, w))
 					assert.Equal(t, []string{"A:query-data"}, w.written())
 				}
 				assert.Equal(t, int32(1), plugin.chunkedCalls.Load())
@@ -476,7 +477,7 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				}}
 				w := tc.writer()
 
-				err := plugin.client(t).QueryChunkedData(context.Background(), req, w)
+				err := plugin.client(t).QueryChunkedData(t.Context(), req, w)
 
 				assert.Equal(t, codes.Unimplemented, status.Code(err))
 				assert.Equal(t, []string{"A:chunked"}, w.written())
@@ -489,7 +490,7 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				}}
 				w := tc.writer()
 
-				require.NoError(t, plugin.client(t).QueryChunkedData(context.Background(), req, w))
+				require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
 
 				assert.Equal(t, []string{"A:chunked"}, w.written())
 				assert.Zero(t, plugin.queryDataCalls.Load())
@@ -504,10 +505,92 @@ func TestClientV2QueryChunkedDataWithSDKPlugin(t *testing.T) {
 				}}
 				w := tc.writer()
 
-				require.NoError(t, plugin.client(t).QueryChunkedData(context.Background(), req, w))
+				require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
 
 				assert.Equal(t, []string{"A:chunked", "A:error:bad query"}, w.written())
 			})
+
+			t.Run("classifies Unavailable and ResourceExhausted on stream Recv", func(t *testing.T) {
+				for _, errCase := range []struct {
+					name     string
+					code     codes.Code
+					expected error
+				}{
+					{name: "unavailable", code: codes.Unavailable, expected: plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context())},
+					{name: "resource exhausted", code: codes.ResourceExhausted, expected: plugins.ErrPluginGrpcResourceExhaustedBase},
+				} {
+					t.Run(errCase.name, func(t *testing.T) {
+						plugin := &sdkPlugin{chunked: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+							return status.Error(errCase.code, errCase.name)
+						}}
+						err := plugin.client(t).QueryChunkedData(t.Context(), req, tc.writer())
+						require.ErrorIs(t, err, errCase.expected)
+					})
+				}
+			})
 		})
 	}
+
+	t.Run("cancels server stream when writer returns an error mid-stream", func(t *testing.T) {
+		streamCanceled := make(chan struct{})
+		plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			if err := w.WriteFrame(ctx, "A", "1", namedFrame("first")); err != nil {
+				return err
+			}
+			<-ctx.Done()
+			close(streamCanceled)
+			return ctx.Err()
+		}}
+
+		writerErr := errors.New("collector rejected chunk")
+		err := plugin.client(t).QueryChunkedData(t.Context(), req, failingChunkedWriter{err: writerErr})
+		require.ErrorIs(t, err, writerErr)
+
+		select {
+		case <-streamCanceled:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected gRPC server stream context to be canceled after early writer error")
+		}
+	})
+
+	t.Run("typed writer receives status-only and non-200 frame chunks", func(t *testing.T) {
+		plugin := &sdkPlugin{chunked: func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			if err := w.WriteError(ctx, "A", backend.StatusUnauthorized, nil); err != nil {
+				return err
+			}
+			return w.WriteFrame(ctx, "B", "1", namedFrame("b"))
+		}}
+		w := &statusRecordingWriter{}
+
+		require.NoError(t, plugin.client(t).QueryChunkedData(t.Context(), req, w))
+		assert.Equal(t, []backend.Status{backend.StatusUnauthorized}, w.statuses)
+		assert.Equal(t, []string{"B:b"}, w.frames)
+	})
+}
+
+type failingChunkedWriter struct {
+	err error
+}
+
+func (f failingChunkedWriter) WriteFrame(context.Context, string, string, *data.Frame) error {
+	return f.err
+}
+
+func (f failingChunkedWriter) WriteError(context.Context, string, backend.Status, error) error {
+	return f.err
+}
+
+type statusRecordingWriter struct {
+	statuses []backend.Status
+	frames   []string
+}
+
+func (s *statusRecordingWriter) WriteFrame(_ context.Context, refID, _ string, f *data.Frame) error {
+	s.frames = append(s.frames, refID+":"+f.Name)
+	return nil
+}
+
+func (s *statusRecordingWriter) WriteError(_ context.Context, _ string, status backend.Status, _ error) error {
+	s.statuses = append(s.statuses, status)
+	return nil
 }
