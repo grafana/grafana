@@ -1,10 +1,6 @@
 import { isEmpty } from 'lodash';
 
-import {
-  API_GROUP as DASHBOARD_API_GROUP,
-  BASE_URL as v0alphaBaseURL,
-  type ManagedBy,
-} from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+import { BASE_URL as v0alphaBaseURL, type ManagedBy } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import {
   arrayToDataFrame,
   type DataFrame,
@@ -15,7 +11,6 @@ import {
 import { t } from '@grafana/i18n';
 import { config, getBackendSrv } from '@grafana/runtime';
 import { generatedAPI, type ListStarsApiResponse } from 'app/api/clients/collections/v1alpha1';
-import { getAPIBaseURL } from 'app/api/utils';
 import { type TermCount } from 'app/core/components/TagFilter/TagFilter';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import kbn from 'app/core/utils/kbn';
@@ -364,9 +359,6 @@ export class UnifiedSearcher implements GrafanaSearcher {
       uri += `&permission=${query.permission}`;
     }
 
-    if (query.deleted) {
-      uri = `${getAPIBaseURL(DASHBOARD_API_GROUP, 'v1beta1')}/dashboards/?labelSelector=grafana.app/get-trash=true`;
-    }
     return uri;
   }
 
