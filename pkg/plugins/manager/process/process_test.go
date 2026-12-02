@@ -72,7 +72,7 @@ func TestProcessManager_Start(t *testing.T) {
 				})
 
 				m := ProvideService()
-				err := m.Start(context.Background(), p)
+				err := m.Start(t.Context(), p)
 				require.NoError(t, err)
 				require.Equal(t, tc.expectedStartCount, bp.StartCount)
 
@@ -95,7 +95,7 @@ func TestProcessManager_Start(t *testing.T) {
 
 		m := ProvideService()
 		m.keepPluginAliveTickerDuration = 1
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, cancel := context.WithCancel(ctx)
 		err := m.Start(ctx, p)
 		require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestProcessManager_Stop(t *testing.T) {
 		})
 
 		m := ProvideService()
-		err := m.Stop(context.Background(), p)
+		err := m.Stop(t.Context(), p)
 		require.NoError(t, err)
 
 		require.True(t, p.IsDecommissioned())
@@ -144,7 +144,7 @@ func TestProcessManager_ManagedBackendPluginLifecycle(t *testing.T) {
 
 		m := ProvideService()
 
-		err := m.Start(context.Background(), p)
+		err := m.Start(t.Context(), p)
 		require.NoError(t, err)
 		require.Equal(t, 1, bp.StartCount)
 
@@ -161,7 +161,7 @@ func TestProcessManager_ManagedBackendPluginLifecycle(t *testing.T) {
 		require.Equal(t, 0, bp.StopCount)
 
 		t.Cleanup(func() {
-			require.NoError(t, m.Stop(context.Background(), p))
+			require.NoError(t, m.Stop(context.WithoutCancel(t.Context()), p))
 		})
 	})
 }

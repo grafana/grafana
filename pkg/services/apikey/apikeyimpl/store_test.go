@@ -1,7 +1,6 @@
 package apikeyimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -46,7 +45,7 @@ func seedApiKeys(t *testing.T, store store, num int) {
 	t.Helper()
 
 	for i := range num {
-		_, err := store.AddAPIKey(context.Background(), &apikey.AddCommand{
+		_, err := store.AddAPIKey(t.Context(), &apikey.AddCommand{
 			Name:  fmt.Sprintf("key:%d", i),
 			Key:   fmt.Sprintf("key:%d", i),
 			OrgID: 1,
@@ -67,19 +66,19 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 
 		t.Run("Given saved api key", func(t *testing.T) {
 			cmd := apikey.AddCommand{OrgID: 1, Name: "hello", Key: "asd"}
-			_, err := ss.AddAPIKey(context.Background(), &cmd)
+			_, err := ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			t.Run("Should be able to get key by name", func(t *testing.T) {
 				query := apikey.GetByNameQuery{KeyName: "hello", OrgID: 1}
-				key, err := ss.GetApiKeyByName(context.Background(), &query)
+				key, err := ss.GetApiKeyByName(t.Context(), &query)
 
 				assert.Nil(t, err)
 				assert.NotNil(t, key)
 			})
 
 			t.Run("Should be able to get key by hash", func(t *testing.T) {
-				key, err := ss.GetAPIKeyByHash(context.Background(), cmd.Key)
+				key, err := ss.GetAPIKeyByHash(t.Context(), cmd.Key)
 
 				assert.Nil(t, err)
 				assert.NotNil(t, key)
@@ -88,11 +87,11 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 
 		t.Run("Add non expiring key", func(t *testing.T) {
 			cmd := apikey.AddCommand{OrgID: 1, Name: "non-expiring", Key: "asd1", SecondsToLive: 0}
-			_, err := ss.AddAPIKey(context.Background(), &cmd)
+			_, err := ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			query := apikey.GetByNameQuery{KeyName: "non-expiring", OrgID: 1}
-			key, err := ss.GetApiKeyByName(context.Background(), &query)
+			key, err := ss.GetApiKeyByName(t.Context(), &query)
 			assert.Nil(t, err)
 			assert.Nil(t, key.Expires)
 		})
@@ -100,11 +99,11 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 		t.Run("Add an expiring key", func(t *testing.T) {
 			// expires in one hour
 			cmd := apikey.AddCommand{OrgID: 1, Name: "expiring-in-an-hour", Key: "asd2", SecondsToLive: 3600}
-			_, err := ss.AddAPIKey(context.Background(), &cmd)
+			_, err := ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			query := apikey.GetByNameQuery{KeyName: "expiring-in-an-hour", OrgID: 1}
-			key, err := ss.GetApiKeyByName(context.Background(), &query)
+			key, err := ss.GetApiKeyByName(t.Context(), &query)
 			assert.Nil(t, err)
 
 			assert.True(t, *key.Expires >= timeNow().Unix())
@@ -120,16 +119,16 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 		t.Run("Last Used At datetime update", func(t *testing.T) {
 			// expires in one hour
 			cmd := apikey.AddCommand{OrgID: 1, Name: "last-update-at", Key: "asd3", SecondsToLive: 3600}
-			key, err := ss.AddAPIKey(context.Background(), &cmd)
+			key, err := ss.AddAPIKey(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			assert.Nil(t, key.LastUsedAt)
 
-			err = ss.UpdateAPIKeyLastUsedDate(context.Background(), key.ID)
+			err = ss.UpdateAPIKeyLastUsedDate(t.Context(), key.ID)
 			require.NoError(t, err)
 
 			query := apikey.GetByNameQuery{KeyName: "last-update-at", OrgID: 1}
-			key, err = ss.GetApiKeyByName(context.Background(), &query)
+			key, err = ss.GetApiKeyByName(t.Context(), &query)
 			assert.Nil(t, err)
 			assert.NotNil(t, key.LastUsedAt)
 		})
@@ -137,28 +136,28 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 		t.Run("Add a key with negative lifespan", func(t *testing.T) {
 			// expires in one day
 			cmd := apikey.AddCommand{OrgID: 1, Name: "key-with-negative-lifespan", Key: "asd3", SecondsToLive: -3600}
-			_, err := ss.AddAPIKey(context.Background(), &cmd)
+			_, err := ss.AddAPIKey(t.Context(), &cmd)
 			assert.EqualError(t, err, apikey.ErrInvalidExpiration.Error())
 
 			query := apikey.GetByNameQuery{KeyName: "key-with-negative-lifespan", OrgID: 1}
-			_, err = ss.GetApiKeyByName(context.Background(), &query)
+			_, err = ss.GetApiKeyByName(t.Context(), &query)
 			assert.EqualError(t, err, "invalid API key")
 		})
 
 		t.Run("Add keys", func(t *testing.T) {
 			// never expires
 			cmd := apikey.AddCommand{OrgID: 1, Name: "key1", Key: "key1", SecondsToLive: 0}
-			_, err := ss.AddAPIKey(context.Background(), &cmd)
+			_, err := ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			// expires in 1s
 			cmd = apikey.AddCommand{OrgID: 1, Name: "key2", Key: "key2", SecondsToLive: 1}
-			_, err = ss.AddAPIKey(context.Background(), &cmd)
+			_, err = ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			// expires in one hour
 			cmd = apikey.AddCommand{OrgID: 1, Name: "key3", Key: "key3", SecondsToLive: 3600}
-			_, err = ss.AddAPIKey(context.Background(), &cmd)
+			_, err = ss.AddAPIKey(t.Context(), &cmd)
 			assert.Nil(t, err)
 
 			// advance mocked getTime by 1s
@@ -173,12 +172,12 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 		t.Run("Testing API Duplicate Key Errors", func(t *testing.T) {
 			t.Run("Given saved api key", func(t *testing.T) {
 				cmd := apikey.AddCommand{OrgID: 0, Name: "duplicate", Key: "asd"}
-				_, err := ss.AddAPIKey(context.Background(), &cmd)
+				_, err := ss.AddAPIKey(t.Context(), &cmd)
 				assert.Nil(t, err)
 
 				t.Run("Add API Key with existing Org ID and Name", func(t *testing.T) {
 					cmd := apikey.AddCommand{OrgID: 0, Name: "duplicate", Key: "asd"}
-					_, err = ss.AddAPIKey(context.Background(), &cmd)
+					_, err = ss.AddAPIKey(t.Context(), &cmd)
 					assert.EqualError(t, err, apikey.ErrDuplicate.Error())
 				})
 			})
@@ -210,7 +209,7 @@ func testIntegrationApiKeyDataAccess(t *testing.T, fn getStore) {
 				store := fn(db)
 				seedApiKeys(t, store, 10)
 
-				res, err := store.GetAllAPIKeys(context.Background(), 1)
+				res, err := store.GetAllAPIKeys(t.Context(), 1)
 				require.NoError(t, err)
 				assert.Equal(t, tt.expectedAllNumKeys, len(res))
 			})
