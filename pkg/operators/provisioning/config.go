@@ -352,20 +352,10 @@ func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
 	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
 }
 
-var sdkInformerSupplier = operator.NewSelectingInformerSupplier(
-	simple.DefaultInformerSupplier,
-	operator.NewPeriodicList(operator.PeriodicListOptions{}),
-)
-
 // sdkAppConfig uses the same API configuration as the generated provisioning
 // client. Call it after ControllerDeps has built that client.
 func (c *ProvisioningRunner) sdkAppConfig() simple.AppConfig {
-	cfg := *c.provisioningRESTCfg
-	cfg.APIPath = "/apis"
-	return simple.AppConfig{
-		KubeConfig:     cfg,
-		InformerConfig: simple.AppInformerConfig{InformerSupplier: sdkInformerSupplier},
-	}
+	return runner.NewSDKAppConfig(*c.provisioningRESTCfg, operator.NewPeriodicList(operator.PeriodicListOptions{}))
 }
 
 // ControllerInformer returns the delta source and queue settings of the
