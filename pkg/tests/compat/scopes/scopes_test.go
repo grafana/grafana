@@ -113,8 +113,7 @@ type scopeAPI struct {
 	versions map[string][]string
 }
 
-// Record a reason when a discovered resource needs an external fixture or is
-// covered by a separate compatibility package.
+// Explain each waiver and add a TODO for any coverage the suite can add later.
 var scopeResourceWaivers = map[string]string{}
 
 func newHelper(t *testing.T) *scopeAPI {
@@ -149,6 +148,18 @@ func uncoveredScopeResources(served map[schema.GroupResource]compat.Resource, co
 	}
 	slices.Sort(missing)
 	return missing
+}
+
+func TestUncoveredScopeResources(t *testing.T) {
+	served := map[schema.GroupResource]compat.Resource{
+		gv.WithResource("scopes").GroupResource():                {Kind: "Scope"},
+		gv.WithResource("newscopes").GroupResource():             {Kind: "NewScope"},
+		gv.WithResource("externalscopes").GroupResource():        {Kind: "ExternalScope"},
+		{Group: "dashboard.grafana.app", Resource: "dashboards"}: {Kind: "Dashboard"},
+	}
+	covered := []fixture{{resource: "scopes", kind: "Scope"}}
+	waivers := map[string]string{"externalscopes": "requires an external provider"}
+	require.Equal(t, []string{"newscopes"}, uncoveredScopeResources(served, covered, waivers))
 }
 
 func (f fixture) gvr(version string) schema.GroupVersionResource {

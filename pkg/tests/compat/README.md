@@ -64,8 +64,7 @@ Only add fixtures.
 Change or remove a fixture only together with the older versions that check it.
 
 The Scopes suite requires a fixture or a documented waiver for every namespaced Scopes CRUD resource it discovers.
-When the older build's setup does not create a fixture for a resource, put the new fixture and its phases in a separate `scopes-<resource>` compatibility package and name that package in the waiver.
-The runner executes all three phases of the new package on the newer build with its own database until the older build ships that package.
+For a temporary waiver, record why the suite cannot cover the resource and add a TODO beside the entry describing the coverage to add.
 
 ## Running locally
 
