@@ -120,7 +120,13 @@ describe('getAppManifests', () => {
   });
 
   it('keeps the declared UI fields of a kind', async () => {
-    const ui = { icon: 'apps', route: '/a/my-app/widgets/{name}', label: 'widget', labelPlural: 'widgets' };
+    const ui = {
+      icon: 'apps',
+      route: '/a/my-app/widgets/{name}',
+      createRoute: '/a/my-app/widgets/new',
+      label: 'widget',
+      labelPlural: 'widgets',
+    };
     const kind = { kind: 'Widget', resource: 'widgets', scope: 'Namespaced', folderScoped: false };
     respondWith([
       {

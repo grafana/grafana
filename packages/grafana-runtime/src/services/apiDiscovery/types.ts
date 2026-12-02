@@ -77,6 +77,8 @@ export interface AppManifestKindUI {
   readonly icon?: string;
   /** Path of the page of one object, with `{name}` in place of its name. */
   readonly route?: string;
+  /** Path of the page that creates an object of the kind. */
+  readonly createRoute?: string;
   /** English name as it reads inside a sentence. */
   readonly label?: string;
   /** The plural of `label`. */

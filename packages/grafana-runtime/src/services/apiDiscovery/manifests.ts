@@ -19,6 +19,7 @@ const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
 const UI_STRING_FIELDS: Record<keyof AppManifestKindUI, true> = {
   icon: true,
   route: true,
+  createRoute: true,
   label: true,
   labelPlural: true,
 };
@@ -95,7 +96,7 @@ function toAppManifestKind(manifestKind: AppManifestKind): AppManifestKind {
     scope,
     folderScoped,
     extensions: ui && {
-      ui: { icon: ui.icon, route: ui.route, label: ui.label, labelPlural: ui.labelPlural },
+      ui: { icon: ui.icon, route: ui.route, createRoute: ui.createRoute, label: ui.label, labelPlural: ui.labelPlural },
     },
   };
 }
