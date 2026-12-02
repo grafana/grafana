@@ -201,6 +201,17 @@ func TestCascadeDelete_DoesNotRecordTheRequesterFor(t *testing.T) {
 		require.Zero(t, status.calls)
 	})
 
+	t.Run("a repository-managed folder", func(t *testing.T) {
+		setRequesterToggles(t, true)
+		store, status, s := newRequesterStore()
+		store.existing["root"].Annotations = map[string]string{utils.AnnoKeyManagerKind: string(utils.ManagerKindRepo)}
+
+		_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
+		require.NoError(t, err)
+		require.Zero(t, status.calls, "a status write would be routed to the repository")
+		require.NotNil(t, store.existing["root"].DeletionTimestamp, "the delete still goes ahead")
+	})
+
 	t.Run("a dry run", func(t *testing.T) {
 		setRequesterToggles(t, true)
 		_, status, s := newRequesterStore()

@@ -746,7 +746,9 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	// none (e.g. an access policy) leave it empty.
 	requester := cascadeDeleteRequesterOf(user)
 	leftover := f.Status.CascadeDelete != nil && f.Status.CascadeDelete.Requester != nil
-	if s.status == nil || len(options.DryRun) > 0 || terminating || (requester == nil && !leftover) {
+	// TODO: a repository-managed folder is not stamped because apistore routes a separate status write to the
+	// repository; the proper fix is to write the status in the initial delete, as the store does for the finalizer.
+	if s.status == nil || len(options.DryRun) > 0 || terminating || isRepoManaged(f) || (requester == nil && !leftover) {
 		return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
 	}
 	// Check the caller's preconditions before the stamped version replaces them.
