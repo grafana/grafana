@@ -389,7 +389,7 @@ function getSupportedCurrent(variable: VariableKind): PredefinedVariableCurrent 
  * runtime origin, so the save path can tell an override from the default without a refetch.
  * A saved value for a different origin (shadowed or moved) is ignored.
  */
-export function applyPredefinedValueOverrides(
+function applyPredefinedValueOverrides(
   variables: VariableKind[],
   values: UseCrossDashboardVariables['values']
 ): VariableKind[] {
