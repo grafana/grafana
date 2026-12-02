@@ -56,7 +56,7 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 
 	// A candidate still needs to match a route; otherwise the API server
 	// handles it, including requests whose escaped paths bypass the index.
-	mux.Handle(fallbackPattern, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The path is a route's, since paths the apiserver serves are never
 		// mounted, so an undeclared method is refused here rather than passed on
 		// to answer 404.
@@ -65,12 +65,24 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 			return
 		}
 		next.ServeHTTP(w, r)
-	}))
+	})
+	mux.Handle(fallbackPattern, fallback)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !index.candidate(r.URL) {
 			next.ServeHTTP(w, r)
 			return
+		}
+		// Every escaped path is a candidate, including the API server's own.
+		// ServeMux cleans and redirects a path before it reaches the fallback,
+		// so one that no route matches is handed to the fallback directly.
+		// Only ServeMux.ServeHTTP sets a route's path values, so a path that
+		// does match is still served through it.
+		if r.URL.RawPath != "" {
+			if _, pattern := mux.Handler(r); pattern == fallbackPattern {
+				fallback.ServeHTTP(w, r)
+				return
+			}
 		}
 		mux.ServeHTTP(w, r)
 	})
