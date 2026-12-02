@@ -198,6 +198,9 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 	var sub Subscription = ready
 	if verified != nil {
 		verified.readySubscription = ready
+		verified.close = sync.OnceValue(raw.Unsubscribe)
+		// Unsubscribe wakes the receive loop when the subscription is canceled.
+		context.AfterFunc(verified.ctx, func() { _ = verified.close() })
 		sub = verified
 	}
 	if removeReconnect != nil {
@@ -220,6 +223,7 @@ type verifiedSubscription struct {
 	*readySubscription
 	ctx     context.Context
 	cancel  context.CancelFunc
+	close   func() error
 	deliver natsclient.MsgHandler
 	onError func(error)
 	onGap   func()
@@ -256,27 +260,33 @@ func (s *verifiedSubscription) WaitReady(ctx context.Context) error {
 
 func (s *verifiedSubscription) Unsubscribe() error {
 	s.cancel()
-	return s.Subscription.Unsubscribe()
+	return s.close()
 }
 
-func (s *verifiedSubscription) run(msg *natsclient.Msg) {
+func (s *verifiedSubscription) run(first *natsclient.Msg) {
+	// Msgs wakes on a broker permission error while waiting for messages.
+	if first != nil && s.ctx.Err() == nil {
+		s.deliver(first)
+	}
 	for s.ctx.Err() == nil {
-		if msg != nil {
-			s.deliver(msg)
-		}
-		next, err := s.NextMsgWithContext(s.ctx)
-		switch {
-		case errors.Is(err, natsclient.ErrSlowConsumer):
-			if s.ctx.Err() == nil && s.onGap != nil {
-				s.onGap()
+		for msg, err := range s.Msgs() {
+			if s.ctx.Err() != nil {
+				return
 			}
-		case err != nil:
-			if s.ctx.Err() == nil && s.onError != nil {
-				s.onError(err)
+			switch {
+			case errors.Is(err, natsclient.ErrSlowConsumer):
+				if s.onGap != nil {
+					s.onGap()
+				}
+			case err != nil:
+				if s.onError != nil {
+					s.onError(err)
+				}
+				return
+			default:
+				s.deliver(msg)
 			}
-			return
 		}
-		msg = next
 	}
 }
 

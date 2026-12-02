@@ -88,6 +88,86 @@ func TestVerifiedSubscriptionRejectsDeniedSubject(t *testing.T) {
 	require.NoError(t, allowed.WaitReady(ctx))
 }
 
+func TestVerifiedSubscriptionCancellationStopsReceive(t *testing.T) {
+	subscriber := newTestSubscriber(t, startTestServer(t))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	sub, err := subscriber.Subscribe(ctx, "grafana.canceled", func(string, []byte) {}, WithVerifiedReadiness(nil))
+	require.NoError(t, err)
+	ready, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	require.NoError(t, sub.WaitReady(ready))
+
+	cancel()
+	require.Eventually(t, func() bool {
+		return !sub.(*verifiedSubscription).IsValid()
+	}, time.Second, time.Millisecond)
+	require.NoError(t, sub.Unsubscribe())
+}
+
+func TestVerifiedSubscriptionReportsPermissionDeniedAfterReconnect(t *testing.T) {
+	const subject = "grafana.allowed-at-start"
+	denied, err := natsserver.NewServer(&natsserver.Options{
+		Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true, NoAuthUser: "pilot",
+		Users: []*natsserver.User{{
+			Username: "pilot",
+			Permissions: &natsserver.Permissions{Subscribe: &natsserver.SubjectPermission{
+				Deny: []string{subject},
+			}},
+		}},
+	})
+	require.NoError(t, err)
+	go denied.Start()
+	t.Cleanup(denied.Shutdown)
+	require.True(t, denied.ReadyForConnections(time.Second))
+
+	broker, err := natsserver.NewServer(&natsserver.Options{
+		Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true,
+	})
+	require.NoError(t, err)
+	go broker.Start()
+	t.Cleanup(broker.Shutdown)
+	require.True(t, broker.ReadyForConnections(time.Second))
+
+	cfg := setting.NATSSettings{Enabled: true, Mode: setting.NATSModeExternal, ClientURLs: []string{broker.ClientURL()}}
+	subscriber := newSubscriber(log.NewNopLogger(), newSubscriberMetrics(), newConfig(cfg, nil))
+	t.Cleanup(subscriber.close)
+	require.NoError(t, subscriber.starting(t.Context()))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	failed := make(chan error, 1)
+	received := make(chan struct{}, 1)
+	sub, err := subscriber.Subscribe(ctx, subject, func(_ string, _ []byte) {
+		received <- struct{}{}
+	}, WithVerifiedReadiness(func(err error) {
+		failed <- err
+	}), WithOnReconnect(func() {}))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, sub.Unsubscribe()) }()
+	require.NoError(t, sub.WaitReady(ctx))
+
+	pub := newTestPublisher(t, broker)
+	require.NoError(t, pub.Publish(ctx, subject, []byte("before reconnect")))
+	select {
+	case <-received:
+	case <-ctx.Done():
+		t.Fatal("subscription never delivered on the first broker")
+	}
+
+	conn, err := subscriber.get(ctx)
+	require.NoError(t, err)
+	require.NoError(t, conn.SetServerPool([]string{denied.ClientURL()}))
+	require.NoError(t, conn.ForceReconnect())
+	select {
+	case err := <-failed:
+		require.ErrorIs(t, err, natsclient.ErrPermissionViolation)
+		require.Equal(t, denied.ClientURL(), conn.ConnectedUrl())
+	case <-ctx.Done():
+		t.Fatal("the denied subscription did not report its loss of delivery")
+	}
+}
+
 func TestVerifiedSubscriptionAfterBrokerLimit(t *testing.T) {
 	server, err := natsserver.NewServer(&natsserver.Options{
 		DontListen: true, NoLog: true, NoSigs: true, MaxSubs: 1,
