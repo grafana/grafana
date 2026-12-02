@@ -57,7 +57,7 @@ interface CoreKindInfo extends KindInfo {
 /**
  * Kinds Grafana serves itself, each described once: what it is called, which icon it gets and where
  * its pages are, so that every list of mixed kinds shows a kind the same way. A feature that needs to
- * know more about a kind, such as how to list it, spreads the kind's row into an entry of its own.
+ * know more about a kind, such as how to list it, keeps that by the kind's row.
  */
 export const CORE_KINDS = {
   // No `getCreateRoute`: a folder is created in a drawer, with no page of its own
