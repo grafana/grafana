@@ -629,6 +629,12 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		err := search(proxy, "", "stacks-4", "get")
 		require.Equal(t, codes.Unavailable, status.Code(err))
 		require.Equal(t, clusterHybridBeforeQuotaReason, AsErrorResult(err).GetReason())
+
+		s.rateLimitDisabled = true
+		t.Cleanup(func() { s.rateLimitDisabled = false })
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-4", "get")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
 	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
 		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)

@@ -250,6 +250,9 @@ func (s *searchServer) clusterHybridTenantQuotaBucket(user types.AuthInfo, key *
 	if err != nil || ns.OrgID <= 0 {
 		return "", status.Error(codes.InvalidArgument, "invalid cluster search quota tenant")
 	}
+	if s.rateLimitDisabled {
+		return "", nil
+	}
 	if s.rateLimiter == nil {
 		return "", clusterHybridUnavailableBeforeQuota("cluster search tenant rate limiter unavailable")
 	}

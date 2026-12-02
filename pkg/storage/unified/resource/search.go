@@ -534,6 +534,7 @@ type searchServer struct {
 	queryCache                vector.QueryEmbeddingCache
 	queryCacheMaxPerTenant    int
 	rateLimiter               vector.RateLimiter
+	rateLimitDisabled         bool
 	rateLimitPerTenant        int
 	rateLimitWindow           time.Duration
 	collectionAllowlist       vector.CollectionAllowlist
@@ -690,6 +691,7 @@ func newSearchServer(opts SearchOptions, storage StorageBackend, vectorBackend v
 		queryCache:                opts.QueryCache,
 		queryCacheMaxPerTenant:    opts.QueryCacheMaxPerTenant,
 		rateLimiter:               opts.RateLimiter,
+		rateLimitDisabled:         opts.RateLimitDisabled,
 		rateLimitPerTenant:        opts.RateLimitPerTenant,
 		rateLimitWindow:           opts.RateLimitWindow,
 		collectionAllowlist:       vector.NewCollectionAllowlist(opts.AllowedInternalCollections, opts.AllowedExternalCollections),
@@ -1290,7 +1292,7 @@ const clusterSearchQuotaPrefix = ClusterNamespace + ":"
 // request must be rejected (over quota or limiter unreachable), nil
 // when it should proceed.
 func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, user types.AuthInfo, namespace string) error {
-	if s.rateLimiter == nil {
+	if s.rateLimitDisabled || s.rateLimiter == nil {
 		return nil
 	}
 	bucket := namespace

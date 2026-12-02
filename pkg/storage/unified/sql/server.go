@@ -307,6 +307,7 @@ func withSearchClient(opts *ServerOptions, resourceOpts *resource.ResourceServer
 
 func withSearch(opts *ServerOptions, resourceOpts *resource.ResourceServerOptions) error {
 	resourceOpts.Search = opts.SearchOptions
+	resourceOpts.Search.RateLimitDisabled = !opts.Cfg.VectorRateLimitEnabled
 	resourceOpts.IndexMetrics = opts.IndexMetrics
 	resourceOpts.OwnsIndexFn = opts.OwnsIndexFn
 
