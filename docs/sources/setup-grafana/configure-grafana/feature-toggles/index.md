@@ -102,7 +102,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `pyroscopeUTF8LabelNames`            | Enables support for UTF-8 label names in Pyroscope label selectors                                                             |
 | `grafana.viewPanelPane`              | Enables the sidebar pane with new toggles and options in panel view mode                                                       |
 | `splashScreen`                       | Enables the splash screen modal for introducing new Grafana features on first session                                          |
-| `table.refresh`                      | Enables the refreshed table experience: reworked column headers and free-form column interactions                              |
+| `table.refresh`                      | Enables the refreshed table experience: reworked column headers and column interactions                                        |
 | `dataviz.tabularNums`                | Enables tabular numerals for visualization legend values                                                                       |
 | `grafana.dynamicTraceToLogs`         | Check for the existence of logs when linking from the Trace View                                                               |
 | `grafana.dashboardsAutoHeightPanels` | Enables the auto-height feature for dashboard panels                                                                           |

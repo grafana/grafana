@@ -3105,7 +3105,7 @@ var (
 		},
 		{
 			Name:        "table.refresh",
-			Description: "Enables the refreshed table experience: reworked column headers and free-form column interactions",
+			Description: "Enables the refreshed table experience: reworked column headers and column interactions",
 			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",

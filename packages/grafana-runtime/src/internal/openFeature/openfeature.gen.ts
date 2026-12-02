@@ -432,7 +432,7 @@ export const FlagKeys = {
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
   /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
   TableInspectDataTableNG: "table.inspectDataTableNG",
-  /** Enables the refreshed table experience: reworked column headers and free-form column interactions */
+  /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
   /** Enables shared crosshair in table panel */
   TableSharedCrosshair: "tableSharedCrosshair",
@@ -2748,7 +2748,7 @@ export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOpti
 };
 
 /**
- * Enables the refreshed table experience: reworked column headers and free-form column interactions
+ * Enables the refreshed table experience: reworked column headers and column interactions
  *
  * **Details:**
  * - flag key: `table.refresh`
