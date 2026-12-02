@@ -93,7 +93,7 @@ func ensureOutputDir(path string) error {
 	if strings.HasSuffix(path, ".json") {
 		return cli.Exit(fmt.Sprintf("%s names a file; pass a directory to write every version, or select one with --api-version", path), 1)
 	}
-	return os.MkdirAll(path, 0750)
+	return os.MkdirAll(path, 0o750)
 }
 
 func writeSpecFile(path string, oas *spec3.OpenAPI) error {
