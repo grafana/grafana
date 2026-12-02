@@ -7,7 +7,7 @@ import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Button, Card, LinkButton, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
 import { type Repository } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, findKindByResource, useKinds } from 'app/core/kinds/coreKinds';
 
 import { RepoIcon } from '../Shared/RepoIcon';
 import { StatusBadge } from '../Shared/StatusBadge';
@@ -35,6 +35,7 @@ export function RepositoryListItem({ repository }: Props) {
   const { metadata, spec, status } = repository;
   const name = metadata?.name ?? '';
   const styles = useStyles2(getStyles);
+  const kinds = useKinds();
   // A provisioned repository is configured wherever it was provisioned from, so it is read-only
   // here. Being managed is the broader condition: a manager that allows edits still gets the
   // badge, without the read-only treatment.
@@ -102,7 +103,7 @@ export function RepositoryListItem({ repository }: Props) {
           {status?.stats?.length && (
             <Stack gap={1} direction="row" wrap>
               {status.stats.map((stat, index) => {
-                const kind = findKindByResource(stat.group, stat.resource);
+                const kind = findKindByResource(stat.group, stat.resource, kinds);
                 return (
                   <LinkButton
                     key={index}

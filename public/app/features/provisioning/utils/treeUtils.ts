@@ -2,7 +2,7 @@ import { t } from '@grafana/i18n';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { type IconName } from '@grafana/ui';
 import { type ResourceListItem } from 'app/api/clients/provisioning/v0alpha1';
-import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, findKindByResource, getKinds } from 'app/core/kinds/coreKinds';
 
 import { type FileDetails, type FlatTreeItem, type SyncStatus, type TreeItem } from '../types';
 
@@ -20,7 +20,11 @@ function isFileDetails(obj: unknown): obj is FileDetails {
   return typeof obj === 'object' && obj !== null && 'path' in obj && 'hash' in obj;
 }
 
-export function mergeFilesAndResources(files: unknown[], resources: ResourceListItem[]): MergedItem[] {
+export function mergeFilesAndResources(
+  files: unknown[],
+  resources: ResourceListItem[],
+  kinds: readonly KindInfo[] = getKinds()
+): MergedItem[] {
   const merged = new Map<string, MergedItem>();
   const inferredFolders = new Set<string>();
 
@@ -46,7 +50,7 @@ export function mergeFilesAndResources(files: unknown[], resources: ResourceList
   // Merge resources
   for (const resource of resources) {
     const path = resource.path.replace(/\/+$/, '');
-    if (!path && findKindByResource(resource.group, resource.resource) !== CORE_KINDS.folder) {
+    if (!path && findKindByResource(resource.group, resource.resource, kinds) !== CORE_KINDS.folder) {
       continue;
     }
     const existing = merged.get(path);
@@ -61,9 +65,13 @@ export function mergeFilesAndResources(files: unknown[], resources: ResourceList
 }
 
 /** The kind of a tree item, or undefined for a plain file. */
-export function getTreeItemKind(path: string, resource?: ResourceListItem): KindInfo | undefined {
+export function getTreeItemKind(
+  path: string,
+  resource?: ResourceListItem,
+  kinds: readonly KindInfo[] = getKinds()
+): KindInfo | undefined {
   if (resource) {
-    return findKindByResource(resource.group, resource.resource);
+    return findKindByResource(resource.group, resource.resource, kinds);
   }
   // Inferred folder (no extension means it's a folder from file paths). Unsynced files stay plain
   // files: don't infer Dashboard from .json
@@ -122,7 +130,7 @@ function calculateFolderStatus(node: TreeItem): SyncStatus | undefined {
   return node.status;
 }
 
-export function buildTree(mergedItems: MergedItem[]): TreeItem[] {
+export function buildTree(mergedItems: MergedItem[], kinds: readonly KindInfo[] = getKinds()): TreeItem[] {
   const nodeMap = new Map<string, TreeItem>();
   const roots: TreeItem[] = [];
   const mergedByPath = new Map(mergedItems.map((item) => [item.path, item]));
@@ -131,7 +139,7 @@ export function buildTree(mergedItems: MergedItem[]): TreeItem[] {
   // Create all nodes (files, dashboards, folders)
   for (const item of mergedItems) {
     const kind =
-      !item.resource && item.file?.hash === '' ? CORE_KINDS.folder : getTreeItemKind(item.path, item.resource);
+      !item.resource && item.file?.hash === '' ? CORE_KINDS.folder : getTreeItemKind(item.path, item.resource, kinds);
     const isFolderMetadata = isFolderMetadataPath(item.path);
     // Show sync status for any provisioned resource kind (Folder, Dashboard, Playlist, ...) or for
     // unsynced .json files that haven't been turned into a resource yet. `kind` is only unset for

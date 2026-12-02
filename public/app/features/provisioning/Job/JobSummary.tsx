@@ -1,7 +1,8 @@
 import { t } from '@grafana/i18n';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { Icon, InteractiveTable, Stack } from '@grafana/ui';
 import { type JobResourceSummary } from 'app/api/clients/provisioning/v0alpha1';
-import { findKind } from 'app/core/kinds/coreKinds';
+import { findKind, useKinds } from 'app/core/kinds/coreKinds';
 
 type SummaryCell = {
   row: {
@@ -17,10 +18,10 @@ const COUNTERS = ['create', 'update', 'delete', 'write', 'noop', 'error', 'warni
  * plugin serves its own group, so the job reports one row per plugin for what the user asked for
  * as a single kind.
  */
-function aggregateByKind(summary: JobResourceSummary[]): JobResourceSummary[] {
+function aggregateByKind(summary: JobResourceSummary[], kinds: readonly KindInfo[]): JobResourceSummary[] {
   const merged = new Map<string, JobResourceSummary>();
   for (const item of summary) {
-    const group = findKind(item.group, item.kind)?.group ?? item.group;
+    const group = findKind(item.group, item.kind, kinds)?.group ?? item.group;
     const key = `${group ?? ''}/${item.kind ?? ''}`;
     const existing = merged.get(key);
     if (!existing) {
@@ -39,12 +40,12 @@ function aggregateByKind(summary: JobResourceSummary[]): JobResourceSummary[] {
   return Array.from(merged.values());
 }
 
-const getSummaryColumns = () => [
+const getSummaryColumns = (kinds: readonly KindInfo[]) => [
   {
     id: 'resource',
     header: t('provisioning.job-summary.column-resource', 'Resource'),
     cell: ({ row: { original: item } }: SummaryCell) => {
-      const info = findKind(item.group, item.kind);
+      const info = findKind(item.group, item.kind, kinds);
       const kind = info?.getLabel() || item.kind || t('provisioning.job-summary.unknown-kind', 'Unknown');
       return (
         <Stack direction="row" alignItems="center" gap={1}>
@@ -99,11 +100,12 @@ interface Props {
 }
 
 export function JobSummary({ summary }: Props) {
+  const kinds = useKinds();
   return (
     <Stack direction="column" gap={2}>
       <InteractiveTable
-        data={aggregateByKind(summary)}
-        columns={getSummaryColumns()}
+        data={aggregateByKind(summary, kinds)}
+        columns={getSummaryColumns(kinds)}
         getRowId={(item) => `${item.group ?? ''}/${item.kind ?? ''}`}
         pageSize={10}
       />

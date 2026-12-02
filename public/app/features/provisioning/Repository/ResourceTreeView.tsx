@@ -25,7 +25,7 @@ import {
   useGetRepositoryResourcesQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
-import { findKindByResource } from 'app/core/kinds/coreKinds';
+import { findKindByResource, useKinds } from 'app/core/kinds/coreKinds';
 
 import { type FlatTreeItem, type TreeItem } from '../types';
 import { getRepoFileUrl, getRepoHrefForProvider } from '../utils/git';
@@ -70,6 +70,7 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
   const resourceFilterLabelId = useId();
   // Folder paths that are currently unfolded. Only the repository root (empty path) starts unfolded.
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set(['']));
+  const kinds = useKinds();
 
   const isLoading = filesQuery.isLoading || resourcesQuery.isLoading;
 
@@ -84,26 +85,26 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
 
   const resourceFilterOptions: Array<ComboboxOption<string>> = useMemo(() => {
     const options = resourcesQuery.data?.items?.map(({ group, resource }) => {
-      const kind = findKindByResource(group, resource);
+      const kind = findKindByResource(group, resource, kinds);
       const value = getResourceFilterKey(kind, group, resource);
       return { label: kind?.getPluralLabel() ?? resource, description: value, value };
     });
     return Array.from(new Map(options?.map((option) => [option.value, option])).values());
-  }, [resourcesQuery.data?.items]);
+  }, [resourcesQuery.data?.items, kinds]);
 
   const tree = useMemo(() => {
     const files = filesQuery.data?.items ?? [];
     const resources = resourcesQuery.data?.items ?? [];
 
-    const merged = mergeFilesAndResources(files, resources);
-    const built = buildTree(merged);
+    const merged = mergeFilesAndResources(files, resources, kinds);
+    const built = buildTree(merged, kinds);
 
     // Filter by status before search: status filtering relies on the aggregate folder statuses
     // computed by buildTree, which filterTree would leave stale after pruning hidden children.
     const filtered = filterByStatusAndResources(built, statusFilter, resourceFilter);
 
     return searchQuery ? filterTree(filtered, searchQuery) : filtered;
-  }, [filesQuery.data?.items, resourcesQuery.data?.items, searchQuery, statusFilter, resourceFilter]);
+  }, [filesQuery.data?.items, resourcesQuery.data?.items, searchQuery, statusFilter, resourceFilter, kinds]);
 
   // A search or a filter narrows the tree, so ignore the folded state while any is
   // active to keep every matching item visible instead of hidden inside a collapsed folder.

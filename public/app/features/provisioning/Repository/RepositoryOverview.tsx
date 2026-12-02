@@ -17,7 +17,7 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { type Repository, type ResourceCount } from 'app/api/clients/provisioning/v0alpha1';
-import { findKindByResource } from 'app/core/kinds/coreKinds';
+import { findKindByResource, useKinds } from 'app/core/kinds/coreKinds';
 
 import { RecentJobs } from '../Job/RecentJobs';
 import { QuotaLimitNote } from '../Shared/QuotaLimitNote';
@@ -51,6 +51,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
   const { conditions, quota } = status ?? {};
   const webhookURL = getWebhookURL(repo);
   const { lgColumn, xxlColumn } = getColumnCount(Boolean(status?.webhook));
+  const kinds = useKinds();
 
   const resourceColumns = useMemo(
     () => [
@@ -58,7 +59,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         id: 'Resource',
         header: 'Resource Type',
         cell: ({ row: { original } }: StatCell<'resource'>) => {
-          const info = findKindByResource(original.group, original.resource);
+          const info = findKindByResource(original.group, original.resource, kinds);
           return (
             <Stack direction="row" gap={1} alignItems="center">
               <Icon name={info?.icon ?? 'file-alt'} />
@@ -91,7 +92,7 @@ export function RepositoryOverview({ repo }: { repo: Repository }) {
         size: 100,
       },
     ],
-    [repoName]
+    [repoName, kinds]
   );
   return (
     <Box padding={2}>

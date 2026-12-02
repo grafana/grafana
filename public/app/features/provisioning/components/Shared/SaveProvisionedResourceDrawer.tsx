@@ -7,7 +7,7 @@ import { reportInteraction } from '@grafana/runtime';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { Button, Drawer, Stack, Text } from '@grafana/ui';
 import { type RepositoryView, useDeleteRepositoryFilesWithPathMutation } from 'app/api/clients/provisioning/v0alpha1';
-import { findKind } from 'app/core/kinds/coreKinds';
+import { findKind, useKinds } from 'app/core/kinds/coreKinds';
 import {
   AnnoKeyManagerIdentity,
   AnnoKeyManagerKind,
@@ -271,7 +271,8 @@ function FormContent({
 export function SaveProvisionedResourceDrawer(props: SaveProvisionedResourceDrawerProps) {
   // The resource carries its own identity: its API group (from apiVersion) + Kubernetes kind resolve
   // its registry entry, so callers don't pass the kind separately.
-  const kind = findKind(props.resource.apiVersion?.split('/')[0], props.resource.kind);
+  const kinds = useKinds();
+  const kind = findKind(props.resource.apiVersion?.split('/')[0], props.resource.kind, kinds);
   if (!kind) {
     // Pages only open this for known managed resources, so an unresolved kind means a bad fixture or a
     // new kind wired into a page before its registry entry exists. Warn in dev so it's a visible signal

@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/test-utils';
 
@@ -7,6 +8,7 @@ import {
   useGetRepositoryFilesQuery,
   useGetRepositoryResourcesQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { ResourceTreeView } from './ResourceTreeView';
 
@@ -307,6 +309,37 @@ describe('ResourceTreeView', () => {
       const row = await screen.findByRole('row', { name: /Orphan Dashboard/ });
       expect(within(row).getByText('Source').closest('a')).toHaveAttribute('aria-disabled', 'true');
     });
+  });
+
+  it('should link an object once a plugin adds its kind after the first render', async () => {
+    const group = 'gadgets.ext.grafana.app';
+    setupQueries(
+      [{ path: 'gadget.json', hash: 'ccc' }],
+      [{ path: 'gadget.json', hash: 'ccc', name: 'g1', title: 'My gadget', group, resource: 'gadgets' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+    const viewLink = async () =>
+      within(await screen.findByRole('row', { name: /gadget\.json|My gadget/ }))
+        .getByText('View')
+        .closest('a');
+    expect(await viewLink()).toHaveAttribute('aria-disabled', 'true');
+
+    act(() =>
+      addKinds([
+        {
+          group,
+          kind: 'Gadget',
+          resource: 'gadgets',
+          folderScoped: false,
+          getLabel: () => 'Gadget',
+          getPluralLabel: () => 'Gadgets',
+          icon: 'cube',
+          getRoute: (name) => `/a/gadget-app/gadgets/${name}`,
+        },
+      ])
+    );
+
+    expect(await viewLink()).toHaveAttribute('href', '/a/gadget-app/gadgets/g1');
   });
 
   describe('root folder', () => {
