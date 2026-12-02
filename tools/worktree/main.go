@@ -3,7 +3,7 @@
 //
 // The backend always runs from the main checkout (`backend`). Every worktree builds its own frontend into its own
 // `public/build` (`frontend` watches, `build` builds once; any other build works too), and the worktree server
-// (`serve`) serves each worktree's `public/` folder under its own `<name>.localhost` origin. State lives in
+// (`serve`) serves each worktree's `public/` folder under its own `grafana-<name>.localhost` origin. State lives in
 // ~/.grafana-worktrees: a registry entry per worktree and one Traefik file.
 package main
 
@@ -117,15 +117,15 @@ func register(root, name, description string) error {
 	if err := traefikUp(root); err != nil {
 		return err
 	}
-	fmt.Printf("Worktree %q: http://%s.localhost\n", name, name)
+	fmt.Printf("Worktree %q: http://%s\n", name, hostFor(name))
 	warnIfNotLoopback(name)
 	return nil
 }
 
 // warnIfNotLoopback explains the one failure that otherwise looks like "the page just uses the wrong frontend": the
-// backend reads the manifest from `<name>.localhost`, which some Linux resolvers do not map to loopback.
+// backend reads the manifest from `grafana-<name>.localhost`, which some Linux resolvers do not map to loopback.
 func warnIfNotLoopback(name string) {
-	host := name + ".localhost"
+	host := hostFor(name)
 	addrs, err := net.LookupHost(host)
 	for _, addr := range addrs {
 		if ip := net.ParseIP(addr); ip != nil && ip.IsLoopback() {
@@ -188,9 +188,9 @@ func buildFrontend(root string, opts options, watch bool) error {
 		args = append(args, "--env", "noTsCheck=1", "--env", "noLint=1")
 	}
 	if watch {
-		fmt.Printf("Watching %q. Refresh http://%s.localhost after each rebuild.\n", name, name)
+		fmt.Printf("Watching %q. Refresh http://%s after each rebuild.\n", name, hostFor(name))
 	} else {
-		fmt.Printf("Building %q once. Then open http://%s.localhost.\n", name, name)
+		fmt.Printf("Building %q once. Then open http://%s.\n", name, hostFor(name))
 	}
 	return runChild(root, []string{"NODE_ENV=dev"}, "pnpm", args...)
 }
@@ -210,8 +210,8 @@ func runBackend(root string, opts options) error {
 	}
 	return runChild(root, []string{
 		fmt.Sprintf("GF_SERVER_HTTP_PORT=%d", backendPort()),
-		fmt.Sprintf("GF_SERVER_DOMAIN=%s.localhost", mainName),
-		fmt.Sprintf("GF_SERVER_ROOT_URL=http://%s.localhost/", mainName),
+		"GF_SERVER_DOMAIN=" + hostFor(mainName),
+		fmt.Sprintf("GF_SERVER_ROOT_URL=http://%s/", hostFor(mainName)),
 		"GF_SECURITY_CSRF_TRUSTED_ORIGINS=*.localhost",
 		"GF_LIVE_ALLOWED_ORIGINS=*",
 	}, "make", "run")
@@ -291,8 +291,8 @@ func status() error {
 		if _, err := os.Stat(e.Path); err != nil {
 			missing = " (MISSING)"
 		}
-		fmt.Printf("%s\n  url:      http://%s.localhost\n  build:    %s\n  branch:   %s\n  path:     %s%s\n",
-			e.Name, e.Name, describeBuild(buildStateOf(e)), branchOf(e.Path), e.Path, missing)
+		fmt.Printf("%s\n  url:      http://%s\n  build:    %s\n  branch:   %s\n  path:     %s%s\n",
+			e.Name, hostFor(e.Name), describeBuild(buildStateOf(e)), branchOf(e.Path), e.Path, missing)
 	}
 	return nil
 }

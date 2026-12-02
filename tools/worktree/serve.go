@@ -64,6 +64,7 @@ type backendInfo struct {
 
 type worktreeInfo struct {
 	Name        string   `json:"name"`
+	URL         string   `json:"url"`
 	Branch      string   `json:"branch"`
 	Built       bool     `json:"built"`
 	BuiltAtMs   int64    `json:"builtAt"`
@@ -87,7 +88,7 @@ func (s *server) data() dashboardData {
 	for _, e := range entries {
 		state := buildStateOf(e)
 		info := worktreeInfo{
-			Name: e.Name, Branch: branchOf(e.Path), Built: state.Built, Description: e.Description,
+			Name: e.Name, URL: "http://" + hostFor(e.Name), Branch: branchOf(e.Path), Built: state.Built, Description: e.Description,
 			Commits: commitsAheadOfMain(e.Path),
 		}
 		if state.Built {

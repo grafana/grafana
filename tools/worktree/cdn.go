@@ -45,7 +45,7 @@ func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel, cacheContro
 }
 
 // serveCDN is a local stand-in for the CDN Grafana loads its frontend from. Each worktree has its own origin,
-// `<name>.localhost`, and this serves that worktree's `public/` folder, so `/public/build/app.js` on it is
+// `grafana-<name>.localhost`, and this serves that worktree's `public/` folder, so `/public/build/app.js` on it is
 // `<worktree>/public/build/app.js`. It never builds anything: whatever is on disk is served, whether it came from
 // `worktree:frontend`, `worktree:build` or any other build.
 func serveCDN(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +58,7 @@ func serveCDN(w http.ResponseWriter, r *http.Request) {
 
 	name, ok := nameFromHost(r.Host)
 	if !ok {
-		http.Error(w, "No worktree selected: the host must be <name>.localhost.", http.StatusNotFound)
+		http.Error(w, "No worktree selected: the host must be grafana-<name>.localhost.", http.StatusNotFound)
 		return
 	}
 	e, ok := findEntry(name)

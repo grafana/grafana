@@ -15,13 +15,19 @@ import (
 const (
 	mainName = "main"
 	// One local process answers for both the dashboard (by its own host name) and the frontend CDN (by the
-	// worktree's host name, `<name>.localhost`).
-	servePort     = 3399
-	dashboardHost = "worktrees.localhost"
+	// worktree's host name, `grafana-<name>.localhost`).
+	servePort = 3399
+	// Every host name carries the grafana- prefix so it cannot clash with another project's .localhost names.
+	hostPrefix    = "grafana-"
+	dashboardHost = hostPrefix + "worktrees.localhost"
+	traefikHost   = hostPrefix + "traefik.localhost"
 )
 
-// reservedNames are host names the setup itself uses.
+// reservedNames are worktree names whose host name the setup itself uses.
 var reservedNames = []string{"worktrees", "traefik"}
+
+// hostFor is the host name a worktree is served on.
+func hostFor(name string) string { return hostPrefix + name + ".localhost" }
 
 // backendPort is where the shared backend listens: 3000, like a plain `make run`, unless
 // GRAFANA_WORKTREES_BACKEND_PORT says another process already holds it.
@@ -38,13 +44,17 @@ var manifestFile = filepath.Join("public", "build", "assets-manifest.json")
 // frontendName is a single DNS label, the same shape the backend accepts.
 var frontendName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// nameFromHost returns the `<name>` of a `<name>.localhost[:port]` host. It is the worktree the proxy routed the
+// nameFromHost returns the `<name>` of a `grafana-<name>.localhost[:port]` host. It is the worktree the proxy routed the
 // request for, and the same rule the backend applies to pick a frontend.
 func nameFromHost(host string) (string, bool) {
 	if withoutPort, _, err := net.SplitHostPort(host); err == nil {
 		host = withoutPort
 	}
-	name, ok := strings.CutSuffix(host, ".localhost")
+	label, ok := strings.CutSuffix(host, ".localhost")
+	if !ok {
+		return "", false
+	}
+	name, ok := strings.CutPrefix(label, hostPrefix)
 	return name, ok && frontendName.MatchString(name)
 }
 

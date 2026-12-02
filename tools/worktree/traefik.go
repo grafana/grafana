@@ -15,8 +15,8 @@ const (
 	backendService   = mainName + "-be"
 	cdnService       = "frontend-cdn"
 	dashboardService = "worktrees-dashboard"
-	// worktreeHost matches every `<name>.localhost`, so one set of routes covers all worktrees.
-	worktreeHost = "HostRegexp(`^[a-z0-9-]+\\.localhost$`)"
+	// worktreeHost matches every `grafana-<name>.localhost`, so one set of routes covers all worktrees.
+	worktreeHost = "HostRegexp(`^" + hostPrefix + "[a-z0-9-]+\\.localhost$`)"
 )
 
 // backendPublicPaths are the /public paths the backend serves (plugin bundles and API docs), unlike the frontend's
@@ -39,7 +39,7 @@ func upstream(goos string, port int) map[string]any {
 }
 
 // routes is the whole Traefik configuration, the same for every worktree. Traefik forwards the Host header
-// unchanged, so the CDN and the backend each pick the worktree from `<name>.localhost` themselves. A worktree's
+// unchanged, so the CDN and the backend each pick the worktree from `grafana-<name>.localhost` themselves. A worktree's
 // built assets (/public) go to the frontend CDN and everything else to the shared backend.
 func routes(goos string) ([]byte, error) {
 	backendPaths := make([]string, 0, len(backendPublicPaths))
@@ -52,7 +52,7 @@ func routes(goos string) ([]byte, error) {
 	config := map[string]any{"http": map[string]any{
 		"routers": map[string]any{
 			// Above the worktree routes, which also match these host names.
-			"traefik-dashboard": router("Host(`traefik.localhost`)", "api@internal", 1000),
+			"traefik-dashboard": router(fmt.Sprintf("Host(`%s`)", traefikHost), "api@internal", 1000),
 			dashboardService:    router(fmt.Sprintf("Host(`%s`)", dashboardHost), dashboardService, 1000),
 			"wt-backend-assets": router(worktreeHost+" && ("+strings.Join(backendPaths, " || ")+")", backendService, 200),
 			"wt-assets":         router(worktreeHost+" && PathPrefix(`/public`)", cdnService, 100),

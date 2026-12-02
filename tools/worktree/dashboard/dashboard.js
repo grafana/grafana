@@ -58,7 +58,7 @@ function card(worktree) {
     {
       className: 'card',
       attributes: {
-        href: `http://${encodeURIComponent(worktree.name)}.localhost`,
+        href: worktree.url,
         target: '_blank',
         rel: 'noopener noreferrer',
       },

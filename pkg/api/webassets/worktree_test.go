@@ -21,7 +21,7 @@ func TestWorktreeAssets(t *testing.T) {
 		_, _ = w.Write(manifest)
 	}))
 	t.Cleanup(fake.Close)
-	// Each frontend is a path on the fake server instead of a `.localhost` host.
+	// Each frontend is a path on the fake server instead of a `grafana-<name>.localhost` host.
 	t.Cleanup(func(old string) func() { return func() { worktreeOriginFormat = old } }(worktreeOriginFormat))
 	worktreeOriginFormat = fake.URL + "/%s"
 
@@ -33,7 +33,7 @@ func TestWorktreeAssets(t *testing.T) {
 	dev := &setting.Cfg{Env: setting.Dev}
 
 	t.Run("reads the manifest of the frontend the host selects", func(t *testing.T) {
-		for _, host := range []string{"my-branch.localhost", "my-branch.localhost:3000"} {
+		for _, host := range []string{"grafana-my-branch.localhost", "grafana-my-branch.localhost:3000"} {
 			requested = nil
 			assets := WorktreeAssets(t.Context(), request(host), dev)
 			require.NotNil(t, assets, host)
@@ -47,13 +47,16 @@ func TestWorktreeAssets(t *testing.T) {
 			cfg  *setting.Cfg
 			host string
 		}{
-			"not in development mode": {cfg: &setting.Cfg{Env: setting.Prod}, host: "my-branch.localhost"},
+			"not in development mode": {cfg: &setting.Cfg{Env: setting.Prod}, host: "grafana-my-branch.localhost"},
 			"plain localhost":         {cfg: dev, host: "localhost:3000"},
-			"another domain":          {cfg: dev, host: "my-branch.example.com"},
-			"localhost as a suffix":   {cfg: dev, host: "my-branch.notlocalhost"},
-			"uppercase":               {cfg: dev, host: "My-Branch.localhost"},
-			"nested name":             {cfg: dev, host: "a.b.localhost"},
-			"leading hyphen":          {cfg: dev, host: "-branch.localhost"},
+			"another domain":          {cfg: dev, host: "grafana-my-branch.example.com"},
+			"localhost as a suffix":   {cfg: dev, host: "grafana-my-branch.notlocalhost"},
+			"without the prefix":      {cfg: dev, host: "my-branch.localhost"},
+			"another project's name":  {cfg: dev, host: "other-my-branch.localhost"},
+			"uppercase":               {cfg: dev, host: "grafana-My-Branch.localhost"},
+			"nested name":             {cfg: dev, host: "grafana-a.b.localhost"},
+			"empty name":              {cfg: dev, host: "grafana-.localhost"},
+			"leading hyphen":          {cfg: dev, host: "grafana--branch.localhost"},
 		}
 		for name, tt := range tests {
 			t.Run(name, func(t *testing.T) {
@@ -66,6 +69,6 @@ func TestWorktreeAssets(t *testing.T) {
 
 	t.Run("falls back when the manifest cannot be read", func(t *testing.T) {
 		fake.Close()
-		require.Nil(t, WorktreeAssets(t.Context(), request("my-branch.localhost"), dev))
+		require.Nil(t, WorktreeAssets(t.Context(), request("grafana-my-branch.localhost"), dev))
 	})
 }

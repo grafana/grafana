@@ -55,32 +55,32 @@ func TestCDN(t *testing.T) {
 	require.NoError(t, os.Symlink(secret, filepath.Join(root, "public", "link.txt")))
 
 	t.Run("serves a file from the worktree the host names", func(t *testing.T) {
-		rec := get(t, http.MethodGet, "/public/build/app.js", "a.localhost")
+		rec := get(t, http.MethodGet, "/public/build/app.js", "grafana-a.localhost")
 		require.Equal(t, http.StatusOK, rec.Code)
 		require.Equal(t, "console.log(1)", rec.Body.String())
 		require.Contains(t, rec.Header().Get("Content-Type"), "javascript")
 		require.Equal(t, "no-cache", rec.Header().Get("Cache-Control"))
-		require.Equal(t, "font/woff2", get(t, http.MethodGet, "/public/fonts/inter/x.woff2", "a.localhost").Header().Get("Content-Type"))
+		require.Equal(t, "font/woff2", get(t, http.MethodGet, "/public/fonts/inter/x.woff2", "grafana-a.localhost").Header().Get("Content-Type"))
 	})
 
 	t.Run("ignores the port in the host", func(t *testing.T) {
-		require.Equal(t, http.StatusOK, get(t, http.MethodGet, "/public/build/app.js", "a.localhost:80").Code)
+		require.Equal(t, http.StatusOK, get(t, http.MethodGet, "/public/build/app.js", "grafana-a.localhost:80").Code)
 	})
 
 	t.Run("answers a conditional request with 304", func(t *testing.T) {
-		etag := get(t, http.MethodGet, "/public/build/app.js", "a.localhost").Header().Get("ETag")
+		etag := get(t, http.MethodGet, "/public/build/app.js", "grafana-a.localhost").Header().Get("ETag")
 		require.NotEmpty(t, etag)
-		require.Equal(t, http.StatusNotModified, get(t, http.MethodGet, "/public/build/app.js", "a.localhost", "If-None-Match", etag).Code)
+		require.Equal(t, http.StatusNotModified, get(t, http.MethodGet, "/public/build/app.js", "grafana-a.localhost", "If-None-Match", etag).Code)
 	})
 
 	t.Run("serves HEAD without a body", func(t *testing.T) {
-		rec := get(t, http.MethodHead, "/public/build/app.js", "a.localhost")
+		rec := get(t, http.MethodHead, "/public/build/app.js", "grafana-a.localhost")
 		require.Equal(t, http.StatusOK, rec.Code)
 		require.Empty(t, rec.Body.String())
 	})
 
 	t.Run("refuses a host that names no registered worktree", func(t *testing.T) {
-		for _, host := range []string{"example.com", "localhost", "A.localhost", "a.b.localhost", "nope.localhost", "a.example.com"} {
+		for _, host := range []string{"example.com", "localhost", "a.localhost", "other-a.localhost", "grafana-A.localhost", "grafana-a.b.localhost", "grafana-nope.localhost", "grafana-a.example.com"} {
 			require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/public/build/app.js", host).Code, host)
 		}
 	})
@@ -91,19 +91,19 @@ func TestCDN(t *testing.T) {
 
 	t.Run("refuses paths that leave public/", func(t *testing.T) {
 		for _, target := range []string{"/public/../secret.txt", "/public/build/../../x", "/other/build/app.js", "/public/link.txt", "/public/build"} {
-			require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, target, "a.localhost").Code, target)
+			require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, target, "grafana-a.localhost").Code, target)
 		}
 	})
 
 	t.Run("refuses methods other than GET and HEAD", func(t *testing.T) {
-		require.Equal(t, http.StatusMethodNotAllowed, get(t, http.MethodPost, "/public/build/app.js", "a.localhost").Code)
+		require.Equal(t, http.StatusMethodNotAllowed, get(t, http.MethodPost, "/public/build/app.js", "grafana-a.localhost").Code)
 	})
 }
 
 func TestCDNTellsYouToBuild(t *testing.T) {
 	useHome(t)
 	newWorktree(t, "empty", map[string]string{"img/x.svg": "<svg/>"})
-	rec := get(t, http.MethodGet, "/public/build/assets-manifest.json", "empty.localhost")
+	rec := get(t, http.MethodGet, "/public/build/assets-manifest.json", "grafana-empty.localhost")
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Contains(t, rec.Body.String(), "not been built")
 }
@@ -124,8 +124,8 @@ func TestDashboard(t *testing.T) {
 	})
 
 	t.Run("does not serve itself on a worktree's host", func(t *testing.T) {
-		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/api/worktrees", "a.localhost").Code)
-		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/dashboard.js", "a.localhost").Code)
+		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/api/worktrees", "grafana-a.localhost").Code)
+		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/dashboard.js", "grafana-a.localhost").Code)
 	})
 }
 
@@ -133,8 +133,10 @@ func TestRoutes(t *testing.T) {
 	linux, err := routes("linux")
 	require.NoError(t, err)
 	text := string(linux)
-	require.Contains(t, text, "HostRegexp(`^[a-z0-9-]+\\.localhost$`) && PathPrefix(`/public`)")
+	require.Contains(t, text, "HostRegexp(`^grafana-[a-z0-9-]+\\.localhost$`) && PathPrefix(`/public`)")
 	require.Contains(t, text, "PathPrefix(`/public/plugins`)")
+	require.Contains(t, text, "Host(`grafana-traefik.localhost`)")
+	require.Contains(t, text, "Host(`grafana-worktrees.localhost`)")
 	require.Contains(t, text, "http://127.0.0.1:3399")
 	require.NotContains(t, text, "host.docker.internal")
 	require.NotContains(t, text, "Grafana-Frontend", "the proxy forwards Host; there is no per-worktree header")
@@ -188,12 +190,12 @@ func TestPrune(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for host, want := range map[string]string{"my-branch.localhost": "my-branch", "my-branch.localhost:80": "my-branch"} {
+	for host, want := range map[string]string{"grafana-my-branch.localhost": "my-branch", "grafana-my-branch.localhost:80": "my-branch"} {
 		got, ok := nameFromHost(host)
 		require.True(t, ok, host)
 		require.Equal(t, want, got)
 	}
-	for _, host := range []string{"localhost", "x.example.com", "X.localhost", "a.b.localhost", "-a.localhost", ".localhost"} {
+	for _, host := range []string{"localhost", "my-branch.localhost", "other-my-branch.localhost", "grafana-x.example.com", "grafana-X.localhost", "grafana-a.b.localhost", "grafana--a.localhost", "grafana-.localhost", ".localhost"} {
 		_, ok := nameFromHost(host)
 		require.False(t, ok, host)
 	}
@@ -211,6 +213,7 @@ func TestNames(t *testing.T) {
 		require.False(t, ok, raw)
 	}
 
+	require.Equal(t, "grafana-my-branch.localhost", hostFor("my-branch"))
 	require.Equal(t, "main", deriveName("/code/grafana"))
 	require.Equal(t, "fix-x", deriveName("/code/grafana-fix-x"))
 }

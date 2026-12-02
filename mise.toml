@@ -22,7 +22,7 @@ description = "Run the backend all worktree frontends share, from the main check
 run = "go run ./tools/worktree backend"
 
 [tasks."worktree:serve"]
-description = "Run the frontend CDN and the dashboard at http://worktrees.localhost in the foreground (the frontend tasks start it for you)"
+description = "Run the frontend CDN and the dashboard at http://grafana-worktrees.localhost in the foreground (the frontend tasks start it for you)"
 run = "go run ./tools/worktree serve"
 
 [tasks."worktree:down"]
