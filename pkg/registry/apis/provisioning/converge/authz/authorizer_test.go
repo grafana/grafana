@@ -265,3 +265,25 @@ func TestAuthorizerAuthorize(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(err))
 	})
 }
+
+// A dashboard inside a folder the same set creates is checked in the folder's
+// nearest existing ancestor, so a requester who may create in that ancestor may
+// create both.
+func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
+	client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
+		return c.Verb == utils.VerbCreate && c.Folder == "team"
+	}}
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
+		{ID: "dashboard", Action: ActionCreate, Resource: dashboards, Name: "dash", To: resolved("team")},
+	}}
+
+	authorized, err := NewAuthorizer(client, nil).Authorize(t.Context(), alice, cs)
+	require.NoError(t, err)
+	require.Len(t, authorized.Changes(), 2)
+	for _, batch := range client.batches {
+		for _, check := range batch.Checks {
+			require.Equal(t, "team", check.Folder)
+		}
+	}
+}

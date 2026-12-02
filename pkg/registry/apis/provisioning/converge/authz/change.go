@@ -21,7 +21,9 @@ type Provenance string
 const (
 	// ProvenanceObserved is a location read from Grafana storage.
 	ProvenanceObserved Provenance = "observed"
-	// ProvenanceResolved is a destination resolved from another trusted source.
+	// ProvenanceResolved is a destination resolved from another trusted source. A
+	// destination the same change set creates is given as its nearest existing
+	// ancestor, because the access client only knows stored folders.
 	ProvenanceResolved Provenance = "resolved"
 )
 
