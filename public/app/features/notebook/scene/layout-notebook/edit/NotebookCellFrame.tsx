@@ -365,6 +365,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
     [`&:focus > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
       boxShadow: `0 0 0 1px ${theme.colors.accent.main}`,
     },
+    // Forced colors strips shadows and paints every outline in one colour, so focus is told apart by dashing
+    // the comments' outline, which needs the same specificity as theirs to win.
+    [`&&&&:focus > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      '@media (forced-colors: active)': {
+        outlineStyle: 'dashed',
+      },
+    },
   }),
   frameFocusable: css({
     '&:focus': {
