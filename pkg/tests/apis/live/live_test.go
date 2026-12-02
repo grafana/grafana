@@ -196,6 +196,21 @@ func TestIntegrationLiveWebsocket(t *testing.T) {
 		legacyPath.connect(t)
 		legacyPath.subscribe(t, channel)
 
+		t.Run("editing messages", func(t *testing.T) {
+			editor := dial(t, addr, wsPath(defaultNS), helper.Org1.Admin)
+			editor.connect(t)
+			event := map[string]any{"uid": created.GetName(), "action": "editing-started", "sessionId": "edit-session"}
+			editor.waitForReply(t, editor.send(t, map[string]any{
+				"publish": map[string]any{"channel": channel, "data": event},
+			}))
+			for _, sub := range []*centrifugeConn{newPath, legacyPath} {
+				push := sub.waitForPush(t, channel)
+				var got map[string]any
+				require.NoError(t, json.Unmarshal(push.Pub.Data, &got))
+				require.Equal(t, event, got)
+			}
+		})
+
 		spec := created.Object["spec"].(map[string]any)
 		spec["title"] = "Live events (updated)"
 		updated, err := dashboards.Resource.Update(ctx, created, metav1.UpdateOptions{})

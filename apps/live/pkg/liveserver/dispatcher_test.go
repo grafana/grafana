@@ -7,9 +7,11 @@ import (
 	"encoding/pem"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/centrifugal/centrifuge"
+	"github.com/centrifugal/protocol"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authlib "github.com/grafana/authlib/types"
@@ -35,12 +37,15 @@ type recordingHandler struct {
 
 type readyCallbackHandler struct {
 	onReady func()
+	reply   model.SubscribeReply
 }
 
 func (h *readyCallbackHandler) GetHandlerForPath(string) (model.ChannelHandler, error) { return h, nil }
 
 func (h *readyCallbackHandler) OnSubscribe(_ context.Context, _ identity.Requester, _ model.SubscribeEvent) (model.SubscribeReply, backend.SubscribeStreamStatus, error) {
-	return model.SubscribeReply{Presence: true, OnSubscriptionReady: h.onReady}, backend.SubscribeStreamStatusOK, nil
+	reply := h.reply
+	reply.OnSubscriptionReady = h.onReady
+	return reply, backend.SubscribeStreamStatusOK, nil
 }
 
 func (h *readyCallbackHandler) OnPublish(_ context.Context, _ identity.Requester, _ model.PublishEvent) (model.PublishReply, backend.PublishStreamStatus, error) {
@@ -48,47 +53,89 @@ func (h *readyCallbackHandler) OnPublish(_ context.Context, _ identity.Requester
 }
 
 func TestDispatcherOnSubscriptionReady(t *testing.T) {
-	readyCalled := make(chan struct{})
-	handler := &readyCallbackHandler{onReady: func() { close(readyCalled) }}
-	d, node := newTestDispatcher(t, Options{
-		Scopes: map[string]ScopeHandler{
-			live.ScopeDatasource: ScopeHandlerFunc(func(_ context.Context, _ identity.Requester, _ string) (model.ChannelHandlerFactory, error) {
-				return handler, nil
-			}),
-		},
-	})
-	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
-	require.NoError(t, err)
-	ctx := identity.WithRequester(t.Context(),
-		&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
+	for _, tc := range []struct {
+		name       string
+		subscribed bool
+		ready      bool
+		disconnect bool
+		wantCalls  int
+	}{
+		{name: "subscribed", subscribed: true, ready: true, wantCalls: 1},
+		{name: "subscription failed", ready: true},
+		{name: "disconnect before ready", subscribed: true, disconnect: true},
+		{name: "disconnect and ready", subscribed: true, disconnect: true, ready: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls int
+				handler := &readyCallbackHandler{onReady: func() { calls++ }}
+				d, node := newTestDispatcher(t, Options{
+					Scopes: map[string]ScopeHandler{live.ScopeDatasource: Single(handler)},
+				})
+				clientCtx := centrifuge.SetCredentials(t.Context(), &centrifuge.Credentials{UserID: "u1"})
+				client, closeClient, err := centrifuge.NewClient(clientCtx, node, newDummyTransport("test"))
+				require.NoError(t, err)
+				defer func() { require.NoError(t, closeClient()) }()
+				require.True(t, client.HandleCommand(&protocol.Command{Id: 1, Connect: &protocol.ConnectRequest{}}, 0))
+				ctx := identity.WithRequester(t.Context(),
+					&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
+				const channel = "stacks-1/ds/some-uid/search"
 
-	reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: "stacks-1/ds/some-uid/search"})
-	require.NoError(t, err)
-	require.NotNil(t, reply.SubscriptionReady, "handler asking for the ready callback must get a SubscriptionReady channel")
+				reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: channel})
+				require.NoError(t, err)
+				require.NotNil(t, reply.SubscriptionReady)
+				synctest.Wait()
+				require.Zero(t, calls, "the callback must wait for the subscribe reply")
 
-	// centrifuge closes SubscriptionReady once the subscribe reply is written.
-	close(reply.SubscriptionReady)
-	select {
-	case <-readyCalled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("OnSubscriptionReady was not called after SubscriptionReady was closed")
+				if tc.subscribed {
+					require.NoError(t, client.Subscribe(channel))
+				}
+				if tc.disconnect {
+					require.NoError(t, closeClient())
+				}
+				if tc.ready {
+					close(reply.SubscriptionReady)
+				}
+				synctest.Wait()
+				require.Equal(t, tc.wantCalls, calls)
+			})
+		})
 	}
 }
 
 func TestDispatcherNoSubscriptionReadyWithoutCallback(t *testing.T) {
-	d, node := newTestDispatcher(t, Options{
-		Scopes: map[string]ScopeHandler{
-			live.ScopeGrafana: Features{"dashboard": &recordingHandler{}},
-		},
-	})
-	client, _, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
-	require.NoError(t, err)
-	ctx := identity.WithRequester(t.Context(),
-		&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
+	for _, channel := range []string{
+		"grafana/dashboard/uid/abc",
+		"watch/provisioning.grafana.app/v0alpha1/jobs/u1",
+		"stream/test/cpu",
+	} {
+		t.Run(channel, func(t *testing.T) {
+			handler := &readyCallbackHandler{reply: model.SubscribeReply{
+				Presence: true, JoinLeave: true, Recover: true, Data: []byte(`{"initial":true}`),
+			}}
+			d, node := newTestDispatcher(t, Options{
+				Scopes: map[string]ScopeHandler{
+					live.ScopeGrafana: Features{"dashboard": handler},
+					live.ScopeWatch:   Single(handler),
+					live.ScopeStream:  Single(handler),
+				},
+			})
+			client, closeClient, err := centrifuge.NewClient(t.Context(), node, newDummyTransport("test"))
+			require.NoError(t, err)
+			defer func() { require.NoError(t, closeClient()) }()
+			ctx := identity.WithRequester(t.Context(),
+				&identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "stacks-1"})
 
-	reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: "stacks-1/grafana/dashboard/uid/abc"})
-	require.NoError(t, err)
-	require.Nil(t, reply.SubscriptionReady, "handlers without the ready callback must not get a SubscriptionReady channel")
+			reply, err := d.OnSubscribe(ctx, client, centrifuge.SubscribeEvent{Channel: "stacks-1/" + channel})
+			require.NoError(t, err)
+			require.Nil(t, reply.SubscriptionReady)
+			require.True(t, reply.Options.EmitPresence)
+			require.True(t, reply.Options.EmitJoinLeave)
+			require.True(t, reply.Options.PushJoinLeave)
+			require.True(t, reply.Options.EnableRecovery)
+			require.Equal(t, []byte(handler.reply.Data), reply.Options.Data)
+		})
+	}
 }
 
 func (h *recordingHandler) GetHandlerForPath(string) (model.ChannelHandler, error) { return h, nil }

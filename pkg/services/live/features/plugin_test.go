@@ -76,3 +76,31 @@ func TestPluginPathRunnerStartsStreamWhenSubscriptionIsReady(t *testing.T) {
 		require.Equal(t, int32(1), handler.runs.Load(), "the stream starts once the subscription is ready")
 	})
 }
+
+func TestPluginPathRunnerCancelsPendingSubmission(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		getter := staticPluginContextGetter{}
+		// Leave the manager stopped so submission waits until the client disconnects.
+		manager := runstream.NewManager(discardPublisher{}, oneSubscriber{}, getter)
+		pathHandler, err := NewPluginRunner("testdata", "ds1", manager, getter, &countingStreamHandler{}).GetHandlerForPath("burst")
+		require.NoError(t, err)
+		user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", OrgID: 1, Namespace: "default"}
+		reply, status, err := pathHandler.OnSubscribe(ctx, user, model.SubscribeEvent{Channel: "ds/ds1/burst", Path: "burst"})
+		require.NoError(t, err)
+		require.Equal(t, backend.SubscribeStreamStatusOK, status)
+		require.NotNil(t, reply.OnSubscriptionReady)
+
+		var returned bool
+		go func() {
+			reply.OnSubscriptionReady()
+			returned = true
+		}()
+		synctest.Wait()
+		require.False(t, returned)
+		cancel()
+		synctest.Wait()
+		require.True(t, returned, "disconnecting must cancel the pending submission")
+	})
+}

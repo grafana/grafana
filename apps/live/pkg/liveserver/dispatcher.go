@@ -454,21 +454,16 @@ func (d *Dispatcher) OnSubscribe(ctx context.Context, client *centrifuge.Client,
 		},
 	}
 	if reply.OnSubscriptionReady != nil {
-		// SubscriptionReady is closed by centrifuge once the subscribe reply
-		// has been written to the connection. Running the callback only after
-		// that guarantees the client is subscribed before the first
-		// publication reaches it. Note: the centrifuge field is marked
-		// experimental.
 		ready := make(chan struct{})
 		subscribeReply.SubscriptionReady = ready
 		go func() {
 			select {
 			case <-ready:
-				reply.OnSubscriptionReady()
+				// Centrifuge also closes ready when subscription setup fails.
+				if client.Context().Err() == nil && client.IsSubscribed(e.Channel) {
+					reply.OnSubscriptionReady()
+				}
 			case <-client.Context().Done():
-				// The client disconnected, or subscription setup failed before
-				// the reply was written; ready is never closed in that case, so
-				// stop waiting instead of leaking the goroutine.
 			}
 		}()
 	}
