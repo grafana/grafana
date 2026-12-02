@@ -1045,7 +1045,7 @@ export function useScrollShadows(
 /**
  * When present, columns without a configured width are sized to fit their content
  * ({@link computeContentAwareColWidths}) rather than sharing the leftover space evenly. Gated by
- * the `table.autoColumnWidths` feature toggle and threaded down as a prop.
+ * the `table.refresh` feature toggle and threaded down as a prop.
  */
 export interface ContentAwareWidths {
   typographyCtx: TypographyCtx;
