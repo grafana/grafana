@@ -82,7 +82,7 @@ func TestSequenceMemberCollectionDeletion(t *testing.T) {
 					if namespace == "" {
 						namespace = "default"
 					}
-					ctx := apirequest.WithNamespace(context.Background(), namespace)
+					ctx := apirequest.WithNamespace(t.Context(), namespace)
 					if tc.human {
 						ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1})
 					} else if !tc.missingUser {

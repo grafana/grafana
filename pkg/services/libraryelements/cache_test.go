@@ -106,7 +106,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		}
 
 		cache := newFolderTreeCache(fakeSvc, false)
-		tree, err := cache.get(context.Background(), sc.reqContext.SignedInUser)
+		tree, err := cache.get(t.Context(), sc.reqContext.SignedInUser)
 		require.NoError(t, err)
 		require.NotNil(t, tree)
 
@@ -127,7 +127,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		}
 
 		cache := newFolderTreeCache(fakeSvc, true)
-		tree, err := cache.get(context.Background(), sc.reqContext.SignedInUser)
+		tree, err := cache.get(t.Context(), sc.reqContext.SignedInUser)
 		require.NoError(t, err)
 		require.NotNil(t, tree)
 
@@ -155,7 +155,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		trackingSvc.searchErr = errors.New("search index unavailable")
 
 		cache := newFolderTreeCache(trackingSvc, true)
-		tree, err := cache.get(context.Background(), sc.reqContext.SignedInUser)
+		tree, err := cache.get(t.Context(), sc.reqContext.SignedInUser)
 		require.NoError(t, err)
 		require.NotNil(t, tree)
 
@@ -175,7 +175,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		trackingSvc.searchHits = searchmodel.HitList{}
 
 		cache := newFolderTreeCache(trackingSvc, true)
-		tree, err := cache.get(context.Background(), sc.reqContext.SignedInUser)
+		tree, err := cache.get(t.Context(), sc.reqContext.SignedInUser)
 		require.NoError(t, err)
 		require.NotNil(t, tree)
 
@@ -198,7 +198,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		}
 
 		cache := newFolderTreeCache(trackingSvc, true)
-		tree, err := cache.get(context.Background(), sc.reqContext.SignedInUser)
+		tree, err := cache.get(t.Context(), sc.reqContext.SignedInUser)
 		require.NoError(t, err)
 		require.NotNil(t, tree)
 
@@ -217,7 +217,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		}
 
 		cache := newFolderTreeCache(trackingSvc, false)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		tree1, err := cache.get(ctx, sc.reqContext.SignedInUser)
 		require.NoError(t, err)
@@ -238,7 +238,7 @@ func TestFolderTreeCache_Unit(t *testing.T) {
 		}
 
 		cache := newFolderTreeCache(trackingSvc, false)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// First user fetches and caches tree
 		_, err := cache.get(ctx, sc.reqContext.SignedInUser)
@@ -292,7 +292,7 @@ func TestIntegration_SkipFolderTreeForAdmin(t *testing.T) {
 
 		trackingSvc := replaceWithTrackingFolderSvc(sc)
 
-		result, err := sc.service.getAllLibraryElements(context.Background(), sc.reqContext.SignedInUser, model.SearchLibraryElementsQuery{
+		result, err := sc.service.getAllLibraryElements(t.Context(), sc.reqContext.SignedInUser, model.SearchLibraryElementsQuery{
 			PerPage:                100,
 			Page:                   1,
 			SkipFolderTreeForAdmin: true,
@@ -313,7 +313,7 @@ func TestIntegration_SkipFolderTreeForAdmin(t *testing.T) {
 
 		trackingSvc := replaceWithTrackingFolderSvc(sc)
 
-		result, err := sc.service.getAllLibraryElements(context.Background(), sc.reqContext.SignedInUser, model.SearchLibraryElementsQuery{
+		result, err := sc.service.getAllLibraryElements(t.Context(), sc.reqContext.SignedInUser, model.SearchLibraryElementsQuery{
 			PerPage:                100,
 			Page:                   1,
 			SkipFolderTreeForAdmin: false,
@@ -345,7 +345,7 @@ func TestIntegration_SkipFolderTreeForAdmin(t *testing.T) {
 			},
 		}
 
-		result, err := sc.service.getAllLibraryElements(context.Background(), viewer, model.SearchLibraryElementsQuery{
+		result, err := sc.service.getAllLibraryElements(t.Context(), viewer, model.SearchLibraryElementsQuery{
 			PerPage:                100,
 			Page:                   1,
 			SkipFolderTreeForAdmin: true,
@@ -358,11 +358,11 @@ func TestIntegration_SkipFolderTreeForAdmin(t *testing.T) {
 
 func TestCacheKey(t *testing.T) {
 	t.Run("withCache adds cache key to context", func(t *testing.T) {
-		ctx := withCache(context.Background())
+		ctx := withCache(t.Context())
 		assert.True(t, hasCache(ctx))
 	})
 
 	t.Run("hasCache returns false when not set", func(t *testing.T) {
-		assert.False(t, hasCache(context.Background()))
+		assert.False(t, hasCache(t.Context()))
 	})
 }

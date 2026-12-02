@@ -21,7 +21,6 @@ func (ps *FakePluginSettings) GetPluginSettings(_ context.Context, _ *GetArgs) (
 			PluginID:      dto.PluginID,
 			OrgID:         dto.OrgID,
 			Enabled:       dto.Enabled,
-			Pinned:        dto.Pinned,
 			PluginVersion: dto.PluginVersion,
 		})
 	}
@@ -57,7 +56,6 @@ func (ps *FakePluginSettings) UpdatePluginSetting(ctx context.Context, args *Upd
 		JSONData:       args.JSONData,
 		SecureJSONData: secureData,
 		Enabled:        args.Enabled,
-		Pinned:         args.Pinned,
 		Updated:        time.Now(),
 	}
 	return nil
@@ -72,9 +70,12 @@ func (ps *FakePluginSettings) UpdatePluginSettingPluginVersion(ctx context.Conte
 	return ErrPluginSettingNotFound
 }
 
-// DecryptedValues decrypts the encrypted secureJSONData of the provided plugin setting and
-// returns the decrypted values.
+// DecryptedValues returns the secureJSONData of the provided plugin setting. The fake
+// does not encrypt, so the stored bytes are the plaintext.
 func (ps *FakePluginSettings) DecryptedValues(dto *DTO) map[string]string {
-	// TODO: Implement
-	return nil
+	values := make(map[string]string, len(dto.SecureJSONData))
+	for k, v := range dto.SecureJSONData {
+		values[k] = string(v)
+	}
+	return values
 }

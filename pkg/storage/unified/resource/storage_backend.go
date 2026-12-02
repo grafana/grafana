@@ -1210,6 +1210,10 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 	return 0, err
 }
 
+func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
+	return k.latestResourceVersion(ctx)
+}
+
 func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, error) {
 	key, err := k.eventStore.LastEventKey(ctx)
 	if errors.Is(err, ErrNotFound) {
@@ -2536,7 +2540,7 @@ func (k *kvStorageBackend) ListHistory(ctx context.Context, req *resourcepb.List
 	if req.NextPageToken != "" {
 		token, err := GetContinueToken(req.NextPageToken)
 		if err != nil {
-			return 0, fmt.Errorf("invalid continue token: %w", err)
+			return 0, apierrors.NewBadRequest(fmt.Sprintf("invalid continue token: %v", err))
 		}
 		lastSeenRV = ToSnowflakeRV(token.ResourceVersion)
 		tokenSortAscending = token.SortAscending
@@ -2951,18 +2955,26 @@ func (k *kvStorageBackend) GetResourceStats(ctx context.Context, nsr NamespacedR
 	return k.dataStore.GetResourceStats(ctx, nsr, minCount)
 }
 
-// GetResourceStatsWithLimit is like GetResourceStats but stops counting each
-// namespace at countLimit. See dataStore.GetResourceStatsWithLimit.
+// GetResourceStatsWithLimit counts only live objects, up to countLimit per namespace.
 func (k *kvStorageBackend) GetResourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, false)
+}
+
+func (k *kvStorageBackend) getResourceStatsWithDeleted(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, true)
+}
+
+func (k *kvStorageBackend) resourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.GetResourceStatsWithLimit", trace.WithAttributes(
 		attribute.String("namespace", nsr.Namespace),
 		attribute.String("group", nsr.Group),
 		attribute.String("resource", nsr.Resource),
 		attribute.Int("countLimit", countLimit),
+		attribute.Bool("includeDeleted", includeDeleted),
 	))
 	defer span.End()
 
-	return k.dataStore.GetResourceStatsWithLimit(ctx, nsr, minCount, countLimit)
+	return k.dataStore.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, includeDeleted)
 }
 
 // ListStoredResources discovers resource identities in the storage backend.
@@ -3116,6 +3128,14 @@ func (b *kvStorageBackend) inBulkStep(ctx context.Context, fn func(context.Conte
 func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings, iter BulkRequestIterator) (*resourcepb.BulkResponse, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.ProcessBulk")
 	defer span.End()
+
+	// Checked before the collections are cleared, so a rejected import keeps
+	// the data already stored there.
+	for _, key := range setting.Collection {
+		if errs := validation.IsValidNewObjectScope(key.Namespace, key.Name); errs != nil {
+			return nil, apierrors.NewBadRequest(errs[0])
+		}
+	}
 
 	usingExternalTx := false
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
@@ -3279,7 +3299,11 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 				continue
 			}
 
-			if errs := validation.IsReservedName(dataKey.Name); errs != nil {
+			errs := validation.IsReservedName(dataKey.Name)
+			if errs == nil {
+				errs = validation.IsValidNewObjectScope(dataKey.Namespace, dataKey.Name)
+			}
+			if errs != nil {
 				rsp.Rejected = append(rsp.Rejected, &resourcepb.BulkResponse_Rejected{
 					Key:    req.Key,
 					Action: req.Action,
