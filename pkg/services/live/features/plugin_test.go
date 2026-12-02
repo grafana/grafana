@@ -21,7 +21,6 @@ type staticPluginContextGetter struct{}
 
 func (staticPluginContextGetter) GetPluginContext(_ context.Context, _ identity.Requester, pluginID string, datasourceUID string, _ bool) (backend.PluginContext, error) {
 	return backend.PluginContext{
-		OrgID:                      1,
 		PluginID:                   pluginID,
 		DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{UID: datasourceUID},
 	}, nil
