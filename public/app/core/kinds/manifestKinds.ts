@@ -7,42 +7,33 @@ import { contextSrv } from 'app/core/services/context_srv';
 
 import { addManifestKinds, appKindKey, createPage } from './coreKinds';
 
-const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
-
-export function kindsFromManifest(spec: AppManifestSpec, pluginId: string, version: string | undefined): KindInfo[] {
+export function kindsFromManifest(spec: AppManifestSpec, version: string | undefined): KindInfo[] {
   const kinds = spec.versions.find((v) => v.name === version)?.kinds ?? [];
-  return kinds.flatMap((kind) => toKindInfo(spec, pluginId, kind) ?? []);
+  return kinds.flatMap((kind) => toKindInfo(spec, kind) ?? []);
 }
 
-function installedPluginId({ appName, group }: AppManifestSpec, installedPluginIds: ReadonlySet<string>) {
-  if (!group.endsWith(PLUGIN_GROUP_SUFFIX)) {
-    return undefined;
-  }
-  return [appName, group.slice(0, -PLUGIN_GROUP_SUFFIX.length)].find((id) => installedPluginIds.has(id));
-}
-
-function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppManifestKind): KindInfo | undefined {
+function toKindInfo({ appName, group }: AppManifestSpec, manifestKind: AppManifestKind): KindInfo | undefined {
   const { kind, plural = `${kind}s`, resource, scope, folderScoped, extensions } = manifestKind;
   if (!resource) {
     return undefined;
   }
   const { icon, route, createRoute, label, labelPlural } = extensions?.ui ?? {};
-  const key = appKindKey({ group: spec.group, kind });
+  const key = appKindKey({ group, kind });
   return {
-    group: spec.group,
+    group,
     kind,
     resource,
     folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
-    getLabel: translatedLabel(pluginId, key, 1, label ?? kind),
-    getPluralLabel: translatedLabel(pluginId, key, 2, labelPlural ?? plural),
+    getLabel: translatedLabel(appName, key, 1, label ?? kind),
+    getPluralLabel: translatedLabel(appName, key, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
     getRoute:
-      route?.includes('{name}') && isOwnPage(pluginId, route)
+      route?.includes('{name}') && isOwnPage(appName, route)
         ? (name: string) => route.replace('{name}', encodeURIComponent(name))
         : undefined,
     getCreateRoute:
-      createRoute && isOwnPage(pluginId, createRoute)
-        ? createPage(createRoute, () => contextSrv.hasPermission(`${spec.group}/${resource}:create`))
+      createRoute && isOwnPage(appName, createRoute)
+        ? createPage(createRoute, () => contextSrv.hasPermission(`${group}/${resource}:create`))
         : undefined,
   };
 }
@@ -72,10 +63,9 @@ export async function loadManifestKinds(): Promise<void> {
   if (manifests.length > 0) {
     const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
     const kinds = await Promise.all(
-      manifests.map(async ({ spec }) => {
-        const pluginId = installedPluginId(spec, installed);
-        return pluginId ? kindsFromManifest(spec, pluginId, (await getAPIGroup(spec.group))?.preferredVersion) : [];
-      })
+      manifests.map(async ({ spec }) =>
+        installed.has(spec.appName) ? kindsFromManifest(spec, (await getAPIGroup(spec.group))?.preferredVersion) : []
+      )
     );
     addManifestKinds(kinds.flat());
   }

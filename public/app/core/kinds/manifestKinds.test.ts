@@ -9,8 +9,8 @@ import { kindsFromManifest, loadManifestKinds } from './manifestKinds';
 
 const group = 'myapp.ext.grafana.app';
 
-function kindsOf(kinds: AppManifestKind[], pluginId = 'my-app') {
-  return kindsFromManifest(manifest(kinds).spec, pluginId, 'v1');
+function kindsOf(kinds: AppManifestKind[]) {
+  return kindsFromManifest(manifest(kinds).spec, 'v1');
 }
 
 function manifest(kinds: AppManifestKind[], spec: Partial<AppManifest['spec']> = {}): AppManifest {
@@ -77,8 +77,8 @@ describe('kindsFromManifest', () => {
 
     const { spec } = manifest([], { versions });
 
-    expect(kindsFromManifest(spec, 'my-app', 'v1').map(({ kind }) => kind)).toEqual(['Old']);
-    expect(kindsFromManifest(spec, 'my-app', undefined)).toEqual([]);
+    expect(kindsFromManifest(spec, 'v1').map(({ kind }) => kind)).toEqual(['Old']);
+    expect(kindsFromManifest(spec, undefined)).toEqual([]);
   });
 
   it('skips a kind without a resource, which the server does not serve', () => {
@@ -87,12 +87,12 @@ describe('kindsFromManifest', () => {
     expect(kindsOf([widget, gadget]).map(({ kind }) => kind)).toEqual(['Widget']);
   });
 
-  it('translates the labels in the namespace of the installed plugin', async () => {
-    addResourceBundle('fr-FR', 'myapp', { [`${group}/Widget_one`]: 'gadget', [`${group}/Widget_other`]: 'gadgets' });
+  it('translates the labels in the namespace of the plugin', async () => {
+    addResourceBundle('fr-FR', 'my-app', { [`${group}/Widget_one`]: 'gadget', [`${group}/Widget_other`]: 'gadgets' });
     await changeLanguage('fr-FR');
-    const [kind] = kindsOf([widget], 'myapp');
+    const [kind] = kindsOf([widget]);
     const labels = [kind.getLabel(), kind.getPluralLabel()];
-    getI18nInstance().removeResourceBundle('fr-FR', 'myapp');
+    getI18nInstance().removeResourceBundle('fr-FR', 'my-app');
     await changeLanguage('en-US');
 
     expect(labels).toEqual(['Gadget', 'Gadgets']);
@@ -151,11 +151,11 @@ describe('getCreateRoute', () => {
 });
 
 describe('loadManifestKinds', () => {
-  function load(manifests: AppManifest[], pluginId = 'my-app') {
+  function load(manifests: AppManifest[]) {
     setAPIDiscoveryForTesting([{ group, versions: ['v1'], preferredVersion: 'v1' }]);
     setAppManifestsForTesting(manifests);
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    setAppPluginMetas({ [pluginId]: { id: pluginId } as AppPluginConfig });
+    setAppPluginMetas({ 'my-app': { id: 'my-app' } as AppPluginConfig });
     return loadManifestKinds();
   }
 
@@ -165,21 +165,13 @@ describe('loadManifestKinds', () => {
     expect(findKind(group, 'Widget')?.resource).toBe('widgets');
   });
 
-  it('skips core groups and plugins this instance has not installed', async () => {
+  it('skips the manifests of core apps and of plugins this instance has not installed', async () => {
     await load([
-      manifest([{ ...widget, kind: 'Core' }], { group: 'dashboard.grafana.app' }),
+      manifest([{ ...widget, kind: 'Core' }], { appName: 'dashboard', group: 'dashboard.grafana.app' }),
       manifest([{ ...widget, kind: 'Other' }], { appName: 'other-app', group: 'otherapp.ext.grafana.app' }),
     ]);
 
     expect(findKind('dashboard.grafana.app', 'Core')).toBeUndefined();
     expect(findKind('otherapp.ext.grafana.app', 'Other')).toBeUndefined();
-  });
-
-  it('finds the installed plugin by the name of its group', async () => {
-    await load([manifest([{ ...widget, kind: 'Gizmo' }], { appName: 'other-name' })], 'myapp');
-    const kind = findKind(group, 'Gizmo');
-
-    expect(kind?.resource).toBe('widgets');
-    expect(kind?.getRoute).toBeUndefined();
   });
 });
