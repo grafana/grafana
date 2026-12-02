@@ -4188,6 +4188,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.searchAndNewInMegaMenu",
+        "resourceVersion": "1796233870165",
+        "creationTimestamp": "2026-12-02T17:51:10Z"
+      },
+      "spec": {
+        "description": "Moves the command palette search and the New menu to the top of the mega menu, and removes them from the top bar",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.secretsReferenceValueUI",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-01T01:41:34Z"
