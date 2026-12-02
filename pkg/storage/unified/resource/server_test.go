@@ -29,7 +29,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
-	"gocloud.dev/blob/memblob"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -60,10 +59,10 @@ func TestSimpleServer(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true, // can do anything
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUserA)
+	ctx := authlib.WithAuthInfo(t.Context(), testUserA)
 
 	// Create in-memory BadgerDB for testing
 	db, err := badger.Open(badger.DefaultOptions("").
@@ -86,9 +85,44 @@ func TestSimpleServer(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(ctx)
+	})
+
+	t.Run("create rejects scopes that could share a storage key prefix", func(t *testing.T) {
+		create := func(namespace, name string) (*resourcepb.CreateResponse, error) {
+			return server.Create(ctx, &resourcepb.CreateRequest{
+				Key:   &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: namespace, Name: name},
+				Value: fmt.Appendf(nil, `{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":%q,"namespace":%q}}`, name, namespace),
+			})
+		}
+
+		for _, tc := range []struct{ namespace, name, msg string }{
+			{"database", "widget", "namespace must be default, org-<id> or stacks-<id>"},
+			{"", "stacks-1", "cluster-scoped name may not be a namespace"},
+		} {
+			rsp, err := create(tc.namespace, tc.name)
+			result := rpcErrorResult(t, err)
+			require.Nil(t, rsp)
+			require.NotNil(t, result, "%q/%q", tc.namespace, tc.name)
+			require.Equal(t, int32(http.StatusBadRequest), result.Code)
+			require.Equal(t, tc.msg, result.Message)
+		}
+
+		rsp, err := create("", "database")
+		require.NoError(t, err)
+		require.Positive(t, rsp.ResourceVersion)
+
+		// Rows from before Grafana 11.3 use stack-<id> namespaces and stay stored, so a
+		// cluster-scoped object must not take that name either.
+		legacy := DataKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: "stack-1", Name: "kept", ResourceVersion: 100, Action: DataActionCreated}
+		require.NoError(t, store.(*kvStorageBackend).dataStore.Save(ctx, legacy, strings.NewReader("{}")))
+		rsp, err = create("", "stack-1")
+		result := rpcErrorResult(t, err)
+		require.Nil(t, rsp)
+		require.NotNil(t, result)
+		require.Equal(t, "cluster-scoped name may not be a namespace", result.Message)
 	})
 
 	t.Run("playlist happy CRUD paths", func(t *testing.T) {
@@ -583,10 +617,10 @@ func TestListStoredResources(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
 	require.NoError(t, err)
@@ -598,7 +632,7 @@ func TestListStoredResources(t *testing.T) {
 	server, err := NewResourceServer(ResourceServerOptions{Backend: store})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(stopCtx)
 	})
@@ -624,15 +658,15 @@ func TestListStoredResources(t *testing.T) {
 	}
 
 	// Two objects of the same group/resource in ns1 must be reported once.
-	create("ns1", "item1")
-	create("ns1", "item2")
-	create("ns2", "item3")
+	create("stacks-1", "item1")
+	create("stacks-1", "item2")
+	create("stacks-2", "item3")
 
 	t.Run("discovers resources for a namespace", func(t *testing.T) {
-		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.NoError(t, err)
 		require.Equal(t, []*resourcepb.ListStoredResourcesResponse_StoredResource{
-			{Namespace: "ns1", Group: "playlist.grafana.app", Resource: "playlists"},
+			{Namespace: "stacks-1", Group: "playlist.grafana.app", Resource: "playlists"},
 		}, resp.Items)
 	})
 
@@ -653,12 +687,12 @@ func TestListStoredResources(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = errServer.Stop(stopCtx)
 		})
 
-		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.Equal(t, codes.Internal, status.Code(err))
 	})
 }
@@ -673,7 +707,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err := s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed")
 	})
@@ -703,7 +737,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), "", "read", runnable)
+		err := s.runInQueue(t.Context(), "", "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed with cluster-scoped tenantID")
 	})
@@ -716,12 +750,12 @@ func TestRunInQueue(t *testing.T) {
 		blockingRunnable := func() {
 			<-blocker
 		}
-		err := q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err := q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 		for q.Len() > 0 {
 			time.Sleep(100 * time.Millisecond)
 		}
-		err = q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err = q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 
 		// Task 2: This runnable should never execute because the queue is full.
@@ -733,7 +767,7 @@ func TestRunInQueue(t *testing.T) {
 			executed = true
 		}
 
-		err = s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err = s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.Error(t, err)
 		require.ErrorIs(t, err, scheduler.ErrTenantQueueFull)
 		require.False(t, executed, "runnable should not have been executed")
@@ -749,10 +783,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		Registerer:       prometheus.NewRegistry(),
 		Logger:           log.NewNopLogger(),
 	})
-	err := services.StartAndAwaitRunning(context.Background(), q)
+	err := services.StartAndAwaitRunning(t.Context(), q)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), q)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), q)
 		require.NoError(t, err)
 	})
 
@@ -762,10 +796,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		NumWorkers: numWorkers,
 	})
 	require.NoError(t, err)
-	err = services.StartAndAwaitRunning(context.Background(), worker)
+	err = services.StartAndAwaitRunning(t.Context(), worker)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), worker)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), worker)
 		require.NoError(t, err)
 	})
 
@@ -859,7 +893,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -883,7 +917,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		resp, err := s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -906,7 +940,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -923,7 +957,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		_, err = s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -1026,7 +1060,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: %d
 `, tt.limit)
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1057,7 +1091,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			logger := &quotaLogRecorder{Logger: log.NewNopLogger()}
@@ -1092,7 +1126,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1124,7 +1158,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			require.NoError(t, server.checkQuota(ctx, nsr))
@@ -1237,7 +1271,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 	tcr := tracing.NewNoopTracerService()
 	overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1261,7 +1295,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = server.Stop(ctx)
+			_ = server.Stop(context.WithoutCancel(ctx))
 		})
 	})
 }
@@ -1374,10 +1408,10 @@ func TestGracefulShutdown(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	raw := []byte(`{
 		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -1416,7 +1450,7 @@ func TestGracefulShutdown(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = srv.Stop(ctx)
 		})
@@ -1427,7 +1461,7 @@ func TestGracefulShutdown(t *testing.T) {
 		srv := newServer(t)
 
 		// Stop the server
-		err := srv.Stop(context.Background())
+		err := srv.Stop(t.Context())
 		require.NoError(t, err)
 
 		// Create should be rejected
@@ -1470,7 +1504,7 @@ func TestGracefulShutdown(t *testing.T) {
 		// Stop should block until the in-flight write completes
 		stopDone := make(chan struct{})
 		go func() {
-			_ = srv.Stop(context.Background())
+			_ = srv.Stop(t.Context())
 			close(stopDone)
 		}()
 
@@ -1506,7 +1540,7 @@ func TestGracefulShutdown(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 
 		// Stop with a short deadline — should not wait forever
-		stopCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		stopCtx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 		defer cancel()
 
 		stopDone := make(chan struct{})
@@ -1574,7 +1608,7 @@ func newWatchTestUser() *identity.StaticRequester {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
 }
@@ -1626,7 +1660,7 @@ func newWatchTestServer(t *testing.T, opts watchTestServerOpts) *server {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -1832,7 +1866,7 @@ func startBookmarkWatch(t *testing.T, req *resourcepb.WatchRequest, configure fu
 	})
 	require.NoError(t, err)
 	srv.log = log.NewNopLogger()
-	srv.broadcaster = NewBroadcaster(ctx, events, newBroadcasterMetrics(prometheus.NewRegistry()), nil)
+	srv.setWatchState(newBroadcaster(ctx, events, newBroadcasterMetrics(prometheus.NewRegistry()), writtenEventIdentity), nil)
 	if configure != nil {
 		configure(srv, stream)
 	}
@@ -1893,31 +1927,6 @@ func advanceBookmarkClock() time.Time {
 	// synctest's clock starts before the Snowflake epoch.
 	time.Sleep(time.Until(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)))
 	return time.Now()
-}
-
-func TestWatchPreviousReadError(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		events, stream, done := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, _ *bookmarkWatchServer) {
-			srv.backend = &internalReadBackend{failure: &resourcepb.ErrorResult{
-				Code: http.StatusInternalServerError, Message: "previous version read failed",
-			}}
-		})
-		event := bookmarkWrittenEvent(200)
-		event.Type = resourcepb.WatchEvent_MODIFIED
-		event.PreviousRV = 150
-		events <- event
-
-		// Process the failed previous-version read before checking that the watch remains open.
-		synctest.Wait()
-
-		require.Empty(t, done, "watch should remain open after the previous version read fails")
-		require.Len(t, stream.events, 1)
-		got := <-stream.events
-		require.Equal(t, event.Type, got.Type)
-		require.Equal(t, event.ResourceVersion, got.Resource.Version)
-		require.Equal(t, event.Value, got.Resource.Value)
-		require.Nil(t, got.Previous)
-	})
 }
 
 func TestWatchDeleteRetainsPreviousJobRevisionAfterPruning(t *testing.T) {
@@ -2158,7 +2167,13 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				events, stream, _ := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, _ *bookmarkWatchServer) {
+				req, rv := bookmarkWatchRequest(), int64(101)
+				if tt.kv {
+					// KV resumes are snowflakes; old enough that the filtered-progress delay passes.
+					req.Since = snowflakeFromTime(advanceBookmarkClock().Add(-2 * time.Minute))
+					rv = req.Since + 1
+				}
+				events, stream, _ := startBookmarkWatch(t, req, func(srv *server, _ *bookmarkWatchServer) {
 					if tt.kv {
 						srv.backend = &kvStorageBackend{}
 					}
@@ -2166,7 +2181,7 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 						tt.configure(srv)
 					}
 				})
-				event := bookmarkWrittenEvent(101)
+				event := bookmarkWrittenEvent(rv)
 				if tt.filter != nil {
 					tt.filter(event)
 				}
@@ -2177,7 +2192,7 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 
 				require.Empty(t, stream.events, "filtered objects must not be sent")
 				time.Sleep(time.Second)
-				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, 101)
+				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, rv)
 				time.Sleep(2 * time.Second)
 
 				// Finish later bookmark ticks before checking that unchanged progress is not repeated.
@@ -2229,7 +2244,11 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				entered, release := make(chan struct{}), make(chan struct{})
 				sendErr := errors.New("send failed")
-				events, stream, done := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, stream *bookmarkWatchServer) {
+				req := bookmarkWatchRequest()
+				// KV resumes are snowflakes; old enough that the filtered-progress delay passes.
+				req.Since = snowflakeFromTime(advanceBookmarkClock().Add(-2 * time.Minute))
+				first, second := req.Since+1, req.Since+2
+				events, stream, done := startBookmarkWatch(t, req, func(srv *server, stream *bookmarkWatchServer) {
 					srv.backend = &kvStorageBackend{}
 					stream.beforeSend = func(event *resourcepb.WatchEvent) error {
 						if event.Type == resourcepb.WatchEvent_ADDED {
@@ -2246,7 +2265,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 						return nil
 					}
 				})
-				events <- bookmarkWrittenEvent(101)
+				events <- bookmarkWrittenEvent(first)
 
 				// Enter the blocked Send before supplying the next pending event.
 				synctest.Wait()
@@ -2256,7 +2275,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 				default:
 					t.Fatal("matching send was not reached")
 				}
-				pending := bookmarkWrittenEvent(102)
+				pending := bookmarkWrittenEvent(second)
 				pending.Key.Resource = "other"
 				events <- pending
 				time.Sleep(2 * time.Second)
@@ -2277,7 +2296,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 					return
 				}
 
-				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_ADDED, 101)
+				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_ADDED, first)
 
 				// Finish the pending bookmark after the delivered object before reading it.
 				synctest.Wait()
@@ -2285,11 +2304,11 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 				require.NotEmpty(t, stream.events)
 				bookmark := <-stream.events
 				require.Equal(t, resourcepb.WatchEvent_BOOKMARK, bookmark.Type)
-				if bookmark.Resource.Version == 101 {
+				if bookmark.Resource.Version == first {
 					time.Sleep(time.Second)
-					requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, 102)
+					requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, second)
 				} else {
-					require.Equal(t, int64(102), bookmark.Resource.Version)
+					require.Equal(t, second, bookmark.Resource.Version)
 				}
 			})
 		})
@@ -2918,10 +2937,10 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		Login:     "testuser",
 		UserID:    123,
 		UserUID:   "u123",
-		OrgRole:   identity.RoleEditor,
+		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		group     = "playlist.grafana.app"
@@ -2963,7 +2982,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -3209,10 +3228,10 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		Login:     "testuser",
 		UserID:    123,
 		UserUID:   "u123",
-		OrgRole:   identity.RoleEditor,
+		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		folderGroup     = "folder.grafana.app"
@@ -3255,7 +3274,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -3332,6 +3351,14 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 	})
 }
 
+func TestInitializeBlobStorageRejectsBucketURL(t *testing.T) {
+	_, err := initializeBlobStorage(ResourceServerOptions{Blob: BlobConfig{
+		URL:     "mem://",
+		Backend: NewKVBlobSupport(nil),
+	}})
+	require.ErrorContains(t, err, "blob_url is no longer supported")
+}
+
 // stubBlobSupport records whether PutResourceBlob was reached so tests can
 // assert that the authz gate short-circuits or delegates.
 type stubBlobSupport struct {
@@ -3398,7 +3425,7 @@ func newBlobAuthzTestServer(t *testing.T, backendWrap func(StorageBackend) Stora
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -3437,7 +3464,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 	t.Run("rejects when no user in context", func(t *testing.T) {
 		srv, _, blob := newBlobAuthzTestServer(t, nil)
-		_, err := srv.PutBlob(context.Background(), &resourcepb.PutBlobRequest{Resource: key})
+		_, err := srv.PutBlob(t.Context(), &resourcepb.PutBlobRequest{Resource: key})
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, int32(http.StatusUnauthorized), rspErr.Code)
 		require.False(t, blob.putReached)
@@ -3581,7 +3608,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 func TestRequireUserNamespace(t *testing.T) {
 	userInNs := func(ns string, typ authlib.IdentityType) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: typ, Namespace: ns})
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: typ, Namespace: ns})
 	}
 	cases := []struct {
 		name      string
@@ -3589,7 +3616,7 @@ func TestRequireUserNamespace(t *testing.T) {
 		namespace string
 		wantCode  int32 // 0 means nil result
 	}{
-		{"no user in context", context.Background(), "default", http.StatusUnauthorized},
+		{"no user in context", t.Context(), "default", http.StatusUnauthorized},
 		{"matching namespace", userInNs("default", authlib.TypeUser), "default", 0},
 		{"cross-namespace", userInNs("org-1", authlib.TypeUser), "org-2", http.StatusForbidden},
 		{"wildcard user", userInNs("*", authlib.TypeAccessPolicy), "org-7", 0},
@@ -3643,7 +3670,7 @@ func TestDelegatedRPCsNamespaceGate(t *testing.T) {
 		reqNs    string
 		wantCode int32
 	}{
-		{"missing user", context.Background(), "org-1", http.StatusUnauthorized},
+		{"missing user", t.Context(), "org-1", http.StatusUnauthorized},
 		{"cross-namespace", ctxWithUserInNs("org-1"), "org-2", http.StatusForbidden},
 	}
 	for _, rpc := range rpcs {
@@ -3709,12 +3736,9 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		require.True(t, blob.getReached)
 	})
 
-	t.Run("reads a referenced blob from object storage using its content type", func(t *testing.T) {
+	t.Run("reads a referenced blob from KV storage using its content type", func(t *testing.T) {
 		srv, _, _ := newBlobAuthzTestServer(t, nil)
-		bucket := memblob.OpenBucket(nil)
-		t.Cleanup(func() { require.NoError(t, bucket.Close()) })
-		blob, err := NewCDKBlobSupport(ctx, CDKBlobSupportOptions{Bucket: bucket})
-		require.NoError(t, err)
+		blob := NewKVBlobSupport(setupBadgerKV(t))
 		srv.blob = blob
 
 		value := []byte(`{"title":"test"}`)
@@ -3880,18 +3904,18 @@ func newKeysOnlyTestServerWithMaxPageBytes(t *testing.T, maxPageBytes int, autho
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(ctx)
 	})
 
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:           authlib.TypeUser,
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
 		Namespace:      "*",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	})
 
@@ -3936,7 +3960,7 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -4246,9 +4270,9 @@ func TestServerListKeysOnly(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, created)
 		}
-		seedIn("ns-one", "aaa")
-		seedIn("ns-two", "bbb")
-		seedIn("ns-two", "ccc")
+		seedIn("stacks-1", "aaa")
+		seedIn("stacks-2", "bbb")
+		seedIn("stacks-2", "ccc")
 
 		clusterKey := &resourcepb.ResourceKey{Group: group, Resource: resource}
 
@@ -4263,7 +4287,7 @@ func TestServerListKeysOnly(t *testing.T) {
 			got[item.Name] = item.Namespace
 			require.Empty(t, item.Value)
 		}
-		require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-two", "ccc": "ns-two"}, got)
+		require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-2", "ccc": "stacks-2"}, got)
 
 		// Paged, the continue token has to carry the namespace or the second page
 		// restarts in the wrong one.
@@ -4478,15 +4502,15 @@ func newRecordingTestServer(t *testing.T, ac authlib.AccessClient, identityNames
 	srv, err = NewResourceServer(ResourceServerOptions{Backend: store, AccessClient: ac, AuthorizeBeforeFetchEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
 
 	authCtx := func(ns string) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeAccessPolicy, Name: "svc", UserUID: "svc",
-			Namespace: ns, OrgRole: identity.RoleAdmin, IsGrafanaAdmin: true,
+			Namespace: ns, OrgRole: authlib.RoleAdmin, IsGrafanaAdmin: true,
 		})
 	}
 	return srv, authCtx(identityNamespace), authCtx("*")
@@ -4568,22 +4592,22 @@ func TestOnlyKeysListSubstitutesTheItemNamespace(t *testing.T) {
 	}{
 		"keys-only cross-namespace list batches per item namespace": {
 			keysOnly:    true,
-			wantBatches: []string{"ns-one", "ns-two"},
+			wantBatches: []string{"stacks-1", "stacks-2"},
 		},
 		"normal cross-namespace list still batches under the empty namespace": {
 			wantBatches: []string{""},
 		},
 		"normal namespaced list uses the request key": {
-			requestNamespace: "ns-one",
-			wantBatches:      []string{"ns-one"},
+			requestNamespace: "stacks-1",
+			wantBatches:      []string{"stacks-1"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := newNamespaceRecordingAccessClient()
 			ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
 			srv, ctx, seedCtx := newRecordingTestServer(t, ac, "*")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "bbb")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "bbb")
 
 			rsp, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4694,11 +4718,11 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	inner := newNamespaceRecordingAccessClient()
 	ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
-	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "ns-one")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "bbb")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "ccc")
+	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "stacks-1")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "bbb")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "ccc")
 
 	list := func(namespace string) *resourcepb.ListResponse {
 		t.Helper()
@@ -4712,24 +4736,24 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 		return rsp
 	}
 
-	rsp := list("ns-one")
+	rsp := list("stacks-1")
 	require.Len(t, rsp.Items, 2)
 	require.Equal(t, []string{"aaa", "bbb"}, []string{rsp.Items[0].Name, rsp.Items[1].Name})
 	for _, item := range rsp.Items {
-		require.Equal(t, "ns-one", item.Namespace)
+		require.Equal(t, "stacks-1", item.Namespace)
 		require.Empty(t, item.Value)
 	}
 	batches, items := inner.seen()
-	require.Equal(t, []string{"ns-one"}, slices.Compact(batches))
-	require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-one"}, items)
+	require.Equal(t, []string{"stacks-1"}, slices.Compact(batches))
+	require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-1"}, items)
 
 	_, err := srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
-			Namespace: "ns-two", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
+			Namespace: "stacks-2", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
 		}.String(),
 	})
 	wrongScopeErr := rpcErrorResult(t, err)
@@ -4739,7 +4763,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	_, err = srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
@@ -4751,7 +4775,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 	require.Equal(t, int32(http.StatusBadRequest), missingScopeErr.Code)
 	require.Contains(t, missingScopeErr.Message, "list scope does not match")
 
-	for _, namespace := range []string{"ns-empty", "ns-two"} {
+	for _, namespace := range []string{"org-2", "stacks-2"} {
 		t.Run("rejects unauthorized namespace "+namespace, func(t *testing.T) {
 			foreign, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4769,7 +4793,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	const (
 		group    = "dashboard.grafana.app"
 		resource = "dashboards"
-		ns       = "ns-one"
+		ns       = "stacks-1"
 	)
 
 	inner := newNamespaceRecordingAccessClient()
@@ -4780,7 +4804,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	for _, name := range []string{"aaa", "bbb", "ccc", "ddd", "eee"} {
 		seedPlaylistIn(t, srv, seedCtx, group, resource, ns, name)
 	}
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "foreign")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "foreign")
 
 	var names []string
 	token := ""
@@ -4864,7 +4888,7 @@ func TestResourceServerQOSTenantIsolation(t *testing.T) {
 		}
 		ctxFor := func(namespace string) context.Context {
 			return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
-				Type: authlib.TypeUser, UserID: 123, UserUID: "u123", OrgRole: identity.RoleEditor, Namespace: namespace,
+				Type: authlib.TypeUser, UserID: 123, UserUID: "u123", OrgRole: authlib.RoleEditor, Namespace: namespace,
 			})
 		}
 
@@ -4914,6 +4938,32 @@ func TestResourceServerQOSTenantIsolation(t *testing.T) {
 		for range 5 {
 			assertRead(awaitQOSTestResult(t, slowResults))
 		}
+	})
+}
+
+func TestResourceServerQOSClosedQueueStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := scheduler.NewQueue(&scheduler.QueueOptions{})
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
+		srv := &server{
+			queue:       q,
+			queueConfig: QueueConfig{Timeout: time.Second, MinBackoff: time.Second, MaxBackoff: time.Second, MaxRetries: 10},
+			log:         log.NewNopLogger(),
+		}
+		ctx := authlib.WithAuthInfo(t.Context(), newWatchTestUser())
+		key := &resourcepb.ResourceKey{Group: watchTestGroup, Resource: watchTestResource, Namespace: watchTestNamespace, Name: "closed-queue-test"}
+
+		start := time.Now()
+		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: key})
+		require.Nil(t, rsp)
+		require.Equal(t, codes.Unavailable, status.Code(err), "%v", err)
+		require.Equal(t, start, time.Now(), "closed queue rejection must return without backoff")
+		requireRPCError(t, err, &resourcepb.ErrorResult{
+			Code:    http.StatusServiceUnavailable,
+			Reason:  string(metav1.StatusReasonServiceUnavailable),
+			Message: "request queue is closed",
+		})
 	})
 }
 
@@ -5117,7 +5167,9 @@ func TestResourceServerQOSQueueWaitSpan(t *testing.T) {
 func startQOSTestService(t *testing.T, service services.Service) {
 	t.Helper()
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), service))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), service)) })
+	t.Cleanup(func() {
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), service))
+	})
 }
 
 func awaitQOSTestResult[T any](t *testing.T, ch <-chan T) T {
@@ -5140,7 +5192,7 @@ func newQOSTestSpanRecorder(t *testing.T) *tracetest.SpanRecorder {
 	tracer = provider.Tracer("qos-test")
 	t.Cleanup(func() {
 		tracer = original
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
 }
@@ -5172,7 +5224,7 @@ func TestQueueRPCError(t *testing.T) {
 func TestServerReturnsStatusErrorsWithoutConversion(t *testing.T) {
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "example.grafana.app", Resource: "widgets", Name: "missing"}
 	want := &resourcepb.ErrorResult{Code: http.StatusNotFound, Message: "missing"}
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
@@ -5283,7 +5335,7 @@ func TestGetStatsPassesThroughClientResult(t *testing.T) {
 	stats.statsError = GRPCStatusError(want)
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}, SearchClient: stats})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 
 	rsp, err := srv.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: "default"})

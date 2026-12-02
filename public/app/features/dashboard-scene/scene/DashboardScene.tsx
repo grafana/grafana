@@ -69,6 +69,8 @@ import {
   AnnoKeyManagerKind,
   AnnoKeySourcePath,
   AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
   ManagerKind,
   type ResourceForCreate,
 } from '../../apiserver/types';
@@ -191,13 +193,24 @@ import { clearUnsavedDashboardConsent, copyDashboardConsent } from './sandbox-co
 import { type AnyDashboardLayoutManager, type DashboardLayoutManager } from './types/DashboardLayoutManager';
 import {
   isArrangingPlan,
+  canArrangeLayout,
   isFullDashboardEditing,
   isDashboardReviewing,
   type DashboardSceneLike,
   type DashboardSceneState,
 } from './types/dashboard';
 
-export const PERSISTED_PROPS = ['title', 'description', 'tags', 'editable', 'graphTooltip', 'links', 'meta', 'preload'];
+export const PERSISTED_PROPS = [
+  'title',
+  'description',
+  'tags',
+  'editable',
+  'graphTooltip',
+  'links',
+  'meta',
+  'preload',
+  'questions',
+];
 const PANEL_SEARCH_VAR = 'systemPanelFilterVar';
 const PANELS_PER_ROW_VAR = 'systemDynamicRowSizeVar';
 
@@ -630,7 +643,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const presentationSubscription = this.subscribeToState((state, previousState) => {
       if (
         isDashboardReviewing(state) &&
-        (state.body !== previousState.body || state.sidebar !== previousState.sidebar)
+        (state.body !== previousState.body ||
+          state.sidebar !== previousState.sidebar ||
+          state.composerEditing !== previousState.composerEditing)
       ) {
         this.applyDashboardMode();
       }
@@ -796,6 +811,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     this.setPredefinedVariables(resolvePredefinedVariablesForDashboard(candidates, resolutionInput));
   }
 
+  /** Drops an in-flight refreshPredefinedVariables() so its result is not applied to the current variable set. */
+  public cancelPredefinedVariablesRefresh() {
+    this._predefinedVariablesRefreshId++;
+  }
+
   /** Persist the cross-dashboard variable selection annotation and re-inject. */
   public setUseCrossDashboardVariables(selection: UseCrossDashboardVariables): Promise<void> {
     return persistUseCrossDashboardVariables(this, selection);
@@ -832,7 +852,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
     let mode = this.state.mode ?? 'edit';
     if (source === 'assistant' && currentMode === 'view') {
-      mode = 'agent';
+      // With Composer, Assistant edits from Viewing open in Editing, which Composer runs over.
+      mode = dashboardComposerEnabled() ? 'edit' : 'agent';
     } else if (source === 'user' && currentMode === 'agent') {
       mode = 'edit';
     }
@@ -1176,7 +1197,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   public applyDashboardMode() {
     const fullEditing = isFullDashboardEditing(this.state);
-    this.state.body.editModeChanged?.(fullEditing);
+    this.state.body.editModeChanged?.(canArrangeLayout(this.state));
     if (this.state.isEditing) {
       this.activateSidebar();
     }
@@ -1553,7 +1574,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     });
 
     // Ensure the restored layout stays editable.
-    restoredState.body.editModeChanged?.(isFullDashboardEditing(this.state));
+    restoredState.body.editModeChanged?.(canArrangeLayout(this.state));
 
     this.setState({
       ...restoredState,
@@ -2609,6 +2630,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   isLibraryPanel(vizPanel: VizPanel) {
     return isLibraryPanel(vizPanel);
+  }
+
+  isDraft(meta: DashboardMeta = this.state.meta) {
+    return meta.k8s?.labels?.[LabelKeyLifecycle] === LifecycleDraft;
+  }
+
+  /** Apply labels that were changed on the stored resource outside the save flow, without a reload */
+  setK8sLabels(labels: Record<string, string>) {
+    this.serializer.setK8SLabels(labels);
+    // Also update the initial state, so discarding later edits does not restore the old labels
+    if (this._initialState) {
+      this._initialState = {
+        ...this._initialState,
+        meta: { ...this._initialState.meta, k8s: { ...this._initialState.meta.k8s, labels } },
+      };
+    }
+    this.setState({ meta: { ...this.state.meta, k8s: { ...this.state.meta.k8s, labels } } });
   }
 
   isManagedRepository() {

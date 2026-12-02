@@ -1984,6 +1984,11 @@ func (st RuleStore) DeleteInFoldersUnchecked(ctx context.Context, orgID int64, f
 // LegacyDatabaseProvider, for callers that only need rule UIDs scoped to one folder (the delete
 // path here, and the folder reconciler) rather than ListAlertRules' many other callers.
 func (st RuleStore) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
+	if st.FolderRuleListTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, st.FolderRuleListTimeout)
+		defer cancel()
+	}
 	dbHelper, err := st.legacyDatabaseProvider(ctx)
 	if err != nil {
 		return nil, err
@@ -2025,6 +2030,16 @@ var GenerateNewAlertRuleUID = func(sess *db.Session, orgID int64, ruleTitle stri
 	}
 
 	return "", ngmodels.ErrAlertRuleFailedGenerateUniqueUID
+}
+
+// ValidateAlertRuleForWrite runs the checks that InsertAlertRules and UpdateAlertRules apply to a rule before
+// writing it, so a dry run rejects what the write would reject. It works on a copy and writes nothing.
+func (st RuleStore) ValidateAlertRuleForWrite(alertRule ngmodels.AlertRule) error {
+	rule := alertRule.Copy()
+	if err := st.validateAlertRule(*rule); err != nil {
+		return err
+	}
+	return rule.PreSave(timeNow, nil)
 }
 
 // validateAlertRule validates the alert rule including db-level restrictions on field lengths.
