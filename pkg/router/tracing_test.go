@@ -32,7 +32,7 @@ func setupRouterTracing(t *testing.T) *tracetest.SpanRecorder {
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previousProvider)
 		otel.SetTextMapPropagator(previousPropagator)
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
 }

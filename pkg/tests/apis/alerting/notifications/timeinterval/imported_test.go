@@ -1,7 +1,6 @@
 package timeinterval
 
 import (
-	"context"
 	"fmt"
 	"path"
 	"testing"
@@ -53,7 +52,7 @@ func TestIntegrationImportedTimeIntervals(t *testing.T) {
 	response := alertingApi.ConvertPrometheusPostAlertmanagerConfig(t, amConfig, headers)
 	require.Equal(t, "success", response.Status)
 
-	timeIntervals, err := client.List(context.Background(), apis.DefaultNamespace, resource.ListOptions{})
+	timeIntervals, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
 
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(timeIntervals.Items), 2, "should have at least 2 imported time intervals")
@@ -88,12 +87,12 @@ func TestIntegrationImportedTimeIntervals(t *testing.T) {
 			interval.Spec.TimeIntervals[0].Times[0].StartTime = "08:00"
 		}
 
-		_, err := client.Update(context.Background(), &interval, resource.UpdateOptions{})
+		_, err := client.Update(t.Context(), &interval, resource.UpdateOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 	})
 
 	t.Run("should not be able to delete", func(t *testing.T) {
-		err := client.Delete(context.Background(), businessHours.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		err := client.Delete(t.Context(), businessHours.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 	})
 
@@ -118,11 +117,11 @@ func TestIntegrationImportedTimeIntervals(t *testing.T) {
 			},
 		}
 
-		createdInterval, err := client.Create(context.Background(), &interval, resource.CreateOptions{})
+		createdInterval, err := client.Create(t.Context(), &interval, resource.CreateOptions{})
 		require.Nil(t, err)
 		require.Equal(t, "business-hours", createdInterval.Spec.Name)
 
-		timeIntervals, err := client.List(context.Background(), apis.DefaultNamespace, resource.ListOptions{})
+		timeIntervals, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
 		require.Nil(t, err)
 		require.GreaterOrEqual(t, len(timeIntervals.Items), 3, "should have at least 3 time intervals after creating duplicate name")
 

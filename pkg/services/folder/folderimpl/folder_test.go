@@ -1,7 +1,6 @@
 package folderimpl
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -212,7 +211,7 @@ func TestGetUIDFromLegacyID(t *testing.T) {
 	const orgID int64 = 1
 
 	user := &user.SignedInUser{OrgID: orgID, UserID: 1}
-	ctx := identity.WithRequester(context.Background(), user)
+	ctx := identity.WithRequester(t.Context(), user)
 
 	fakeK8s := new(client.MockK8sHandler)
 	store := folder.NewFakeStore()

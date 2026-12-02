@@ -16,6 +16,8 @@ interface Props {
   onConfirm: (folderName: string, teamOwnerRefs?: OwnerReference[]) => void;
   onCancel: () => void;
   parentFolder?: FolderDTO;
+  /** Why the folder cannot be created here. While set, Create is disabled and the text is its tooltip. */
+  disabledReason?: string;
 }
 
 interface FormModel {
@@ -24,7 +26,7 @@ interface FormModel {
 
 const initialFormModel: FormModel = { folderName: '' };
 
-export function NewFolderForm({ onCancel, onConfirm, parentFolder }: Props) {
+export function NewFolderForm({ onCancel, onConfirm, parentFolder, disabledReason }: Props) {
   const { canSetPermissions } = getFolderPermissions(parentFolder);
   const showFolderOwnerSelector = canSetPermissions;
   const {
@@ -54,14 +56,19 @@ export function NewFolderForm({ onCancel, onConfirm, parentFolder }: Props) {
   return (
     <form
       name="addFolder"
-      onSubmit={handleSubmit((form) => {
-        reportInteraction('grafana_browse_dashboards_page_action_create_folder', {
-          teamFolder: !!selectedTeam,
-          teamUid: selectedTeam?.uid,
-        });
+      // A button with a tooltip is only aria-disabled, so a click or Enter would still submit
+      onSubmit={
+        disabledReason
+          ? (event) => event.preventDefault()
+          : handleSubmit((form) => {
+              reportInteraction('grafana_browse_dashboards_page_action_create_folder', {
+                teamFolder: !!selectedTeam,
+                teamUid: selectedTeam?.uid,
+              });
 
-        onConfirm(form.folderName, createTeamFolder && selectedTeam ? [selectedTeam] : []);
-      })}
+              onConfirm(form.folderName, createTeamFolder && selectedTeam ? [selectedTeam] : []);
+            })
+      }
       data-testid={selectors.pages.BrowseDashboards.NewFolderForm.form}
     >
       <Stack gap={1} direction="column">
@@ -112,7 +119,7 @@ export function NewFolderForm({ onCancel, onConfirm, parentFolder }: Props) {
         <Button variant="secondary" fill="outline" onClick={onCancel}>
           <Trans i18nKey="browse-dashboards.new-folder-form.cancel-label">Cancel</Trans>
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || Boolean(disabledReason)} tooltip={disabledReason}>
           <Trans i18nKey="browse-dashboards.new-folder-form.create-label">Create</Trans>
         </Button>
       </Stack>

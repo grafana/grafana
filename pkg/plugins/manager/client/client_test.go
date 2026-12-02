@@ -21,7 +21,7 @@ func TestQueryData(t *testing.T) {
 	t.Run("Empty registry should return not registered error", func(t *testing.T) {
 		registry := pluginfakes.NewFakePluginRegistry()
 		client := ProvideService(registry)
-		_, err := client.QueryData(context.Background(), &backend.QueryDataRequest{})
+		_, err := client.QueryData(t.Context(), &backend.QueryDataRequest{})
 		require.Error(t, err)
 		require.ErrorIs(t, err, plugins.ErrPluginNotRegistered)
 	})
@@ -53,8 +53,8 @@ func TestQueryData(t *testing.T) {
 				shouldPassThrough: false,
 			},
 			{
-				err:               plugins.ErrPluginGrpcConnectionUnavailableBaseFn(context.Background()).Errorf("unavailable"),
-				expectedError:     plugins.ErrPluginGrpcConnectionUnavailableBaseFn(context.Background()).Errorf("unavailable"),
+				err:               plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("unavailable"),
+				expectedError:     plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("unavailable"),
 				shouldPassThrough: true,
 			},
 			{
@@ -77,11 +77,11 @@ func TestQueryData(t *testing.T) {
 						return nil, tc.err
 					},
 				})
-				err := registry.Add(context.Background(), p)
+				err := registry.Add(t.Context(), p)
 				require.NoError(t, err)
 
 				client := ProvideService(registry)
-				_, err = client.QueryData(context.Background(), &backend.QueryDataRequest{
+				_, err = client.QueryData(t.Context(), &backend.QueryDataRequest{
 					PluginContext: backend.PluginContext{
 						PluginID: "grafana",
 					},
@@ -101,7 +101,7 @@ func TestCheckHealth(t *testing.T) {
 	t.Run("empty plugin registry should return plugin not registered error", func(t *testing.T) {
 		registry := pluginfakes.NewFakePluginRegistry()
 		client := ProvideService(registry)
-		_, err := client.CheckHealth(context.Background(), &backend.CheckHealthRequest{})
+		_, err := client.CheckHealth(t.Context(), &backend.CheckHealthRequest{})
 		require.Error(t, err)
 		require.ErrorIs(t, err, plugins.ErrPluginNotRegistered)
 	})
@@ -143,11 +143,11 @@ func TestCheckHealth(t *testing.T) {
 						return nil, tc.err
 					},
 				})
-				err := registry.Add(context.Background(), p)
+				err := registry.Add(t.Context(), p)
 				require.NoError(t, err)
 
 				client := ProvideService(registry)
-				_, err = client.CheckHealth(context.Background(), &backend.CheckHealthRequest{
+				_, err = client.CheckHealth(t.Context(), &backend.CheckHealthRequest{
 					PluginContext: backend.PluginContext{
 						PluginID: "grafana",
 					},
@@ -207,12 +207,12 @@ func TestCallResource(t *testing.T) {
 				})
 			},
 		})
-		err := registry.Add(context.Background(), p)
+		err := registry.Add(t.Context(), p)
 		require.NoError(t, err)
 
 		client := ProvideService(registry)
 
-		err = client.CallResource(context.Background(), req, sender)
+		err = client.CallResource(t.Context(), req, sender)
 		require.NoError(t, err)
 
 		require.NotNil(t, actualReq)
@@ -270,12 +270,12 @@ func TestCallResource(t *testing.T) {
 				})
 			},
 		})
-		err := registry.Add(context.Background(), p)
+		err := registry.Add(t.Context(), p)
 		require.NoError(t, err)
 
 		client := ProvideService(registry)
 
-		err = client.CallResource(context.Background(), req, sender)
+		err = client.CallResource(t.Context(), req, sender)
 		require.NoError(t, err)
 
 		require.NotNil(t, actualReq)
@@ -316,12 +316,12 @@ func TestCallResource(t *testing.T) {
 				})
 			},
 		})
-		err := registry.Add(context.Background(), p)
+		err := registry.Add(t.Context(), p)
 		require.NoError(t, err)
 
 		client := ProvideService(registry)
 
-		err = client.CallResource(context.Background(), req, sender)
+		err = client.CallResource(t.Context(), req, sender)
 		require.NoError(t, err)
 
 		require.Len(t, responses, 1)
@@ -358,12 +358,12 @@ func TestCallResource(t *testing.T) {
 				})
 			},
 		})
-		err := registry.Add(context.Background(), p)
+		err := registry.Add(t.Context(), p)
 		require.NoError(t, err)
 
 		client := ProvideService(registry)
 
-		err = client.CallResource(context.Background(), req, sender)
+		err = client.CallResource(t.Context(), req, sender)
 		require.NoError(t, err)
 
 		require.Len(t, responses, 1)
@@ -426,12 +426,12 @@ func TestCallResource(t *testing.T) {
 						})
 					},
 				})
-				err := registry.Add(context.Background(), p)
+				err := registry.Add(t.Context(), p)
 				require.NoError(t, err)
 
 				client := ProvideService(registry)
 
-				err = client.CallResource(context.Background(), req, sender)
+				err = client.CallResource(t.Context(), req, sender)
 				require.NoError(t, err)
 
 				require.Len(t, responses, 1)
@@ -481,11 +481,11 @@ func TestCallResourceErrors(t *testing.T) {
 					return tt.pluginErr
 				},
 			})
-			require.NoError(t, registry.Add(context.Background(), p))
+			require.NoError(t, registry.Add(t.Context(), p))
 
 			client := ProvideService(registry)
 			err := client.CallResource(
-				context.Background(),
+				t.Context(),
 				&backend.CallResourceRequest{PluginContext: backend.PluginContext{PluginID: "pid"}},
 				backend.CallResourceResponseSenderFunc(func(*backend.CallResourceResponse) error { return nil }),
 			)
