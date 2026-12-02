@@ -6,7 +6,7 @@ import { type FolderDTO } from 'app/types/folders';
 import { type BrowseDashboardsPermissions } from './types';
 
 /** Whether the user holds `action` in `folder`, going by its access info, or anywhere when none is given. */
-export function checkFolderPermission(action: AccessControlAction, folder?: WithAccessControlMetadata) {
+export function checkFolderPermission(action: AccessControlAction | string, folder?: WithAccessControlMetadata) {
   return folder ? contextSrv.hasPermissionInMetadata(action, folder) : contextSrv.hasPermission(action);
 }
 

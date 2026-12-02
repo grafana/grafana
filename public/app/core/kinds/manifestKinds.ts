@@ -1,4 +1,4 @@
-import { isIconName, type WithAccessControlMetadata } from '@grafana/data';
+import { isIconName } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
 import {
   type AppManifest,
@@ -9,7 +9,7 @@ import {
 } from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
-import { contextSrv } from 'app/core/services/context_srv';
+import { checkFolderPermission } from 'app/features/browse-dashboards/permissions';
 
 import { addManifestKinds, appKindKey, createPage } from './coreKinds';
 
@@ -57,16 +57,11 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
         : undefined,
     getCreateRoute:
       createRoute && isOwnPage(pluginId, createRoute)
-        ? createPage(createRoute, canCreate(`${spec.group}/${resource}:create`, inFolders))
+        ? createPage(createRoute, (folderAccess) =>
+            checkFolderPermission(`${spec.group}/${resource}:create`, inFolders ? folderAccess : undefined)
+          )
         : undefined,
   };
-}
-
-function canCreate(action: string, inFolders: boolean) {
-  return (folderAccess?: WithAccessControlMetadata) =>
-    inFolders && folderAccess
-      ? contextSrv.hasPermissionInMetadata(action, folderAccess)
-      : contextSrv.hasPermission(action);
 }
 
 function translatedLabel(pluginId: string, key: string, count: number, fallback: string) {
