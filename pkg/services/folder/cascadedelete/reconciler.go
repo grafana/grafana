@@ -148,28 +148,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 		status.Started = &now
 	}
 
-	// Only the first page of each kind is read up front; progress comes from the hit totals, so a
-	// large folder costs a batch-sized read per pass rather than a full listing.
 	batch := int64(r.batchSize())
-	cursors := make([]childCursor, 0, len(r.Handlers))
-	var total int64
-	var failures []error
-	for _, h := range r.Handlers {
-		page, n, err := h.Lister.ListChildren(ctx, f.Namespace, f.Name, h.Kind, 0, batch)
-		if err != nil {
-			// A kind that cannot be listed is recorded and retried, but must not hold up the others.
-			failures = append(failures, fmt.Errorf("list %s: %w", h.Kind, err))
-			continue
-		}
-		n = max(n, int64(len(page)))
-		cursors = append(cursors, childCursor{h: h, page: page, offset: int64(len(page)), total: n})
-		total += n
-	}
-	if total == 0 && len(failures) == 0 && r.panelGuard != nil {
-		if err := r.panelGuard.check(ctx, f.Namespace, f.Name); err != nil {
-			failures = append(failures, err)
-		}
-	}
+	cursors, total, failures := r.listChildren(ctx, f, batch)
 	// With a kind unlisted the totals are partial, and the folder is not known to be empty.
 	listFailed := len(failures) > 0
 	if status.Total == nil && !listFailed {
@@ -262,6 +242,31 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 	default:
 		return Result{}, nil
 	}
+}
+
+// Only the first page of each kind is read up front; progress comes from the hit totals, so a
+// large folder costs a batch-sized read per pass rather than a full listing.
+func (r *Reconciler) listChildren(ctx context.Context, f *foldersv1.Folder, batch int64) ([]childCursor, int64, []error) {
+	cursors := make([]childCursor, 0, len(r.Handlers))
+	var total int64
+	var failures []error
+	for _, h := range r.Handlers {
+		page, n, err := h.Lister.ListChildren(ctx, f.Namespace, f.Name, h.Kind, 0, batch)
+		if err != nil {
+			// A kind that cannot be listed is recorded and retried, but must not hold up the others.
+			failures = append(failures, fmt.Errorf("list %s: %w", h.Kind, err))
+			continue
+		}
+		n = max(n, int64(len(page)))
+		cursors = append(cursors, childCursor{h: h, page: page, offset: int64(len(page)), total: n})
+		total += n
+	}
+	if total == 0 && len(failures) == 0 && r.panelGuard != nil {
+		if err := r.panelGuard.check(ctx, f.Namespace, f.Name); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return cursors, total, failures
 }
 
 // childCursor walks one kind of child across search pages within a pass.

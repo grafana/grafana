@@ -1,7 +1,6 @@
 package cascadedelete
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -70,5 +69,5 @@ func TestMode1PanelGuard_FinalizerUsesLegacyEvidence(t *testing.T) {
 
 func TestLegacyPanelGuardIgnoresUnselectedNamespaces(t *testing.T) {
 	guard := legacyPanelGuard{namespaces: sets.New("stacks-7")}
-	require.NoError(t, guard.check(context.Background(), "stacks-8", "folder"))
+	require.NoError(t, guard.check(t.Context(), "stacks-8", "folder"))
 }
