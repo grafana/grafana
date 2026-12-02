@@ -528,3 +528,24 @@ func (f *fakePluginBackend) CheckHealth(ctx context.Context, req *backend.CheckH
 	}
 	return &backend.CheckHealthResult{}, nil
 }
+
+func TestWrapPluginErrorKeepsInnerPublicMessage(t *testing.T) {
+	inner := plugins.ErrPluginRequestFailureErrorBase.Errorf("rpc error: boom")
+	inner.PublicMessage += ": boom"
+
+	err := wrapPluginError(plugins.ErrPluginRequestFailureErrorBase, "client: failed to query data: %w", inner)
+	require.ErrorIs(t, err, plugins.ErrPluginRequestFailureErrorBase)
+	require.Equal(t, "An error occurred within the plugin: boom", err.Public().Message)
+
+	err = wrapPluginError(plugins.ErrPluginRequestFailureErrorBase, "client: failed to query data: %w", errors.New("unknown"))
+	require.Equal(t, "An error occurred within the plugin", err.Public().Message)
+}
+
+func TestWrapPluginErrorHealthCheck(t *testing.T) {
+	inner := plugins.ErrPluginHealthCheck.Errorf("boom")
+	inner.PublicMessage += ": boom"
+
+	err := wrapPluginError(plugins.ErrPluginHealthCheck, "client: failed to check health: %w", inner)
+	require.ErrorIs(t, err, plugins.ErrPluginHealthCheck)
+	require.Equal(t, "Plugin health check failed: boom", err.Public().Message)
+}

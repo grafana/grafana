@@ -12,6 +12,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
 )
@@ -79,7 +80,7 @@ func (s *Service) QueryData(ctx context.Context, req *backend.QueryDataRequest) 
 			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query data request canceled: %w", err)
 		}
 
-		return nil, plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query data: %w", err)
+		return nil, wrapPluginError(plugins.ErrPluginRequestFailureErrorBase, "client: failed to query data: %w", err)
 	}
 
 	for refID, res := range resp.Responses {
@@ -159,7 +160,7 @@ func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceReq
 			return plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: call resource request canceled: %w", err)
 		}
 
-		return plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to call resources: %w", err)
+		return wrapPluginError(plugins.ErrPluginRequestFailureErrorBase, "client: failed to call resources: %w", err)
 	}
 
 	return nil
@@ -211,7 +212,7 @@ func (s *Service) CheckHealth(ctx context.Context, req *backend.CheckHealthReque
 			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: check health request canceled: %w", err)
 		}
 
-		return nil, plugins.ErrPluginHealthCheck.Errorf("client: failed to check health: %w", err)
+		return nil, wrapPluginError(plugins.ErrPluginHealthCheck, "client: failed to check health: %w", err)
 	}
 
 	return resp, nil
@@ -258,6 +259,16 @@ func (s *Service) RunStream(ctx context.Context, req *backend.RunStreamRequest, 
 	}
 
 	return plugin.RunStream(ctx, req, sender)
+}
+
+func wrapPluginError(base errutil.Base, format string, err error) errutil.Error {
+	wrapped := base.Errorf(format, err)
+
+	var inner errutil.Error
+	if errors.As(err, &inner) && inner.Is(base) {
+		wrapped.PublicMessage = inner.PublicMessage
+	}
+	return wrapped
 }
 
 func SetCSPHeader(header http.Header) {
