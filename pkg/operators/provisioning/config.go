@@ -393,7 +393,11 @@ func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 		return c.provisioningClient, nil
 	}
 
-	config, err := c.Clients.RESTConfig("provisioning_server_url", provisioning.GROUP)
+	serverURLKey := "provisioning_server_url"
+	if c.Cfg.ProvisioningRouterClient {
+		serverURLKey = "aggregated_server_url"
+	}
+	config, err := c.Clients.RESTConfig(serverURLKey, provisioning.GROUP)
 	if err != nil {
 		return nil, err
 	}
