@@ -6,35 +6,59 @@ import { WithContextMenu } from './WithContextMenu';
 
 A menu displaying additional options when it's not possible to show them at all times due to a space constraint.
 
-`ContextMenu` wraps `Menu` to supply options as a list, and display at absolute coordinates.
+## When to use
 
-### Usage
+No component-specific guidance documented yet.
+
+## Never use for
+
+No component-specific guidance documented yet.
+
+## Do's and don'ts
+
+No component-specific guidance documented yet.
+
+## Usage
+
+`ContextMenu` wraps `Menu` to supply options as a list, and display at absolute coordinates.
 
 There are controlled and uncontrolled versions of the component available. With the controlled component (`ContextMenu`) the open/close logic needs to be handled separately. Uncontrolled component (`WithContextMenu`) handles this logic internally.
 
-#### Controlled component
+### Controlled component
 
-```jsx
-<ContextMenu
-  x={10}
-  y={11}
-  onClose={() => {}}
-  items={[{ label: 'Test', items: [{ label: 'First' }, { label: 'Second' }] }]}
-/>
+```tsx
+import { ContextMenu, MenuItem } from '@grafana/ui';
+
+export function PlaylistContextMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
+  return (
+    <ContextMenu
+      x={x}
+      y={y}
+      onClose={onClose}
+      renderMenuItems={() => <MenuItem label="Open playlists" url="/playlists" />}
+    />
+  );
+}
 ```
 
-#### Uncontrolled component
+### Uncontrolled component
 
 ```jsx
-<WithContextMenu getContextMenuItems={() => [{ label: 'Test', items: [{ label: 'First' }, { label: 'Second' }] }]}>
-  {({ openMenu }) => <IconButton name="info-circle" onClick={openMenu} />}
-</WithContextMenu>
+import { IconButton, MenuItem, WithContextMenu } from '@grafana/ui';
+
+<WithContextMenu renderMenuItems={() => <MenuItem label="Open playlists" url="/playlists" />}>
+  {({ openMenu }) => <IconButton name="ellipsis-v" tooltip="More options" onClick={openMenu} />}
+</WithContextMenu>;
 ```
 
-### Props of ContextMenu
+## Accessibility
+
+## Props
+
+### ContextMenu
 
 <ArgTypes of={ContextMenu} />
 
-### Props of WithContextMenu
+### WithContextMenu
 
 <ArgTypes of={WithContextMenu} />

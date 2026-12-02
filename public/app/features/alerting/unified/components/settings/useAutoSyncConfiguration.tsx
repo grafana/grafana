@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
 import { type DataSourceSettings } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
-import { type AlertManagerDataSourceJsonData } from 'app/plugins/datasource/alertmanager/types';
 import { AccessControlAction } from 'app/types/accessControl';
 import { useDispatch } from 'app/types/store';
 
@@ -55,12 +55,13 @@ export interface UseAutoSyncConfigurationResult {
   notReadyMessage?: string;
 }
 
-export function useAutoSyncConfiguration(): UseAutoSyncConfigurationResult {
+export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = {}): UseAutoSyncConfigurationResult {
   const {
     currentData: configResource,
     isLoading: isLoadingConfig,
     error: configError,
   } = useAutoSyncConfigQuery({
+    skip,
     // The sync worker owns seeding the singleton, and nothing here invalidates the Config — without
     // polling, a pre-seed 404 stays cached as a rejection and "try again in a moment" never comes true.
     pollingInterval: AUTO_SYNC_CONFIG_POLL_INTERVAL_MS,
@@ -75,7 +76,7 @@ export function useAutoSyncConfiguration(): UseAutoSyncConfigurationResult {
   const { currentData: allDatasources, isLoading: isLoadingDatasources } =
     dataSourcesApi.endpoints.getAllDataSourceSettings.useQuery(undefined, {
       refetchOnMountOrArgChange: true,
-      skip: !canReadConfig,
+      skip: skip || !canReadConfig,
     });
   const [updateConfig, updateConfigState] = configApi.useUpdateConfigMutation();
 

@@ -30,6 +30,7 @@ linters:
     - staticcheck
     - unconvert
     - unused
+    - usetesting
     - whitespace
   settings:
     depguard:
@@ -102,8 +103,6 @@ linters:
           files:
             - '**/pkg/tsdb/grafana-testdata-datasource/*'
             - '**/pkg/tsdb/grafana-testdata-datasource/**/*'
-            - '**/pkg/tsdb/azuremonitor/*'
-            - '**/pkg/tsdb/azuremonitor/**/*'
             - '**/pkg/tsdb/graphite/*'
             - '**/pkg/tsdb/graphite/**/*'
           deny:
@@ -237,6 +236,15 @@ linters:
     revive:
       confidence: 3
       severity: warning
+    usetesting:
+      # In t.Cleanup callbacks, t.Context() is already canceled. Use context.WithoutCancel(t.Context()).
+      context-background: true
+      context-todo: true
+      os-chdir: true
+      os-create-temp: true
+      os-mkdir-temp: true
+      os-setenv: true
+      os-temp-dir: true
   exclusions:
     generated: lax
     rules:

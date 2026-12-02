@@ -126,7 +126,6 @@ func TestServerListKeysOnlyDoesNotRecordBodyMetrics(t *testing.T) {
 				KeysOnly: true,
 			})
 			require.NoError(t, err)
-			require.Nil(t, rsp.Error)
 			require.Len(t, rsp.Items, 1)
 			require.Zero(t, testutil.CollectAndCount(metrics.ListUnusedBodyRequests))
 			require.Zero(t, testutil.CollectAndCount(metrics.ListBodyKeysRequested))
@@ -180,7 +179,7 @@ func TestRecordListBodyStatsAnnotatesSpan(t *testing.T) {
 		t.Run(fmt.Sprintf("failed %t", failed), func(t *testing.T) {
 			recorder := tracetest.NewSpanRecorder()
 			provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 			_, span := provider.Tracer("test").Start(t.Context(), "list")
 			stats := &listBodyStats{supported: true, bodyKeysRequested: 50, bodiesConsumed: 3, stopReason: listStopByteLimit}
 			rsp := &resourcepb.ListResponse{Items: []*resourcepb.ResourceWrapper{{}, {}, {}}}

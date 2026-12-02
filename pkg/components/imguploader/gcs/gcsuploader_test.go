@@ -119,7 +119,7 @@ func TestUploadToGCS_DefaultCredentials(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("Without signed URL", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		mockSDK(ctx, t, content, bucket, false)
 
 		uploader, err := NewUploader("", bucket, "", false, dfltExpiration)
@@ -132,7 +132,7 @@ func TestUploadToGCS_DefaultCredentials(t *testing.T) {
 	})
 
 	t.Run("With signed URL", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		cfg := mockSDK(ctx, t, content, bucket, true)
 
 		uploader, err := NewUploader("", bucket, "", true, dfltExpiration)
