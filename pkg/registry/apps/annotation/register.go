@@ -23,7 +23,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana/apps/annotation/pkg/apis"
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	annotationapp "github.com/grafana/grafana/apps/annotation/pkg/app"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
@@ -73,7 +73,7 @@ func RegisterAppInstaller(
 
 // NewAppInstaller Layers (from bottom to top):
 //  1. annotations.Repository - old Grafana annotation service
-//  2. sqlAdapter - Bridges annotations.Repository → Store interface (apps/annotation/Store), converts ItemDTO ↔ v0alpha1.Annotation
+//  2. sqlAdapter - Bridges annotations.Repository → Store interface (apps/annotation/Store), converts ItemDTO ↔ v1beta1.Annotation
 //  3. instrumentedStore - Tracing/metrics/logging decorator
 //  4. k8sRESTAdapter - Bridges Store → K8s REST interface, handles K8s API conventions
 //
@@ -256,26 +256,19 @@ func newPostgresStore(ctx context.Context, cfg Config, m *Metrics) (Store, error
 // GetLegacyStorage returns the K8s REST storage implementation for the annotation resource.
 // Called by the app platform to get the storage backend.
 func (a *AppInstaller) GetLegacyStorage(requested schema.GroupVersionResource) apiserverrest.Storage {
-	kind := annotationV0.AnnotationKind()
-	gvr := schema.GroupVersionResource{
-		Group:    kind.Group(),
-		Version:  kind.Version(),
-		Resource: kind.Plural(),
-	}
-
-	if requested.String() != gvr.String() {
+	if requested.GroupResource() != annotationGR {
 		return nil
 	}
 
 	// Set up table converter for kubectl-style output
 	a.k8sAdapter.tableConverter = utils.NewTableConverter(
-		gvr.GroupResource(),
+		annotationGR,
 		utils.TableColumns{
 			Definition: []metav1.TableColumnDefinition{
 				{Name: "Text", Type: "string", Format: "name"},
 			},
 			Reader: func(obj any) ([]any, error) {
-				m, ok := obj.(*annotationV0.Annotation)
+				m, ok := obj.(*annotationv1beta1.Annotation)
 				if !ok {
 					return nil, fmt.Errorf("expected Annotation")
 				}
