@@ -2,7 +2,11 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { useFlagGrafanaMegaMenuPeekAndDock, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaMegaMenuPeekAndDock,
+  useFlagGrafanaProfileInMegaMenu,
+  useFlagGrafanaVisualDesignRefresh,
+} from '@grafana/runtime/internal';
 import { Box, IconButton, Stack, ToolbarButton, useStyles2, Text } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useHomeNav } from 'app/core/hooks/useHomeNav';
@@ -26,12 +30,29 @@ export function MegaMenuHeader({ handleDockedMenu, onClose }: Props) {
   const { chrome } = useGrafana();
   const state = chrome.useState();
   const homeNav = useHomeNav();
+  // The organization switcher moves into the profile menu
+  const profileInMegaMenu = useFlagGrafanaProfileInMegaMenu();
   const styles = useStyles2(getStyles, visualRefreshEnabled);
 
   // When undocked we do not show a header, but just the org switcher (which only renders when there are multiple orgs)
   if (!state.megaMenuDocked) {
-    return <OrganizationSwitcher undocked={true} />;
+    return profileInMegaMenu ? null : <OrganizationSwitcher undocked={true} />;
   }
+
+  const title = (
+    <>
+      {state.megaMenuDocked && !peekAndDock && (
+        <HomeTitle homeNav={homeNav} onClick={state.megaMenuDocked ? undefined : onClose} />
+      )}
+      {!state.megaMenuDocked && (
+        <Box paddingLeft={2}>
+          <Text color="secondary">
+            <Trans i18nKey="navigation.megamenu.header-title">Navigation</Trans>
+          </Text>
+        </Box>
+      )}
+    </>
+  );
 
   return (
     <div className={styles.header}>
@@ -59,18 +80,7 @@ export function MegaMenuHeader({ handleDockedMenu, onClose }: Props) {
           state.megaMenuDocked && <HomeLogo homeNav={homeNav} onClick={state.megaMenuDocked ? undefined : onClose} />
         )}
         {/* With one organization the switcher shows its children; the logo already names Grafana beside the toggle. */}
-        <OrganizationSwitcher>
-          {state.megaMenuDocked && !peekAndDock && (
-            <HomeTitle homeNav={homeNav} onClick={state.megaMenuDocked ? undefined : onClose} />
-          )}
-          {!state.megaMenuDocked && (
-            <Box paddingLeft={2}>
-              <Text color="secondary">
-                <Trans i18nKey="navigation.megamenu.header-title">Navigation</Trans>
-              </Text>
-            </Box>
-          )}
-        </OrganizationSwitcher>
+        {profileInMegaMenu ? title : <OrganizationSwitcher>{title}</OrganizationSwitcher>}
       </Stack>
       <div className={styles.flexGrow} />
       {!peekAndDock && (

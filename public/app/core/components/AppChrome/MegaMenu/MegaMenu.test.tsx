@@ -230,6 +230,37 @@ describe('MegaMenu', () => {
     );
   });
 
+  describe('profile in the mega menu', () => {
+    const PROFILE_FLAG = 'grafana.profileInMegaMenu';
+    const adminNode = customisableNavTree.find((item) => item.id === 'cfg')!;
+
+    const renderWithAdmin = () =>
+      render(<MegaMenu onClose={() => {}} />, {
+        preloadedState: { navBarTree: customisableNavTree, navIndex: { cfg: adminNode } },
+      });
+
+    it('puts Administration in the footer, and drops the section and Customise button', async () => {
+      setTestFlags({ [PROFILE_FLAG]: true, [CUSTOMISE_FLAG]: true });
+      contextSrv.isSignedIn = true;
+      contextSrv.user.isSignedIn = true;
+      renderWithAdmin();
+
+      expect(await screen.findByRole('button', { name: 'Administration' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Customise navigation' })).not.toBeInTheDocument();
+
+      contextSrv.isSignedIn = false;
+      contextSrv.user.isSignedIn = false;
+    });
+
+    it('keeps the Administration section in the list when the toggle is off', async () => {
+      renderWithAdmin();
+
+      expect(await screen.findByRole('link', { name: 'Administration' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Administration' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('administration section nav', () => {
     const administrationTree: NavModelItem[] = [
       { id: 'dashboards', text: 'Dashboards', url: '/dashboards' },

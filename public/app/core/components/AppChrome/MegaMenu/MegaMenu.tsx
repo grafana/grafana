@@ -23,6 +23,7 @@ import { MegaMenuItem } from './MegaMenuItem';
 import { MegaMenuPinnedItem } from './MegaMenuPinnedItem';
 import { useMegaMenuSectionExtension } from './MegaMenuSectionExtensionPoint';
 import { MegaMenuSkeleton } from './MegaMenuSkeleton';
+import { MegaMenuUtilityFooter } from './MegaMenuUtilityFooter';
 import { useNavCustomization } from './hooks';
 import { useMegaMenuSectionCollapsed, useMegaMenuSectionSplitter } from './useMegaMenuSectionSplitter';
 
@@ -41,6 +42,7 @@ export const MegaMenu = memo(
     const state = chrome.useState();
     const {
       canCustomise,
+      profileInMegaMenu,
       isLoading,
       navItems,
       starredItemsLoading,
@@ -77,7 +79,9 @@ export const MegaMenu = memo(
     );
 
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
-    const showFooter = editMode || (canCustomise && !isLoading) || !peekAndDock;
+    // The footer's account menus take the place of the Customise button
+    const showCustomise = canCustomise && !profileInMegaMenu;
+    const showFooter = editMode || profileInMegaMenu || (showCustomise && !isLoading) || !peekAndDock;
 
     const handleDockedMenu = () => {
       chrome.setMegaMenuDocked(!state.megaMenuDocked);
@@ -330,7 +334,8 @@ export const MegaMenu = memo(
                   saving={isSaving}
                 />
               )}
-              {!editMode && canCustomise && !isLoading && (
+              {!editMode && profileInMegaMenu && <MegaMenuUtilityFooter />}
+              {!editMode && showCustomise && !isLoading && (
                 <Button variant="secondary" onClick={onEnterEditMode} size="sm" icon="sliders-v-alt">
                   <Trans i18nKey="navigation.megamenu.customise">Customise navigation</Trans>
                 </Button>

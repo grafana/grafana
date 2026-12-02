@@ -13876,6 +13876,7 @@
       "tv-alert": "Press ESC to exit kiosk mode"
     },
     "megamenu": {
+      "administration": "Administration",
       "click-to-dock": "Click to dock",
       "close": "Close menu",
       "customise": "Customise navigation",
@@ -13905,7 +13906,9 @@
       "aria-label": "Change organization"
     },
     "profile": {
-      "aria-label": "Profile"
+      "aria-label": "Profile",
+      "switch-organization": "Switch organization",
+      "tooltip": "Profile: {{name}}"
     },
     "quick-add": {
       "aria-label": "New",

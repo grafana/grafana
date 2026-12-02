@@ -2,14 +2,19 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
+import { OrgRole } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { RedirectToUrlKey } from 'app/core/services/context_srv';
+import { contextSrv, RedirectToUrlKey } from 'app/core/services/context_srv';
 import { getLoginSectionTitle, rememberLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { createComponentWithMeta, usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
+import { useOrganizations } from '../OrganizationSwitcher/useOrganizations';
+
 import { ProfileButton } from './ProfileButton';
+
+jest.mock('../OrganizationSwitcher/useOrganizations', () => ({ useOrganizations: jest.fn() }));
 
 jest.mock('app/features/plugins/extensions/usePluginComponents', () => ({
   ...jest.requireActual('app/features/plugins/extensions/usePluginComponents'),
@@ -60,6 +65,7 @@ describe('ProfileButton', () => {
     config.newsFeedEnabled = true;
     config.auth.disableSignoutMenu = false;
     usePluginComponentsMock.mockReturnValue({ isLoading: false, components: [] });
+    jest.mocked(useOrganizations).mockReturnValue({ orgs: [], switchOrganization: jest.fn() });
 
     // Drawer portals into .main-view
     mainView = document.createElement('div');
@@ -142,5 +148,56 @@ describe('ProfileButton', () => {
 
     await user.click(screen.getByRole('button', { name: /profile/i }));
     expect(screen.queryByText('other-profile-menu-extension')).not.toBeInTheDocument();
+  });
+
+  describe('with several organizations', () => {
+    const orgs = [
+      { orgId: 1, name: 'Main Org.', role: OrgRole.Admin },
+      { orgId: 2, name: 'Second org', role: OrgRole.Viewer },
+    ];
+    const switchOrganization = jest.fn();
+    const originalOrgId = contextSrv.user.orgId;
+
+    beforeEach(() => {
+      switchOrganization.mockReset();
+      jest.mocked(useOrganizations).mockReturnValue({ orgs, switchOrganization });
+    });
+
+    afterEach(() => {
+      contextSrv.user.orgId = originalOrgId;
+      act(() => setTestFlags({}));
+    });
+
+    it('lists them in a submenu of the profile menu, switching to the one picked', async () => {
+      setTestFlags({ [FlagKeys.GrafanaProfileInMegaMenu]: true });
+      render(<ProfileButton {...defaultProps} />);
+
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+      // Opened from the keyboard: moving a pointer into a submenu closes it in jsdom
+      (await screen.findByRole('menuitem', { name: /switch organization/i })).focus();
+      await user.keyboard('{ArrowRight}');
+      await user.click(await screen.findByRole('menuitem', { name: /second org/i }));
+
+      expect(switchOrganization).toHaveBeenCalledWith(orgs[1]);
+    });
+
+    it('names the current organization under the user in the menu header', async () => {
+      setTestFlags({ [FlagKeys.GrafanaProfileInMegaMenu]: true });
+      contextSrv.user.orgId = 2;
+      render(<ProfileButton {...defaultProps} />);
+
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+
+      expect(await screen.findByText('Second org')).toBeInTheDocument();
+    });
+
+    it('leaves the switching to the mega menu header when the profile is not in the mega menu', async () => {
+      render(<ProfileButton {...defaultProps} />);
+
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+
+      await screen.findByRole('menu');
+      expect(screen.queryByRole('menuitem', { name: /switch organization/i })).not.toBeInTheDocument();
+    });
   });
 });
