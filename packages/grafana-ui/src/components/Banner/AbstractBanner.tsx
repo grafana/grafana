@@ -82,9 +82,19 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    * `dismissButtonTextColor`.
    */
   buttonContent?: React.ReactNode | string;
-  /** Space below the banner, in theme spacing units. Defaults to 2. */
+  /**
+   * Space below the banner, in theme spacing units. Defaults to 2.
+   *
+   * @deprecated Set the space around the banner with its parent instead, such as a `Stack` with a `gap` or a `Box` with
+   * a margin. This prop will be removed.
+   */
   bottomSpacing?: number;
-  /** Space above the banner, in theme spacing units. Defaults to 0. */
+  /**
+   * Space above the banner, in theme spacing units. Defaults to 0.
+   *
+   * @deprecated Set the space around the banner with its parent instead, such as a `Stack` with a `gap` or a `Box` with
+   * a margin. This prop will be removed.
+   */
   topSpacing?: number;
   /** Custom action element rendered in the banner's button area, independently from the dismiss button. */
   action?: ReactNode;

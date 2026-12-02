@@ -114,7 +114,8 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 
 - Do give a neutral banner a `themeColor`: `primary` (the default), `secondary`, `tertiary` or `accent`.
 - Do pass all four of `backgroundColor`, `borderColor`, `iconColor` and `textColor` only when no theme color fits. Check that the text reaches 4.5:1 and the icon 3:1 on the background, in light and dark themes.
-- Don't restyle the banner's inner elements with `className`. Use `isCompact` for a shorter banner, and `bottomSpacing` and `topSpacing` for the space around it.
+- Don't restyle the banner's inner elements with `className`. Use `isCompact` for a shorter banner.
+- Do set the space around the banner with its parent, such as a `Stack` with a `gap` or a `Box` with a margin. Don't use `bottomSpacing` and `topSpacing`: they are deprecated and will be removed.
 
 <Canvas of={BannerStories.Examples} />
 
