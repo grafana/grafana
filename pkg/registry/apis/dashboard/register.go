@@ -25,7 +25,6 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	authlib "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	manifestdata "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	internal "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard"
@@ -1575,30 +1574,17 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 		// We don't touch any types which were not specified in the manifest CUE (such as custom route types).
 		for _, version := range md.Versions {
 			for _, kind := range version.Kinds {
-				// Older dashboard specs are unstructured. Beta library panels publish
-				// the panel fields from the same CUE schema used on write.
+				// Older dashboard specs are unstructured. Use the manifest for beta
+				// library panels so OpenAPI describes panel as an open object.
 				isBetaLibraryPanel := version.Name == dashv1beta1.VERSION && kind.Kind == "LibraryPanel"
 				if len(version.Name) > 1 && (version.Name[1] == '0' || version.Name[1] == '1') && !isBetaLibraryPanel {
 					continue
 				}
 				pkgPrefix := fmt.Sprintf("github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/%s", version.Name)
-				kindSchema := kind.Schema
 				if isBetaLibraryPanel {
 					pkgPrefix = strings.TrimSuffix(dashv1beta1.LibraryPanel{}.OpenAPIModelName(), ".LibraryPanel")
-					components, err := dashv1.LibraryPanelOpenAPIComponents()
-					if err != nil {
-						logging.DefaultLogger.Error("unable to generate library panel OpenAPI from CUE: %w", err)
-						continue
-					}
-					schemas := maps.Clone(kindSchema.AsOpenAPI3SchemasMap())
-					maps.Copy(schemas, components)
-					kindSchema, err = app.VersionSchemaFromMap(schemas, kind.Kind)
-					if err != nil {
-						logging.DefaultLogger.Error("unable to build library panel OpenAPI schema: %w", err)
-						continue
-					}
 				}
-				oapi, err := kindSchema.AsKubeOpenAPI(schema.GroupVersionKind{
+				oapi, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{
 					Group:   md.Group,
 					Version: version.Name,
 					Kind:    kind.Kind,
