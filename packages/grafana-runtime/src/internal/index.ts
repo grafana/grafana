@@ -109,6 +109,7 @@ export { invalidatePluginSettingsCache } from '../services/pluginSettings/invali
 export {
   getPluginResourcesBaseUrl,
   getPluginSettingsObject,
+  listPluginSettingsHistory,
   updatePluginSettingsObject,
   type PluginSettingsObject,
   type PluginSettingsObjectUpdate,

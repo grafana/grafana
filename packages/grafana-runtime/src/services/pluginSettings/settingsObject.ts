@@ -24,6 +24,8 @@ export interface PluginSettingsObject {
   namespace: string;
   /** Undefined for the legacy source, which has no versions */
   resourceVersion?: string;
+  /** `metadata.generation`, the version number in the history; undefined for the legacy source */
+  generation?: number;
   /** `metadata.annotations`; always empty for the legacy source */
   annotations: Record<string, string>;
   enabled: boolean;
@@ -50,6 +52,8 @@ export interface PluginSettingsObjectUpdateOptions {
    * 409 Conflict instead of overwriting someone else's change.
    */
   resourceVersion?: string;
+  /** The change note of the new version; a write without one removes the stored note */
+  message?: string;
 }
 
 export interface PluginSettingsObjectUpdateResult {
@@ -65,6 +69,10 @@ export interface PluginSettingsObjectUpdateResult {
  * They are configured all the same.
  */
 export const LEGACY_SECRETS_ANNOTATION = 'settings.grafana.app/legacy-secrets';
+
+const MESSAGE_ANNOTATION = 'grafana.app/message';
+// A JSON pointer escapes `/` as `~1`
+const MESSAGE_ANNOTATION_PATH = '/metadata/annotations/grafana.app~1message';
 
 function legacySecretKeys(annotations: Record<string, string> | undefined): string[] {
   const raw = annotations?.[LEGACY_SECRETS_ANNOTATION];
@@ -90,6 +98,7 @@ function fromAppSettings(pluginId: string, settings: v0alpha1Settings): PluginSe
     source: 'app-platform',
     namespace: settings.metadata?.namespace || getNamespace(),
     resourceVersion: settings.metadata?.resourceVersion,
+    generation: settings.metadata?.generation,
     annotations: { ...annotations },
     enabled: Boolean(settings.spec?.enabled),
     pinned: Boolean(settings.spec?.pinned),
@@ -153,6 +162,22 @@ export async function getPluginSettingsObject(pluginId: string): Promise<PluginS
   return fromAppSettings(pluginId, settings);
 }
 
+/**
+ * The stored versions of a plugin's settings, newest first.
+ * @param pluginId - The id of the plugin.
+ */
+export async function listPluginSettingsHistory(pluginId: string): Promise<PluginSettingsObject[]> {
+  assertPluginIdFormat(pluginId);
+  const { items } = await getBackendSrv().get<{ items: v0alpha1Settings[] }>(
+    `/apis/${pluginId}/${await getApiVersion()}/namespaces/${getNamespace()}/app`,
+    // The field selector takes the served name, not the stored one
+    { labelSelector: 'grafana.app/get-history=true', fieldSelector: 'metadata.name=instance' },
+    undefined,
+    { showErrorAlert: false, validatePath: true }
+  );
+  return items.map((item) => fromAppSettings(pluginId, item));
+}
+
 function toInlineSecureValues(
   stored: InlineSecureValues | undefined,
   secure: PluginSettingsObjectUpdate['secure']
@@ -200,6 +225,11 @@ async function updateAppPlatform(
     patch.push({ op: 'replace', path: '/metadata/resourceVersion', value: options.resourceVersion });
   }
   patch.push(...compare(stored, desired));
+  if (options.message) {
+    patch.push({ op: 'add', path: MESSAGE_ANNOTATION_PATH, value: options.message });
+  } else if (metadata.annotations?.[MESSAGE_ANNOTATION] !== undefined) {
+    patch.push({ op: 'remove', path: MESSAGE_ANNOTATION_PATH });
+  }
 
   logPluginSettingsDebug('PluginSettings: updating plugin settings object', {
     pluginId,
@@ -247,7 +277,8 @@ async function updateLegacy(pluginId: string, update: PluginSettingsObjectUpdate
  * `details.causes[]`, the legacy endpoint with `{message, errors: [{path, message}]}`.
  * @param pluginId - The id of the plugin.
  * @param update - The parts to change.
- * @param options - `dryRun` validates without storing (settings API only); `resourceVersion` guards the write.
+ * @param options - `dryRun` validates without storing (settings API only); `resourceVersion` guards the write;
+ * `message` is the change note of the new version.
  */
 export async function updatePluginSettingsObject(
   pluginId: string,

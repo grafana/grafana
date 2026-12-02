@@ -16,6 +16,7 @@ import { SchemaPlayground } from './SchemaPlayground';
 import { SettingsEditorForm, type SettingsEditorSource, useSettingsEditor } from './form/SettingsEditor';
 import { runSettingsAction, type ActionResult } from './form/actions';
 import { fromSettingsObject, type LoadedSettings, type SettingsPayload } from './formState';
+import { SettingsHistory } from './history/SettingsHistory';
 import { parseSettingsSchema, type SettingsAction, type SettingsModel } from './model';
 import { getIn, getOwn, type Values } from './paths';
 
@@ -259,6 +260,15 @@ function SchemaEditor({ model, pluginId, initial, item }: EditorProps) {
                 </Alert>
               )}
             </>
+          }
+          footerActions={
+            <SettingsHistory
+              pluginId={pluginId}
+              model={model}
+              dirty={editor.dirty}
+              describeError={describeLoadError}
+              onReverted={(settings) => editor.resetTo(fromSettingsObject(settings))}
+            />
           }
         />
       )}

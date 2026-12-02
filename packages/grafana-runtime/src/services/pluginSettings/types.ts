@@ -42,6 +42,7 @@ interface ObjectMeta {
   namespace: string;
   uid: string;
   resourceVersion: string;
+  generation?: number;
   annotations?: Record<string, string>;
 }
 

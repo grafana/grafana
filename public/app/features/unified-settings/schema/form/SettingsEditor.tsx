@@ -109,6 +109,8 @@ export interface SettingsEditorState<T> {
   discard: () => void;
   discardAndRefocus: () => void;
   reloadAfterConflict: () => Promise<void>;
+  /** Shows an object stored outside the form, such as by a revert, and drops the edits */
+  resetTo: (next: T) => void;
   submit: (event: SyntheticEvent) => Promise<void>;
   /** Every editable field needs a reload, which the form says once */
   sharedReloadHint: boolean;
@@ -216,6 +218,14 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     reset(loaded);
     setFormVersion((v) => v + 1);
   }, [reset, loaded]);
+
+  const resetTo = useCallback(
+    (next: T) => {
+      reset(next);
+      setFormVersion((v) => v + 1);
+    },
+    [reset]
+  );
 
   // The Discard button disables itself, which would drop keyboard focus to the page
   const discardAndRefocus = () => {
@@ -364,6 +374,7 @@ export function useSettingsEditor<T>(model: SettingsModel, source: SettingsEdito
     discard,
     discardAndRefocus,
     reloadAfterConflict,
+    resetTo,
     submit,
     sharedReloadHint: editable.length > 1 && editable.every((field) => field.reload),
   };
@@ -388,6 +399,8 @@ interface SettingsEditorFormProps<T> {
   actions?: FieldActionsContext;
   /** Editor specific alerts, shown under the save summary */
   alerts?: ReactNode;
+  /** Editor specific buttons, shown after Discard changes */
+  footerActions?: ReactNode;
 }
 
 /** The form around an editor: summary, conflict, fields and the sticky Save/Discard footer */
@@ -397,6 +410,7 @@ export function SettingsEditorForm<T>({
   ariaLabel,
   actions = NO_ACTIONS,
   alerts,
+  footerActions,
 }: SettingsEditorFormProps<T>) {
   const styles = useStyles2(getStyles);
   const { dirty, saving, justSaved, summary, management } = editor;
@@ -467,6 +481,7 @@ export function SettingsEditorForm<T>({
           <Button type="button" variant="secondary" disabled={!dirty || saving} onClick={editor.discardAndRefocus}>
             {t('unified-settings.save.discard', 'Discard changes')}
           </Button>
+          {footerActions}
           {/* Always mounted so assistive technology announces the change of state */}
           <span id={editor.ids.status} tabIndex={-1} role="status" aria-live="polite" className={styles.footerNote}>
             {dirty && (
