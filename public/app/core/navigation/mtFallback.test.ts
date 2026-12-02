@@ -29,12 +29,6 @@ async function setMTFallbackFlag(value: JsonValue) {
 }
 
 describe('useIsUrlAllowed', () => {
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
   it('allows nothing when the flag has no allow list', async () => {
     await setMTFallbackFlag({});
 
@@ -69,12 +63,6 @@ describe('useIsUrlAllowed', () => {
 });
 
 describe('useIsMtFallbackConfigured', () => {
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
   it('reports true when the flag has a non-empty allow list', async () => {
     await setMTFallbackFlag({ allowList: ['/dashboards/*'] });
 
@@ -105,10 +93,6 @@ describe('useIsMtFallbackConfigured', () => {
 });
 
 describe('isMtFallbackConfigured', () => {
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   it('reports true when the flag has a non-empty allow list', () => {
     setTestFlags({ [FlagKeys.GrafanaMtFallback]: { allowList: ['/dashboards/*'] } });
 

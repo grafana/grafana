@@ -33,7 +33,6 @@ describe('api', () => {
   });
 
   afterEach(() => {
-    setTestFlags({});
     config.pluginAdminExternalManageEnabled = false;
   });
 

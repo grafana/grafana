@@ -470,10 +470,6 @@ describe('transformSaveModelSchemaV2ToScene', () => {
   });
 
   describe('scopes variable', () => {
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('adds a ScopesVariable when the scopeFilters flag is on', () => {
       setTestFlags({ [FlagKeys.ScopeFilters]: true });
 
@@ -716,10 +712,6 @@ describe('transformSaveModelSchemaV2ToScene', () => {
   describe('when the perPanelNonApplicableDrilldowns flag is on', () => {
     beforeEach(() => {
       setTestFlags({ perPanelNonApplicableDrilldowns: true });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     // The standalone GroupByVariable in defaultDashboard is migrated away on load, so only the adhoc variable is checked

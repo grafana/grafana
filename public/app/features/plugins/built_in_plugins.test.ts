@@ -14,8 +14,6 @@ jest.mock('app/plugins/panel/stat/v2/module', () => {
   return { plugin: { version: 'v2' } };
 });
 
-afterEach(() => setTestFlags({}));
-
 it('loads only the selected Stat module when the refresh flag changes', async () => {
   setTestFlags({ 'dataviz.statRefresh': false });
   const load = builtInPlugins['core:plugin/stat'];

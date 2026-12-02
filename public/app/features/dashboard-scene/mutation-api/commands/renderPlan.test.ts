@@ -487,8 +487,6 @@ describe('RENDER_PLAN', () => {
     };
 
     beforeEach(() => setTestFlags(planEditingFlags));
-    afterEach(() => setTestFlags({}));
-
     function getGrid(scene: DashboardScene) {
       const rows = (scene.state.body as RowsLayoutManager).state.rows;
       return (rows[0].getLayout() as DefaultGridLayoutManager).state.grid;
@@ -613,8 +611,6 @@ describe('RENDER_PLAN', () => {
         [FlagKeys.AssistantDashboardPlanEditing]: true,
       })
     );
-    afterEach(() => setTestFlags({}));
-
     const arrangedPlan = {
       planId: 'plan-1',
       title: 'Kafka overview',
@@ -1000,8 +996,6 @@ describe('RENDER_PLAN', () => {
         [FlagKeys.AssistantDashboardPlanEditing]: true,
       })
     );
-    afterEach(() => setTestFlags({}));
-
     it('reads the plan the preview owns, with its revision, while every other command is refused', async () => {
       const { scene, client } = setup();
       await client.execute({ type: 'RENDER_PLAN', payload: plan });

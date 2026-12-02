@@ -179,12 +179,8 @@ describe('PanelAdHocChangesAction', () => {
   describe('on small screens where dashboard editing is not available', () => {
     testWithViewport('mobile');
 
-    beforeAll(() => {
+    beforeEach(() => {
       setTestFlags({ [FlagKeys.GrafanaMobileEditDeprecation]: true });
-    });
-
-    afterAll(() => {
-      setTestFlags({});
     });
 
     it('offers only "Remove changes"', async () => {

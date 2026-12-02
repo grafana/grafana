@@ -375,12 +375,6 @@ describe('<EditActionsPopover />', () => {
   });
 
   describe('opening delay and fade', () => {
-    afterEach(async () => {
-      await act(async () => {
-        setTestFlags({});
-      });
-    });
-
     async function hoverAndWait(element: HTMLElement, ms: number) {
       jest.useFakeTimers();
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });

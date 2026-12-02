@@ -249,10 +249,6 @@ describe('transformSaveModelToScene', () => {
       return createDashboardSceneFromDashboardModel(oldModel, dash);
     };
 
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('copies scopeMeta to the scene state when the scopeFilters flag is on', () => {
       setTestFlags({ [FlagKeys.ScopeFilters]: true });
 

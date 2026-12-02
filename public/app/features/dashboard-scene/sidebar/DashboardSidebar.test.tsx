@@ -85,10 +85,6 @@ setPluginImportUtils({
 });
 
 describe('DashboardSidebar', () => {
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   describe('Pending pane requests', () => {
     let dashboard: DashboardScene;
     let sidebar: DashboardSidebarLike;
@@ -227,7 +223,6 @@ describe('DashboardSidebar', () => {
   });
 
   describe('Viewing mode', () => {
-    afterEach(() => setTestFlags({}));
     it('keeps selection disabled when direct selection or previous-pane navigation is requested', () => {
       const { dashboard, sidebar } = setupEmptyDashboard();
       setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });

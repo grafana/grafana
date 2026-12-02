@@ -237,11 +237,8 @@ describe('AppChrome', () => {
   });
 
   afterEach(async () => {
-    // Wrap in act() because setTestFlags fires OpenFeature events that trigger React state updates
-    // while the component may still be mounted (RTL's own cleanup afterEach runs after this one).
-    await act(async () => {
-      setTestFlags({});
-    });
+    // Drain Tooltip positioning updates still pending from the fake-timer peek/dock tests.
+    await act(async () => {});
     jest.clearAllMocks();
   });
 
@@ -1347,12 +1344,6 @@ describe('AppChrome', () => {
     beforeEach(() => {
       mockUseMediaQueryMinWidth.mockReturnValue(true);
       setTestFlags({ 'grafana.navigationAdminSubNav': true });
-    });
-
-    afterEach(async () => {
-      await act(async () => {
-        setTestFlags({});
-      });
     });
 
     it('lists the groups as plain headings over their destinations on an administration page', async () => {

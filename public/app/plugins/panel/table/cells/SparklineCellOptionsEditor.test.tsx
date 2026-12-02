@@ -43,8 +43,6 @@ describe('SparklineCellOptionsEditor', () => {
   });
 
   describe('Time range selection', () => {
-    afterEach(() => setTestFlags({}));
-
     it.each([
       [false, false],
       [false, true],
@@ -68,10 +66,6 @@ describe('SparklineCellOptionsEditor', () => {
   });
 
   describe('Show hover tooltip', () => {
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it.each([false, undefined])('hides the option when the feature flag is %s', async (enabled) => {
       setTestFlags(enabled === undefined ? {} : { [FlagKeys.TableRefreshNewFeatures]: enabled });
       await setup();

@@ -41,12 +41,8 @@ jest.mock('./SandboxFrame');
 standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
-beforeAll(() => {
+beforeEach(() => {
   setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
 });
 
 // Stub the lazy CodeMirror bundle used by the inline editor and the read-only code view.

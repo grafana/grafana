@@ -112,10 +112,6 @@ describe('panelMenuBehavior', () => {
     locationService.push('/d/dash-1?from=now-5m&to=now');
   });
 
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   it('Given standard panel', async () => {
     const { menu, panel } = await buildTestScene({});
 
@@ -272,10 +268,6 @@ describe('panelMenuBehavior', () => {
       setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
       mocks.contextSrv.hasAccessToExplore.mockReturnValue(true);
       mocks.getExploreUrl.mockReturnValue(Promise.resolve('/explore'));
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     async function getMenuItems(setup?: (scene: DashboardScene, panel: VizPanel) => void) {
@@ -1445,7 +1437,6 @@ describe('panelMenuBehavior', () => {
 
   describe('choose notebook', () => {
     afterEach(() => {
-      setTestFlags({});
       mocks.contextSrv.hasPermission.mockReset();
     });
 
@@ -1502,10 +1493,6 @@ describe('panelMenuBehavior', () => {
   });
 
   describe('Copy, blocked on mobile', () => {
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('offers Copy in the More... submenu outside edit mode when not blocked on mobile', async () => {
       const { menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
@@ -1534,10 +1521,6 @@ describe('panelMenuBehavior', () => {
   });
 
   describe('Edit, blocked on mobile', () => {
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('offers Edit when not blocked on mobile', async () => {
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true });

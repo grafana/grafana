@@ -440,8 +440,6 @@ describe('ExtensionSidebar', () => {
       render(<ExtensionSidebar />);
     };
 
-    afterEach(() => setTestFlags({}));
-
     it('lets a plugin that can float be dragged out to float', () => {
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
       renderDocked(FloatingCapable);

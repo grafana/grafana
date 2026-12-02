@@ -76,11 +76,8 @@ describe('buildNewDashboardSaveModelV1', () => {
   });
 
   describe('when the newDashboardWithFiltersAndGroupBy flag is on', () => {
-    beforeAll(() => {
+    beforeEach(() => {
       setTestFlags({ newDashboardWithFiltersAndGroupBy: true });
-    });
-    afterAll(() => {
-      setTestFlags({});
     });
 
     it('should add filter and group by variables if the datasource supports it and is set as default', async () => {
@@ -100,10 +97,6 @@ describe('buildNewDashboardSaveModelV1', () => {
 describe('buildNewDashboardSaveModelV2', () => {
   beforeEach(() => {
     setTestFlags({ 'grafana.dashboardAutoGridDefault': false });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
   });
 
   it('should not have template variables defined by default', async () => {

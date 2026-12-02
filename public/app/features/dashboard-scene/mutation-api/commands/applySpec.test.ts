@@ -119,10 +119,6 @@ describe('APPLY_SPEC during review', () => {
     setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
   });
 
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   it('keeps the rebuilt grid non-draggable until the user returns to Edit', async () => {
     const scene = buildScene(makeSpec());
     scene.onEnterEditMode();
@@ -381,10 +377,6 @@ describe('APPLY_SPEC with a GroupByVariable', () => {
     setTestFlags({ dashboardNewLayouts: true });
   });
 
-  afterEach(() => {
-    setTestFlags({});
-  });
-
   it.each([false, true])(
     'rejects a dashboard-level one with its replacement and leaves the dashboard unchanged (validate: %s)',
     async (validate) => {
@@ -557,10 +549,6 @@ describe('mutation API history of APPLY_SPEC edits', () => {
   const lastAction = async (scene: DashboardScene) => (await getLastActionCommand.handler({}, { scene })).data;
   const undo = (scene: DashboardScene) => undoCommand.handler({ expectedActor: 'mutation-api' }, { scene });
   const redo = (scene: DashboardScene) => redoCommand.handler({ expectedActor: 'mutation-api' }, { scene });
-
-  afterEach(() => {
-    setTestFlags({});
-  });
 
   it('collects the applies of a batch into one entry that undoes and redoes as a whole', async () => {
     const scene = buildScene(titled('Before'));

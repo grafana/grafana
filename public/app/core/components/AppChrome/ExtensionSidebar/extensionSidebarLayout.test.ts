@@ -377,8 +377,6 @@ describe('extensionSidebarLayout', () => {
   });
 
   describe('the placement', () => {
-    afterEach(() => setTestFlags({}));
-
     it.each(['left', 'right', 'bottom', 'floating'] as const)(
       'moves the sidebar %s in one call, which the Assistant then shows in',
       (placement) => {

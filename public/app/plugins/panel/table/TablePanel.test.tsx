@@ -66,8 +66,6 @@ setPluginImportUtils({
 });
 
 beforeAll(() => mockBoundingClientRect({ width: 800, height: 600 }));
-afterEach(() => setTestFlags({}));
-
 it.each(['defaults', 'override'])('preserves image cell %s when rebuilding ad-hoc source fields', (mode) => {
   setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
   const cellOptions = { type: TableCellDisplayMode.Image, alt: 'Server icon' };

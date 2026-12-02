@@ -116,12 +116,6 @@ describe('AssistantToolbarButtons', () => {
     });
   });
 
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
   it('renders nothing when the fullscreen workspace flag is off', async () => {
     await act(async () => {
       setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: false });

@@ -18,10 +18,6 @@ describe('searchDashboardsHybrid', () => {
     setTestFlags({});
   });
 
-  afterAll(() => {
-    setTestFlags({});
-  });
-
   it('posts the hybrid query envelope and returns resource items in server order', async () => {
     let requestBody: unknown;
     const items = [

@@ -491,10 +491,6 @@ describe('backendSrv', () => {
         );
       const enableMtFallback = () => setTestFlags({ [FlagKeys.GrafanaMtFallback]: { allowList: ['/dashboards'] } });
 
-      afterEach(() => {
-        setTestFlags({});
-      });
-
       it('does not emit an alert for a 503 with the instance loading message', () => {
         enableMtFallback();
         const { backendSrv, appEventsMock } = getTestContext({});

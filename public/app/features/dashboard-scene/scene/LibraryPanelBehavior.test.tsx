@@ -279,10 +279,6 @@ describe('LibraryPanelBehavior', () => {
   // Under dynamic dashboards repeat is owned by the panel instance instead, so the migration is
   // skipped — except for public and scripted dashboards, whose migrations still run in the frontend.
   describe('repeat migration', () => {
-    afterEach(() => {
-      setTestFlags({});
-    });
-
     it('migrates repeat onto the grid item for legacy dashboards', async () => {
       setTestFlags({ dashboardNewLayouts: false });
 
@@ -369,10 +365,6 @@ describe('LibraryPanelBehavior', () => {
   describe('repeat migration with dashboards.libraryPanelRepeatFromServerResolution enabled', () => {
     beforeEach(() => {
       setTestFlags({ [FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution]: true });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     it('migrates repeat onto the grid item when the server did not resolve it', async () => {
@@ -500,10 +492,6 @@ describe('LibraryPanelBehavior', () => {
         dashboardNewLayouts: false,
         [FlagKeys.DashboardsLibraryPanelHorizontalRepeatFullWidth]: true,
       });
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     it('expands a migrated horizontal repeat to the full grid width', async () => {

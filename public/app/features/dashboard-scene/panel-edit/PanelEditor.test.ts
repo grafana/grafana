@@ -458,8 +458,6 @@ describe('PanelEditor', () => {
   });
 
   describe('When panel changes are undone', () => {
-    afterEach(() => setTestFlags({}));
-
     it('keeps the ad hoc table transformations a panel shows when its panel changes are undone and redone', async () => {
       setTestFlags({ dashboardNewLayouts: true });
       const hideB: DataTransformerConfig[] = [{ id: 'organize', options: { excludeByName: { B: true } } }];
@@ -633,10 +631,6 @@ describe('PanelEditor', () => {
     beforeEach(() => {
       setTestFlags({ queryEditorNext: false });
       jest.mocked(reportInteraction).mockClear();
-    });
-
-    afterEach(() => {
-      setTestFlags({});
     });
 
     it('reports a non-silent close with no changed areas when nothing was edited', async () => {
@@ -1099,10 +1093,6 @@ describe('PanelEditor', () => {
         setTestFlags({ queryEditorNext: true });
       });
 
-      afterEach(() => {
-        setTestFlags({});
-      });
-
       it('should use the v2 query editor experience by default', async () => {
         const { panelEditor } = await setup({ pluginSkipDataQuery: false });
 
@@ -1151,10 +1141,6 @@ describe('PanelEditor', () => {
     describe('when queryEditorNext feature toggle is disabled', () => {
       beforeEach(() => {
         setTestFlags({ queryEditorNext: false });
-      });
-
-      afterEach(() => {
-        setTestFlags({});
       });
 
       it('should use the v1 query editor experience', async () => {

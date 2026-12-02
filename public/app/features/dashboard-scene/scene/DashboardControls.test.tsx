@@ -95,12 +95,6 @@ function renderInGrafanaContext(child: React.ReactNode, kioskMode?: KioskMode) {
 }
 
 describe('DashboardControls', () => {
-  afterEach(() => {
-    // Unmount before the flag reset, which would otherwise update the mounted OpenFeature hooks outside act().
-    cleanup();
-    setTestFlags({});
-  });
-
   describe('Given a standard scene', () => {
     it('should initialize with default values', () => {
       const scene = buildTestScene();

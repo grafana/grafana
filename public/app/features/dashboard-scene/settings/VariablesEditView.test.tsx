@@ -71,11 +71,8 @@ const runRequestMock = jest.fn().mockReturnValue(
 setRunRequest(runRequestMock);
 
 describe('VariablesEditView', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     setTestFlags({ [FlagKeys.GrafanaDashboardSettingsRedesign]: false });
-  });
-  afterAll(() => {
-    setTestFlags({});
   });
   describe('Dashboard Variables state', () => {
     let dashboard: DashboardScene;

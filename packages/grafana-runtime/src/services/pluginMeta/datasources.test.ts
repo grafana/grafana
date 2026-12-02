@@ -39,8 +39,11 @@ const datasourceItemsFromApi = v0alpha1Response.items.filter((i) => i.spec.plugi
 const datasourceIdsFromApi = datasourceItemsFromApi.map((i) => i.spec.pluginJson.id);
 
 describe('when plugins.useMTPlugins flag is enabled', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     setTestFlags({ [FlagKeys.PluginsUseMTPlugins]: true });
+  });
+
+  beforeAll(() => {
     setLogger('grafana/runtime.plugins.settings', {
       logDebug: jest.fn(),
       logError: jest.fn(),
@@ -48,10 +51,6 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       logMeasurement: jest.fn(),
       logWarning: jest.fn(),
     });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
   });
 
   describe('and datasources is not initialized', () => {
@@ -303,12 +302,8 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
 });
 
 describe('when plugins.useMTPlugins flag is disabled', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     setTestFlags({ [FlagKeys.PluginsUseMTPlugins]: false });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
   });
 
   describe('and datasources is not initialized', () => {
@@ -414,12 +409,8 @@ describe('when plugins.useMTPlugins flag is disabled', () => {
 });
 
 describe('syncDatasourcePluginMetas when plugins.useMTPlugins flag is enabled', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     setTestFlags({ [FlagKeys.PluginsUseMTPlugins]: true });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
   });
 
   it('should keep the MT metas, because a data source change does not change them', async () => {
