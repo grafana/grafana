@@ -25,17 +25,19 @@ import {
   useGetRepositoryResourcesQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
+import { findKindByResource, useKinds } from 'app/core/kinds/coreKinds';
 
 import { type FlatTreeItem, type TreeItem } from '../types';
 import { getRepoFileUrl, getRepoHrefForProvider } from '../utils/git';
-import { getKindInfoByKind, getKindInfoByResource } from '../utils/resourceKinds';
 import {
   buildTree,
   filterByStatusAndResources,
   filterTree,
   flattenTree,
   getIconName,
+  getResourceFilterKey,
   getStatusCategory,
+  getTypeLabel,
   type StatusCategory,
   mergeFilesAndResources,
 } from '../utils/treeUtils';
@@ -47,10 +49,8 @@ interface ResourceTreeViewProps {
 type TreeCell<T extends keyof FlatTreeItem = keyof FlatTreeItem> = CellProps<FlatTreeItem, FlatTreeItem[T]>;
 
 function getGrafanaLink(item: TreeItem) {
-  if (item.resourceName) {
-    return getKindInfoByKind(item.type)?.getRoute?.(item.resourceName);
-  }
-  return undefined;
+  const route = item.resourceName && item.kind?.getRoute?.(item.resourceName, item.resourceTitle);
+  return route ? textUtil.sanitizeUrl(route) : undefined;
 }
 
 export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
@@ -68,6 +68,7 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
   const resourceFilterLabelId = useId();
   // Folder paths that are currently unfolded. Only the repository root (empty path) starts unfolded.
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set(['']));
+  const kinds = useKinds();
 
   const isLoading = filesQuery.isLoading || resourcesQuery.isLoading;
 
@@ -81,26 +82,27 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
   );
 
   const resourceFilterOptions: Array<ComboboxOption<string>> = useMemo(() => {
-    const resources = new Set(resourcesQuery.data?.items?.map((item) => item.resource));
-    return Array.from(resources, (value) => ({
-      label: getKindInfoByResource(value)?.getPluralLabel() ?? value,
-      value,
-    }));
-  }, [resourcesQuery.data?.items]);
+    const options = resourcesQuery.data?.items?.map(({ group, resource }) => {
+      const kind = findKindByResource(group, resource, kinds);
+      const value = getResourceFilterKey(kind, group, resource);
+      return { label: kind?.getPluralLabel() ?? resource, description: value, value };
+    });
+    return Array.from(new Map(options?.map((option) => [option.value, option])).values());
+  }, [resourcesQuery.data?.items, kinds]);
 
   const tree = useMemo(() => {
     const files = filesQuery.data?.items ?? [];
     const resources = resourcesQuery.data?.items ?? [];
 
-    const merged = mergeFilesAndResources(files, resources);
-    const built = buildTree(merged);
+    const merged = mergeFilesAndResources(files, resources, kinds);
+    const built = buildTree(merged, kinds);
 
     // Filter by status before search: status filtering relies on the aggregate folder statuses
     // computed by buildTree, which filterTree would leave stale after pruning hidden children.
     const filtered = filterByStatusAndResources(built, statusFilter, resourceFilter);
 
     return searchQuery ? filterTree(filtered, searchQuery) : filtered;
-  }, [filesQuery.data?.items, resourcesQuery.data?.items, searchQuery, statusFilter, resourceFilter]);
+  }, [filesQuery.data?.items, resourcesQuery.data?.items, searchQuery, statusFilter, resourceFilter, kinds]);
 
   // A search or a filter narrows the tree, so ignore the folded state while any is
   // active to keep every matching item visible instead of hidden inside a collapsed folder.
@@ -129,7 +131,7 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
         header: t('provisioning.resource-tree.header-title', 'Title'),
         cell: ({ row: { original } }: TreeCell) => {
           const { item, level, isExpandable, isExpanded } = original;
-          const iconName = getIconName(item.type);
+          const iconName = getIconName(item);
           const link = getGrafanaLink(item);
           // Label the fold toggle by the item's own title so screen readers announce which
           // folder is being expanded/collapsed without needing a separate translated string.
@@ -169,7 +171,7 @@ export function ResourceTreeView({ repo }: ResourceTreeViewProps) {
         id: 'type',
         header: t('provisioning.resource-tree.header-type', 'Type'),
         cell: ({ row: { original } }: TreeCell) => {
-          return <span>{original.item.type}</span>;
+          return <span>{getTypeLabel(original.item)}</span>;
         },
       },
       {
