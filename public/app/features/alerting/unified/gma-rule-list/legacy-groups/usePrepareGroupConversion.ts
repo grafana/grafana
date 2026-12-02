@@ -19,7 +19,7 @@ export type NonConvertibleReason = 'provisioned' | 'plugin' | 'sequence' | 'sequ
 /** Whether one rule can move into the subfolder, and why not when it can't. */
 type MoveCheck = { canMove: true } | { canMove: false; reason: NonConvertibleReason };
 
-export interface ConversionPlan {
+interface ConversionPlan {
   convertible: GrafanaPromRuleDTO[];
   nonConvertible: Array<{ rule: GrafanaPromRuleDTO; reason: NonConvertibleReason }>;
 }

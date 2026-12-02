@@ -19,6 +19,7 @@ import {
 import { Prompt } from 'app/core/components/FormPrompt/Prompt';
 import { createSuccessNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
+import { getMessageFromError } from 'app/core/utils/errors';
 import { useDispatch } from 'app/types/store';
 import { type GrafanaPromRuleDTO, type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
@@ -28,7 +29,7 @@ import { RuleRowList } from '../rule-row/RuleRowList';
 
 import { LegacyGroupRuleRow } from './LegacyGroupRuleRow';
 import { useConvertGroup } from './convertGroup';
-import { type ConversionPlan, type NonConvertibleReason, usePrepareGroupConversion } from './usePrepareGroupConversion';
+import { type NonConvertibleReason, usePrepareGroupConversion } from './usePrepareGroupConversion';
 
 interface ConvertGroupDrawerProps {
   group: GrafanaPromRuleGroupDTO;
@@ -46,6 +47,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
   const { plan, subfolderTitle, targetUid, reservedTitle, checking, checkError } = usePrepareGroupConversion(group);
   const targetPath = [...folderPath, subfolderTitle].join(' / ');
   const ready = !checking && !checkError;
+  const groupEmpty = plan.convertible.length === 0 && plan.nonConvertible.length === 0;
 
   const { progress, convert } = useConvertGroup({
     group,
@@ -100,7 +102,13 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
             {stringifyErrorLike(checkError)}
           </Alert>
         )}
-        {ready && (
+        {ready && groupEmpty && (
+          <Alert
+            severity="info"
+            title={t('alerting.gma-rule-list.legacy-groups.group-empty', 'This group has no rules any more')}
+          />
+        )}
+        {ready && !groupEmpty && (
           <Box shrink={0} paddingBottom={2}>
             <Stack direction="column" gap={2}>
               {reservedTitle ? (
@@ -113,7 +121,11 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
                   </Trans>
                 </Alert>
               ) : (
-                <TargetText plan={plan} exists={Boolean(targetUid)} path={targetPath} />
+                <TargetText
+                  nothingMoves={plan.convertible.length === 0}
+                  exists={Boolean(targetUid)}
+                  path={targetPath}
+                />
               )}
               <Text color="secondary">
                 <Trans i18nKey="alerting.gma-rule-list.legacy-groups.interval" values={{ interval }}>
@@ -138,7 +150,20 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
                     total: plan.convertible.length,
                   })}
                 >
-                  {stringifyErrorLike(progress.error)}
+                  {progress.failedRule
+                    ? t('alerting.gma-rule-list.legacy-groups.move-failed', 'Couldn’t move {{rule}}: {{message}}', {
+                        rule: progress.failedRule.name,
+                        message: getMessageFromError(progress.error),
+                        interpolation: { escapeValue: false },
+                      })
+                    : t(
+                        'alerting.gma-rule-list.legacy-groups.folder-failed',
+                        'Couldn’t create the folder: {{message}}',
+                        {
+                          message: getMessageFromError(progress.error),
+                          interpolation: { escapeValue: false },
+                        }
+                      )}
                 </Alert>
               )}
             </Stack>
@@ -176,7 +201,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
             </Stack>
           </Box>
           <Box grow={1} minHeight={0}>
-            {ready && (
+            {ready && !groupEmpty && (
               <ScrollContainer>
                 <Stack direction="column" gap={2}>
                   <RuleSection
@@ -209,21 +234,13 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
 }
 
 interface TargetTextProps {
-  plan: ConversionPlan;
+  nothingMoves: boolean;
   exists: boolean;
   path: string;
 }
 
-function TargetText({ plan, exists, path }: TargetTextProps) {
-  if (plan.convertible.length === 0 && plan.nonConvertible.length === 0) {
-    return (
-      <Alert
-        severity="info"
-        title={t('alerting.gma-rule-list.legacy-groups.group-empty', 'This group has no rules any more')}
-      />
-    );
-  }
-  if (plan.convertible.length === 0) {
+function TargetText({ nothingMoves, exists, path }: TargetTextProps) {
+  if (nothingMoves) {
     return (
       <Alert
         severity="info"

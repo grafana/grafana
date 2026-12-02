@@ -514,6 +514,8 @@ describe('LegacyGroupsView', () => {
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('This group has no rules any more')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Convert' })).toBeDisabled();
+    expect(within(dialog).queryByText('This can’t be undone')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('list', { name: 'Moves (0)' })).not.toBeInTheDocument();
   });
 
   it('moves the rules into an existing folder of the same name instead of creating one', async () => {
@@ -546,6 +548,7 @@ describe('LegacyGroupsView', () => {
     const dialog = await convertCpu(user);
 
     expect(await within(dialog).findByText('1 of 2 rules moved')).toBeInTheDocument();
+    expect(within(dialog).getByText('Couldn’t move CPU steal: update failed')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByText('No legacy groups')).toBeInTheDocument();

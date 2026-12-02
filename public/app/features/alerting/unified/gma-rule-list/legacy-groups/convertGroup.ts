@@ -19,6 +19,8 @@ interface ConversionProgress {
   state: 'idle' | 'running' | 'failed';
   movedUids: string[];
   error?: unknown;
+  /** The rule whose save failed; unset when creating the folder failed. */
+  failedRule?: GrafanaPromRuleDTO;
 }
 
 interface ConvertGroupOptions {
@@ -55,7 +57,8 @@ function useConvertGroup({ group, subfolderTitle, rules, folderUid, onDone }: Co
 
   async function convert() {
     // A retry carries on from the previous run's count.
-    let current: ConversionProgress = { ...progress, state: 'running', error: undefined };
+    let current: ConversionProgress = { ...progress, state: 'running', error: undefined, failedRule: undefined };
+    let movingRule: GrafanaPromRuleDTO | undefined;
     const moved = new Set(progress.movedUids);
     setProgress(current);
     try {
@@ -69,6 +72,7 @@ function useConvertGroup({ group, subfolderTitle, rules, folderUid, onDone }: Co
         setCreatedUid(targetUid);
       }
       for (const rule of rules.filter(({ uid }) => !moved.has(uid))) {
+        movingRule = rule;
         await moveRule(rule, targetUid);
         current = { ...current, movedUids: [...current.movedUids, rule.uid] };
         setProgress(current);
@@ -76,7 +80,7 @@ function useConvertGroup({ group, subfolderTitle, rules, folderUid, onDone }: Co
       reportConversion(current, rules.length);
       onDone(current.movedUids.length, targetUid);
     } catch (error) {
-      current = { ...current, state: 'failed', error };
+      current = { ...current, state: 'failed', error, failedRule: movingRule };
       setProgress(current);
       reportConversion(current, rules.length);
     }
