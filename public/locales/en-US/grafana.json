@@ -14767,6 +14767,9 @@
     },
     "app-root-page": {
       "access-denied": {
+        "ask-admin": "An administrator of this organization can give you access.",
+        "needs-permission": "It needs the <1>{{action}}</1> permission, which an administrator of this organization can grant.",
+        "needs-role": "It needs the {{role}} role, and yours is {{currentRole}}. An administrator of this organization can change your role.",
         "permission": "You do not have permission to see this page.",
         "title-access-denied": "Access denied"
       },

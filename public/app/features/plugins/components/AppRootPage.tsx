@@ -11,6 +11,7 @@ import {
   type NavModel,
   type NavModelItem,
   OrgRole,
+  type PluginInclude,
   PluginType,
   PluginContextProvider,
 } from '@grafana/data';
@@ -179,12 +180,23 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   };
 
   if (!userHasPermissionsToPluginPage()) {
+    // Inside the page frame, like the other errors here, so the menu and breadcrumb stay and lead somewhere else.
     return (
-      <Alert severity="warning" title={t('plugins.app-root-page.access-denied.title-access-denied', 'Access denied')}>
-        <Trans i18nKey="plugins.app-root-page.access-denied.permission">
-          You do not have permission to see this page.
-        </Trans>
-      </Alert>
+      <Page navModel={navModel ?? getWarningNav(plugin.meta.name)}>
+        <Page.Contents>
+          <Alert
+            severity="warning"
+            title={t('plugins.app-root-page.access-denied.title-access-denied', 'Access denied')}
+          >
+            <Trans i18nKey="plugins.app-root-page.access-denied.permission">
+              You do not have permission to see this page.
+            </Trans>{' '}
+            <AccessDeniedReason
+              include={plugin.meta?.includes?.find((include) => include.path === location.pathname)}
+            />
+          </Alert>
+        </Page.Contents>
+      </Page>
     );
   }
 
@@ -288,3 +300,33 @@ function getAppPluginPageError(meta: AppPluginMeta) {
 }
 
 export default AppRootPage;
+
+const isOrgRole = (role: string): role is OrgRole => Object.values<string>(OrgRole).includes(role);
+
+/**
+ * Says what a plugin page needs, from the role or permission its include declares, and who can give it, so
+ * every app's Access denied answers the same way instead of each product writing its own sentence.
+ */
+function AccessDeniedReason({ include }: { include?: PluginInclude }) {
+  const currentRole = contextSrv.user.orgRole;
+  if (include?.action) {
+    return (
+      <Trans i18nKey="plugins.app-root-page.access-denied.needs-permission" values={{ action: include.action }}>
+        It needs the <code>{'{{action}}'}</code> permission, which an administrator of this organization can grant.
+      </Trans>
+    );
+  }
+  if (include?.role && isOrgRole(include.role) && currentRole && currentRole !== OrgRole.None) {
+    return (
+      <Trans i18nKey="plugins.app-root-page.access-denied.needs-role" values={{ role: include.role, currentRole }}>
+        It needs the {'{{role}}'} role, and yours is {'{{currentRole}}'}. An administrator of this organization can
+        change your role.
+      </Trans>
+    );
+  }
+  return (
+    <Trans i18nKey="plugins.app-root-page.access-denied.ask-admin">
+      An administrator of this organization can give you access.
+    </Trans>
+  );
+}
