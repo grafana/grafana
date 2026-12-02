@@ -342,6 +342,30 @@ describe('ResourceTreeView', () => {
     expect(await viewLink()).toHaveAttribute('href', '/a/gadget-app/gadgets/g1');
   });
 
+  it('should pass the title to a route that carries it', async () => {
+    const group = 'reports.ext.grafana.app';
+    addKinds([
+      {
+        group,
+        kind: 'Report',
+        resource: 'reports',
+        folderScoped: false,
+        getLabel: () => 'Report',
+        getPluralLabel: () => 'Reports',
+        icon: 'cube',
+        getRoute: (name, title) => `/a/report-app/${name}/${encodeURIComponent(title ?? '')}`,
+      },
+    ]);
+    setupQueries(
+      [{ path: 'weekly.json', hash: 'ddd' }],
+      [{ path: 'weekly.json', hash: 'ddd', name: 'r1', title: 'Weekly report', group, resource: 'reports' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+
+    const row = await screen.findByRole('row', { name: /Weekly report/ });
+    expect(within(row).getByText('View').closest('a')).toHaveAttribute('href', '/a/report-app/r1/Weekly%20report');
+  });
+
   describe('root folder', () => {
     const files = [
       { path: 'folder/_folder.json', hash: 'meta' },
