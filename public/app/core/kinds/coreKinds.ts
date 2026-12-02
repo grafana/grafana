@@ -149,29 +149,29 @@ export function getKinds(): readonly KindInfo[] {
 }
 
 /**
- * The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds or among the
- * kinds given. Undefined when the group or the kind is missing.
+ * The kind an object of this API group and Kubernetes kind belongs to, among `rows`: every core and app kind
+ * unless given. Undefined when the group or the kind is missing.
  */
-export function findKind(group?: string, kind?: string, among: readonly KindInfo[] = getKinds()): KindInfo | undefined {
+export function findKind(group?: string, kind?: string, rows: readonly KindInfo[] = getKinds()): KindInfo | undefined {
   if (!group || !kind) {
     return undefined;
   }
-  return among.find((row) => row.kind === kind && coversGroup(row, group));
+  return rows.find((row) => row.kind === kind && coversGroup(row, group));
 }
 
 /**
- * The kind an object of this API group and plural resource name belongs to, among core and app kinds or among
- * the kinds given. Undefined when the group or the resource is missing.
+ * The kind an object of this API group and plural resource name belongs to, among `rows`: every core and app
+ * kind unless given. Undefined when the group or the resource is missing.
  */
 export function findKindByResource(
   group?: string,
   resource?: string,
-  among: readonly KindInfo[] = getKinds()
+  rows: readonly KindInfo[] = getKinds()
 ): KindInfo | undefined {
   if (!group || !resource) {
     return undefined;
   }
-  return among.find((row) => row.resource === resource && coversGroup(row, group));
+  return rows.find((row) => row.resource === resource && coversGroup(row, group));
 }
 
 export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
