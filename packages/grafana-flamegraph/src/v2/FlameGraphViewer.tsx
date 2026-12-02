@@ -1,7 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { useCallback, useState } from 'react';
 import * as React from 'react';
-import { useDebounce } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
@@ -19,6 +18,7 @@ import {
   type ProfileView,
   type TableNGFlags,
 } from './core/types';
+import { useDebounce } from './internal/hooks';
 
 export interface FlameGraphViewerProps {
   profile?: Profile;

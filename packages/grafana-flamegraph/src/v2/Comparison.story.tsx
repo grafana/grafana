@@ -2,17 +2,19 @@ import { css } from '@emotion/css';
 import type { Meta, StoryObj } from '@storybook/react';
 import { type ReactNode, useState } from 'react';
 
-import { createDataFrame, type GrafanaTheme2 } from '@grafana/data';
-import { useStyles2, useTheme2 } from '@grafana/ui';
+import { createDataFrame, type GrafanaTheme2, type SelectableValue } from '@grafana/data';
+import { Button, RadioButtonGroup, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { type CollapsedMap } from '../FlameGraph/dataTransform';
 import { data } from '../FlameGraph/testData/dataNestedSet';
 import FlameGraphContainer from '../FlameGraphContainer';
+import { ColorScheme, type ColorSchemeDiff, type SymbolLabel, type TextAlign } from '../types';
 
 import { FlameGraph } from './FlameGraph';
 import { FlameGraphViewer } from './FlameGraphViewer';
 import { TopTable } from './TopTable';
 import { useProfileNavigation } from './core/navigation';
-import { useProfile } from './core/profile';
+import { type Profile, useProfile } from './core/profile';
 import { type ProfileInteraction } from './core/types';
 
 const df = createDataFrame(data);
@@ -100,6 +102,70 @@ function SharedNavDemo() {
   );
 }
 
+const colorOptions: Array<SelectableValue<ColorScheme | ColorSchemeDiff>> = [
+  { value: ColorScheme.PackageBased, label: 'By package' },
+  { value: ColorScheme.ValueBased, label: 'By value' },
+];
+const alignOptions: Array<SelectableValue<TextAlign>> = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+];
+const symbolOptions: Array<SelectableValue<SymbolLabel>> = [
+  { value: 'full', label: 'Full' },
+  { value: 'name', label: 'Name' },
+];
+
+function HostControlledControlsDemo() {
+  const profile = useProfile(df);
+  return profile ? <HostControlledControlsInner profile={profile} /> : <div />;
+}
+
+function HostControlledControlsInner({ profile }: { profile: Profile }) {
+  const styles = useStyles2(getStyles);
+  const [colorScheme, setColorScheme] = useState<ColorScheme | ColorSchemeDiff>(ColorScheme.PackageBased);
+  const [textAlign, setTextAlign] = useState<TextAlign>('left');
+  const [symbolLabel, setSymbolLabel] = useState<SymbolLabel>('full');
+  const [collapsed, setCollapsed] = useState<CollapsedMap>(() => profile.getCollapsedMap());
+
+  return (
+    <Panel
+      title="every control host-owned"
+      note="color, alignment, symbol and collapse are driven by this toolbar; the built-in widgets are hidden"
+    >
+      <div className={styles.hostToolbar}>
+        <RadioButtonGroup<ColorScheme | ColorSchemeDiff>
+          size="sm"
+          options={colorOptions}
+          value={colorScheme}
+          onChange={setColorScheme}
+        />
+        <RadioButtonGroup<TextAlign> size="sm" options={alignOptions} value={textAlign} onChange={setTextAlign} />
+        <RadioButtonGroup<SymbolLabel> size="sm" options={symbolOptions} value={symbolLabel} onChange={setSymbolLabel} />
+        <Button size="sm" variant="secondary" onClick={() => setCollapsed(collapsed.setAllCollapsedStatus(true))}>
+          Collapse all
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setCollapsed(collapsed.setAllCollapsedStatus(false))}>
+          Expand all
+        </Button>
+      </div>
+      <div style={{ height: 460 }}>
+        <FlameGraph
+          profile={profile}
+          colorScheme={colorScheme}
+          onColorSchemeChange={setColorScheme}
+          textAlign={textAlign}
+          onTextAlignChange={setTextAlign}
+          symbolLabel={symbolLabel}
+          onSymbolLabelChange={setSymbolLabel}
+          collapsed={collapsed}
+          onCollapsedChange={setCollapsed}
+          controls={{ colorScheme: false, align: false, symbol: false, collapse: false }}
+        />
+      </div>
+    </Panel>
+  );
+}
+
 function TelemetryDemo() {
   const styles = useStyles2(getStyles);
   const [log, setLog] = useState<ProfileInteraction[]>([]);
@@ -168,6 +234,16 @@ export const SharedNavigationCustomLayout: StoryObj = {
 export const Telemetry: StoryObj = {
   name: 'v2 — one telemetry channel',
   render: () => <TelemetryDemo />,
+};
+
+/**
+ * v2 control API: the host drives every flame-graph control (color, alignment, symbol, collapse) from its own
+ * toolbar and hides the built-in widgets via `controls`. Value control (the controlled props) and widget
+ * visibility (`controls`) are independent axes; the sample-count pill and right-click menu are left in place.
+ */
+export const HostControlledControls: StoryObj = {
+  name: 'v2 — host-controlled controls',
+  render: () => <HostControlledControlsDemo />,
 };
 
 function getStyles(theme: GrafanaTheme2) {

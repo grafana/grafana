@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { createTheme, type DataFrame, type GrafanaTheme2 } from '@grafana/data';
 import { useTheme2 } from '@grafana/ui';
 
-import { FlameGraphDataContainer } from '../../FlameGraph/dataTransform';
+import { type CollapsedMap, FlameGraphDataContainer } from '../../FlameGraph/dataTransform';
 import { ColorScheme, ColorSchemeDiff } from '../../types';
 
 export interface ProfileOptions {
@@ -22,6 +22,8 @@ export interface Profile {
   readonly unit: string;
   readonly totalValue: number;
   getUniqueLabels(): readonly string[];
+  /** The default collapsed-group map, for seeding host-controlled collapse state. */
+  getCollapsedMap(): CollapsedMap;
   readonly container: FlameGraphDataContainer;
 }
 
@@ -41,6 +43,7 @@ export function createProfile(data: DataFrame, options: ProfileOptions = {}, the
     unit: container.getUnitTitle(),
     totalValue,
     getUniqueLabels: () => container.getUniqueLabels(),
+    getCollapsedMap: () => container.getCollapsedMap(),
   };
 }
 

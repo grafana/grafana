@@ -1,4 +1,5 @@
-export { FlameGraph, type FlameGraphProps } from './FlameGraph';
+export { FlameGraph, type FlameGraphControl, type FlameGraphProps } from './FlameGraph';
+export { type CollapsedMap } from '../FlameGraph/dataTransform';
 export { TopTable, type TopTableProps } from './TopTable';
 export { CallTree, type CallTreeProps } from './CallTree';
 export { FlameGraphViewer, type FlameGraphViewerProps } from './FlameGraphViewer';

@@ -1,9 +1,12 @@
 import { css, cx } from '@emotion/css';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import FlameGraphVisualization from '../FlameGraph/FlameGraph';
-import FlameGraphCanvas from '../FlameGraph/FlameGraphCanvas';
-import { type FlameGraphDataContainer } from '../FlameGraph/dataTransform';
+import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
+import { Button, ButtonGroup, Icon, RadioButtonGroup, useStyles2 } from '@grafana/ui';
+
+import FlameGraphMetadata from '../FlameGraph/FlameGraphMetadata';
+import { type CollapsedMap, type FlameGraphDataContainer, type LevelItem } from '../FlameGraph/dataTransform';
+import { PIXELS_PER_LEVEL } from '../constants';
 import { useColorScheme } from '../hooks';
 import {
   type ClickedItemData,
@@ -19,6 +22,11 @@ import { ThemeBridge } from './core/ThemeBridge';
 import { type Focus, useResolvedNavigation } from './core/navigation';
 import { type ContextMenuExtension, type VisualizationProps } from './core/types';
 import { useControllable } from './core/useControllable';
+import { ColorSchemeButton } from './viz/flamegraph/ColorSchemeButton';
+import FlameGraphCanvas from './viz/flamegraph/FlameGraphCanvas';
+
+/** The built-in toolbar widgets a host can hide individually (e.g. when it supplies its own). */
+export type FlameGraphControl = 'colorScheme' | 'align' | 'symbol' | 'collapse' | 'metadata';
 
 export interface FlameGraphProps extends VisualizationProps {
   colorScheme?: ColorScheme | ColorSchemeDiff;
@@ -27,18 +35,39 @@ export interface FlameGraphProps extends VisualizationProps {
   onTextAlignChange?: (align: TextAlign) => void;
   symbolLabel?: SymbolLabel;
   onSymbolLabelChange?: (label: SymbolLabel) => void;
-  /** Render the toolbar and context menu. Default true. When false, render the bare canvas only. */
-  controls?: boolean;
+  collapsed?: CollapsedMap;
+  onCollapsedChange?: (next: CollapsedMap) => void;
+  /**
+   * Which built-in controls render. `true` (default) shows all; `false` renders a bare canvas (no toolbar, no
+   * context menu); an object hides individual widgets, e.g. `{ collapse: false }` when the host supplies its own.
+   * Hiding a widget does not change its value — pass the matching controlled prop to drive it.
+   */
+  controls?: boolean | Partial<Record<FlameGraphControl, boolean>>;
   contextMenuExtensions?: ContextMenuExtension;
 }
 
-const wrapper = css({
-  display: 'flex',
-  flexDirection: 'column',
-  width: '100%',
-  height: '100%',
-  minHeight: 0,
-});
+const alignOptions: Array<SelectableValue<TextAlign>> = [
+  { value: 'left', description: 'Align text left', icon: 'align-left', ariaLabel: 'Align text left' },
+  { value: 'right', description: 'Align text right', icon: 'align-right', ariaLabel: 'Align text right' },
+];
+
+const symbolLabelOptions: Array<SelectableValue<SymbolLabel>> = [
+  { value: 'full', label: 'Full', description: 'Show the import path', ariaLabel: 'Show full symbol' },
+  { value: 'name', label: 'Name', description: 'Show function name', ariaLabel: 'Show function name' },
+];
+
+function isControlShown(
+  controls: boolean | Partial<Record<FlameGraphControl, boolean>> | undefined,
+  name: FlameGraphControl
+): boolean {
+  if (controls === undefined || controls === true) {
+    return true;
+  }
+  if (controls === false) {
+    return false;
+  }
+  return controls[name] ?? true;
+}
 
 export function FlameGraph(props: FlameGraphProps) {
   const {
@@ -47,8 +76,10 @@ export function FlameGraph(props: FlameGraphProps) {
     onInteraction,
     theme,
     className,
-    controls = true,
+    controls,
     contextMenuExtensions,
+    collapsed: collapsedProp,
+    onCollapsedChange,
     colorScheme: colorSchemeProp,
     onColorSchemeChange,
     textAlign: textAlignProp,
@@ -58,6 +89,7 @@ export function FlameGraph(props: FlameGraphProps) {
   } = props;
   const data = profile.container;
   const nav = useResolvedNavigation(profile, navigation);
+  const styles = useStyles2(getStyles);
 
   const [autoScheme, setAutoScheme] = useColorScheme(data);
   const colorScheme = colorSchemeProp ?? autoScheme;
@@ -90,12 +122,22 @@ export function FlameGraph(props: FlameGraphProps) {
     [setSymbolLabel, onInteraction]
   );
 
-  const [collapsedMap, setCollapsedMap] = useState(() => data.getCollapsedMap());
+  const [internalCollapsed, setInternalCollapsed] = useState(() => data.getCollapsedMap());
   const [prevData, setPrevData] = useState(data);
   if (prevData !== data) {
     setPrevData(data);
-    setCollapsedMap(data.getCollapsedMap());
+    setInternalCollapsed(data.getCollapsedMap());
   }
+  const collapsedMap = collapsedProp ?? internalCollapsed;
+  const applyCollapsed = useCallback(
+    (next: CollapsedMap) => {
+      onCollapsedChange?.(next);
+      if (collapsedProp === undefined) {
+        setInternalCollapsed(next);
+      }
+    },
+    [collapsedProp, onCollapsedChange]
+  );
 
   const [rangeMin, setRangeMin] = useState(0);
   const [rangeMax, setRangeMax] = useState(1);
@@ -147,80 +189,170 @@ export function FlameGraph(props: FlameGraphProps) {
     nav.setSandwich(undefined);
   }, [nav]);
 
-  if (!controls) {
-    const levels = data.getLevels();
-    if (!levels.length) {
-      return null;
+  const { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks } = useMemo(() => {
+    let levels = data.getLevels();
+    let totalProfileTicks = levels.length ? levels[0][0].value : 0;
+    const totalProfileTicksRight = levels.length ? levels[0][0].valueRight : undefined;
+    let totalViewTicks = totalProfileTicks;
+    let levelsCallers: LevelItem[][] | undefined = undefined;
+
+    if (nav.sandwich) {
+      const [callers, callees] = data.getSandwichLevels(nav.sandwich);
+      levels = callees;
+      levelsCallers = callers;
+      totalViewTicks = callees[0]?.[0]?.value ?? 0;
     }
-    const total = levels[0][0];
-    return (
-      <ThemeBridge theme={theme}>
-        <div className={cx(wrapper, className)}>
+
+    return { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks };
+  }, [data, nav.sandwich]);
+
+  if (!levels?.length) {
+    return null;
+  }
+
+  const showMetadata = isControlShown(controls, 'metadata');
+  const showColorScheme = isControlShown(controls, 'colorScheme');
+  const showCollapse = isControlShown(controls, 'collapse');
+  const showAlign = isControlShown(controls, 'align');
+  const showSymbol = isControlShown(controls, 'symbol');
+  const showToolbar = showMetadata || showColorScheme || showCollapse || showAlign || showSymbol;
+  const showContextMenu = controls !== false;
+
+  const commonCanvasProps = {
+    data,
+    rangeMin,
+    rangeMax,
+    matchedLabels: nav.matches,
+    setRangeMin,
+    setRangeMax,
+    onItemFocused,
+    focusedItemData,
+    textAlign,
+    symbolLabel,
+    onSandwich,
+    sandwichItem: nav.sandwich,
+    colorScheme,
+    totalProfileTicks,
+    totalProfileTicksRight,
+    totalViewTicks,
+    showContextMenu,
+    collapsedMap,
+    setCollapsedMap: applyCollapsed,
+    collapsing: data.options.collapsing,
+    getExtraContextMenuButtons: contextMenuExtensions,
+    search: nav.search,
+    viewMode: ViewMode.Single,
+    paneView: PaneView.FlameGraph,
+  };
+
+  let canvas;
+  if (levelsCallers?.length) {
+    canvas = (
+      <>
+        <div className={styles.sandwichCanvasWrapper}>
+          <div className={styles.sandwichMarker}>
+            Callers
+            <Icon className={styles.sandwichMarkerIcon} name={'arrow-down'} />
+          </div>
           <FlameGraphCanvas
-            data={data}
-            rangeMin={rangeMin}
-            rangeMax={rangeMax}
-            matchedLabels={nav.matches}
-            setRangeMin={setRangeMin}
-            setRangeMax={setRangeMax}
-            onItemFocused={onItemFocused}
-            focusedItemData={focusedItemData}
-            textAlign={textAlign}
-            symbolLabel={symbolLabel}
-            onSandwich={onSandwich}
-            colorScheme={colorScheme}
-            root={total}
-            direction="children"
-            depth={levels.length}
-            totalProfileTicks={total.value}
-            totalProfileTicksRight={total.valueRight}
-            totalViewTicks={total.value}
-            showFlameGraphOnly={true}
-            collapsedMap={collapsedMap}
-            setCollapsedMap={setCollapsedMap}
-            collapsing={data.options.collapsing}
-            viewMode={ViewMode.Single}
-            paneView={PaneView.FlameGraph}
-            search={nav.search}
-            sandwichItem={nav.sandwich}
+            {...commonCanvasProps}
+            root={levelsCallers[levelsCallers.length - 1][0]}
+            depth={levelsCallers.length}
+            direction={'parents'}
+            collapsing={false}
           />
         </div>
-      </ThemeBridge>
+        <div className={styles.sandwichCanvasWrapper}>
+          <div className={cx(styles.sandwichMarker, styles.sandwichMarkerCalees)}>
+            <Icon className={styles.sandwichMarkerIcon} name={'arrow-up'} />
+            Callees
+          </div>
+          <FlameGraphCanvas
+            {...commonCanvasProps}
+            root={levels[0][0]}
+            depth={levels.length}
+            direction={'children'}
+            collapsing={false}
+          />
+        </div>
+      </>
+    );
+  } else {
+    canvas = (
+      <FlameGraphCanvas {...commonCanvasProps} root={levels[0][0]} depth={levels.length} direction={'children'} />
     );
   }
 
   return (
     <ThemeBridge theme={theme}>
-      <div className={cx(wrapper, className)}>
-        <FlameGraphVisualization
-          data={data}
-          rangeMin={rangeMin}
-          rangeMax={rangeMax}
-          matchedLabels={nav.matches}
-          setRangeMin={setRangeMin}
-          setRangeMax={setRangeMax}
-          onItemFocused={onItemFocused}
-          focusedItemData={focusedItemData}
-          textAlign={textAlign}
-          symbolLabel={symbolLabel}
-          onSandwich={onSandwich}
-          sandwichItem={nav.sandwich}
-          onFocusPillClick={onFocusPillClick}
-          onSandwichPillClick={onSandwichPillClick}
-          colorScheme={colorScheme}
-          showFlameGraphOnly={false}
-          getExtraContextMenuButtons={contextMenuExtensions}
-          collapsing={data.options.collapsing}
-          search={nav.search}
-          collapsedMap={collapsedMap}
-          setCollapsedMap={setCollapsedMap}
-          viewMode={ViewMode.Single}
-          paneView={PaneView.FlameGraph}
-          onTextAlignChange={applyTextAlign}
-          onSymbolLabelChange={applySymbolLabel}
-          onColorSchemeChange={applyColorScheme}
-          isDiffMode={data.isDiffFlamegraph()}
-        />
+      <div className={cx(styles.wrapper, className)}>
+        {showToolbar && (
+          <div className={styles.toolbar}>
+            {showMetadata ? (
+              <FlameGraphMetadata
+                data={data}
+                focusedItem={focusedItemData}
+                sandwichedLabel={nav.sandwich}
+                totalTicks={totalViewTicks}
+                totalProfileTicks={totalProfileTicks}
+                onFocusPillClick={onFocusPillClick}
+                onSandwichPillClick={onSandwichPillClick}
+              />
+            ) : (
+              <div />
+            )}
+            <div className={styles.controls}>
+              {showColorScheme && (
+                <ColorSchemeButton
+                  value={colorScheme}
+                  onChange={applyColorScheme}
+                  isDiffMode={data.isDiffFlamegraph()}
+                />
+              )}
+              {showCollapse && (
+                <ButtonGroup className={styles.buttonSpacing}>
+                  <Button
+                    variant={'secondary'}
+                    fill={'outline'}
+                    size={'sm'}
+                    tooltip={'Expand all groups'}
+                    aria-label={'Expand all groups'}
+                    icon={'angle-double-down'}
+                    onClick={() => applyCollapsed(collapsedMap.setAllCollapsedStatus(false))}
+                  />
+                  <Button
+                    variant={'secondary'}
+                    fill={'outline'}
+                    size={'sm'}
+                    tooltip={'Collapse all groups'}
+                    aria-label={'Collapse all groups'}
+                    icon={'angle-double-up'}
+                    onClick={() => applyCollapsed(collapsedMap.setAllCollapsedStatus(true))}
+                  />
+                </ButtonGroup>
+              )}
+              {showAlign && (
+                <RadioButtonGroup<TextAlign>
+                  size="sm"
+                  aria-label="Text alignment"
+                  options={alignOptions}
+                  value={textAlign}
+                  onChange={applyTextAlign}
+                />
+              )}
+              {showSymbol && (
+                <RadioButtonGroup<SymbolLabel>
+                  size="sm"
+                  aria-label="Symbol label"
+                  options={symbolLabelOptions}
+                  value={symbolLabel}
+                  onChange={applySymbolLabel}
+                />
+              )}
+            </div>
+          </div>
+        )}
+        {canvas}
       </div>
     </ThemeBridge>
   );
@@ -254,4 +386,56 @@ function resolveFocus(
   }
 
   return { focusedItemData: undefined, rangeMin: 0, rangeMax: 1 };
+}
+
+function getStyles(theme: GrafanaTheme2) {
+  return {
+    wrapper: css({
+      label: 'v2FlameGraph',
+      display: 'flex',
+      flexDirection: 'column',
+      width: '100%',
+      height: '100%',
+      minHeight: 0,
+      overflow: 'auto',
+    }),
+    toolbar: css({
+      label: 'toolbar',
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: theme.spacing(1),
+    }),
+    controls: css({
+      label: 'controls',
+      display: 'flex',
+      alignItems: 'center',
+      gap: theme.spacing(1),
+    }),
+    buttonSpacing: css({
+      label: 'buttonSpacing',
+      marginRight: theme.spacing(1),
+    }),
+    sandwichCanvasWrapper: css({
+      label: 'sandwichCanvasWrapper',
+      display: 'flex',
+      marginBottom: `${PIXELS_PER_LEVEL}px`,
+    }),
+    sandwichMarker: css({
+      label: 'sandwichMarker',
+      writingMode: 'vertical-lr',
+      transform: 'rotate(180deg)',
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+    }),
+    sandwichMarkerCalees: css({
+      label: 'sandwichMarkerCalees',
+      textAlign: 'right',
+    }),
+    sandwichMarkerIcon: css({
+      label: 'sandwichMarkerIcon',
+      verticalAlign: 'baseline',
+    }),
+  };
 }
