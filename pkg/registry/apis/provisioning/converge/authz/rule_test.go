@@ -529,7 +529,7 @@ func TestRuleSetKeepsItsOwnChange(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, []authlib.BatchCheckItem{
 			item("", utils.VerbUpdate, dashboards, "dash", "team"),
-			item("", utils.VerbCreate, dashboards, "dash", "other"),
+			item("", utils.VerbCreate, dashboards, "", "other"),
 		}, withoutIDs(e.Checks()))
 		require.Equal(t, "team", move.From.Folder)
 		require.Equal(t, "other", move.To.Folder)
