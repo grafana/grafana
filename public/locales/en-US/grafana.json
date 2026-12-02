@@ -14017,7 +14017,8 @@
     },
     "comments": {
       "add": "Add comment",
-      "hide": "Hide comments"
+      "hide": "Hide comments",
+      "save-first": "Save the notebook to add comments"
     },
     "errors": {
       "entity": "Notebook",

@@ -45,6 +45,11 @@ export interface CommentsAnchor {
   setElement: (element: HTMLElement | null) => void;
   /** Whether the user may add comments; without it they can only read what is there. */
   canWrite: boolean;
+  /**
+   * Whether what is commented on has no name yet, such as an unsaved notebook. Comments are on for it, but
+   * cannot be added until it exists, so an entry point can show itself disabled and say why.
+   */
+  targetPending: boolean;
 }
 
 type UseCommentsAnchor = (anchorId: string) => CommentsAnchor | undefined;

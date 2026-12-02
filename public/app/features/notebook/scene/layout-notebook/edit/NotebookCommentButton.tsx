@@ -28,10 +28,12 @@ export function NotebookCommentButton({ anchorId }: Props) {
     return null;
   }
 
-  const { count, isActive, toggle, setElement, canWrite } = anchor;
+  const { count, isActive, toggle, setElement, canWrite, targetPending } = anchor;
   // Someone who cannot comment has nothing to add to a cell without comments.
   const showButton = canWrite && count === 0;
   const label = isActive ? t('notebook.comments.hide', 'Hide comments') : t('notebook.comments.add', 'Add comment');
+  // A notebook that has not been saved has nothing to attach a comment to yet.
+  const tooltip = targetPending ? t('notebook.comments.save-first', 'Save the notebook to add comments') : label;
 
   return (
     <div
@@ -54,7 +56,8 @@ export function NotebookCommentButton({ anchorId }: Props) {
           icon="comment-alt"
           aria-expanded={isActive}
           aria-label={label}
-          tooltip={label}
+          tooltip={tooltip}
+          disabled={targetPending}
           onClick={toggle}
         />
       )}

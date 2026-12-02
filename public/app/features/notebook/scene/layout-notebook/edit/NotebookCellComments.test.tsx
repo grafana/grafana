@@ -51,6 +51,7 @@ function anAnchor(overrides: Partial<CommentsAnchor> = {}): CommentsAnchor {
     release,
     setElement: jest.fn(),
     canWrite: true,
+    targetPending: false,
     ...overrides,
   };
 }
@@ -72,6 +73,17 @@ describe('NotebookCellComments', () => {
     expect(useAnchor).toHaveBeenCalledWith('md1');
     expect(useAnchor).not.toHaveBeenCalledWith('server-id');
     expect(screen.getByRole('button', { name: 'Add comment' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows the button disabled, saying why, while the notebook has not been saved', () => {
+    anchor = anAnchor({ targetPending: true });
+
+    render(<NotebookCellComments cell={buildCell()} />);
+
+    const button = screen.getByRole('button', { name: 'Add comment' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(toggle).not.toHaveBeenCalled();
   });
 
   it('shows the button on a cell the server has not given an id yet', () => {
