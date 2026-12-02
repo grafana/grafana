@@ -533,6 +533,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "datasources.chunkedQueries",
+			Description: "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+			Stage:       FeatureStageExperimental,
+			Expression:  "false",
+			Owner:       grafanaDatasourcesCoreServicesSquad,
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "datasourceLegacyIdApi",
 			Description:     "Register legacy datasource apis that use the numeric id",
 			Stage:           FeatureStageExperimental,

@@ -183,6 +183,10 @@ const (
 	// Allow requesting query results as chunked jsonl rather than single json blob
 	FlagDatasourcesChunkedQueryStreaming = "datasources.chunkedQueryStreaming"
 
+	// FlagDatasourcesChunkedQueries
+	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
+	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
+
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
 	FlagDatasourceLegacyIdApi = "datasourceLegacyIdApi"
