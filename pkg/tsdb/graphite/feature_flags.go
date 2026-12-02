@@ -20,7 +20,12 @@ const flagStreamingRenderDecoder = "graphite.streaming-render-decoder"
 const (
 	ofrepRequestTimeout  = 5 * time.Second
 	ofrepDefaultCacheTTL = time.Minute
+	ofrepMaxFailureTTL   = time.Minute
+	ofrepMaxStale        = 10 * time.Minute
 )
+
+// processFlags is shared by all services, because the standalone build creates one for each data source instance.
+var processFlags = newOFREPFlags()
 
 // booleanFlagEvaluator evaluates boolean feature flags, as *openfeature.Client does.
 type booleanFlagEvaluator interface {
@@ -28,7 +33,7 @@ type booleanFlagEvaluator interface {
 }
 
 // streamingRenderDecoderEnabled evaluates flagStreamingRenderDecoder for the
-// request's namespace. Any discovery or evaluation error turns it off.
+// request's namespace. Errors turn it off, except where ofrepFlags keeps the last answer.
 func (s *Service) streamingRenderDecoderEnabled(ctx context.Context, pluginCtx backend.PluginContext) bool {
 	of, err := config.GrafanaConfigFromContext(ctx).OpenFeature()
 	if err != nil && !errors.Is(err, config.ErrOpenFeatureNotConfigured) {
@@ -62,8 +67,8 @@ func flagEvaluationContext(pluginCtx backend.PluginContext, hostAttrs map[string
 	return openfeature.NewEvaluationContext(namespace, attrs)
 }
 
-// ofrepFlags caches answers from the host's OFREP endpoint for the host's TTL and refreshes them in
-// the background, so queries never wait. The answer is false before the first request and after a failed one.
+// ofrepFlags caches OFREP answers for the host's TTL and refreshes them in the background, so queries never wait.
+// The answer is false at first and after a failure, but a GENERAL failure keeps the last answer up to ofrepMaxStale past its expiry.
 type ofrepFlags struct {
 	mu         sync.Mutex
 	providers  map[string]*ofrep.Provider
@@ -73,8 +78,9 @@ type ofrepFlags struct {
 }
 
 type ofrepAnswer struct {
-	enabled bool
-	expires time.Time
+	enabled    bool
+	expires    time.Time
+	staleUntil time.Time
 }
 
 func newOFREPFlags() *ofrepFlags {
@@ -100,13 +106,22 @@ func (f *ofrepFlags) refresh(ctx context.Context, logger log.Logger, of config.O
 	maps.Copy(flat, evalCtx.Attributes())
 	detail := f.provider(of.URL).BooleanEvaluation(ctx, flag, false, flat)
 	failed := detail.Reason == openfeature.ErrorReason
+	now := time.Now()
+	ttl := cmp.Or(of.CacheTTL, ofrepDefaultCacheTTL)
+	a := ofrepAnswer{enabled: detail.Value, expires: now.Add(ttl), staleUntil: now.Add(ttl + ofrepMaxStale)}
 	if failed {
 		logger.Warn("Feature flag evaluation failed", "flag", flag, "error", detail.ResolutionError.Error())
+		a = ofrepAnswer{expires: now.Add(min(ttl, ofrepMaxFailureTTL))}
 	}
-	a := ofrepAnswer{enabled: !failed && detail.Value, expires: time.Now().Add(cmp.Or(of.CacheTTL, ofrepDefaultCacheTTL))}
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if prev := f.answers[key]; failed && detail.ResolutionDetail().ErrorCode == openfeature.GeneralCode && now.Before(prev.staleUntil) {
+		a.enabled, a.staleUntil = prev.enabled, prev.staleUntil
+		if a.staleUntil.Before(a.expires) {
+			a.expires = a.staleUntil
+		}
+	}
 	f.answers[key] = a
 	delete(f.refreshing, key)
 }

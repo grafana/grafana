@@ -14,11 +14,13 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
 	"github.com/grafana/grafana-plugin-sdk-go/config"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 type fakeFlags struct {
@@ -48,6 +50,7 @@ func withOpenFeatureConfig(ctx context.Context, providerType, url, contextJSON s
 }
 
 type fakeOFREP struct {
+	url      string
 	mu       sync.Mutex
 	status   int
 	value    bool
@@ -101,6 +104,7 @@ func ofrepHost(t *testing.T) (*fakeOFREP, context.Context) {
 	mux.Handle("POST /ofrep/v1/evaluate/flags/"+flagStreamingRenderDecoder, host)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
+	host.url = server.URL
 	return host, withOpenFeatureConfig(t.Context(), "ofrep", server.URL, `{"slug":"mystack"}`)
 }
 
@@ -109,6 +113,15 @@ func expireAnswers(f *ofrepFlags) {
 	defer f.mu.Unlock()
 	for k, a := range f.answers {
 		a.expires = time.Time{}
+		f.answers[k] = a
+	}
+}
+
+func ageAnswers(f *ofrepFlags, d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for k, a := range f.answers {
+		a.expires, a.staleUntil = a.expires.Add(-d), a.staleUntil.Add(-d)
 		f.answers[k] = a
 	}
 }
@@ -242,14 +255,54 @@ func TestStreamingRenderDecoderEnabledOverOFREP(t *testing.T) {
 		assert.False(t, enabledAfterRefresh(ctx, service(), pluginCtx))
 	})
 
-	t.Run("off when a refresh fails", func(t *testing.T) {
+	t.Run("off when a refresh finds the flag deleted", func(t *testing.T) {
 		host, ctx := ofrepHost(t)
 		s := service()
 		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
 		expireAnswers(s.ofrep)
-		host.set(http.StatusInternalServerError, true)
+		host.set(http.StatusNotFound, true)
 		assert.False(t, enabledAfterRefresh(ctx, s, pluginCtx))
 		assert.Len(t, host.requests(), 2)
+	})
+
+	t.Run("a GENERAL failure keeps the last answer until ofrepMaxStale past its expiry", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		host.set(http.StatusInternalServerError, true)
+		ageAnswers(s.ofrep, ofrepDefaultCacheTTL)
+		assert.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		ageAnswers(s.ofrep, ofrepMaxFailureTTL)
+		assert.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		ageAnswers(s.ofrep, ofrepMaxStale)
+		assert.False(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		assert.Len(t, host.requests(), 4)
+	})
+
+	t.Run("a kept answer expires no later than its stale limit", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		host.set(http.StatusInternalServerError, true)
+		ageAnswers(s.ofrep, ofrepDefaultCacheTTL+ofrepMaxStale-30*time.Second)
+		assert.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		a := s.ofrep.answers[flagStreamingRenderDecoder+"|"+host.url+"|stacks-1"]
+		assert.Equal(t, a.staleUntil, a.expires)
+	})
+
+	t.Run("a success after a stale period starts a new stale limit", func(t *testing.T) {
+		host, ctx := ofrepHost(t)
+		s := service()
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		host.set(http.StatusInternalServerError, true)
+		ageAnswers(s.ofrep, ofrepDefaultCacheTTL)
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		host.set(http.StatusOK, true)
+		ageAnswers(s.ofrep, 5*time.Minute)
+		require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+		host.set(http.StatusInternalServerError, true)
+		ageAnswers(s.ofrep, 9*time.Minute)
+		assert.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
 	})
 
 	t.Run("serves the expired answer while one refresh waits", func(t *testing.T) {
@@ -275,6 +328,47 @@ func TestStreamingRenderDecoderEnabledOverOFREP(t *testing.T) {
 		assert.True(t, s.streamingRenderDecoderEnabled(ctx, pluginCtx))
 		assert.Len(t, host.requests(), 1)
 	})
+
+	expiry := []struct {
+		name     string
+		answered bool
+		status   int
+		want     bool
+		wantMin  time.Duration
+		wantMax  time.Duration
+	}{
+		{"an answer lasts the host TTL", false, http.StatusOK, true, 4 * time.Minute, 5 * time.Minute},
+		{"a failed first request retries within a minute of a longer host TTL", false, http.StatusInternalServerError, false, 0, time.Minute},
+		{"a GENERAL failure keeps the last answer and retries within a minute", true, http.StatusInternalServerError, true, 0, time.Minute},
+	}
+	for _, tt := range expiry {
+		t.Run(tt.name, func(t *testing.T) {
+			host, _ := ofrepHost(t)
+			ctx := config.WithGrafanaConfig(t.Context(), config.NewGrafanaCfg(map[string]string{
+				config.OpenFeatureProviderURL:  host.url,
+				config.OpenFeatureProviderType: "ofrep",
+				config.OpenFeatureCacheTTL:     "300",
+			}))
+			s := service()
+			if tt.answered {
+				require.True(t, enabledAfterRefresh(ctx, s, pluginCtx))
+				expireAnswers(s.ofrep)
+			}
+			host.set(tt.status, true)
+			assert.Equal(t, tt.want, enabledAfterRefresh(ctx, s, pluginCtx))
+			ttl := time.Until(s.ofrep.answers[flagStreamingRenderDecoder+"|"+host.url+"|stacks-1"].expires)
+			assert.Greater(t, ttl, tt.wantMin)
+			assert.LessOrEqual(t, ttl, tt.wantMax)
+		})
+	}
+}
+
+func TestProvideServiceSharesTheFlagCache(t *testing.T) {
+	tracer := noop.NewTracerProvider().Tracer("graphite-tests")
+	first := ProvideService(httpclient.NewProvider(), tracer)
+	second := ProvideService(httpclient.NewProvider(), tracer)
+	assert.Same(t, processFlags, first.ofrep)
+	assert.Same(t, processFlags, second.ofrep)
 }
 
 func TestRunQueryStreamingRenderDecoderFlag(t *testing.T) {

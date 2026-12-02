@@ -39,7 +39,7 @@ func ProvideService(httpClientProvider *httpclient.Provider, tracer trace.Tracer
 		tracer: tracer,
 		logger: logger,
 		caps:   loadCaps(),
-		ofrep:  newOFREPFlags(),
+		ofrep:  processFlags,
 	}
 
 	s.resourceHandler = httpadapter.New(s.newResourceMux())
