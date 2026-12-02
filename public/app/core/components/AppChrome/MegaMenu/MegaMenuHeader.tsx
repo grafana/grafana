@@ -11,8 +11,6 @@ import { HomeLogo, HomeTitle } from '../../Branding/Branding';
 import { OrganizationSwitcher } from '../OrganizationSwitcher/OrganizationSwitcher';
 import { getChromeHeaderLevelHeight } from '../TopBar/useChromeHeaderHeight';
 
-import { MegaMenuToggleIcon } from './MegaMenuToggleIcon';
-
 export interface Props {
   handleDockedMenu: () => void;
   onClose: () => void;
@@ -53,7 +51,8 @@ export function MegaMenuHeader({ handleDockedMenu, onClose }: Props) {
                 handleDockedMenu();
               }}
               tooltip={t('navigation.megamenu.close', 'Close menu')}
-              icon={<MegaMenuToggleIcon />}
+              icon="sidebar"
+              iconSize="xl"
             />
           </Stack>
         ) : (
