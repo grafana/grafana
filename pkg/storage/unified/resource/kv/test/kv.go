@@ -3,7 +3,6 @@ package test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -1629,14 +1628,23 @@ func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 			if err == nil {
 				require.Equal(t, -1, winner, "more than one batch succeeded")
 				winner = i
-				continue
-			}
-			if !errors.Is(err, kvpkg.ErrNotFound) {
-				require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed)
 			}
 		}
 		require.NotEqual(t, -1, winner, "no batch succeeded")
-		if winner < 2 {
+
+		// Losers fail only after the winner commits, so they all see its result:
+		// a deleted key, or a key holding the winner's value.
+		deleted := winner < 2
+		wantErr := kvpkg.ErrCompareAndSwapFailed
+		if deleted {
+			wantErr = kvpkg.ErrNotFound
+		}
+		for i, err := range errs {
+			if i != winner {
+				require.ErrorIs(t, err, wantErr, "batch %d lost to batch %d", i, winner)
+			}
+		}
+		if deleted {
 			_, err := kv.Get(ctx, section, key)
 			require.ErrorIs(t, err, kvpkg.ErrNotFound)
 		} else {

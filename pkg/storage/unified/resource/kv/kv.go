@@ -653,11 +653,16 @@ func badgerCompare(txn *badger.Txn, key string, expected []byte) error {
 	if err != nil {
 		return err
 	}
-	current, err := item.ValueCopy(nil)
-	if err != nil {
+	// Compare in place: the value is only valid inside the callback, and
+	// copying it out would allocate on every comparison and retry.
+	var matches bool
+	if err := item.Value(func(current []byte) error {
+		matches = bytes.Equal(current, expected)
+		return nil
+	}); err != nil {
 		return err
 	}
-	if !bytes.Equal(current, expected) {
+	if !matches {
 		return ErrCompareAndSwapFailed
 	}
 	return nil
