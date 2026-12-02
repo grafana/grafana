@@ -23,7 +23,11 @@ const LAYOUT_PADDING = 16;
 export function getMinBandHeight(size: StatSize): number {
   const spec = getTypeSpec(size);
   const statLineHeight = spec.statFontSize * 1.1;
-  return Math.ceil(2 * LAYOUT_PADDING + spec.labelLineHeight + statLineHeight + BADGE_MARGIN + spec.badgeHeight);
+  const textHeight =
+    size === 'large'
+      ? spec.labelLineHeight + statLineHeight + BADGE_MARGIN + spec.badgeHeight
+      : Math.max(spec.labelLineHeight, spec.badgeHeight) + statLineHeight;
+  return Math.ceil(2 * LAYOUT_PADDING + textHeight);
 }
 
 export function getSeriesLayout(size: StatSize, format: StatLayoutFormat, count: number): SeriesLayout {
