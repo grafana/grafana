@@ -59,7 +59,7 @@ describe('kindsFromManifests', () => {
     expect(kind.getRoute).toBeUndefined();
   });
 
-  it.each([
+  it.each<[AppManifestKind['scope'], boolean | undefined, boolean]>([
     ['Namespaced', undefined, true],
     ['Namespaced', false, false],
     ['Cluster', true, false],
@@ -82,7 +82,7 @@ describe('kindsFromManifests', () => {
   });
 
   it('skips a kind without a resource, which the server does not serve', () => {
-    const gadget = { kind: 'Gadget', plural: 'Gadgets', scope: 'Namespaced' };
+    const gadget: AppManifestKind = { kind: 'Gadget', plural: 'Gadgets', scope: 'Namespaced' };
 
     expect(kindsFromManifests([manifest([widget, gadget])], installed, preferred).map(({ kind }) => kind)).toEqual([
       'Widget',

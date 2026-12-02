@@ -119,6 +119,28 @@ describe('getAppManifests', () => {
     ]);
   });
 
+  it('keeps the declared UI fields of a kind', async () => {
+    const ui = { icon: 'apps', route: '/a/my-app/widgets/{name}', label: 'widget', labelPlural: 'widgets' };
+    const kind = { kind: 'Widget', resource: 'widgets', scope: 'Namespaced', folderScoped: false };
+    respondWith([
+      {
+        spec: {
+          ...pluginManifest.spec,
+          versions: [
+            {
+              name: 'v1',
+              kinds: [{ ...kind, extensions: { provisioning: { enabled: true }, ui: { ...ui, color: 'red' } } }],
+            },
+          ],
+        },
+      },
+    ]);
+
+    await expect(getAppManifests()).resolves.toEqual([
+      { spec: { ...pluginManifest.spec, versions: [{ name: 'v1', kinds: [{ ...kind, extensions: { ui } }] }] } },
+    ]);
+  });
+
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 

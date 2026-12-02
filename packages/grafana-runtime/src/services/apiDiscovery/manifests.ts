@@ -85,8 +85,19 @@ function toAppManifest(value: unknown): AppManifest | undefined {
   };
 }
 
-function toAppManifestKind({ kind, plural, scope }: AppManifestKind): AppManifestKind {
-  return { kind, plural, scope };
+function toAppManifestKind(manifestKind: AppManifestKind): AppManifestKind {
+  const { kind, plural, resource, scope, folderScoped, extensions } = manifestKind;
+  const ui = extensions?.ui;
+  return {
+    kind,
+    plural,
+    resource,
+    scope,
+    folderScoped,
+    extensions: ui && {
+      ui: { icon: ui.icon, route: ui.route, label: ui.label, labelPlural: ui.labelPlural },
+    },
+  };
 }
 
 function isValidManifest(value: unknown): value is AppManifest {
