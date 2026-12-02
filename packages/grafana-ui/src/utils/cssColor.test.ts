@@ -1,10 +1,10 @@
 import { darkenColor, emphasizeColor, intensifyColor, lightenColor } from './cssColor';
 
-type Channels = { r: number; g: number; b: number };
+type Channels = { l: number; c: number };
 
-// jsdom doesn't compute relative color syntax, so these tests evaluate the channel expressions of
-// `rgb(from <color> calc(…) calc(…) calc(…) / alpha)` themselves. The expressions only use numbers, the r, g and b
-// channels, + - * /, parentheses, and the calc, clamp and pow functions.
+// jsdom doesn't compute relative color syntax, so these tests evaluate the lightness and chroma expressions of
+// `oklch(from <color> calc(…) calc(…) h / alpha)` themselves. The expressions only use numbers, the l and c channels,
+// + - * /, parentheses, and the calc and clamp functions.
 const evaluateExpression = (expression: string, channels: Channels): number => {
   const tokens = expression.match(/\d*\.?\d+|[a-z]+|[-+*/(),]/g) ?? [];
   let position = 0;
@@ -39,7 +39,7 @@ const evaluateExpression = (expression: string, channels: Channels): number => {
       consume(')');
       return value;
     }
-    if (token === 'r' || token === 'g' || token === 'b') {
+    if (token === 'l' || token === 'c') {
       return channels[token];
     }
     if (token === 'calc') {
@@ -49,10 +49,6 @@ const evaluateExpression = (expression: string, channels: Channels): number => {
     if (token === 'clamp') {
       const [min, value, max] = parseArguments();
       return Math.min(Math.max(value, min), max);
-    }
-    if (token === 'pow') {
-      const [base, exponent] = parseArguments();
-      return Math.pow(base, exponent);
     }
     if (token !== undefined && /^[\d.]/.test(token)) {
       return Number(token);
@@ -84,10 +80,10 @@ const evaluateExpression = (expression: string, channels: Channels): number => {
   return value;
 };
 
-// Splits `rgb(from <color> calc(…) calc(…) calc(…) / alpha)` into its color and its three channel expressions.
+// Splits `oklch(from <color> calc(…) calc(…) h / alpha)` into its color and its lightness and chroma expressions.
 const parseRelativeColor = (css: string) => {
-  const prefix = 'rgb(from ';
-  const suffix = ' / alpha)';
+  const prefix = 'oklch(from ';
+  const suffix = ' h / alpha)';
   expect(css.startsWith(prefix)).toBe(true);
   expect(css.endsWith(suffix)).toBe(true);
 
@@ -111,31 +107,28 @@ const parseRelativeColor = (css: string) => {
     }
   }
 
-  expect(expressions).toHaveLength(3);
+  expect(expressions).toHaveLength(2);
   return { color: body.slice(0, body.indexOf(' calc(')), expressions };
 };
 
-// Applies a cssColor function to a color given by its channels, and returns the channels that a browser computes.
+// Applies a cssColor function to a color given by its OKLCH lightness and chroma, and returns the lightness and chroma
+// that a browser computes.
 const compute = (fn: (color: string, coefficient: number) => string, channels: Channels, coefficient: number) => {
-  const { expressions } = parseRelativeColor(fn(`rgb(${channels.r} ${channels.g} ${channels.b})`, coefficient));
-  const [r, g, b] = expressions.map((expression) => evaluateExpression(expression, channels));
-  return { r, g, b };
+  const { expressions } = parseRelativeColor(fn(`oklch(${channels.l} ${channels.c} 30)`, coefficient));
+  const [l, c] = expressions.map((expression) => evaluateExpression(expression, channels));
+  return { l, c };
 };
 
 const expectChannels = (actual: Channels, expected: Channels) => {
-  expect(actual.r).toBeCloseTo(expected.r, 6);
-  expect(actual.g).toBeCloseTo(expected.g, 6);
-  expect(actual.b).toBeCloseTo(expected.b, 6);
+  expect(actual.l).toBeCloseTo(expected.l, 6);
+  expect(actual.c).toBeCloseTo(expected.c, 6);
 };
 
-// Relative luminance 0.22, so it counts as dark.
-const orange = { r: 200, g: 100, b: 40 };
-const darkenedOrange = { r: 150, g: 75, b: 30 };
-const lightenedOrange = { r: 213.75, g: 138.75, b: 93.75 };
+const orange = { l: 0.6, c: 0.2 };
 
-// A gray has relative luminance 0.5 at sRGB channel 187.5, so 188 counts as light and 187 as dark.
-const lightGray = { r: 188, g: 188, b: 188 };
-const darkGray = { r: 187, g: 187, b: 187 };
+// The split between light and dark colors is at lightness 0.7937, where a gray has relative luminance 0.5.
+const lightGray = { l: 0.8, c: 0 };
+const darkGray = { l: 0.79, c: 0 };
 
 describe('cssColor', () => {
   describe.each([
@@ -144,8 +137,10 @@ describe('cssColor', () => {
     ['intensifyColor', intensifyColor],
     ['emphasizeColor', emphasizeColor],
   ])('%s', (_, fn) => {
-    it('builds the color from the input color and keeps its alpha', () => {
-      expect(parseRelativeColor(fn('oklch(70% 0.1 200 / 50%)', 0.25)).color).toBe('oklch(70% 0.1 200 / 50%)');
+    it('builds the color from the input color, keeping its hue and alpha', () => {
+      const css = fn('rgb(61 113 217 / 50%)', 0.25);
+      expect(parseRelativeColor(css).color).toBe('rgb(61 113 217 / 50%)');
+      expect(css.endsWith(' h / alpha)')).toBe(true);
     });
 
     it('leaves the color unchanged with a coefficient of 0', () => {
@@ -154,67 +149,44 @@ describe('cssColor', () => {
   });
 
   describe('darkenColor', () => {
-    it('moves each channel towards 0 by the coefficient', () => {
-      expectChannels(compute(darkenColor, orange, 0.25), darkenedOrange);
+    it('moves the lightness towards 0 and shrinks the chroma by the coefficient', () => {
+      expectChannels(compute(darkenColor, orange, 0.25), { l: 0.45, c: 0.15 });
     });
 
     it('returns black with a coefficient of 1', () => {
-      expectChannels(compute(darkenColor, orange, 1), { r: 0, g: 0, b: 0 });
+      expectChannels(compute(darkenColor, orange, 1), { l: 0, c: 0 });
     });
   });
 
   describe('lightenColor', () => {
-    it('moves each channel towards 255 by the coefficient', () => {
-      expectChannels(compute(lightenColor, orange, 0.25), lightenedOrange);
+    it('moves the lightness towards 1 and shrinks the chroma by the coefficient', () => {
+      expectChannels(compute(lightenColor, orange, 0.25), { l: 0.7, c: 0.15 });
     });
 
     it('returns white with a coefficient of 1', () => {
-      expectChannels(compute(lightenColor, orange, 1), { r: 255, g: 255, b: 255 });
+      expectChannels(compute(lightenColor, orange, 1), { l: 1, c: 0 });
     });
   });
 
   describe('emphasizeColor', () => {
-    it('darkens a color whose relative luminance is above 0.5', () => {
-      expectChannels(compute(emphasizeColor, lightGray, 0.5), { r: 94, g: 94, b: 94 });
+    it('darkens a color lighter than 0.7937', () => {
+      expectChannels(compute(emphasizeColor, lightGray, 0.5), { l: 0.4, c: 0 });
     });
 
-    it('lightens a color whose relative luminance is 0.5 or below', () => {
-      expectChannels(compute(emphasizeColor, darkGray, 0.5), { r: 221, g: 221, b: 221 });
-      expectChannels(compute(emphasizeColor, orange, 0.25), lightenedOrange);
-    });
-
-    // Relative luminance weights green most and blue least, so pure green counts as light, and pure red and pure blue
-    // as dark, although each has one channel at 255.
-    it('weights the channels by their contribution to relative luminance', () => {
-      expectChannels(compute(emphasizeColor, { r: 0, g: 255, b: 0 }, 0.5), { r: 0, g: 127.5, b: 0 });
-      expectChannels(compute(emphasizeColor, { r: 255, g: 0, b: 0 }, 0.5), { r: 255, g: 127.5, b: 127.5 });
-      expectChannels(compute(emphasizeColor, { r: 0, g: 0, b: 255 }, 0.5), { r: 127.5, g: 127.5, b: 255 });
-    });
-
-    // rgb(120 210 120) has relative luminance 0.514. Its red and blue channels are on the curved part of the sRGB
-    // transfer function, and treating them as linear would put it at 0.471.
-    it('linearizes mid-range channels with the sRGB curve', () => {
-      expectChannels(compute(emphasizeColor, { r: 120, g: 210, b: 120 }, 0.5), { r: 60, g: 105, b: 60 });
-    });
-
-    it('lightens a very dark color, whose channels are on the linear part of the sRGB curve', () => {
-      expectChannels(compute(emphasizeColor, { r: 5, g: 5, b: 5 }, 0.5), { r: 130, g: 130, b: 130 });
+    it('lightens a color at or below lightness 0.7937', () => {
+      expectChannels(compute(emphasizeColor, darkGray, 0.5), { l: 0.895, c: 0 });
+      expectChannels(compute(emphasizeColor, orange, 0.25), { l: 0.7, c: 0.15 });
     });
   });
 
   describe('intensifyColor', () => {
-    it('lightens a color whose relative luminance is above 0.5', () => {
-      expectChannels(compute(intensifyColor, lightGray, 0.5), { r: 221.5, g: 221.5, b: 221.5 });
+    it('lightens a color lighter than 0.7937', () => {
+      expectChannels(compute(intensifyColor, lightGray, 0.5), { l: 0.9, c: 0 });
     });
 
-    it('darkens a color whose relative luminance is 0.5 or below', () => {
-      expectChannels(compute(intensifyColor, darkGray, 0.5), { r: 93.5, g: 93.5, b: 93.5 });
-      expectChannels(compute(intensifyColor, orange, 0.25), darkenedOrange);
-    });
-
-    it('moves a color the opposite way to emphasizeColor', () => {
-      expectChannels(compute(intensifyColor, { r: 0, g: 255, b: 0 }, 0.5), { r: 127.5, g: 255, b: 127.5 });
-      expectChannels(compute(intensifyColor, { r: 255, g: 0, b: 0 }, 0.5), { r: 127.5, g: 0, b: 0 });
+    it('darkens a color at or below lightness 0.7937', () => {
+      expectChannels(compute(intensifyColor, darkGray, 0.5), { l: 0.395, c: 0 });
+      expectChannels(compute(intensifyColor, orange, 0.25), { l: 0.45, c: 0.15 });
     });
   });
 });

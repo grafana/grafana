@@ -1,53 +1,47 @@
-// CSS versions of colorManipulator's darken, lighten and emphasize. They use CSS relative color syntax, in which each
-// channel of rgb(from …) is a number from 0 to 255, so they accept any CSS color and keep the color's alpha.
-
-type Channel = 'r' | 'g' | 'b';
+// CSS versions of colorManipulator's darken, lighten and emphasize. They use CSS relative color syntax in OKLCH, a
+// perceptual color space, so they accept any CSS color and keep its hue and alpha. Darkening and lightening move the
+// lightness towards black or white and shrink the chroma by the same amount, as mixing with black or white in OKLab
+// does, so that the result stays in gamut and reaches black or white with a coefficient of 1.
 
 // 1 when value is greater than threshold, otherwise 0.
 const isGreaterThan = (value: string, threshold: number) => `clamp(0, (${value} - ${threshold}) * 1000000, 1)`;
 
-// The sRGB transfer function, which turns a 0 to 255 channel into linear light.
-const linearize = (channel: Channel) => {
-  const value = `(${channel} / 255)`;
-  const isAboveToe = isGreaterThan(value, 0.03928);
+// The OKLCH lightness of a gray whose relative luminance is 0.5, the cube root of 0.5. Colors lighter than this count as
+// light, so that grays split where they did when the split used relative luminance.
+const LIGHT_THRESHOLD = 0.7937;
 
-  return `(${isAboveToe} * pow((${value} + 0.055) / 1.055, 2.4) + (1 - ${isAboveToe}) * ${value} / 12.92)`;
-};
+const darkenLightness = (coefficient: number) => `l * ${1 - coefficient}`;
+const lightenLightness = (coefficient: number) => `(l + (1 - l) * ${coefficient})`;
 
-const relativeLuminance = `(0.2126 * ${linearize('r')} + 0.7152 * ${linearize('g')} + 0.0722 * ${linearize('b')})`;
+const fromLightness = (color: string, lightness: string, coefficient: number) =>
+  `oklch(from ${color} calc(${lightness}) calc(c * ${1 - coefficient}) h / alpha)`;
 
-const darkenChannel = (channel: Channel, coefficient: number) => `${channel} * ${1 - coefficient}`;
-const lightenChannel = (channel: Channel, coefficient: number) => `(${channel} + (255 - ${channel}) * ${coefficient})`;
-
-const fromChannels = (color: string, getChannel: (channel: Channel) => string) =>
-  `rgb(from ${color} calc(${getChannel('r')}) calc(${getChannel('g')}) calc(${getChannel('b')}) / alpha)`;
-
-/** Moves each channel of a color towards black by the coefficient, from 0 to 1. */
+/** Moves a color towards black by the coefficient, from 0 to 1. */
 export const darkenColor = (color: string, coefficient: number) =>
-  fromChannels(color, (channel) => darkenChannel(channel, coefficient));
+  fromLightness(color, darkenLightness(coefficient), coefficient);
 
-/** Moves each channel of a color towards white by the coefficient, from 0 to 1. */
+/** Moves a color towards white by the coefficient, from 0 to 1. */
 export const lightenColor = (color: string, coefficient: number) =>
-  fromChannels(color, (channel) => lightenChannel(channel, coefficient));
+  fromLightness(color, lightenLightness(coefficient), coefficient);
 
-/** Lightens a color whose relative luminance is above 0.5 and darkens any other color, by the coefficient. */
+/** Lightens a light color and darkens any other color, by the coefficient. */
 export const intensifyColor = (color: string, coefficient: number) => {
-  const isLight = isGreaterThan(relativeLuminance, 0.5);
+  const isLight = isGreaterThan('l', LIGHT_THRESHOLD);
 
-  return fromChannels(
+  return fromLightness(
     color,
-    (channel) =>
-      `${isLight} * ${lightenChannel(channel, coefficient)} + (1 - ${isLight}) * ${darkenChannel(channel, coefficient)}`
+    `${isLight} * ${lightenLightness(coefficient)} + (1 - ${isLight}) * ${darkenLightness(coefficient)}`,
+    coefficient
   );
 };
 
-/** Darkens a color whose relative luminance is above 0.5 and lightens any other color, by the coefficient. */
+/** Darkens a light color and lightens any other color, by the coefficient. */
 export const emphasizeColor = (color: string, coefficient: number) => {
-  const isLight = isGreaterThan(relativeLuminance, 0.5);
+  const isLight = isGreaterThan('l', LIGHT_THRESHOLD);
 
-  return fromChannels(
+  return fromLightness(
     color,
-    (channel) =>
-      `${isLight} * ${darkenChannel(channel, coefficient)} + (1 - ${isLight}) * ${lightenChannel(channel, coefficient)}`
+    `${isLight} * ${darkenLightness(coefficient)} + (1 - ${isLight}) * ${lightenLightness(coefficient)}`,
+    coefficient
   );
 };
