@@ -219,7 +219,7 @@ func TestClientV2QueryDataFormat(t *testing.T) {
 			fake := &formatDataClient{respond: respondInRequestedFormat(testResponse())}
 			c := &ClientV2{DataClient: fake, QueryDataFormat: tc.clientFormat}
 
-			ctx := context.Background()
+			ctx := t.Context()
 			if tc.setCtx {
 				ctx = WithQueryDataFormat(ctx, tc.ctxFormat)
 			}
@@ -236,7 +236,7 @@ func TestClientV2QueryDataDecodesByReplyFormat(t *testing.T) {
 	fake := &formatDataClient{respond: respondInArrow(testResponse())}
 	c := &ClientV2{DataClient: fake, QueryDataFormat: QueryDataFormatJSON}
 
-	resp, err := c.QueryData(context.Background(), &backend.QueryDataRequest{Queries: []backend.DataQuery{{RefID: "A"}}})
+	resp, err := c.QueryData(t.Context(), &backend.QueryDataRequest{Queries: []backend.DataQuery{{RefID: "A"}}})
 	require.NoError(t, err)
 	require.Equal(t, pluginv2.DataFrameFormat_JSON, fake.gotFormat)
 	requireFrameEqual(t, testFrame(), resp)
@@ -256,7 +256,7 @@ func TestClientV2QueryDataJSONTimesMatchArrow(t *testing.T) {
 	decode := func(format QueryDataFormat) *data.Frame {
 		fake := &formatDataClient{respond: respondInRequestedFormat(resp)}
 		c := &ClientV2{DataClient: fake, QueryDataFormat: format}
-		decoded, err := c.QueryData(context.Background(), &backend.QueryDataRequest{Queries: []backend.DataQuery{{RefID: "A"}}})
+		decoded, err := c.QueryData(t.Context(), &backend.QueryDataRequest{Queries: []backend.DataQuery{{RefID: "A"}}})
 		require.NoError(t, err)
 		require.Len(t, decoded.Responses["A"].Frames, 1)
 		return decoded.Responses["A"].Frames[0]
@@ -294,7 +294,7 @@ func TestClientV2QueryChunkedDataFacadeKeepsChunkedFormat(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &formatDataClient{respond: respondInRequestedFormat(testResponse())}
 			c := &ClientV2{DataClient: fake, QueryDataFormat: QueryDataFormatJSON}
-			ctx := WithQueryDataFormat(context.Background(), QueryDataFormatJSON)
+			ctx := WithQueryDataFormat(t.Context(), QueryDataFormatJSON)
 
 			req := &backend.QueryChunkedDataRequest{
 				Queries: []backend.DataQuery{{RefID: "A"}},

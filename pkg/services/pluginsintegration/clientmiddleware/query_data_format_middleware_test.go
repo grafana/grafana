@@ -1,7 +1,6 @@
 package clientmiddleware
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -62,7 +61,7 @@ func TestQueryDataFormatMiddleware(t *testing.T) {
 			req := &backend.QueryDataRequest{
 				PluginContext: backend.PluginContext{PluginID: tc.pluginID},
 			}
-			_, err := cdt.MiddlewareHandler.QueryData(context.Background(), req)
+			_, err := cdt.MiddlewareHandler.QueryData(t.Context(), req)
 			require.NoError(t, err)
 
 			format, ok := grpcplugin.QueryDataFormatFromContext(cdt.QueryDataCtx)
@@ -80,7 +79,7 @@ func TestQueryDataFormatMiddleware(t *testing.T) {
 			PluginContext: backend.PluginContext{PluginID: "prometheus"},
 			Format:        backend.DataFrameFormat_JSON,
 		}
-		err := cdt.MiddlewareHandler.QueryChunkedData(context.Background(), req, nopChunkedWriter{})
+		err := cdt.MiddlewareHandler.QueryChunkedData(t.Context(), req, nopChunkedWriter{})
 		require.NoError(t, err)
 
 		_, ok := grpcplugin.QueryDataFormatFromContext(cdt.QueryChunkedDataCtx)
