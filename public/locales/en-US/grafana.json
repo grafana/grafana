@@ -1509,7 +1509,7 @@
         "hide-rules": "Hide rules in {{group}}",
         "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
         "list-label": "Legacy evaluation groups by folder",
-        "no-groups": "No legacy groups with alert rules",
+        "no-groups": "No legacy groups",
         "no-match": "No groups match",
         "no-match-hint": "Looking for a folder? Use the folder filter.",
         "plugin-managed": "Plugin",

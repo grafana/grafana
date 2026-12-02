@@ -84,7 +84,7 @@ describe('LegacyGroupsView', () => {
     mockBoundingClientRect({ height: 40, width: 800 });
   });
 
-  it("lists folders that hold groups with alert rules in the server's order, with the parent path", async () => {
+  it("lists every folder that holds a group, recording-only ones too, in the server's order, with the parent path", async () => {
     server.use(
       prometheusRulesHandler(() => [
         promGroup('Zeta', 'zeta', 'latency', [{}]),
@@ -100,7 +100,7 @@ describe('LegacyGroupsView', () => {
 
     expect(await screen.findByRole('link', { name: 'Zeta' })).toBeInTheDocument();
     const folderLinks = screen.getAllByRole('link').map((link) => link.textContent);
-    expect(folderLinks).toEqual(['Platform', 'db', 'Teams/Ops', 'Zeta']);
+    expect(folderLinks).toEqual(['Alpha', 'Platform', 'db', 'Teams/Ops', 'Zeta']);
     expect(screen.getByRole('link', { name: 'db' }).closest('li')).toHaveTextContent('dbPlatform');
   });
 
@@ -201,15 +201,6 @@ describe('LegacyGroupsView', () => {
     await user.type(screen.getByRole('textbox', { name: 'Search by group name' }), 'users');
 
     expect(await screen.findByText('Looking for a folder? Use the folder filter.')).toBeInTheDocument();
-  });
-
-  it('says there are no groups with alert rules when only recording-rule groups exist', async () => {
-    server.use(prometheusRulesHandler(() => [promGroup('Alpha', 'alpha', 'recording-only', [{ type: 'recording' }])]));
-
-    render(<LegacyGroupsView />);
-
-    expect(await screen.findByText('No legacy groups with alert rules')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Alpha' })).not.toBeInTheDocument();
   });
 
   it('shows how many groups each folder holds', async () => {
