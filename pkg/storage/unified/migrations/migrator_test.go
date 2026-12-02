@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"testing"
 	"time"
 
@@ -108,15 +107,7 @@ func runMigrationTestSuite(t *testing.T, testCases []testcases.ResourceMigratorT
 		tmpDir := t.TempDir()
 		dbPath := tmpDir + "/shared-migration-test-suite.db"
 
-		oldVal := os.Getenv("SQLITE_TEST_DB")
-		require.NoError(t, os.Setenv("SQLITE_TEST_DB", dbPath))
-		t.Cleanup(func() {
-			if oldVal == "" {
-				_ = os.Unsetenv("SQLITE_TEST_DB")
-			} else {
-				_ = os.Setenv("SQLITE_TEST_DB", oldVal)
-			}
-		})
+		t.Setenv("SQLITE_TEST_DB", dbPath)
 		t.Logf("Using shared database path: %s", dbPath)
 
 		// Reset the global testSQLStore singleton after this test suite finishes.
@@ -214,15 +205,7 @@ func runMigrationTestSuite(t *testing.T, testCases []testcases.ResourceMigratorT
 	}()
 
 	// Set SKIP_DB_TRUNCATE to not truncate the data created in Step 1
-	oldSkipTruncate := os.Getenv("SKIP_DB_TRUNCATE")
-	require.NoError(t, os.Setenv("SKIP_DB_TRUNCATE", "true"))
-	t.Cleanup(func() {
-		if oldSkipTruncate == "" {
-			_ = os.Unsetenv("SKIP_DB_TRUNCATE")
-		} else {
-			_ = os.Setenv("SKIP_DB_TRUNCATE", oldSkipTruncate)
-		}
-	})
+	t.Setenv("SKIP_DB_TRUNCATE", "true")
 
 	// Step 2: Verify data is NOT in unified storage and the migration log is empty
 	// when migrations are opted out. Combines the previously separate "data not migrated"

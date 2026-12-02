@@ -2,6 +2,7 @@ package folder
 
 import (
 	"testing"
+	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
@@ -16,7 +17,7 @@ func TestBuildRESTClientRequiresServerURL(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.SectionWithEnvOverrides("operator").Key("folders_server_url").SetValue("https://localhost:6443")
 
-	_, err := runner.NewClients(cfg).RESTClient("dashboards_server_url", "dashboard.grafana.app")
+	_, err := runner.RESTClient(runner.NewClients(cfg), "dashboards_server_url", "dashboard.grafana.app")
 	require.ErrorContains(t, err, "dashboards_server_url is required")
 }
 
@@ -93,4 +94,25 @@ func newSearchCfg(sections map[string]map[string]string) *setting.Cfg {
 		}
 	}
 	return cfg
+}
+
+func TestLegacyDBTimeouts(t *testing.T) {
+	t.Run("deleting is unbounded by default, so a large folder still finishes", func(t *testing.T) {
+		list, del := legacyDBTimeouts(setting.NewCfg())
+
+		require.Equal(t, 10*time.Second, list, "a pass lists first, so this catches an unreachable shard")
+		require.Zero(t, del)
+	})
+
+	t.Run("both are configurable", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		sec := cfg.SectionWithEnvOverrides("operator")
+		sec.Key("legacy_db_list_timeout").SetValue("3s")
+		sec.Key("legacy_db_delete_timeout").SetValue("5m")
+
+		list, del := legacyDBTimeouts(cfg)
+
+		require.Equal(t, 3*time.Second, list)
+		require.Equal(t, 5*time.Minute, del)
+	})
 }
