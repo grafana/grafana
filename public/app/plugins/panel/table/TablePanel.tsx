@@ -13,7 +13,6 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getPluginImportUtils, PanelDataErrorView } from '@grafana/runtime';
-import { useFlagTableRefresh } from '@grafana/runtime/internal';
 import { TableCellHeight, type TableOptions } from '@grafana/schema';
 import { Combobox, Field, Stack, usePanelContext, useStyles2, useTheme2 } from '@grafana/ui';
 import { type AdHocFilterItem, getSourceFrameIndex } from '@grafana/ui/internal';
@@ -25,7 +24,6 @@ import {
   useCacheFieldDisplayNames,
   useCellActions,
   useCommonTableProps,
-  useTableRefresh,
   useTableSharedCrosshair,
 } from 'app/features/table/hooks';
 import { supportsColumnManagement, withAdHocTransformCapabilities } from 'app/features/table/tableCapabilities';
@@ -72,9 +70,7 @@ export function TablePanel(props: Props) {
     },
     [addAdHocFilter]
   );
-  const noPanelPadding = commonTableProps.tableRefreshEnabled;
-  const tableRefreshEnabled = useTableRefresh();
-  const adHocTransformationsEnabled = tableRefreshEnabled;
+  const { tableRefreshEnabled } = commonTableProps;
   const onFieldAddToAssistant = useTableFieldAssistant(props);
   const onCellAddToAssistant = useTableCellAssistant(props);
   const enableSharedCrosshair = useTableSharedCrosshair();
@@ -85,7 +81,7 @@ export function TablePanel(props: Props) {
   const hasFields = frames.some((frame) => frame.fields.length > 0);
   const currentIndex = getCurrentFrameIndex(frames, options);
   const outputMain = frames[currentIndex];
-  const sourceSeries = adHocTransformationsEnabled
+  const sourceSeries = tableRefreshEnabled
     ? panelContext.adHocTransformations?.getSourceSeries(TABLE_TRANSFORMATIONS_OWNER)
     : undefined;
   const sourceFrameIndex = sourceSeries ? getSourceFrameIndex(frames, currentIndex, sourceSeries) : -1;
@@ -153,11 +149,11 @@ export function TablePanel(props: Props) {
       })),
     [sourceSeries, sourceFramesWithOverrides]
   );
-  const columnManagementEnabled = adHocTransformationsEnabled && supportsColumnManagement(rawMain);
+  const columnManagementEnabled = tableRefreshEnabled && supportsColumnManagement(rawMain);
   const adHocColumns = useAdHocColumnState(
     frames,
     currentIndex,
-    adHocTransformationsEnabled,
+    tableRefreshEnabled,
     configuredSourceSeries,
     sourceFramesWithOverrides
   );
@@ -169,7 +165,7 @@ export function TablePanel(props: Props) {
   useTableAdoption(Boolean(main?.length && hasFields), {
     column_management_available: Boolean(adHocColumns),
     filtering_available: Boolean(main?.fields.some((field) => field.config.custom?.filterable)),
-    range_filters_available: Boolean(commonTableProps.rangeFiltersEnabled),
+    range_filters_available: Boolean(tableRefreshEnabled),
     pagination_available: Boolean(commonTableProps.enablePagination),
     zebra_striping_available: tableRefreshEnabled,
     zebra_striping_enabled: Boolean(commonTableProps.zebraStriping),
@@ -182,7 +178,7 @@ export function TablePanel(props: Props) {
   let tableHeight = fitContent ? getNaturalTableHeight(main, options) : height;
 
   if (fitContent && fitMaxHeight !== undefined) {
-    const pickerReserve = count > 1 ? getFramePickerHeight(theme, noPanelPadding) : 0;
+    const pickerReserve = count > 1 ? getFramePickerHeight(theme, tableRefreshEnabled) : 0;
     tableHeight = Math.min(tableHeight, Math.max(fitMaxHeight - pickerReserve, 0));
   }
 
@@ -194,8 +190,7 @@ export function TablePanel(props: Props) {
   // capped tables paginate any row count (Text only past 100 rows in PerRow
   // mode), and explicit page size stays behind the table.refresh
   // flag while Text's is ungated.
-  const paginationPageSizeEnabled = useFlagTableRefresh();
-  const explicitPageSize = paginationPageSizeEnabled ? options.pageSize : undefined;
+  const explicitPageSize = commonTableProps.pageSize;
   const uncappedFit = fitContent && fitMaxHeight === undefined;
   const paginateTable =
     options.enablePagination && (!uncappedFit || (explicitPageSize != null && explicitPageSize > 0));
@@ -207,7 +202,7 @@ export function TablePanel(props: Props) {
   // Under `table.refresh` the panel drops its own padding so the table can run edge to edge, so the
   // frame picker below it has to bring its own.
   if (count > 1 && !fitContent) {
-    tableHeight = height - getFramePickerHeight(theme, noPanelPadding);
+    tableHeight = height - getFramePickerHeight(theme, tableRefreshEnabled);
   }
 
   const tableElement = (
@@ -217,12 +212,12 @@ export function TablePanel(props: Props) {
       enablePagination={paginateTable}
       reorderable={Boolean(adHocColumns)}
       showColumnsSidebar={columnManagementEnabled && options.showColumnsSidebar}
-      rowTransformationsEnabled={adHocTransformationsEnabled}
+      rowTransformationsEnabled={tableRefreshEnabled}
       localFilterScope={JSON.stringify([currentIndex, outputMain?.refId])}
       onFilterError={notifyTableFilterError}
       onFilterInteraction={reportTableFilterInteraction}
       rowTransformations={
-        adHocTransformationsEnabled && panelContext.adHocTransformations && filterSourceFrameIndex >= 0
+        tableRefreshEnabled && panelContext.adHocTransformations && filterSourceFrameIndex >= 0
           ? {
               api: panelContext.adHocTransformations,
               owner: TABLE_TRANSFORMATIONS_OWNER,
@@ -251,7 +246,7 @@ export function TablePanel(props: Props) {
       getActions={getActions}
       structureRev={data.structureRev}
       transparent={transparent}
-      noPanelPadding={noPanelPadding}
+      noPanelPadding={tableRefreshEnabled}
     />
   );
 
@@ -267,7 +262,7 @@ export function TablePanel(props: Props) {
   });
 
   const framePicker = (
-    <div className={noPanelPadding ? styles.framePicker : undefined}>
+    <div className={tableRefreshEnabled ? styles.framePicker : undefined}>
       <Field noMargin>
         <Combobox
           aria-label={t('table.frame-picker.label', 'Query')}
@@ -283,7 +278,7 @@ export function TablePanel(props: Props) {
   // Text v2, so the layout measures the stack's natural height.
   if (uncappedFit) {
     return (
-      <Stack direction="column" gap={noPanelPadding ? 0 : 1.5}>
+      <Stack direction="column" gap={tableRefreshEnabled ? 0 : 1.5}>
         {tableElement}
         {framePicker}
       </Stack>
@@ -291,7 +286,7 @@ export function TablePanel(props: Props) {
   }
 
   return (
-    <Stack direction="column" gap={noPanelPadding ? 0 : 1.5} justifyContent="space-between" height="100%">
+    <Stack direction="column" gap={tableRefreshEnabled ? 0 : 1.5} justifyContent="space-between" height="100%">
       {tableElement}
       {framePicker}
     </Stack>

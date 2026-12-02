@@ -473,10 +473,7 @@ describe('useCommonTableProps', () => {
       disableKeyboardEvents: true,
       hoverOverflow: false,
       disableSanitizeHtml: false,
-      contentAwareWidthsEnabled: false,
       tableRefreshEnabled: false,
-      jsonSyntaxHighlightingEnabled: false,
-      rangeFiltersEnabled: false,
       zebraStriping: false,
       showRowNumbers: false,
       showRowNumberToggle: false,
@@ -490,13 +487,12 @@ describe('useCommonTableProps', () => {
     expect(result.current.tableRefreshEnabled).toBe(true);
   });
 
-  it.each([false, true])('gates JSON highlighting and range filters with table.refresh=%s', (enabled) => {
+  it.each([false, true])('passes through table.refresh=%s', (enabled) => {
     setTestFlags({ [FlagKeys.TableRefresh]: enabled });
     const { result } = renderHook(() => useCommonTableProps(options, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
-    expect(result.current.jsonSyntaxHighlightingEnabled).toBe(enabled);
-    expect(result.current.rangeFiltersEnabled).toBe(enabled);
+    expect(result.current.tableRefreshEnabled).toBe(enabled);
   });
 
   it('enables hover overflow when the option is undefined', () => {

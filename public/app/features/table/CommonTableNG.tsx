@@ -21,13 +21,5 @@ export type CommonTableNGProps = Omit<
 export function CommonTableNG(props: CommonTableNGProps) {
   const tableRefreshEnabled = useFlagTableRefresh();
 
-  return (
-    <TableNG
-      {...props}
-      tableRefreshEnabled={tableRefreshEnabled}
-      contentAwareWidthsEnabled={tableRefreshEnabled}
-      jsonSyntaxHighlightingEnabled={tableRefreshEnabled}
-      rangeFiltersEnabled={tableRefreshEnabled}
-    />
-  );
+  return <TableNG {...props} tableRefreshEnabled={tableRefreshEnabled} />;
 }

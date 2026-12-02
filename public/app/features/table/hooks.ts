@@ -99,10 +99,7 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       showRowNumbers: tableRefreshEnabled && (options.showRowNumbers ?? false),
       showRowNumberToggle: tableRefreshEnabled,
       disableSanitizeHtml: getConfig().disableSanitizeHtml,
-      contentAwareWidthsEnabled: tableRefreshEnabled,
       tableRefreshEnabled,
-      jsonSyntaxHighlightingEnabled: tableRefreshEnabled,
-      rangeFiltersEnabled: tableRefreshEnabled,
     }),
     [
       options.showHeader,
