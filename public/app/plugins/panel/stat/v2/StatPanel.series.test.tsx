@@ -75,7 +75,7 @@ describe('StatPanel v2 multiple series', () => {
     const many = ['a', 'b', 'c', 'd', 'e'].map((n) => makeFrame(n, 'green', [1, 2, 3]));
     const { container } = renderPanel({ layout: 'tall' }, many);
 
-    expect(getPanels(container)[0].style.height).toBe('132px');
+    expect(getPanels(container)[0].style.height).toBe('112px');
   });
 
   it.each(['small', 'medium', 'large'] as const)('fits three %s columns in a 660px panel', (size) => {

@@ -113,6 +113,7 @@ export const StatLayout = memo(
   }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
+    const badgeInHeader = size !== 'large';
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
@@ -139,15 +140,15 @@ export const StatLayout = memo(
           maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
           <div className={styles.head} ref={headRef}>
-            {size === 'small' ? (
-              <div className={styles.header}>
-                {value.title && <div className={styles.label}>{value.title}</div>}
-                {comparison}
-              </div>
-            ) : (
-              value.title && <div className={styles.label}>{value.title}</div>
-            )}
-            <div className={cx(styles.stat, !value.title && size !== 'small' && styles.statWithoutLabel)}>
+            {badgeInHeader
+              ? (value.title || comparison) && (
+                  <div className={styles.header}>
+                    {value.title && <div className={styles.label}>{value.title}</div>}
+                    {comparison}
+                  </div>
+                )
+              : value.title && <div className={styles.label}>{value.title}</div>}
+            <div className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}>
               <span>
                 {value.prefix}
                 {value.text}
@@ -155,7 +156,7 @@ export const StatLayout = memo(
               {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
             </div>
           </div>
-          {size !== 'small' && comparison}
+          {!badgeInHeader && comparison}
         </Stack>
         {chart && <div className={styles.chart}>{chart}</div>}
       </>
