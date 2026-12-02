@@ -39,12 +39,12 @@ import {
 } from '@grafana/ui';
 
 import { LogMessages, logInfo } from '../../../Analytics';
+import { LABELS_FILTER } from '../../../notifications/constants';
 
 import { alertStateHistoryDatasource, useRegisterHistoryRuntimeDataSource } from './CentralHistoryRuntimeDataSource';
 import { HistoryEventsListObject } from './EventListSceneObject';
 import { StateFilterValues } from './constants';
 
-export const LABELS_FILTER = 'LABELS_FILTER';
 export const STATE_FILTER_TO = 'STATE_FILTER_TO';
 export const STATE_FILTER_FROM = 'STATE_FILTER_FROM';
 /**
