@@ -11772,14 +11772,12 @@
       "remove-button": "Remove {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "All series selected",
       "clear-filters": "Clear all",
       "color-picker": "Edit color for {{seriesName}}",
       "faceted-by-labels": "By labels",
       "faceted-by-name": "By name",
       "faceted-deselect-all": "Deselect all",
       "faceted-select-all": "Select all",
-      "only-this-series-selected": "Only {{label}} selected",
       "pin-filter": "Pin to sidebar",
       "right-axis-indicator": "(right y-axis)",
       "series-visibility": "Series visibility",
@@ -12844,6 +12842,8 @@
       "has-error": "Has errors",
       "has-error-fields": "Has error fields",
       "has-stacktrace": "Has a stack trace",
+      "is-from-time-machine": "Dropped log, temporarily available",
+      "is-from-time-machine-tooltip": "This log line was dropped by Adaptive Logs but remains available for a limited time",
       "is-sampled": "Is sampled",
       "show-less": "show less",
       "show-more": "show more",
@@ -14135,6 +14135,8 @@
       "error-conflict": "This notebook changed while you were adding to it. Try again to add the panel to the latest version.",
       "error-generic": "Failed to add the panel to the notebook",
       "error-open-conflict": "This notebook changed since it was opened. Reload it and try again.",
+      "include-annotations": "Include annotations",
+      "include-annotations-description": "Copy the annotations this panel is showing now. They won't update afterwards.",
       "list-error": "Failed to load notebooks",
       "list-error-body": "Something went wrong loading your notebooks. Try again, or create a new one instead.",
       "list-label": "Notebooks",
@@ -14175,7 +14177,8 @@
       "conflict-confirm": "Save and overwrite",
       "conflict-text": "Would you still like to save this notebook?",
       "conflict-title": "Someone else has updated this notebook",
-      "error-conflict": "Someone else saved this notebook first."
+      "error-conflict": "Someone else saved this notebook first.",
+      "error-title": "Notebook not saved"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14328,6 +14331,13 @@
       "swatch-placeholder-aria-label": "Pick a color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "Assign colors by",
+      "assignment-series-index": "Series index",
+      "assignment-series-index-description": "Use the next color for each series",
+      "assignment-series-name": "Series name",
+      "assignment-series-name-description": "Give each series the same color everywhere its name appears",
+      "assignment-value": "Value",
+      "assignment-value-description": "Give each value the same color everywhere it appears. Different values can share a color.",
       "color-by-label": "Color series by",
       "reverse-label": "Reverse colors"
     },
