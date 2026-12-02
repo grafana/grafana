@@ -4565,7 +4565,8 @@
       "metadata": {
         "name": "jitterAlertRulesWithinGroups",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2024-01-18T18:48:11Z"
+        "creationTimestamp": "2024-01-18T18:48:11Z",
+        "deletionTimestamp": "2026-12-02T00:08:41Z"
       },
       "spec": {
         "description": "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",

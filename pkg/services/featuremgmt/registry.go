@@ -876,16 +876,6 @@ var (
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
-			Name:            "jitterAlertRulesWithinGroups",
-			Description:     "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",
-			Generate:        Generate{LegacyGo: true, LegacyFrontend: true},
-			Stage:           FeatureStagePublicPreview,
-			Owner:           grafanaAlertingSquad,
-			HideFromDocs:    true,
-			RequiresRestart: true,
-			Expression:      "false",
-		},
-		{
 			Name:            "auditLoggingAppPlatform",
 			Description:     "Enable audit logging with Kubernetes under app platform",
 			Stage:           FeatureStagePublicPreview,
