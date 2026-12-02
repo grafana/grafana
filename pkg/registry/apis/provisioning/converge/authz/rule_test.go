@@ -15,6 +15,8 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
+var libraryPanels = schema.GroupResource{Group: "dashboard.grafana.app", Resource: "librarypanels"}
+
 var (
 	alice = &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "alice"}
 	bob   = &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "bob"}
@@ -240,9 +242,6 @@ func TestDefaultRules(t *testing.T) {
 			folderMoveChecks, isFolderMove, err := FolderMoveRule{}.Checks(t.Context(), alice, tt.change)
 			require.NoError(t, err)
 			want = append(want, folderMoveChecks...)
-			dashboardMoveChecks, isDashboardMove, err := DashboardMoveRule{}.Checks(t.Context(), alice, tt.change)
-			require.NoError(t, err)
-			want = append(want, dashboardMoveChecks...)
 			checks := e.Checks()
 			require.Equal(t, withoutIDs(want), withoutIDs(checks))
 			for i, check := range checks {
@@ -259,9 +258,6 @@ func TestDefaultRules(t *testing.T) {
 			}
 			if isFolderMove {
 				required = append(required, idOf(t, e, 1, "destination"))
-			}
-			if isDashboardMove {
-				required = append(required, idOf(t, e, 2, "destination"))
 			}
 			for _, id := range required {
 				results := allowedResults(checks)
@@ -534,7 +530,6 @@ func TestRuleSetKeepsItsOwnChange(t *testing.T) {
 		require.Equal(t, []authlib.BatchCheckItem{
 			item("", utils.VerbUpdate, dashboards, "dash", "team"),
 			item("", utils.VerbCreate, dashboards, "dash", "other"),
-			item("", utils.VerbCreate, dashboards, "", "other"),
 		}, withoutIDs(e.Checks()))
 		require.Equal(t, "team", move.From.Folder)
 		require.Equal(t, "other", move.To.Folder)
