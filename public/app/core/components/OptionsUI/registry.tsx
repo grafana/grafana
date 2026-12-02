@@ -314,7 +314,7 @@ export const getAllOptionEditors = () => {
 };
 
 // Sharing one range across a frame field's sparklines changes how existing tables scale, so frame
-// fields only take min/max settings while table.refreshNewFeatures is on.
+// fields only take Field min/max while table.refreshNewFeatures is on.
 const isSharedRangeFrameField = (field?: Field) =>
   field?.type === FieldType.frame && getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false);
 
@@ -400,7 +400,7 @@ export const getAllStandardFieldConfigs = () => {
     settings: {
       placeholder: t('options-ui.registry.standard-field-configs.placeholder-min', 'auto'),
     },
-    shouldApply: (field) => field.type === FieldType.number || isSharedRangeFrameField(field),
+    shouldApply: (field) => field.type === FieldType.number,
     category,
   };
 
@@ -421,7 +421,7 @@ export const getAllStandardFieldConfigs = () => {
       placeholder: t('options-ui.registry.standard-field-configs.placeholder-max', 'auto'),
     },
 
-    shouldApply: (field) => field.type === FieldType.number || isSharedRangeFrameField(field),
+    shouldApply: (field) => field.type === FieldType.number,
     category,
   };
 

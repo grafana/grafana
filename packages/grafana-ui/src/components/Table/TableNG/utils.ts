@@ -21,6 +21,8 @@ import {
   ReducerID,
   type FieldSparkline,
   type DecimalCount,
+  getMinMaxAndDelta,
+  type NumericRange,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
@@ -1900,6 +1902,55 @@ export function prepareSparklineValue(value: unknown, field: Field): FieldSparkl
   }
 
   return;
+}
+
+// Matches the cell's own per-row range: nested min/max config wins, non-finite values count as null.
+function getSparklineRowRange(y: Field): NumericRange {
+  return getMinMaxAndDelta({
+    ...y,
+    values: y.values.map((v) => (Number.isFinite(v) ? v : null)),
+    state: undefined,
+  });
+}
+
+const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
+
+/**
+ * One y range that covers every row's sparkline in the column, so rows can be compared.
+ * It is built from each row's own range, so nested min/max config (from defaults, overrides
+ * or the data source) bounds the shared range the same way it bounds a single row.
+ */
+export function getSparklineColumnRange(field: Field): NumericRange | undefined {
+  let range = sparklineColumnRanges.get(field.values);
+  if (range === undefined) {
+    range = calculateSparklineColumnRange(field);
+    sparklineColumnRanges.set(field.values, range);
+  }
+  return range ?? undefined;
+}
+
+function calculateSparklineColumnRange(field: Field): NumericRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    const sparkline = prepareSparklineValue(value, field);
+    if (!sparkline || sparkline.y.values.length === 0) {
+      continue;
+    }
+    const rowRange = getSparklineRowRange(sparkline.y);
+    if (rowRange.min != null && rowRange.min < min) {
+      min = rowRange.min;
+    }
+    if (rowRange.max != null && rowRange.max > max) {
+      max = rowRange.max;
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return null;
+  }
+  return { min, max, delta: max - min };
 }
 
 function isPlainObject(value: unknown): value is object {

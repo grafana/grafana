@@ -52,6 +52,7 @@ import {
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
   getRowHeight,
+  getSparklineColumnRange,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
   inferPills,
@@ -3363,6 +3364,78 @@ describe('TableNG utils', () => {
           config: {},
         })
       ).toBeUndefined();
+    });
+  });
+
+  describe('getSparklineColumnRange', () => {
+    const sparkline = (values: Array<number | null>, config: Field['config'] = {}) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values, config },
+        ],
+      });
+
+    const trendField = (values: unknown[]): Field => ({ name: 'trend', type: FieldType.frame, config: {}, values });
+
+    it('combines the sparklines of every row into one range', () => {
+      const field = trendField([sparkline([0, 5, 10]), sparkline([100, 150, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it.each([
+      {
+        desc: 'a nested min on one row lowers the shared min',
+        values: [sparkline([0, 10], { min: -50 }), sparkline([100, 200])],
+        expected: { min: -50, max: 200, delta: 250 },
+      },
+      {
+        desc: 'a nested max on one row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([100, 200], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+    ])('$desc', ({ values, expected }) => {
+      expect(getSparklineColumnRange(trendField(values))).toEqual(expected);
+    });
+
+    it('skips non-finite values', () => {
+      const field = trendField([sparkline([0, Infinity, NaN]), sparkline([-Infinity, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it('ignores rows that do not draw a sparkline', () => {
+      const withoutNumberField = createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [0, 1000] },
+          { name: 'label', type: FieldType.string, values: ['a', 'b'] },
+        ],
+      });
+      const field = trendField([
+        undefined,
+        createDataFrame({ fields: [] }),
+        withoutNumberField,
+        sparkline([]),
+        sparkline([3, 7]),
+      ]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 3, max: 7, delta: 4 });
+    });
+
+    it('returns undefined when no row has a number to scale to', () => {
+      const field = trendField([sparkline([null, null]), undefined]);
+
+      expect(getSparklineColumnRange(field)).toBeUndefined();
+    });
+
+    it('recalculates the range when the column gets new values', () => {
+      const field = trendField([sparkline([0, 10])]);
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 10, delta: 10 });
+
+      field.values = [sparkline([100, 200])];
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 100, max: 200, delta: 100 });
     });
   });
 

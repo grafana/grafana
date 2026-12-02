@@ -237,7 +237,7 @@ describe('TableNG SparklineCell threshold wiring (canvas)', () => {
   });
 
   describe('y range', () => {
-    const twoRowField = (config: Field['config']) =>
+    const twoRowField = (config: Field['config'], secondRowConfig: Field['config'] = {}) =>
       applyFieldOverrides({
         data: [
           toDataFrame({
@@ -250,7 +250,7 @@ describe('TableNG SparklineCell threshold wiring (canvas)', () => {
                   toDataFrame({
                     fields: [
                       { name: 'time', type: FieldType.time, values: [1000, 2000] },
-                      { name: 'v', type: FieldType.number, values: [100, 200] },
+                      { name: 'v', type: FieldType.number, values: [100, 200], config: secondRowConfig },
                     ],
                   }),
                 ],
@@ -277,6 +277,13 @@ describe('TableNG SparklineCell threshold wiring (canvas)', () => {
 
       await waitFor(() => expect(uPlotInstance?.status).toBe(1));
       expect(uPlotInstance!.scales.__fixed).toMatchObject({ min: 1, max: 200 });
+    });
+
+    it('includes the min/max config of the nested fields in the shared range', async () => {
+      renderSparklineCell(twoRowField({ fieldMinMax: true }, { max: 500 }));
+
+      await waitFor(() => expect(uPlotInstance?.status).toBe(1));
+      expect(uPlotInstance!.scales.__fixed).toMatchObject({ min: 1, max: 500 });
     });
   });
 });
