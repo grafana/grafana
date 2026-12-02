@@ -183,6 +183,10 @@ const (
 	// Allow requesting query results as chunked jsonl rather than single json blob
 	FlagDatasourcesChunkedQueryStreaming = "datasources.chunkedQueryStreaming"
 
+	// FlagDatasourcesChunkedQueries
+	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
+	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
+
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
 	FlagDatasourceLegacyIdApi = "datasourceLegacyIdApi"
@@ -977,10 +981,6 @@ const (
 	// FlagSplunkUseLegacyResultsApi
 	// Makes the Splunk data source use the deprecated REST API v1 search result endpoints instead of v2
 	FlagSplunkUseLegacyResultsApi = "splunk.useLegacyResultsApi"
-
-	// FlagDatetimeUseLuxon
-	// Uses the Luxon-backed compatibility implementation for Grafana date and time APIs
-	FlagDatetimeUseLuxon = "datetime.useLuxon"
 
 	// FlagAuthTokenRotationGracePeriod
 	// Keeps a recently rotated previous session token valid instead of forcing an urgent re-rotation, which should prevent multi-tab race-condition logouts
