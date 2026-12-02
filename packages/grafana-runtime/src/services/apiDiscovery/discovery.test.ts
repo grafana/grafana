@@ -7,21 +7,21 @@ import { config } from '../../config';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv } from '../backendSrv';
 
-import { API_DISCOVERY_TIMEOUT_MS, getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
-import { type K8sAPIGroup, type K8sAPIGroupList } from './types';
+import { getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
+import { API_DISCOVERY_TIMEOUT_MS } from './request';
 
 const backendFetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
 let logger: MonitoringLogger;
 const originalUser = config.bootData.user;
 const originalPublicDashboardAccessToken = config.publicDashboardAccessToken;
 
-const dashboardGroup: K8sAPIGroup = {
+const dashboardGroup = {
   name: 'dashboard.grafana.app',
   versions: [{ version: 'v1beta1' }, { version: 'v0alpha1' }],
   preferredVersion: { version: 'v1beta1' },
 };
 
-const groupList: K8sAPIGroupList = { groups: [dashboardGroup] };
+const groupList = { groups: [dashboardGroup] };
 
 const dashboardInfo = {
   group: 'dashboard.grafana.app',
