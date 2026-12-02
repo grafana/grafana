@@ -120,6 +120,12 @@ func (s *Service) SetUpstream(handler http.Handler) {
 	s.upstream.set(handler)
 }
 
+// MiddlewareEnabled reports whether the router serves API groups ahead of the
+// embedded API server, as MiddlewareEnabled decided at startup.
+func (s *Service) MiddlewareEnabled() bool {
+	return s.middleware
+}
+
 // RegisterTargetRoutes enables the service and mounts it on the dskit module server.
 func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifier) error {
 	if !s.standalone || httpRouter == nil {

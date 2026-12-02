@@ -291,7 +291,7 @@ var (
 		},
 		{
 			Name:            "appPlatform.sdkNatsInformers",
-			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,
 			RequiresRestart: true,
 			Expression:      "false",
@@ -742,6 +742,14 @@ var (
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{Go: true, React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookAnnotations",
+			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
 			Expression:  "false",
 		},
@@ -1946,7 +1954,7 @@ var (
 		{
 			Name:         "alertingImportAlertmanagerAPI",
 			Description:  "Enables the API to import Alertmanager configuration",
-			Stage:        FeatureStagePublicPreview,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: false,
 			Expression:   "false",
@@ -2117,6 +2125,14 @@ var (
 		{
 			Name:        "dataviz.reverseColorScheme",
 			Description: "Enable the option to reverse by value color schemes",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDatavizSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dataviz.colorByValue",
+			Description: "Enable the option to color categorical palettes by value",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
@@ -2901,7 +2917,7 @@ var (
 		{
 			Name:            "alerting.syncExternalAlertmanager",
 			Description:     "Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source",
-			Stage:           FeatureStagePrivatePreview,
+			Stage:           FeatureStageGeneralAvailability,
 			Generate:        Generate{Go: true, React: true, LegacyFrontend: true},
 			Owner:           grafanaAlertingSquad,
 			RequiresRestart: true,
@@ -3492,6 +3508,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "alerting.remoteSmtpDisabled",
+			Description:  "Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "grafana.pluginExtensionReactElementProps",
 			Description:  "Pass React elements in plugin extension props by reference",
 			Stage:        FeatureStageExperimental,
@@ -3540,6 +3565,14 @@ var (
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
+			Name:        "grafana.assistantPageCanvas",
+			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 		},
 		{
@@ -3633,6 +3666,15 @@ var (
 		{
 			Name:         "grafana.folderPickerFolderEditAccess",
 			Description:  "Shows folders the user cannot edit as read only in the folder picker, instead of hiding them",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
+			Name:         "grafana.folderPickerSearchFullPath",
+			Description:  "Shows the full path of each folder in the folder picker search results, instead of only its immediate parent",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaFrontendNavigation,
 			HideFromDocs: true,

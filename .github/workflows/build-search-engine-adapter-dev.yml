@@ -1,0 +1,46 @@
+name: Publish dev Elasticsearch search adapter
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-x64
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE_REPOSITORY: us-docker.pkg.dev/grafanalabs-dev/docker-grafana-dev/search-engine-adapter
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Build and check the adapter image
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          set -euo pipefail
+          build_dir=$(mktemp -d)
+          go build -trimpath -ldflags='-s -w' -o "$build_dir/search-engine-adapter" ./pkg/cmd/search-engine-adapter
+
+          image="$IMAGE_REPOSITORY:${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --file pkg/cmd/search-engine-adapter/Dockerfile --tag "$image" "$build_dir"
+          docker run --rm "$image" -help
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - uses: grafana/shared-workflows/actions/login-to-gar@3b8deb18a478eee3c436c1d3184bb85993a24562
+        with:
+          registry: us-docker.pkg.dev
+      - name: Push to the Grafana dev registry
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE"
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE" | jq -er .digest)
+          printf 'Adapter image: %s@%s\n' "$IMAGE_REPOSITORY" "$digest" >> "$GITHUB_STEP_SUMMARY"
