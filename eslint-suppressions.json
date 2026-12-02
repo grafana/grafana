@@ -1086,11 +1086,6 @@
       "count": 1
     }
   },
-  "public/app/features/admin/AdminEditOrgPage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
   "public/app/features/admin/UserCreatePage.tsx": {
     "@grafana/require-no-margin": {
       "count": 4
@@ -2791,11 +2786,6 @@
   },
   "public/app/features/notifications/StoredNotifications.tsx": {
     "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "public/app/features/org/OrgProfile.tsx": {
-    "@grafana/require-no-margin": {
       "count": 1
     }
   },
