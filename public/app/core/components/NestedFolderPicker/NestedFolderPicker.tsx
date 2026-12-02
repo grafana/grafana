@@ -183,7 +183,12 @@ export function NestedFolderPicker({
     }),
   ];
 
-  const { context, refs, floatingStyles, elements } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+    elements,
+  } = useFloating({
     open: overlayOpen,
     placement: 'bottom',
     onOpenChange: (value) => {
@@ -198,7 +203,7 @@ export function NestedFolderPicker({
     whileElementsMounted: autoUpdate,
   });
 
-  const mergedTriggerRef = useMergeRefs([refs.setReference, triggerRef]);
+  const mergedTriggerRef = useMergeRefs([setReference, triggerRef]);
 
   const click = useClick(context);
   const dismiss = useDismiss(context);
@@ -369,7 +374,7 @@ export function NestedFolderPicker({
   return (
     <>
       <Input
-        ref={refs.setReference}
+        ref={setReference}
         autoFocus
         data-testid={selectors.components.FolderPicker.input}
         prefix={label ? <Icon name="folder" /> : <Icon name="search" />}
@@ -389,7 +394,7 @@ export function NestedFolderPicker({
         onKeyDown={handleKeyDown}
       />
       <fieldset
-        ref={refs.setFloating}
+        ref={setFloating}
         id={overlayId}
         className={styles.tableWrapper}
         style={{

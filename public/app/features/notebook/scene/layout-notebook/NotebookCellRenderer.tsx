@@ -318,7 +318,11 @@ function SpecialMarkdownCell({
   const containerRef = useRef<HTMLDivElement>(null);
   const { openDrawer } = useQueryLibraryContext();
 
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: menuOpen,
     onOpenChange: setMenuOpen,
     placement: 'bottom-start',
@@ -334,9 +338,9 @@ function SpecialMarkdownCell({
 
   useEffect(() => {
     if (containerRef.current) {
-      refs.setReference(containerRef.current);
+      setReference(containerRef.current);
     }
-  }, [refs]);
+  }, [setReference]);
 
   const handleChange = (updated: CellContentKind) => {
     if (updated.kind !== 'Markdown') {
@@ -409,7 +413,7 @@ function SpecialMarkdownCell({
       />
       {menuOpen && (
         <Portal>
-          <div ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
+          <div ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
             <NotebookBlockTypeMenu onPick={handlePick} onPickSavedQuery={handlePickSavedQuery} />
           </div>
         </Portal>

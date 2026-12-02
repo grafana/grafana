@@ -159,7 +159,10 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     ...floatingUtils.getPositioningMiddleware(placement),
   ];
 
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setOpen,
@@ -170,10 +173,10 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
 
   const handleReference = useCallback(
     (element: HTMLInputElement | null) => {
-      refs.setReference(element);
+      setReference(element);
       setMarkerElement(element);
     },
-    [refs]
+    [setReference]
   );
 
   const closeDropdown = useCallback(() => {
@@ -382,7 +385,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
             <PickerContent
               {...restProps}
               style={floatingStyles}
-              ref={refs.setFloating}
+              ref={setFloating}
               footerRef={setFooterRef}
               current={currentValue}
               filterTerm={filterTerm}

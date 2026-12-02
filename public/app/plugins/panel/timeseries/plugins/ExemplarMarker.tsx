@@ -56,7 +56,11 @@ export const ExemplarMarker = ({
   // the order of middleware is important!
   const middleware = floatingUtils.getPositioningMiddleware(placement);
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setIsOpen,
@@ -150,7 +154,7 @@ export const ExemplarMarker = ({
       <VizTooltipWrapper
         scrollable={false}
         className={cx(styles.tooltipWrapper, isLocked && styles.pinned)}
-        ref={refs.setFloating}
+        ref={setFloating}
         style={floatingStyles}
         {...getFloatingProps()}
       >
@@ -166,7 +170,7 @@ export const ExemplarMarker = ({
     setLockedExemplar,
     floatingStyles,
     getFloatingProps,
-    refs.setFloating,
+    setFloating,
     maxHeight,
   ]);
 
@@ -180,7 +184,7 @@ export const ExemplarMarker = ({
   return (
     <>
       <div
-        ref={refs.setReference}
+        ref={setReference}
         className={styles.markerWrapper}
         data-testid={selectors.components.DataSource.Prometheus.exemplarMarker}
         role="button"
