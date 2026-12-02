@@ -10,7 +10,6 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/metrics"
 	"github.com/grafana/grafana-app-sdk/operator"
-	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
@@ -86,7 +85,7 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 }
 
 func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps controller.ConnectionControllerDeps, bus resourcebus.Subscriber, ready func()) error {
-	eventMetrics := operator.NewInformerEventMetrics(operator.InformerEventMetricsConfig{
+	eventMetrics := metrics.NewInformerEventMetrics(metrics.InformerEventMetricsConfig{
 		MetricsConfig: metrics.Config{
 			Namespace:                      "grafana_provisioning",
 			NativeHistogramBucketFactor:    1.1,
@@ -105,13 +104,15 @@ func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps
 			return fmt.Errorf("register SDK connection informer metrics: %w", err)
 		}
 	}
-	config := runner.NewSDKAppConfig(*r.provisioningRESTCfg,
-		operator.NewBusRecovery(bus, resourcebus.Group{Name: informer.QueueGroup, Delivery: resourcebus.GroupDeliveryRoundRobin},
-			operator.BusRecoveryDefaults{AllowDegradedStart: true}))
-	supplier := config.InformerConfig.InformerSupplier
-	config.InformerConfig.InformerSupplier = func(kind resource.Kind, clients resource.ClientGenerator, opts operator.InformerOptions) (operator.Informer, error) {
-		opts.EventMetrics = eventMetrics
-		return supplier(kind, clients, opts)
+	group := resourcebus.Group{
+		Name:     informer.QueueGroup,
+		Delivery: resourcebus.GroupDeliveryRoundRobin,
 	}
+	recovery := operator.NewBusRecovery(bus, group, operator.BusRecoveryDefaults{
+		AllowDegradedStart: true,
+	})
+	config := runner.NewSDKAppConfig(*r.provisioningRESTCfg, recovery)
+
+	ctx = metrics.WithInformerEventMetrics(ctx, eventMetrics)
 	return controller.RunConnectionApp(ctx, deps, config, r.Options.Workers, ready)
 }

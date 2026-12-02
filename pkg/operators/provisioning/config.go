@@ -8,8 +8,6 @@ import (
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
-	"github.com/grafana/grafana-app-sdk/operator"
-	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -350,12 +348,6 @@ func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
 		return controller.Deps{}, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
 	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
-}
-
-// sdkAppConfig uses the same API configuration as the generated provisioning
-// client. Call it after ControllerDeps has built that client.
-func (c *ProvisioningRunner) sdkAppConfig() simple.AppConfig {
-	return runner.NewSDKAppConfig(*c.provisioningRESTCfg, operator.NewPeriodicList(operator.PeriodicListOptions{}))
 }
 
 // ControllerInformer returns the delta source and queue settings of the

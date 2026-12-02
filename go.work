@@ -49,4 +49,4 @@ use (
 	./pkg/util/sqlite
 )
 
-replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261202121551-f13a51ee15d0
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261202131609-e38aacdae964

@@ -312,6 +312,7 @@ func (c *connection) connectOptions() ([]natsclient.Option, error) {
 	}
 
 	if c.role == roleSubscriber {
+		// Synchronous reads can report the broker rejecting that subscription.
 		options = append(options, natsclient.PermissionErrOnSubscribe(true))
 	}
 
