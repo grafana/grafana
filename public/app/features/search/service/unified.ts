@@ -359,6 +359,10 @@ export class UnifiedSearcher implements GrafanaSearcher {
       uri += `&permission=${query.permission}`;
     }
 
+    if (query.lifecycle) {
+      uri += `&lifecycle=${query.lifecycle}`;
+    }
+
     return uri;
   }
 
