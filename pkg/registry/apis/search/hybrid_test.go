@@ -423,3 +423,47 @@ func TestClusterHybridSearchRouteOpenAPI(t *testing.T) {
 	require.NotNil(t, r.Spec.Post)
 	assert.Empty(t, r.Spec.Post.Parameters)
 }
+
+func TestClusterHybridSearchRoute(t *testing.T) {
+	const group, resource = "example.grafana.app", "widgets"
+	for _, tc := range []struct {
+		name       string
+		filters    []searchv0.HybridSearchFilter
+		resources  []searchv0.HybridSearchResource
+		wantStatus int
+	}{
+		{
+			name: "UID filter", filters: []searchv0.HybridSearchFilter{{Field: "uid", Values: []string{"widget-1"}}},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "folder filter", filters: []searchv0.HybridSearchFilter{{Field: "folder", Values: []string{"folder-1"}}},
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name: "explicit resource selector", resources: []searchv0.HybridSearchResource{{Group: group, Resource: resource}},
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{}}
+			handler := NewHybridHandler(client, noop.NewTracerProvider().Tracer(""))
+			route := handler.ClusterHybridSearchRoute(group, "v1", resource, "Widget")
+			query := hybridQuery()
+			query.Filters, query.Resources = tc.filters, tc.resources
+			w := doHybridRequest(route.Handler, hybridBody(t, query), "", "stacks-1")
+
+			require.Equal(t, tc.wantStatus, w.Code, w.Body.String())
+			if tc.wantStatus != http.StatusOK {
+				require.Nil(t, client.request)
+				return
+			}
+			require.NotNil(t, client.request)
+			assert.Empty(t, client.request.GetNamespace())
+			assert.Nil(t, client.request.GetKey())
+			assert.True(t, client.request.GetRequireHybridEnabled())
+			assert.Equal(t, []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, client.request.GetResources())
+			assert.Equal(t, []*resourcepb.Requirement{{Key: "uid", Operator: "in", Values: []string{"widget-1"}}}, client.request.GetFilters())
+		})
+	}
+}
