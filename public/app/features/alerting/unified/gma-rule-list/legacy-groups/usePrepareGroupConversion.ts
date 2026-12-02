@@ -19,10 +19,18 @@ export type NonConvertibleReason = 'provisioned' | 'plugin' | 'sequence' | 'sequ
 /** Whether one rule can move into the subfolder, and why not when it can't. */
 type MoveCheck = { canMove: true } | { canMove: false; reason: NonConvertibleReason };
 
-interface ConversionPlan {
+export interface ConversionPlan {
+  /** The rules move into a subfolder of the group's folder titled after the group. */
+  subfolderTitle: string;
+  /** That subfolder, when a folder with its title already exists; otherwise the run creates it. */
+  existingSubfolderUid?: string;
+  /** "General" is reserved for the root folder, so the group can't become a folder. */
+  reservedTitle: boolean;
   convertible: GrafanaPromRuleDTO[];
   nonConvertible: Array<{ rule: GrafanaPromRuleDTO; reason: NonConvertibleReason }>;
 }
+
+type RuleSplit = Pick<ConversionPlan, 'convertible' | 'nonConvertible'>;
 
 /** Which rules of the group can move into a subfolder named after it, and that subfolder if it already exists. */
 export function usePrepareGroupConversion(group: GrafanaPromRuleGroupDTO) {
@@ -59,8 +67,8 @@ export function usePrepareGroupConversion(group: GrafanaPromRuleGroupDTO) {
         },
     { refetchOnMountOrArgChange: true }
   );
-  const targetUid = subfolder.currentData?.items[0]?.resource.name;
-  const targetAccess = useGetFolderAccessQuery(targetUid ? { name: targetUid } : skipToken);
+  const existingSubfolderUid = subfolder.currentData?.items[0]?.resource.name;
+  const targetAccess = useGetFolderAccessQuery(existingSubfolderUid ? { name: existingSubfolderUid } : skipToken);
 
   const alertMembers = useSequenceMembers('alert', current.rules);
   const recordingMembers = useSequenceMembers('recording', current.rules);
@@ -75,19 +83,33 @@ export function usePrepareGroupConversion(group: GrafanaPromRuleGroupDTO) {
     recordingMembers.isLoading;
   const checkError = latest.error ?? folderAccess.error ?? subfolder.error ?? targetAccess.error;
 
-  const plan = useMemo(() => {
+  const plan = useMemo((): ConversionPlan => {
     const hasPermission = canMoveRulesBetween(
       folderAccess.currentData?.accessControl,
-      targetUid ? targetAccess.currentData?.accessControl : 'new-folder'
+      existingSubfolderUid ? targetAccess.currentData?.accessControl : 'new-folder'
     );
     const sequenceStatus = new Map<string, SequenceStatus>([
       ...[...alertMembers.unknown, ...recordingMembers.unknown].map((uid) => [uid, 'unknown'] as const),
       ...[...alertMembers.members, ...recordingMembers.members].map((uid) => [uid, 'in-sequence'] as const),
     ]);
-    return toConversionPlan(current.rules, { hasPermission, sequenceStatus });
-  }, [current, folderAccess.currentData, targetAccess.currentData, targetUid, alertMembers, recordingMembers]);
+    return {
+      subfolderTitle,
+      existingSubfolderUid,
+      reservedTitle,
+      ...splitRules(current.rules, { hasPermission, sequenceStatus }),
+    };
+  }, [
+    current,
+    folderAccess.currentData,
+    targetAccess.currentData,
+    existingSubfolderUid,
+    subfolderTitle,
+    reservedTitle,
+    alertMembers,
+    recordingMembers,
+  ]);
 
-  return { plan, subfolderTitle, targetUid, reservedTitle, checking, checkError };
+  return { plan, checking, checkError };
 }
 
 /** A rule missing from the map is in no sequence; 'unknown' means the lookup failed. */
@@ -99,17 +121,17 @@ interface RuleLookups {
   sequenceStatus: Map<string, SequenceStatus>;
 }
 
-function toConversionPlan(rules: GrafanaPromRuleDTO[], lookups: RuleLookups): ConversionPlan {
-  const plan: ConversionPlan = { convertible: [], nonConvertible: [] };
+function splitRules(rules: GrafanaPromRuleDTO[], lookups: RuleLookups): RuleSplit {
+  const split: RuleSplit = { convertible: [], nonConvertible: [] };
   for (const rule of rules) {
     const moveCheck = checkRule(rule, lookups);
     if (moveCheck.canMove) {
-      plan.convertible.push(rule);
+      split.convertible.push(rule);
     } else {
-      plan.nonConvertible.push({ rule, reason: moveCheck.reason });
+      split.nonConvertible.push({ rule, reason: moveCheck.reason });
     }
   }
-  return plan;
+  return split;
 }
 
 function checkRule(rule: GrafanaPromRuleDTO, { hasPermission, sequenceStatus }: RuleLookups): MoveCheck {

@@ -28,7 +28,7 @@ import { formatPrometheusDuration } from '../../utils/time';
 import { RuleRowList } from '../rule-row/RuleRowList';
 
 import { LegacyGroupRuleRow } from './LegacyGroupRuleRow';
-import { useConvertGroup } from './convertGroup';
+import { type ConversionFailure, useConvertGroup } from './convertGroup';
 import { type NonConvertibleReason, usePrepareGroupConversion } from './usePrepareGroupConversion';
 
 interface ConvertGroupDrawerProps {
@@ -44,16 +44,14 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
 
   const interval = formatPrometheusDuration(group.interval * 1000);
 
-  const { plan, subfolderTitle, targetUid, reservedTitle, checking, checkError } = usePrepareGroupConversion(group);
-  const targetPath = [...folderPath, subfolderTitle].join(' / ');
+  const { plan, checking, checkError } = usePrepareGroupConversion(group);
+  const targetPath = [...folderPath, plan.subfolderTitle].join(' / ');
   const ready = !checking && !checkError;
   const groupEmpty = plan.convertible.length === 0 && plan.nonConvertible.length === 0;
 
   const { progress, convert } = useConvertGroup({
     group,
-    subfolderTitle,
-    rules: plan.convertible,
-    folderUid: targetUid,
+    plan,
     onDone: (movedCount, folderUid) => {
       const message = t('alerting.gma-rule-list.legacy-groups.converted', '', {
         count: movedCount,
@@ -63,7 +61,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
         defaultValue_other: 'Moved {{count}} rules to {{path}}',
       });
       const link = (
-        <TextLink href={makeFolderAlertsLink(folderUid, subfolderTitle)}>
+        <TextLink href={makeFolderAlertsLink(folderUid, plan.subfolderTitle)}>
           <Trans i18nKey="alerting.gma-rule-list.legacy-groups.open-folder">Open folder</Trans>
         </TextLink>
       );
@@ -111,7 +109,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
         {ready && !groupEmpty && (
           <Box shrink={0} paddingBottom={2}>
             <Stack direction="column" gap={2}>
-              {reservedTitle ? (
+              {plan.reservedTitle ? (
                 <Alert
                   severity="warning"
                   title={t('alerting.gma-rule-list.legacy-groups.reserved', 'This group can’t become a folder')}
@@ -123,7 +121,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
               ) : (
                 <TargetText
                   nothingMoves={plan.convertible.length === 0}
-                  exists={Boolean(targetUid)}
+                  exists={Boolean(plan.existingSubfolderUid)}
                   path={targetPath}
                 />
               )}
@@ -150,20 +148,7 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
                     total: plan.convertible.length,
                   })}
                 >
-                  {progress.failedRule
-                    ? t('alerting.gma-rule-list.legacy-groups.move-failed', 'Couldn’t move {{rule}}: {{message}}', {
-                        rule: progress.failedRule.name,
-                        message: getMessageFromError(progress.error),
-                        interpolation: { escapeValue: false },
-                      })
-                    : t(
-                        'alerting.gma-rule-list.legacy-groups.folder-failed',
-                        'Couldn’t create the folder: {{message}}',
-                        {
-                          message: getMessageFromError(progress.error),
-                          interpolation: { escapeValue: false },
-                        }
-                      )}
+                  {failureText(progress.failure)}
                 </Alert>
               )}
             </Stack>
@@ -189,7 +174,9 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
               </Button>
               <Button
                 onClick={() => void convert()}
-                disabled={checking || Boolean(checkError) || reservedTitle || plan.convertible.length === 0 || running}
+                disabled={
+                  checking || Boolean(checkError) || plan.reservedTitle || plan.convertible.length === 0 || running
+                }
                 icon={running ? 'spinner' : undefined}
               >
                 {progress.state === 'failed' ? (
@@ -237,6 +224,23 @@ interface TargetTextProps {
   nothingMoves: boolean;
   exists: boolean;
   path: string;
+}
+
+function failureText(failure: ConversionFailure): string {
+  const message = getMessageFromError(failure.error);
+  switch (failure.step) {
+    case 'create-folder':
+      return t('alerting.gma-rule-list.legacy-groups.folder-failed', 'Couldn’t create the folder: {{message}}', {
+        message,
+        interpolation: { escapeValue: false },
+      });
+    case 'move-rule':
+      return t('alerting.gma-rule-list.legacy-groups.move-failed', 'Couldn’t move {{rule}}: {{message}}', {
+        rule: failure.rule.name,
+        message,
+        interpolation: { escapeValue: false },
+      });
+  }
 }
 
 function TargetText({ nothingMoves, exists, path }: TargetTextProps) {

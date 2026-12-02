@@ -10,31 +10,31 @@ import { useCreateFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { type GrafanaPromRuleDTO, type GrafanaPromRuleGroupDTO, PromRuleType } from 'app/types/unified-alerting-dto';
 
+import { K8sLabels } from '../../utils/k8s/constants';
+
+import { type ConversionPlan } from './usePrepareGroupConversion';
+
 export { useConvertGroup };
 
-const GROUP_LABEL = 'grafana.com/group';
-const GROUP_INDEX_LABEL = 'grafana.com/group-index';
+/** What stopped a run: creating the subfolder, or saving one rule into it. */
+export type ConversionFailure =
+  | { step: 'create-folder'; error: unknown }
+  | { step: 'move-rule'; rule: GrafanaPromRuleDTO; error: unknown };
 
-interface ConversionProgress {
-  state: 'idle' | 'running' | 'failed';
-  movedUids: string[];
-  error?: unknown;
-  /** The rule whose save failed; unset when creating the folder failed. */
-  failedRule?: GrafanaPromRuleDTO;
-}
+type ConversionProgress =
+  | { state: 'idle' | 'running'; movedUids: string[] }
+  | { state: 'failed'; movedUids: string[]; failure: ConversionFailure };
 
 interface ConvertGroupOptions {
   group: GrafanaPromRuleGroupDTO;
-  subfolderTitle: string;
-  rules: GrafanaPromRuleDTO[];
-  /** The subfolder, when it exists; otherwise the run creates it. */
-  folderUid?: string;
+  plan: ConversionPlan;
   /** Called when every rule moved. */
   onDone: (movedCount: number, folderUid: string) => void;
 }
 
 /** Moves the rules one at a time. A retry skips the rules an earlier run already moved. */
-function useConvertGroup({ group, subfolderTitle, rules, folderUid, onDone }: ConvertGroupOptions) {
+function useConvertGroup({ group, plan, onDone }: ConvertGroupOptions) {
+  const rules = plan.convertible;
   const [progress, setProgress] = useState<ConversionProgress>({ state: 'idle', movedUids: [] });
   // Folder search may not list a folder this drawer just created, so a retry reuses it instead of creating another.
   const [createdUid, setCreatedUid] = useState<string>();
@@ -57,49 +57,59 @@ function useConvertGroup({ group, subfolderTitle, rules, folderUid, onDone }: Co
 
   async function convert() {
     // A retry carries on from the previous run's count.
-    let current: ConversionProgress = { ...progress, state: 'running', error: undefined, failedRule: undefined };
-    let movingRule: GrafanaPromRuleDTO | undefined;
     const moved = new Set(progress.movedUids);
-    setProgress(current);
-    try {
-      let targetUid = folderUid ?? createdUid;
-      if (!targetUid) {
-        const created = await createFolder({ title: subfolderTitle, parentUid: group.folderUid });
+    let movedUids = progress.movedUids;
+    const fail = (failure: ConversionFailure) => {
+      setProgress({ state: 'failed', movedUids, failure });
+      reportConversion({ ruleCount: rules.length, movedCount: movedUids.length, failed: true });
+    };
+    setProgress({ state: 'running', movedUids });
+
+    let targetUid = plan.existingSubfolderUid ?? createdUid;
+    if (!targetUid) {
+      try {
+        const created = await createFolder({ title: plan.subfolderTitle, parentUid: group.folderUid });
         if (created.error || !created.data) {
           throw created.error;
         }
         targetUid = created.data.uid;
-        setCreatedUid(targetUid);
+      } catch (error) {
+        return fail({ step: 'create-folder', error });
       }
-      for (const rule of rules.filter(({ uid }) => !moved.has(uid))) {
-        movingRule = rule;
-        await moveRule(rule, targetUid);
-        current = { ...current, movedUids: [...current.movedUids, rule.uid] };
-        setProgress(current);
-      }
-      reportConversion(current, rules.length);
-      onDone(current.movedUids.length, targetUid);
-    } catch (error) {
-      current = { ...current, state: 'failed', error, failedRule: movingRule };
-      setProgress(current);
-      reportConversion(current, rules.length);
+      setCreatedUid(targetUid);
     }
+    for (const rule of rules.filter(({ uid }) => !moved.has(uid))) {
+      try {
+        await moveRule(rule, targetUid);
+      } catch (error) {
+        return fail({ step: 'move-rule', rule, error });
+      }
+      movedUids = [...movedUids, rule.uid];
+      setProgress({ state: 'running', movedUids });
+    }
+    reportConversion({ ruleCount: rules.length, movedCount: movedUids.length, failed: false });
+    onDone(movedUids.length, targetUid);
   }
 
   return { progress, convert };
 }
 
-function reportConversion(progress: ConversionProgress, ruleCount: number) {
-  const partial = progress.movedUids.length > 0 ? 'partial' : 'failed';
-  reportInteraction('grafana_alerting_legacy_group_convert', {
-    result: progress.state === 'failed' ? partial : 'success',
-    ruleCount,
-  });
+function reportConversion({
+  ruleCount,
+  movedCount,
+  failed,
+}: {
+  ruleCount: number;
+  movedCount: number;
+  failed: boolean;
+}) {
+  const partial = movedCount > 0 ? 'partial' : 'failed';
+  reportInteraction('grafana_alerting_legacy_group_convert', { result: failed ? partial : 'success', ruleCount });
 }
 
 /** The rule as it is saved after the move: in the subfolder, and in no group. */
 function toSubfolderRule<T extends AlertRule | RecordingRule>(resource: T, folderUid: string): T {
-  const { [GROUP_LABEL]: _group, [GROUP_INDEX_LABEL]: _index, ...labels } = resource.metadata.labels ?? {};
+  const { [K8sLabels.Group]: _group, [K8sLabels.GroupIndex]: _index, ...labels } = resource.metadata.labels ?? {};
   return {
     ...resource,
     metadata: {
