@@ -1,4 +1,5 @@
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
 
 import { RuleFormType } from '../../types/rule-form';
@@ -22,7 +23,7 @@ function makeAlertRule(overrides: Partial<AlertRule['spec']> = {}): AlertRule {
     kind: 'AlertRule',
     metadata: {
       name: 'rule-uid-1',
-      annotations: { 'grafana.app/folder': 'folder-uid-abc' },
+      annotations: { [AnnoKeyFolder]: 'folder-uid-abc' },
     },
     spec: {
       title: 'My Alert Rule',
@@ -61,7 +62,7 @@ function makeRecordingRule(): RecordingRule {
     kind: 'RecordingRule',
     metadata: {
       name: 'rec-rule-uid-1',
-      annotations: { 'grafana.app/folder': 'folder-uid-abc' },
+      annotations: { [AnnoKeyFolder]: 'folder-uid-abc' },
     },
     spec: {
       title: 'My Recording Rule',
@@ -151,7 +152,7 @@ describe('alertRuleToFormDefaults', () => {
 
   it('sets folder to undefined when no folder annotation', () => {
     const rule = makeAlertRule();
-    delete rule.metadata.annotations?.['grafana.app/folder'];
+    delete rule.metadata.annotations?.[AnnoKeyFolder];
     const result = alertRuleToFormDefaults(rule);
     expect(result.folder).toBeUndefined();
   });

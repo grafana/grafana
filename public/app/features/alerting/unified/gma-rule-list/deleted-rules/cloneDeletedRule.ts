@@ -1,6 +1,8 @@
 import {
   type AlertRule,
+  type AlertRuleExecErrState,
   type AlertRuleExpression,
+  type AlertRuleNoDataState,
   type RecordingRule,
 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { locationService } from '@grafana/runtime';
@@ -15,12 +17,17 @@ import { type RuleKind } from '../shared/ruleKind';
 
 import { type DeletedRule } from './deletedRulesPage';
 
-function normaliseDecision(state: string): GrafanaAlertStateDecision {
-  if (state === 'Ok') {
-    return GrafanaAlertStateDecision.OK;
-  }
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-  return state as GrafanaAlertStateDecision;
+// Maps every k8s state string to the form enum. The only mismatch is 'Ok' → OK.
+const DECISION_MAP: Record<AlertRuleNoDataState | AlertRuleExecErrState, GrafanaAlertStateDecision> = {
+  Ok: GrafanaAlertStateDecision.OK,
+  Alerting: GrafanaAlertStateDecision.Alerting,
+  NoData: GrafanaAlertStateDecision.NoData,
+  KeepLast: GrafanaAlertStateDecision.KeepLast,
+  Error: GrafanaAlertStateDecision.Error,
+};
+
+function normaliseDecision(state: AlertRuleNoDataState | AlertRuleExecErrState): GrafanaAlertStateDecision {
+  return DECISION_MAP[state];
 }
 
 function folderFromAnnotations(annotations: Record<string, string> | undefined): Folder | undefined {
@@ -85,22 +92,22 @@ export function recordingRuleToFormDefaults(rule: RecordingRule): Partial<RuleFo
   };
 }
 
+const KIND_CONFIG = {
+  alert: {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    toFormDefaults: (rule: DeletedRule) => alertRuleToFormDefaults(rule as AlertRule),
+    path: '/alerting/new' as const,
+    returnTo: '/alerting/rules/alert/deleted',
+  },
+  recording: {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    toFormDefaults: (rule: DeletedRule) => recordingRuleToFormDefaults(rule as RecordingRule),
+    path: '/alerting/new/grafana-recording' as const,
+    returnTo: '/alerting/rules/recording/deleted',
+  },
+} satisfies Record<RuleKind, unknown>;
+
 export function navigateToClone(rule: DeletedRule, kind: RuleKind): void {
-  let defaults: Partial<RuleFormValues>;
-  let path: '/alerting/new' | '/alerting/new/grafana-recording';
-  let returnTo: string;
-
-  if (kind === 'alert') {
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    defaults = alertRuleToFormDefaults(rule as AlertRule);
-    path = '/alerting/new';
-    returnTo = '/alerting/rules/alert/deleted';
-  } else {
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    defaults = recordingRuleToFormDefaults(rule as RecordingRule);
-    path = '/alerting/new/grafana-recording';
-    returnTo = '/alerting/rules/recording/deleted';
-  }
-
-  locationService.push(createRelativeUrl(path, { defaults: JSON.stringify(defaults), returnTo }));
+  const { toFormDefaults, path, returnTo } = KIND_CONFIG[kind];
+  locationService.push(createRelativeUrl(path, { defaults: JSON.stringify(toFormDefaults(rule)), returnTo }));
 }
