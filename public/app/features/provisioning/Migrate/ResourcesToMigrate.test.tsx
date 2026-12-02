@@ -590,7 +590,7 @@ describe('ResourcesToMigrate', () => {
         title: 'Parent',
         path: [],
         resourceCount: 1,
-        directResources: [{ uid: 'p1', title: 'Parent Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'p1', title: 'Parent Board', kind: CORE_KINDS.dashboard }],
       },
       {
         uid: 'child-a',
@@ -598,7 +598,7 @@ describe('ResourcesToMigrate', () => {
         path: ['Parent'],
         parentUid: 'parent',
         resourceCount: 1,
-        directResources: [{ uid: 'a1', title: 'A Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'a1', title: 'A Board', kind: CORE_KINDS.dashboard }],
       },
       {
         uid: 'child-b',
@@ -606,14 +606,14 @@ describe('ResourcesToMigrate', () => {
         path: ['Parent'],
         parentUid: 'parent',
         resourceCount: 1,
-        directResources: [{ uid: 'b1', title: 'B Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'b1', title: 'B Board', kind: CORE_KINDS.dashboard }],
       },
       {
         uid: 'other',
         title: 'Other',
         path: [],
         resourceCount: 1,
-        directResources: [{ uid: 'o1', title: 'Other Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'o1', title: 'Other Board', kind: CORE_KINDS.dashboard }],
       },
     ];
     const warnings = new Map<string, FolderWarning>([
