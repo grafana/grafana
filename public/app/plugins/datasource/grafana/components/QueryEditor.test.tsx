@@ -12,6 +12,10 @@ jest.mock('app/features/live/info', () => ({
   getManagedChannelInfo: jest.fn(() => Promise.resolve({ channels: [], channelFields: {} })),
 }));
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('QueryEditor', () => {
   const mockOnChange = jest.fn();
   const mockOnRunQuery = jest.fn();

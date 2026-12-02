@@ -65,6 +65,10 @@ const getProps = (partialProps?: Partial<Props>): Props => ({
   ...partialProps,
 });
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('<DataSourceTestingStatus />', () => {
   it('should render', () => {
     render(<DataSourceTestingStatus {...getProps()} />);

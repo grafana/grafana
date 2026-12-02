@@ -26,6 +26,10 @@ jest.mock('./useCorrelationsK8s', () => ({
   useCorrelationsK8s: () => mockUseCorrelationsK8s(),
 }));
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('CorrelationsPageWrapper', () => {
   beforeEach(() => {
     jest.clearAllMocks();

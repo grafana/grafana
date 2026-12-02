@@ -30,6 +30,10 @@ const createMockDetails = (overrides = {}) => ({
   ...overrides,
 });
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('DashboardCard', () => {
   const mockOnClick = jest.fn();
   const mockOpenAssistant = jest.fn();

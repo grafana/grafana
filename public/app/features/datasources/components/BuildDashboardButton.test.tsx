@@ -85,6 +85,10 @@ const defaultProps = {
   context: 'datasource_page' as const,
 };
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('BuildDashboardButton', () => {
   beforeEach(() => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});

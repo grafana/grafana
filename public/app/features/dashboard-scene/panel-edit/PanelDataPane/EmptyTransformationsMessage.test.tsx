@@ -22,6 +22,10 @@ const mockGetDataSourceInstanceSettings = getDataSourceInstanceSettings as jest.
   typeof getDataSourceInstanceSettings
 >;
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('EmptyTransformationsMessage', () => {
   standardTransformersRegistry.setInit(getStandardTransformers);
 

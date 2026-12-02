@@ -59,6 +59,10 @@ const mockData = {
   ],
 };
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('PanelDataTransformationsModel', () => {
   it('can change transformations', () => {
     const { transformsTab } = setupTabScene('panel-1');

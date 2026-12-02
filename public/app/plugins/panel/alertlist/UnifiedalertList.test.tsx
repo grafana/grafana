@@ -184,6 +184,10 @@ const renderPanel = (
   return render(<UnifiedAlertListPanel {...props} />, { store });
 };
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('UnifiedAlertList', () => {
   jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
 

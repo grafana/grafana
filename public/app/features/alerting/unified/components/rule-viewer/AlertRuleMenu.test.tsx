@@ -151,6 +151,10 @@ const createDefaultRuleSetup = () => {
   return { mockRule, identifier, groupIdentifier };
 };
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('AlertRuleMenu', () => {
   const originalBuildInfo = config.buildInfo;
 
