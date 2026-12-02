@@ -69,6 +69,7 @@ export const UserOrgs = memo(({ user, orgs, isExternalUser, onOrgRoleChange, onO
           userOrgs={orgs}
           isOpen={showAddOrgModal}
           onOrgAdd={onOrgAdd}
+          onOrgRoleChange={onOrgRoleChange}
           onDismiss={dismissOrgAddModal}
         />
       </Stack>
@@ -247,17 +248,18 @@ interface AddToOrgModalProps {
   user?: UserDTO;
   userOrgs: UserOrg[];
   onOrgAdd(orgId: number, role: string): void | Promise<unknown>;
+  onOrgRoleChange(orgId: number, role: OrgRole): void | Promise<unknown>;
 
   onDismiss?(): void;
 }
 
-const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: AddToOrgModalProps) => {
+const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onOrgRoleChange, onDismiss }: AddToOrgModalProps) => {
   const [selectedOrg, setSelectedOrg] = useState<Organization | null>(null);
   const [role, setRole] = useState<OrgRole>(OrgRole.Viewer);
   const [roleOptions, setRoleOptions] = useState<Role[]>([]);
   const [pendingRoles, setPendingRoles] = useState<Role[]>([]);
   const [isAdding, setIsAdding] = useState(false);
-  const addedOrgIds = useRef(new Set<number>());
+  const addedOrgRoles = useRef(new Map<number, OrgRole>());
   const selectedOrgId = useRef<number | undefined>(undefined);
   const styles = useStyles2(getAddToOrgModalStyles);
 
@@ -281,17 +283,16 @@ const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: Add
     }
   };
 
-  const onOrgRoleChange = (newRole: OrgRole) => {
-    setRole(newRole);
-  };
-
   const onAddUserToOrg = async () => {
     const orgId = selectedOrg!.id;
     setIsAdding(true);
     try {
-      if (!addedOrgIds.current.has(orgId)) {
+      if (!addedOrgRoles.current.has(orgId)) {
         await onOrgAdd(orgId, role);
-        addedOrgIds.current.add(orgId);
+        addedOrgRoles.current.set(orgId, role);
+      } else if (addedOrgRoles.current.get(orgId) !== role) {
+        await onOrgRoleChange(orgId, role);
+        addedOrgRoles.current.set(orgId, role);
       }
       if (contextSrv.licensedAccessControlEnabled()) {
         if (contextSrv.hasPermission(AccessControlAction.ActionUserRolesAdd)) {
@@ -312,7 +313,7 @@ const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: Add
     // clear selectedOrg when modal is canceled
     setSelectedOrg(null);
     selectedOrgId.current = undefined;
-    addedOrgIds.current.clear();
+    addedOrgRoles.current.clear();
     setPendingRoles([]);
     setRoleOptions([]);
     setRole(OrgRole.Viewer);
@@ -338,7 +339,7 @@ const AddToOrgModal = memo(({ isOpen, user, userOrgs, onOrgAdd, onDismiss }: Add
             userId={user?.id || 0}
             orgId={selectedOrg?.id}
             basicRole={role}
-            onBasicRoleChange={onOrgRoleChange}
+            onBasicRoleChange={setRole}
             basicRoleDisabled={false}
             roleOptions={roleOptions}
             apply={true}

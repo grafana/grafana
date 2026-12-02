@@ -635,6 +635,19 @@ describe('teams', () => {
 });
 
 describe('roles', () => {
+  it('distinguishes externally mapped roles from direct assignments of the same role', async () => {
+    server.use(
+      http.get('/api/access-control/users/12/roles', () => HttpResponse.json([role, { ...role, mapped: true }]))
+    );
+    setup('roles');
+    expect(await screen.findByText('Externally mapped')).toBeInTheDocument();
+    await screen.findByRole('link', { name: 'Platform' });
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Directly assigned')).toBeInTheDocument();
+    expect(within(table).getByText('External group mapping')).toBeInTheDocument();
+    expect(within(table).getAllByText('Dashboard reader')).toHaveLength(3);
+  });
+
   it('shows basic, direct and inherited assignments in one table without losing duplicate sources', async () => {
     setup('roles');
     await screen.findByRole('link', { name: 'Platform' });
@@ -993,6 +1006,10 @@ describe('organizations', () => {
             return HttpResponse.json({ message: 'Cannot assign roles' }, { status: 500 });
           }
           return HttpResponse.json({ message: 'Roles updated' });
+        }),
+        http.patch('/api/orgs/3/users/alice', async ({ request }) => {
+          writes('update basic role', await request.json());
+          return HttpResponse.json({ message: 'Role updated' });
         })
       );
       const { user } = setup('organizations');
@@ -1022,9 +1039,15 @@ describe('organizations', () => {
         await waitFor(() =>
           expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to organization' })).toBeEnabled()
         );
+        await user.click(within(within(screen.getByRole('dialog')).getByTestId('role-picker')).getByText('Viewer'));
+        await user.click(screen.getByText('Editor'));
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add to organization' }));
-        await waitFor(() => expect(writes).toHaveBeenCalledTimes(3));
-        expect(writes.mock.calls[2]).toEqual(['set roles in org', '3', { orgId: 3, roleUids: ['reader'] }]);
+        await waitFor(() => expect(writes).toHaveBeenCalledTimes(4));
+        expect(writes.mock.calls.slice(2)).toEqual([
+          ['update basic role', { role: 'Editor' }],
+          ['set roles in org', '3', { orgId: 3, roleUids: ['reader'] }],
+        ]);
       }
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       await user.click(screen.getByRole('button', { name: 'Add user to organization' }));

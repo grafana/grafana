@@ -63,11 +63,13 @@ export function UserRoles({ uid }: { uid: string }) {
     const direct = (directRoles.currentData ?? [])
       .filter((role) => !role.hidden)
       .map((role) => ({
-        id: `direct:${role.uid}`,
+        id: `${role.mapped ? 'mapped' : 'direct'}:${role.uid}`,
         role: roleLabel(role),
         description: role.description,
-        type: t('admin.user-overview.direct', 'Directly assigned'),
-        source: '—',
+        type: role.mapped
+          ? t('admin.user-overview.mapped', 'Externally mapped')
+          : t('admin.user-overview.direct', 'Directly assigned'),
+        source: role.mapped ? t('admin.user-overview.external-group-mapping', 'External group mapping') : '—',
       }));
     const inherited = (teams.teams ?? []).flatMap((team) =>
       ((team.id && teamRoles.currentData?.[team.id]) || []).map((role) => ({
