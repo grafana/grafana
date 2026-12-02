@@ -77,6 +77,9 @@ func (s *Service) copyLegacySecrets(ctx context.Context) {
 	}
 	var copied, failed, notInstalled, notUnified int
 	for _, orgID := range orgIDs {
+		if !s.ownsNamespace(orgID) {
+			continue
+		}
 		objs, err := s.listStored(ctx, orgID)
 		if err != nil {
 			failed++

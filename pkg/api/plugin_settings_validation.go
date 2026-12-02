@@ -34,9 +34,9 @@ const maxSettingsProblems = 50
 
 // writesThroughSettingsAPI reports whether the settings service sends this
 // plugin's writes through the settings API, whose admission validates them.
-func (hs *HTTPServer) writesThroughSettingsAPI(ctx context.Context, pluginID string) bool {
+func (hs *HTTPServer) writesThroughSettingsAPI(ctx context.Context, pluginID string, orgID int64) bool {
 	w, ok := hs.PluginSettings.(pluginsettings.SettingsAPIWriter)
-	return ok && w.WritesThroughSettingsAPI(ctx, pluginID)
+	return ok && w.WritesThroughSettingsAPI(ctx, pluginID, orgID)
 }
 
 // validatePluginSettings checks a settings update against the schema the plugin

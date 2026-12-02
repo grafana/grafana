@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -184,9 +185,15 @@ func (s *Service) mode(ctx context.Context, pluginID string) contract.StorageMod
 	return mode
 }
 
+// With a stack id, orgs other than 1 share org 1's namespace; their settings stay in SQL.
+func (s *Service) ownsNamespace(orgID int64) bool {
+	info, err := types.ParseNamespace(s.namespacer(orgID))
+	return err == nil && info.OrgID == orgID
+}
+
 // WritesThroughSettingsAPI implements pluginsettings.SettingsAPIWriter.
-func (s *Service) WritesThroughSettingsAPI(ctx context.Context, pluginID string) bool {
-	return s.mode(ctx, pluginID) != contract.StorageModeLegacy
+func (s *Service) WritesThroughSettingsAPI(ctx context.Context, pluginID string, orgID int64) bool {
+	return s.ownsNamespace(orgID) && s.mode(ctx, pluginID) != contract.StorageModeLegacy
 }
 
 // unifiedPlugins returns the installed app plugins whose settings are read
@@ -214,7 +221,7 @@ func (s *Service) GetPluginSettings(ctx context.Context, args *pluginsettings.Ge
 	result := make([]*pluginsettings.InfoDTO, 0, len(rows))
 	for _, row := range rows {
 		// SQL rows of a unified plugin are what it had before the migration.
-		if !slices.Contains(unified, row.PluginID) {
+		if !slices.Contains(unified, row.PluginID) || !s.ownsNamespace(row.OrgID) {
 			result = append(result, row)
 		}
 	}
@@ -226,6 +233,9 @@ func (s *Service) GetPluginSettings(ctx context.Context, args *pluginsettings.Ge
 		}
 	}
 	for _, orgID := range orgIDs {
+		if !s.ownsNamespace(orgID) {
+			continue
+		}
 		objs, err := s.listStored(ctx, orgID)
 		if err != nil {
 			return nil, err
@@ -302,7 +312,7 @@ func (s *Service) allOrgIDs(ctx context.Context) ([]int64, error) {
 func (s *Service) GetPluginSettingByPluginID(ctx context.Context, args *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error) {
 	// Without an org there is no namespace to read. Such reads only ask
 	// whether any org has a row, at startup, before the API is served.
-	if args.OrgID == 0 || s.mode(ctx, args.PluginID) != contract.StorageModeUnified {
+	if args.OrgID == 0 || !s.ownsNamespace(args.OrgID) || s.mode(ctx, args.PluginID) != contract.StorageModeUnified {
 		return s.legacy.GetPluginSettingByPluginID(ctx, args)
 	}
 	obj, err := s.get(ctx, args.PluginID, args.OrgID)
@@ -313,8 +323,12 @@ func (s *Service) GetPluginSettingByPluginID(ctx context.Context, args *pluginse
 }
 
 func (s *Service) UpdatePluginSetting(ctx context.Context, args *pluginsettings.UpdateArgs) error {
+	mode := s.mode(ctx, args.PluginID)
+	if !s.ownsNamespace(args.OrgID) {
+		mode = contract.StorageModeLegacy
+	}
 	var err error
-	switch s.mode(ctx, args.PluginID) {
+	switch mode {
 	case contract.StorageModeUnified:
 		err = s.write(ctx, args, true)
 	case contract.StorageModeDualWrite:
@@ -338,7 +352,7 @@ func (s *Service) UpdatePluginSetting(ctx context.Context, args *pluginsettings.
 }
 
 func (s *Service) UpdatePluginSettingPluginVersion(ctx context.Context, args *pluginsettings.UpdatePluginVersionArgs) error {
-	if s.mode(ctx, args.PluginID) != contract.StorageModeUnified {
+	if !s.ownsNamespace(args.OrgID) || s.mode(ctx, args.PluginID) != contract.StorageModeUnified {
 		return s.legacy.UpdatePluginSettingPluginVersion(ctx, args)
 	}
 	return s.updatePluginVersion(ctx, args)

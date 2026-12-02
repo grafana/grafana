@@ -270,7 +270,7 @@ func (hs *HTTPServer) UpdatePluginSetting(c *contextmodel.ReqContext) response.R
 	}
 
 	// The settings API's admission validates writes that go through it.
-	if !hs.writesThroughSettingsAPI(c.Req.Context(), pluginID) {
+	if !hs.writesThroughSettingsAPI(c.Req.Context(), pluginID, c.GetOrgID()) {
 		if resp := hs.validatePluginSettings(c, p, &cmd); resp != nil {
 			return resp
 		}
