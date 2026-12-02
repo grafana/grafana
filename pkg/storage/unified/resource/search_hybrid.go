@@ -206,7 +206,7 @@ func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.Au
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
-	if !permission.Allowed && !isTokenlessCaller(user) {
+	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
 		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
 		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
 	}

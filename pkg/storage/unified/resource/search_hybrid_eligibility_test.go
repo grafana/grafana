@@ -420,13 +420,13 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		direct, delegated                           []string
 		tokenless                                   bool
 		want                                        codes.Code
-		missingMode                                 string
+		wantMissingGrant                            bool
 	}{
 		{name: "allowed", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.OK},
-		{name: "missing read grant", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{update}, want: codes.PermissionDenied, missingMode: "direct"},
-		{name: "missing delegated grant", identityNamespace: "*", identity: authlib.TypeUser, direct: []string{get}, delegated: []string{update}, want: codes.PermissionDenied, missingMode: "delegated"},
+		{name: "missing read grant", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{update}, want: codes.PermissionDenied, wantMissingGrant: true},
+		{name: "missing delegated grant", identityNamespace: "*", identity: authlib.TypeUser, direct: []string{get}, delegated: []string{update}, want: codes.PermissionDenied},
 		{name: "tokenless caller", identityNamespace: "*", identity: authlib.TypeAccessPolicy, tokenless: true, want: codes.PermissionDenied},
-		{name: "verified token without grants", identityNamespace: "*", identity: authlib.TypeAccessPolicy, want: codes.PermissionDenied, missingMode: "direct"},
+		{name: "verified token without grants", identityNamespace: "*", identity: authlib.TypeAccessPolicy, want: codes.PermissionDenied, wantMissingGrant: true},
 		{name: "namespaced caller", identityNamespace: "stacks-1", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
 		{name: "user cannot call directly", identityNamespace: "*", identity: authlib.TypeUser, delegated: []string{get}, want: codes.PermissionDenied},
 		{name: "private marker", identityNamespace: "*", requestedNamespace: "**cluster**", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
@@ -455,8 +455,8 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			checkMetric := func() {
 				t.Helper()
 				var want []prometheus.Labels
-				if tc.missingMode != "" {
-					want = append(want, permissionFailureLabels(group, plural, "get", tc.missingMode, false))
+				if tc.wantMissingGrant {
+					want = append(want, permissionFailureLabels(group, plural, "get", "direct", false))
 					require.Contains(t, logger.WarnLogs.Ctx, group+"/"+plural+":get")
 					fields := map[any]any{}
 					for i := 0; i < len(logger.WarnLogs.Ctx); i += 2 {
