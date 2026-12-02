@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import { API_GROUP as DASHBOARD_API_GROUP } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { API_GROUP as FOLDER_API_GROUP } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { API_GROUP as PLAYLIST_API_GROUP } from '@grafana/api-clients/rtkq/playlist/v1';
@@ -182,6 +184,7 @@ export const CORE_KINDS = {
 const kinds: CoreKindInfo[] = Object.values(CORE_KINDS);
 const appKinds = new Map<string, KindInfo>();
 const appKindListeners = new Set<() => void>();
+let allKinds: readonly KindInfo[] = kinds;
 
 /**
  * Whether `group` names this kind: its own group, or for a collection kind a group served inside the
@@ -191,31 +194,38 @@ export function coversGroup(kind: KindInfo, group: string): boolean {
   return kind.group === group || (kind.collectionGroup === true && group.endsWith(`.${kind.group}`));
 }
 
-/** Every kind: the ones Grafana serves itself, then the ones app plugins add. */
-export function getKinds(): KindInfo[] {
-  return [...kinds, ...appKinds.values()];
+/**
+ * Every kind: the ones Grafana serves itself, then the ones app plugins add. The same list until a plugin adds
+ * kinds, so a view can memoize on it.
+ */
+export function getKinds(): readonly KindInfo[] {
+  return allKinds;
 }
 
 /**
- * The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds. Undefined when
- * either is missing.
+ * The kind an object of this API group and Kubernetes kind belongs to, among `rows`: every core and app kind
+ * unless given. Undefined when the group or the kind is missing.
  */
-export function findKind(group?: string, kind?: string): KindInfo | undefined {
+export function findKind(group?: string, kind?: string, rows: readonly KindInfo[] = getKinds()): KindInfo | undefined {
   if (!group || !kind) {
     return undefined;
   }
-  return getKinds().find((row) => row.kind === kind && coversGroup(row, group));
+  return rows.find((row) => row.kind === kind && coversGroup(row, group));
 }
 
 /**
- * The kind an object of this API group and plural resource name belongs to, among core and app kinds. Undefined
- * when either is missing.
+ * The kind an object of this API group and plural resource name belongs to, among `rows`: every core and app
+ * kind unless given. Undefined when the group or the resource is missing.
  */
-export function findKindByResource(group?: string, resource?: string): KindInfo | undefined {
+export function findKindByResource(
+  group?: string,
+  resource?: string,
+  rows: readonly KindInfo[] = getKinds()
+): KindInfo | undefined {
   if (!group || !resource) {
     return undefined;
   }
-  return getKinds().find((row) => row.resource === resource && coversGroup(row, group));
+  return rows.find((row) => row.resource === resource && coversGroup(row, group));
 }
 
 export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
@@ -237,6 +247,7 @@ export function addKinds(added: KindInfo[]) {
     }
   }
   if (changed) {
+    allKinds = [...kinds, ...appKinds.values()];
     appKindListeners.forEach((listener) => listener());
   }
 }
@@ -250,6 +261,14 @@ export function subscribeToAppKinds(listener: () => void): () => void {
   return () => {
     appKindListeners.delete(listener);
   };
+}
+
+/**
+ * Every kind, for a view to render from: the same list as `getKinds`, and the view renders again when a plugin
+ * adds kinds.
+ */
+export function useKinds(): readonly KindInfo[] {
+  return useSyncExternalStore(subscribeToAppKinds, getKinds);
 }
 
 /** The kind behind a dashboard search row's kind string; undefined for rows such as panels. */

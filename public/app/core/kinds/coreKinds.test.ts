@@ -1,3 +1,5 @@
+import { act, renderHook } from '@testing-library/react';
+
 import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { type KindInfo } from '@grafana/runtime/unstable';
@@ -15,6 +17,7 @@ import {
   getKinds,
   isSameKind,
   subscribeToAppKinds,
+  useKinds,
 } from './coreKinds';
 
 describe('getRoute', () => {
@@ -240,6 +243,28 @@ describe('app kinds', () => {
     expect(findKind(group, 'Widget')?.getLabel()).toBe('New widget');
   });
 
+  it('returns the same list of kinds while no plugin adds one', () => {
+    expect(getKinds()).toBe(getKinds());
+  });
+
+  it('leaves a list of kinds it returned as it was when a plugin adds one', () => {
+    const before = getKinds();
+    const sprocket = appKind('Sprocket', 'Sprocket');
+    addKinds([sprocket]);
+
+    expect(getKinds()).toContain(sprocket);
+    expect(before).not.toContain(sprocket);
+  });
+
+  it('looks a kind up in the list it is given instead of the registry', () => {
+    const lever = appKind('Lever', 'Lever');
+
+    expect(findKind(group, 'Lever', [lever])).toBe(lever);
+    expect(findKindByResource(group, 'levers', [lever])).toBe(lever);
+    expect(findKind('dashboard.grafana.app', 'Dashboard', [lever])).toBeUndefined();
+    expect(findKindByResource('dashboard.grafana.app', 'dashboards', [lever])).toBeUndefined();
+  });
+
   it('tells a listener each time a plugin adds a kind, until the listener unsubscribes', () => {
     const listener = jest.fn();
     const unsubscribe = subscribeToAppKinds(listener);
@@ -252,5 +277,14 @@ describe('app kinds', () => {
     unsubscribe();
     addKinds([appKind('Gizmo', 'Gizmo')]);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('useKinds returns a kind that a plugin adds after the first render', () => {
+    const { result } = renderHook(() => useKinds());
+    const gear = appKind('Gear', 'Gear');
+
+    act(() => addKinds([gear]));
+
+    expect(result.current).toContain(gear);
   });
 });
