@@ -53,13 +53,10 @@ Pass separate strings as expressions or as an array. When passing an array of el
 
 ```tsx
 <Card.Meta>{['Folder: Operations', 'Updated 2 hours ago']}</Card.Meta>
+```
 
-<Card.Meta>
-  {[
-    <span key="folder">Folder: Operations</span>,
-    <span key="updated">Updated 2 hours ago</span>,
-  ]}
-</Card.Meta>
+```tsx
+<Card.Meta>{[<span key="folder">Folder: Operations</span>, <span key="updated">Updated 2 hours ago</span>]}</Card.Meta>
 ```
 
 <Canvas of={CardStories.MultipleMetadataElements} />
