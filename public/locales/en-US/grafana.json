@@ -13740,7 +13740,7 @@
       "title": "SLO"
     },
     "snapshots": {
-      "subtitle": "Interactive, publically available, point-in-time representations of dashboards and panels",
+      "subtitle": "Interactive, publicly available, point-in-time representations of dashboards and panels",
       "title": "Snapshots"
     },
     "starred": {
@@ -14369,7 +14369,7 @@
   "org": {
     "new-org-page": {
       "create": "Create",
-      "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
+      "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
       "label-organization-name": "Organization name",
       "placeholder-org-name": "Org name"
     },
