@@ -22,6 +22,7 @@ import (
 type admissionCheckClient struct {
 	prepared int
 	called   int
+	allowed  bool
 }
 
 func (c *admissionCheckClient) PrepareLegacyCheck(legacyclient.LegacyCheckRequest) (func(context.Context) (bool, error), error) {
@@ -33,7 +34,7 @@ func (c *admissionCheckClient) PrepareLegacyCheck(legacyclient.LegacyCheckReques
 
 func (c *admissionCheckClient) LegacyCheck(context.Context, legacyclient.LegacyCheckRequest) (bool, error) {
 	c.called++
-	return false, nil
+	return c.allowed, nil
 }
 
 func TestLegacyCheckShadowSampling(t *testing.T) {
@@ -55,7 +56,7 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 			for _, allowedLocally := range []bool{false, true} {
 				ac := ProvideAccessControlTest(withLegacyCheckShadowSampler(func() (int, error) { return tc.bucket, tc.err }))
 				synctest.Test(t, func(t *testing.T) {
-					client := &admissionCheckClient{}
+					client := &admissionCheckClient{allowed: allowedLocally}
 					require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
 					scope := "folders:uid:denied"
 					if allowedLocally {
@@ -66,7 +67,7 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 					require.NoError(t, err)
 					require.Equal(t, allowedLocally, allowed)
 					synctest.Wait()
-					require.Equal(t, tc.wantCalls, client.prepared)
+					require.Equal(t, 2*tc.wantCalls, client.prepared)
 					require.Equal(t, tc.wantCalls, client.called)
 					if tc.wantSkip != "" {
 						require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(tc.wantSkip))))
@@ -87,7 +88,7 @@ func TestLegacyCheckShadowRateLimit(t *testing.T) {
 		withLegacyCheckShadowSampler(func() (int, error) { return bucket, sampleErr }),
 		withLegacyCheckShadowRateLimit(legacyCheckShadowChecksPerSecond, legacyCheckShadowBurst),
 	)
-	client := &admissionCheckClient{}
+	client := &admissionCheckClient{allowed: true}
 	require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
 	withoutResolvers := ac.WithoutResolvers()
 
@@ -123,7 +124,7 @@ func TestLegacyCheckShadowRateLimit(t *testing.T) {
 			require.NoError(t, err, step.name)
 			require.True(t, allowed, step.name)
 			synctest.Wait()
-			require.Equal(t, step.wantCalls, client.prepared, step.name)
+			require.Equal(t, 2*step.wantCalls, client.prepared, step.name)
 			require.Equal(t, step.wantCalls, client.called, step.name)
 		}
 		require.Equal(t, float64(2), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(legacyCheckShadowRateLimit))))

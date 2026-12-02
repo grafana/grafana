@@ -34,6 +34,9 @@ const (
 	legacyCheckShadowSampling      shadow.SkipReason = "sampling"
 	legacyCheckShadowSamplingError shadow.SkipReason = "sampling_error"
 	legacyCheckShadowRateLimit     shadow.SkipReason = "rate_limit"
+
+	legacyCheckShadowCacheRefreshed shadow.Outcome = "cache_refreshed"
+	legacyCheckShadowUnconfirmed    shadow.Outcome = "unconfirmed"
 )
 
 type legacyCheckShadow struct {
@@ -87,7 +90,7 @@ func newLegacyCheckShadow(reg prometheus.Registerer, options ...legacyCheckShado
 		}, []string{"implementation"}),
 		results: factory.NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_accesscontrol_legacy_check_shadow_comparisons_total",
-			Help: "LegacyCheck shadow comparisons by result: match, mismatch or error.",
+			Help: "LegacyCheck shadow comparisons by result: match, mismatch after cache bypass, cache_refreshed, unconfirmed because of the rate limit, or error.",
 		}, []string{"result"}),
 		skipped: factory.NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_accesscontrol_legacy_check_shadow_skipped_total",
@@ -117,13 +120,20 @@ func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, use
 		func() shadow.Work {
 			permissions := evaluator.GoString()
 			req, shadowErr := ac.buildLegacyCheckRequest(user, evaluator, ac.legacyNamespace)
-			var call func(context.Context) (bool, error)
+			var call, recheck func(context.Context) (bool, error)
 			if shadowErr == nil {
 				call, shadowErr = prepareLegacyCheck(ac.legacyCheckClient, req)
+			}
+			if shadowErr == nil {
+				// Snapshot both calls before background execution can outlive the evaluator.
+				freshRequest := req
+				freshRequest.SkipCache = true
+				recheck, shadowErr = prepareLegacyCheck(ac.legacyCheckClient, freshRequest)
 			}
 
 			var expected, actual bool
 			var primaryErr error
+			var outcome shadow.Outcome
 
 			return shadow.Work{
 				Snapshot: func() {
@@ -133,23 +143,48 @@ func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, use
 					if shadowErr == nil {
 						actual, shadowErr = call(ctx)
 					}
+					if primaryErr == nil && shadowErr == nil {
+						actual, outcome, shadowErr = s.confirmMismatch(ctx, expected, actual, recheck)
+					}
 				},
 				Compare: func(ctx context.Context) shadow.Outcome {
 					if primaryErr != nil || shadowErr != nil {
 						s.logger.FromContext(ctx).Warn("LegacyCheck shadow comparison failed", "namespace", req.Namespace, "subject", req.Subject, "permissions", permissions, "currentError", primaryErr, "shadowError", shadowErr)
 						return shadow.Failed
 					}
-					if expected != actual {
+					if outcome == shadow.Mismatch {
 						s.logger.FromContext(ctx).Warn("LegacyCheck shadow results differ", "namespace", req.Namespace, "subject", req.Subject, "permissions", permissions, "currentAllowed", expected, "shadowAllowed", actual)
 						return shadow.Mismatch
 					}
-					return shadow.Match
+					return outcome
 				},
 			}
 		},
 		shadow.WithSkip(s.skip),
 	)
 	return allowed, err
+}
+
+func (s *legacyCheckShadow) confirmMismatch(ctx context.Context, expected, actual bool, recheck func(context.Context) (bool, error)) (bool, shadow.Outcome, error) {
+	if expected == actual {
+		return actual, shadow.Match, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return actual, shadow.Failed, err
+	}
+	// Confirmation shares the admission budget and deadline; do not queue extra SQL work.
+	if !s.limiter.Allow() {
+		return actual, legacyCheckShadowUnconfirmed, nil
+	}
+
+	actual, err := recheck(ctx)
+	if err != nil {
+		return actual, shadow.Failed, err
+	}
+	if actual == expected {
+		return actual, legacyCheckShadowCacheRefreshed, nil
+	}
+	return actual, shadow.Mismatch, nil
 }
 
 func (s *legacyCheckShadow) skip(ctx context.Context) shadow.SkipReason {
