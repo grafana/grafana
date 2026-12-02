@@ -2,6 +2,7 @@ package acimpl
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -39,11 +40,14 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		bucket    int
+		err       error
 		wantCalls int
+		wantSkip  shadow.SkipReason
 	}{
 		{name: "first bucket selected", bucket: 0, wantCalls: 1},
-		{name: "second bucket skipped", bucket: 1},
-		{name: "last bucket skipped", bucket: 99},
+		{name: "second bucket skipped", bucket: 1, wantSkip: legacyCheckShadowSampling},
+		{name: "last bucket skipped", bucket: 99, wantSkip: legacyCheckShadowSampling},
+		{name: "randomness failure skips comparison", err: errors.New("randomness unavailable"), wantSkip: legacyCheckShadowSamplingError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
@@ -53,7 +57,7 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					client := &admissionCheckClient{}
 					require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
-					ac.legacyCheckShadow.sampleBucket = func() int { return tc.bucket }
+					ac.legacyCheckShadow.sampleBucket = func() (int, error) { return tc.bucket, tc.err }
 					scope := "folders:uid:denied"
 					if allowedLocally {
 						scope = "folders:uid:allowed"
@@ -65,7 +69,11 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 					synctest.Wait()
 					require.Equal(t, tc.wantCalls, client.prepared)
 					require.Equal(t, tc.wantCalls, client.called)
-					require.Equal(t, float64(1-tc.wantCalls), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(legacyCheckShadowSampling))))
+					if tc.wantSkip != "" {
+						require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(tc.wantSkip))))
+					} else {
+						require.Zero(t, testutil.CollectAndCount(ac.legacyCheckShadow.skipped))
+					}
 				})
 			}
 		})
@@ -81,7 +89,8 @@ func TestLegacyCheckShadowRateLimit(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		bucket := 0
-		ac.legacyCheckShadow.sampleBucket = func() int { return bucket }
+		var sampleErr error
+		ac.legacyCheckShadow.sampleBucket = func() (int, error) { return bucket, sampleErr }
 		transactionCtx := context.WithValue(t.Context(), sqlstore.ContextSessionKey{}, &sqlstore.DBSession{})
 		refill := time.Second / legacyCheckShadowChecksPerSecond
 
@@ -89,17 +98,20 @@ func TestLegacyCheckShadowRateLimit(t *testing.T) {
 			name      string
 			ctx       context.Context
 			bucket    int
+			err       error
 			advance   time.Duration
 			wantCalls int
 		}{
 			{name: "transaction does not spend budget", ctx: transactionCtx},
 			{name: "unsampled does not spend budget", bucket: 1},
+			{name: "randomness failure does not spend budget", err: errors.New("randomness unavailable")},
 			{name: "initial token", wantCalls: 1},
 			{name: "immediate burst skipped", wantCalls: 1},
 			{name: "refilled token", advance: refill, wantCalls: 2},
 			{name: "refilled token spent", wantCalls: 2},
 		} {
 			bucket = step.bucket
+			sampleErr = step.err
 			time.Sleep(step.advance)
 			ctx := step.ctx
 			if ctx == nil {
@@ -116,5 +128,6 @@ func TestLegacyCheckShadowRateLimit(t *testing.T) {
 		require.Equal(t, float64(2), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(legacyCheckShadowRateLimit))))
 		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(legacyCheckShadowSampling))))
 		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(shadow.Transaction))))
+		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.skipped.WithLabelValues(string(legacyCheckShadowSamplingError))))
 	})
 }

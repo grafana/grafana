@@ -2,8 +2,9 @@ package acimpl
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
-	"math/rand/v2"
+	"math/big"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -30,8 +31,9 @@ const (
 	legacyCheckShadowSamplePercentage = 1
 	legacyCheckShadowSampleBuckets    = 100
 
-	legacyCheckShadowSampling  shadow.SkipReason = "sampling"
-	legacyCheckShadowRateLimit shadow.SkipReason = "rate_limit"
+	legacyCheckShadowSampling      shadow.SkipReason = "sampling"
+	legacyCheckShadowSamplingError shadow.SkipReason = "sampling_error"
+	legacyCheckShadowRateLimit     shadow.SkipReason = "rate_limit"
 )
 
 type legacyCheckShadow struct {
@@ -41,7 +43,7 @@ type legacyCheckShadow struct {
 	results      *prometheus.CounterVec
 	skipped      *prometheus.CounterVec
 	limiter      *rate.Limiter
-	sampleBucket func() int
+	sampleBucket func() (int, error)
 }
 
 func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error) {
@@ -51,12 +53,19 @@ func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error)
 	}
 
 	factory := promauto.With(reg)
+	sampleBuckets := big.NewInt(legacyCheckShadowSampleBuckets)
 	return &legacyCheckShadow{
 		runner: runner,
 		logger: log.New("accesscontrol.legacy-check-shadow"),
 		// Bound sustained SQL load as well as concurrency. Each runner has its own budget.
-		limiter:      rate.NewLimiter(legacyCheckShadowChecksPerSecond, legacyCheckShadowBurst),
-		sampleBucket: func() int { return rand.IntN(legacyCheckShadowSampleBuckets) },
+		limiter: rate.NewLimiter(legacyCheckShadowChecksPerSecond, legacyCheckShadowBurst),
+		sampleBucket: func() (int, error) {
+			bucket, err := rand.Int(rand.Reader, sampleBuckets)
+			if err != nil {
+				return 0, err
+			}
+			return int(bucket.Int64()), nil
+		},
 		duration: factory.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "grafana_accesscontrol_legacy_check_shadow_duration_seconds",
 			Help:    "Execution time of local and LegacyCheck evaluations during shadow comparisons.",
@@ -68,7 +77,7 @@ func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error)
 		}, []string{"result"}),
 		skipped: factory.NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_accesscontrol_legacy_check_shadow_skipped_total",
-			Help: "LegacyCheck comparisons skipped because of sampling, rate limiting, an active transaction or the concurrency limit.",
+			Help: "LegacyCheck comparisons skipped because of sampling, sampling errors, rate limiting, an active transaction or the concurrency limit.",
 		}, []string{"reason"}),
 	}, nil
 }
@@ -129,7 +138,11 @@ func (s *legacyCheckShadow) skip(ctx context.Context) shadow.SkipReason {
 		return reason
 	}
 
-	if s.sampleBucket() >= legacyCheckShadowSamplePercentage {
+	bucket, err := s.sampleBucket()
+	if err != nil {
+		return legacyCheckShadowSamplingError
+	}
+	if bucket >= legacyCheckShadowSamplePercentage {
 		return legacyCheckShadowSampling
 	}
 

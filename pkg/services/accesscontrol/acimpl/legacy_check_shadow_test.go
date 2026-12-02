@@ -48,7 +48,7 @@ func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer) *Acces
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
 	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), types.OrgNamespaceFormatter, prometheus.NewRegistry()))
 	// These tests exercise comparisons independently of sampling and rate limiting.
-	ac.legacyCheckShadow.sampleBucket = func() int { return 0 }
+	ac.legacyCheckShadow.sampleBucket = func() (int, error) { return 0, nil }
 	ac.legacyCheckShadow.limiter = rate.NewLimiter(rate.Inf, legacyCheckShadowBurst)
 	return ac
 }
