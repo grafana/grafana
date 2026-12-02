@@ -1,6 +1,6 @@
 import { locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { type SolutionCta, type SolutionLearnMore } from './types';
@@ -31,19 +31,19 @@ const setup: Record<
 > = {
   metrics: {
     action: () => t('home.overview.available.metrics.action', 'Connect metrics'),
-    guidePath: `/a/${SETUPGUIDE_PLUGIN_ID}/getting-started/prometheus`,
+    guidePath: `/a/${SETUPGUIDE_APP_ID}/getting-started/prometheus`,
     cloudDocsHref: `${GRAFANA_CLOUD_DOCS_BASE_URL}/send-data/metrics/`,
     docsHref: TELEMETRY_SETUP_DOCS.metrics,
   },
   logs: {
     action: () => t('home.overview.available.logs.action', 'Add logs'),
-    guidePath: `/a/${SETUPGUIDE_PLUGIN_ID}/getting-started/logs-onboarding`,
+    guidePath: `/a/${SETUPGUIDE_APP_ID}/getting-started/logs-onboarding`,
     cloudDocsHref: `${GRAFANA_CLOUD_DOCS_BASE_URL}/send-data/logs/`,
     docsHref: TELEMETRY_SETUP_DOCS.logs,
   },
   traces: {
     action: () => t('home.overview.available.traces.action', 'Instrument traces'),
-    guidePath: `/a/${SETUPGUIDE_PLUGIN_ID}/getting-started/otel`,
+    guidePath: `/a/${SETUPGUIDE_APP_ID}/getting-started/otel`,
     cloudDocsHref: `${GRAFANA_CLOUD_DOCS_BASE_URL}/send-data/traces/set-up/instrument-apps/`,
     docsHref: TELEMETRY_SETUP_DOCS.traces,
   },

@@ -30,7 +30,7 @@ import (
 // Helpers (search, names, postRaw) are shared with searchapi_test.go.
 func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -251,7 +251,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 // must not become a way around the feature flag.
 func TestIntegrationNotebooksSearchRequiresFeatureFlag(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Same setup as the test above, minus FlagDashboardNotebooks.
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{

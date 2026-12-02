@@ -1,7 +1,6 @@
 package frontend
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,7 +59,7 @@ func TestFrontendService_ServerCreation(t *testing.T) {
 		}
 		service := createTestService(t, cfg)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		server := service.newFrontendServer(ctx)
 
 		assert.NotNil(t, server)
