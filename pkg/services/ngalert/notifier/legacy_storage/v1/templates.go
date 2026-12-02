@@ -78,6 +78,18 @@ func (t *TemplateGroup) Validate() error {
 	return def.Validate()
 }
 
+// externalURLJoinRegexp matches an ExternalURL action directly followed by a slash.
+var externalURLJoinRegexp = regexp.MustCompile(`ExternalURL\s*(?:-\}\}\s*|\}\})/`)
+
+// ValidateExternalURLJoin rejects templates that append a path starting with '/' to ExternalURL,
+// which always ends with '/' and would produce a double slash. Only applies to Grafana templates.
+func (t *TemplateGroup) ValidateExternalURLJoin() error {
+	if t.Kind == TemplateKindMimir || !externalURLJoinRegexp.MatchString(t.Content) {
+		return nil
+	}
+	return fmt.Errorf("template %q appends a path starting with '/' to ExternalURL, which already ends with '/' and results in a double slash; remove the leading '/', for example {{ .ExternalURL }}alerting/list", t.Title)
+}
+
 // NewTemplateGroup creates a new TemplateGroup with the specified UID, name, content, kind, and provenance.
 // If the UID is empty, it generates the one that a template without a UID has, see TemplateUID.
 func NewTemplateGroup(uid ResourceUID, name, content string, kind TemplateKind, provenance models.Provenance) TemplateGroup {

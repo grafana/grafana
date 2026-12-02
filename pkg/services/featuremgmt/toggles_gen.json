@@ -103,6 +103,21 @@
     },
     {
       "metadata": {
+        "name": "alerting.disableTemplateExternalURLValidation",
+        "resourceVersion": "1796206163359",
+        "creationTimestamp": "2026-12-02T10:09:23Z",
+        "deletionTimestamp": "2026-12-02T12:25:04Z"
+      },
+      "spec": {
+        "description": "Disables rejecting notification templates that append a '/'-prefixed path to ExternalURL, which results in a double slash.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.folderHasRulesLabel",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-09-11T19:44:04Z"
@@ -339,6 +354,20 @@
         "stage": "GA",
         "codeowner": "@grafana/alerting-squad",
         "requiresRestart": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "alerting.validateTemplateExternalURL",
+        "resourceVersion": "1796214304712",
+        "creationTimestamp": "2026-12-02T12:25:04Z"
+      },
+      "spec": {
+        "description": "Rejects notification templates that append a '/'-prefixed path to ExternalURL, which results in a double slash.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
         "expression": "false"
       }
     },

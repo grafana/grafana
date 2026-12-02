@@ -15,6 +15,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/serverlock"
 	dashboardstore "github.com/grafana/grafana/pkg/services/dashboards"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
@@ -288,6 +289,7 @@ func setup(t *testing.T) *serviceTestStruct {
 			return nil
 		},
 	)
+	service.features = featuremgmt.WithFeatures()
 	service.provisionAlerting = func(context.Context, prov_alerting.ProvisionerConfig) error {
 		return nil
 	}

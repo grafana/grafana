@@ -1153,6 +1153,15 @@ var (
 		},
 
 		{
+			Name:         "alerting.validateTemplateExternalURL",
+			Description:  "Rejects notification templates that append a '/'-prefixed path to ExternalURL, which results in a double slash.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{LegacyGo: true},
+		},
+		{
 			Name:         "alertingDisableSendAlertsExternal",
 			Description:  "Disables the ability to send alerts to an external Alertmanager datasource.",
 			Stage:        FeatureStageExperimental,

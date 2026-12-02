@@ -367,6 +367,10 @@ const (
 	// Enables the new Alerting navigation structure with improved menu grouping
 	FlagAlertingNavigationV2 = "alertingNavigationV2"
 
+	// FlagAlertingValidateTemplateExternalURL
+	// Rejects notification templates that append a '/'-prefixed path to ExternalURL, which results in a double slash.
+	FlagAlertingValidateTemplateExternalURL = "alerting.validateTemplateExternalURL"
+
 	// FlagAlertingDisableSendAlertsExternal
 	// Disables the ability to send alerts to an external Alertmanager datasource.
 	FlagAlertingDisableSendAlertsExternal = "alertingDisableSendAlertsExternal"
