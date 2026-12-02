@@ -3567,6 +3567,15 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:         "grafana.profileInMegaMenu",
+			Description:  "Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:        "grafana.assistantPageCanvas",
 			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
 			Stage:       FeatureStageExperimental,

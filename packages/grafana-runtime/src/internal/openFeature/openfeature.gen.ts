@@ -294,6 +294,8 @@ export const FlagKeys = {
   GrafanaPreserveDashboardLoginTabTitle: "grafana.preserveDashboardLoginTabTitle",
   /** Preserves the navigation section label in the browser tab title after session expiry */
   GrafanaPreserveLoginTabTitle: "grafana.preserveLoginTabTitle",
+  /** Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar */
+  GrafanaProfileInMegaMenu: "grafana.profileInMegaMenu",
   /** Disables creating new recorded queries while preserving access to existing queries */
   GrafanaRecordedQueriesDisableCreate: "grafana.recordedQueriesDisableCreate",
   /** Enable tabs and an inline calendar in the compact time range picker */
@@ -1992,6 +1994,17 @@ export const useFlagGrafanaPreserveDashboardLoginTabTitle = (options?: ReactFlag
  */
 export const useFlagGrafanaPreserveLoginTabTitle = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.preserveLoginTabTitle", false, options).value;
+};
+
+/**
+ * Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar
+ *
+ * **Details:**
+ * - flag key: `grafana.profileInMegaMenu`
+ * - default value: `false`
+ */
+export const useFlagGrafanaProfileInMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.profileInMegaMenu", false, options).value;
 };
 
 /**

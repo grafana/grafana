@@ -4020,6 +4020,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.profileInMegaMenu",
+        "resourceVersion": "1796233539490",
+        "creationTimestamp": "2026-12-02T17:45:39Z"
+      },
+      "spec": {
+        "description": "Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.publishLegacySQLEvents",
         "resourceVersion": "1791422331913",
         "creationTimestamp": "2026-10-07T14:35:19Z",
