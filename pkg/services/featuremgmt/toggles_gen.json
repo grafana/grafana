@@ -6940,7 +6940,8 @@
       "metadata": {
         "name": "table.autoColumnWidths",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-29T15:28:46Z"
+        "creationTimestamp": "2026-07-29T15:28:46Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Sizes TableNG auto-width columns to fit their content instead of distributing evenly",
@@ -6973,7 +6974,8 @@
       "metadata": {
         "name": "table.paginationPageSize",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-30T21:52:44Z"
+        "creationTimestamp": "2026-07-30T21:52:44Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height",
@@ -7003,7 +7005,8 @@
       "metadata": {
         "name": "table.refreshNewFeatures",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-09-14T15:30:22Z"
+        "creationTimestamp": "2026-09-14T15:30:22Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Catch-all toggle for new features developed as part of the Q3 table panel refresh",
@@ -7127,6 +7130,7 @@
         "name": "text.newFeatures",
         "resourceVersion": "1792435530884",
         "creationTimestamp": "2026-08-12T12:33:51Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-10-19 18:45:30.884278 +0000 UTC"
         }

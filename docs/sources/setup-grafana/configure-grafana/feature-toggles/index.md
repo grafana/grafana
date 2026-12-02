@@ -96,7 +96,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `datasources.azureMonitorBatchAPI`   | Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request |
 | `alertingListViewV2PreviewToggle`    | Enables the alerting list view v2 preview toggle                                                                               |
 | `grafana.newTextPanel`               | Enables the new text panel                                                                                                     |
-| `text.newFeatures`                   | Enables the new features in text panel                                                                                         |
 | `interactiveLearning`                | Enables the interactive learning app                                                                                           |
 | `transformationsEmptyPlaceholder`    | Show transformation quick-start cards in empty transformations state                                                           |
 | `grafana.dashboardGlobalVariables`   | Enables global and folder-scoped dashboard variables via dashboard.grafana.app                                                 |
