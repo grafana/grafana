@@ -3,6 +3,7 @@ package folders
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -178,7 +179,6 @@ func TestCascadeDelete_DoesNotRecordTheRequesterFor(t *testing.T) {
 		child := newFolder("child")
 		child.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
 		child.Annotations = map[string]string{utils.AnnoKeyFolder: "root"}
-		child.Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{Requester: cascadeDeleteRequesterOf(requesterUser)}
 		store.existing["child"] = child
 
 		_, _, err := s.Delete(requesterCtx(requesterApp), "child", nil, forceDelete())
@@ -303,6 +303,27 @@ func TestCascadeDelete_RejectedDeleteIsNotStamped(t *testing.T) {
 	_, _, err := s.Delete(requesterCtx(requesterUser), "root", reject, forceDelete())
 	require.True(t, apierrors.IsForbidden(err), "got %v", err)
 	require.Zero(t, status.calls)
+}
+
+func TestCascadeDelete_ControllerSubfolderDeleteClearsALeftoverRequesterWhateverTheFlag(t *testing.T) {
+	for _, async := range []bool{true, false} {
+		t.Run(fmt.Sprintf("async cascade %t", async), func(t *testing.T) {
+			setRequesterToggles(t, async)
+			store, _, s := newRequesterStore()
+			now := metav1.Now()
+			store.existing["root"].DeletionTimestamp = &now
+			child := newFolder("child")
+			child.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
+			child.Annotations = map[string]string{utils.AnnoKeyFolder: "root"}
+			child.Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{Requester: cascadeDeleteRequesterOf(requesterUser)}
+			store.existing["child"] = child
+
+			_, _, err := s.Delete(requesterCtx(requesterApp), "child", nil, forceDelete())
+			require.NoError(t, err)
+			require.Nil(t, store.requesterSeen, "the controller's delete is not attributed to a leftover requester")
+			require.NotNil(t, store.existing["child"].DeletionTimestamp)
+		})
+	}
 }
 
 func TestCascadeDelete_ClearsARequesterLeftOnALiveFolder(t *testing.T) {

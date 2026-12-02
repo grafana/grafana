@@ -738,7 +738,7 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	// none (e.g. an access policy) leave it empty.
 	requester := cascadeDeleteRequesterOf(user)
 	leftover := f.Status.CascadeDelete != nil && f.Status.CascadeDelete.Requester != nil
-	if s.status == nil || !folderAsyncCascadeDeleteEnabled(ctx) || len(options.DryRun) > 0 || terminating || (requester == nil && !leftover) {
+	if s.status == nil || len(options.DryRun) > 0 || terminating || (requester == nil && !leftover) {
 		return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
 	}
 	// Check the caller's preconditions before the stamped version replaces them.
