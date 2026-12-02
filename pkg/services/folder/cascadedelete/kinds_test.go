@@ -3,6 +3,7 @@ package cascadedelete
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -141,7 +142,35 @@ func (d tagDeleter) Delete(_ context.Context, _, _ string, c Child) (DeleteOutco
 	return DeleteOutcomeDeleted, nil
 }
 
-func TestNewDefaultController_AppendsExtraHandlersAfterTheDefaults(t *testing.T) {
+func TestNewDefaultController_BlockedPanelBatchDoesNotStarveRules(t *testing.T) {
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	m.addRules("a", "rule")
+	m.userDelete("a")
+	blocked := errors.New("panel has dashboard references")
+	names := make([]string, DefaultBatchSize)
+	for i := range names {
+		names[i] = fmt.Sprintf("panel-%d", i)
+		m.failDelete[names[i]] = blocked
+	}
+	search := &pagedSearcher{byResource: map[string][]string{libraryPanelGVR.Resource: names}}
+	c := NewDefaultController(nil, search, KindHandler{ChildAlertRule, m, m})
+	t.Cleanup(c.ShutDown)
+	r := c.reconciler
+	r.Folders = m
+	for i := range r.Handlers {
+		if r.Handlers[i].Kind == ChildLibraryPanel {
+			r.Handlers[i].Deleter = m
+		}
+	}
+	res, err := reconcileOnce(t, r, m, "a")
+	require.ErrorIs(t, err, blocked)
+	require.Empty(t, m.rules, "a full batch of blocked panels must not starve rule cleanup")
+	require.False(t, res.Released)
+	require.Contains(t, m.get("a").Finalizers, foldersv1.CascadeDeleteFinalizer)
+}
+
+func TestNewDefaultController_RunsExtraHandlersBeforeLibraryPanels(t *testing.T) {
 	kinds := func(c *Controller) (ks []ChildKind) {
 		for _, h := range c.reconciler.Handlers {
 			ks = append(ks, h.Kind)
@@ -153,7 +182,7 @@ func TestNewDefaultController_AppendsExtraHandlersAfterTheDefaults(t *testing.T)
 	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel}, kinds(defaults))
 	extended := NewDefaultController(nil, nil, KindHandler{Kind: kindTagged})
 	t.Cleanup(extended.ShutDown)
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel, kindTagged}, kinds(extended))
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged, ChildLibraryPanel}, kinds(extended))
 }
 
 func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *testing.T) {
@@ -174,7 +203,7 @@ func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *
 	for _, h := range c.reconciler.Handlers {
 		kinds = append(kinds, h.Kind)
 	}
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel, kindTagged}, kinds)
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged, ChildLibraryPanel}, kinds)
 }
 
 func TestReconcile_NoHandlersKeepsTheFolder(t *testing.T) {

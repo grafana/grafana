@@ -370,8 +370,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
-				{Kind: cascadedelete.ChildLibraryPanel, Lister: children, Deleter: deleter},
 				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
+				{Kind: cascadedelete.ChildLibraryPanel, Lister: children, Deleter: deleter},
 			},
 			Folders:   writer,
 			BatchSize: 2,
