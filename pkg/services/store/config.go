@@ -62,11 +62,11 @@ func (c *GlobalStorageConfig) save() error {
 	if err != nil {
 		return err
 	}
-	err = os.MkdirAll(filepath.Dir(c.filepath), 0700)
+	err = os.MkdirAll(filepath.Dir(c.filepath), 0o700)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.filepath, out, 0600)
+	return os.WriteFile(c.filepath, out, 0o600)
 }
 
 type RootStorageConfig struct {

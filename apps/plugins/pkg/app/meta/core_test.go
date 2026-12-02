@@ -145,10 +145,10 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		tempDir := t.TempDir()
 		staticRootPath := filepath.Join(tempDir, "public")
 		pluginDir := filepath.Join(staticRootPath, "app", "plugins", "datasource", "unique-sentinel-plugin-xk92")
-		require.NoError(t, os.MkdirAll(pluginDir, 0750))
+		require.NoError(t, os.MkdirAll(pluginDir, 0o750))
 
 		pluginJSON := `{"id":"unique-sentinel-plugin-xk92","name":"Sentinel","type":"datasource","info":{"version":"1.0.0"}}`
-		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644))
+		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644))
 
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
 		err := provider.loadPlugins(ctx)
@@ -174,7 +174,7 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 	t.Run("returns no error when no plugins found", func(t *testing.T) {
 		tempDir := t.TempDir()
 		staticRootPath := filepath.Join(tempDir, "public")
-		require.NoError(t, os.MkdirAll(filepath.Join(staticRootPath, "app", "plugins"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(staticRootPath, "app", "plugins"), 0o750))
 
 		t.Chdir(tempDir)
 
@@ -189,11 +189,11 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		datasourcePath := filepath.Join(staticRootPath, "app", "plugins", "datasource")
 		panelPath := filepath.Join(staticRootPath, "app", "plugins", "panel")
 
-		require.NoError(t, os.MkdirAll(datasourcePath, 0750))
-		require.NoError(t, os.MkdirAll(panelPath, 0750))
+		require.NoError(t, os.MkdirAll(datasourcePath, 0o750))
+		require.NoError(t, os.MkdirAll(panelPath, 0o750))
 
 		pluginDir := filepath.Join(datasourcePath, "test-datasource")
-		require.NoError(t, os.MkdirAll(pluginDir, 0750))
+		require.NoError(t, os.MkdirAll(pluginDir, 0o750))
 
 		pluginJSON := `{
 			"id": "test-datasource",
@@ -205,7 +205,7 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 			}
 		}`
 
-		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644))
+		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644))
 
 		t.Chdir(tempDir)
 

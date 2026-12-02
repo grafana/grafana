@@ -87,7 +87,7 @@ func TestS3Upload(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	fpath := filepath.Join(tmpDir, "test.png")
-	require.NoError(t, os.WriteFile(fpath, []byte("fake png"), 0600))
+	require.NoError(t, os.WriteFile(fpath, []byte("fake png"), 0o600))
 
 	t.Run("without presigned URLs sets ACL and returns location", func(t *testing.T) {
 		ctx := t.Context()

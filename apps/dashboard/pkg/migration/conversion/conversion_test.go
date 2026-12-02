@@ -497,7 +497,7 @@ func TestDashboardConversionToAllVersions(t *testing.T) {
 			// Ensure output directory exists
 			// ignore gosec G301 as this function is only used in the test process
 			//nolint:gosec
-			err = os.MkdirAll(outDir, 0755)
+			err = os.MkdirAll(outDir, 0o755)
 			require.NoError(t, err, "Failed to create output directory")
 
 			// Get target versions from the dashboard manifest
@@ -630,7 +630,7 @@ func TestMigratedDashboardsConversion(t *testing.T) {
 			outDir := filepath.Join("testdata", "migrated_dashboards_output")
 			// ignore gosec G301 as this function is only used in the test process
 			//nolint:gosec
-			err = os.MkdirAll(outDir, 0755)
+			err = os.MkdirAll(outDir, 0o755)
 			require.NoError(t, err, "Failed to create output directory")
 
 			// Get target versions from the dashboard manifest
@@ -720,10 +720,10 @@ func writeOrCompareOutputFile(t *testing.T, obj interface{}, outputPath string) 
 
 	outputDir := filepath.Dir(outputPath)
 	//nolint:gosec
-	err = os.MkdirAll(outputDir, 0755)
+	err = os.MkdirAll(outputDir, 0o755)
 	require.NoError(t, err, "Failed to create output directory")
 
-	err = os.WriteFile(outputPath, outputData, 0644)
+	err = os.WriteFile(outputPath, outputData, 0o644)
 	require.NoError(t, err, "Failed to write output file")
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outputPath)
@@ -756,10 +756,10 @@ func testConversion(t *testing.T, convertedDash metav1.Object, filename, outputD
 	require.NoError(t, err, "failed to marshal converted dashboard")
 
 	//nolint:gosec
-	err = os.MkdirAll(outputDir, 0755)
+	err = os.MkdirAll(outputDir, 0o755)
 	require.NoError(t, err, "failed to create output directory %s", outputDir)
 
-	err = os.WriteFile(outPath, outBytes, 0644)
+	err = os.WriteFile(outPath, outBytes, 0o644)
 	require.NoError(t, err, "failed to write output file %s", outPath)
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outPath)

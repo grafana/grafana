@@ -176,10 +176,10 @@ func testMigrationUnified(t *testing.T, dash map[string]interface{}, inputFileNa
 
 	outDir := filepath.Dir(outPath)
 	//nolint:gosec
-	err = os.MkdirAll(outDir, 0755)
+	err = os.MkdirAll(outDir, 0o755)
 	require.NoError(t, err, "failed to create output directory %s", outDir)
 
-	err = os.WriteFile(outPath, outBytes, 0644)
+	err = os.WriteFile(outPath, outBytes, 0o644)
 	require.NoError(t, err, "failed to write output file %s", outPath)
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outPath)
