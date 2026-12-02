@@ -83,33 +83,35 @@ const ContactPointsTab = () => {
   return (
     <Stack direction="column" gap={2}>
       {/* TODO we can add some additional info here with a ToggleTip */}
-      <Box display="flex" direction="row" alignItems="end" justifyContent="space-between" paddingBottom={2}>
-        <ContactPointsFilter />
+      <Box paddingBottom={2}>
+        <Stack direction="row" wrap="wrap" alignItems="flex-end" justifyContent="space-between" gap={2}>
+          <ContactPointsFilter />
 
-        <Stack direction="row" gap={1}>
-          {isSupported(addContactPointAbility) && (
-            <LinkButton
-              icon="plus"
-              aria-label={t('alerting.contact-points-tab.aria-label-add-contact-point', 'add contact point')}
-              variant="primary"
-              href="/alerting/notifications/receivers/new"
-              disabled={!addContactPointAbility.granted}
-              data-testid={selectors.pages.Alerting.ContactPoints.addContactPointLink}
-            >
-              <Trans i18nKey="alerting.contact-points.create">New contact point</Trans>
-            </LinkButton>
-          )}
-          {isSupported(exportContactPointsAbility) && (
-            <Button
-              icon="download-alt"
-              variant="secondary"
-              aria-label={t('alerting.contact-points-tab.aria-label-export-all', 'export all')}
-              disabled={!exportContactPointsAbility.granted}
-              onClick={() => showExportDrawer(ALL_CONTACT_POINTS)}
-            >
-              <Trans i18nKey="alerting.contact-points-tab.export-all">Export all</Trans>
-            </Button>
-          )}
+          <Stack direction="row" gap={1}>
+            {isSupported(addContactPointAbility) && (
+              <LinkButton
+                icon="plus"
+                aria-label={t('alerting.contact-points-tab.aria-label-add-contact-point', 'add contact point')}
+                variant="primary"
+                href="/alerting/notifications/receivers/new"
+                disabled={!addContactPointAbility.granted}
+                data-testid={selectors.pages.Alerting.ContactPoints.addContactPointLink}
+              >
+                <Trans i18nKey="alerting.contact-points.create">New contact point</Trans>
+              </LinkButton>
+            )}
+            {isSupported(exportContactPointsAbility) && (
+              <Button
+                icon="download-alt"
+                variant="secondary"
+                aria-label={t('alerting.contact-points-tab.aria-label-export-all', 'export all')}
+                disabled={!exportContactPointsAbility.granted}
+                onClick={() => showExportDrawer(ALL_CONTACT_POINTS)}
+              >
+                <Trans i18nKey="alerting.contact-points-tab.export-all">Export all</Trans>
+              </Button>
+            )}
+          </Stack>
         </Stack>
       </Box>
       {error ? (
