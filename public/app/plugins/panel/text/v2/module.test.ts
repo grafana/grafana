@@ -1,20 +1,10 @@
 import { FieldConfigProperty, PanelOptionsEditorBuilder, standardEditorsRegistry, toDataFrame } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 
 import { type Options, RenderMode } from '../panelcfg.gen';
 
 import { textNGPanelOptions } from './module';
 import { MAX_RENDERED_ROWS } from './renderContent';
-
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // addSelect resolves its editor from the registry, which app.ts normally seeds.
 standardEditorsRegistry.setInit(getAllOptionEditors);
@@ -91,12 +81,9 @@ describe('textNGPanelOptions', () => {
 });
 
 describe('field config', () => {
-  async function getFieldConfigIds(newFeatures: boolean) {
+  async function getFieldConfigIds() {
     let ids: string[] = [];
     await jest.isolateModulesAsync(async () => {
-      const { setTestFlags } = await import('@grafana/test-utils/unstable');
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: newFeatures });
-
       const { standardFieldConfigEditorRegistry } = await import('@grafana/data');
       standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
@@ -106,8 +93,8 @@ describe('field config', () => {
     return ids;
   }
 
-  it.each([false, true])('registers supported field config with the entry-point flag %s', async (enabled) => {
-    expect(await getFieldConfigIds(enabled)).toEqual([
+  it('registers supported field config', async () => {
+    expect(await getFieldConfigIds()).toEqual([
       FieldConfigProperty.Unit,
       FieldConfigProperty.Decimals,
       FieldConfigProperty.NoValue,

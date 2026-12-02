@@ -31,14 +31,6 @@ import { createData, createProps } from './test-utils';
 
 jest.mock('./SandboxFrame');
 
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
-
 standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
@@ -1121,6 +1113,14 @@ describe('an applied suggestion', () => {
 });
 
 describe('among the other visualization suggestions', () => {
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+  });
+
   beforeAll(() => {
     setPanelPluginMetas({
       timeseries: panelMeta('timeseries', 1),

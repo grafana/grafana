@@ -1,8 +1,6 @@
 import { initTemplateSrv } from 'test/helpers/initTemplateSrv';
 
 import { DataLinkBuiltInVars, FieldType, toDataFrame, VariableOrigin } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { RenderMode } from '../panelcfg.gen';
 
@@ -25,14 +23,6 @@ describe('getTextVariableSuggestions', () => {
   beforeAll(() => {
     // Dashboard variables are offered alongside the data macros.
     initTemplateSrv('hello', []);
-  });
-
-  beforeEach(() => {
-    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-  });
-
-  afterAll(() => {
-    setTestFlags({});
   });
 
   it.each([

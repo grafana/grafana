@@ -17,9 +17,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
@@ -40,14 +38,6 @@ jest.mock('./SandboxFrame');
 
 standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
-
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // Stub the lazy CodeMirror bundle used by the inline editor and the read-only code view.
 jest.mock('@grafana/ui/unstable', () => ({
@@ -509,7 +499,6 @@ describe('TextNGPanel', () => {
 
     afterEach(() => {
       Object.defineProperty(Element.prototype, 'clientHeight', clientHeight!);
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
     });
 
     const reportRowIndex: InterpolateFunction = (target, scopedVars) => {
@@ -624,10 +613,6 @@ describe('TextNGPanel', () => {
   });
 
   describe('frame selector', () => {
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-    });
-
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
     const frameB = toDataFrame({ name: 'Frame B', fields: [{ name: 'host', values: ['web-2'] }] });
 
@@ -992,10 +977,6 @@ describe('TextNGPanel', () => {
 
   describe('mermaid', () => {
     const fence = '```mermaid\ngraph TD; A-->B;\n```';
-
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-    });
 
     it('sends a Mermaid fence and its rendering configuration to the iframe', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);

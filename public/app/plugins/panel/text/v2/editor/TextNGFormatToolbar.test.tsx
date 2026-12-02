@@ -4,9 +4,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef } from 'react';
 
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
-
 import { TextMode } from '../../panelcfg.gen';
 
 import { TextNGFormatToolbar } from './TextNGFormatToolbar';
@@ -46,13 +43,8 @@ const setup = (mode: TextMode, doc = '', selection?: { anchor: number; head?: nu
 
 const clickButton = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
 afterEach(() => {
   view = undefined;
-  setTestFlags({});
 });
 
 describe('TextNGFormatToolbar', () => {

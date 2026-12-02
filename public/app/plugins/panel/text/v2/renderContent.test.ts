@@ -14,8 +14,6 @@ import {
   ThresholdsMode,
   toDataFrame,
 } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
@@ -30,14 +28,6 @@ import {
   renderContent,
   type RowWindow,
 } from './renderContent';
-
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // applyFieldOverrides copies panel defaults through this registry, which app.ts seeds.
 standardEditorsRegistry.setInit(getAllOptionEditors);
