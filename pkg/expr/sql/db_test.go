@@ -300,7 +300,7 @@ func TestQueryFramesTimeLocation(t *testing.T) {
 	db := DB{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			frame, err := db.QueryFrames(context.Background(), &testTracer{}, "C", tt.query, []*data.Frame{utcFrame, zonedFrame})
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "C", tt.query, []*data.Frame{utcFrame, zonedFrame})
 			require.NoError(t, err)
 			require.Len(t, frame.Fields, 1)
 			got := make([]any, frame.Fields[0].Len())
@@ -340,7 +340,7 @@ func TestQueryFramesUsesUTCWhateverTheHostZone(t *testing.T) {
 	db := DB{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := db.QueryFrames(context.Background(), &testTracer{}, "C", tt.query, []*data.Frame{frame})
+			result, err := db.QueryFrames(t.Context(), &testTracer{}, "C", tt.query, []*data.Frame{frame})
 			require.NoError(t, err)
 			require.Len(t, result.Fields, 1)
 			require.Equal(t, 1, result.Fields[0].Len())
