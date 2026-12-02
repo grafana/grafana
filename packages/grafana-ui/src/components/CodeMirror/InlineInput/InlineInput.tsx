@@ -11,6 +11,7 @@ import { getFocusStyles } from '../../../themes/mixins';
 import { getInputStyles } from '../../Input/Input';
 import { BaseCodeEditor } from '../BaseCodeEditor';
 import { type CodeMirrorEditorProps } from '../types';
+import { useShallowStable } from '../useStableProps';
 import { createVariableCompletionSource } from '../variableCompletion';
 
 export interface CodeMirrorInlineInputProps
@@ -245,8 +246,8 @@ export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
   value,
   onChange,
   placeholder,
-  variableSuggestions,
-  variableCompletionOptions,
+  variableSuggestions: variableSuggestionsProp,
+  variableCompletionOptions: variableCompletionOptionsProp,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
   id,
@@ -254,6 +255,8 @@ export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
 }: CodeMirrorInlineInputProps) {
   const theme = useTheme2();
   const styles = useStyles2(getStyles, monospace);
+  const variableSuggestions = useShallowStable(variableSuggestionsProp);
+  const variableCompletionOptions = useShallowStable(variableCompletionOptionsProp);
 
   const editorTheme = useMemo(() => createInlineInputTheme(theme, monospace), [theme, monospace]);
 

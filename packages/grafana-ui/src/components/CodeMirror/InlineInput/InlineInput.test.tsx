@@ -3,7 +3,7 @@ import { EditorView } from '@codemirror/view';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { createTheme } from '@grafana/data';
+import { createTheme, VariableOrigin } from '@grafana/data';
 
 import { CodeMirrorInlineInput as PublicCodeMirrorInlineInput } from '../../../index';
 
@@ -101,6 +101,37 @@ describe('CodeMirrorInlineInput', () => {
   it('renders the supplied value and accessible name through the public export', async () => {
     render(<PublicCodeMirrorInlineInput value="https://example.com" onChange={jest.fn()} aria-label="URL" />);
     expect(await screen.findByRole('textbox', { name: 'URL' })).toHaveTextContent('https://example.com');
+  });
+
+  it('accepts a variable completion after rerendering with equivalent props', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const suggestion = { value: 'region', label: 'Region', origin: VariableOrigin.Template };
+    const options = { separators: ['='], getInsertText: () => '${region:queryparam}' };
+    const { rerender } = render(
+      <PublicCodeMirrorInlineInput
+        value="tag="
+        onChange={onChange}
+        variableSuggestions={[suggestion]}
+        variableCompletionOptions={options}
+      />
+    );
+
+    await user.click(await screen.findByRole('textbox'));
+    await user.keyboard('{End}{Control>} {/Control}');
+    await screen.findByRole('option', { name: /Region/, selected: true });
+
+    rerender(
+      <PublicCodeMirrorInlineInput
+        value="tag="
+        onChange={onChange}
+        variableSuggestions={[suggestion]}
+        variableCompletionOptions={{ ...options }}
+      />
+    );
+    await user.keyboard('{Enter}');
+
+    expect(onChange).toHaveBeenCalledWith('tag=${region:queryparam}');
   });
 
   it('highlights complete variable references even when there are no suggestions', async () => {
