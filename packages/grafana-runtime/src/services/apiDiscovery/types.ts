@@ -54,7 +54,7 @@ export interface AppManifestSpec {
 /** @alpha */
 export interface AppManifestVersion {
   readonly name: string;
-  readonly kinds?: readonly AppManifestKind[];
+  readonly kinds: readonly AppManifestKind[];
 }
 
 /** @alpha */
