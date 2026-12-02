@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -407,7 +408,7 @@ func TestHTTPServer_mapStaticBuildDir(t *testing.T) {
 	hs := &HTTPServer{Cfg: cfg}
 
 	m := web.New()
-	hs.mapStatic(m, cfg.StaticRootPath, webassets.BuildDir, "public/build")
+	hs.mapStatic(m, os.DirFS(cfg.StaticRootPath), webassets.BuildDir, "public/build")
 
 	recorder := httptest.NewRecorder()
 	m.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/public/build/app.js", nil))
@@ -415,4 +416,30 @@ func TestHTTPServer_mapStaticBuildDir(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, "rspack", recorder.Body.String())
 	require.Equal(t, "public, max-age=31536000", recorder.Header().Get("Cache-Control"))
+}
+
+func TestHTTPServer_mapStaticFromFS(t *testing.T) {
+	staticRoot := fstest.MapFS{
+		"robots.txt":      {Data: []byte("User-agent: *")},
+		"img/grafana.svg": {Data: []byte("<svg/>")},
+	}
+
+	cfg := setting.NewCfg()
+	cfg.Env = setting.Prod
+	hs := &HTTPServer{Cfg: cfg}
+
+	m := web.New()
+	hs.mapStatic(m, staticRoot, "", "public")
+	hs.mapStatic(m, staticRoot, "robots.txt", "robots.txt")
+
+	for urlPath, body := range map[string]string{
+		"/public/img/grafana.svg": "<svg/>",
+		"/robots.txt":             "User-agent: *",
+	} {
+		recorder := httptest.NewRecorder()
+		m.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, urlPath, nil))
+
+		require.Equal(t, http.StatusOK, recorder.Code, urlPath)
+		require.Equal(t, body, recorder.Body.String(), urlPath)
+	}
 }

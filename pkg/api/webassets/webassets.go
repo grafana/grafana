@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -91,7 +91,8 @@ func GetWebAssets(ctx context.Context, buildDir string, cfg *setting.Cfg, licens
 	}
 
 	if result == nil {
-		result, err = ReadWebAssetsFromFile(filepath.Join(cfg.StaticRootPath, buildDir, AssetsManifestFile))
+		staticRoot, _ := cfg.StaticRootFS()
+		result, err = ReadWebAssetsFromFS(staticRoot, path.Join(buildDir, AssetsManifestFile))
 		if err == nil {
 			result.PublicPath = PublicPathFor(buildDir)
 			cdn, _ = cfg.GetContentDeliveryURL(license.ContentDeliveryPrefix())
@@ -146,6 +147,17 @@ func readDevServerAssets(ctx context.Context, buildDir string, cfg *setting.Cfg)
 func ReadWebAssetsFromFile(manifestpath string) (*dtos.EntryPointAssets, error) {
 	//nolint:gosec
 	f, err := os.Open(manifestpath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load assets-manifest.json %w", err)
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+	return readWebAssets(f)
+}
+
+func ReadWebAssetsFromFS(fsys fs.FS, name string) (*dtos.EntryPointAssets, error) {
+	f, err := fsys.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load assets-manifest.json %w", err)
 	}

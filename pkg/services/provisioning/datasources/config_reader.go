@@ -2,6 +2,7 @@ package datasources
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -28,6 +29,10 @@ func (cr *configReader) readConfig(ctx context.Context, path string) ([]*configs
 
 	files, err := os.ReadDir(path)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			cr.log.Info("No datasource provisioning directory, skipping", "path", path)
+			return datasourceFiles, nil
+		}
 		cr.log.Error("can't read datasource provisioning files from directory", "path", path, "error", err)
 		return datasourceFiles, nil
 	}

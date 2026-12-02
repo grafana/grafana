@@ -3,6 +3,7 @@ package pluginsources
 import (
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/require"
 
@@ -125,6 +126,24 @@ func TestSources_List(t *testing.T) {
 		require.Equal(t, uris[plugins.ClassExternal], map[string]struct{}{
 			filepath.Join(testdata, "symbolic-plugin-dirs", "plugin"): {},
 		}, "should include external symlinked plugin")
+	})
+
+	t.Run("Core plugins are read from the static root FS when it comes from HomeFS", func(t *testing.T) {
+		staticRootPath := filepath.Join("home", "public")
+		s := ProvideService(&setting.Cfg{StaticRootPath: staticRootPath}, &config.PluginManagementCfg{})
+		s.staticRootFS = fstest.MapFS{
+			"app/plugins/panel/text/plugin.json": {Data: []byte(`{"id":"text","type":"panel","name":"Text"}`)},
+		}
+
+		srcs := s.List(t.Context())
+		require.Len(t, srcs, 1)
+		require.Equal(t, plugins.ClassCore, srcs[0].PluginClass(t.Context()))
+
+		bundles, err := srcs[0].Discover(t.Context())
+		require.NoError(t, err)
+		require.Len(t, bundles, 1)
+		require.Equal(t, "text", bundles[0].Primary.JSONData.ID)
+		require.Equal(t, filepath.Join(staticRootPath, "app", "plugins", "panel", "text"), bundles[0].Primary.FS.Base())
 	})
 }
 

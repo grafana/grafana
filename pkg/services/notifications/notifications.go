@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -76,9 +77,10 @@ func ProvideService(bus bus.Bus, cfg *setting.Cfg, cfgProvider configprovider.Co
 
 	// Parse invalid templates using 'or' logic. Return an error only if no paths are valid.
 	invalidTemplates := make([]string, 0)
+	staticRoot, _ := ns.Cfg.StaticRootFS()
 	for _, pattern := range ns.Cfg.Smtp.TemplatesPatterns {
 		templatePattern := filepath.Join(ns.Cfg.StaticRootPath, pattern)
-		_, err := mailTemplates.ParseGlob(templatePattern)
+		_, err := mailTemplates.ParseFS(staticRoot, strings.TrimPrefix(path.Clean("/"+filepath.ToSlash(pattern)), "/"))
 		if err != nil {
 			invalidTemplates = append(invalidTemplates, templatePattern)
 		}

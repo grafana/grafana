@@ -346,6 +346,13 @@ bin/$(OS)/$(ARCH)/grafana$(if $(filter windows,$(OS)),.exe):
 .PHONY: build-backend
 build-backend: build-go
 
+.PHONY: build-embedfs
+build-embedfs: ## Build a self-contained grafana binary with conf/defaults.ini and the frontend embedded. Builds the frontend first if it is missing.
+	@if [ ! -s public/build/assets-manifest.json ] || [ ! -s public/build-swagger/assets-manifest.json ]; then \
+		$(MAKE) node_modules build-js; \
+	fi
+	$(MAKE) build-go GO_BUILD_TAGS="$(strip $(GO_BUILD_TAGS) embedfs)"
+
 .PHONY: build-air
 build-air: build-go
 	@cp ./bin/grafana ./bin/grafana-air

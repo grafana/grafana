@@ -2,6 +2,7 @@ package alerting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -29,6 +30,10 @@ func (cr *rulesConfigReader) readConfig(ctx context.Context, path string) ([]*Al
 
 	files, err := os.ReadDir(path)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			cr.log.Info("No alerting provisioning directory, skipping", "path", path)
+			return alertFiles, nil
+		}
 		cr.log.Error("can't read alerting provisioning files from directory", "path", path, "error", err)
 		return alertFiles, nil
 	}

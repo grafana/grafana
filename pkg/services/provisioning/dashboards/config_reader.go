@@ -2,6 +2,7 @@ package dashboards
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -102,6 +103,10 @@ func (cr *configReader) readConfig(ctx context.Context) ([]*config, error) {
 
 	files, err := os.ReadDir(cr.path)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			cr.log.Info("No dashboard provisioning directory, skipping", "path", cr.path)
+			return dashboards, nil
+		}
 		cr.log.Error("can't read dashboard provisioning files from directory", "path", cr.path, "error", err)
 		return dashboards, nil
 	}

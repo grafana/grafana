@@ -255,14 +255,17 @@ func (rs *RenderingService) RenderErrorImage(theme models.Theme, err error) (*Re
 	if theme == "" {
 		theme = models.ThemeDark
 	}
-	imgUrl := "public/img/rendering_%s_%s.png"
+	imgName := "rendering_%s_%s.png"
 	if errors.Is(err, ErrTimeout) || errors.Is(err, ErrServerTimeout) {
-		imgUrl = fmt.Sprintf(imgUrl, "timeout", theme)
+		imgName = fmt.Sprintf(imgName, "timeout", theme)
 	} else {
-		imgUrl = fmt.Sprintf(imgUrl, "error", theme)
+		imgName = fmt.Sprintf(imgName, "error", theme)
 	}
 
-	imgPath := filepath.Join(rs.Cfg.HomePath, imgUrl)
+	imgPath, err := rs.imagePath(imgName)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := os.Stat(imgPath); errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -273,10 +276,17 @@ func (rs *RenderingService) RenderErrorImage(theme models.Theme, err error) (*Re
 }
 
 func (rs *RenderingService) renderUnavailableImage() *RenderResult {
-	imgPath := "public/img/rendering_plugin_not_installed.png"
+	return rs.staticImageResult("rendering_plugin_not_installed.png")
+}
 
+func (rs *RenderingService) staticImageResult(name string) *RenderResult {
+	imgPath, err := rs.imagePath(name)
+	if err != nil {
+		rs.log.Error("Failed to get image", "name", name, "error", err)
+		imgPath = filepath.Join(rs.Cfg.HomePath, "public", "img", name)
+	}
 	return &RenderResult{
-		FilePath: filepath.Join(rs.Cfg.HomePath, imgPath),
+		FilePath: imgPath,
 	}
 }
 
@@ -328,10 +338,7 @@ func (rs *RenderingService) render(ctx context.Context, renderType RenderType, o
 		if opts.Theme != "" {
 			theme = opts.Theme
 		}
-		filePath := fmt.Sprintf("public/img/rendering_limit_%s.png", theme)
-		return &RenderResult{
-			FilePath: filepath.Join(rs.Cfg.HomePath, filePath),
-		}, nil
+		return rs.staticImageResult(fmt.Sprintf("rendering_limit_%s.png", theme)), nil
 	}
 
 	if renderType == RenderPDF {

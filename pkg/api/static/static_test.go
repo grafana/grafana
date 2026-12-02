@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/models/usertoken"
@@ -100,6 +101,17 @@ func TestStatic(t *testing.T) {
 			expectedLocation: "/",
 			dir:              tmpDir,
 		},
+	}
+
+	memFS := fstest.MapFS{}
+	for path, content := range testFiles {
+		memFS[path] = &fstest.MapFile{Data: []byte(content)}
+	}
+	for _, tt := range tests {
+		tt.name += " from fs.FS"
+		tt.dir = ""
+		tt.options.FileSystem = FS(memFS)
+		tests = append(tests, tt)
 	}
 
 	for _, tt := range tests {

@@ -2,6 +2,7 @@ package swagger
 
 import (
 	"context"
+	"io/fs"
 	"net"
 	"net/http"
 	"path"
@@ -152,14 +153,22 @@ func (s *swaggerService) mapStatic(m *web.Mux, dir string, prefix string) {
 		cacheControl = "max-age=0, must-revalidate, no-cache"
 	}
 
+	staticRoot, _ := s.cfg.StaticRootFS()
+	sub, err := fs.Sub(staticRoot, path.Join(".", dir))
+	if err != nil {
+		s.log.Error("Failed to map static directory", "dir", dir, "error", err)
+		return
+	}
+
 	m.Use(httpstatic.Static(
-		path.Join(s.cfg.StaticRootPath, dir),
+		"",
 		httpstatic.StaticOptions{
 			SkipLogging: true,
 			Prefix:      prefix,
 			AddHeaders: func(c *web.Context) {
 				c.Resp.Header().Set("Cache-Control", cacheControl)
 			},
+			FileSystem: httpstatic.FS(sub),
 		},
 	))
 }

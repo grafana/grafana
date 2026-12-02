@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -149,10 +149,9 @@ func ProvideAvatarCacheServer(cfg *setting.Cfg) *AvatarCacheServer {
 func newNotFound(cfg *setting.Cfg, logger log.Logger) *Avatar {
 	avatar := &Avatar{}
 
-	// It's safe to ignore gosec warning G304 since the variable part of the file path comes from
-	// a configuration variable.
 	path := filepath.Join(cfg.StaticRootPath, "img", "user_profile.png")
-	if data, err := os.ReadFile(path); err != nil { //nolint:gosec
+	staticRoot, _ := cfg.StaticRootFS()
+	if data, err := fs.ReadFile(staticRoot, "img/user_profile.png"); err != nil {
 		logger.Error("Failed to read user_profile.png", "path", path)
 	} else {
 		avatar.data = data

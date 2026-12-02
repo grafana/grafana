@@ -3,11 +3,14 @@ package rendering
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -132,6 +135,26 @@ func TestRenderErrorImage(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, result)
 	})
+}
+
+func TestExtractStaticImage(t *testing.T) {
+	dataPath := t.TempDir()
+	staticRoot := fstest.MapFS{
+		"img/rendering_error_dark.png": {Data: []byte("png")},
+	}
+
+	p, err := extractStaticImage(staticRoot, dataPath, "rendering_error_dark.png")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dataPath, "embedded", "img", "rendering_error_dark.png"), p)
+	data, err := os.ReadFile(p) //nolint:gosec
+	require.NoError(t, err)
+	assert.Equal(t, "png", string(data))
+
+	_, err = extractStaticImage(staticRoot, dataPath, "rendering_error_dark.png")
+	require.NoError(t, err)
+
+	_, err = extractStaticImage(staticRoot, dataPath, "rendering_error_abc.png")
+	require.ErrorIs(t, err, fs.ErrNotExist)
 }
 
 func TestRenderUnavailableError(t *testing.T) {
