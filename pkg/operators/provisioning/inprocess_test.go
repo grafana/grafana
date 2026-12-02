@@ -16,12 +16,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientrest "k8s.io/client-go/rest"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
+	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
@@ -30,6 +32,8 @@ import (
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch"
 )
 
 const testTimeout = 10 * time.Second
@@ -180,6 +184,96 @@ func TestConnectionControllerService_Run(t *testing.T) {
 	})
 }
 
+func TestConnectionControllerSDKBusPilot(t *testing.T) {
+	featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: true})
+	synctest.Test(t, func(t *testing.T) {
+		reg := prometheus.NewRegistry()
+		api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
+		subscriber := &connectionPilotSubscriber{messages: make(chan nats.MessageHandler, 1), ready: make(chan struct{})}
+		op := NewConnectionOperator(
+			WithConnectionFactory(connection.NewMockFactory(t)),
+			WithKeysLister(func(schema.GroupVersionResource) keysapi.Lister { return nil }),
+			WithInformerMetrics(informer.NewControllerMetrics(reg)),
+		)
+		svc := runInProcess(setting.NewCfg(), reg, provisioningapis.ConnectionControllerServiceName, op,
+			func(context.Context) (*clientrest.Config, error) {
+				return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
+			},
+			inprocess.Options{Tracer: tracing.NewNoopTracerService(), Subscriber: subscriber})
+		done := make(chan error, 1)
+		go func() { done <- svc.Run(t.Context()) }()
+		defer func() {
+			svc.StopAsync()
+			require.NoError(t, <-done)
+		}()
+		synctest.Wait()
+		require.Empty(t, api.listed, "LIST must wait for subscription readiness")
+		require.Len(t, subscriber.messages, 1)
+		handler := <-subscriber.messages
+		subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "")
+		require.Equal(t, subject, subscriber.subject)
+
+		close(subscriber.ready)
+		synctest.Wait()
+		require.Len(t, api.listed, 1, "the initial LIST must use the operator API client")
+		require.Equal(t, "loopback", <-api.listed)
+
+		payload, err := proto.Marshal(&resourcepb.WatchNotification{
+			Type: resourcepb.WatchNotification_ADDED, Namespace: "default", Name: "connection",
+			ResourceVersion: time.Now().Add(-time.Second).UnixMicro(),
+		})
+		require.NoError(t, err)
+		handler(subject, payload)
+		synctest.Wait()
+		require.Len(t, api.read, 1, "the live event must start reconciliation")
+		require.Equal(t, "connection", <-api.read)
+		require.Empty(t, api.listed, "the live event did not need another LIST")
+
+		families, err := reg.Gather()
+		require.NoError(t, err)
+		gauges := map[string]float64{}
+		for _, family := range families {
+			switch family.GetName() {
+			case "grafana_provisioning_informer_bus_ready_subscriptions":
+				gauges[family.GetName()] = family.GetMetric()[0].GetGauge().GetValue()
+			case "grafana_provisioning_informer_event_delivery_latency_seconds":
+				gauges[family.GetName()] = float64(family.GetMetric()[0].GetHistogram().GetSampleCount())
+			}
+		}
+		require.Equal(t, map[string]float64{
+			"grafana_provisioning_informer_bus_ready_subscriptions":        1,
+			"grafana_provisioning_informer_event_delivery_latency_seconds": 1,
+		}, gauges)
+	})
+}
+
+type connectionPilotSubscriber struct {
+	messages chan nats.MessageHandler
+	ready    chan struct{}
+	subject  string
+}
+
+func (*connectionPilotSubscriber) Enabled() bool { return true }
+func (*connectionPilotSubscriber) Started() <-chan struct{} {
+	started := make(chan struct{})
+	close(started)
+	return started
+}
+func (s *connectionPilotSubscriber) Subscribe(_ context.Context, subject string, handler nats.MessageHandler, _ ...nats.SubscribeOption) (nats.Subscription, error) {
+	s.subject = subject
+	s.messages <- handler
+	return s, nil
+}
+func (s *connectionPilotSubscriber) WaitReady(ctx context.Context) error {
+	select {
+	case <-s.ready:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func (*connectionPilotSubscriber) Unsubscribe() error { return nil }
+
 func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
 	t.Helper()
 	reg := prometheus.NewRegistry()
@@ -197,9 +291,19 @@ func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Co
 // connection list and holds watches open until the request is cancelled.
 type fakeConnectionsAPI struct {
 	listed chan string
+	read   chan string
 }
 
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
+	if f.read != nil && path.Base(req.URL.Path) != "connections" {
+		f.read <- path.Base(req.URL.Path)
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404}`)),
+			Request:    req,
+		}, nil
+	}
 	select {
 	case f.listed <- req.URL.Host:
 	default:
