@@ -31,6 +31,7 @@ import {
 import { DOCK_MENU_BUTTON_ID } from './MegaMenu/MegaMenuHeader';
 import { type PageCanvasModel, type PageCanvasProps } from './PageCanvas/types';
 import { SectionSidePanel } from './SectionNav/SectionSidePanel';
+import { getChromeHeaderLevelHeight } from './TopBar/useChromeHeaderHeight';
 
 jest.mock('@grafana/runtime', () => {
   const actual = jest.requireActual('@grafana/runtime');
@@ -187,6 +188,15 @@ const stylesFor = (element: Element) => {
     .map((rule) => rule.style.cssText)
     .join('\n');
 };
+
+/** The `scroll-padding-top` the stylesheets give the root element, the window's scroller; '' when none does. */
+const windowScrollPaddingTop = () =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === 'html')
+    .map((rule) => rule.style.getPropertyValue('scroll-padding-top'))
+    .filter(Boolean)
+    .join(' ');
 
 setBackendSrv(backendSrv);
 setupMockServer();
@@ -719,6 +729,44 @@ describe('AppChrome', () => {
     });
     waitFor(() => {
       expect(screen.queryByRole('link', { name: 'Skip to main content' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('scroll padding under the fixed top bar', () => {
+    it('reserves one header level at the top of the window', async () => {
+      setup(<Page navId="child1">Children</Page>);
+
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(`${getChromeHeaderLevelHeight()}px`));
+    });
+
+    it('reserves both header levels when the toolbar row is shown', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>);
+
+      act(() => {
+        context.chrome.update({ actions: [], megaMenuDocked: true });
+      });
+
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(`${2 * getChromeHeaderLevelHeight()}px`));
+    });
+
+    it('reserves nothing in kiosk mode, which hides the top bar', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>);
+      await waitFor(() => expect(windowScrollPaddingTop()).not.toBe(''));
+
+      act(() => {
+        context.chrome.update({ kioskMode: KioskMode.Full });
+      });
+
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(''));
+    });
+
+    it('reserves nothing at the window when the page scrolls inside its own area, below the top bar', async () => {
+      mockUseMediaQueryMinWidth.mockReturnValue(true);
+      mockUseExtensionSidebarContext.mockReturnValue(openSidebarContext);
+      setup(<Page navId="child1">Children</Page>);
+
+      await screen.findByTestId('ext-sidebar-stub');
+      expect(windowScrollPaddingTop()).toBe('');
     });
   });
 
@@ -1521,6 +1569,19 @@ describe('AppChrome', () => {
       await act(async () => {
         setTestFlags({ 'grafana.assistantPageCanvas': true });
       });
+    });
+
+    it('reserves the top bar at the top of the window only while no canvas contains the page', async () => {
+      setup(<Page navId="child1">Children</Page>);
+      await screen.findByTestId('page-canvas-plugin');
+      const oneLevel = `${getChromeHeaderLevelHeight()}px`;
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(oneLevel));
+
+      act(() => mockPageCanvasPlugin.setCanvas!(canvasModel('report')));
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(''));
+
+      act(() => mockPageCanvasPlugin.setCanvas!(null));
+      await waitFor(() => expect(windowScrollPaddingTop()).toBe(oneLevel));
     });
 
     it('keeps the page mounted as the canvas opens, covers it for a pane tab and shows it for a page tab', async () => {
