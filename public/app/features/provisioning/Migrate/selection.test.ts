@@ -1,10 +1,10 @@
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { type FolderRow } from './hooks/useMigrationData';
 import { resolveSelection } from './selection';
 
 function folder(uid: string, dashboardUids: string[]): FolderRow {
-  const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: resourceKindInfos.dashboard }));
+  const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: CORE_KINDS.dashboard }));
   return {
     uid,
     title: uid,
@@ -17,7 +17,7 @@ function folder(uid: string, dashboardUids: string[]): FolderRow {
 // A synthetic folder grouping playlists, mirroring how Migrate.tsx surfaces
 // folder-less kinds.
 function playlistFolder(uid: string, playlistUids: string[]): FolderRow {
-  const directResources = playlistUids.map((p) => ({ uid: p, title: p, kind: resourceKindInfos.playlist }));
+  const directResources = playlistUids.map((p) => ({ uid: p, title: p, kind: CORE_KINDS.playlist }));
   return {
     uid,
     title: 'Playlists',
@@ -33,7 +33,7 @@ function datasourceFolder(members: Array<{ uid: string; group: string }>): Folde
   const directResources = members.map(({ uid, group }) => ({
     uid,
     title: uid,
-    kind: resourceKindInfos.datasource,
+    kind: CORE_KINDS.datasource,
     group,
   }));
   return {
