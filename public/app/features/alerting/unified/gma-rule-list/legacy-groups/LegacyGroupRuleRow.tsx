@@ -14,10 +14,10 @@ interface LegacyGroupRuleRowProps {
   rule: GrafanaPromRuleDTO;
   interval: string;
   /** Why the rule stays in the group. */
-  note?: string;
+  nonConvertibleReason?: string;
 }
 
-export function LegacyGroupRuleRow({ rule, interval, note }: LegacyGroupRuleRowProps) {
+export function LegacyGroupRuleRow({ rule, interval, nonConvertibleReason }: LegacyGroupRuleRowProps) {
   const titleId = useId();
 
   return (
@@ -33,9 +33,9 @@ export function LegacyGroupRuleRow({ rule, interval, note }: LegacyGroupRuleRowP
         </Stack>
       }
       description={
-        note && (
+        nonConvertibleReason && (
           <Text variant="bodySmall" color="warning">
-            {note}
+            {nonConvertibleReason}
           </Text>
         )
       }

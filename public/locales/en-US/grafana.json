@@ -1502,8 +1502,6 @@
       "legacy-groups": {
         "alert-count_one": "{{count}} alert rule",
         "alert-count_other": "{{count}} alert rules",
-        "changed-elsewhere_one": "{{count}} rule was changed elsewhere and left as it is.",
-        "changed-elsewhere_other": "{{count}} rules were changed elsewhere and left as they are.",
         "check-error": "Could not check the rules",
         "checking": "Checking the rules...",
         "consequences": "Rule UIDs and links stay the same. Alerts from moved rules carry the new folder in their grafana_folder label, so notification policies, silences and grouping that match the old folder stop matching them, and firing alerts may resolve and fire again.",
@@ -1516,6 +1514,7 @@
         "existing-folder-title": "{{path}} already exists",
         "folder-group-count_one": "{{count}} group",
         "folder-group-count_other": "{{count}} groups",
+        "group-empty": "This group has no rules any more",
         "group-interval": "Every {{interval}}",
         "groups-error": "Failed to load groups",
         "hide-rules": "Hide rules in {{group}}",

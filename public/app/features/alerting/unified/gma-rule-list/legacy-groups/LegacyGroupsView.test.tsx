@@ -42,7 +42,8 @@ interface PromGroup {
 }
 
 /**
- * The stack-wide Prometheus rules listing, with the server's word-in-order search on group names and folder paths,
+ * The stack-wide Prometheus rules listing, with the server's exact folder and group filters and its word-in-order
+ * search on group names and folder paths,
  * sorted by folder path as with alertingRuleGroupSortByFolderFullpath. It pages by `groupsPerPage` groups, standing
  * in for the server's rule limit.
  */
@@ -50,12 +51,16 @@ function prometheusRulesHandler(getGroups: () => PromGroup[], groupsPerPage = In
   return http.get('/api/prometheus/grafana/api/v1/rules', ({ request }) => {
     const params = new URL(request.url).searchParams;
     const groupSearch = params.get('search.rule_group');
+    const folderUid = params.get('folder_uid');
+    const groupName = params.get('rule_group');
     const groups = [...getGroups()]
       .sort((a, b) => Number(a.file > b.file) - Number(a.file < b.file))
       .filter(
         (group) =>
           (!groupSearch || (!group.name.startsWith('no_group_for_rule_') && matchesWords(group.name, groupSearch))) &&
-          matchesWords(group.file, params.get('search.folder') ?? '')
+          matchesWords(group.file, params.get('search.folder') ?? '') &&
+          (!folderUid || group.folderUid === folderUid) &&
+          (!groupName || group.name === groupName)
       );
     const start = Number(params.get('group_next_token') ?? 0);
     const end = start + groupsPerPage;
@@ -111,20 +116,17 @@ function setupLegacyGroupsBackend({
   failOnce,
   readOnlyFolders = [],
   failSequenceSearch = false,
-  deleteOnRead,
   failReloadOnce = false,
 }: {
   rules: TestRule[];
   existingSubfolder?: string;
   sequences?: RuleSequence[];
   failFolderCreate?: boolean;
-  /** The first PUTs of this rule (one unless `times` says otherwise) fail with this status. */
-  failOnce?: { uid: string; status: number; times?: number };
+  /** The first PUT of the rule with this UID fails. */
+  failOnce?: string;
   /** Folders where the user can't create rules. */
   readOnlyFolders?: string[];
   failSequenceSearch?: boolean;
-  /** This rule is gone by the time the conversion reads it. */
-  deleteOnRead?: string;
   /** The first listing request after a rule is saved fails, as the reload after a conversion would. */
   failReloadOnce?: boolean;
 }) {
@@ -137,6 +139,7 @@ function setupLegacyGroupsBackend({
       }),
     ])
   );
+  let folderCreated = false;
   const provenance = new Map(rules.map((rule) => [rule.uid, rule.provenance ?? '']));
 
   // Groups by folder and group label, the way the server reads them; ungrouped rules get a placeholder group each.
@@ -163,18 +166,12 @@ function setupLegacyGroupsBackend({
     prometheusRulesHandler(currentGroups),
     http.get(rulesBase, ({ params }) => {
       const rule = stored.get(String(params.name));
-      if (deleteOnRead === params.name) {
-        stored.delete(String(params.name));
-      }
-      return rule && deleteOnRead !== params.name
-        ? HttpResponse.json(rule)
-        : HttpResponse.json({ message: 'not found' }, { status: 404 });
+      return rule ? HttpResponse.json(rule) : HttpResponse.json({ message: 'not found' }, { status: 404 });
     }),
     http.put(rulesBase, async ({ params, request }) => {
-      if (failOnce && params.name === failOnce.uid) {
-        const { status, times = 1 } = failOnce;
-        failOnce = times > 1 ? { ...failOnce, times: times - 1 } : undefined;
-        return HttpResponse.json({ message: 'update failed' }, { status });
+      if (params.name === failOnce) {
+        failOnce = undefined;
+        return HttpResponse.json({ message: 'update failed' }, { status: 500 });
       }
       const body = (await request.json()) as AlertRule;
       if (!stored.has(String(params.name))) {
@@ -214,9 +211,11 @@ function setupLegacyGroupsBackend({
         )
       : getRuleSequenceSearchHandler(sequences),
     http.post('/apis/folder.grafana.app/v1beta1/namespaces/:namespace/folders', async ({ request }) => {
-      if (failFolderCreate) {
+      // A second create would make a duplicate folder; folder search doesn't list the first one in these tests.
+      if (failFolderCreate || folderCreated) {
         return HttpResponse.json({ message: 'should not create' }, { status: 500 });
       }
+      folderCreated = true;
       const body = (await request.json()) as { spec: { title: string } };
       return HttpResponse.json(
         folderFactory.inFolder('platform').build({ metadata: { name: 'new-cpu' }, spec: { title: body.spec.title } })
@@ -482,6 +481,41 @@ describe('LegacyGroupsView', () => {
     expect(screen.queryByRole('button', { name: 'Expand cpu' })).not.toBeInTheDocument();
   });
 
+  it('lists only the rules still in the group when the drawer opens', async () => {
+    setupLegacyGroupsBackend({
+      rules: [
+        { uid: 'a', title: 'High CPU' },
+        { uid: 'b', title: 'CPU steal' },
+      ],
+    });
+    const { user } = await expandPlatform();
+    expect(await screen.findByText('2 alert rules')).toBeInTheDocument();
+
+    // Someone moves "CPU steal" out of the group after the list loaded.
+    server.use(
+      prometheusRulesHandler(() => [promGroup('Platform', 'platform', 'cpu', [{ uid: 'a', name: 'High CPU' }])])
+    );
+    await user.click(screen.getByRole('button', { name: 'Convert cpu to subfolder' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const moves = await within(dialog).findByRole('list', { name: 'Moves (1)' });
+    expect(within(moves).getByText('High CPU')).toBeInTheDocument();
+    expect(within(dialog).queryByText('CPU steal')).not.toBeInTheDocument();
+  });
+
+  it('says the group is empty when its rules are gone by the time the drawer opens', async () => {
+    setupLegacyGroupsBackend({ rules: [{ uid: 'a', title: 'High CPU' }] });
+    const { user } = await expandPlatform();
+    expect(await screen.findByText('1 alert rule')).toBeInTheDocument();
+
+    server.use(prometheusRulesHandler(() => []));
+    await user.click(screen.getByRole('button', { name: 'Convert cpu to subfolder' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('This group has no rules any more')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Convert' })).toBeDisabled();
+  });
+
   it('moves the rules into an existing folder of the same name instead of creating one', async () => {
     setupLegacyGroupsBackend({
       rules: [{ uid: 'a', title: 'High CPU' }],
@@ -505,7 +539,7 @@ describe('LegacyGroupsView', () => {
         { uid: 'a', title: 'High CPU' },
         { uid: 'b', title: 'CPU steal' },
       ],
-      failOnce: { uid: 'b', status: 500 },
+      failOnce: 'b',
     });
 
     const { user } = await expandPlatform();
@@ -517,33 +551,13 @@ describe('LegacyGroupsView', () => {
     expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
-  it('counts a rule changed elsewhere once when a retry fails again', async () => {
-    setupLegacyGroupsBackend({
-      rules: [
-        { uid: 'a', title: 'High CPU' },
-        { uid: 'b', title: 'CPU steal' },
-      ],
-      deleteOnRead: 'a',
-      failOnce: { uid: 'b', status: 500, times: 2 },
-    });
-
-    const { user } = await expandPlatform();
-    const dialog = await convertCpu(user);
-
-    expect(await within(dialog).findByText('1 rule was changed elsewhere and left as it is.')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
-
-    expect(await within(dialog).findByText('0 of 2 rules moved')).toBeInTheDocument();
-    expect(within(dialog).getByText('1 rule was changed elsewhere and left as it is.')).toBeInTheDocument();
-  });
-
   it('drops the moved rules from the group when the drawer is closed after a failure', async () => {
     setupLegacyGroupsBackend({
       rules: [
         { uid: 'a', title: 'High CPU' },
         { uid: 'b', title: 'CPU steal' },
       ],
-      failOnce: { uid: 'b', status: 500 },
+      failOnce: 'b',
     });
 
     const { user } = await expandPlatform();
@@ -562,15 +576,6 @@ describe('LegacyGroupsView', () => {
 
     expect(await screen.findByText('Failed to load more results')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
-  });
-
-  it('moves a rule that someone else saved during the conversion by reading it again', async () => {
-    setupLegacyGroupsBackend({ rules: [{ uid: 'a', title: 'High CPU' }], failOnce: { uid: 'a', status: 409 } });
-
-    const { user } = await expandPlatform();
-    await convertCpu(user);
-
     expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 
@@ -656,20 +661,5 @@ describe('LegacyGroupsView', () => {
     const dialog = await screen.findByRole('dialog');
     const stays = await within(dialog).findByRole('list', { name: 'Stays in the group (1)' });
     expect(within(stays).getByText('High CPU').closest('li')).toHaveTextContent('Couldn’t check rule sequences');
-  });
-
-  it('drops a rule deleted during the conversion and moves the others', async () => {
-    setupLegacyGroupsBackend({
-      rules: [
-        { uid: 'a', title: 'High CPU' },
-        { uid: 'b', title: 'CPU steal' },
-      ],
-      deleteOnRead: 'a',
-    });
-
-    const { user } = await expandPlatform();
-    await convertCpu(user);
-
-    expect(await screen.findByText('No legacy groups')).toBeInTheDocument();
   });
 });

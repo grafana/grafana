@@ -17,7 +17,9 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { Prompt } from 'app/core/components/FormPrompt/Prompt';
-import { useAppNotification } from 'app/core/copy/appNotification';
+import { createSuccessNotification } from 'app/core/copy/appNotification';
+import { notifyApp } from 'app/core/reducers/appNotification';
+import { useDispatch } from 'app/types/store';
 import { type GrafanaPromRuleDTO, type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { makeFolderAlertsLink, stringifyErrorLike } from '../../utils/misc';
@@ -25,54 +27,45 @@ import { formatPrometheusDuration } from '../../utils/time';
 import { RuleRowList } from '../rule-row/RuleRowList';
 
 import { LegacyGroupRuleRow } from './LegacyGroupRuleRow';
-import { type StayReason, useConvertGroup } from './convertGroup';
-import { useConversionPlan } from './useConversionPlan';
+import { useConvertGroup } from './convertGroup';
+import { type ConversionPlan, type NonConvertibleReason, usePrepareGroupConversion } from './usePrepareGroupConversion';
 
 interface ConvertGroupDrawerProps {
   group: GrafanaPromRuleGroupDTO;
   /** Titles from the outermost folder down to the group's folder. */
   folderPath: string[];
-  /** The subfolder an earlier run on this page created, which the folder search may not list yet. */
-  createdFolderUid?: string;
-  onFolderCreated: (uid: string) => void;
   /** `groupChanged`: some rules left the group, so the list must reload. */
   onClose: (groupChanged: boolean) => void;
 }
 
-export function ConvertGroupDrawer({
-  group,
-  folderPath,
-  createdFolderUid,
-  onFolderCreated,
-  onClose,
-}: ConvertGroupDrawerProps) {
-  const notifyApp = useAppNotification();
-  const title = group.name.trim();
-  const targetPath = [...folderPath, title].join(' / ');
+export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupDrawerProps) {
+  const dispatch = useDispatch();
+
   const interval = formatPrometheusDuration(group.interval * 1000);
 
-  const { plan, targetUid, reservedTitle, checking, checkError } = useConversionPlan(group, title, createdFolderUid);
+  const { plan, subfolderTitle, targetUid, reservedTitle, checking, checkError } = usePrepareGroupConversion(group);
+  const targetPath = [...folderPath, subfolderTitle].join(' / ');
   const ready = !checking && !checkError;
 
   const { progress, convert } = useConvertGroup({
     group,
-    rules: plan.moves,
+    subfolderTitle,
+    rules: plan.convertible,
     folderUid: targetUid,
-    onFolderCreated,
-    onDone: (result, folderUid) => {
-      notifyApp.success(
-        t('alerting.gma-rule-list.legacy-groups.converted', '', {
-          count: result.movedUids.length,
-          path: targetPath,
-          interpolation: { escapeValue: false },
-          defaultValue_one: 'Moved {{count}} rule to {{path}}',
-          defaultValue_other: 'Moved {{count}} rules to {{path}}',
-        }),
-        '',
-        <TextLink href={makeFolderAlertsLink(folderUid, title)}>
+    onDone: (movedCount, folderUid) => {
+      const message = t('alerting.gma-rule-list.legacy-groups.converted', '', {
+        count: movedCount,
+        path: targetPath,
+        interpolation: { escapeValue: false },
+        defaultValue_one: 'Moved {{count}} rule to {{path}}',
+        defaultValue_other: 'Moved {{count}} rules to {{path}}',
+      });
+      const link = (
+        <TextLink href={makeFolderAlertsLink(folderUid, subfolderTitle)}>
           <Trans i18nKey="alerting.gma-rule-list.legacy-groups.open-folder">Open folder</Trans>
         </TextLink>
       );
+      dispatch(notifyApp(createSuccessNotification(message, '', undefined, link)));
       onClose(true);
     },
   });
@@ -81,7 +74,7 @@ export function ConvertGroupDrawer({
   useBeforeUnload(running, leaveWarning);
 
   // Reported only on close: reloading the list while open would replace the group and restart its checks.
-  const close = () => onClose(progress.movedUids.length + progress.changedUids.length > 0);
+  const close = () => onClose(progress.movedUids.length > 0);
 
   return (
     <Drawer
@@ -120,7 +113,7 @@ export function ConvertGroupDrawer({
                   </Trans>
                 </Alert>
               ) : (
-                <TargetText nothingMoves={plan.moves.length === 0} exists={Boolean(targetUid)} path={targetPath} />
+                <TargetText plan={plan} exists={Boolean(targetUid)} path={targetPath} />
               )}
               <Text color="secondary">
                 <Trans i18nKey="alerting.gma-rule-list.legacy-groups.interval" values={{ interval }}>
@@ -142,20 +135,11 @@ export function ConvertGroupDrawer({
                   severity="error"
                   title={t('alerting.gma-rule-list.legacy-groups.partial', '{{moved}} of {{total}} rules moved', {
                     moved: progress.movedUids.length,
-                    total: plan.moves.length,
+                    total: plan.convertible.length,
                   })}
                 >
                   {stringifyErrorLike(progress.error)}
                 </Alert>
-              )}
-              {progress.changedUids.length > 0 && (
-                <Text color="secondary">
-                  {t('alerting.gma-rule-list.legacy-groups.changed-elsewhere', '', {
-                    count: progress.changedUids.length,
-                    defaultValue_one: '{{count}} rule was changed elsewhere and left as it is.',
-                    defaultValue_other: '{{count}} rules were changed elsewhere and left as they are.',
-                  })}
-                </Text>
               )}
             </Stack>
           </Box>
@@ -169,7 +153,7 @@ export function ConvertGroupDrawer({
                 <Text>
                   <Trans
                     i18nKey="alerting.gma-rule-list.legacy-groups.progress"
-                    values={{ moved: progress.movedUids.length, total: plan.moves.length }}
+                    values={{ moved: progress.movedUids.length, total: plan.convertible.length }}
                   >
                     Moving rules: {'{{moved}}'} of {'{{total}}'} done
                   </Trans>
@@ -180,7 +164,7 @@ export function ConvertGroupDrawer({
               </Button>
               <Button
                 onClick={() => void convert()}
-                disabled={checking || Boolean(checkError) || reservedTitle || plan.moves.length === 0 || running}
+                disabled={checking || Boolean(checkError) || reservedTitle || plan.convertible.length === 0 || running}
                 icon={running ? 'spinner' : undefined}
               >
                 {progress.state === 'failed' ? (
@@ -197,17 +181,20 @@ export function ConvertGroupDrawer({
                 <Stack direction="column" gap={2}>
                   <RuleSection
                     title={t('alerting.gma-rule-list.legacy-groups.moves', 'Moves ({{moveCount}})', {
-                      moveCount: plan.moves.length,
+                      moveCount: plan.convertible.length,
                     })}
-                    rules={plan.moves.map((rule) => ({ rule }))}
+                    rules={plan.convertible.map((rule) => ({ rule }))}
                     interval={interval}
                   />
-                  {plan.stays.length > 0 && (
+                  {plan.nonConvertible.length > 0 && (
                     <RuleSection
                       title={t('alerting.gma-rule-list.legacy-groups.stays', 'Stays in the group ({{stayCount}})', {
-                        stayCount: plan.stays.length,
+                        stayCount: plan.nonConvertible.length,
                       })}
-                      rules={plan.stays.map(({ rule, reason }) => ({ rule, note: stayReasonText(reason) }))}
+                      rules={plan.nonConvertible.map(({ rule, reason }) => ({
+                        rule,
+                        nonConvertibleReason: nonConvertibleReasonText(reason),
+                      }))}
                       interval={interval}
                     />
                   )}
@@ -221,8 +208,22 @@ export function ConvertGroupDrawer({
   );
 }
 
-function TargetText({ nothingMoves, exists, path }: { nothingMoves: boolean; exists: boolean; path: string }) {
-  if (nothingMoves) {
+interface TargetTextProps {
+  plan: ConversionPlan;
+  exists: boolean;
+  path: string;
+}
+
+function TargetText({ plan, exists, path }: TargetTextProps) {
+  if (plan.convertible.length === 0 && plan.nonConvertible.length === 0) {
+    return (
+      <Alert
+        severity="info"
+        title={t('alerting.gma-rule-list.legacy-groups.group-empty', 'This group has no rules any more')}
+      />
+    );
+  }
+  if (plan.convertible.length === 0) {
     return (
       <Alert
         severity="info"
@@ -260,7 +261,7 @@ function TargetText({ nothingMoves, exists, path }: { nothingMoves: boolean; exi
 
 interface RuleSectionProps {
   title: string;
-  rules: Array<{ rule: GrafanaPromRuleDTO; note?: string }>;
+  rules: Array<{ rule: GrafanaPromRuleDTO; nonConvertibleReason?: string }>;
   interval: string;
 }
 
@@ -273,16 +274,21 @@ function RuleSection({ title, rules, interval }: RuleSectionProps) {
         <Text weight="medium">{title}</Text>
       </div>
       <RuleRowList aria-label={title}>
-        {rules.map(({ rule, note }) => (
-          <LegacyGroupRuleRow key={rule.uid} rule={rule} interval={interval} note={note} />
+        {rules.map(({ rule, nonConvertibleReason }) => (
+          <LegacyGroupRuleRow
+            key={rule.uid}
+            rule={rule}
+            interval={interval}
+            nonConvertibleReason={nonConvertibleReason}
+          />
         ))}
       </RuleRowList>
     </Stack>
   );
 }
 
-// Provisioned and plugin rules need no note: the row shows their origin badge.
-function stayReasonText(reason: StayReason): string | undefined {
+// Provisioned and plugin rules need no text: the row shows their origin badge.
+function nonConvertibleReasonText(reason: NonConvertibleReason): string | undefined {
   switch (reason) {
     case 'provisioned':
     case 'plugin':

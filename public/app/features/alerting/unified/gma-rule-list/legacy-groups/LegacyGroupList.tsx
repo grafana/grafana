@@ -37,7 +37,6 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
 
   // Here rather than in the row: a row scrolled out of the virtual window unmounts.
   const [converting, setConverting] = useState<{ group: GrafanaPromRuleGroupDTO; folderPath: string[] }>();
-  const [createdFolders, setCreatedFolders] = useState<Record<string, string>>({});
 
   // currentData, not data: data still holds the previous search's result while a new one loads.
   const { currentData, isFetching, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
@@ -122,13 +121,7 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
         </div>
       )}
       {converting && (
-        <ConvertGroupDrawer
-          group={converting.group}
-          folderPath={converting.folderPath}
-          createdFolderUid={createdFolders[groupKey(converting.group)]}
-          onFolderCreated={(uid) => setCreatedFolders((prev) => ({ ...prev, [groupKey(converting.group)]: uid }))}
-          onClose={onDrawerClose}
-        />
+        <ConvertGroupDrawer group={converting.group} folderPath={converting.folderPath} onClose={onDrawerClose} />
       )}
     </>
   );
@@ -233,10 +226,6 @@ function toListRows(folders: LegacyGroupsFolder[], expanded: OpenGroupsByFolder)
     );
     return [folderRow, ...groupRows];
   });
-}
-
-function groupKey(group: GrafanaPromRuleGroupDTO) {
-  return `${group.folderUid}/${group.name}`;
 }
 
 /** Folders in API order: by full path with alertingRuleGroupSortByFolderFullpath. */
