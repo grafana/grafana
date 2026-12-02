@@ -23,5 +23,5 @@ type Service interface {
 // Callers that validate writes themselves skip it for those plugins, so a
 // write is validated once.
 type SettingsAPIWriter interface {
-	WritesThroughSettingsAPI(ctx context.Context, pluginID string) bool
+	WritesThroughSettingsAPI(ctx context.Context, pluginID string, orgID int64) bool
 }

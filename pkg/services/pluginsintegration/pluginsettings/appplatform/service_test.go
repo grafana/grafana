@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/settingsschema"
@@ -57,7 +58,7 @@ func TestRouting(t *testing.T) {
 			s.enabled = tc.enabled
 			ctx := userContext()
 
-			require.Equal(t, tc.api, s.WritesThroughSettingsAPI(ctx, pluginID))
+			require.Equal(t, tc.api, s.WritesThroughSettingsAPI(ctx, pluginID, 1))
 
 			got, err := s.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{PluginID: pluginID, OrgID: 1})
 			require.NoError(t, err)
@@ -87,6 +88,27 @@ func TestGetWithoutOrgReadsSQL(t *testing.T) {
 	got, err := s.GetPluginSettingByPluginID(context.Background(), &pluginsettings.GetByPluginIDArgs{PluginID: pluginID})
 	require.NoError(t, err)
 	require.Same(t, stored, got)
+}
+
+// With a stack id, org 2 shares org 1's namespace, so it stays in SQL.
+func TestOrgWithoutOwnNamespaceUsesSQL(t *testing.T) {
+	stored := &pluginsettings.DTO{PluginID: pluginID}
+	api := newUnifiedAPI()
+	api.put("stacks-42", &apppluginV0.Settings{})
+	s := newTestService(newLegacy(map[string]*pluginsettings.DTO{pluginID: stored}), fakeRegistry{pluginID: app(pluginID)}, fakeModes{pluginID: contract.StorageModeUnified}, api, api)
+	s.namespacer = request.GetNamespaceMapper(&setting.Cfg{StackID: "42"})
+	ctx := userContext()
+
+	require.True(t, s.WritesThroughSettingsAPI(ctx, pluginID, 1))
+	require.False(t, s.WritesThroughSettingsAPI(ctx, pluginID, 2))
+
+	got, err := s.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{PluginID: pluginID, OrgID: 2})
+	require.NoError(t, err)
+	require.Same(t, stored, got)
+
+	require.NoError(t, s.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{PluginID: pluginID, OrgID: 2}))
+	require.Empty(t, api.writes)
+	require.Len(t, s.legacy.updates, 1)
 }
 
 func TestUnifiedWrites(t *testing.T) {

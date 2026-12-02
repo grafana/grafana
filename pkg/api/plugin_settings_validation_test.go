@@ -79,7 +79,9 @@ type settingsAPIWriterFake struct {
 	*pluginsettings.FakePluginSettings
 }
 
-func (settingsAPIWriterFake) WritesThroughSettingsAPI(context.Context, string) bool { return true }
+func (settingsAPIWriterFake) WritesThroughSettingsAPI(context.Context, string, int64) bool {
+	return true
+}
 
 // secretsSetFake reports secrets as already stored, as the real service
 // does after decrypting them.
