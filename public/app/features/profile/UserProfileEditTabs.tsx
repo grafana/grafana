@@ -35,7 +35,8 @@ export function UserProfileEditTabs(props: Props): ReactElement {
                 label={title}
                 active={activeTab?.tabId === tabId}
                 onChangeTab={() => setActiveTab(tabId)}
-                data-testid={selectors.components.UserProfile.extensionPointTab(tabId)}
+                // Plugins' end-to-end tests find a tab by this id, so it keeps the lower-cased title the tab id was.
+                data-testid={selectors.components.UserProfile.extensionPointTab(title.toLowerCase())}
               />
             );
           })}
@@ -108,6 +109,8 @@ function convertQueryParamToTabId(queryParam: UrlQueryValue) {
   return convertTitleToTabId(queryParam);
 }
 
+// Lower-case kebab-case, like the rest of a URL: a tab titled "IRM settings" is ?tab=irm-settings, not
+// ?tab=irm+settings. Query values go through this too, so a link with the old id (with spaces) still opens its tab.
 function convertTitleToTabId(title: string) {
-  return title.toLowerCase();
+  return title.trim().toLowerCase().replace(/\s+/g, '-');
 }
