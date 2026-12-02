@@ -1005,10 +1005,6 @@
       "label-search-by-name-or-type": "Search by name or type",
       "placeholder-search": "Search"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contact Points",
-      "label-notification-templates": "Notification Templates"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "add contact point",
       "aria-label-export-all": "export all",
@@ -2670,10 +2666,6 @@
       "title-error-loading-alertmanager-config": "Error loading Alertmanager config",
       "title-notification-policies-have-changed": "Notification policies have changed"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Notification Policies",
-      "label-time-intervals": "Time intervals"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "View notification policy tree"
     },
@@ -2719,10 +2711,6 @@
       },
       "text-loading-notification-templates": "Loading notification templates",
       "title-failed-to-fetch-notification-templates": "Failed to fetch notification templates"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "New notification template",
-      "create-notification-templates-customize-notifications": "Create notification templates to customize your notifications."
     },
     "notifications-list": {
       "error-fetching": "Error fetching notifications",
@@ -13809,12 +13797,6 @@
       "menu": "Grafana Assistant layout",
       "move": "Move Assistant",
       "navigation-assistant-page": "Navigation, Assistant and page",
-      "navigation-page-assistant": "Navigation, page and Assistant",
-      "navigation-page-assistant-below": "Navigation and page with Assistant below",
-      "navigation-page-floating-assistant": "Navigation and page with floating Assistant",
-      "page-assistant": "Page and Assistant",
-      "page-assistant-below": "Page with Assistant below",
-      "page-floating-assistant": "Page with floating Assistant",
       "page-only": "Page only",
       "pop-out": "Pop out",
       "right": "Right"
@@ -15601,9 +15583,18 @@
     },
     "migrate": {
       "all-resources": "All resources",
+      "badge-parent-unsupported": "Parent contains unsupported resources",
+      "badge-unsupported": "Contains unsupported resources",
       "branch-description-generated": "Grafana creates this branch and opens the pull request for you. Edit the name to use a different branch.",
       "branch-label": "Target branch",
       "branch-must-differ": "Choose a branch other than the configured branch ({{branch}})",
+      "checking-unsupported": "Checking folders for unsupported resources...",
+      "counts-error-body": "You may still migrate these folders but they may contain resources that will be orphaned.",
+      "counts-error-more_one": "and {{count}} more folder",
+      "counts-error-more_other": "and {{count}} more folders",
+      "counts-error-status": "Request failed ({{status}})",
+      "counts-error-title": "Failed to retrieve whether the folders contain all supported resources",
+      "counts-error-unknown": "Request failed",
       "drawer-cancel": "Cancel",
       "drawer-description": "All resources not yet managed by Git will be migrated into the selected repository. This is a one-time operation.",
       "drawer-description-selective_one": "{{count}} selected resource (and the folder that contains it) will be migrated into the selected repository. This is a one-time operation.",
@@ -15633,6 +15624,7 @@
       "migrate-button-selected": "Migrate selected",
       "migrate-everything": "Migrate everything",
       "n-of-m-managed": "{{managed}} of {{total}} managed",
+      "not-supported": "Not supported",
       "partial-error-body": "{{kinds}} aren't shown below, so this list is incomplete. Selecting everything here migrates only the resources listed; use Migrate everything to include all unmanaged resources, or refresh to load the full list.",
       "partial-error-title": "Some resource types could not be loaded",
       "repo-description": "The repository your resources will be migrated into.",
@@ -15661,11 +15653,19 @@
       "resources-to-migrate-migrate-selected_one": "Migrate selected ({{count}})",
       "resources-to-migrate-migrate-selected_other": "Migrate selected ({{count}})",
       "resources-to-migrate-search": "Search folders and resources",
-      "resources-to-migrate-subtitle": "Pick whole folders, or individual resources within them. Selecting a folder also selects everything in its subfolders.",
+      "resources-to-migrate-subtitle": "Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.",
       "retain-resources-description": "Keep the migrated resources on this instance while the pull request is open, so they stay live until the branch is merged. These resources must be manually deleted before the pull request is merged or else there will be errors during sync due to conflicting resources.",
       "retain-resources-label": "Keep existing resources during review",
       "retain-resources-warning-body": "You must delete the migrated resources yourself before merging the pull request. If they still exist when the branch merges, they will conflict with the incoming managed resources and will not be reconciled.",
       "retain-resources-warning-title": "Delete these resources before merging",
+      "unsupported-alert-rules_one": "{{count}} alert rule",
+      "unsupported-alert-rules_other": "{{count}} alert rules",
+      "unsupported-library-panels_one": "{{count}} library panel",
+      "unsupported-library-panels_other": "{{count}} library panels",
+      "unsupported-recording-rules_one": "{{count}} recording rule",
+      "unsupported-recording-rules_other": "{{count}} recording rules",
+      "unsupported-variables_one": "{{count}} variable",
+      "unsupported-variables_other": "{{count}} variables",
       "workflow-branch-description": "Write the migrated resources to a new branch and open a pull request for review.",
       "workflow-branch-title": "Open a pull request",
       "workflow-label": "How should changes be applied?",
@@ -15942,6 +15942,7 @@
       "status-filter-warning": "Warnings",
       "status-pending": "Pending",
       "status-synced": "Synced",
+      "type-file": "File",
       "view": "View"
     },
     "resource-view": {
