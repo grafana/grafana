@@ -44,7 +44,15 @@ export function RuleEvaluationIntervalField({ inputId, description }: RuleEvalua
         noMargin
         data-testid={EVALUATION_INTERVAL_FIELD_TEST_ID}
         label={t('alerting.rule-form.evaluation.interval-label', 'Evaluation interval')}
-        description={description}
+        description={
+          <>
+            {description && <>{description} </>}
+            {t(
+              'alerting.rule-form.evaluation.interval-description',
+              'Pick a preset or type a custom interval in 10-second increments, such as 2m30s.'
+            )}
+          </>
+        }
         error={errors.evaluateEvery?.message}
         invalid={Boolean(errors.evaluateEvery?.message)}
         htmlFor={id}
