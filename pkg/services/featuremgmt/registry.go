@@ -533,6 +533,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "datasources.chunkedQueries",
+			Description: "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+			Stage:       FeatureStageExperimental,
+			Expression:  "false",
+			Owner:       grafanaDatasourcesCoreServicesSquad,
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "datasourceLegacyIdApi",
 			Description:     "Register legacy datasource apis that use the numeric id",
 			Stage:           FeatureStageExperimental,
@@ -3156,15 +3164,6 @@ var (
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
-		},
-		{
-			Name:         "datetime.useLuxon",
-			Description:  "Uses the Luxon-backed compatibility implementation for Grafana date and time APIs",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaFrontendPlatformSquad,
-			HideFromDocs: true,
-			Expression:   "true",
-			Generate:     Generate{Go: true},
 		},
 		{
 			Name:        "grafana.preserveDashboardLoginTabTitle",
