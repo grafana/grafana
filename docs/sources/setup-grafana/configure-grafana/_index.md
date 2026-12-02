@@ -904,7 +904,13 @@ The Meticulous project's browser-visible recording token, not its secret API tok
 Override with `GF_METICULOUS_RECORDING_TOKEN`.
 This replaces `[analytics] meticulous_ai_recording_token`.
 
-When a settings service is configured, the frontend service applies the stack's `[meticulous]` settings to each request. Keep `enabled = false` in shared process configuration and enable recording only in the intended stack's configuration. If the stack settings can't be fetched, the process configuration is used. Without a settings service, local INI or environment settings apply to all requests served by that process.
+#### `allowed_namespaces`
+
+A space-separated list of tenant namespaces approved for recording in shared frontend services. Empty by default, which disables recording when a settings service is configured. Configure this in the frontend process; tenant overrides cannot change it. Override with `GF_METICULOUS_ALLOWED_NAMESPACES`.
+
+When a settings service is configured, the frontend service applies stored per-tenant overrides from unified storage (`source: us`). Recording also requires an approved namespace, `enabled = true`, and a non-empty token. Missing or unapproved namespaces cannot record. Keep `enabled = false` in shared process configuration and enable recording only through the intended tenant's stored overrides. If fetching overrides fails, process settings apply subject to the namespace allowlist.
+
+Without a settings service, local INI or environment settings apply and the namespace allowlist is not required.
 
 <hr />
 

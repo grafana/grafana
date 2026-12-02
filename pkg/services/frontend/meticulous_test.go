@@ -73,19 +73,14 @@ func TestFrontendService_MeticulousPerStack(t *testing.T) {
 			cfg := setting.NewCfg()
 			cfg.StaticRootPath = setupTestWebAssets(t)
 			cfg.Env = setting.Dev
-			cfg.Meticulous = setting.MeticulousSettings{Production: true}
+			cfg.Meticulous = setting.MeticulousSettings{Production: true, AllowedNamespaces: []string{"stacks-play", "stacks-dev", "stacks-disabled", "stacks-missing-token", "stacks-error"}}
 			service := createTestService(t, cfg)
 			service.settingsService = &mockSettingsService{
 				listAsIni: func(ctx context.Context, selector metav1.LabelSelector) (*ini.File, error) {
-					if selector.MatchLabels["section"] != "meticulous" {
-						if request.NamespaceValue(ctx) == "stacks-analytics-error" {
-							return nil, assert.AnError
-						}
-						return ini.Empty(), nil
-					}
+					require.Equal(t, []string{"us"}, selector.MatchExpressions[1].Values)
 					switch request.NamespaceValue(ctx) {
-					case "stacks-play", "stacks-analytics-error":
-						return ini.Load([]byte("[meticulous]\nenabled = true\nrecording_token = play-token\nproduction = true\n"))
+					case "stacks-play", "stacks-unapproved":
+						return ini.Load([]byte("[meticulous]\nenabled = true\nrecording_token = play-token\nproduction = true\nallowed_namespaces = stacks-unapproved\n"))
 					case "stacks-dev":
 						return ini.Load([]byte("[meticulous]\nenabled = true\nrecording_token = dev-token\nproduction = false\n"))
 					case "stacks-disabled":
@@ -114,7 +109,7 @@ func TestFrontendService_MeticulousPerStack(t *testing.T) {
 				{"stacks-disabled", "disabled.example.com", "", false},
 				{"stacks-missing-token", "missing.example.com", "", false},
 				{"stacks-error", "error.example.com", "", false},
-				{"stacks-analytics-error", "play.grafana.org", "play-token", true},
+				{"stacks-unapproved", "play.grafana.org", "", false},
 				{"", "play.grafana.org", "", false},
 			} {
 				t.Run(tc.namespace+"/"+tc.host, func(t *testing.T) {
@@ -135,7 +130,7 @@ func TestFrontendService_MeticulousPerStack(t *testing.T) {
 					}
 				})
 			}
-			assert.Equal(t, setting.MeticulousSettings{Production: true}, cfg.Meticulous)
+			assert.False(t, cfg.Meticulous.Enabled)
 		})
 	}
 }

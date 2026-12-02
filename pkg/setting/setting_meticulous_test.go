@@ -15,6 +15,7 @@ func TestMeticulousSettings(t *testing.T) {
 		env    map[string]string
 		want   MeticulousSettings
 	}{
+		{name: "allowlist", config: "[meticulous]\nallowed_namespaces = stacks-35611 stacks-123\n", want: MeticulousSettings{Production: true, AllowedNamespaces: []string{"stacks-35611", "stacks-123"}}},
 		{name: "defaults", want: MeticulousSettings{Production: true}},
 		{
 			name:   "ini",
@@ -51,6 +52,9 @@ func TestMeticulousSettings(t *testing.T) {
 			require.NoError(t, os.WriteFile(file, []byte(tc.config), 0600))
 			cfg := NewCfg()
 			require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: file}))
+			if tc.want.AllowedNamespaces == nil {
+				tc.want.AllowedNamespaces = []string{}
+			}
 			require.Equal(t, tc.want, cfg.Meticulous)
 		})
 	}
