@@ -412,26 +412,36 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 	}}}
 	s.externalLexical = lexical
 
+	const get = group + "/" + plural + ":get"
+	const update = group + "/" + plural + ":update"
 	for _, tc := range []struct {
-		name, identityNamespace, requestedNamespace, grant string
-		identity                                           authlib.IdentityType
-		want                                               codes.Code
-		missingMode                                        string
+		name, identityNamespace, requestedNamespace string
+		identity                                    authlib.IdentityType
+		direct, delegated                           []string
+		tokenless                                   bool
+		want                                        codes.Code
+		missingMode                                 string
 	}{
-		{"allowed", "*", "", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.OK, ""},
-		{"missing read grant", "*", "", group + "/" + plural + ":update", authlib.TypeAccessPolicy, codes.PermissionDenied, "direct"},
-		{"missing delegated grant", "*", "", group + "/" + plural + ":update", authlib.TypeUser, codes.PermissionDenied, "delegated"},
-		{"namespaced caller", "stacks-1", "", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied, ""},
-		{"user cannot call directly", "*", "", group + "/" + plural + ":get", authlib.TypeUser, codes.PermissionDenied, ""},
-		{"private marker", "*", "**cluster**", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied, ""},
-		{"private quota key", "*", "**cluster**:service-hash", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied, ""},
-		{"tenant query cannot see cluster", "*", "stacks-1", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.NotFound, ""},
+		{name: "allowed", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.OK},
+		{name: "missing read grant", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{update}, want: codes.PermissionDenied, missingMode: "direct"},
+		{name: "missing delegated grant", identityNamespace: "*", identity: authlib.TypeUser, direct: []string{get}, delegated: []string{update}, want: codes.PermissionDenied, missingMode: "delegated"},
+		{name: "tokenless caller", identityNamespace: "*", identity: authlib.TypeAccessPolicy, tokenless: true, want: codes.PermissionDenied},
+		{name: "verified token without grants", identityNamespace: "*", identity: authlib.TypeAccessPolicy, want: codes.PermissionDenied, missingMode: "direct"},
+		{name: "namespaced caller", identityNamespace: "stacks-1", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "user cannot call directly", identityNamespace: "*", identity: authlib.TypeUser, delegated: []string{get}, want: codes.PermissionDenied},
+		{name: "private marker", identityNamespace: "*", requestedNamespace: "**cluster**", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "private quota key", identityNamespace: "*", requestedNamespace: "**cluster**:service-hash", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "tenant query cannot see cluster", identityNamespace: "*", requestedNamespace: "stacks-1", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.NotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
-				Type: tc.identity, Namespace: tc.identityNamespace, AccessToken: "verified",
-				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: []string{tc.grant}, DelegatedPermissions: []string{tc.grant}}},
-			})
+			requester := &identity.StaticRequester{Type: tc.identity, Namespace: tc.identityNamespace, UserID: 42}
+			if !tc.tokenless {
+				requester.AccessToken = "verified"
+				requester.AccessTokenClaims = &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					Permissions: tc.direct, DelegatedPermissions: tc.delegated,
+				}}
+			}
+			ctx := authlib.WithAuthInfo(t.Context(), requester)
 			req := &resourcepb.HybridSearchRequest{
 				Namespace: tc.requestedNamespace, Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
 				Query: "database connectivity", SkipRerank: true,
@@ -448,7 +458,11 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 				if tc.missingMode != "" {
 					want = append(want, permissionFailureLabels(group, plural, "get", tc.missingMode, false))
 					require.Contains(t, logger.WarnLogs.Ctx, group+"/"+plural+":get")
-					require.Contains(t, logger.WarnLogs.Ctx, "subject")
+					fields := map[any]any{}
+					for i := 0; i < len(logger.WarnLogs.Ctx); i += 2 {
+						fields[logger.WarnLogs.Ctx[i]] = logger.WarnLogs.Ctx[i+1]
+					}
+					require.Equal(t, requester.GetSubject(), fields["subject"])
 				}
 				require.Equal(t, len(want), logger.WarnLogs.Calls)
 				requirePermissionFailures(t, counter, "grafana_index_server_search_service_permission_failures_total", want...)

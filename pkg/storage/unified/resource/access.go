@@ -94,11 +94,15 @@ func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb stri
 
 	// Tokenless callers need the underlying client's local authorization rules.
 	// A verified token with empty permissions must not receive this exemption.
-	if id.GetAccessToken() == "" && len(id.GetTokenPermissions()) == 0 && len(id.GetTokenDelegatedPermissions()) == 0 {
+	if isTokenlessCaller(id) {
 		return nil
 	}
 
 	return missingServicePermissionError(res.ServiceCall, group, resource, verb)
+}
+
+func isTokenlessCaller(id claims.AuthInfo) bool {
+	return id.GetAccessToken() == "" && len(id.GetTokenPermissions()) == 0 && len(id.GetTokenDelegatedPermissions()) == 0
 }
 
 func missingServicePermissionError(serviceCall bool, group, resource, verb string) error {
