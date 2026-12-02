@@ -59,7 +59,7 @@ Plain `make run` / `pnpm start` are unchanged.
 
 ## How it works
 
-The tool is a Go program in `scripts/worktree`, run by the mise tasks.
+The tool is a Go program in `tools/worktree`, run by the mise tasks.
 
 - State lives under `~/.grafana-worktrees` (override with `GRAFANA_WORKTREES_HOME`): one registry entry per worktree (its name, path and description)
   and one Traefik file, the same for every worktree.

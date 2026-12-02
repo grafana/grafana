@@ -82,8 +82,9 @@ func (s *server) data() dashboardData {
 	backend := backendInfo{
 		Name: mainName, Port: backendPort(), Up: listening(backendPort()), Path: s.main.Path, Branch: s.main.Branch,
 	}
-	worktrees := []worktreeInfo{}
-	for _, e := range readRegistry() {
+	entries := readRegistry()
+	worktrees := make([]worktreeInfo, 0, len(entries))
+	for _, e := range entries {
 		state := buildStateOf(e)
 		info := worktreeInfo{
 			Name: e.Name, Branch: branchOf(e.Path), Built: state.Built, Description: e.Description,
@@ -143,13 +144,13 @@ func serve(root string) error {
 		}
 		return err
 	}
-	if err := os.MkdirAll(homeDir(), 0o755); err != nil {
+	if err := os.MkdirAll(homeDir(), 0o750); err != nil {
 		return err
 	}
 	if err := os.WriteFile(pidFile(), []byte(strconv.Itoa(os.Getpid())), 0o644); err != nil {
 		return err
 	}
-	defer os.Remove(pidFile())
+	defer func() { _ = os.Remove(pidFile()) }()
 	// Already running when another command started this server, so this only matters for `worktree:serve` by hand.
 	if err := traefikUp(root); err != nil {
 		return err
@@ -176,18 +177,19 @@ func ensureServe(root string) error {
 	if listening(servePort) {
 		return nil
 	}
-	if err := os.MkdirAll(homeDir(), 0o755); err != nil {
+	if err := os.MkdirAll(homeDir(), 0o750); err != nil {
 		return err
 	}
-	log, err := os.OpenFile(logFile(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	log, err := os.OpenFile(logFile(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	defer func() { _ = log.Close() }()
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
+	// #nosec G204 -- self is this program's own path.
 	cmd := exec.Command(self, "serve")
 	cmd.Dir = root
 	cmd.Stdout, cmd.Stderr = log, log

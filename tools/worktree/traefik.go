@@ -42,7 +42,7 @@ func upstream(goos string, port int) map[string]any {
 // unchanged, so the CDN and the backend each pick the worktree from `<name>.localhost` themselves. A worktree's
 // built assets (/public) go to the frontend CDN and everything else to the shared backend.
 func routes(goos string) ([]byte, error) {
-	var backendPaths []string
+	backendPaths := make([]string, 0, len(backendPublicPaths))
 	for _, p := range backendPublicPaths {
 		backendPaths = append(backendPaths, fmt.Sprintf("PathPrefix(`%s`)", p))
 	}
@@ -81,9 +81,10 @@ const routesFile = "_traefik.yml"
 // writeRoutes writes the Traefik configuration and removes the per-worktree files older versions left behind, which
 // would shadow the shared routes. An unchanged file is left alone so Traefik does not reload on every run.
 func writeRoutes() error {
-	if err := os.MkdirAll(registryDir(), 0o755); err != nil {
+	if err := os.MkdirAll(registryDir(), 0o750); err != nil {
 		return err
 	}
+	// #nosec G301 -- the Traefik container reads this folder through a bind mount.
 	if err := os.MkdirAll(routesDir(), 0o755); err != nil {
 		return err
 	}
@@ -98,6 +99,7 @@ func writeRoutes() error {
 		return err
 	}
 	path := filepath.Join(routesDir(), routesFile)
+	// #nosec G304 -- a fixed file name inside the Traefik folder.
 	if current, err := os.ReadFile(path); err == nil && string(current) == string(data) {
 		return nil
 	}
@@ -105,6 +107,7 @@ func writeRoutes() error {
 }
 
 func compose(root string, args ...string) error {
+	// #nosec G204 -- docker, with a compose file this tool picks and arguments it builds itself.
 	cmd := exec.Command("docker", append([]string{"compose", "-f", composeFile(root, runtime.GOOS)}, args...)...)
 	cmd.Env = append(os.Environ(), "GRAFANA_WORKTREES_HOME="+homeDir())
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

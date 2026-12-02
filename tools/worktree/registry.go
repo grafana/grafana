@@ -69,6 +69,7 @@ func routesDir() string   { return filepath.Join(homeDir(), "traefik", "dynamic"
 
 func readEntry(file string) (entry, error) {
 	var e entry
+	// #nosec G304 -- file is an entry of the registry folder.
 	data, err := os.ReadFile(file)
 	if err == nil {
 		err = json.Unmarshal(data, &e)

@@ -141,6 +141,7 @@ func warnIfNotLoopback(name string) {
 
 // runChild runs a program in the foreground and passes its exit code on.
 func runChild(dir string, env []string, name string, args ...string) error {
+	// #nosec G204 -- runs the commands this tool is told to (pnpm, make) with arguments it builds itself.
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)

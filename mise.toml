@@ -11,32 +11,32 @@ idiomatic_version_file_enable_tools = ["node", "pnpm"]
 # See devenv/worktrees/README.md.
 [tasks."worktree:frontend"]
 description = "Watch-build this worktree's frontend (no HMR) for the shared backend and register it (--fast skips type and lint checks)"
-run = "go run ./scripts/worktree frontend"
+run = "go run ./tools/worktree frontend"
 
 [tasks."worktree:build"]
 description = "Build this worktree's frontend once instead of watching, and register it"
-run = "go run ./scripts/worktree build"
+run = "go run ./tools/worktree build"
 
 [tasks."worktree:backend"]
 description = "Run the backend all worktree frontends share, from the main checkout to keep your existing data"
-run = "go run ./scripts/worktree backend"
+run = "go run ./tools/worktree backend"
 
 [tasks."worktree:serve"]
 description = "Run the frontend CDN and the dashboard at http://worktrees.localhost in the foreground (the frontend tasks start it for you)"
-run = "go run ./scripts/worktree serve"
+run = "go run ./tools/worktree serve"
 
 [tasks."worktree:down"]
 description = "Remove this worktree's registry entry"
-run = "go run ./scripts/worktree down"
+run = "go run ./tools/worktree down"
 
 [tasks."worktree:prune"]
 description = "Remove every registered worktree that has no build or whose directory is gone"
-run = "go run ./scripts/worktree prune"
+run = "go run ./tools/worktree prune"
 
 [tasks."worktree:status"]
 description = "List registered worktrees, whether each is built, and whether the backend and worktree server are up"
-run = "go run ./scripts/worktree status"
+run = "go run ./tools/worktree status"
 
 [tasks."worktree:traefik:down"]
 description = "Stop the shared Traefik proxy and the worktree server"
-run = "go run ./scripts/worktree traefik-down"
+run = "go run ./tools/worktree traefik-down"

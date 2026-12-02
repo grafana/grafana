@@ -27,12 +27,12 @@ func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel, cacheContro
 	if err != nil {
 		return false
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	file, err := root.Open(filepath.FromSlash(path.Clean(rel)))
 	if err != nil {
 		return false
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil || info.IsDir() {
 		return false

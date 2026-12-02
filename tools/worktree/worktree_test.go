@@ -15,7 +15,7 @@ import (
 func useHome(t *testing.T) {
 	t.Helper()
 	t.Setenv("GRAFANA_WORKTREES_HOME", filepath.Join(t.TempDir(), "home"))
-	require.NoError(t, os.MkdirAll(registryDir(), 0o755))
+	require.NoError(t, os.MkdirAll(registryDir(), 0o750))
 }
 
 // newWorktree registers a worktree whose public/ folder holds the given files and returns its root.
@@ -24,7 +24,7 @@ func newWorktree(t *testing.T, name string, files map[string]string) string {
 	root := t.TempDir()
 	for file, content := range files {
 		full := filepath.Join(root, "public", file)
-		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o750))
 		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
 	}
 	require.NoError(t, writeEntry(entry{Name: name, Path: root}))
@@ -149,7 +149,7 @@ func TestRoutes(t *testing.T) {
 
 func TestWriteRoutes(t *testing.T) {
 	useHome(t)
-	require.NoError(t, os.MkdirAll(routesDir(), 0o755))
+	require.NoError(t, os.MkdirAll(routesDir(), 0o750))
 	oldFile := filepath.Join(routesDir(), "some-worktree.yml")
 	require.NoError(t, os.WriteFile(oldFile, []byte("old"), 0o644))
 
@@ -178,7 +178,7 @@ func TestPrune(t *testing.T) {
 
 	require.NoError(t, prune())
 
-	var names []string
+	names := make([]string, 0, 1)
 	for _, e := range readRegistry() {
 		names = append(names, e.Name)
 	}
