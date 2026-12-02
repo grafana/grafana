@@ -69,13 +69,15 @@ var storageWriteCases = []struct {
 		want:   []authlib.BatchCheckItem{item("update", utils.VerbUpdate, dashboards, "dash", "team")},
 	},
 	// server.checkFolderMovePermissions: update on the resource in the old
-	// folder, then create on the resource, with its name, in the new folder.
+	// folder, then create in the new folder. Storage passes the name to the
+	// create; the rule leaves it out, as the dashboard API does on moves and
+	// storage does on creates.
 	{
 		name:   "move between folders",
 		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: resolved("other")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
-			item("create", utils.VerbCreate, dashboards, "dash", "other"),
+			item("create", utils.VerbCreate, dashboards, "", "other"),
 		},
 	},
 	{
@@ -83,7 +85,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
-			item("create", utils.VerbCreate, dashboards, "dash", ""),
+			item("create", utils.VerbCreate, dashboards, "", ""),
 		},
 	},
 	{
@@ -91,7 +93,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed(""), To: observed("team")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, dashboards, "dash", ""),
-			item("create", utils.VerbCreate, dashboards, "dash", "team"),
+			item("create", utils.VerbCreate, dashboards, "", "team"),
 		},
 	},
 	// server.delete: delete on the resource, in its stored folder.
@@ -126,7 +128,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("new")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", "old"),
-			item("create", utils.VerbCreate, folderResource, "child", "new"),
+			item("create", utils.VerbCreate, folderResource, "", "new"),
 		},
 	},
 	{
@@ -134,7 +136,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", "old"),
-			item("create", utils.VerbCreate, folderResource, "child", ""),
+			item("create", utils.VerbCreate, folderResource, "", ""),
 		},
 	},
 	// server.isFolderMove compares folders as written, so the two root forms
@@ -144,7 +146,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: observed("general")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", ""),
-			item("create", utils.VerbCreate, folderResource, "child", "general"),
+			item("create", utils.VerbCreate, folderResource, "", "general"),
 		},
 	},
 	{
@@ -152,7 +154,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("general"), To: observed("")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", "general"),
-			item("create", utils.VerbCreate, folderResource, "child", ""),
+			item("create", utils.VerbCreate, folderResource, "", ""),
 		},
 	},
 	{
@@ -160,7 +162,7 @@ var storageWriteCases = []struct {
 		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed(""), To: resolved("new")},
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", ""),
-			item("create", utils.VerbCreate, folderResource, "child", "new"),
+			item("create", utils.VerbCreate, folderResource, "", "new"),
 		},
 	},
 	// The folder API's delete validation checks nothing beyond storage's
@@ -195,6 +197,13 @@ func TestStorageWriteRule(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, applies)
 			require.Equal(t, tt.want, checks)
+			if tt.change.isMove() {
+				for _, check := range checks {
+					if check.Verb == utils.VerbCreate {
+						require.Empty(t, check.Name, "the destination create of a move has no name")
+					}
+				}
+			}
 
 			allowed, err := StorageWriteRule{}.Allowed(alice, tt.change, allAllowed(checks))
 			require.NoError(t, err)
