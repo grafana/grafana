@@ -1,7 +1,6 @@
 package sims
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ func TestFlightPathQuery(t *testing.T) {
 			},
 		}
 
-		rsp, err := s.QueryData(context.Background(), qr)
+		rsp, err := s.QueryData(t.Context(), qr)
 		require.NoError(t, err)
 		require.NotNil(t, rsp)
 		for k, v := range rsp.Responses {

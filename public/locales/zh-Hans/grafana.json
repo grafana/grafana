@@ -878,7 +878,8 @@
       "label-disabled": "数据源",
       "message": {
         "please-select-a-data-source": "请选择数据源"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "必须满足阈值条件才能触发警报的时间段。选择“无”将在条件满足后立即触发警报。",
@@ -1927,7 +1928,8 @@
           "title": "数据源"
         },
         "label": "数据源",
-        "required-message": "请选择数据源"
+        "required-message": "请选择数据源",
+        "rules-sources-error": ""
       },
       "error": "导入警报规则失败：{{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "预览配置",
         "preview-rules-aria": "预览警报规则",
         "routing": "通知路由",
-        "routing-none": "未选择策略树",
         "routing-tree": "策略树：{{name}}",
         "rules-error": "",
         "rules-skipped": "警报规则将不会被导入。",
@@ -3165,6 +3166,7 @@
         },
         "group-name": "评估组名称",
         "group-text": "系统每隔 {{evaluateEvery}} 会对所选组中的所有规则进行评估。",
+        "grouped-rule-description": "",
         "interval-label": "评估间隔",
         "new-group": "新的评估组",
         "pause": {
@@ -3172,8 +3174,7 @@
           "recording": "开启以暂停此录制规则的评估。"
         },
         "select-folder-first-tooltip": "请先选择一个文件夹",
-        "ungroup-warning": "这个操作是不可逆转的。保存后，您将无法将其重新添加到组中。",
-        "ungroup-warning-title": "这将把警报规则从其组中移除"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3268,6 +3269,8 @@
         "action": "在 Prometheus Alerting 中查看规则",
         "body": "此处不再显示它们的警报和录制规则。",
         "inline-action": "查看",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} 数据源由 Prometheus Alerting 插件管理",
         "title_other": "{{count}} 数据源由 Prometheus Alerting 插件管理"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "警报规则"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "使用新体验",
         "view-previous-experience-deprecated": "恢复为以前的体验（已弃用）"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "加载规则时出错",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "加载 Grafana 规则配置失败：",
       "failed-to-load-grafana-rules-state": "加载 Grafana 规则状态失败",
       "failed-to-load-rules-config": "加载来自 <2>{{dataSource}}</2> 的规则配置失败",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "清除",
-      "text-loading": "加载中..."
+      "text-loading": "加载中...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "抱歉，您没有读取警报规则所需的权限。",
@@ -4922,6 +4931,10 @@
       "cancel-label": "取消",
       "create-label": "创建",
       "name-label": "文件夹名称"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "创建",
@@ -6563,6 +6576,10 @@
       "paused": "此数据面板已被管理员暂停",
       "try-again-later": "请稍后再试"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "您确定要移除此面板吗？"
@@ -6690,7 +6707,8 @@
           "title": "粘贴面板"
         },
         "question": {
-          "label": ""
+          "label": "",
+          "tooltip": ""
         },
         "row": {
           "add-label": "添加行",
@@ -8011,6 +8029,9 @@
       "title-delete-all-transformations": "删除所有转换？"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -9894,10 +9915,6 @@
       "to": "至",
       "when": "满足以下条件时"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "对从数据源返回的表运行 MySQL 方言 SQL。数据源查询（即“A”、“B”）可作为表提供，并由查询名称引用。字段可作为从数据源返回的列使用。",
-      "label-operation": "运算"
-    },
     "math": {
       "available-math-functions": "可用的数学函数",
       "run-math-operations": "对一个或多个查询运行数学运算。您可以通过 {{refExample}}（即 {{ref1}}、{{ref2}}、{{ref3}} 等）引用查询。<br/>示例：<12>{{example}}</12>",
@@ -10435,6 +10452,24 @@
         "otherGroup": "其他"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10952,6 +10987,10 @@
         "placement-options": {
           "label-bottom": "底部",
           "label-right": "右侧"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11047,6 +11086,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "一次点击"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "添加链接",
@@ -11581,14 +11623,12 @@
       "remove-button": "移除 {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "已选择所有序列",
       "clear-filters": "全部清除",
       "color-picker": "编辑 {{seriesName}} ",
       "faceted-by-labels": "按标签",
       "faceted-by-name": "按名称",
       "faceted-deselect-all": "取消全选",
       "faceted-select-all": "全选",
-      "only-this-series-selected": "仅选择了{{label}}",
       "pin-filter": "固定到侧边栏",
       "right-axis-indicator": "（右侧 Y 轴）",
       "series-visibility": "序列可见性",
@@ -12631,6 +12671,8 @@
       "has-error": "有错误",
       "has-error-fields": "有错误字段",
       "has-stacktrace": "有堆栈跟踪",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "已采样",
       "show-less": "收起",
       "show-more": "展开",
@@ -13681,16 +13723,16 @@
       "open": "主菜单",
       "pin-error": "更新固定菜单项失败",
       "pinned-list-label": "已固定的项目",
+      "section-resize": "",
       "undock": "取消停靠菜单"
     },
     "megamenu-item": {
       "children-error": "加载项目失败",
+      "children-partial-error": "",
       "collapse-aria-label": "收起部分：{{sectionName}}",
       "expand-aria-label": "展开部分：{{sectionName}}",
       "loading-aria-label": "正在加载 {{sectionName}}",
-      "reorder-aria-label": "对{{itemName}}重新排序",
-      "starred-dashboard-icon": "数据面板",
-      "starred-folder-icon": "文件夹"
+      "reorder-aria-label": "对{{itemName}}重新排序"
     },
     "org-switcher": {
       "aria-label": "更改组织"
@@ -13875,12 +13917,32 @@
         "undo-label": "助手编辑"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "取消",
       "confirm-discard": "丢弃",
       "confirm-keep": "保留",
       "confirm-text": "您想保留在查看此笔记本时所做的更改吗？",
       "confirm-title": "未保存的面板更改"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -13897,6 +13959,8 @@
       "error-conflict": "此笔记本在您添加内容时发生了更改。请重试，以便将面板添加到最新版本的笔记本。",
       "error-generic": "将面板添加到笔记本失败",
       "error-open-conflict": "此笔记本自打开以来发生了更改。请重新加载并重试。",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "加载笔记本失败",
       "list-error-body": "加载您的笔记本时出错。请重试，或改为创建新笔记本。",
       "list-label": "笔记本",
@@ -13937,7 +14001,8 @@
       "conflict-confirm": "保存并覆盖",
       "conflict-text": "您仍然要保存此笔记本吗？",
       "conflict-title": "其他人已更新此笔记本",
-      "error-conflict": "其他人先保存了此笔记本。"
+      "error-conflict": "其他人先保存了此笔记本。",
+      "error-title": ""
     },
     "delete": {
       "body": "你确定要删除“{{title}}”吗？",
@@ -14089,6 +14154,13 @@
       "swatch-placeholder-aria-label": "选择一个颜色，{{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "为序列添加颜色的方式",
       "reverse-label": ""
     },
@@ -14377,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "播放列表项目，{{itemType}}，{{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "找到多个项目：{{items}}",
       "no-dashboards-found": "未找到仪表板",
       "not-found": "未找到：{{items}}"
@@ -14413,6 +14489,7 @@
       "add-title-label": "按标题添加",
       "cancel": "取消",
       "heading": "添加仪表板",
+      "interval-invalid": "",
       "interval-label": "间隔",
       "interval-placeholder": "5m",
       "interval-required": "间隔是必需项",
@@ -15320,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "管理者：文件预置",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理者：Kubectl",
       "manage-repository": "管理存储库",
       "plugin": "管理者：插件 {{id}}",
@@ -17157,6 +17235,13 @@
       "wide-list": "宽列表",
       "wide-list-desc": "水平，名称和值，区域迷你图，单色"
     },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
     "suggestions": {
       "stat": "统计",
       "stat-color-background": "统计 - 颜色背景",
@@ -17359,6 +17444,7 @@
     "description-page-size": "每页行数。为空时，页面大小基于面板高度。",
     "description-show-columns-sidebar": "使用面板打开列管理侧边栏，而不是从列菜单打开",
     "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "包含具有 CSS 属性的 JSON 对象的字段",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "每隔一行交替背景颜色",
@@ -17403,6 +17489,7 @@
     "name-show-columns-sidebar": "显示列侧边栏",
     "name-show-row-numbers": "",
     "name-show-table-header": "显示表格表头",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "显示悬停工具提示",
     "name-styling-from-field": "字段中的样式",
     "name-tooltip-from-field": "",
@@ -17700,6 +17787,10 @@
       "time-zone-option": "时区",
       "time-zone-selection": "时区选择"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "应用时间范围",
       "default-error": "输入日期 ({{dateExample}}) 或相对时间 ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17717,6 +17808,12 @@
       "to": "至",
       "zoom-out-button": "缩放时间范围",
       "zoom-out-tooltip-new": "时间范围拉宽 <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "应用时间范围",
@@ -17946,6 +18043,7 @@
           "binary-operation": "二元运算",
           "reduce-row": "减少行",
           "row-index": "行索引",
+          "template": "",
           "unary-operation": "一元运算"
         }
       },
@@ -18648,6 +18746,18 @@
         "prepare-spatial-field": "准备空间字段",
         "transform": "转换"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {
