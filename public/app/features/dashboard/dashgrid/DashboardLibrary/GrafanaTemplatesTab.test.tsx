@@ -122,7 +122,7 @@ describe('GrafanaTemplatesTab', () => {
       expect(locationService.push).not.toHaveBeenCalled();
     });
 
-    it('opens the template page after the Assistant where the Assistant cannot start from it', async () => {
+    it('opens the template page, then the Assistant, where the Assistant cannot start from it', async () => {
       jest.mocked(getTemplateStartFrom).mockResolvedValue(undefined);
       const { user } = renderTab();
 
@@ -134,8 +134,9 @@ describe('GrafanaTemplatesTab', () => {
         )
       );
       expect(openAssistant).toHaveBeenCalledWith(expect.objectContaining({ startFrom: undefined }));
-      expect(jest.mocked(openAssistant).mock.invocationCallOrder[0]).toBeLessThan(
-        jest.mocked(locationService.push).mock.invocationCallOrder[0]
+      // So the prompt goes out on the template page, which the Assistant then adopts.
+      expect(jest.mocked(locationService.push).mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(openAssistant).mock.invocationCallOrder[0]
       );
     });
 

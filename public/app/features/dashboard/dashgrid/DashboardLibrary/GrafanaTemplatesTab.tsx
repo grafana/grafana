@@ -1,7 +1,7 @@
 import { type MutableRefObject, useEffect } from 'react';
 import { useAsync } from 'react-use';
 
-import { openAssistant, type OpenAssistantProps } from '@grafana/assistant';
+import { type OpenAssistantProps } from '@grafana/assistant';
 import { type DataSourceInstanceListItem, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getBackendSrv, locationService } from '@grafana/runtime';
@@ -24,9 +24,9 @@ import {
 import { TemplateDashboardInteractions } from './interactions';
 import { type GnetDashboard, type GnetDashboardsResponse, type Link, type TemplateSelectionProps } from './types';
 import { buildOpenTemplateContextItem } from './utils/assistantHelpers';
+import { openTemplateForAssistant } from './utils/openTemplateForAssistant';
 import { getTemplateDashboardUrl } from './utils/templateDashboardHelpers';
 import { filterTemplates } from './utils/templateFilters';
-import { getTemplateStartFrom } from './utils/templateStartFrom';
 
 interface GrafanaTemplatesTabProps extends TemplateSelectionProps {
   /** Raw `source` search param value, mapped to a known entry point when fired. */
@@ -139,11 +139,7 @@ export const GrafanaTemplatesTab = ({
       sourceEntryPoint,
       TemplateDashboardSourceEntryPoint.ASSISTANT_BUTTON
     );
-    const startFrom = await getTemplateStartFrom(templateUrl);
-    openAssistant({ ...request, startFrom });
-    if (!startFrom) {
-      locationService.push(templateUrl);
-    }
+    await openTemplateForAssistant(templateUrl, request);
   };
 
   // A new tab keeps the landing, and its prompt, where the person left them.

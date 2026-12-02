@@ -1,6 +1,5 @@
 import { createAssistantContextItem, type ChatContextItem, openAssistant } from '@grafana/assistant';
-import { locationService } from '@grafana/runtime';
-import { getTemplateStartFrom } from 'app/features/dashboard/dashgrid/DashboardLibrary/utils/templateStartFrom';
+import { openTemplateForAssistant } from 'app/features/dashboard/dashgrid/DashboardLibrary/utils/openTemplateForAssistant';
 
 import { PROMPT_ORIGIN, MAX_LISTED_DATASOURCES, formatDashboardRefs, formatDatasources } from './prompts';
 import { type PromptDashboardRef, type PromptDatasource } from './types';
@@ -67,19 +66,13 @@ interface OpenTemplateArgs {
  * template's own page never shows; otherwise the template's page opens first. There is no plan card: an accepted
  * plan builds a new dashboard with create_dashboard, which would replace the template.
  */
-export async function openTemplateInAssistant({ templateUrl, prompt, context }: OpenTemplateArgs): Promise<void> {
-  const startFrom = await getTemplateStartFrom(templateUrl);
-  if (!startFrom) {
-    // Navigate before opening, so the Assistant is less likely to note the blank dashboard as the current page.
-    locationService.push(templateUrl);
-  }
-  openAssistant({
+export function openTemplateInAssistant({ templateUrl, prompt, context }: OpenTemplateArgs): Promise<void> {
+  return openTemplateForAssistant(templateUrl, {
     origin: PROMPT_ORIGIN,
     mode: 'dashboarding',
     autoSend: true,
     prompt,
     context,
-    startFrom,
   });
 }
 
