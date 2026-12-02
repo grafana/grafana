@@ -1122,6 +1122,88 @@ describe('AppChrome', () => {
     });
   });
 
+  describe('scroll-padding-top for focus visibility (WCAG 2.4.11)', () => {
+    it('sets scroll-padding-top on html element for 1-level header in normal mode', async () => {
+      // 1 header level, no actions, large screen, no sidebar
+      mockUseMediaQueryMinWidth.mockReturnValue(true);
+      const { context } = setup(<Page navId="child1">Children</Page>);
+
+      act(() => {
+        context.chrome.update({ actions: undefined });
+      });
+
+      await screen.findByRole('main');
+      
+      // Check html element has scroll-padding-top set via Global styles
+      const htmlStyles = getComputedStyle(document.documentElement);
+      expect(htmlStyles.scrollPaddingTop).toBe('48px');
+    });
+
+    it('sets scroll-padding-top on html element for 2-level header in normal mode', async () => {
+      // 2 header levels: actions present, mega menu docked
+      mockUseMediaQueryMinWidth.mockReturnValue(true);
+      const { context } = setup(<Page navId="child1">Children</Page>);
+
+      act(() => {
+        context.chrome.update({ 
+          actions: [{ component: () => null }],
+          megaMenuDocked: true,
+        });
+      });
+
+      await screen.findByRole('main');
+      
+      // Check html element has scroll-padding-top set for 2 levels
+      const htmlStyles = getComputedStyle(document.documentElement);
+      expect(htmlStyles.scrollPaddingTop).toBe('96px');
+    });
+
+    it('sets no scroll-padding-top on html in chromeless mode', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>);
+
+      act(() => {
+        context.chrome.update({ chromeless: true });
+      });
+
+      await screen.findByRole('main');
+      
+      // No header in chromeless mode - html should have no scroll-padding
+      const htmlStyles = getComputedStyle(document.documentElement);
+      expect(htmlStyles.scrollPaddingTop).not.toBe('48px');
+      expect(htmlStyles.scrollPaddingTop).not.toBe('96px');
+    });
+
+    it('sets no scroll-padding-top on html in kiosk mode', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>);
+
+      act(() => {
+        context.chrome.update({ kioskMode: KioskMode.Full });
+      });
+
+      await screen.findByRole('main');
+      
+      // No header in kiosk mode - html should have no scroll-padding
+      const htmlStyles = getComputedStyle(document.documentElement);
+      expect(htmlStyles.scrollPaddingTop).not.toBe('48px');
+      expect(htmlStyles.scrollPaddingTop).not.toBe('96px');
+    });
+
+    it('sets no scroll-padding-top on pageContainer when extension sidebar is open (already below header)', async () => {
+      mockUseExtensionSidebarContext.mockReturnValue(openSidebarContext);
+      mockUseMediaQueryMinWidth.mockReturnValue(true);
+      
+      setup(<Page navId="child1">Children</Page>);
+
+      const pageContainer = await screen.findByRole('main');
+      const pageContainerStyles = stylesFor(pageContainer);
+      
+      // Extension sidebar open: pageContainer is the scroll container but already starts
+      // below the header due to padding on parent content div, so no scroll-padding needed
+      expect(pageContainerStyles).not.toContain('scroll-padding-top: 48px');
+      expect(pageContainerStyles).not.toContain('scroll-padding-top: 96px');
+    });
+  });
+
   describe('extension sidebar mobile floating', () => {
     beforeEach(() => {
       mockUseExtensionSidebarContext.mockReturnValue(openSidebarContext);
