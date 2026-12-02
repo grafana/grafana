@@ -72,12 +72,34 @@ describe('getTemplateStartFrom', () => {
     expect(startFrom?.fallbackUrl).toBe(templateUrl);
   });
 
-  it('gives nothing for a template on an older schema, which only its page migrates', async () => {
-    jest
-      .mocked(loadLibraryDashboard)
-      .mockResolvedValue({ ...template, dashboard: { ...template.dashboard, schemaVersion: 36 } });
+  it('migrates a template on an older schema first, as its page does', async () => {
+    const legacyTable = {
+      id: 4,
+      type: 'table',
+      title: 'Errors',
+      gridPos: { x: 0, y: 0, w: 24, h: 8 },
+      targets: [],
+      fieldConfig: { defaults: { custom: { displayMode: 'color-background' } }, overrides: [] },
+    };
+    jest.mocked(loadLibraryDashboard).mockResolvedValue({
+      ...template,
+      dashboard: { ...template.dashboard, schemaVersion: 37, panels: [legacyTable] },
+    });
 
-    await expect(getTemplateStartFrom(templateUrl)).resolves.toBeUndefined();
+    const startFrom = await getTemplateStartFrom(templateUrl);
+
+    // Schema 38 moved a table's display mode to its cell options.
+    expect(startFrom?.spec.elements['panel-4']).toMatchObject({
+      spec: {
+        vizConfig: {
+          spec: {
+            fieldConfig: { defaults: { custom: { cellOptions: { type: 'color-background', mode: 'gradient' } } } },
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(startFrom?.spec.elements)).not.toContain('displayMode');
+    expect(startFrom?.fallbackUrl).toBe(templateUrl);
   });
 
   it('gives a custom template as it is stored, reporting it loaded as its page does', async () => {
