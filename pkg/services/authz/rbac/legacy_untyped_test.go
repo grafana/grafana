@@ -102,10 +102,7 @@ func TestLegacyCheckUntypedRequesterParity(t *testing.T) {
 						require.NoError(t, err)
 						require.False(t, allowed)
 						synctest.Wait()
-						if mode.shadow {
-							// Sampling may skip the comparison; any admitted RPC must still succeed.
-							require.LessOrEqual(t, len(client.errors), 1)
-						} else if mode.primary {
+						if mode.primary {
 							require.Len(t, client.errors, 1)
 						} else {
 							require.Empty(t, client.errors)

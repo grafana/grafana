@@ -46,7 +46,21 @@ type legacyCheckShadow struct {
 	sampleBucket func() (int, error)
 }
 
-func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error) {
+type legacyCheckShadowOption func(*legacyCheckShadow)
+
+func withLegacyCheckShadowSampler(sampleBucket func() (int, error)) legacyCheckShadowOption {
+	return func(s *legacyCheckShadow) {
+		s.sampleBucket = sampleBucket
+	}
+}
+
+func withLegacyCheckShadowRateLimit(limit rate.Limit, burst int) legacyCheckShadowOption {
+	return func(s *legacyCheckShadow) {
+		s.limiter = rate.NewLimiter(limit, burst)
+	}
+}
+
+func newLegacyCheckShadow(reg prometheus.Registerer, options ...legacyCheckShadowOption) (*legacyCheckShadow, error) {
 	runner, err := shadow.NewRunner(legacyCheckShadowMaxConcurrent, 10*time.Second)
 	if err != nil {
 		return nil, err
@@ -54,7 +68,7 @@ func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error)
 
 	factory := promauto.With(reg)
 	sampleBuckets := big.NewInt(legacyCheckShadowSampleBuckets)
-	return &legacyCheckShadow{
+	comparison := &legacyCheckShadow{
 		runner: runner,
 		logger: log.New("accesscontrol.legacy-check-shadow"),
 		// Bound sustained SQL load as well as concurrency. Each runner has its own budget.
@@ -79,7 +93,12 @@ func newLegacyCheckShadow(reg prometheus.Registerer) (*legacyCheckShadow, error)
 			Name: "grafana_accesscontrol_legacy_check_shadow_skipped_total",
 			Help: "LegacyCheck comparisons skipped because of sampling, sampling errors, rate limiting, an active transaction or the concurrency limit.",
 		}, []string{"reason"}),
-	}, nil
+	}
+	for _, option := range options {
+		option(comparison)
+	}
+
+	return comparison, nil
 }
 
 func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {

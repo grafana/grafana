@@ -53,11 +53,10 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 			featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
 
 			for _, allowedLocally := range []bool{false, true} {
-				ac := ProvideAccessControlTest()
+				ac := ProvideAccessControlTest(withLegacyCheckShadowSampler(func() (int, error) { return tc.bucket, tc.err }))
 				synctest.Test(t, func(t *testing.T) {
 					client := &admissionCheckClient{}
 					require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
-					ac.legacyCheckShadow.sampleBucket = func() (int, error) { return tc.bucket, tc.err }
 					scope := "folders:uid:denied"
 					if allowedLocally {
 						scope = "folders:uid:allowed"
@@ -82,15 +81,17 @@ func TestLegacyCheckShadowSampling(t *testing.T) {
 
 func TestLegacyCheckShadowRateLimit(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
-	ac := ProvideAccessControlTest()
+	bucket := 0
+	var sampleErr error
+	ac := ProvideAccessControlTest(
+		withLegacyCheckShadowSampler(func() (int, error) { return bucket, sampleErr }),
+		withLegacyCheckShadowRateLimit(legacyCheckShadowChecksPerSecond, legacyCheckShadowBurst),
+	)
 	client := &admissionCheckClient{}
 	require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
 	withoutResolvers := ac.WithoutResolvers()
 
 	synctest.Test(t, func(t *testing.T) {
-		bucket := 0
-		var sampleErr error
-		ac.legacyCheckShadow.sampleBucket = func() (int, error) { return bucket, sampleErr }
 		transactionCtx := context.WithValue(t.Context(), sqlstore.ContextSessionKey{}, &sqlstore.DBSession{})
 		refill := time.Second / legacyCheckShadowChecksPerSecond
 

@@ -164,15 +164,8 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 
 				require.NoError(t, err)
 				require.False(t, allowed)
-				// Sampling may skip this call; admitted comparisons must report the mismatch.
-				skipped, err := legacyCheckShadowMetricCount(registry, "grafana_accesscontrol_legacy_check_shadow_skipped_total", "reason", "sampling")
-				require.NoError(t, err)
-				if skipped == 1 {
-					return
-				}
-				require.Zero(t, skipped)
 				require.Eventually(t, func() bool {
-					count, err := legacyCheckShadowMetricCount(registry, "grafana_accesscontrol_legacy_check_shadow_comparisons_total", "result", "mismatch")
+					count, err := legacyCheckShadowComparisonCount(registry, "mismatch")
 					return err == nil && count == 1
 				}, 10*time.Second, time.Millisecond)
 			})
@@ -180,18 +173,18 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 	}
 }
 
-func legacyCheckShadowMetricCount(registry prometheus.Gatherer, name, labelName, labelValue string) (float64, error) {
+func legacyCheckShadowComparisonCount(registry prometheus.Gatherer, result string) (float64, error) {
 	families, err := registry.Gather()
 	if err != nil {
 		return 0, err
 	}
 	for _, family := range families {
-		if family.GetName() != name {
+		if family.GetName() != "grafana_accesscontrol_legacy_check_shadow_comparisons_total" {
 			continue
 		}
 		for _, metric := range family.Metric {
 			for _, label := range metric.Label {
-				if label.GetName() == labelName && label.GetValue() == labelValue {
+				if label.GetName() == "result" && label.GetValue() == result {
 					return metric.GetCounter().GetValue(), nil
 				}
 			}
