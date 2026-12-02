@@ -317,7 +317,7 @@ func TestGetAuthorizer_QueryTypesAreReadOnly(t *testing.T) {
 func TestGetAuthorizer_QueryTypesRequireUser(t *testing.T) {
 	b := newAuthorizerTestBuilder(&recordingAccessClient{})
 
-	decision, _, err := b.GetAuthorizer().Authorize(context.Background(), authorizer.AttributesRecord{
+	decision, _, err := b.GetAuthorizer().Authorize(t.Context(), authorizer.AttributesRecord{
 		ResourceRequest: true,
 		Resource:        "querytypes",
 		Verb:            "list",
