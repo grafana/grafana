@@ -263,7 +263,7 @@ func (s *AccessControlStore) SearchUsersPermissions(ctx context.Context, orgID i
 			user_id,
 			p.action,
 			p.scope`
-		if ctx.Done() != nil && s.sql.GetDBType() == migrator.MySQL {
+		if s.sql.GetDBType() == migrator.MySQL {
 			searchPrefix = strings.TrimSpace(q) + " /* grafana-permission-search:" + uuid.NewString() + " */"
 			q = searchPrefix
 		}
