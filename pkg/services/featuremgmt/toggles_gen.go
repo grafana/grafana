@@ -363,6 +363,10 @@ const (
 	// Enables the SMTP settings admin page, which edits a stack's SMTP config through the settings service
 	FlagGrafanaSmtpSettingsPage = "grafana.smtpSettingsPage"
 
+	// FlagAlertingNavigationV2
+	// Enables the new Alerting navigation structure with improved menu grouping
+	FlagAlertingNavigationV2 = "alertingNavigationV2"
+
 	// FlagAlertingDisableSendAlertsExternal
 	// Disables the ability to send alerts to an external Alertmanager datasource.
 	FlagAlertingDisableSendAlertsExternal = "alertingDisableSendAlertsExternal"
