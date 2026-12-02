@@ -1,8 +1,10 @@
 # Folder Controller
 
-Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders and dashboards, and its alert rules where a legacy database is configured, and then releases the finalizer.
+Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders, dashboards and library panels, and its alert rules where a legacy database is configured, and then releases the finalizer.
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
+
+Migrate library panels to unified storage before enabling async deletion for a tenant (including tenants already opted in when upgrading the controller). The controller discovers panels in unified search and deletes them through the dashboard API. A panel referenced by a surviving dashboard blocks folder deletion until that reference is removed.
 
 ## Permissions
 
@@ -23,15 +25,9 @@ Only the folder being deleted is checked. Folder permissions are inherited and o
 
 ### The controller
 
-The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards.
+The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards. It also needs to search library panels in unified storage and get and delete them on the dashboard server.
 
-The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*` and `dashboard.grafana.app/dashboards:*`.
-
-### Library panels on a test tenant
-
-On a controller isolated to one tenant, set `[operator] panel_owner_server_url` to **that tenant's embedded Grafana API**, not the standalone dashboard server. The URL enables panel cleanup for every folder this controller reconciles; the request uses the folder's namespace. Do not point a shared controller at a single tenant's URL. Leave the URL unset to keep the existing behavior. Grant the operator `dashboard.grafana.app/folderpanelcleanups:create` on the owner and deploy the endpoint before configuring the URL. A rejected or failed cleanup keeps the folder terminating.
-
-After the other children are gone, the controller sends the terminating folder's name and UID to the owner. The owner checks dashboard references and deletes panels from the stores the tenant writes to. A connected panel blocks release; after the external reference is removed the controller retries. This route does not use or change the legacy rule DB provider.
+The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*`, `dashboard.grafana.app/dashboards:*`, `dashboard.grafana.app/librarypanels:get`, and `dashboard.grafana.app/librarypanels:delete`.
 
 ### The stack's legacy database
 

@@ -215,16 +215,6 @@ func (c loopbackClients) RESTConfig(_, _ string) (*rest.Config, error) {
 	return config, nil
 }
 
-// OptionalRemoteRESTClient returns nil for a loopback host or an unconfigured endpoint.
-// A configured endpoint must build successfully; setup errors are not an opt-out.
-func OptionalRemoteRESTClient(c Clients, serverURLKey, audience string) (rest.Interface, error) {
-	remote, ok := c.(*RemoteClients)
-	if !ok || remote.cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String() == "" {
-		return nil, nil
-	}
-	return RESTClient(remote, serverURLKey, audience)
-}
-
 // RESTClient returns an untyped client for the apiserver c configures at
 // [operator] serverURLKey. It serves dynamic clients and keys listers; an API
 // group's apiserver usually expects the group as audience.

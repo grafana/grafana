@@ -26,7 +26,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
@@ -47,7 +46,6 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -278,7 +276,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		ExtJWTJWKSURL:        jwks.URL,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1}},
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
@@ -296,7 +294,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		Rest: authnlib.AccessTokenClaims{
 			Namespace: ns,
 			Permissions: []string{
-				"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*", "dashboard.grafana.app/folderpanelcleanups:create",
+				"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
+				"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
 			},
 		},
 	}).Serialize()
@@ -371,14 +370,13 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
+				{Kind: cascadedelete.ChildLibraryPanel, Lister: children, Deleter: deleter},
 				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
 			},
 			Folders:   writer,
 			BatchSize: 2,
 		}
-		owner, err := rest.UnversionedRESTClientFor(dynamic.ConfigFor(svcCfg))
-		require.NoError(t, err)
-		ctrl := cascadedelete.NewController(clients, r, nil, cascadedelete.WithPanelOwner(owner))
+		ctrl := cascadedelete.NewController(clients, r, nil)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -452,10 +450,11 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.True(t, e.dashboardExists("e2e-keep1"))
 	})
 
-	t.Run("mode 1 panels are removed by the controller", func(t *testing.T) {
+	t.Run("migrated library panels follow the folder unless referenced elsewhere", func(t *testing.T) {
 		e := newEnv(t)
 		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(ns)
 		create := func(folder string) string {
+			t.Helper()
 			e.createFolder(folder, "")
 			obj, err := panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 				"apiVersion": dashv0.LibraryPanelResourceInfo.GroupVersion().String(), "kind": "LibraryPanel",
@@ -465,72 +464,38 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			require.NoError(t, err)
 			return obj.GetName()
 		}
-		mirror := func(uid string) error {
-			_, err := helper.GetEnv().ResourceClient.Read(e.ctx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{Namespace: ns, Group: dashv0.GROUP, Resource: dashv0.LIBRARY_PANEL_RESOURCE, Name: uid}})
-			return err
-		}
 		const plain, blocked, control = "e2e-panel-only", "e2e-panel-blocked", "e2e-panel-control"
 		a, b, keep := create(plain), create(blocked), create(control)
-		poll(t, func() bool { return mirror(a) == nil && mirror(b) == nil && mirror(keep) == nil })
-		const missingMirror, missingSQL = "e2e-panel-no-mirror", "e2e-panel-no-sql"
-		sqlOnly, mirrorOnly := create(missingMirror), create(missingSQL)
-		poll(t, func() bool { return mirror(sqlOnly) == nil && mirror(mirrorOnly) == nil })
-		store := helper.GetEnv().ResourceClient
-		key := &resourcepb.ResourceKey{Namespace: ns, Group: dashv0.GROUP, Resource: dashv0.LIBRARY_PANEL_RESOURCE, Name: sqlOnly}
-		row, err := store.Read(e.ctx, &resourcepb.ReadRequest{Key: key})
-		require.NoError(t, err)
-		_, err = store.Delete(e.ctx, &resourcepb.DeleteRequest{Key: key, ResourceVersion: row.ResourceVersion})
-		require.NoError(t, err)
-		require.NoError(t, helper.GetEnv().SQLStore.WithDbSession(e.ctx, func(s *sqlstore.DBSession) error {
-			_, err := s.Exec("DELETE FROM library_element WHERE org_id=? AND uid=?", orgID, mirrorOnly)
-			return err
-		}))
+		insertRule(t, blocked, "e2e-rule-with-referenced-panel")
+		require.Len(t, rulesIn(t, blocked), 1)
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: folderGVR})
 		ref := createDashboardWithLibraryPanel(t, helper, client, "External reference", b, blocked, control)
-		connections := func() int {
-			rsp := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Method: http.MethodGet, Path: "/api/library-elements/" + b + "/connections"}, &struct{ Result []json.RawMessage }{})
-			require.Equal(t, http.StatusOK, rsp.Response.StatusCode)
-			return len(rsp.Result.Result)
-		}
-		poll(t, func() bool { return connections() == 1 })
-		startController(t, nil)
+		e.waitIndexed(plain, 1)
+		e.waitIndexed(blocked, 1)
+		e.waitIndexed(control, 2)
 		assertGone := func(folder, uid string) {
+			t.Helper()
 			poll(t, func() bool { return e.getFolder(folder) == nil })
 			_, err := panels.Get(t.Context(), uid, metav1.GetOptions{})
-			require.True(t, apierrors.IsNotFound(err), "SQL-authoritative panel survived: %v", err)
-			require.Equal(t, codes.NotFound, status.Code(mirror(uid)))
+			require.True(t, apierrors.IsNotFound(err), "expected panel %s gone: %v", uid, err)
 		}
+		startController(t, nil)
 		deleteForced(e, plain)
 		assertGone(plain, a)
-		deleteForced(e, missingMirror)
-		assertGone(missingMirror, sqlOnly)
-		deleteForced(e, missingSQL)
-		assertGone(missingSQL, mirrorOnly)
 		deleteForced(e, blocked)
 		poll(t, func() bool {
 			f := e.getFolder(blocked)
 			require.NotNil(t, f)
-			return slices.Contains(f.Finalizers, folders.CascadeDeleteFinalizer) && f.Status.CascadeDelete != nil && f.Status.CascadeDelete.State == folders.FolderCascadeDeleteStatusStateFailed
+			st := f.Status.CascadeDelete
+			return slices.Contains(f.Finalizers, folders.CascadeDeleteFinalizer) && st != nil && st.State == folders.FolderCascadeDeleteStatusStateFailed && strings.Contains(strings.Join(st.Errors, " "), "the library element has connections")
 		})
-		ownerStatus := func(config *rest.Config, name, uid string) int {
-			owner, err := rest.UnversionedRESTClientFor(dynamic.ConfigFor(config))
-			require.NoError(t, err)
-			var code int
-			err = owner.Post().AbsPath("apis", dashv0.GROUP, dashv0.VERSION, "namespaces", ns, "folderpanelcleanups").Param("folder", name).Param("uid", uid).Do(t.Context()).StatusCode(&code).Error()
-			require.Error(t, err)
-			return code
-		}
-		require.Equal(t, http.StatusForbidden, ownerStatus(helper.NewAdminRestConfig(), blocked, string(e.getFolder(blocked).UID)))
-		require.Equal(t, http.StatusConflict, ownerStatus(svcCfg, blocked, "wrong-incarnation"))
-		require.Equal(t, http.StatusConflict, ownerStatus(svcCfg, control, string(e.getFolder(control).UID)))
-		_, err = panels.Get(t.Context(), b, metav1.GetOptions{})
+		require.Empty(t, rulesIn(t, blocked), "a panel reference should not block rule cleanup")
+		_, err := panels.Get(t.Context(), b, metav1.GetOptions{})
 		require.NoError(t, err)
-		require.NoError(t, mirror(b))
 		require.NoError(t, e.dashes.Delete(t.Context(), ref, metav1.DeleteOptions{}))
 		assertGone(blocked, b)
 		_, err = panels.Get(t.Context(), keep, metav1.GetOptions{})
 		require.NoError(t, err)
-		require.NoError(t, mirror(keep))
 	})
 
 	t.Run("alert rules are deleted before the folder is released", func(t *testing.T) {

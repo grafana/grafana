@@ -150,10 +150,10 @@ func TestNewDefaultController_AppendsExtraHandlersAfterTheDefaults(t *testing.T)
 	}
 	defaults := NewDefaultController(nil, nil)
 	t.Cleanup(defaults.ShutDown)
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard}, kinds(defaults))
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel}, kinds(defaults))
 	extended := NewDefaultController(nil, nil, KindHandler{Kind: kindTagged})
 	t.Cleanup(extended.ShutDown)
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged}, kinds(extended))
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel, kindTagged}, kinds(extended))
 }
 
 func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *testing.T) {
@@ -174,7 +174,7 @@ func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *
 	for _, h := range c.reconciler.Handlers {
 		kinds = append(kinds, h.Kind)
 	}
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged}, kinds)
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel, kindTagged}, kinds)
 }
 
 func TestReconcile_NoHandlersKeepsTheFolder(t *testing.T) {

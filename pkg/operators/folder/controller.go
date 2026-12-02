@@ -62,15 +62,7 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	section := rt.Cfg.SectionWithEnvOverrides("operator")
-	owner, err := runner.OptionalRemoteRESTClient(rt.Clients, "panel_owner_server_url", dashboardGVR.Group)
-	if err != nil {
-		return nil, err
-	}
-	if owner != nil {
-		controllerOptions = append(controllerOptions, cascadedelete.WithPanelOwner(owner))
-	}
-	if section.Key("pending_deletion_recovery").MustBool(false) {
+	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),

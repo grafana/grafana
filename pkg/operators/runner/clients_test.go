@@ -100,26 +100,6 @@ func TestBuildTLSConfig(t *testing.T) {
 	})
 }
 
-func TestOptionalRemoteRESTClient(t *testing.T) {
-	const key, audience = "panel_owner_server_url", "dashboard.grafana.app"
-	cfg := setting.NewCfg()
-	remote := NewClients(cfg)
-	for _, clients := range []Clients{remote, NewLoopbackClients(&rest.Config{})} {
-		client, err := OptionalRemoteRESTClient(clients, key, audience)
-		require.NoError(t, err)
-		require.Nil(t, client)
-	}
-	cfg.SectionWithEnvOverrides("operator").Key(key).SetValue("https://owner.example")
-	_, err := OptionalRemoteRESTClient(remote, key, audience)
-	require.Error(t, err, "missing credentials must not disable cleanup")
-	auth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
-	auth.Key("token").SetValue("test-token")
-	auth.Key("token_exchange_url").SetValue("https://exchange.example")
-	client, err := OptionalRemoteRESTClient(remote, key, audience)
-	require.NoError(t, err)
-	require.NotNil(t, client)
-}
-
 func TestClientsShareOneTokenExchangeClient(t *testing.T) {
 	cfg := setting.NewCfg()
 	operator := cfg.SectionWithEnvOverrides("operator")
