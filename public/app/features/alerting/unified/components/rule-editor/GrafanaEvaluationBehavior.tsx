@@ -631,11 +631,17 @@ export function EvaluationGroupCreationModal({
             <Field
               noMargin
               error={formState.errors.evaluateEvery?.message}
-              label={t('alerting.rule-form.evaluation.group.interval', 'Evaluation interval')}
-              description={t(
-                'alerting.evaluation-group-creation-modal.description-often-rules-group-evaluated',
-                'How often all rules in the group are evaluated. Pick a preset or type a custom interval in 10-second increments, such as 2m30s.'
-              )}
+              label={
+                <Label
+                  htmlFor={evaluateEveryId}
+                  description={t(
+                    'alerting.evaluation-group-creation-modal.description-often-rules-group-evaluated',
+                    'How often all rules in the group are evaluated. Pick a preset or type a custom interval in 10-second increments, such as 2m30s.'
+                  )}
+                >
+                  <Trans i18nKey="alerting.rule-form.evaluation.group.interval">Evaluation interval</Trans>
+                </Label>
+              }
               invalid={Boolean(formState.errors.evaluateEvery)}
             >
               <Input
@@ -701,11 +707,17 @@ function ForInput({ evaluateEvery }: { evaluateEvery: string }) {
     <Stack direction="column" justify-content="flex-start" align-items="flex-start" gap={2}>
       <Field
         noMargin
-        label={t('alerting.rule-form.evaluation-behaviour.pending-period', 'Pending period')}
-        description={t(
-          'alerting.for-input.description-pending',
-          'How long the threshold condition must be met before the alert fires. Pick a preset or type a custom duration, such as 2m30s. Use at least the time between evaluations, or choose "None" to fire immediately.'
-        )}
+        label={
+          <Label
+            htmlFor={evaluateForId}
+            description={t(
+              'alerting.for-input.description-pending',
+              'Period during which the threshold condition must be met to trigger an alert. Selecting "None" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s.'
+            )}
+          >
+            <Trans i18nKey="alerting.rule-form.evaluation-behaviour.pending-period">Pending period</Trans>
+          </Label>
+        }
         className={styles.inlineField}
         error={errors.evaluateFor?.message}
         invalid={Boolean(errors.evaluateFor?.message) ? true : undefined}
@@ -750,11 +762,17 @@ function KeepFiringFor({ evaluateEvery }: { evaluateEvery: string }) {
     <Stack direction="column" justify-content="flex-start" align-items="flex-start" gap={2}>
       <Field
         noMargin
-        label={t('alerting.rule-form.evaluation-behaviour.keep-firing-for.label-text', 'Keep firing for')}
-        description={t(
-          'alerting.rule-form.evaluation-behaviour.keep-firing-for.label-description',
-          'How long the alert keeps firing after the threshold condition clears. Pick a preset or type a custom duration, such as 2m30s. Choose "None" to return to normal immediately.'
-        )}
+        label={
+          <Label
+            htmlFor={keepFiringForId}
+            description={t(
+              'alerting.rule-form.evaluation-behaviour.keep-firing-for.label-description',
+              'Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting "None" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.'
+            )}
+          >
+            <Trans i18nKey="alerting.rule-form.evaluation-behaviour.keep-firing-for.label-text">Keep firing for</Trans>
+          </Label>
+        }
         className={styles.inlineField}
         error={errors.keepFiringFor?.message}
         invalid={Boolean(errors.keepFiringFor?.message) ? true : undefined}

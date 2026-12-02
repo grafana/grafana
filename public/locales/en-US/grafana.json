@@ -1328,7 +1328,7 @@
       }
     },
     "for-input": {
-      "description-pending": "How long the threshold condition must be met before the alert fires. Pick a preset or type a custom duration, such as 2m30s. Use at least the time between evaluations, or choose \"None\" to fire immediately."
+      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s."
     },
     "for-validation-options": {
       "message": {
@@ -1848,7 +1848,7 @@
         "folder-label": "Folder",
         "group-name-label": "Evaluation group name",
         "group-name-required": "Group name is required",
-        "interval-description": "How often the group is evaluated. Pick a preset or type a custom interval in 10-second increments, such as 2m30s.",
+        "interval-description": "How often is the group evaluated. Pick a preset or type a custom interval in 10-second increments, such as 2m30s.",
         "interval-label": "Evaluation interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is required",
@@ -3232,7 +3232,7 @@
           "link-title": "Alert rule evaluation"
         },
         "keep-firing-for": {
-          "label-description": "How long the alert keeps firing after the threshold condition clears. Pick a preset or type a custom duration, such as 2m30s. Choose \"None\" to return to normal immediately.",
+          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.",
           "label-text": "Keep firing for"
         },
         "pending-period": "Pending period"
