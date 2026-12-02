@@ -626,12 +626,6 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		s.rateLimitPerTenant = 1
 		require.Equal(t, codes.FailedPrecondition, status.Code(search(proxy, "", "stacks-4", "get")))
 		s.rateLimiter = nil
-		err := search(proxy, "", "stacks-4", "get")
-		require.Equal(t, codes.Unavailable, status.Code(err))
-		require.Equal(t, clusterHybridBeforeQuotaReason, AsErrorResult(err).GetReason())
-
-		s.rateLimitDisabled = true
-		t.Cleanup(func() { s.rateLimitDisabled = false })
 		require.NoError(t, search(proxy, "", "stacks-4", "get"))
 		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-4", "get")))
 		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))

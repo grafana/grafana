@@ -482,11 +482,15 @@ requests per minute.
 
 An authorized service listed in a cluster collection's
 `vector_allowed_read_services` can set `quota_tenant_namespace` from its
-authenticated caller. Each tenant gets one quarter of the service's quota
-(rounded down, with a minimum of one) across cluster kinds. With the default
-service limit of 60, each tenant gets 15 requests per window. Tenant
-attribution requires an enabled limiter and a service limit of at least two.
-Deploy server support before the proxy starts setting the field.
+authenticated caller. When rate limiting is enabled, each tenant gets one
+quarter of the service's quota (rounded down, with a minimum of one) across
+cluster kinds. With the default service limit of 60, each tenant gets 15
+requests per window. The service limit must be at least two when enforcing
+tenant quotas. Deploy server support before the proxy starts setting the field.
+
+A failed search may already have consumed quota. The GAP route disables
+automatic client retries. Direct RPC callers that set `quota_tenant_namespace`
+must disable automatic retries to avoid charging the tenant more than once.
 
 ### Publish and search a shared external collection
 

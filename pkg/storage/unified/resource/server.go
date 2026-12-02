@@ -513,9 +513,7 @@ type SearchOptions struct {
 	QueryCache             vector.QueryEmbeddingCache
 	QueryCacheMaxPerTenant int
 
-	// Vector search rate limiting. RateLimitDisabled records a config opt-out
-	// so tenant-attributed cluster search can distinguish it from a missing limiter.
-	RateLimitDisabled  bool
+	// VectorSearch per-tenant rate limiter. nil disables rate limiting.
 	RateLimiter        vector.RateLimiter
 	RateLimitPerTenant int
 	RateLimitWindow    time.Duration
