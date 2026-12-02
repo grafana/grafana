@@ -15923,6 +15923,7 @@
       "status-filter-warning": "Warnings",
       "status-pending": "Pending",
       "status-synced": "Synced",
+      "type-file": "File",
       "view": "View"
     },
     "resource-view": {
