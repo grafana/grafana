@@ -14,6 +14,7 @@ import {
   getRawDisplayProcessor,
   type GrafanaTheme2,
   type LinkModel,
+  NullValueMode,
   type ValueLinkConfig,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
@@ -3436,6 +3437,63 @@ describe('TableNG utils', () => {
       field.values = [sparkline([100, 200])];
 
       expect(getSparklineColumnRange(field)).toEqual({ min: 100, max: 200, delta: 100 });
+    });
+
+    it.each([
+      { desc: 'nested min and max', values: [0, 10], config: { min: -5, max: 50 }, expected: { min: -5, max: 50 } },
+      { desc: 'nested min only', values: [0, 10], config: { min: -5 }, expected: { min: -5, max: 10 } },
+      { desc: 'nested max only', values: [0, 10], config: { max: 50 }, expected: { min: 0, max: 50 } },
+      {
+        desc: 'non-finite values',
+        values: [5, NaN, Infinity, -Infinity, 10],
+        config: {},
+        expected: { min: 5, max: 10 },
+      },
+      { desc: 'nulls', values: [null, 5, null, 10], config: {}, expected: { min: 5, max: 10 } },
+      {
+        desc: 'nulls with null value mode Null',
+        values: [null, 5, 10],
+        config: { nullValueMode: NullValueMode.Null },
+        expected: { min: 5, max: 10 },
+      },
+      {
+        desc: 'nulls with null value mode AsZero',
+        values: [null, -10, -5],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: -10, max: 0 },
+      },
+      {
+        desc: 'non-finite values with null value mode AsZero',
+        values: [NaN, Infinity, 5, 10],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: 0, max: 10 },
+      },
+    ])('scales a single row with $desc like the row on its own', ({ values, config, expected }) => {
+      const field = trendField([sparkline(values, config)]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ ...expected, delta: expected.max - expected.min });
+    });
+
+    it('takes a nested bound from a row that has no values to scale to', () => {
+      const field = trendField([sparkline([null, null], { max: 50 }), sparkline([5])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 5, max: 50, delta: 45 });
+    });
+
+    it('does not read the values of a row with both a nested min and max', () => {
+      const frame = sparkline([0, 10], { min: -5, max: 50 });
+      const readIndexes: PropertyKey[] = [];
+      frame.fields[1].values = new Proxy(frame.fields[1].values, {
+        get: (target, prop, receiver) => {
+          if (prop !== 'length') {
+            readIndexes.push(prop);
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      expect(getSparklineColumnRange(trendField([frame]))).toEqual({ min: -5, max: 50, delta: 55 });
+      expect(readIndexes).toEqual([]);
     });
   });
 

@@ -103,27 +103,27 @@ describe('getAllStandardFieldConfigs', () => {
       setTestFlags({});
     });
 
-    it('fieldMinMax.shouldApply only applies when table.refreshNewFeatures is on', () => {
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: false });
+    it('fieldMinMax.shouldApply only applies when table.refresh is on', () => {
+      setTestFlags({ [FlagKeys.TableRefresh]: false });
       expect(getItem('fieldMinMax').shouldApply(frameField)).toBe(false);
 
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+      setTestFlags({ [FlagKeys.TableRefresh]: true });
       expect(getItem('fieldMinMax').shouldApply(frameField)).toBe(true);
     });
 
     it.each(['min', 'max'])('%s.shouldApply skips frame fields, which pass them on to their nested fields', (id) => {
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+      setTestFlags({ [FlagKeys.TableRefresh]: true });
       expect(getItem(id).shouldApply(frameField)).toBe(false);
     });
 
-    it('drops a fieldMinMax override on a frame field when table.refreshNewFeatures is off', () => {
+    it('drops a fieldMinMax override on a frame field when table.refresh is off', () => {
       const fieldMinMax = getItem('fieldMinMax');
 
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: false });
+      setTestFlags({ [FlagKeys.TableRefresh]: false });
       expect(fieldMinMax.process(true, { field: frameField, data: [] })).toBeUndefined();
       expect(fieldMinMax.process(true, { field: { type: FieldType.number } as Field, data: [] })).toBe(true);
 
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+      setTestFlags({ [FlagKeys.TableRefresh]: true });
       expect(fieldMinMax.process(true, { field: frameField, data: [] })).toBe(true);
     });
   });

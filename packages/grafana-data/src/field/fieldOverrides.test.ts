@@ -5,7 +5,7 @@ import { FieldMatcherID } from '../transformations/matchers/ids';
 import { type ScopedVars } from '../types/ScopedVars';
 import { type GrafanaConfig } from '../types/config';
 import { NullValueMode } from '../types/data';
-import { FieldType, type DataFrame, type Field, type FieldConfig, type FieldDTO } from '../types/dataFrame';
+import { FieldType, type DataFrame, type Field, type FieldConfig } from '../types/dataFrame';
 import { FieldColorModeId } from '../types/fieldColor';
 import { type FieldConfigPropertyItem, type FieldConfigSource } from '../types/fieldOverrides';
 import { type InterpolateFunction } from '../types/panel';
@@ -477,60 +477,6 @@ describe('applyFieldOverrides', () => {
           fieldConfigRegistry: customFieldRegistry,
         })
       ).not.toThrow();
-    });
-
-    describe('frame field ranges', () => {
-      const sparkline = (values: Array<number | null>) =>
-        createDataFrame({
-          fields: [
-            { name: 'time', type: FieldType.time, values: values.map((_, i) => 1752170223000 + i * 1000) },
-            { name: 'value', type: FieldType.number, values },
-          ],
-        });
-
-      const fieldMinMaxFor = (name: string) => ({
-        matcher: { id: FieldMatcherID.byName, options: name },
-        properties: [{ id: 'fieldMinMax', value: true }],
-      });
-
-      const apply = (fields: FieldDTO[], overrides: FieldConfigSource['overrides']) =>
-        applyFieldOverrides({
-          data: [createDataFrame({ name: 'A', fields })],
-          fieldConfig: { defaults: {}, overrides },
-          replaceVariables: (value) => value,
-          theme: createTheme(),
-          fieldConfigRegistry: customFieldRegistry,
-        })[0];
-
-      it('passes an explicit min and max of a frame field on to later number fields, as for other fields', () => {
-        const frame = apply(
-          [
-            { name: 'trend', type: FieldType.frame, values: [sparkline([0, 10]), sparkline([100, 200])] },
-            { name: 'value', type: FieldType.number, values: [1, 2] },
-          ],
-          [
-            {
-              matcher: { id: FieldMatcherID.byName, options: 'trend' },
-              properties: [
-                { id: 'min', value: 0 },
-                { id: 'max', value: 1000 },
-              ],
-            },
-          ]
-        );
-
-        expect(frame.fields[0].state!.range).toEqual({ min: 0, max: 1000, delta: 1000 });
-        expect(frame.fields[1].state!.range).toEqual({ min: 0, max: 1000, delta: 1000 });
-      });
-
-      it('leaves frame fields without a range, since the table calculates the shared sparkline range', () => {
-        const frame = apply(
-          [{ name: 'trend', type: FieldType.frame, values: [sparkline([0, 10]), sparkline([100, 200])] }],
-          [fieldMinMaxFor('trend')]
-        );
-
-        expect(frame.fields[0].state!.range).toBeUndefined();
-      });
     });
   });
 

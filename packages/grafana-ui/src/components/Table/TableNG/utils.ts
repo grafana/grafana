@@ -21,8 +21,8 @@ import {
   ReducerID,
   type FieldSparkline,
   type DecimalCount,
-  getMinMaxAndDelta,
   type NumericRange,
+  NullValueMode,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
@@ -1904,13 +1904,38 @@ export function prepareSparklineValue(value: unknown, field: Field): FieldSparkl
   return;
 }
 
-// Matches the cell's own per-row range: nested min/max config wins, non-finite values count as null.
-function getSparklineRowRange(y: Field): NumericRange {
-  return getMinMaxAndDelta({
-    ...y,
-    values: y.values.map((v) => (Number.isFinite(v) ? v : null)),
-    state: undefined,
-  });
+// The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
+// as null. This runs for every row of the column, so the values are read in one pass without copying them,
+// and not at all when both bounds are set.
+function getSparklineRowRange(y: Field): Pick<NumericRange, 'min' | 'max'> {
+  const { min, max, nullValueMode } = y.config;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
+  }
+
+  const nullAsZero = nullValueMode === NullValueMode.AsZero;
+  let rowMin = Infinity;
+  let rowMax = -Infinity;
+  for (let i = 0; i < y.values.length; i++) {
+    let value = y.values[i];
+    if (!Number.isFinite(value)) {
+      if (!nullAsZero) {
+        continue;
+      }
+      value = 0;
+    }
+    if (value < rowMin) {
+      rowMin = value;
+    }
+    if (value > rowMax) {
+      rowMax = value;
+    }
+  }
+
+  return {
+    min: typeof min === 'number' ? min : Number.isFinite(rowMin) ? rowMin : null,
+    max: typeof max === 'number' ? max : Number.isFinite(rowMax) ? rowMax : null,
+  };
 }
 
 const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
