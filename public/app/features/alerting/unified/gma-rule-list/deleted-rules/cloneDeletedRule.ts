@@ -92,13 +92,20 @@ export function recordingRuleToFormDefaults(rule: RecordingRule): Partial<RuleFo
   };
 }
 
+const KIND_CONFIG = {
+  alert: { path: '/alerting/new' as const, returnTo: '/alerting/rules/alert/deleted' },
+  recording: { path: '/alerting/new/grafana-recording' as const, returnTo: '/alerting/rules/recording/deleted' },
+} satisfies Record<RuleKind, { path: string; returnTo: string }>;
+
 function isAlertRule(rule: DeletedRule): rule is AlertRule {
   return rule.kind === 'AlertRule';
 }
 
+function toFormDefaults(rule: DeletedRule): Partial<RuleFormValues> {
+  return isAlertRule(rule) ? alertRuleToFormDefaults(rule) : recordingRuleToFormDefaults(rule);
+}
+
 export function navigateToClone(rule: DeletedRule, kind: RuleKind): void {
-  const defaults = isAlertRule(rule) ? alertRuleToFormDefaults(rule) : recordingRuleToFormDefaults(rule);
-  const path = kind === 'alert' ? '/alerting/new' : '/alerting/new/grafana-recording';
-  const returnTo = kind === 'alert' ? '/alerting/rules/alert/deleted' : '/alerting/rules/recording/deleted';
-  locationService.push(createRelativeUrl(path, { defaults: JSON.stringify(defaults), returnTo }));
+  const { path, returnTo } = KIND_CONFIG[kind];
+  locationService.push(createRelativeUrl(path, { defaults: JSON.stringify(toFormDefaults(rule)), returnTo }));
 }
