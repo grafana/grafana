@@ -1,6 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 
+import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { type KindInfo } from '@grafana/runtime/unstable';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import {
   addKinds,
@@ -22,6 +27,85 @@ describe('getRoute', () => {
 
   it('leaves the path after the name as written', () => {
     expect(CORE_KINDS.connection.getRoute('a b/c')).toBe('/admin/provisioning/connections/a%20b%2Fc/edit');
+  });
+});
+
+describe('getCreateRoute', () => {
+  const { permissions } = contextSrv.user;
+  const { isEditor } = contextSrv;
+  const { provisioningEnabled } = config;
+
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
+    config.provisioningEnabled = true;
+    contextSrv.user.permissions = {};
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+    config.provisioningEnabled = provisioningEnabled;
+    contextSrv.user.permissions = permissions;
+    contextSrv.isEditor = isEditor;
+  });
+
+  it.each([
+    ['dashboard', AccessControlAction.DashboardsCreate],
+    ['notebook', AccessControlAction.NotebooksCreate],
+    ['playlist', AccessControlAction.PlaylistsWrite],
+    ['connection', AccessControlAction.ProvisioningConnectionsCreate],
+    ['datasource', AccessControlAction.DataSourcesCreate],
+  ] as const)('gives the page that creates a %s to a user with %s, and none without it', (kind, action) => {
+    expect(CORE_KINDS[kind].getCreateRoute()).toBeUndefined();
+
+    contextSrv.user.permissions = { [action]: true };
+    expect(CORE_KINDS[kind].getCreateRoute()).toBeDefined();
+  });
+
+  it('names the folder to create a dashboard in, encoded', () => {
+    contextSrv.user.permissions = { [AccessControlAction.DashboardsCreate]: true };
+
+    expect(CORE_KINDS.dashboard.getCreateRoute({ folderUid: 'a b/c' })).toBe('/dashboard/new?folderUid=a%20b%2Fc');
+  });
+
+  it('answers for the folder whose access the caller passes, whatever the user may do elsewhere', () => {
+    contextSrv.user.permissions = { [AccessControlAction.DashboardsCreate]: true };
+    const refuses = { accessControl: {} };
+    const allows = { accessControl: { [AccessControlAction.DashboardsCreate]: true } };
+
+    expect(CORE_KINDS.dashboard.getCreateRoute({ folderUid: 'f1', folderAccess: refuses })).toBeUndefined();
+    expect(CORE_KINDS.dashboard.getCreateRoute({ folderUid: 'f1', folderAccess: allows })).toBe(
+      '/dashboard/new?folderUid=f1'
+    );
+  });
+
+  // Storage keeps every notebook out of folders, so the folder a caller is in says nothing about one
+  it('gives the notebook page whatever the folder, since a notebook is created outside it', () => {
+    contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+
+    expect(CORE_KINDS.notebook.getCreateRoute({ folderUid: 'f1', folderAccess: { accessControl: {} } })).toBe(
+      '/notebooks/new'
+    );
+  });
+
+  it('gives no notebook page while notebooks are off, even to a user with the permission', () => {
+    setTestFlags({ [FlagKeys.DashboardNotebooks]: false });
+    contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+
+    expect(CORE_KINDS.notebook.getCreateRoute()).toBeUndefined();
+  });
+
+  it('gives no connection page while provisioning is off, even to a user with the permission', () => {
+    config.provisioningEnabled = false;
+    contextSrv.user.permissions = { [AccessControlAction.ProvisioningConnectionsCreate]: true };
+
+    expect(CORE_KINDS.connection.getCreateRoute()).toBeUndefined();
+  });
+
+  it('gives an editor the playlist page while playlists have no permissions of their own', () => {
+    setTestFlags({ [FlagKeys.PlaylistsRBAC]: false });
+    contextSrv.isEditor = true;
+
+    expect(CORE_KINDS.playlist.getCreateRoute()).toBeDefined();
   });
 });
 
