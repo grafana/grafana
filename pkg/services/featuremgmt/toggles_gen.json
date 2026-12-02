@@ -6989,15 +6989,17 @@
     {
       "metadata": {
         "name": "table.refresh",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-18T17:28:38Z"
+        "resourceVersion": "1796243527624",
+        "creationTimestamp": "2026-08-18T17:28:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-02 20:32:07.624841 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
-        "hideFromDocs": true,
         "expression": "false"
       }
     },
