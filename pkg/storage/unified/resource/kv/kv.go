@@ -182,7 +182,14 @@ type badgerKV struct {
 	db *badger.DB
 }
 
+// NewBadgerKV panics if db was opened without conflict detection, which
+// badger.DefaultOptions enables. Batch relies on it to make Create, Update and
+// CompareAndSwap atomic: without it, concurrent batches could all pass their
+// checks and commit.
 func NewBadgerKV(db *badger.DB) *badgerKV {
+	if !db.Opts().DetectConflicts {
+		panic("badger KV requires a database opened with conflict detection enabled")
+	}
 	return &badgerKV{
 		db: db,
 	}
