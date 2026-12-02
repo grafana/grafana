@@ -4,27 +4,32 @@ aliases:
   - ../../../../developers/http_api/curl-examples/
   - ../../../../developers/http_api/examples/curl-examples/
 canonical: https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/examples/curl-examples/
-description: Copy-pasteable cURL examples for authenticating, creating folders and dashboards, paginating results, updating resources safely, and handling errors with the Grafana HTTP API.
+description: Copy-pasteable command-line examples with curl and gcx for authenticating, creating folders and dashboards, paginating results, updating resources safely, and handling errors with the Grafana HTTP API.
 keywords:
   - grafana
   - http
   - documentation
   - api
+  - cli
   - curl
+  - gcx
 labels:
   products:
     - enterprise
     - oss
     - cloud
-title: cURL examples
+title: CLI examples
 weight: 100
 ---
 
-# cURL examples
+# CLI examples
 
-This guide shows how to call the Grafana HTTP API with `curl` to verify connectivity, create and update folders and dashboards on `/apis`, paginate list responses, and inspect error responses.
+This guide shows how to call the Grafana HTTP API from the command line to verify connectivity, create and update folders and dashboards on `/apis`, paginate list responses, and inspect error responses.
 
-Each `/apis` example has a **curl** tab and a **gcx** tab. The **gcx** tab runs the same request with [`gcx api`](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/), which sends it to the Grafana instance you signed in to, with your saved credentials.
+Every example has two tabs, one for each command-line tool. Both send the same request, so choose the tool that fits your workflow:
+
+- **curl:** A general-purpose HTTP client. You pass the full URL and the `Authorization` header in every request, which makes `curl` a good fit for scripts that already manage their own credentials.
+- **gcx:** The [Grafana CLI](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/). You sign in once, and `gcx api` sends each request to that Grafana instance with your saved credentials, so you pass only the API path.
 
 ## Before you begin
 
@@ -32,9 +37,11 @@ Before you begin, ensure you have the following:
 
 - **A Grafana instance:** Access to Grafana Cloud, Grafana Enterprise, or Grafana OSS running Grafana 12 or later.
 - **A service account token:** A service account with permissions to read and write folders and dashboards (for example, the **Editor** or **Admin** role). Refer to [Authentication options for the HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/authentication/).
-- **Command-line tools:** `curl` installed locally, and optionally `jq` to pretty-print JSON output. To run the **gcx** examples, [install `gcx`](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/installation/).
+- **A command-line tool:** `curl` or [`gcx`](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/installation/) installed locally. Optionally, install `jq` to filter JSON output.
 
-Set your environment variables once for the session:
+### Set environment variables
+
+Both tools use the same environment variables. Set them once for the session:
 
 ```sh
 export GRAFANA_URL="<GRAFANA_URL>"
@@ -45,10 +52,17 @@ export GRAFANA_NAMESPACE="<NAMESPACE>"
 Replace the placeholders as follows:
 
 - **`<GRAFANA_URL>`:** Base URL of your Grafana instance without a trailing slash, such as `https://my-stack.grafana.net` or `http://localhost:3000`.
-- **`<SERVICE_ACCOUNT_TOKEN>`:** Service account token used in the `Authorization: Bearer` header.
+- **`<SERVICE_ACCOUNT_TOKEN>`:** Service account token that authenticates your requests.
 - **`<NAMESPACE>`:** Resource namespace for `/apis` endpoints: `stacks-<STACK_ID>` in Grafana Cloud, `default` for organization `1` in self-managed Grafana, or `org-<ORG_ID>` for another organization.
 
-To run the **gcx** examples, sign in once with the same URL and token. `gcx` saves them, so later commands don't need the `Authorization` header:
+### Configure authentication
+
+Each tool sends your service account token differently:
+
+- **curl:** Pass the token in every request with `-H "Authorization: Bearer $GRAFANA_TOKEN"`. The **curl** examples on this page already include this header.
+- **gcx:** Sign in once with the same URL and token. `gcx` saves them and sends the token with every request, so the **gcx** examples don't include an `Authorization` header.
+
+Run the following command to sign in with `gcx`:
 
 ```sh
 gcx login --server "$GRAFANA_URL" --token "$GRAFANA_TOKEN" --yes
@@ -57,7 +71,7 @@ gcx login --server "$GRAFANA_URL" --token "$GRAFANA_TOKEN" --yes
 If your namespace is `org-<ORG_ID>`, add `--org-id <ORG_ID>` to the command.
 
 {{< admonition type="note" >}}
-In Grafana OSS and Grafana Enterprise, you can also authenticate local tests with HTTP basic authentication by replacing `-H "Authorization: Bearer $GRAFANA_TOKEN"` with `--user "<USERNAME>:<PASSWORD>"`. Grafana Cloud supports service account tokens only.
+In Grafana OSS and Grafana Enterprise, you can also authenticate local tests with HTTP basic authentication. With `curl`, replace `-H "Authorization: Bearer $GRAFANA_TOKEN"` with `--user "<USERNAME>:<PASSWORD>"`. With `gcx`, sign in with `gcx login --server "$GRAFANA_URL" --basic-auth`. Grafana Cloud supports service account tokens only.
 {{< /admonition >}}
 
 ## Verify connectivity and authentication
@@ -68,9 +82,17 @@ Run two quick read requests to confirm that your Grafana instance is reachable a
 
 Send an unauthenticated `GET /api/health` request to confirm that you can reach the Grafana server:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS "$GRAFANA_URL/api/health"
 ```
+
+```gcx
+gcx api /api/health
+```
+
+{{< /code >}}
 
 A healthy instance returns `200 OK` with its database status and version:
 
@@ -240,7 +262,7 @@ Save a dashboard resource definition to `dashboard.json`. Set `metadata.annotati
 
 Replace `<PROMETHEUS_DATASOURCE_UID>` with the UID of a Prometheus data source in your instance (or remove `datasource` and `targets` to create an empty panel first).
 
-Pass the file to `curl` with `-d @dashboard.json` to call `POST /apis/dashboard.grafana.app/v1/namespaces/{namespace}/dashboards`:
+Both tools read a request body from a file with `-d @dashboard.json`. Pass the file to call `POST /apis/dashboard.grafana.app/v1/namespaces/{namespace}/dashboards`:
 
 {{< code >}}
 
@@ -423,7 +445,12 @@ gcx api "/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders/servi
 
 ## Handle common error responses
 
-Add `-i` (or `-w "\nHTTP %{http_code}\n"`) to `curl` when debugging so you can inspect both the HTTP status code and the JSON error payload. `gcx api` prints the status code and payload of a failed request without extra flags, and exits with a non-zero status. Resource endpoints under `/apis` return errors as a structured `Status` object, for example when a resource name already exists:
+When you debug a request, inspect both the HTTP status code and the JSON error payload:
+
+- **curl:** Add `-i` (or `-w "\nHTTP %{http_code}\n"`) to print the status code with the response.
+- **gcx:** `gcx api` prints the status code and payload of a failed request without extra flags, and exits with a non-zero status.
+
+Resource endpoints under `/apis` return errors as a structured `Status` object, for example when a resource name already exists:
 
 ```json
 {
@@ -444,14 +471,14 @@ Add `-i` (or `-w "\nHTTP %{http_code}\n"`) to `curl` when debugging so you can i
 
 Use the status code and `reason` field to diagnose failures:
 
-| Status code | Common causes                                                                                                                                         | How to resolve                                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `400`       | Malformed JSON, missing required fields, or attempting to delete a non-empty folder or file-provisioned dashboard.                                    | Validate your JSON payload (for example, with `jq . dashboard.json`) and empty folders before deleting them.        |
-| `401`       | Missing, expired, or invalid `Authorization` header.                                                                                                  | Confirm `GRAFANA_TOKEN` is exported and uses `Authorization: Bearer $GRAFANA_TOKEN`.                                |
-| `403`       | The service account lacks required RBAC actions or folder scopes, or you called a basic-auth-only endpoint with a token.                              | Check the **Required permissions** table on the endpoint's reference page and grant the missing role or scope.      |
-| `404`       | Wrong `GRAFANA_NAMESPACE`, nonexistent resource `metadata.name` (or passing `metadata.uid` instead of `metadata.name`), or nonexistent target folder. | Verify your namespace (`stacks-<STACK_ID>`, `default`, or `org-<ORG_ID>`) and pass `metadata.name` in the URL path. |
-| `409`       | `AlreadyExists` on `POST`, or a stale `metadata.resourceVersion` on `PUT`.                                                                            | Use `PUT` to update an existing resource, or `GET` the latest `resourceVersion` and retry the update.               |
-| `422`       | The `spec` payload fails schema validation for the selected API version.                                                                              | Compare your `spec` fields against `/swagger` on your Grafana instance or the API reference page.                   |
+| Status code | Common causes                                                                                                                                         | How to resolve                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`       | Malformed JSON, missing required fields, or attempting to delete a non-empty folder or file-provisioned dashboard.                                    | Validate your JSON payload (for example, with `jq . dashboard.json`) and empty folders before deleting them.                            |
+| `401`       | Missing, expired, or invalid service account token.                                                                                                   | With `curl`, confirm `GRAFANA_TOKEN` is exported and sent as `Authorization: Bearer $GRAFANA_TOKEN`. With `gcx`, run `gcx login` again. |
+| `403`       | The service account lacks required RBAC actions or folder scopes, or you called a basic-auth-only endpoint with a token.                              | Check the **Required permissions** table on the endpoint's reference page and grant the missing role or scope.                          |
+| `404`       | Wrong `GRAFANA_NAMESPACE`, nonexistent resource `metadata.name` (or passing `metadata.uid` instead of `metadata.name`), or nonexistent target folder. | Verify your namespace (`stacks-<STACK_ID>`, `default`, or `org-<ORG_ID>`) and pass `metadata.name` in the URL path.                     |
+| `409`       | `AlreadyExists` on `POST`, or a stale `metadata.resourceVersion` on `PUT`.                                                                            | Use `PUT` to update an existing resource, or `GET` the latest `resourceVersion` and retry the update.                                   |
+| `422`       | The `spec` payload fails schema validation for the selected API version.                                                                              | Compare your `spec` fields against `/swagger` on your Grafana instance or the API reference page.                                       |
 
 ## Related resources
 
