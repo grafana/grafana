@@ -1,7 +1,6 @@
 package pluginroute
 
 import (
-	"context"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -32,7 +31,7 @@ func TestHardcodedOwnerFromName(t *testing.T) {
 	require.False(t, owned.createOnUpdate)
 
 	// An org admin is not a server admin: they reach only their own objects.
-	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: identity.RoleAdmin}
+	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: authlib.RoleAdmin}
 	serverAdmin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "root", IsGrafanaAdmin: true}
 
 	tests := []struct {
@@ -64,7 +63,7 @@ func TestHardcodedOwnerFromName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			attr := authorizer.AttributesRecord{Verb: tt.verb, Name: tt.obj, ResourceRequest: true}
-			got, reason, err := owned.authorize(context.Background(), tt.user, attr, nil)
+			got, reason, err := owned.authorize(t.Context(), tt.user, attr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got, reason)
 		})

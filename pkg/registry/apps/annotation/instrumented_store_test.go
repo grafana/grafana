@@ -67,7 +67,7 @@ func newTestInstrumentedStore(t *testing.T, inner Store) (*instrumentedStore, fu
 func TestInstrumentedStore_RecordsSuccessfulCall(t *testing.T) {
 	store, spansSince, reg := newTestInstrumentedStore(t, &fakeStore{getRes: &annotationV0.Annotation{}})
 
-	_, err := store.Get(context.Background(), "ns", "n")
+	_, err := store.Get(t.Context(), "ns", "n")
 	require.NoError(t, err)
 
 	spans := spansSince()
@@ -86,7 +86,7 @@ func TestInstrumentedStore_RecordsSuccessfulCall(t *testing.T) {
 func TestInstrumentedStore_ExpectedClientErrorAttachesButDoesNotFail(t *testing.T) {
 	store, spansSince, reg := newTestInstrumentedStore(t, &fakeStore{getErr: ErrNotFound})
 
-	_, err := store.Get(context.Background(), "ns", "missing")
+	_, err := store.Get(t.Context(), "ns", "missing")
 	require.ErrorIs(t, err, ErrNotFound)
 
 	spans := spansSince()
@@ -109,7 +109,7 @@ func TestInstrumentedStore_UnexpectedErrorMarksSpanFailed(t *testing.T) {
 	boom := errors.New("backend exploded")
 	store, spansSince, reg := newTestInstrumentedStore(t, &fakeStore{getErr: boom})
 
-	_, err := store.Get(context.Background(), "ns", "n")
+	_, err := store.Get(t.Context(), "ns", "n")
 	require.ErrorIs(t, err, boom)
 
 	spans := spansSince()
@@ -130,7 +130,7 @@ func TestInstrumentedStore_ApierrorsForbiddenIsExpected(t *testing.T) {
 	store, spansSince, _ := newTestInstrumentedStore(t,
 		&fakeStore{getErr: apierrors.NewForbidden(gr, "n", errors.New("nope"))})
 
-	_, err := store.Get(context.Background(), "ns", "n")
+	_, err := store.Get(t.Context(), "ns", "n")
 	require.Error(t, err)
 
 	spans := spansSince()

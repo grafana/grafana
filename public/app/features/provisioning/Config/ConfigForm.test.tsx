@@ -1,6 +1,7 @@
 import { HttpResponse, delay, http } from 'msw';
-import { render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
+import { locationService } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
@@ -10,23 +11,34 @@ import {
   type RepositorySpec,
   type SecureValues,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { appEvents } from 'app/core/app_events';
 import {
   AnnoKeyManagerAllowsEdits,
   AnnoKeyManagerIdentity,
   AnnoKeyManagerKind,
   ManagerKind,
 } from 'app/features/apiserver/types';
+import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { PROVISIONING_URL } from '../constants';
 import { setupProvisioningMswServer } from '../mocks/server';
 
 import { ConfigForm } from './ConfigForm';
 
 setupProvisioningMswServer();
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  reportInteraction: jest.fn(),
-}));
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return {
+    ...actual,
+    // Read the singleton at call time: each render swaps it, and FormPrompt has to
+    // block the same history the router navigates.
+    get locationService() {
+      return actual.locationService;
+    },
+    reportInteraction: jest.fn(),
+  };
+});
 
 const gitlabConnection: Connection = {
   metadata: { name: 'gitlab-conn' },
@@ -197,6 +209,40 @@ describe('ConfigForm', () => {
 
     await waitFor(() => expect(bodies.put).toBeDefined());
   });
+
+  describe('delete', () => {
+    it('redirects without the unsaved changes prompt when the form has edits', async () => {
+      let deletedName: string | undefined;
+      server.use(
+        http.delete(`${BASE}/repositories/:name`, ({ params }) => {
+          deletedName = params.name as string;
+          return HttpResponse.json({});
+        })
+      );
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      const { user } = setup(buildRepository(false));
+
+      // Deleting discards the form, so pending edits must not block the redirect.
+      const titleInput = await screen.findByRole('textbox', { name: /Title/ });
+      await user.clear(titleInput);
+      await user.type(titleInput, 'Renamed');
+
+      await user.click(screen.getByRole('button', { name: /Delete/ }));
+      await user.click(screen.getByRole('menuitem', { name: /remove resources/i }));
+
+      const confirmEvent = publishSpy.mock.calls
+        .map(([event]) => event)
+        .find((event): event is ShowConfirmModalEvent => event instanceof ShowConfirmModalEvent);
+      await act(async () => {
+        await confirmEvent?.payload.onConfirm?.();
+      });
+
+      await waitFor(() => expect(deletedName).toBe('repo-1'));
+      expect(screen.queryByText('Leave page?')).not.toBeInTheDocument();
+      await waitFor(() => expect(locationService.getHistory().location.pathname).toBe(PROVISIONING_URL));
+    });
+  });
+
   describe('externally managed repositories (read-only)', () => {
     const managedRepository = (annotations: Record<string, string>): Repository => ({
       ...buildRepository(false),
