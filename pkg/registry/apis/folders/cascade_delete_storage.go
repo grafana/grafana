@@ -714,6 +714,10 @@ func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, use
 // delete leaves nothing behind. A terminating folder was already authorized when it was marked. So was
 // a subfolder the controller deletes under a terminating folder, because the root delete was authorized.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
+	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
+	if options == nil {
+		options = &metav1.DeleteOptions{}
+	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	terminating := f.DeletionTimestamp != nil
 	if !terminating && !isCascadeSubfolderDelete {

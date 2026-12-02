@@ -337,6 +337,32 @@ func TestCascadeDelete_ControllerSubfolderDeleteClearsALeftoverRequesterWhatever
 	}
 }
 
+func TestCascadeDelete_NilOptionsOnADeleteThatSkipsThePin(t *testing.T) {
+	t.Run("a terminating folder", func(t *testing.T) {
+		setRequesterToggles(t, true)
+		store, _, s := newRequesterStore()
+		now := metav1.Now()
+		store.existing["root"].DeletionTimestamp = &now
+
+		_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, nil)
+		require.NoError(t, err)
+	})
+
+	t.Run("a controller subfolder delete", func(t *testing.T) {
+		setRequesterToggles(t, true)
+		store, _, s := newRequesterStore()
+		now := metav1.Now()
+		store.existing["root"].DeletionTimestamp = &now
+		child := newFolder("child")
+		child.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
+		child.Annotations = map[string]string{utils.AnnoKeyFolder: "root"}
+		store.existing["child"] = child
+
+		_, _, err := s.Delete(requesterCtx(requesterApp), "child", nil, nil)
+		require.NoError(t, err)
+	})
+}
+
 func TestCascadeDelete_ClearsARequesterLeftOnALiveFolder(t *testing.T) {
 	setRequesterToggles(t, true)
 	store, _, s := newRequesterStore()
