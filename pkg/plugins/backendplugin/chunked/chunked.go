@@ -28,6 +28,18 @@ func ProcessTypedResponse(ctx context.Context, rsp *backend.QueryDataResponse, w
 			if err = w.WriteError(ctx, refID, res.Status, queryErr); err != nil {
 				return err
 			}
+		} else if res.Status.IsValid() && res.Status != backend.StatusOK {
+			if err = w.WriteError(ctx, refID, res.Status, nil); err != nil {
+				return err
+			}
+		} else if len(res.Frames) == 0 {
+			status := res.Status
+			if !status.IsValid() {
+				status = backend.StatusOK
+			}
+			if err = w.WriteError(ctx, refID, status, nil); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
