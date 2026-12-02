@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
-import { take } from 'lodash';
-import { useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMeasure } from 'react-use';
 
 import { type DataQueryError, type GrafanaTheme2 } from '@grafana/data';
@@ -19,19 +19,22 @@ import {
   useSplitter,
   useStyles2,
 } from '@grafana/ui';
-import { DEFAULT_PER_PAGE_PAGINATION } from 'app/core/constants';
 
-import LoadMoreHelper from '../rule-list/LoadMoreHelper';
-
-import { WorkbenchProvider, useExpandCollapseAll } from './WorkbenchContext';
+import { WorkbenchProvider } from './WorkbenchContext';
+import { type ExpansionState, type FlatRow, flattenWorkbenchRows } from './flattenWorkbenchRows';
 import { AlertRuleRow } from './rows/AlertRuleRow';
 import { FolderGroupRow } from './rows/FolderGroupRow';
 import { GroupRow } from './rows/GroupRow';
-import { generateRowKey } from './rows/utils';
-import { GenericRowSkeleton } from './scene/AlertRuleInstances';
+import { InstanceRow } from './rows/InstanceRow';
+import {
+  AlertRuleInstancesLoader,
+  GenericRowSkeleton,
+  NoInstancesRow,
+  type RuleInstances,
+} from './scene/AlertRuleInstances';
 import { SummaryChartReact } from './scene/SummaryChart';
 import { LabelsColumn } from './scene/filters/LabelsColumn';
-import { type Domain, EmptyLabelValue, type Filter, type WorkbenchRow } from './types';
+import { type Domain, type Filter, type WorkbenchRow } from './types';
 
 type WorkbenchProps = {
   domain: Domain;
@@ -47,63 +50,117 @@ type WorkbenchProps = {
 
 const initialSize = 2 / 3;
 
-// Helper function to recursively render WorkbenchRow items with children pattern
-function renderWorkbenchRow(
-  row: WorkbenchRow,
+const ROW_ESTIMATE_HEIGHT = 40;
+// Kept small because every overscanned row mounts its own chart.
+const OVERSCAN = 3;
+
+const INITIAL_EXPANSION: ExpansionState = { mode: 'default', groups: new Map(), openRules: new Set() };
+
+function renderFlatRow(
+  row: FlatRow,
   leftColumnWidth: number,
-  domain: Domain,
-  key: React.Key,
   enableFolderMeta: boolean,
-  depth = 0,
-  groupLabels: Record<string, string> = {}
+  onToggle: () => void
 ): React.ReactElement {
-  if (row.type === 'alertRule') {
-    return (
-      <AlertRuleRow
-        key={key}
-        row={row}
-        leftColumnWidth={leftColumnWidth}
-        rowKey={key}
-        depth={depth}
-        enableFolderMeta={enableFolderMeta}
-        groupLabels={groupLabels}
-      />
-    );
-  } else {
-    // Accumulate this group's label=value so child AlertRuleRows can scope their instance queries.
-    // EmptyLabelValue (instances missing this label) maps to "" which produces label="" in PromQL.
-    const childGroupLabels = {
-      ...groupLabels,
-      [row.metadata.label]: row.metadata.value === EmptyLabelValue ? '' : row.metadata.value,
-    };
-
-    const children = row.rows.map((childRow, childIndex) =>
-      renderWorkbenchRow(
-        childRow,
-        leftColumnWidth,
-        domain,
-        `${key}-${generateRowKey(childRow, childIndex)}`,
-        enableFolderMeta,
-        depth + 1,
-        childGroupLabels
-      )
-    );
-
-    // Check if this is a grafana_folder group and use FolderGroupRow
-    if (row.metadata.label === 'grafana_folder') {
-      return (
-        <FolderGroupRow key={key} row={row} leftColumnWidth={leftColumnWidth} rowKey={key} depth={depth}>
-          {children}
-        </FolderGroupRow>
+  switch (row.type) {
+    case 'group':
+      return row.row.metadata.label === 'grafana_folder' ? (
+        <FolderGroupRow
+          row={row.row}
+          leftColumnWidth={leftColumnWidth}
+          depth={row.depth}
+          isOpen={row.isOpen}
+          onToggle={onToggle}
+        />
+      ) : (
+        <GroupRow
+          row={row.row}
+          leftColumnWidth={leftColumnWidth}
+          depth={row.depth}
+          isOpen={row.isOpen}
+          onToggle={onToggle}
+        />
       );
-    }
-
-    return (
-      <GroupRow key={key} row={row} leftColumnWidth={leftColumnWidth} rowKey={key} depth={depth}>
-        {children}
-      </GroupRow>
-    );
+    case 'alertRule':
+      return (
+        <AlertRuleRow
+          row={row.row}
+          leftColumnWidth={leftColumnWidth}
+          depth={row.depth}
+          enableFolderMeta={enableFolderMeta}
+          isOpen={row.isOpen}
+          onToggle={onToggle}
+        />
+      );
+    case 'instance':
+      return (
+        <InstanceRow
+          instance={row.instance}
+          commonLabels={row.commonLabels}
+          leftColumnWidth={leftColumnWidth}
+          ruleUID={row.ruleUID}
+          depth={row.depth}
+        />
+      );
+    case 'instancesLoading':
+      return <GenericRowSkeleton width={leftColumnWidth} depth={row.depth} />;
+    case 'noInstances':
+      return <NoInstancesRow width={leftColumnWidth} ruleUID={row.ruleUID} depth={row.depth} />;
   }
+}
+
+interface WorkbenchRowListProps {
+  rows: FlatRow[];
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  leftColumnWidth: number;
+  enableFolderMeta: boolean;
+  onToggleRow: (row: FlatRow) => void;
+}
+
+/** Owns the virtualizer so that scrolling re-renders only the rows, not the splitter and toolbar around them. */
+function WorkbenchRowList({ rows, scrollRef, leftColumnWidth, enableFolderMeta, onToggleRow }: WorkbenchRowListProps) {
+  const styles = useStyles2(getStyles);
+  // The virtualizer rebuilds the measurements of every row when getItemKey changes, so it must only change with the rows.
+  const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getItemKey,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_ESTIMATE_HEIGHT,
+    overscan: OVERSCAN,
+  });
+
+  return (
+    <div className={styles.virtualList} style={{ height: virtualizer.getTotalSize() }}>
+      {virtualizer.getVirtualItems().map((virtualItem) => {
+        const row = rows[virtualItem.index];
+        return (
+          <div
+            key={virtualItem.key}
+            ref={virtualizer.measureElement}
+            data-index={virtualItem.index}
+            className={styles.virtualRow}
+            style={{ transform: `translateY(${virtualItem.start}px)` }}
+          >
+            {row && renderFlatRow(row, leftColumnWidth, enableFolderMeta, () => onToggleRow(row))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function toggleRow(expansion: ExpansionState, row: FlatRow): ExpansionState {
+  if (row.type === 'group') {
+    return { ...expansion, groups: new Map(expansion.groups).set(row.key, !row.isOpen) };
+  }
+  const openRules = new Set(expansion.openRules);
+  if (openRules.has(row.key)) {
+    openRules.delete(row.key);
+  } else {
+    openRules.add(row.key);
+  }
+  return { ...expansion, openRules };
 }
 
 function WorkbenchEmptyState({ hasActiveFilters }: { hasActiveFilters: boolean }) {
@@ -206,19 +263,39 @@ export function Workbench({
 }: WorkbenchProps) {
   const styles = useStyles2(getStyles);
 
-  const [pageIndex, setPageIndex] = useState<number>(1);
   const [allExpanded, setAllExpanded] = useState(true);
-  const { expandGeneration, collapseGeneration, expandAll, collapseAll } = useExpandCollapseAll();
+  const [expansion, setExpansion] = useState(INITIAL_EXPANSION);
+  const [instancesByRule, setInstancesByRule] = useState(() => new Map<string, RuleInstances>());
 
   const toggleExpandAll = () => {
     if (allExpanded) {
-      collapseAll();
-      setAllExpanded(false);
+      setExpansion({ mode: 'collapsed', groups: new Map(), openRules: new Set() });
     } else {
-      expandAll();
-      setAllExpanded(true);
+      // Expand all only opens groups; a rule's instances are opened one rule at a time.
+      setExpansion((prev) => ({ mode: 'expanded', groups: new Map(), openRules: prev.openRules }));
     }
+    setAllExpanded(!allExpanded);
   };
+
+  const handleInstancesChange = useCallback((ruleKey: string, instances: RuleInstances | undefined) => {
+    setInstancesByRule((prev) => {
+      if (prev.get(ruleKey) === instances) {
+        return prev;
+      }
+      const next = new Map(prev);
+      if (instances) {
+        next.set(ruleKey, instances);
+      } else {
+        next.delete(ruleKey);
+      }
+      return next;
+    });
+  }, []);
+
+  const { flatRows, expandedRules } = useMemo(
+    () => flattenWorkbenchRows(data, expansion, instancesByRule),
+    [data, expansion, instancesByRule]
+  );
 
   // Calculate once: show folder metadata only if not grouping by grafana_folder
   const enableFolderMeta = !groupBy?.includes('grafana_folder');
@@ -242,9 +319,8 @@ export function Workbench({
   const [rightColumnRef, rightColumnRect] = useMeasure<HTMLDivElement>();
   const rightColumnWidth = rightColumnRect.width;
 
-  const itemsToRender = pageIndex * DEFAULT_PER_PAGE_PAGINATION;
-  const dataSlice = take(data, itemsToRender);
-  const hasMore = data.length > itemsToRender;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const handleToggleRow = useCallback((row: FlatRow) => setExpansion((prev) => toggleRow(prev, row)), []);
 
   if (queryError) {
     return (
@@ -326,10 +402,23 @@ export function Workbench({
                 rightColumnWidth={rightColumnWidth}
                 domain={domain}
                 queryRunner={queryRunner}
-                expandGeneration={expandGeneration}
-                collapseGeneration={collapseGeneration}
               >
-                <ScrollContainer height="100%" width="100%" scrollbarWidth="none" showScrollIndicators={showData}>
+                {expandedRules.map((rule) => (
+                  <AlertRuleInstancesLoader
+                    key={rule.key}
+                    ruleKey={rule.key}
+                    ruleUID={rule.ruleUID}
+                    groupLabels={rule.groupLabels}
+                    onChange={handleInstancesChange}
+                  />
+                ))}
+                <ScrollContainer
+                  ref={scrollRef}
+                  height="100%"
+                  width="100%"
+                  scrollbarWidth="none"
+                  showScrollIndicators={showData}
+                >
                   {isRefreshing && (
                     <div className={styles.loadingBarContainer}>
                       <LoadingBar width={leftColumnWidth + rightColumnWidth} />
@@ -342,12 +431,15 @@ export function Workbench({
                       <GenericRowSkeleton key="skeleton-3" width={leftColumnWidth} depth={0} />
                     </>
                   )}
-                  {showData &&
-                    dataSlice.map((row, index) => {
-                      const rowKey = generateRowKey(row, index);
-                      return renderWorkbenchRow(row, leftColumnWidth, domain, rowKey, enableFolderMeta);
-                    })}
-                  {hasMore && <LoadMoreHelper handleLoad={() => setPageIndex((prevIndex) => prevIndex + 1)} />}
+                  {showData && (
+                    <WorkbenchRowList
+                      rows={flatRows}
+                      scrollRef={scrollRef}
+                      leftColumnWidth={leftColumnWidth}
+                      enableFolderMeta={enableFolderMeta}
+                      onToggleRow={handleToggleRow}
+                    />
+                  )}
                 </ScrollContainer>
               </WorkbenchProvider>
             </div>
@@ -392,6 +484,17 @@ const getStyles = (theme: GrafanaTheme2) => {
       width: '100%',
       height: theme.spacing(20),
       marginBottom: theme.spacing(2),
+    }),
+    virtualList: css({
+      // ScrollContainer lays out a flex column; without this the list shrinks to the scroll area and never scrolls.
+      flexShrink: 0,
+      position: 'relative',
+    }),
+    virtualRow: css({
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: '100%',
     }),
     loadingBarContainer: css({
       position: 'sticky',

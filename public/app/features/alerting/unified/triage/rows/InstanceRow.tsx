@@ -3,11 +3,11 @@ import { isEmpty } from 'lodash';
 import { useCallback, useMemo, useState } from 'react';
 
 import { AlertLabels } from '@grafana/alerting/unstable';
-import { type DataFrame, type GrafanaTheme2, type Labels, LoadingState, type TimeRange } from '@grafana/data';
+import { type DataFrame, type GrafanaTheme2, type Labels, LoadingState } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { SceneDataNode, VizConfigBuilders } from '@grafana/scenes';
-import { SceneContextProvider, VizPanel } from '@grafana/scenes-react';
+import { SceneContextProvider, VizPanel, useTimeRange } from '@grafana/scenes-react';
 import { GraphDrawStyle, VisibilityMode } from '@grafana/schema';
 import { AxisPlacement, BarAlignment, StackingMode, Text, TooltipDisplayMode, useStyles2 } from '@grafana/ui';
 
@@ -26,7 +26,6 @@ interface InstanceRowProps {
   instance: Instance;
   commonLabels: Labels;
   leftColumnWidth: number;
-  timeRange: TimeRange;
   ruleUID: string;
   depth?: number;
 }
@@ -56,15 +55,9 @@ const chartConfig = VizConfigBuilders.timeseries()
   )
   .build();
 
-export function InstanceRow({
-  instance,
-  commonLabels,
-  leftColumnWidth,
-  timeRange,
-  ruleUID,
-  depth = 0,
-}: InstanceRowProps) {
+export function InstanceRow({ instance, commonLabels, leftColumnWidth, ruleUID, depth = 0 }: InstanceRowProps) {
   const styles = useStyles2(getStyles);
+  const [timeRange] = useTimeRange();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const handleDrawerOpen = useCallback(() => {

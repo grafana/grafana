@@ -1,6 +1,6 @@
 import { useEffect, useState, useTransition } from 'react';
 
-import { type DataFrame, LoadingState } from '@grafana/data';
+import { LoadingState } from '@grafana/data';
 import {
   AdHocFiltersVariable,
   SceneObjectBase,
@@ -29,9 +29,10 @@ function WorkbenchRenderer() {
   const countBy = [...DEFAULT_FIELDS, ...groupByKeys].join(',');
   const queryFilter = useQueryFilter();
 
-  const runner = useQueryRunner({
-    queries: getWorkbenchQueries(countBy, queryFilter),
-  });
+  const [chartQuery, treeQuery] = getWorkbenchQueries(countBy, queryFilter);
+  // Separate runners so the tree renders as soon as the fast instant query lands, without waiting for the range chart query.
+  const chartRunner = useQueryRunner({ queries: [chartQuery] });
+  const runner = useQueryRunner({ queries: [treeQuery] });
   const { data } = runner.useState();
 
   const [rows, setRows] = useState<ReturnType<typeof convertToWorkbenchRows>>([]);
@@ -60,13 +61,10 @@ function WorkbenchRenderer() {
       }
 
       const { series } = newState.data;
-      // Use the badge frame (instant query B) for tree building and instance counts.
-      // The badge query deduplicates instances at the PromQL level.
-      const badgeFrame = findBadgeFrame(series);
 
       // Use transition for non-blocking update
       startTransition(() => {
-        setRows(convertToWorkbenchRows(badgeFrame ? [badgeFrame] : series, currentGroupByKeys));
+        setRows(convertToWorkbenchRows(series, currentGroupByKeys));
       });
     };
 
@@ -92,7 +90,7 @@ function WorkbenchRenderer() {
     <Workbench
       data={rows}
       domain={domain}
-      queryRunner={runner}
+      queryRunner={chartRunner}
       groupBy={groupByKeys}
       isInitialLoading={isInitialLoading}
       isRefreshing={isRefreshing}
@@ -100,14 +98,4 @@ function WorkbenchRenderer() {
       error={queryError}
     />
   );
-}
-
-/**
- * Finds the badge frame (instant query B) from the series.
- * When multiple queries share a query runner, the Prometheus plugin renames
- * the Value field to "Value #<refId>". We check both the frame's refId and
- * the field naming convention.
- */
-function findBadgeFrame(series: DataFrame[]): DataFrame | undefined {
-  return series.find((frame) => frame.refId === 'B' || frame.fields.some((f) => f.name === 'Value #B'));
 }
