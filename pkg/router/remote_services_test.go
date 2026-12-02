@@ -27,6 +27,48 @@ func TestReadRemoteServicesFile(t *testing.T) {
 	require.Error(t, err)
 }
 
+// The aggregator parses the same file into group, version, host and port only,
+// so an entry with a router block still reads for it. The router reads the block.
+func TestReadRemoteServicesFileRouterBlock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "svc.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`- group: pathfinderbackend.ext.grafana.app
+  version: v1alpha1
+  host: mt-aggregator.example
+  port: 443
+  router:
+    host: mt-router.example
+    port: 6460
+`), 0o600))
+	got, err := readRemoteServicesFile(path)
+	require.NoError(t, err)
+	require.Equal(t, []remoteService{{
+		Group: "pathfinderbackend.ext.grafana.app", Version: "v1alpha1",
+		Host: "mt-aggregator.example", Port: 443,
+		Router: &remoteServiceRouter{Host: "mt-router.example", Port: 6460},
+	}}, got)
+}
+
+func TestRemoteServiceTargetsViaRouter(t *testing.T) {
+	router := &remoteServiceRouter{Host: "router", Port: 6460}
+	svcs := []remoteService{
+		{Group: "secret.grafana.app", Version: "v1beta1", Host: "mt", Port: 443},
+		{Group: "pathfinderbackend.ext.grafana.app", Version: "v1alpha1", Host: "mt", Port: 443, Router: router},
+		{Group: "other.ext.grafana.app", Version: "v1", Host: "mt", Port: 443, Router: router},
+		{Group: "empty.ext.grafana.app", Version: "v1", Host: "mt", Port: 443, Router: &remoteServiceRouter{}}, // no router host: uses host
+	}
+	optedIn := func(context.Context, string) bool { return true }
+	o := remoteServiceOptions{audience: "aud", routerAudience: "router-aud", tokenNamespace: "stacks-1", insecure: true}
+	got := remoteServiceTargets(t.Context(), svcs, optedIn, o)
+	require.Equal(t, []aggregateTargetConfig{
+		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
+			GroupPatterns: []string{"secret.grafana.app", "empty.ext.grafana.app"}, InsecureSkipVerify: true},
+		{Name: "remote_router:6460", URL: "https://router:6460", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthCAPToken, Audience: "router-aud", TokenNamespace: "stacks-1",
+			GroupPatterns: []string{"pathfinderbackend.ext.grafana.app", "other.ext.grafana.app"}, InsecureSkipVerify: true},
+	}, got)
+	require.True(t, got[0].bearerDiscovery())
+	require.False(t, got[1].bearerDiscovery(), "the MT router reads the discovery token from X-Access-Token")
+}
+
 func TestRemoteServiceTargets(t *testing.T) {
 	svcs := []remoteService{
 		{Group: "secret.grafana.app", Version: "v1beta1", Host: "mt", Port: 443},

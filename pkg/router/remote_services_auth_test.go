@@ -111,7 +111,7 @@ func TestRemoteServiceSigner(t *testing.T) {
 				got = &signedRequest{header: r.Header}
 				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
 			})
-			rsp, err := newRemoteServiceSigner(exchanger, stack, defaultRemoteServicesAudience)(next).RoundTrip(req)
+			rsp, err := newRemoteServiceSigner(exchanger, stack, defaultRemoteServicesAudience, "Authorization")(next).RoundTrip(req)
 			if rsp != nil {
 				require.NoError(t, rsp.Body.Close())
 			}
@@ -131,6 +131,53 @@ func TestRemoteServiceSigner(t *testing.T) {
 			require.Empty(t, got.header.Get("X-Grafana-Id"))
 			require.Empty(t, got.header.Get(accessTokenHeader))
 			require.Equal(t, "Bearer at", req.Header.Get("Authorization"), "the caller's request must not be modified")
+		})
+	}
+}
+
+// For the MT router, the signer exchanges the same token and sends it in
+// X-Access-Token, the header the router authenticates, and no Authorization.
+func TestRemoteServiceSignerForTheRouter(t *testing.T) {
+	const stack = "stacks-1"
+	user := &identity.StaticRequester{Type: types.TypeUser, UserUID: "u", OrgID: 1, Namespace: stack, IDToken: "id", AccessToken: "at"}
+	expiry := remoteResourceTokenExpiry
+	for _, tc := range []struct {
+		name, path string
+		want       authnlib.TokenExchangeRequest
+	}{
+		{
+			name: "resource", path: "/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/stacks-1/backend/health",
+			want: authnlib.TokenExchangeRequest{Namespace: stack, Audiences: []string{"apiextensions.k8s.io"}, SubjectToken: "id", ExpiresIn: &expiry},
+		},
+		{
+			name: "group discovery", path: "/apis/pathfinderbackend.ext.grafana.app/v1alpha1",
+			want: authnlib.TokenExchangeRequest{Namespace: stack, Audiences: []string{defaultRemoteServicesRouterAudience}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("X-Grafana-Id", "id")
+			req.Header.Set(accessTokenHeader, "Bearer at")
+			req.Header.Set("Authorization", "Bearer at")
+			info, err := utils.NewRequestInfo(req)
+			require.NoError(t, err)
+			req = req.WithContext(request.WithRequestInfo(identity.WithRequester(req.Context(), user), info))
+
+			exchanger := &recordingExchanger{}
+			var got http.Header
+			next := fallbackRoundTripper(func(r *http.Request) (*http.Response, error) {
+				got = r.Header
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+			})
+			rsp, err := newRemoteServiceSigner(exchanger, stack, defaultRemoteServicesRouterAudience, accessTokenHeader)(next).RoundTrip(req)
+			require.NoError(t, err)
+			require.NoError(t, rsp.Body.Close())
+
+			require.Equal(t, []authnlib.TokenExchangeRequest{tc.want}, exchanger.reqs)
+			require.Equal(t, "Bearer exchanged", got.Get(accessTokenHeader))
+			require.Empty(t, got.Get("Authorization"), "the caller's Authorization must not reach the MT router")
+			require.Empty(t, got.Get("X-Grafana-Id"))
+			require.Equal(t, "Bearer at", req.Header.Get(accessTokenHeader), "the caller's request must not be modified")
 		})
 	}
 }
@@ -158,7 +205,7 @@ func TestRemoteServiceSignerFailuresSkipTheBreaker(t *testing.T) {
 			})
 			base, err := url.Parse("https://mt.invalid")
 			require.NoError(t, err)
-			signer := newRemoteServiceSigner(&recordingExchanger{err: tc.exchange}, "stacks-1", defaultRemoteServicesAudience)
+			signer := newRemoteServiceSigner(&recordingExchanger{err: tc.exchange}, "stacks-1", defaultRemoteServicesAudience, "Authorization")
 			backend, err := newAggregateBackend("remote_mt", metav1.APIGroup{
 				Name:     group,
 				Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}},

@@ -25,7 +25,7 @@ func remoteServicesProxy(t *testing.T, group string, exchanger *recordingExchang
 	t.Helper()
 	base, err := url.Parse("https://mt.invalid")
 	require.NoError(t, err)
-	transport := newRemoteServiceHeaders("stacks-1")(newRemoteServiceSigner(exchanger, "stacks-1", defaultRemoteServicesAudience)(remote))
+	transport := newRemoteServiceHeaders("stacks-1")(newRemoteServiceSigner(exchanger, "stacks-1", defaultRemoteServicesAudience, "Authorization")(remote))
 	backend, err := newAggregateBackend("remote_mt", metav1.APIGroup{
 		Name:     group,
 		Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}},

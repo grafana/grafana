@@ -51,6 +51,14 @@ import (
 //	remote_services_insecure  skip TLS verification, as the aggregator did
 //	remote_services_audience  CAP token audience for discovery; defaults to the
 //	                          aggregator's hardcoded one
+//	remote_services_router_audience
+//	                          CAP token audience for discovery from the MT
+//	                          router (entries with a router block)
+//
+// An entry may name the MT router in a router block, for a group the MT router
+// serves. The router sends the group there instead of to host, with the token
+// in X-Access-Token, which is the header the MT router reads. The aggregator
+// parses the same file but doesn't know the block, so it keeps using host.
 const (
 	remoteServicesSection = "grafana-apiserver"
 	remoteServicesAuth    = "grpc_client_authentication"
@@ -58,6 +66,11 @@ const (
 	// defaultRemoteServicesAudience is the audience the aggregator hardcodes for
 	// its discovery requests, so existing deployments need no new setting.
 	defaultRemoteServicesAudience = "cloudAppPlatformDiscovery"
+
+	// defaultRemoteServicesRouterAudience is the audience these callers already
+	// exchange for, for *.ext.grafana.app groups (remoteServiceAudience). The MT
+	// router accepts it where [auth.extended_jwt] audiences lists it.
+	defaultRemoteServicesRouterAudience = "apiextensions.k8s.io"
 )
 
 // remoteService is one entry of the remote services file: an MT apiserver that
@@ -67,6 +80,15 @@ type remoteService struct {
 	Version string `yaml:"version"`
 	Host    string `yaml:"host"`
 	Port    int32  `yaml:"port"`
+	// Router, when set, is the MT router that serves the group. The router
+	// sends the group there instead of to Host. See the package comment above.
+	Router *remoteServiceRouter `yaml:"router,omitempty"`
+}
+
+// remoteServiceRouter is the MT router's address in a remote services entry.
+type remoteServiceRouter struct {
+	Host string `yaml:"host"`
+	Port int32  `yaml:"port"`
 }
 
 func readRemoteServicesFile(path string) ([]remoteService, error) {
@@ -100,14 +122,15 @@ func remoteServiceOptedIn(ctx context.Context, group string) bool {
 
 // remoteServiceOptions are the settings shared by every remote service target.
 type remoteServiceOptions struct {
-	audience, tokenNamespace, caFile string
-	insecure                         bool
+	audience, routerAudience, tokenNamespace, caFile string
+	insecure                                         bool
 }
 
 func newRemoteServiceOptions(cfg *setting.Cfg, stackNamespace string) remoteServiceOptions {
 	section := cfg.SectionWithEnvOverrides(remoteServicesSection)
 	return remoteServiceOptions{
 		audience:       section.Key("remote_services_audience").MustString(defaultRemoteServicesAudience),
+		routerAudience: section.Key("remote_services_router_audience").MustString(defaultRemoteServicesRouterAudience),
 		tokenNamespace: cfg.SectionWithEnvOverrides(remoteServicesAuth).Key("token_namespace").MustString(stackNamespace),
 		caFile:         section.Key("remote_services_ca_file").MustString(section.Key("apiservice_ca_bundle_file").MustString("")),
 		insecure:       section.Key("remote_services_insecure").MustBool(false),
@@ -119,25 +142,30 @@ func newRemoteServiceOptions(cfg *setting.Cfg, stackNamespace string) remoteServ
 // every group at one MT aggregator, so this is one poller, not one per group.
 // The first entry for a group wins, as it does for the aggregator's version
 // priority. Discovery polls carry a CAP token in Authorization, as the
-// aggregator's did.
+// aggregator's did, except to the MT router (an entry's router block), which
+// reads it from X-Access-Token.
 func remoteServiceTargets(ctx context.Context, svcs []remoteService, optedIn func(context.Context, string) bool, o remoteServiceOptions) []aggregateTargetConfig {
 	var targets []aggregateTargetConfig
 	byAddr := map[string]int{}
 	seen := map[string]bool{}
 	for _, s := range svcs {
-		if s.Group == "" || s.Host == "" || seen[s.Group] {
+		host, port, viaRouter := s.Host, s.Port, s.Router != nil && s.Router.Host != ""
+		if viaRouter {
+			host, port = s.Router.Host, s.Router.Port
+		}
+		if s.Group == "" || host == "" || seen[s.Group] {
 			continue
 		}
 		seen[s.Group] = true
 		if !optedIn(ctx, s.Group) {
 			continue
 		}
-		addr := hostPort(s.Host, s.Port)
+		addr := hostPort(host, port)
 		i, ok := byAddr[addr]
 		if !ok {
 			i = len(targets)
 			byAddr[addr] = i
-			targets = append(targets, aggregateTargetConfig{
+			target := aggregateTargetConfig{
 				Name:         "remote_" + addr,
 				URL:          "https://" + addr,
 				PollInterval: defaultAggregatePollInterval,
@@ -147,7 +175,11 @@ func remoteServiceTargets(ctx context.Context, svcs []remoteService, optedIn fun
 				TokenNamespace:     o.tokenNamespace,
 				CAFile:             o.caFile,
 				InsecureSkipVerify: o.insecure,
-			})
+			}
+			if viaRouter {
+				target.DiscoveryAuth, target.Audience = discoveryAuthCAPToken, o.routerAudience
+			}
+			targets = append(targets, target)
 		}
 		targets[i].GroupPatterns = append(targets[i].GroupPatterns, s.Group)
 	}
@@ -201,9 +233,17 @@ func newRemoteServicesLoader(ctx context.Context, cfg *setting.Cfg, base RoutesL
 	if err != nil {
 		return nil, fmt.Errorf("router: token exchange client: %w", err)
 	}
-	sign := newRemoteServiceSigner(exchanger, stackNamespace, opts.audience)
+	// Each target reads the request's token from the header its discovery
+	// polls use: Authorization behind the CAP aggregator, X-Access-Token at the
+	// MT router.
+	signBearer := newRemoteServiceSigner(exchanger, stackNamespace, opts.audience, "Authorization")
+	signRouter := newRemoteServiceSigner(exchanger, stackNamespace, opts.routerAudience, accessTokenHeader)
 	headers := newRemoteServiceHeaders(stackNamespace)
 	for i := range configs {
+		sign := signBearer
+		if !configs[i].bearerDiscovery() {
+			sign = signRouter
+		}
 		// The cycle check runs first, so a refused request costs no exchange.
 		configs[i].wrapProxy = func(next http.RoundTripper) http.RoundTripper {
 			return headers(sign(next))
