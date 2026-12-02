@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,6 +26,7 @@ import (
 type terminatingStore struct {
 	*fakeFolderStorage
 	deleteErr     error
+	afterDelete   func()
 	requesterSeen *foldersv1.FolderCascadeDeleteRequester
 	options       *metav1.DeleteOptions
 }
@@ -41,6 +43,9 @@ func (s *terminatingStore) Delete(ctx context.Context, name string, v rest.Valid
 		s.requesterSeen = f.Status.CascadeDelete.Requester
 	}
 	if s.deleteErr != nil {
+		if s.afterDelete != nil {
+			s.afterDelete()
+		}
 		return nil, false, s.deleteErr
 	}
 	if p := o.Preconditions; p != nil && p.ResourceVersion != nil && *p.ResourceVersion != f.ResourceVersion {
@@ -58,12 +63,22 @@ type fakeStatusStore struct {
 	err    error
 	calls  int
 	before func()
+	seen   []seenContext
+}
+
+// seenContext is what a status write's context looked like when the write was made.
+type seenContext struct {
+	err         error
+	deadline    time.Time
+	hasDeadline bool
 }
 
 func (f *fakeStatusStore) New() runtime.Object { return &foldersv1.Folder{} }
 
 func (f *fakeStatusStore) Update(ctx context.Context, name string, info rest.UpdatedObjectInfo, _ rest.ValidateObjectFunc, _ rest.ValidateObjectUpdateFunc, _ bool, _ *metav1.UpdateOptions) (runtime.Object, bool, error) {
 	f.calls++
+	deadline, hasDeadline := ctx.Deadline()
+	f.seen = append(f.seen, seenContext{err: ctx.Err(), deadline: deadline, hasDeadline: hasDeadline})
 	if f.before != nil {
 		f.before()
 	}
@@ -288,6 +303,25 @@ func TestCascadeDelete_FailedDeleteKeepsTheStatusThatWasAlreadyThere(t *testing.
 	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
 	require.Error(t, err)
 	require.Equal(t, &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"dashboards/d1: boom"}}, store.existing["root"].Status.CascadeDelete)
+}
+
+func TestCascadeDelete_ClearRunsAfterTheRequestIsCancelledButIsBounded(t *testing.T) {
+	setRequesterToggles(t, true)
+	store, status, s := newRequesterStore()
+	store.deleteErr = errors.New("boom")
+	ctx, cancel := context.WithCancel(requesterCtx(requesterUser))
+	defer cancel()
+	store.afterDelete = cancel // the request is cancelled as the delete fails
+
+	_, _, err := s.Delete(ctx, "root", nil, forceDelete())
+	require.Error(t, err)
+	require.Len(t, status.seen, 2, "a stamp and a clear")
+	cleanup := status.seen[1]
+	require.NoError(t, cleanup.err, "the clear is not cancelled with the request")
+	require.True(t, cleanup.hasDeadline, "the clear is bounded")
+	require.Positive(t, time.Until(cleanup.deadline), "the deadline is still ahead")
+	require.LessOrEqual(t, time.Until(cleanup.deadline), requesterCleanupTimeout)
+	require.Nil(t, store.existing["root"].Status.CascadeDelete)
 }
 
 func TestCascadeDelete_ConcurrentChangeBeforeTheStampIsAConflict(t *testing.T) {

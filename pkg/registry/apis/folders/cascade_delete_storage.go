@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -30,6 +31,9 @@ import (
 
 // childFolderPageSize bounds each search page when enumerating child folders or dashboards.
 var childFolderPageSize int64 = 1000
+
+// requesterCleanupTimeout bounds the best-effort clear of a stamp after a failed delete.
+const requesterCleanupTimeout = 5 * time.Second
 
 var _ grafanarest.Storage = (*cascadeDeleteStorage)(nil)
 
@@ -778,9 +782,12 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	res, async, err := s.Storage.Delete(ctx, f.Name, deleteValidation, options)
 	// Best effort: the next delete replaces a leftover stamp.
 	if err != nil && requester != nil {
-		if cErr := s.clearCascadeDeleteRequester(context.WithoutCancel(svcCtx), stamped, requester); cErr != nil {
+		// Detached from the request so its cancellation does not skip the clear, but bounded so a stalled write cannot hold the handler.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(svcCtx), requesterCleanupTimeout)
+		if cErr := s.clearCascadeDeleteRequester(cleanupCtx, stamped, requester); cErr != nil {
 			logging.FromContext(ctx).Debug("Failed to clear the cascade-delete requester after a failed delete", "folder", f.Name, "error", cErr)
 		}
+		cancel()
 	}
 	return res, async, err
 }
