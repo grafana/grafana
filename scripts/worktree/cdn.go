@@ -20,10 +20,34 @@ func init() {
 	}
 }
 
-// serveCDN is a local stand-in for the CDN Grafana loads its frontend from. The proxy tags each request with the
-// worktree it belongs to (frontendHeader) and this serves that worktree's `public/` folder, so `/public/build/app.js`
-// on `<name>.localhost` is `<worktree>/public/build/app.js`. It never builds anything: whatever is on disk is served,
-// whether it came from `worktree:frontend`, `worktree:build` or any other build.
+// serveFromRoot serves the file at rel inside dir and reports whether there was one. Root refuses `..` and symlinks
+// that lead out of dir. The ETag keeps revalidation cheap for callers that ask for it with Cache-Control: no-cache.
+func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel, cacheControl string) bool {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	file, err := root.Open(filepath.FromSlash(path.Clean(rel)))
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		return false
+	}
+
+	w.Header().Set("Cache-Control", cacheControl)
+	w.Header().Set("ETag", fmt.Sprintf(`W/"%s-%s"`, strconv.FormatInt(info.Size(), 16), strconv.FormatInt(info.ModTime().UnixMilli(), 16)))
+	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+	return true
+}
+
+// serveCDN is a local stand-in for the CDN Grafana loads its frontend from. Each worktree has its own origin,
+// `<name>.localhost`, and this serves that worktree's `public/` folder, so `/public/build/app.js` on it is
+// `<worktree>/public/build/app.js`. It never builds anything: whatever is on disk is served, whether it came from
+// `worktree:frontend`, `worktree:build` or any other build.
 func serveCDN(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -32,9 +56,9 @@ func serveCDN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := r.Header.Get(frontendHeader)
-	if !frontendName.MatchString(name) {
-		http.Error(w, "No frontend selected: missing or invalid "+frontendHeader+" header.", http.StatusNotFound)
+	name, ok := nameFromHost(r.Host)
+	if !ok {
+		http.Error(w, "No worktree selected: the host must be <name>.localhost.", http.StatusNotFound)
 		return
 	}
 	e, ok := findEntry(name)
@@ -48,32 +72,13 @@ func serveCDN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Root refuses `..` and symlinks that lead out of public/.
-	root, err := os.OpenRoot(filepath.Join(e.Path, "public"))
-	if err != nil {
-		http.Error(w, fmt.Sprintf("Worktree %q has no public/ folder at %s.", name, e.Path), http.StatusNotFound)
+	// Rebuilds replace files in place, so a refresh must always revalidate.
+	if serveFromRoot(w, r, filepath.Join(e.Path, "public"), rel, "no-cache") {
 		return
 	}
-	defer root.Close()
-
-	file, err := root.Open(filepath.FromSlash(path.Clean(rel)))
-	if err != nil {
-		if !buildStateOf(e).Built {
-			http.Error(w, fmt.Sprintf("Worktree %q has not been built yet. Run `mise run worktree:build` or `mise run worktree:frontend` in it.", name), http.StatusNotFound)
-			return
-		}
-		http.NotFound(w, r)
+	if !buildStateOf(e).Built {
+		http.Error(w, fmt.Sprintf("Worktree %q has not been built yet. Run `mise run worktree:build` or `mise run worktree:frontend` in it.", name), http.StatusNotFound)
 		return
 	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-
-	// Rebuilds replace files in place, so a refresh must always revalidate; the ETag keeps that cheap.
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("ETag", fmt.Sprintf(`W/"%s-%s"`, strconv.FormatInt(info.Size(), 16), strconv.FormatInt(info.ModTime().UnixMilli(), 16)))
-	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+	http.NotFound(w, r)
 }

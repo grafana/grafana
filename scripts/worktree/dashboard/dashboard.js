@@ -69,7 +69,7 @@ function card(worktree) {
         worktree.name,
         badge('frontend'),
       ]),
-      element('p', { className: 'muted', text: worktree.branch }),
+      element('p', { className: 'muted', text: worktree.branch || 'detached HEAD' }),
       buildStatusLine(worktree),
       details(worktree),
     ]
@@ -83,9 +83,9 @@ function backendCard(backend) {
       backend.name,
       badge('backend'),
     ]),
-    element('p', { className: 'muted', text: backend.branch ?? 'branch unknown' }),
+    element('p', { className: 'muted', text: backend.branch || 'branch unknown' }),
     backendStatusLine(backend),
-    element('p', { className: 'muted', text: backend.path ?? '' }),
+    element('p', { className: 'muted', text: backend.path }),
   ]);
 }
 

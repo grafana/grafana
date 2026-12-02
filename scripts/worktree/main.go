@@ -4,7 +4,7 @@
 // The backend always runs from the main checkout (`backend`). Every worktree builds its own frontend into its own
 // `public/build` (`frontend` watches, `build` builds once; any other build works too), and the worktree server
 // (`serve`) serves each worktree's `public/` folder under its own `<name>.localhost` origin. State lives in
-// ~/.grafana-worktrees: a registry entry and a Traefik route file per worktree.
+// ~/.grafana-worktrees: a registry entry per worktree and one Traefik file.
 package main
 
 import (
@@ -39,11 +39,9 @@ func main() {
 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var opts options
-	var background bool
 	fs.StringVar(&opts.name, "name", "", "worktree name (default: derived from the directory)")
 	fs.StringVar(&opts.description, "description", "", "what this worktree's change is, for the dashboard")
 	fs.BoolVar(&opts.fast, "fast", false, "skip the type and lint checks while building")
-	fs.BoolVar(&background, "background", false, "internal: started by another command")
 	if err := fs.Parse(args); err != nil {
 		os.Exit(2)
 	}
@@ -60,7 +58,7 @@ func main() {
 		"down":         func() error { return down(root, opts) },
 		"prune":        prune,
 		"status":       status,
-		"serve":        func() error { return serve(root, background) },
+		"serve":        func() error { return serve(root) },
 		"traefik-down": func() error { return traefikDown(root) },
 	}
 	run, ok := commands[cmd]
@@ -86,11 +84,11 @@ func fail(err error) {
 }
 
 func repoRoot() (string, error) {
-	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+	root, err := git(".", "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", fmt.Errorf("not inside a git checkout: %w", err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return root, nil
 }
 
 func currentName(root string, opts options) (string, error) {
@@ -100,39 +98,28 @@ func currentName(root string, opts options) (string, error) {
 	}
 	name, ok := sanitizeName(raw)
 	if !ok {
-		return "", fmt.Errorf("cannot derive a worktree name from %q; pass --name <dns-label>", raw)
+		return "", fmt.Errorf("cannot use %q as a worktree name (empty or reserved); pass --name <dns-label>", raw)
 	}
 	return name, nil
 }
 
-// register records the worktree and its routes and makes sure Traefik is up.
-func register(root, name, description string) (entry, error) {
-	if err := writeSharedRoutes(); err != nil {
-		return entry{}, err
+// register records the worktree and makes sure Traefik is up.
+func register(root, name, description string) error {
+	if err := writeRoutes(); err != nil {
+		return err
 	}
-	e := entry{Name: name, Path: root, Description: description}
 	if previous, ok := findEntry(name); ok && description == "" {
-		e.Description = previous.Description
+		description = previous.Description
 	}
-	branch, _ := exec.Command("git", "-C", root, "branch", "--show-current").Output()
-	e.Branch = strings.TrimSpace(string(branch))
-
-	routes, err := entryRoutes(e)
-	if err != nil {
-		return entry{}, err
-	}
-	if err := writeEntry(e); err != nil {
-		return entry{}, err
-	}
-	if err := os.WriteFile(filepath.Join(routesDir(), name+".yml"), routes, 0o644); err != nil {
-		return entry{}, err
+	if err := writeEntry(entry{Name: name, Path: root, Description: description}); err != nil {
+		return err
 	}
 	if err := traefikUp(root); err != nil {
-		return entry{}, err
+		return err
 	}
 	fmt.Printf("Worktree %q: http://%s.localhost\n", name, name)
 	warnIfNotLoopback(name)
-	return e, nil
+	return nil
 }
 
 // warnIfNotLoopback explains the one failure that otherwise looks like "the page just uses the wrong frontend": the
@@ -185,7 +172,7 @@ func buildFrontend(root string, opts options, watch bool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := register(root, name, opts.description); err != nil {
+	if err := register(root, name, opts.description); err != nil {
 		return err
 	}
 	if err := ensureServe(root); err != nil {
@@ -217,7 +204,7 @@ func runBackend(root string, opts options) error {
 	if name != mainName {
 		return fmt.Errorf("the backend runs from the main checkout (directory \"grafana\"), not from %q", name)
 	}
-	if _, err := register(root, name, ""); err != nil {
+	if err := register(root, name, ""); err != nil {
 		return err
 	}
 	return runChild(root, []string{
@@ -251,23 +238,20 @@ func staleReason(e entry) string {
 }
 
 func prune() error {
-	removed := 0
 	files, _ := filepath.Glob(filepath.Join(registryDir(), "*.json"))
-	known := map[string]bool{}
-	for _, e := range readRegistry() {
-		known[e.Name] = true
-		if reason := staleReason(e); reason != "" {
-			removeRegistration(e.Name)
-			removed++
-			fmt.Printf("Removed %q (%s).\n", e.Name, reason)
-		}
-	}
+	removed := 0
 	for _, file := range files {
-		if name := strings.TrimSuffix(filepath.Base(file), ".json"); !known[name] {
-			removeRegistration(name)
-			removed++
-			fmt.Printf("Removed %q (unreadable entry).\n", name)
+		reason := "unreadable entry"
+		if e, err := readEntry(file); err == nil {
+			reason = staleReason(e)
 		}
+		if reason == "" {
+			continue
+		}
+		name := strings.TrimSuffix(filepath.Base(file), ".json")
+		removeRegistration(name)
+		removed++
+		fmt.Printf("Removed %q (%s).\n", name, reason)
 	}
 	if removed == 0 {
 		fmt.Println("Nothing to prune.")
@@ -307,7 +291,7 @@ func status() error {
 			missing = " (MISSING)"
 		}
 		fmt.Printf("%s\n  url:      http://%s.localhost\n  build:    %s\n  branch:   %s\n  path:     %s%s\n",
-			e.Name, e.Name, describeBuild(buildStateOf(e)), e.Branch, e.Path, missing)
+			e.Name, e.Name, describeBuild(buildStateOf(e)), branchOf(e.Path), e.Path, missing)
 	}
 	return nil
 }

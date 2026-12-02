@@ -51,7 +51,7 @@ The page refreshes every few seconds.
 Other tasks:
 
 - `mise run worktree:status` shows whether the backend and the worktree server are up and lists every registered worktree with whether it is built.
-- `mise run worktree:down` removes the current worktree's routes and registry entry. It does not stop a running watch build, so stop that too.
+- `mise run worktree:down` removes the current worktree's registry entry. It does not stop a running watch build, so stop that too.
 - `mise run worktree:prune` removes every registered worktree that has no build or whose directory no longer exists.
   A pruned worktree registers itself again the next time you run `worktree:frontend` or `worktree:build` in it.
 
@@ -61,16 +61,17 @@ Plain `make run` / `pnpm start` are unchanged.
 
 The tool is a Go program in `scripts/worktree`, run by the mise tasks.
 
-- State lives under `~/.grafana-worktrees` (override with `GRAFANA_WORKTREES_HOME`): a registry entry and a Traefik route file per worktree.
+- State lives under `~/.grafana-worktrees` (override with `GRAFANA_WORKTREES_HOME`): one registry entry per worktree (its name, path and description)
+  and one Traefik file, the same for every worktree.
 - A shared Traefik container (`grafana-worktree-traefik`, port 80, defined in `docker-compose.yaml` next to this file) sends the backend's own
-  `/public` paths (plugins, API docs) and everything that is not `/public` to the backend, and the rest of `/public` to the worktree server.
-  It sets `X-Grafana-Frontend: <name>` on every request, replacing any value the client sent.
-- The worktree server (port 3399, bound to loopback) reads that header, finds the worktree in the registry and serves files from `<worktree>/public/` only
+  `/public` paths (plugins, API docs) and everything that is not `/public` to the backend, and the rest of `/public` to the worktree server,
+  for every `<name>.localhost` host. It forwards the `Host` header unchanged; that name is the only thing that selects a worktree.
+- The worktree server (port 3399, bound to loopback) takes the name from the host, finds the worktree in the registry and serves files from `<worktree>/public/` only
   (no path traversal, no symlinks out). It never builds; it serves whatever is on disk and revalidates on every request, so a rebuild shows up on refresh.
   A worktree that has not been built yet gets a 404 that says so, and the backend then falls back to its own assets.
-  Requests for `worktrees.localhost` get the dashboard instead.
-- In development mode the backend honours the same header, but only for a single DNS label, and reads `http://<name>.localhost/public/build/assets-manifest.json`
-  the way it reads any CDN's, so the page loads its bundles from the worktree's own subdomain.
+  Requests for `worktrees.localhost` get the dashboard instead, so `worktrees` and `traefik` cannot be worktree names.
+- In development mode the backend does the same with the request's host, but only for a single DNS label under `.localhost`, and reads
+  `http://<name>.localhost/public/build/assets-manifest.json` the way it reads any CDN's, so the page loads its bundles from the worktree's own subdomain.
 - The backend always uses port 3000 and the worktree server port 3399; worktrees do not get ports of their own.
 
 ## Limits

@@ -27,13 +27,6 @@ var dashboardHosts = map[string]bool{
 	fmt.Sprintf("localhost:%d", servePort): true,
 }
 
-// staticFiles are the dashboard's own files, by URL path.
-var staticFiles = map[string]string{
-	"/":              "dashboard/index.html",
-	"/dashboard.css": "dashboard/dashboard.css",
-	"/dashboard.js":  "dashboard/dashboard.js",
-}
-
 func pidFile() string { return filepath.Join(homeDir(), "serve.pid") }
 func logFile() string { return filepath.Join(homeDir(), "serve.log") }
 
@@ -41,44 +34,40 @@ func logFile() string { return filepath.Join(homeDir(), "serve.log") }
 type mainCheckout struct{ Path, Branch string }
 
 func findMainCheckout(root string) mainCheckout {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	gitDir, err := git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return mainCheckout{}
 	}
-	path := filepath.Dir(strings.TrimSpace(string(out)))
-	branch, _ := exec.Command("git", "-C", path, "branch", "--show-current").Output()
-	return mainCheckout{Path: path, Branch: strings.TrimSpace(string(branch))}
+	path := filepath.Dir(gitDir)
+	return mainCheckout{Path: path, Branch: branchOf(path)}
 }
 
 // commitsAheadOfMain lists the subjects of the branch's commits that are not on origin/main yet.
 func commitsAheadOfMain(worktreePath string) []string {
-	out, err := exec.Command("git", "-C", worktreePath, "log", "origin/main..HEAD", "--format=%s", "-n", "5").Output()
-	if err != nil {
-		return []string{}
-	}
-	lines := []string{}
-	for _, line := range strings.Split(string(out), "\n") {
+	out, _ := git(worktreePath, "log", "origin/main..HEAD", "--format=%s", "-n", "5")
+	commits := []string{}
+	for _, line := range strings.Split(out, "\n") {
 		if line != "" {
-			lines = append(lines, line)
+			commits = append(commits, line)
 		}
 	}
-	return lines
+	return commits
 }
 
 type backendInfo struct {
-	Name   string  `json:"name"`
-	Port   int     `json:"port"`
-	Up     bool    `json:"up"`
-	Path   *string `json:"path"`
-	Branch *string `json:"branch"`
+	Name   string `json:"name"`
+	Port   int    `json:"port"`
+	Up     bool   `json:"up"`
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
 }
 
 type worktreeInfo struct {
 	Name        string   `json:"name"`
 	Branch      string   `json:"branch"`
 	Built       bool     `json:"built"`
-	BuiltAt     *int64   `json:"builtAt"`
-	Description *string  `json:"description"`
+	BuiltAtMs   int64    `json:"builtAt"`
+	Description string   `json:"description"`
 	Commits     []string `json:"commits"`
 }
 
@@ -87,35 +76,26 @@ type dashboardData struct {
 	Worktrees []worktreeInfo `json:"worktrees"`
 }
 
-func nonEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
+type server struct{ main mainCheckout }
 
 func (s *server) data() dashboardData {
 	backend := backendInfo{
-		Name: mainName, Port: backendPort(), Up: listening(backendPort()),
-		Path: nonEmpty(s.main.Path), Branch: nonEmpty(s.main.Branch),
+		Name: mainName, Port: backendPort(), Up: listening(backendPort()), Path: s.main.Path, Branch: s.main.Branch,
 	}
 	worktrees := []worktreeInfo{}
 	for _, e := range readRegistry() {
 		state := buildStateOf(e)
 		info := worktreeInfo{
-			Name: e.Name, Branch: e.Branch, Built: state.Built, Description: nonEmpty(e.Description),
+			Name: e.Name, Branch: branchOf(e.Path), Built: state.Built, Description: e.Description,
 			Commits: commitsAheadOfMain(e.Path),
 		}
 		if state.Built {
-			ms := state.BuiltAt.UnixMilli()
-			info.BuiltAt = &ms
+			info.BuiltAtMs = state.BuiltAt.UnixMilli()
 		}
 		worktrees = append(worktrees, info)
 	}
 	return dashboardData{Backend: backend, Worktrees: worktrees}
 }
-
-type server struct{ main mainCheckout }
 
 // ServeHTTP answers the dashboard's own host names with the dashboard and everything else, a worktree's origin
 // reached through the proxy, with the frontend CDN. The dashboard's names are matched exactly so a rebinding page
@@ -138,72 +118,24 @@ func (s *server) serveDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch {
+	switch rel, isFont := strings.CutPrefix(r.URL.Path, "/fonts/inter/"); {
 	case r.URL.Path == "/api/worktrees":
 		h.Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(s.data())
-	case strings.HasPrefix(r.URL.Path, "/fonts/inter/"):
-		s.serveFont(w, r, strings.TrimPrefix(r.URL.Path, "/fonts/inter/"))
-	default:
-		file, ok := staticFiles[r.URL.Path]
-		if !ok {
+	case isFont:
+		// Grafana's own font, so the dashboard matches the app.
+		fonts := filepath.Join(s.main.Path, "public", "fonts", "inter")
+		if s.main.Path == "" || !serveFromRoot(w, r, fonts, rel, "max-age=3600") {
 			http.NotFound(w, r)
-			return
 		}
-		data, err := fs.ReadFile(dashboardFiles, file)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		h.Set("Content-Type", mimeFor(file))
-		_, _ = w.Write(data)
+	default:
+		files, _ := fs.Sub(dashboardFiles, "dashboard")
+		http.FileServerFS(files).ServeHTTP(w, r)
 	}
-}
-
-func mimeFor(file string) string {
-	switch filepath.Ext(file) {
-	case ".css":
-		return "text/css; charset=utf-8"
-	case ".js":
-		return "text/javascript; charset=utf-8"
-	}
-	return "text/html; charset=utf-8"
-}
-
-// serveFont serves Grafana's own Inter font from the main checkout, so the dashboard matches the app.
-func (s *server) serveFont(w http.ResponseWriter, r *http.Request, name string) {
-	if s.main.Path == "" {
-		http.NotFound(w, r)
-		return
-	}
-	root, err := os.OpenRoot(filepath.Join(s.main.Path, "public", "fonts", "inter"))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer root.Close()
-	file, err := root.Open(name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "max-age=3600")
-	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 
 // serve runs the dashboard and the frontend CDN in the foreground.
-func serve(root string, background bool) error {
-	if !background {
-		if err := traefikUp(root); err != nil {
-			return err
-		}
-	}
+func serve(root string) error {
 	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(servePort)))
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
@@ -218,6 +150,10 @@ func serve(root string, background bool) error {
 		return err
 	}
 	defer os.Remove(pidFile())
+	// Already running when another command started this server, so this only matters for `worktree:serve` by hand.
+	if err := traefikUp(root); err != nil {
+		return err
+	}
 
 	srv := &http.Server{Handler: &server{main: findMainCheckout(root)}, ReadHeaderTimeout: 10 * time.Second}
 	stop := make(chan os.Signal, 1)
@@ -252,7 +188,7 @@ func ensureServe(root string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(self, "serve", "--background")
+	cmd := exec.Command(self, "serve")
 	cmd.Dir = root
 	cmd.Stdout, cmd.Stderr = log, log
 	detach(cmd)

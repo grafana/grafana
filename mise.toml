@@ -26,7 +26,7 @@ description = "Run the frontend CDN and the dashboard at http://worktrees.localh
 run = "go run ./scripts/worktree serve"
 
 [tasks."worktree:down"]
-description = "Remove this worktree's routes and registry entry"
+description = "Remove this worktree's registry entry"
 run = "go run ./scripts/worktree down"
 
 [tasks."worktree:prune"]

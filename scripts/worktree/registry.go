@@ -14,13 +14,14 @@ import (
 
 const (
 	mainName = "main"
-	// One local process answers for both the dashboard (by its own host name) and the frontend CDN (by
-	// the X-Grafana-Frontend header).
+	// One local process answers for both the dashboard (by its own host name) and the frontend CDN (by the
+	// worktree's host name, `<name>.localhost`).
 	servePort     = 3399
 	dashboardHost = "worktrees.localhost"
-	// Set per worktree by the proxy. Must match webassets.FrontendHeader.
-	frontendHeader = "X-Grafana-Frontend"
 )
+
+// reservedNames are host names the setup itself uses.
+var reservedNames = []string{"worktrees", "traefik"}
 
 // backendPort is where the shared backend listens: 3000, like a plain `make run`, unless
 // GRAFANA_WORKTREES_BACKEND_PORT says another process already holds it.
@@ -37,15 +38,24 @@ var manifestFile = filepath.Join("public", "build", "assets-manifest.json")
 // frontendName is a single DNS label, the same shape the backend accepts.
 var frontendName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
+// nameFromHost returns the `<name>` of a `<name>.localhost[:port]` host. It is the worktree the proxy routed the
+// request for, and the same rule the backend applies to pick a frontend.
+func nameFromHost(host string) (string, bool) {
+	if withoutPort, _, err := net.SplitHostPort(host); err == nil {
+		host = withoutPort
+	}
+	name, ok := strings.CutSuffix(host, ".localhost")
+	return name, ok && frontendName.MatchString(name)
+}
+
 // entry is one registered worktree.
 type entry struct {
 	Name        string `json:"name"`
 	Path        string `json:"path"`
-	Branch      string `json:"branch"`
 	Description string `json:"description,omitempty"`
 }
 
-// homeDir holds the registry and the Traefik route files.
+// homeDir holds the registry and the Traefik configuration.
 func homeDir() string {
 	if dir := os.Getenv("GRAFANA_WORKTREES_HOME"); dir != "" {
 		return dir
@@ -57,20 +67,23 @@ func homeDir() string {
 func registryDir() string { return filepath.Join(homeDir(), "registry") }
 func routesDir() string   { return filepath.Join(homeDir(), "traefik", "dynamic") }
 
+func readEntry(file string) (entry, error) {
+	var e entry
+	data, err := os.ReadFile(file)
+	if err == nil {
+		err = json.Unmarshal(data, &e)
+	}
+	return e, err
+}
+
 // readRegistry returns the registered worktrees by name. Unreadable entries are skipped.
 func readRegistry() []entry {
 	files, _ := filepath.Glob(filepath.Join(registryDir(), "*.json"))
 	var entries []entry
 	for _, file := range files {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			continue
+		if e, err := readEntry(file); err == nil && e.Name != "" {
+			entries = append(entries, e)
 		}
-		var e entry
-		if json.Unmarshal(data, &e) != nil || e.Name == "" {
-			continue
-		}
-		entries = append(entries, e)
 	}
 	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
 	return entries
@@ -95,7 +108,6 @@ func writeEntry(e entry) error {
 
 func removeRegistration(name string) {
 	_ = os.Remove(filepath.Join(registryDir(), name+".json"))
-	_ = os.Remove(filepath.Join(routesDir(), name+".yml"))
 }
 
 // buildState says whether a worktree has a build the CDN can serve, and when it was written.
@@ -133,7 +145,7 @@ func sanitizeName(raw string) (string, bool) {
 	if len(name) > 40 {
 		name = strings.TrimRight(name[:40], "-")
 	}
-	return name, name != ""
+	return name, name != "" && !slices.Contains(reservedNames, name)
 }
 
 // deriveName names a worktree after its directory: `grafana` is "main" and a `grafana-` prefix is dropped.

@@ -25,39 +25,40 @@ func TestWorktreeAssets(t *testing.T) {
 	t.Cleanup(func(old string) func() { return func() { worktreeOriginFormat = old } }(worktreeOriginFormat))
 	worktreeOriginFormat = fake.URL + "/%s"
 
-	request := func(headers ...string) *http.Request {
+	request := func(host string) *http.Request {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		for _, value := range headers {
-			req.Header.Add(FrontendHeader, value)
-		}
+		req.Host = host
 		return req
 	}
 	dev := &setting.Cfg{Env: setting.Dev}
 
-	t.Run("reads the manifest of the selected frontend", func(t *testing.T) {
-		requested = nil
-		assets := WorktreeAssets(t.Context(), request("my-branch"), dev)
-		require.NotNil(t, assets)
-		require.Equal(t, []string{"/my-branch/public/build/assets-manifest.json"}, requested)
-		require.Equal(t, fake.URL+"/my-branch/", assets.ContentDeliveryURL)
+	t.Run("reads the manifest of the frontend the host selects", func(t *testing.T) {
+		for _, host := range []string{"my-branch.localhost", "my-branch.localhost:3000"} {
+			requested = nil
+			assets := WorktreeAssets(t.Context(), request(host), dev)
+			require.NotNil(t, assets, host)
+			require.Equal(t, []string{"/my-branch/public/build/assets-manifest.json"}, requested)
+			require.Equal(t, fake.URL+"/my-branch/", assets.ContentDeliveryURL)
+		}
 	})
 
 	t.Run("falls back to the default assets", func(t *testing.T) {
 		tests := map[string]struct {
-			cfg     *setting.Cfg
-			headers []string
+			cfg  *setting.Cfg
+			host string
 		}{
-			"not in development mode": {cfg: &setting.Cfg{Env: setting.Prod}, headers: []string{"my-branch"}},
-			"no frontend selected":    {cfg: dev},
-			"uppercase":               {cfg: dev, headers: []string{"My-Branch"}},
-			"host injection":          {cfg: dev, headers: []string{"evil.example.com/x"}},
-			"leading hyphen":          {cfg: dev, headers: []string{"-branch"}},
-			"selected twice":          {cfg: dev, headers: []string{"a", "b"}},
+			"not in development mode": {cfg: &setting.Cfg{Env: setting.Prod}, host: "my-branch.localhost"},
+			"plain localhost":         {cfg: dev, host: "localhost:3000"},
+			"another domain":          {cfg: dev, host: "my-branch.example.com"},
+			"localhost as a suffix":   {cfg: dev, host: "my-branch.notlocalhost"},
+			"uppercase":               {cfg: dev, host: "My-Branch.localhost"},
+			"nested name":             {cfg: dev, host: "a.b.localhost"},
+			"leading hyphen":          {cfg: dev, host: "-branch.localhost"},
 		}
 		for name, tt := range tests {
 			t.Run(name, func(t *testing.T) {
 				requested = nil
-				require.Nil(t, WorktreeAssets(t.Context(), request(tt.headers...), tt.cfg))
+				require.Nil(t, WorktreeAssets(t.Context(), request(tt.host), tt.cfg))
 				require.Empty(t, requested)
 			})
 		}
@@ -65,6 +66,6 @@ func TestWorktreeAssets(t *testing.T) {
 
 	t.Run("falls back when the manifest cannot be read", func(t *testing.T) {
 		fake.Close()
-		require.Nil(t, WorktreeAssets(t.Context(), request("my-branch"), dev))
+		require.Nil(t, WorktreeAssets(t.Context(), request("my-branch.localhost"), dev))
 	})
 }
