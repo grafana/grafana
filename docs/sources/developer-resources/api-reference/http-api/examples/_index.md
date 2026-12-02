@@ -55,14 +55,6 @@ Replace the placeholders as follows:
   - **Grafana Cloud:** Use `stacks-<STACK_ID>` (for example, `stacks-12345`). To find your stack ID, open the `/swagger` page on your Grafana Cloud instance, where endpoints populate your namespace automatically, or check your instance details in the Grafana Cloud portal.
   - **Grafana OSS and Grafana Enterprise:** Use `default` for organization `1` (Main Org.), or `org-<ORG_ID>` (for example, `org-2`) for another organization.
 
-## Guides in this section
-
-Choose a guide based on whether you want quick reference snippets for individual operations or a complete provisioning workflow:
-
-{{< section >}}
-
-If you maintain scripts that call legacy `/api` endpoints, refer to [Legacy HTTP API examples](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/legacy/).
-
 ## Find endpoints by task
 
 Use the following reference guides when you're ready to go beyond these examples:

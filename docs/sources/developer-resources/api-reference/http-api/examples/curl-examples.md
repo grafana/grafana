@@ -24,13 +24,15 @@ weight: 100
 
 This guide shows how to call the Grafana HTTP API with `curl` to verify connectivity, create and update folders and dashboards on `/apis`, paginate list responses, and inspect error responses.
 
+Each `/apis` example has a **curl** tab and a **gcx** tab. The **gcx** tab runs the same request with [`gcx api`](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/), which sends it to the Grafana instance you signed in to, with your saved credentials.
+
 ## Before you begin
 
 Before you begin, ensure you have the following:
 
 - **A Grafana instance:** Access to Grafana Cloud, Grafana Enterprise, or Grafana OSS running Grafana 12 or later.
 - **A service account token:** A service account with permissions to read and write folders and dashboards (for example, the **Editor** or **Admin** role). Refer to [Authentication options for the HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/authentication/).
-- **Command-line tools:** `curl` installed locally, and optionally `jq` to pretty-print JSON output.
+- **Command-line tools:** `curl` installed locally, and optionally `jq` to pretty-print JSON output. To run the **gcx** examples, [install `gcx`](https://grafana.com/docs/grafana/latest/ai-tools/grafana-cli/gcx/installation/).
 
 Set your environment variables once for the session:
 
@@ -45,6 +47,14 @@ Replace the placeholders as follows:
 - **`<GRAFANA_URL>`:** Base URL of your Grafana instance without a trailing slash, such as `https://my-stack.grafana.net` or `http://localhost:3000`.
 - **`<SERVICE_ACCOUNT_TOKEN>`:** Service account token used in the `Authorization: Bearer` header.
 - **`<NAMESPACE>`:** Resource namespace for `/apis` endpoints: `stacks-<STACK_ID>` in Grafana Cloud, `default` for organization `1` in self-managed Grafana, or `org-<ORG_ID>` for another organization.
+
+To run the **gcx** examples, sign in once with the same URL and token. `gcx` saves them, so later commands don't need the `Authorization` header:
+
+```sh
+gcx login --server "$GRAFANA_URL" --token "$GRAFANA_TOKEN" --yes
+```
+
+If your namespace is `org-<ORG_ID>`, add `--org-id <ORG_ID>` to the command.
 
 {{< admonition type="note" >}}
 In Grafana OSS and Grafana Enterprise, you can also authenticate local tests with HTTP basic authentication by replacing `-H "Authorization: Bearer $GRAFANA_TOKEN"` with `--user "<USERNAME>:<PASSWORD>"`. Grafana Cloud supports service account tokens only.
@@ -76,12 +86,20 @@ A healthy instance returns `200 OK` with its database status and version:
 
 Send an authenticated `GET /apis/folder.grafana.app/v1/namespaces/{namespace}/folders` request to verify both `GRAFANA_TOKEN` and `GRAFANA_NAMESPACE`:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders?limit=5"
 ```
+
+```gcx
+gcx api "/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders?limit=5"
+```
+
+{{< /code >}}
 
 A valid request returns `200 OK` with a `FolderList` resource:
 
@@ -119,7 +137,9 @@ All `/apis` resources share the same envelope (`apiVersion`, `kind`, `metadata`,
 
 Send a `POST /apis/folder.grafana.app/v1/namespaces/{namespace}/folders` request with a stable `metadata.name` (the folder UID) and `spec.title`:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS -X POST \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
@@ -134,6 +154,20 @@ curl -sS -X POST \
   }' \
   "$GRAFANA_URL/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders"
 ```
+
+```gcx
+gcx api "/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders" \
+  -d '{
+    "metadata": {
+      "name": "service-health"
+    },
+    "spec": {
+      "title": "Service Health"
+    }
+  }'
+```
+
+{{< /code >}}
 
 Grafana returns `201 Created` with the created `Folder` resource, including `metadata.resourceVersion`:
 
@@ -208,7 +242,9 @@ Replace `<PROMETHEUS_DATASOURCE_UID>` with the UID of a Prometheus data source i
 
 Pass the file to `curl` with `-d @dashboard.json` to call `POST /apis/dashboard.grafana.app/v1/namespaces/{namespace}/dashboards`:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS -X POST \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
@@ -217,18 +253,33 @@ curl -sS -X POST \
   "$GRAFANA_URL/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards"
 ```
 
+```gcx
+gcx api "/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards" \
+  -d @dashboard.json
+```
+
+{{< /code >}}
+
 Grafana returns `201 Created` with the saved `Dashboard` resource (`metadata.name` is `api-latency-overview` and `metadata.generation` is `1`).
 
 ### Get a dashboard by name
 
 Retrieve an individual resource by appending its `metadata.name` (not `metadata.uid`) to the collection path:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/api-latency-overview"
 ```
+
+```gcx
+gcx api "/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/api-latency-overview"
+```
+
+{{< /code >}}
 
 ### Update a resource with optimistic concurrency control
 
@@ -236,7 +287,9 @@ When you update a resource with `PUT`, include the `metadata.resourceVersion` fr
 
 Run the following command to rename the `service-health` folder with `PUT /apis/folder.grafana.app/v1/namespaces/{namespace}/folders/{uid}`:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS -X PUT \
   -H "Accept: application/json" \
   -H "Content-Type: application/json" \
@@ -253,6 +306,22 @@ curl -sS -X PUT \
   "$GRAFANA_URL/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders/service-health"
 ```
 
+```gcx
+gcx api "/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders/service-health" \
+  -X PUT \
+  -d '{
+    "metadata": {
+      "name": "service-health",
+      "resourceVersion": "<RESOURCE_VERSION>"
+    },
+    "spec": {
+      "title": "Service Health (Production)"
+    }
+  }'
+```
+
+{{< /code >}}
+
 Replace `<RESOURCE_VERSION>` with the `metadata.resourceVersion` value returned when you created or fetched the folder.
 
 ### Paginate list responses
@@ -261,21 +330,37 @@ Collection endpoints on `/apis` support cursor pagination through the `limit` an
 
 Fetch the first page of dashboards:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards?limit=25"
 ```
 
+```gcx
+gcx api "/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards?limit=25"
+```
+
+{{< /code >}}
+
 When `metadata.continue` is non-empty in the response, pass it in the next request until `metadata.continue` is omitted:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards?limit=25&continue=<CONTINUE_TOKEN>"
 ```
+
+```gcx
+gcx api "/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards?limit=25&continue=<CONTINUE_TOKEN>"
+```
+
+{{< /code >}}
 
 Replace `<CONTINUE_TOKEN>` with the `metadata.continue` string from the previous response.
 
@@ -285,12 +370,21 @@ Delete the dashboard first, and then delete the empty folder. Deleting a non-emp
 
 Delete the `api-latency-overview` dashboard:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS -X DELETE \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/api-latency-overview"
 ```
+
+```gcx
+gcx api "/apis/dashboard.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/dashboards/api-latency-overview" \
+  -X DELETE
+```
+
+{{< /code >}}
 
 Grafana returns `200 OK` with a `Status` confirmation:
 
@@ -311,16 +405,25 @@ Grafana returns `200 OK` with a `Status` confirmation:
 
 Now delete the empty `service-health` folder:
 
-```sh
+{{< code >}}
+
+```curl
 curl -sS -X DELETE \
   -H "Accept: application/json" \
   -H "Authorization: Bearer $GRAFANA_TOKEN" \
   "$GRAFANA_URL/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders/service-health"
 ```
 
+```gcx
+gcx api "/apis/folder.grafana.app/v1/namespaces/$GRAFANA_NAMESPACE/folders/service-health" \
+  -X DELETE
+```
+
+{{< /code >}}
+
 ## Handle common error responses
 
-Add `-i` (or `-w "\nHTTP %{http_code}\n"`) to `curl` when debugging so you can inspect both the HTTP status code and the JSON error payload. Resource endpoints under `/apis` return errors as a structured `Status` object, for example when a resource name already exists:
+Add `-i` (or `-w "\nHTTP %{http_code}\n"`) to `curl` when debugging so you can inspect both the HTTP status code and the JSON error payload. `gcx api` prints the status code and payload of a failed request without extra flags, and exits with a non-zero status. Resource endpoints under `/apis` return errors as a structured `Status` object, for example when a resource name already exists:
 
 ```json
 {
