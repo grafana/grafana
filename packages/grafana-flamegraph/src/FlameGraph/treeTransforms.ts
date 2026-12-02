@@ -1,4 +1,4 @@
-import { groupBy } from 'lodash';
+import { groupBy } from '../internal/collections';
 
 import { type LevelItem } from './dataTransform';
 

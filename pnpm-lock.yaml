@@ -1709,9 +1709,6 @@ importers:
       d3-scale:
         specifier: ^4.0.2
         version: 4.0.3
-      lodash:
-        specifier: ^4.17.23
-        version: 4.18.1
       react:
         specifier: ^19.2.8
         version: 19.2.8
@@ -1764,9 +1761,6 @@ importers:
       '@types/jest':
         specifier: ^29.5.4
         version: 29.5.14
-      '@types/lodash':
-        specifier: ^4.17.25
-        version: 4.17.28
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
