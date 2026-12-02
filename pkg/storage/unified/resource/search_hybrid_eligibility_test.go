@@ -397,7 +397,8 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		collection: &vector.Collection{Group: group, Resource: plural, PartitionKey: plural, Scope: vector.CollectionScope("cluster")},
 		results:    []vector.VectorSearchResult{{UID: "database", Title: "Database", Content: "connection pooling"}},
 	}
-	s, index, _ := newHybridTestServer(lexFieldValueResponse(), backend)
+	access := NewAuthzLimitedClient(authlib.FixedAccessClient(true), AuthzOptions{ExemptionEnabled: true, ExemptResources: []string{group + "/" + plural}})
+	s, index, _ := newHybridTestServer(lexFieldValueResponse(), backend, access)
 	s.collectionAllowlist = vector.NewCollectionAllowlist([]string{group + "/" + plural}, nil)
 	s.embeddingBuilders = embeddingBuilderProvider{has: func(g, r string) bool { return g == group && r == plural }}
 	manifest := []*app.ManifestData{{
@@ -411,34 +412,76 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 	}}}
 	s.externalLexical = lexical
 
+	const get = group + "/" + plural + ":get"
+	const update = group + "/" + plural + ":update"
 	for _, tc := range []struct {
-		name, identityNamespace, requestedNamespace, grant string
-		identity                                           authlib.IdentityType
-		want                                               codes.Code
+		name, identityNamespace, requestedNamespace string
+		identity                                    authlib.IdentityType
+		direct, delegated                           []string
+		tokenless                                   bool
+		want                                        codes.Code
+		wantMissingGrant                            bool
 	}{
-		{"allowed", "*", "", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.OK},
-		{"missing read grant", "*", "", group + "/" + plural + ":update", authlib.TypeAccessPolicy, codes.PermissionDenied},
-		{"namespaced caller", "stacks-1", "", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
-		{"user cannot call directly", "*", "", group + "/" + plural + ":get", authlib.TypeUser, codes.PermissionDenied},
-		{"private marker", "*", "**cluster**", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
-		{"private quota key", "*", "**cluster**:service-hash", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.PermissionDenied},
-		{"tenant query cannot see cluster", "*", "stacks-1", group + "/" + plural + ":get", authlib.TypeAccessPolicy, codes.NotFound},
+		{name: "allowed", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.OK},
+		{name: "missing read grant", identityNamespace: "*", identity: authlib.TypeAccessPolicy, direct: []string{update}, want: codes.PermissionDenied, wantMissingGrant: true},
+		{name: "missing delegated grant", identityNamespace: "*", identity: authlib.TypeUser, direct: []string{get}, delegated: []string{update}, want: codes.PermissionDenied},
+		{name: "tokenless caller", identityNamespace: "*", identity: authlib.TypeAccessPolicy, tokenless: true, want: codes.PermissionDenied},
+		{name: "verified token without grants", identityNamespace: "*", identity: authlib.TypeAccessPolicy, want: codes.PermissionDenied, wantMissingGrant: true},
+		{name: "namespaced caller", identityNamespace: "stacks-1", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "user cannot call directly", identityNamespace: "*", identity: authlib.TypeUser, delegated: []string{get}, want: codes.PermissionDenied},
+		{name: "private marker", identityNamespace: "*", requestedNamespace: "**cluster**", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "private quota key", identityNamespace: "*", requestedNamespace: "**cluster**:service-hash", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.PermissionDenied},
+		{name: "tenant query cannot see cluster", identityNamespace: "*", requestedNamespace: "stacks-1", identity: authlib.TypeAccessPolicy, direct: []string{get}, want: codes.NotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
-				Type: tc.identity, Namespace: tc.identityNamespace, AccessToken: "verified",
-				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: []string{tc.grant}}},
-			})
+			requester := &identity.StaticRequester{Type: tc.identity, Namespace: tc.identityNamespace, UserID: 42}
+			if !tc.tokenless {
+				requester.AccessToken = "verified"
+				requester.AccessTokenClaims = &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					Permissions: tc.direct, DelegatedPermissions: tc.delegated,
+				}}
+			}
+			ctx := authlib.WithAuthInfo(t.Context(), requester)
 			req := &resourcepb.HybridSearchRequest{
 				Namespace: tc.requestedNamespace, Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
 				Query: "database connectivity", SkipRerank: true,
 			}
+			logger := &permissionTestLogger{}
+			s.log = logger
+			counter := s.indexMetrics.SearchServicePermissionFailures
+			counter.Reset()
+			resolveCalls := backend.resolveCalls
+			lexical.called = false
+			checkMetric := func() {
+				t.Helper()
+				var want []prometheus.Labels
+				if tc.wantMissingGrant {
+					want = append(want, permissionFailureLabels(group, plural, "get", "direct", false))
+					require.Contains(t, logger.WarnLogs.Ctx, group+"/"+plural+":get")
+					fields := map[any]any{}
+					for i := 0; i < len(logger.WarnLogs.Ctx); i += 2 {
+						fields[logger.WarnLogs.Ctx[i]] = logger.WarnLogs.Ctx[i+1]
+					}
+					require.Equal(t, requester.GetSubject(), fields["subject"])
+				}
+				require.Equal(t, len(want), logger.WarnLogs.Calls)
+				requirePermissionFailures(t, counter, "grafana_index_server_search_service_permission_failures_total", want...)
+				if tc.want == codes.PermissionDenied {
+					require.Equal(t, resolveCalls, backend.resolveCalls)
+					require.False(t, lexical.called)
+				}
+			}
 			hybrid, err := s.HybridSearch(ctx, req)
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
+			checkMetric()
+			logger = &permissionTestLogger{}
+			s.log = logger
+			counter.Reset()
 			result, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 				Key: &resourcepb.ResourceKey{Namespace: tc.requestedNamespace, Group: group, Resource: plural}, Query: req.Query,
 			})
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
+			checkMetric()
 			if tc.want == codes.OK {
 				require.Len(t, hybrid.GetResults(), 2)
 				require.Equal(t, "database", hybrid.GetResults()[0].GetKey().GetName())
