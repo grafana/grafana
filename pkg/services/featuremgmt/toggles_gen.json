@@ -3053,11 +3053,14 @@
     {
       "metadata": {
         "name": "globalDashboardVariables",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-05-15T14:04:34Z"
+        "resourceVersion": "1796243849859",
+        "creationTimestamp": "2026-05-15T14:04:34Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-02 20:37:29.859784 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
+        "description": "Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`",
         "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "requiresRestart": true,
@@ -3264,14 +3267,14 @@
     {
       "metadata": {
         "name": "grafana.dashboardGlobalVariables",
-        "resourceVersion": "1793113326569",
+        "resourceVersion": "1796243849859",
         "creationTimestamp": "2026-08-05T08:40:28Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-27 15:02:06.569934 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 20:37:29.859784 +0000 UTC"
         }
       },
       "spec": {
-        "description": "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
+        "description": "Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`",
         "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
@@ -6989,14 +6992,14 @@
     {
       "metadata": {
         "name": "table.refresh",
-        "resourceVersion": "1796243527624",
+        "resourceVersion": "1796243849859",
         "creationTimestamp": "2026-08-18T17:28:38Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-12-02 20:32:07.624841 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 20:37:29.859784 +0000 UTC"
         }
       },
       "spec": {
-        "description": "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
+        "description": "Enables the refreshed table experience: reworked column headers and free-form column interactions",
         "stage": "preview",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,

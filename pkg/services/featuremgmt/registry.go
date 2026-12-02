@@ -2280,7 +2280,7 @@ var (
 		// removed in a follow-up after all consumers read the new key.
 		{
 			Name:            "globalDashboardVariables",
-			Description:     "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
+			Description:     "Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`",
 			Stage:           FeatureStageExperimental,
 			Generate:        Generate{LegacyGo: true, React: true},
 			Owner:           grafanaDashboardsSquad,
@@ -2289,7 +2289,7 @@ var (
 		},
 		{
 			Name:        "grafana.dashboardGlobalVariables",
-			Description: "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
+			Description: "Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`",
 			Stage:       FeatureStagePublicPreview,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
@@ -3105,7 +3105,7 @@ var (
 		},
 		{
 			Name:        "table.refresh",
-			Description: "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
+			Description: "Enables the refreshed table experience: reworked column headers and free-form column interactions",
 			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
