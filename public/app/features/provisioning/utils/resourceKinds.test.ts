@@ -74,6 +74,12 @@ describe('isResourceKindAvailable', () => {
 
     expect(isResourceKindAvailable(equivalent, available)).toBe(true);
   });
+
+  it('reports a listed kind that the registry does not have', () => {
+    const gadget = { ...CORE_KINDS.playlist, group: 'gadgets.ext.grafana.app', kind: 'Gadget' };
+
+    expect(isResourceKindAvailable(gadget, [{ group: gadget.group, kind: gadget.kind }])).toBe(true);
+  });
 });
 
 describe('readImmediateParent', () => {

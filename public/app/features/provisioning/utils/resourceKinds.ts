@@ -5,7 +5,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
-import { CORE_KINDS, findKind, isSameKind } from 'app/core/kinds/coreKinds';
+import { CORE_KINDS, coversGroup, findKind } from 'app/core/kinds/coreKinds';
 import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
@@ -136,10 +136,9 @@ export function listKind(kind: KindInfo, deps: ResourceListDeps): Promise<Listed
  * `availableResources`. Disabled kinds (declared but not acted on) are excluded.
  */
 export function isResourceKindAvailable(info: KindInfo, availableResources: SupportedResource[]): boolean {
-  return availableResources.some((r) => {
-    const row = findKind(r.group, r.kind);
-    return !r.disabled && row !== undefined && isSameKind(row, info);
-  });
+  return availableResources.some(
+    (r) => r.group !== undefined && coversGroup(info, r.group) && r.kind === info.kind && !r.disabled
+  );
 }
 
 /**
