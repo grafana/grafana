@@ -421,36 +421,41 @@ describe('getFieldUniqueId', () => {
     ]);
   });
 
-  it('gives the same ids eagerly and on demand, in nested frames too', () => {
-    const nested = () =>
-      toDataFrame({
-        fields: [
-          { name: 'a', config: { displayName: 'Same' } },
-          { name: 'b', config: { displayName: 'Same' } },
-          { name: 'rows', type: FieldType.nestedFrames, values: [[frameOf('X', 'X')]] },
-        ],
-      });
-    const eager = nested();
+  it('gives the same ids eagerly and on demand', () => {
+    const eager = frameOf('Same', 'Other', 'Same');
     cacheFieldUniqueIds([eager]);
-    const onDemand = nested();
-    const child = (frame: DataFrame): DataFrame => frame.fields[2].values[0][0];
 
-    expect(eager.fields.map((field) => field.state?.uniqueId)).toEqual(['Same [1]', 'Same [2]', 'rows']);
-    expect(child(eager).fields.map((field) => field.state?.uniqueId)).toEqual(['X [1]', 'X [2]']);
-    expect(ids(onDemand)).toEqual(['Same [1]', 'Same [2]', 'rows']);
-    expect(ids(child(onDemand))).toEqual(['X [1]', 'X [2]']);
+    expect(eager.fields.map((field) => field.state?.uniqueId)).toEqual(['Same [1]', 'Other', 'Same [2]']);
+    expect(ids(frameOf('Same', 'Other', 'Same'))).toEqual(['Same [1]', 'Other', 'Same [2]']);
   });
 
-  it('follows the fields and display names the frame has now', () => {
+  it('caches the frames it gets but not their nested frames, which can be absent', () => {
+    const child = frameOf('X', 'X');
+    const frame = toDataFrame({
+      fields: [
+        { name: 'a', config: { displayName: 'Same' } },
+        { name: 'rows', type: FieldType.nestedFrames, values: [[child], undefined] },
+      ],
+    });
+    cacheFieldUniqueIds([frame]);
+
+    expect(frame.fields.map((field) => field.state?.uniqueId)).toEqual(['Same', 'rows']);
+    expect(child.fields.map((field) => field.state?.uniqueId)).toEqual([undefined, undefined]);
+  });
+
+  it('returns the cached id until the frame is cached again', () => {
     const frame = frameOf('Value', 'Value');
     const [first, second] = frame.fields;
     expect(getFieldUniqueId(second, frame)).toBe('Value [2]');
 
-    expect(getFieldUniqueId(second, { ...frame, fields: [second] })).toBe('Value');
-
     second.state!.displayName = 'Other';
-    expect(getFieldUniqueId(first, frame)).toBe('Value');
-    expect(getFieldUniqueId(second, frame)).toBe('Other');
+    expect(getFieldUniqueId(second, frame)).toBe('Value [2]');
+    cacheFieldUniqueIds([frame]);
+    expect(ids(frame)).toEqual(['Value', 'Other']);
+
+    const grown = { ...frame, fields: [first, second, ...frameOf('Value').fields] };
+    cacheFieldUniqueIds([grown]);
+    expect(ids(grown)).toEqual(['Value [1]', 'Other', 'Value [2]']);
   });
 
   it('returns the cached id without a frame', () => {

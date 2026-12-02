@@ -91,7 +91,7 @@ export function TableNG(props: TableNGProps) {
         cacheFieldDisplayNames([frame]);
       }
       if (!nested) {
-        // This covers the nested frames too.
+        // Only top-level filters save unique ids, so nested frames skip them.
         cacheFieldUniqueIds([frame]);
       }
       const names = frame.fields.map(getDisplayName);

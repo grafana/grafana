@@ -85,4 +85,10 @@ describe('FilterByValue transformer with fields that share a name', () => {
     expect(await keys(equal('gamma', { fieldName: 'category 2', field: category }))).toEqual(['k3']);
     expect(await keys(equal('gamma', { fieldName: 'category 2' }))).toEqual(['k2']);
   });
+
+  it('leaves the unique ids cached on the input fields alone', async () => {
+    const frame = joined();
+    await keys(equal('beta', { fieldName: 'category 2', field: category, fieldId: 'category 2' }), frame);
+    expect(frame.fields.map((field) => field.state?.uniqueId)).toEqual([undefined, undefined, undefined]);
+  });
 });
