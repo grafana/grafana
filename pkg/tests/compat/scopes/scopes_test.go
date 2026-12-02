@@ -113,16 +113,42 @@ type scopeAPI struct {
 	versions map[string][]string
 }
 
+// Record a reason when a discovered resource needs an external fixture or is
+// covered by a separate compatibility package.
+var scopeResourceWaivers = map[string]string{}
+
 func newHelper(t *testing.T) *scopeAPI {
 	t.Helper()
 	h := compat.NewHelperWithOpts(t, testinfra.GrafanaOpts{ScopesApiEnabled: true})
 	served := compat.Served(t, h)
+	covered := fixtures("first")
+	require.Empty(t, uncoveredScopeResources(served, covered, scopeResourceWaivers),
+		"add a fixture or document a waiver for each Scopes CRUD resource")
+
 	versions := map[string][]string{}
-	for _, resource := range []string{"scopes", "scopenodes", "scopedashboardbindings", "scopenavigations"} {
-		versions[resource] = served[gv.WithResource(resource).GroupResource()].Versions
-		require.Contains(t, versions[resource], gv.Version, resource)
+	for _, f := range covered {
+		if _, ok := versions[f.resource]; ok {
+			continue
+		}
+		versions[f.resource] = served[gv.WithResource(f.resource).GroupResource()].Versions
+		require.Contains(t, versions[f.resource], gv.Version, f.resource)
 	}
 	return &scopeAPI{h, versions}
+}
+
+func uncoveredScopeResources(served map[schema.GroupResource]compat.Resource, covered []fixture, waivers map[string]string) []string {
+	fixtureResources := make(map[string]bool)
+	for _, f := range covered {
+		fixtureResources[f.resource] = true
+	}
+	var missing []string
+	for gr := range served {
+		if gr.Group == gv.Group && !fixtureResources[gr.Resource] && waivers[gr.Resource] == "" {
+			missing = append(missing, gr.Resource)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 func (f fixture) gvr(version string) schema.GroupVersionResource {
