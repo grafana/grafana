@@ -485,6 +485,7 @@ Use the status code and `reason` field to diagnose failures:
 Continue exploring the Grafana HTTP API with the following guides:
 
 - **End-to-end provisioning tutorial:** Refer to [Create service account tokens and dashboards for an organization](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/create-api-tokens-for-org/).
+- **End-to-end alerting workflow:** Refer to [Create a contact point and an alert rule](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/create-alert-rule-and-contact-point/).
 - **API structure and namespaces:** Refer to [API structure in Grafana](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/).
 - **Dashboard endpoints and v2 schema:** Refer to [Dashboard HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/dashboard/).
 - **Folder endpoints:** Refer to [Folder HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/folder/).

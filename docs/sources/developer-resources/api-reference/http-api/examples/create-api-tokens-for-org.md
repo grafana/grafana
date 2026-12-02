@@ -340,6 +340,7 @@ The command prints the provisioned resource summary:
 To continue automating Grafana resources and permissions, refer to the following guides:
 
 - **More curl and gcx operations and error handling:** Refer to [CLI examples](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/curl-examples/).
+- **End-to-end alerting workflow:** Refer to [Create a contact point and an alert rule](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/examples/create-alert-rule-and-contact-point/).
 - **Granular service account permissions:** Refer to [RBAC HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/api-legacy/access_control/) to assign fine-grained RBAC roles instead of basic organization roles.
 - **Dashboard v1 and v2 schemas:** Refer to [Dashboard HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/dashboard/).
 - **Declarative workflows:** Refer to [Grafana as code](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/) if you want to manage folders, dashboards, and alert rules with Git Sync, Terraform, or the Grafana CLI instead of raw HTTP calls.
