@@ -170,10 +170,14 @@ export function TableNG(props: TableNGProps) {
   const nestedDataField = useMemo(() => data.fields.find((f) => f.type === FieldType.nestedFrames), [data.fields]);
   const tableHasGeoCell = useMemo(() => hasGeoCell(data), [data]);
 
+  const { initialSortBy, ...tableProps } = props;
+  const legacySort =
+    initialSortBy && !tableProps.sortBy ? { sortBy: initialSortBy, sortByBehavior: 'initial' as const } : undefined;
+
   const inner = nestedDataField ? (
-    <TableNested {...props} data={data} nestedFramesField={nestedDataField} />
+    <TableNested {...tableProps} {...legacySort} data={data} nestedFramesField={nestedDataField} />
   ) : (
-    <TableFlat {...props} data={data} />
+    <TableFlat {...tableProps} {...legacySort} data={data} />
   );
   const rendered = IS_SAFARI_26 ? <Safari26Wrapper>{inner}</Safari26Wrapper> : inner;
   const table = tableHasGeoCell ? (
