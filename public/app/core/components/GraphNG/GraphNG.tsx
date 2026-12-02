@@ -203,8 +203,7 @@ function prepAlignedFrame(props: Readonly<GraphNGProps>) {
 export function GraphNG(props: GraphNGProps) {
   const { frames, structureRev, timeZone, cursorSync, propsToDiff, width, height, children, renderLegend } = props;
 
-  // the config builders call getTimeRange from UPlotChart's layout effects (via setData), which run before any
-  // effect here, so the ref has to be current by the end of render (as this.props was in the class version)
+  // the config builders call getTimeRange from UPlotChart's layout effects which run before any effect here
   const timeRangeRef = useRef(props.timeRange);
   // eslint-disable-next-line react-hooks/refs
   timeRangeRef.current = props.timeRange;
