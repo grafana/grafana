@@ -136,6 +136,7 @@ export {
   type APIGroupInfo,
   type AppManifest,
   type AppManifestKind,
+  AppManifestKindScope,
   type AppManifestKindUI,
   type AppManifestSpec,
   type AppManifestVersion,

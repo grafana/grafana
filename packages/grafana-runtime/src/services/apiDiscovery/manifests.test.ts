@@ -9,7 +9,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv
 
 import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
 import { getAppManifests, setAppManifestsForTesting } from './manifests';
-import { type AppManifest } from './types';
+import { type AppManifest, AppManifestKindScope } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const backendFetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
@@ -20,7 +20,9 @@ const dashboardManifest: AppManifest = {
   spec: {
     appName: 'dashboard',
     group: 'dashboard.grafana.app',
-    versions: [{ name: 'v1beta1', kinds: [{ kind: 'Dashboard', plural: 'Dashboards', scope: 'Namespaced' }] }],
+    versions: [
+      { name: 'v1beta1', kinds: [{ kind: 'Dashboard', plural: 'Dashboards', scope: AppManifestKindScope.Namespaced }] },
+    ],
   },
 };
 

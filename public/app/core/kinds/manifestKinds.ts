@@ -1,6 +1,12 @@
 import { isIconName } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
-import { type AppManifestKind, type AppManifestSpec, getAPIGroup, getAppManifests } from '@grafana/runtime';
+import {
+  type AppManifestKind,
+  AppManifestKindScope,
+  type AppManifestSpec,
+  getAPIGroup,
+  getAppManifests,
+} from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -23,7 +29,7 @@ function toKindInfo({ appName, group }: AppManifestSpec, manifestKind: AppManife
     group,
     kind,
     resource,
-    folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
+    folderScoped: scope === AppManifestKindScope.Namespaced && (folderScoped ?? true),
     getLabel: translatedLabel(appName, key, 1, label ?? kind),
     getPluralLabel: translatedLabel(appName, key, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',

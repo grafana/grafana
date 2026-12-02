@@ -1,6 +1,6 @@
 import { type AppPluginConfig } from '@grafana/data';
 import { addResourceBundle, changeLanguage, getI18nInstance } from '@grafana/i18n/internal';
-import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
+import { type AppManifest, type AppManifestKind, AppManifestKindScope } from '@grafana/runtime';
 import { setAPIDiscoveryForTesting, setAppManifestsForTesting, setAppPluginMetas } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -21,7 +21,7 @@ const widget: AppManifestKind = {
   kind: 'Widget',
   plural: 'Widgets',
   resource: 'widgets',
-  scope: 'Namespaced',
+  scope: AppManifestKindScope.Namespaced,
   extensions: {
     ui: {
       icon: 'apps',
@@ -50,7 +50,9 @@ describe('kindsFromManifest', () => {
   });
 
   it('falls back to the kind, its plural and a default icon without UI fields', () => {
-    const [kind] = kindsOf([{ kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: 'Cluster' }]);
+    const [kind] = kindsOf([
+      { kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: AppManifestKindScope.Cluster },
+    ]);
 
     expect(kind.getLabel({ upperFirst: false })).toBe('Gadget');
     expect(kind.getPluralLabel({ upperFirst: false })).toBe('Gadgets');
@@ -59,10 +61,10 @@ describe('kindsFromManifest', () => {
     expect(kind.getRoute).toBeUndefined();
   });
 
-  it.each<[AppManifestKind['scope'], boolean | undefined, boolean]>([
-    ['Namespaced', undefined, true],
-    ['Namespaced', false, false],
-    ['Cluster', true, false],
+  it.each<[AppManifestKindScope, boolean | undefined, boolean]>([
+    [AppManifestKindScope.Namespaced, undefined, true],
+    [AppManifestKindScope.Namespaced, false, false],
+    [AppManifestKindScope.Cluster, true, false],
   ])('gives a %s kind with folderScoped %s a folderScoped of %s', (scope, folderScoped, expected) => {
     const [kind] = kindsOf([{ ...widget, scope, folderScoped }]);
 
@@ -82,7 +84,7 @@ describe('kindsFromManifest', () => {
   });
 
   it('skips a kind without a resource, which the server does not serve', () => {
-    const gadget: AppManifestKind = { kind: 'Gadget', plural: 'Gadgets', scope: 'Namespaced' };
+    const gadget: AppManifestKind = { kind: 'Gadget', plural: 'Gadgets', scope: AppManifestKindScope.Namespaced };
 
     expect(kindsOf([widget, gadget]).map(({ kind }) => kind)).toEqual(['Widget']);
   });
