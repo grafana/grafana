@@ -11,6 +11,13 @@ describe('Alert', () => {
     expect(screen.getByRole('alert', { name: 'Uh oh spagghettios!' })).toBeInTheDocument();
   });
 
+  // The check is the @ts-expect-error, which fails type checking if Alert's title becomes optional like Banner's.
+  it('requires a title, unlike Banner', () => {
+    // @ts-expect-error Alert keeps the required title of its original API.
+    render(<Alert>Content only</Alert>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Content only');
+  });
+
   it('prefers the aria-label attribute over the title if it is set', () => {
     render(<Alert title="Uh oh spagghettios!" aria-label="A fancy label" />);
     expect(screen.queryByRole('alert', { name: 'Uh oh spagghettios!' })).not.toBeInTheDocument();

@@ -7,6 +7,7 @@ import { StoryExample } from '../../utils/storybook/StoryExample';
 import { hardCodedPalettes } from '../../utils/storybook/hardCodedPalettes';
 import { Button } from '../Button/Button';
 import { Stack } from '../Layout/Stack/Stack';
+import { TextLink } from '../Link/TextLink';
 import { LinkButton } from '../LinkButton/LinkButton';
 
 import { Banner, type BannerProps, type BannerThemeColor } from './Banner';
@@ -163,6 +164,34 @@ export const Examples: StoryFn<BannerProps> = () => (
       <Banner title="A banner without an icon" themeColor="secondary">
         Without an icon, the banner shows no icon tile.
       </Banner>
+    </StoryExample>
+    <StoryExample name="No title">
+      <Stack direction="column">
+        <Banner aria-label="Announcement" icon="rocket" onRemove={action('Remove button clicked')}>
+          <p>
+            <strong>Grafana 13 is here.</strong> Read the{' '}
+            <TextLink href="https://grafana.com/docs/" external>
+              release notes
+            </TextLink>{' '}
+            to see what&apos;s new. An announcement written in markdown can carry its own heading, so it needs no title.
+          </p>
+        </Banner>
+        <Banner
+          aria-label="Maintenance"
+          themeColor="tertiary"
+          action={<Button onClick={action('Action button clicked')}>Read more</Button>}
+        >
+          Scheduled maintenance on Saturday from 02:00 to 04:00 UTC.
+        </Banner>
+        {severities.map((severity) => (
+          <Banner variant={severity} key={severity}>
+            A {severity} message without a title. Its content is all a screen reader announces.
+          </Banner>
+        ))}
+        <Banner variant="info" isCompact buttonContent="Dismiss" onRemove={action('Dismiss button clicked')}>
+          A compact banner without a title.
+        </Banner>
+      </Stack>
     </StoryExample>
   </Stack>
 );

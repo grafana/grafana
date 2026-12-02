@@ -91,6 +91,68 @@ describe('AbstractBanner', () => {
       render(<AbstractBanner {...propsWithoutRole} title="Try the new editor" aria-label="New editor" />);
       expect(screen.getByRole('region', { name: 'New editor' })).toBeInTheDocument();
     });
+
+    it('is a section landmark named by aria-label without a title', () => {
+      render(<AbstractBanner {...propsWithoutRole} aria-label="Announcement" />);
+      expect(screen.getByRole('region', { name: 'Announcement' })).toBeInTheDocument();
+    });
+
+    it('is not a landmark without a title or an aria-label', () => {
+      render(<AbstractBanner {...propsWithoutRole}>Grafana 13 is out.</AbstractBanner>);
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
+      expect(screen.getByText('Grafana 13 is out.')).toBeInTheDocument();
+    });
+  });
+
+  it('removes the bottom margin of the last paragraph in the content, at any depth', () => {
+    render(
+      <AbstractBanner {...defaultProps}>
+        <div>
+          <p>First paragraph</p>
+          <p>Last paragraph</p>
+        </div>
+      </AbstractBanner>
+    );
+
+    // Stands in for the global styles, which give every paragraph a bottom margin. jsdom ignores specificity and applies
+    // matching rules in the order its style sheets were created, so the rule goes first in the sheet that holds the
+    // banner's styles, where it loses to them as it does by specificity in a browser.
+    const contentClass = screen.getByText('Last paragraph').parentElement?.parentElement?.className;
+    const bannerSheet = Array.from(document.styleSheets).find((sheet) =>
+      Array.from(sheet.cssRules).some(
+        (rule) => rule instanceof CSSStyleRule && rule.selectorText === `.${contentClass}`
+      )
+    );
+    bannerSheet?.insertRule('p { margin-bottom: 16px; }', 0);
+
+    expect(screen.getByText('First paragraph')).toHaveStyle({ marginBottom: '16px' });
+    expect(screen.getByText('Last paragraph')).toHaveStyle({ marginBottom: '0px' });
+
+    bannerSheet?.deleteRule(0);
+  });
+
+  describe.each([
+    ['without a title', undefined],
+    ['with an empty title', ''],
+  ])('%s', (_, title) => {
+    it('renders the content first, with no title element before it', () => {
+      render(
+        <AbstractBanner {...defaultProps} title={title}>
+          Grafana 13 is out.
+        </AbstractBanner>
+      );
+      const content = screen.getByText('Grafana 13 is out.');
+      expect(content.parentElement?.firstElementChild).toBe(content);
+    });
+
+    it('gives a live region no accessible name', () => {
+      render(
+        <AbstractBanner {...defaultProps} title={title}>
+          Grafana 13 is out.
+        </AbstractBanner>
+      );
+      expect(screen.getByRole('alert')).not.toHaveAttribute('aria-label');
+    });
   });
 
   it('renders no spinner by default', () => {

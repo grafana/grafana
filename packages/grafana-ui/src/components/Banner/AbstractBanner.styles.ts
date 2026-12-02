@@ -123,6 +123,13 @@ export const getStyles = (
       color: textColor,
       maxHeight: '50vh',
       overflowY: 'auto',
+      // The global styles give every paragraph a bottom margin, so content that ends in a paragraph, such as rendered
+      // markdown, would sit off-center in the banner. Descendant selectors are usually best avoided, as they reach into
+      // markup the banner doesn't own, but without a broader reset of the global element styles this is the best
+      // workaround.
+      '& p:last-child': {
+        marginBottom: 0,
+      },
     }),
     dismissButton: css(
       {

@@ -74,7 +74,8 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 
 ### Writing content
 
-- Do give every banner a short title that makes sense on its own. Screen readers use it as the banner's name.
+- Do give a banner a short title that makes sense on its own. Screen readers use it as the banner's name.
+- Do leave out the title only when the content is the whole message, such as an announcement written in markdown. Pass an `aria-label` on a neutral banner without a title, so that screen readers still list it as a landmark.
 - Do keep the content short: why the banner is shown, and what the user can do next.
 - Don't repeat the title in the content.
 
@@ -138,13 +139,13 @@ import { Banner, Button, LinkButton } from '@grafana/ui';
 `Banner` handles:
 
 - **Role:** a severity is a live region, which screen readers announce when it appears: `role="alert"` for `error` and `warning`, and `role="status"` for `info` and `success`. A neutral banner is a section landmark named by its title, which screen readers list with the page's landmarks but don't announce. Pass `role` to override it.
-- **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it.
+- **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it. A banner without a title or an `aria-label` has no name, so a neutral one isn't a landmark, and a severity's live region announces only its content.
 - **Close button:** the close icon button has the label "Close alert". A `buttonContent` button is named by its content.
 - **Loading:** with `isLoading`, the spinner has the label "Loading". The dismiss control stays, so the user can still dismiss the banner while it loads.
 
 You provide:
 
-- A `title` that makes sense on its own.
+- A `title` that makes sense on its own, or an `aria-label` when the banner has no title.
 - The right `variant`. Keep `error` and `warning` for messages that need attention now, because they are announced as soon as they appear.
 - Custom colors with enough contrast, when you pass them.
 

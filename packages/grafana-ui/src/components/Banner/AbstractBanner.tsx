@@ -17,12 +17,16 @@ import { getOpaqueBackgroundColor, getStyles } from './AbstractBanner.styles';
 import { BannerDismissButton } from './BannerDismissButton';
 
 export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
-  /** The banner's heading. Also its accessible name unless `aria-label` is set. */
-  title: string;
+  /**
+   * The banner's heading. Also its accessible name unless `aria-label` is set. Without a title, or with an empty one,
+   * the banner shows only its content, with no title element.
+   */
+  title?: string;
   /**
    * The ARIA role of the banner. `alert` and `status` are live regions, which screen readers announce when the banner
    * appears: use `alert` for urgent messages and `status` for advisory ones. Without a role, the banner is a section
-   * landmark named by its title, and isn't announced, which suits a promotional banner.
+   * landmark named by its title or `aria-label`, and isn't announced, which suits a promotional banner. Without a role,
+   * a title or an `aria-label`, it has no name, so it isn't a landmark.
    */
   role?: AriaRole;
   /** The icon shown beside the title. Without an icon, and when not loading, the banner shows no icon tile. */
@@ -152,13 +156,16 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
     const titleId = useId();
     const { 'aria-label': ariaLabelProp, ...wrapperProps } = restProps;
     // With a role, the banner is a live region named by its title. Without one, its container is a section landmark
-    // named by the title, so that it is listed with the page's landmarks but not announced when it appears.
+    // named by the title, so that it is listed with the page's landmarks but not announced when it appears. An
+    // aria-labelledby that points at no element would leave the section unnamed anyway, so it is only set with a title.
     const Container = role ? 'div' : 'section';
     const containerLabelProps = role
       ? {}
       : ariaLabelProp
         ? { 'aria-label': ariaLabelProp }
-        : { 'aria-labelledby': titleId };
+        : title
+          ? { 'aria-labelledby': titleId }
+          : {};
 
     const closeLabel = t('grafana-ui.alert.close-button', 'Close alert');
 
@@ -167,7 +174,7 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
         ref={ref}
         className={cx(styles.wrapper, className)}
         role={role}
-        aria-label={role ? ariaLabelProp || title : undefined}
+        aria-label={role ? ariaLabelProp || title || undefined : undefined}
         {...wrapperProps}
       >
         <Container className={styles.container} data-testid={dataTestId} {...containerLabelProps}>
@@ -185,11 +192,13 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
 
           <Stack alignItems="center" flex={1} wrap="wrap" columnGap={1} rowGap={0}>
             <Box flex={1} minWidth="50%">
-              <Text weight="medium">
-                <span id={titleId} className={styles.title}>
-                  {title}
-                </span>
-              </Text>
+              {title && (
+                <Text weight="medium">
+                  <span id={titleId} className={styles.title}>
+                    {title}
+                  </span>
+                </Text>
+              )}
               {children && <div className={styles.content}>{children}</div>}
             </Box>
             <Stack alignItems="center" wrap="wrap">
