@@ -32,7 +32,7 @@ function page(base: string, suffix = '') {
 // Every create path is built here, so only a user who can create gets one and the folder is encoded in one
 // place. `folderParam` names the query parameter the page reads its folder from; without it the page takes none.
 // `canCreate` gets the access info of the caller's folder, for a kind that is created in it.
-function createPage(
+export function createPage(
   path: string,
   canCreate: (folderAccess?: WithAccessControlMetadata) => boolean,
   folderParam?: string

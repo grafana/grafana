@@ -2,6 +2,7 @@ import { type AppPluginConfig } from '@grafana/data';
 import { addResourceBundle, changeLanguage, getI18nInstance } from '@grafana/i18n/internal';
 import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
 import { setAPIDiscoveryForTesting, setAppManifestsForTesting, setAppPluginMetas } from '@grafana/runtime/internal';
+import { contextSrv } from 'app/core/services/context_srv';
 
 import { findKind } from './coreKinds';
 import { kindsFromManifests, loadManifestKinds } from './manifestKinds';
@@ -23,6 +24,7 @@ const widget: AppManifestKind = {
     ui: {
       icon: 'apps',
       route: '/a/my-app/widgets/{name}',
+      createRoute: '/a/my-app/widgets/new',
       label: 'widget',
       labelPlural: 'widgets',
     },
@@ -124,6 +126,47 @@ describe('kindsFromManifests', () => {
     const [kind] = kindsFromManifests([manifest([{ ...widget, extensions: { ui: { route } } }])], installed, preferred);
 
     expect(kind.getRoute).toBeUndefined();
+  });
+});
+
+describe('getCreateRoute', () => {
+  const action = `${group}/widgets:create`;
+  const folderAccess = { accessControl: { [action]: true } };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function createRoute(kind: AppManifestKind = widget) {
+    return kindsFromManifests([manifest([kind])], installed, preferred)[0].getCreateRoute;
+  }
+
+  it('gives the create page to a user with the create action of the kind', () => {
+    const hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+
+    expect(createRoute()?.()).toBe('/a/my-app/widgets/new');
+    expect(hasPermission).toHaveBeenCalledWith(action);
+  });
+
+  it('gives no create page to a user without the action', () => {
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+
+    expect(createRoute()?.()).toBeUndefined();
+  });
+
+  it('checks the action in the given folder for a kind in folders, and ignores the folder otherwise', () => {
+    const inFolder = jest.spyOn(contextSrv, 'hasPermissionInMetadata').mockReturnValue(true);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+
+    expect(createRoute()?.({ folderAccess })).toBe('/a/my-app/widgets/new');
+    expect(inFolder).toHaveBeenCalledWith(action, folderAccess);
+    expect(createRoute({ ...widget, folderScoped: false })?.({ folderAccess })).toBeUndefined();
+  });
+
+  it('ignores a create route outside the app', () => {
+    const outside = { ...widget, extensions: { ui: { createRoute: '/a/my-app/%2e%2e/admin/new' } } };
+
+    expect(createRoute(outside)).toBeUndefined();
   });
 });
 

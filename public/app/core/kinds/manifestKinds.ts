@@ -1,4 +1,4 @@
-import { isIconName } from '@grafana/data';
+import { isIconName, type WithAccessControlMetadata } from '@grafana/data';
 import { getI18nInstance } from '@grafana/i18n/internal';
 import {
   type AppManifest,
@@ -9,8 +9,9 @@ import {
 } from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
 import { type KindInfo, kindLabel } from '@grafana/runtime/unstable';
+import { contextSrv } from 'app/core/services/context_srv';
 
-import { addManifestKinds, appKindKey } from './coreKinds';
+import { addManifestKinds, appKindKey, createPage } from './coreKinds';
 
 const PLUGIN_GROUP_SUFFIX = '.ext.grafana.app';
 
@@ -39,21 +40,33 @@ function toKindInfo(spec: AppManifestSpec, pluginId: string, manifestKind: AppMa
   if (!resource) {
     return undefined;
   }
-  const { icon, route, label, labelPlural } = extensions?.ui ?? {};
+  const { icon, route, createRoute, label, labelPlural } = extensions?.ui ?? {};
   const key = appKindKey({ group: spec.group, kind });
+  const inFolders = scope === 'Namespaced' && (folderScoped ?? true);
   return {
     group: spec.group,
     kind,
     resource,
-    folderScoped: scope === 'Namespaced' && (folderScoped ?? true),
+    folderScoped: inFolders,
     getLabel: translatedLabel(pluginId, key, 1, label ?? kind),
     getPluralLabel: translatedLabel(pluginId, key, 2, labelPlural ?? plural),
     icon: isIconName(icon) ? icon : 'cube',
     getRoute:
-      route && isOwnRoute(pluginId, route)
+      route?.includes('{name}') && isOwnPage(pluginId, route)
         ? (name: string) => route.replace('{name}', encodeURIComponent(name))
         : undefined,
+    getCreateRoute:
+      createRoute && isOwnPage(pluginId, createRoute)
+        ? createPage(createRoute, canCreate(`${spec.group}/${resource}:create`, inFolders))
+        : undefined,
   };
+}
+
+function canCreate(action: string, inFolders: boolean) {
+  return (folderAccess?: WithAccessControlMetadata) =>
+    inFolders && folderAccess
+      ? contextSrv.hasPermissionInMetadata(action, folderAccess)
+      : contextSrv.hasPermission(action);
 }
 
 function translatedLabel(pluginId: string, key: string, count: number, fallback: string) {
@@ -68,12 +81,11 @@ function translatedLabel(pluginId: string, key: string, count: number, fallback:
   );
 }
 
-function isOwnRoute(pluginId: string, route: string): boolean {
+function isOwnPage(pluginId: string, path: string): boolean {
   const pages = `/a/${pluginId}/`;
   return (
-    route.startsWith(pages) &&
-    route.includes('{name}') &&
-    new URL(route.replace('{name}', 'name'), 'http://grafana.invalid').pathname.startsWith(pages)
+    path.startsWith(pages) &&
+    new URL(path.replace('{name}', 'name'), 'http://grafana.invalid').pathname.startsWith(pages)
   );
 }
 
