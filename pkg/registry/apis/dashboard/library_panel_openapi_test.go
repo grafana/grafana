@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,22 +9,19 @@ import (
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 )
 
-func TestLibraryPanelBetaOpenAPIDescribesPanelFields(t *testing.T) {
-	const refPrefix = "#/components/schemas/"
+func TestLibraryPanelBetaOpenAPIPublishesOpenPanelSpec(t *testing.T) {
 	defs := (&DashboardsAPIBuilder{}).GetOpenAPIDefinitions()(func(name string) spec.Ref {
-		return spec.MustCreateRef(refPrefix + name)
+		return spec.MustCreateRef("#/components/schemas/" + name)
 	})
 	panelSpec, ok := defs[dashv1beta1.LibraryPanelSpec{}.OpenAPIModelName()]
 	require.True(t, ok)
+	require.ElementsMatch(t, []string{"title", "panel"}, panelSpec.Schema.Required)
+	title := panelSpec.Schema.Properties["title"]
+	require.Equal(t, spec.StringOrArray{"string"}, title.Type)
+	require.NotNil(t, title.MinLength)
+	require.EqualValues(t, 1, *title.MinLength)
 	panel := panelSpec.Schema.Properties["panel"]
-	if ref := panel.Ref.String(); ref != "" {
-		def, ok := defs[strings.TrimPrefix(ref, refPrefix)]
-		require.True(t, ok, "missing panel schema %q", ref)
-		panel = def.Schema
-	}
-	require.Equal(t, spec.StringOrArray{"string"}, panel.Properties["type"].Type)
-	require.Equal(t, spec.StringOrArray{"number"}, panel.Properties["maxPerRow"].Type)
-	require.Contains(t, panel.Required, "type")
+	require.Equal(t, spec.StringOrArray{"object"}, panel.Type)
 	require.NotNil(t, panel.AdditionalProperties)
 	require.True(t, panel.AdditionalProperties.Allows, "legacy and plugin-specific fields are allowed")
 }
