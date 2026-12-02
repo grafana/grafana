@@ -3,6 +3,7 @@ package routemux
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -138,18 +139,25 @@ func TestLongRunningMatchesServedRoute(t *testing.T) {
 		{http.MethodHead, root + "tail/latest", false},
 		{http.MethodGet, root + "tail/other", true},
 		{http.MethodHead, root + "tail/other", true},
-		{http.MethodGet, root + "a%2Fb", true},
+		// An encoded slash is never a route's, even one declared with it.
+		{http.MethodGet, root + "a%2Fb", false},
 		{http.MethodGet, root + "%25stream", true},
 		{http.MethodPost, root + "namespaces/default/follow", true},
 		{http.MethodGet, root + "namespaces/default/things/one/logs", true},
-		{http.MethodGet, root + "namespaces/team%2Fa/things/one%2Ftwo/logs", true},
+		{http.MethodGet, root + "namespaces/team%2Fa/things/one/logs", false},
+		{http.MethodGet, root + "namespaces/default/things/one%2Ftwo/logs", false},
+		{http.MethodGet, root + "namespaces/default/things/%6fne/logs", true},
 		{http.MethodGet, "/apis/g.ext.grafana.app/%761/stream", true},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			require.Equal(t, http.StatusNoContent, rec.Code)
+			code := http.StatusNoContent
+			if strings.Contains(tc.path, "%2F") {
+				code = http.StatusNotFound // served by the API server
+			}
+			require.Equal(t, code, rec.Code)
 			require.Equal(t, tc.want, rec.Header().Get("Long-Running") == "true")
 			require.Equal(t, tc.want, check(req))
 		})

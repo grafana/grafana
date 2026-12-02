@@ -74,10 +74,14 @@ func routeRoot(path string) string {
 
 // candidate reports whether the URL can be for a manifest route.
 func (x *routeIndex) candidate(u *url.URL) bool {
-	// RawPath can encode slashes within a segment, which Path cannot
-	// distinguish from separators. Let ServeMux interpret those requests.
-	if u.RawPath != "" {
-		return true
+	// ServeMux splits the escaped path into segments, but the API server's
+	// RequestInfo, and so authorization, splits the decoded one. An encoded
+	// slash makes them disagree: namespaces/a%2Fb/things/one/logs would be
+	// served for namespace "a/b" but authorized for namespace a and resource
+	// b. Such a path is never a route's. Without one, both split alike, so the
+	// decoded path decides.
+	if u.RawPath != "" && hasEncodedSlash(u.EscapedPath()) {
+		return false
 	}
 	rest, ok := strings.CutPrefix(u.Path, x.prefix)
 	if !ok {
@@ -110,4 +114,8 @@ func (x *routeIndex) candidate(u *url.URL) bool {
 		return subresources[first]
 	}
 	return scope.roots[root]
+}
+
+func hasEncodedSlash(escaped string) bool {
+	return strings.Contains(escaped, "%2F") || strings.Contains(escaped, "%2f")
 }

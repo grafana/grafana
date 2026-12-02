@@ -14,9 +14,9 @@ import (
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 )
 
-// Every escaped path goes through the route mux, so one that no route matches
-// must reach the API server as it was sent, not be cleaned or redirected by
-// ServeMux, while one that a route matches is still served by it.
+// A path with an encoded slash is never served by a route, since ServeMux and
+// the API server's authorization would split it differently, so it reaches the
+// API server as it was sent. Other escapes are matched as ServeMux matches them.
 func TestWrapEscapedPaths(t *testing.T) {
 	version := app.ManifestVersion{
 		Name:  "v1",
@@ -50,9 +50,14 @@ func TestWrapEscapedPaths(t *testing.T) {
 		{method: http.MethodDelete, path: root + "namespaces/default/things/a%2Fb", code: apiServer},
 		{method: http.MethodGet, path: root + "%72eport", code: http.StatusOK, route: "/report"},
 		{method: http.MethodPost, path: root + "%72eport", code: http.StatusMethodNotAllowed, allow: "GET, HEAD"},
+		// The API server would authorize these for namespace default and
+		// resource zzz, or for subresource two, not for what the route serves.
+		{method: http.MethodGet, path: root + "namespaces/default/things/one%2Ftwo/logs", code: apiServer},
+		{method: http.MethodGet, path: root + "namespaces/default%2Fzzz/things/one/logs", code: apiServer},
+		{method: http.MethodGet, path: root + "namespaces/default%2fzzz/things/one/logs", code: apiServer},
 		{
-			method: http.MethodGet, path: root + "namespaces/default/things/one%2Ftwo/logs",
-			code: http.StatusOK, route: "/namespaces/{namespace}/things/{name}/logs", name: "one/two",
+			method: http.MethodGet, path: root + "namespaces/default/things/%6fne/logs",
+			code: http.StatusOK, route: "/namespaces/{namespace}/things/{name}/logs", name: "one",
 		},
 		// Without escapes only the index's candidates reach the mux, as before.
 		{method: http.MethodGet, path: root + "namespaces/default/things//ab", code: apiServer},
