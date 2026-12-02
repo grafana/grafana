@@ -1,36 +1,21 @@
 import {
   type AlertRule,
-  type AlertRuleExecErrState,
   type AlertRuleExpression,
-  type AlertRuleNoDataState,
-  type AlertRuleNotificationSettings,
   type RecordingRule,
 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
-import { type AlertDataQuery, type AlertQuery, GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
+import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
 
-import { type ContactPoint, type Folder, RuleFormType, type RuleFormValues } from '../../../types/rule-form';
+import { type Folder, RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { recordToArray } from '../../../utils/misc';
 import { safeParsePrometheusDuration } from '../../../utils/time';
 
+import { fromApiDecision, fromApiNotificationSettings } from './apiConverters';
+
 /**
  * Converts k8s app-platform rule resources to RuleFormValues for pre-filling the rule editor.
- * Reverse of formValuesToAppPlatform.ts.
+ * Reverse of formValuesToAppPlatform.ts. Shared state/notification converters live in apiConverters.ts.
  */
-
-// Maps every k8s state string to the form enum. The only mismatch is 'Ok' → OK.
-// Reverse of toApiNoDataState / toApiExecErrState in formValuesToAppPlatform.ts.
-const DECISION_MAP: Record<AlertRuleNoDataState | AlertRuleExecErrState, GrafanaAlertStateDecision> = {
-  Ok: GrafanaAlertStateDecision.OK,
-  Alerting: GrafanaAlertStateDecision.Alerting,
-  NoData: GrafanaAlertStateDecision.NoData,
-  KeepLast: GrafanaAlertStateDecision.KeepLast,
-  Error: GrafanaAlertStateDecision.Error,
-};
-
-function normaliseDecision(state: AlertRuleNoDataState | AlertRuleExecErrState): GrafanaAlertStateDecision {
-  return DECISION_MAP[state];
-}
 
 function folderFromAnnotations(annotations: Record<string, string> | undefined): Folder | undefined {
   const uid = annotations?.[AnnoKeyFolder];
@@ -58,37 +43,6 @@ function expressionsToQueries(expressions: Record<string, AlertRuleExpression>):
   }));
 }
 
-/**
- * Converts k8s notificationSettings to the form's manualRouting + contactPoints / selectedPolicy fields.
- * Reverse of getNotificationSettings() in formValuesToAppPlatform.ts.
- */
-function notificationSettingsToFormValues(
-  notificationSettings: AlertRuleNotificationSettings | undefined
-): Pick<Partial<RuleFormValues>, 'manualRouting' | 'contactPoints' | 'selectedPolicy'> {
-  if (!notificationSettings) {
-    return { manualRouting: false };
-  }
-
-  if ('routingTree' in notificationSettings) {
-    return { manualRouting: false, selectedPolicy: notificationSettings.routingTree };
-  }
-
-  // SimplifiedRouting — map receiver + overrides back to the grafana ContactPoint shape.
-  const s = notificationSettings;
-  const grafana: ContactPoint = {
-    selectedContactPoint: s.receiver,
-    overrideGrouping: (s.groupBy?.length ?? 0) > 0,
-    groupBy: s.groupBy ?? [],
-    overrideTimings: Boolean(s.groupWait || s.groupInterval || s.repeatInterval),
-    groupWaitValue: s.groupWait ?? '',
-    groupIntervalValue: s.groupInterval ?? '',
-    repeatIntervalValue: s.repeatInterval ?? '',
-    muteTimeIntervals: s.muteTimeIntervals ?? [],
-    activeTimeIntervals: s.activeTimeIntervals ?? [],
-  };
-  return { manualRouting: true, contactPoints: { grafana } };
-}
-
 export function alertRuleToFormDefaults(rule: AlertRule): Partial<RuleFormValues> {
   const expressions = rule.spec.expressions ?? {};
   const queries = expressionsToQueries(expressions);
@@ -102,14 +56,14 @@ export function alertRuleToFormDefaults(rule: AlertRule): Partial<RuleFormValues
     evaluateEvery: rule.spec.trigger.interval,
     evaluateFor: rule.spec.for ?? '0s',
     keepFiringFor: rule.spec.keepFiringFor,
-    noDataState: normaliseDecision(rule.spec.noDataState),
-    execErrState: normaliseDecision(rule.spec.execErrState),
+    noDataState: fromApiDecision(rule.spec.noDataState),
+    execErrState: fromApiDecision(rule.spec.execErrState),
     missingSeriesEvalsToResolve: rule.spec.missingSeriesEvalsToResolve,
     isPaused: rule.spec.paused ?? false,
     labels: recordToArray(rule.spec.labels ?? {}),
     annotations: recordToArray(rule.spec.annotations ?? {}),
     folder: folderFromAnnotations(rule.metadata?.annotations),
-    ...notificationSettingsToFormValues(rule.spec.notificationSettings),
+    ...fromApiNotificationSettings(rule.spec.notificationSettings),
   };
 }
 

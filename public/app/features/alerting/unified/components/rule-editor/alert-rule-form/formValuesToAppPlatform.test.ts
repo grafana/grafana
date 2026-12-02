@@ -3,12 +3,8 @@ import { getDefaultFormValues } from '../../../rule-editor/formDefaults';
 import { RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
-import {
-  buildAlertRuleResource,
-  buildRecordingRuleResource,
-  getNotificationSettings,
-  toExpression,
-} from './formValuesToAppPlatform';
+import { toApiNotificationSettings as getNotificationSettings } from './apiConverters';
+import { buildAlertRuleResource, buildRecordingRuleResource, toExpression } from './formValuesToAppPlatform';
 
 describe('getNotificationSettings', () => {
   const baseValues: RuleFormValues = {
