@@ -181,8 +181,10 @@ function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
 
   if (!userHasPermissionsToPluginPage()) {
     // Inside the page frame, like the other errors here, so the menu and breadcrumb stay and lead somewhere else.
+    // An app the menu hides from this user has no page of its own there, so name the app rather than the section.
+    const deniedPageNav = navModel && navModel.node === navModel.main ? { text: plugin.meta.name } : undefined;
     return (
-      <Page navModel={navModel ?? getWarningNav(plugin.meta.name)}>
+      <Page navModel={navModel ?? getWarningNav(plugin.meta.name)} pageNav={deniedPageNav}>
         <Page.Contents>
           <Alert
             severity="warning"
