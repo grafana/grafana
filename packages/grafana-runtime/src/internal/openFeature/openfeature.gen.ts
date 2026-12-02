@@ -186,7 +186,7 @@ export const FlagKeys = {
   FeedbackButton: "feedbackButton",
   /** Renders the flame graph's top table using TableNG instead of the legacy Table */
   FlameGraphTableNg: "flameGraph.tableNg",
-  /** Enables global and folder-scoped dashboard variables via `dashboard.grafana.app` */
+  /** Enables global and folder-scoped dashboard variables via dashboard.grafana.app */
   GlobalDashboardVariables: "globalDashboardVariables",
   /** Allow admins to make announcement banners dismissible by users */
   GrafanaAnnouncementBannerDismissible: "grafana.announcementBannerDismissible",
@@ -210,7 +210,7 @@ export const FlagKeys = {
   GrafanaDashboardAutoGridDefault: "grafana.dashboardAutoGridDefault",
   /** Enables Composer mode for editing dashboards with Grafana Assistant */
   GrafanaDashboardComposer: "grafana.dashboardComposer",
-  /** Enables global and folder-scoped dashboard variables via `dashboard.grafana.app` */
+  /** Enables global and folder-scoped dashboard variables via dashboard.grafana.app */
   GrafanaDashboardGlobalVariables: "grafana.dashboardGlobalVariables",
   /** Enables org, folder and user preferences for new dashboards and panels (DashboardPreferences in dashboard.grafana.app) */
   GrafanaDashboardPreferences: "grafana.dashboardPreferences",
@@ -1395,7 +1395,7 @@ export const useFlagFlameGraphTableNg = (options?: ReactFlagEvaluationOptions): 
 };
 
 /**
- * Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`
+ * Enables global and folder-scoped dashboard variables via dashboard.grafana.app
  *
  * **Details:**
  * - flag key: `globalDashboardVariables`
@@ -1527,7 +1527,7 @@ export const useFlagGrafanaDashboardComposer = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Enables global and folder-scoped dashboard variables via `dashboard.grafana.app`
+ * Enables global and folder-scoped dashboard variables via dashboard.grafana.app
  *
  * **Details:**
  * - flag key: `grafana.dashboardGlobalVariables`
