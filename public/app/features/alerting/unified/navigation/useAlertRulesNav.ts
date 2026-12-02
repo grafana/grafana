@@ -4,7 +4,7 @@ import { type NavIndex, type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useSelector } from 'app/types/store';
 
-import { shouldUseGmaOnlyListView } from '../featureToggles';
+import { canMigrateLegacyGroups, shouldUseGmaOnlyListView } from '../featureToggles';
 import { isAdmin } from '../utils/environment';
 
 import { useAlertRulesExtensionTabs } from './extensions';
@@ -23,18 +23,27 @@ export function useAlertRulesNav() {
   const extensionTabs = useAlertRulesExtensionTabs();
 
   if (shouldUseGmaOnlyListView()) {
-    const recentlyDeletedUrl = '/alerting/rules/alert/deleted';
-    const adminTabs: NavModelItem[] = isAdmin()
-      ? [
-          {
-            id: 'alert-rules-recently-deleted',
-            text: t('alerting.navigation.recently-deleted', 'Recently deleted'),
-            url: recentlyDeletedUrl,
-            active: location.pathname === recentlyDeletedUrl,
-            parentItem: navIndex['alert-rules'],
-          },
-        ]
-      : [];
+    const tabs: NavModelItem[] = [...extensionTabs];
+    if (isAdmin()) {
+      const recentlyDeletedUrl = '/alerting/rules/alert/deleted';
+      tabs.push({
+        id: 'alert-rules-recently-deleted',
+        text: t('alerting.navigation.recently-deleted', 'Recently deleted'),
+        url: recentlyDeletedUrl,
+        active: location.pathname === recentlyDeletedUrl,
+        parentItem: navIndex['alert-rules'],
+      });
+    }
+    if (canMigrateLegacyGroups()) {
+      const legacyGroupsUrl = '/alerting/rules/alert/legacy-groups';
+      tabs.push({
+        id: 'alert-rules-legacy-groups',
+        text: t('alerting.navigation.legacy-groups', 'Legacy evaluation groups'),
+        url: legacyGroupsUrl,
+        active: location.pathname === legacyGroupsUrl,
+        parentItem: navIndex['alert-rules'],
+      });
+    }
     return buildGmaRulesNav(
       navIndex,
       'alert-rules',
@@ -44,7 +53,7 @@ export function useAlertRulesNav() {
         text: t('alerting.navigation.alert-rules', 'Alert rules'),
         url: '/alerting/rules/alert',
       },
-      [...extensionTabs, ...adminTabs]
+      tabs
     );
   }
 

@@ -291,7 +291,7 @@ var (
 		},
 		{
 			Name:            "appPlatform.sdkNatsInformers",
-			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,
 			RequiresRestart: true,
 			Expression:      "false",
@@ -742,6 +742,14 @@ var (
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{Go: true, React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookAnnotations",
+			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
 			Expression:  "false",
 		},
@@ -2117,6 +2125,14 @@ var (
 		{
 			Name:        "dataviz.reverseColorScheme",
 			Description: "Enable the option to reverse by value color schemes",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDatavizSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dataviz.colorByValue",
+			Description: "Enable the option to color categorical palettes by value",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
@@ -3549,6 +3565,14 @@ var (
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
+			Name:        "grafana.assistantPageCanvas",
+			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 		},
 		{
