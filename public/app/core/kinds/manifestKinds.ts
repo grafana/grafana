@@ -67,6 +67,8 @@ function isOwnPage(pluginId: string, path: string): boolean {
 export async function loadManifestKinds(): Promise<void> {
   const manifests = await getAppManifests();
   if (manifests.length > 0) {
+    // HACK: the manifests API lists the apps of every stack, and a manifest names no plugin. Matching `appName` to an
+    // installed plugin ID stands in until the router filters the manifests by namespace.
     const installed = new Set((await getAppPluginMetas()).map((app) => app.id));
     const kinds = await Promise.all(
       manifests.map(async ({ spec }) =>
