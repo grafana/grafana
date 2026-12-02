@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -1025,6 +1026,25 @@ func (b *IdentityAccessManagementAPIBuilder) PostProcessOpenAPI(oas *spec3.OpenA
 		},
 	}
 	oas.Components.Schemas[compBase+"UserPermissions"].Properties["permissions"] = schema
+
+	// The search hit refs are lost when the definitions are built without a ref resolver.
+	for _, p := range []struct{ response, hit string }{
+		{iamv0.GetSearchUsersResponse{}.OpenAPIModelName(), iamv0.GetSearchUsersUserHit{}.OpenAPIModelName()},
+		{iamv0.GetSearchTeamsResponse{}.OpenAPIModelName(), iamv0.GetSearchTeamsTeamHit{}.OpenAPIModelName()},
+	} {
+		resp := oas.Components.Schemas[p.response]
+		if resp == nil {
+			continue
+		}
+		hits := resp.Properties["hits"]
+		hits.Items = &spec.SchemaOrArray{
+			Schema: &spec.Schema{
+				SchemaProps: spec.SchemaProps{Ref: spec.MustCreateRef("#/components/schemas/" + p.hit)},
+			},
+		}
+		resp.Properties["hits"] = hits
+	}
+
 	oas.Components.Schemas[compBase+"DisplayList"].Properties["metadata"] = spec.Schema{
 		SchemaProps: spec.SchemaProps{
 			AllOf: []spec.Schema{
@@ -1205,6 +1225,27 @@ func (b *IdentityAccessManagementAPIBuilder) Validate(ctx context.Context, a adm
 	return nil
 }
 
+func (b *IdentityAccessManagementAPIBuilder) requireTeamMembershipWrite(ctx context.Context, namespace, name string) error {
+	ident, ok := types.AuthInfoFrom(ctx)
+	if !ok {
+		return apierrors.NewUnauthorized("no identity found")
+	}
+	res, err := b.accessClient.Check(ctx, ident, types.CheckRequest{
+		Verb:      utils.VerbSetPermissions,
+		Group:     iamv0.GROUP,
+		Resource:  iamv0.TeamResourceInfo.GetName(),
+		Namespace: namespace,
+		Name:      name,
+	}, "")
+	if err != nil {
+		return err
+	}
+	if !res.Allowed {
+		return apierrors.NewForbidden(iamv0.TeamResourceInfo.GroupResource(), name, fmt.Errorf("changing team members requires teams.permissions:write"))
+	}
+	return nil
+}
+
 func (b *IdentityAccessManagementAPIBuilder) validateCreate(ctx context.Context, a admission.Attributes) error {
 	switch typedObj := a.GetObject().(type) {
 	case *iamv0.User:
@@ -1212,6 +1253,11 @@ func (b *IdentityAccessManagementAPIBuilder) validateCreate(ctx context.Context,
 	case *iamv0.ServiceAccount:
 		return serviceaccount.ValidateOnCreate(ctx, typedObj)
 	case *iamv0.Team:
+		if len(typedObj.Spec.Members) > 0 {
+			if err := b.requireTeamMembershipWrite(ctx, a.GetNamespace(), typedObj.Name); err != nil {
+				return err
+			}
+		}
 		return team.ValidateOnCreate(ctx, b.teamSearchClient, typedObj, b.externalGroupReconciler)
 	case *iamv0.TeamBinding:
 		return teambinding.ValidateOnCreate(ctx, typedObj, b.teamStorage, b.userGetter)
@@ -1257,6 +1303,11 @@ func (b *IdentityAccessManagementAPIBuilder) validateUpdate(ctx context.Context,
 		oldTeamObj, ok := oldObj.(*iamv0.Team)
 		if !ok {
 			return fmt.Errorf("expected old object to be a Team, got %T", oldObj)
+		}
+		if !slices.Equal(oldTeamObj.Spec.Members, typedObj.Spec.Members) {
+			if err := b.requireTeamMembershipWrite(ctx, a.GetNamespace(), typedObj.Name); err != nil {
+				return err
+			}
 		}
 		return team.ValidateOnUpdate(ctx, b.teamSearchClient, typedObj, oldTeamObj, b.externalGroupReconciler)
 	case *iamv0.TeamBinding:

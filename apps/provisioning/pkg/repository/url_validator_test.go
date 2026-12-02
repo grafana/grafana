@@ -89,7 +89,7 @@ func TestURLValidator_ValidateURL(t *testing.T) {
 			}
 			validator := NewURLValidator(allowlist, resolver)
 
-			err = validator.ValidateURL(context.Background(), tt.rawURL)
+			err = validator.ValidateURL(t.Context(), tt.rawURL)
 			if tt.wantErrContains != "" {
 				require.Error(t, err)
 				require.Contains(t, err.Error(), tt.wantErrContains)
@@ -109,7 +109,7 @@ func TestURLValidator_ValidateURL_InvalidURL(t *testing.T) {
 		return nil, nil
 	})
 
-	err = validator.ValidateURL(context.Background(), "https://")
+	err = validator.ValidateURL(t.Context(), "https://")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `private endpoint allowlist entry "https://" has an empty host`)
 }

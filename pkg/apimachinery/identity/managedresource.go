@@ -13,12 +13,14 @@ package identity
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	authtypes "github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana/pkg/apimachinery/internal/managerkinds"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -37,6 +39,9 @@ func CheckClassicFPAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAcce
 	if IsServiceIdentityAuth(auth) {
 		return nil // the file provisioner
 	}
+	if classicFPAssigner != nil && classicFPAssigner(auth) {
+		return nil
+	}
 	return &apierrors.StatusError{ErrStatus: metav1.Status{
 		Status:  metav1.StatusFailure,
 		Code:    http.StatusForbidden,
@@ -45,26 +50,63 @@ func CheckClassicFPAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAcce
 	}}
 }
 
+var classicFPAssigner func(authtypes.AuthInfo) bool
+
+// RegisterClassicFPAssigner sets the caller that may assign classic-file-provisioning, for
+// deployments where the token exchange replaces the service identity. It panics if nil or already
+// set, and is not safe for concurrent use.
+func RegisterClassicFPAssigner(mayAssign func(authtypes.AuthInfo) bool) {
+	if mayAssign == nil {
+		panic("RegisterClassicFPAssigner: the assigner is nil")
+	}
+	if classicFPAssigner != nil {
+		panic("RegisterClassicFPAssigner: an assigner is already registered")
+	}
+	classicFPAssigner = mayAssign
+}
+
 // ManagerKindRegistration represents a manager kind that a build adds on top of the built-in ones.
 type ManagerKindRegistration interface {
 	Kind() utils.ManagerKind
 
 	// CheckAssignment decides who may assign the kind.
 	CheckAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error
+
+	// CheckTransition decides whether one update may move a resource from oldObj's manager kind
+	// to newObj's. changed reports that it allows the move. An error refuses it and says why.
+	// It is asked only when the kinds differ and exactly one of them is registered.
+	CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (changed bool, err error)
 }
 
 var managerKindRegistry = map[utils.ManagerKind]ManagerKindRegistration{}
 
 // RegisterManagerKind registers a manager kind with the check that decides who may assign it.
+// Call it from init: the registry is not safe for concurrent use. It panics if the kind is
+// empty, built-in or already registered.
 func RegisterManagerKind(registration ManagerKindRegistration) {
 	kind := registration.Kind()
 
-	utils.RegisterManagerKind(kind)
+	if kind == utils.ManagerKindUnknown {
+		panic("RegisterManagerKind: the kind is empty")
+	}
 
+	if utils.ParseManagerKindString(string(kind)) != utils.ManagerKindUnknown {
+		panic(fmt.Sprintf("RegisterManagerKind: %q is already a known kind", kind))
+	}
+
+	managerkinds.Add(string(kind))
 	managerKindRegistry[kind] = registration
 }
 
-func checkRegisteredKindAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error {
+// IsRegisteredManagerKind reports whether kind was added with RegisterManagerKind.
+func IsRegisteredManagerKind(kind utils.ManagerKind) bool {
+	_, ok := managerKindRegistry[kind]
+	return ok
+}
+
+// CheckRegisteredKindAssignment runs the assignment check of the registered kind obj carries,
+// which decides whether the caller is that kind's manager. It returns nil for any other kind.
+func CheckRegisteredKindAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error {
 	kind := utils.ParseManagerKindString(obj.GetAnnotation(utils.AnnoKeyManagerKind))
 
 	if registration, ok := managerKindRegistry[kind]; ok {
@@ -72,6 +114,22 @@ func checkRegisteredKindAssignment(auth authtypes.AuthInfo, obj utils.GrafanaMet
 	}
 
 	return nil
+}
+
+// checkTransition asks the registration when exactly one of the kinds is registered.
+// A move between two registered or two non-registered kinds is refused.
+func checkTransition(oldObj, newObj utils.GrafanaMetaAccessor, from, to utils.ManagerKind) (bool, error) {
+	fromRegistration, fromRegistered := managerKindRegistry[from]
+	toRegistration, toRegistered := managerKindRegistry[to]
+
+	switch {
+	case fromRegistered && !toRegistered:
+		return fromRegistration.CheckTransition(oldObj, newObj)
+	case toRegistered && !fromRegistered:
+		return toRegistration.CheckTransition(oldObj, newObj)
+	}
+
+	return false, nil
 }
 
 func CheckManagerWriteAuthz(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error {
@@ -127,7 +185,7 @@ func CheckManagerOnCreate(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor
 		return err
 	}
 
-	if err := checkRegisteredKindAssignment(auth, obj); err != nil {
+	if err := CheckRegisteredKindAssignment(auth, obj); err != nil {
 		return err
 	}
 
@@ -168,8 +226,19 @@ func CheckManagerOnUpdate(auth authtypes.AuthInfo, obj, old utils.GrafanaMetaAcc
 		return nil
 	}
 
-	if err := utils.CheckManagerPropertiesOnUpdate(managerOld, managerNew, hasOld, hasNew); err != nil {
-		return err
+	transition := false
+	if hasOld {
+		changed, err := checkTransition(old, obj, managerOld.Kind, managerNew.Kind)
+		if err != nil {
+			return err
+		}
+		transition = changed
+	}
+
+	if !transition {
+		if err := utils.CheckManagerPropertiesOnUpdate(managerOld, managerNew, hasOld, hasNew); err != nil {
+			return err
+		}
 	}
 
 	// Adding a manager or updating flags on the same owner. Gate only a *new* classic-FP
@@ -180,8 +249,8 @@ func CheckManagerOnUpdate(auth authtypes.AuthInfo, obj, old utils.GrafanaMetaAcc
 		}
 	}
 
-	if !hasOld {
-		if err := checkRegisteredKindAssignment(auth, obj); err != nil {
+	if !hasOld || transition {
+		if err := CheckRegisteredKindAssignment(auth, obj); err != nil {
 			return err
 		}
 	}

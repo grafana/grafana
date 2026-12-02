@@ -122,33 +122,18 @@ Give the recommendation in the component page so readers don't need to follow a 
 
 For a choice that spans components, name the shared guide after the task, as in [inline actions](../../packages/grafana-ui/src/guidance/patterns/inline-actions.md). Link to the guide where readers make that choice. In Storybook MDX, use a full GitHub file URL for Markdown that Storybook doesn't publish; a source-relative link won't resolve there.
 
-### MDX file without a relationship to a component
+### Standalone MDX pages
 
-An MDX file can exist by itself without any connection to a story. This can be good for writing things such as a general guidelines page.
+For a page such as [Accessibility](../../packages/grafana-ui/src/Accessibility.mdx), add the MDX path to `coreComponentsGlobs` in [the Storybook configuration](../../packages/grafana-ui/.storybook/main.ts). Storybook indexes the MDX paths listed there and files matching `*.story.tsx`.
 
-Two conditions must be met for this to work:
+Set the page's sidebar location with `Meta`:
 
-- The file needs to be named `*.story.mdx`
-- A `Meta` tag must exist that says where in the hierarchy the component lives. It can look like this:
+```mdx
+import { Meta } from '@storybook/addon-docs/blocks';
 
-```jsx
-<Meta title="Docs Overview/Color Palettes"/>
-
-# Guidelines for using colors
-
-...
-
-```
-
-You can add parameters to the `Meta` tag. This example shows how to hide the tools:
-
-```jsx
-<Meta title="Docs Overview/Color Palettes" parameters={{ options: { isToolshown: false }}}/>
+<Meta title="Docs Overview/Color Palettes" />
 
 # Guidelines for using colors
-
-...
-
 ```
 
 ## Documenting component properties
