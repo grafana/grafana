@@ -2,8 +2,7 @@ import { renderHook } from '@testing-library/react';
 
 import { config } from '@grafana/runtime';
 import { useGetFrontendSettingsQuery } from 'app/api/clients/provisioning/v0alpha1';
-
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { useResourceRepositorySelection } from './useResourceRepositorySelection';
 
@@ -24,13 +23,13 @@ describe('useResourceRepositorySelection', () => {
 
   it('is unavailable when provisioning is disabled', () => {
     config.provisioningEnabled = false;
-    const { result } = renderHook(() => useResourceRepositorySelection(resourceKindInfos.playlist));
+    const { result } = renderHook(() => useResourceRepositorySelection(CORE_KINDS.playlist));
     expect(result.current.isAvailable).toBe(false);
   });
 
   it('is unavailable when the kind is not declared in availableResources', () => {
     mockQuery.mockReturnValue({ data: { items: [repo], availableResources: [] } });
-    const { result } = renderHook(() => useResourceRepositorySelection(resourceKindInfos.playlist));
+    const { result } = renderHook(() => useResourceRepositorySelection(CORE_KINDS.playlist));
     expect(result.current.isAvailable).toBe(false);
   });
 
@@ -41,20 +40,20 @@ describe('useResourceRepositorySelection', () => {
         availableResources: [{ group: 'playlist.grafana.app', kind: 'Playlist', disabled: true }],
       },
     });
-    const { result } = renderHook(() => useResourceRepositorySelection(resourceKindInfos.playlist));
+    const { result } = renderHook(() => useResourceRepositorySelection(CORE_KINDS.playlist));
     expect(result.current.isAvailable).toBe(false);
   });
 
   it('is unavailable when no repositories are configured', () => {
     mockQuery.mockReturnValue({ data: { items: [], availableResources: playlistAvailable } });
-    const { result } = renderHook(() => useResourceRepositorySelection(resourceKindInfos.playlist));
+    const { result } = renderHook(() => useResourceRepositorySelection(CORE_KINDS.playlist));
     expect(result.current.isAvailable).toBe(false);
     expect(result.current.repositories).toEqual([]);
   });
 
   it('is available with the configured repositories when the kind is enabled and a repository exists', () => {
     mockQuery.mockReturnValue({ data: { items: [repo], availableResources: playlistAvailable } });
-    const { result } = renderHook(() => useResourceRepositorySelection(resourceKindInfos.playlist));
+    const { result } = renderHook(() => useResourceRepositorySelection(CORE_KINDS.playlist));
     expect(result.current.isAvailable).toBe(true);
     expect(result.current.repositories).toEqual([repo]);
   });

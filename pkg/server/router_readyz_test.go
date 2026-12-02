@@ -72,7 +72,7 @@ discovery_auth = none
 		default:
 			close(release)
 		}
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 	})
 
 	readyz := func() int {

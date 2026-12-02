@@ -92,7 +92,7 @@ func TestStatusRecorderFlushesThroughAPIServerFilters(t *testing.T) {
 	backend := genericfilters.WithHTTPLogging(genericfilters.WithTimeout(flushing, notLongRunning))
 	s := withGroupHandler("demo.grafana.app", backend)
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	rw := httptest.NewRecorder()
 	s.HandleFunc(rw, httptest.NewRequest(http.MethodGet, "/apis/demo.grafana.app/v1", nil).WithContext(authenticatedTestContext(ctx)))
@@ -351,7 +351,7 @@ func TestReconcileUnchangedKeyPreservesBreakerState(t *testing.T) {
 	}}, nil)
 	r.served[group] = &handlerEntry{handler: http.NotFoundHandler(), lastKey: "5", breaker: cb}
 
-	if err := r.reconcile(context.Background()); err != nil {
+	if err := r.reconcile(t.Context()); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
 
@@ -383,7 +383,7 @@ func TestReconcileChangedKeyResetsBreaker(t *testing.T) {
 	}}, nil)
 	r.served[group] = &handlerEntry{handler: http.NotFoundHandler(), lastKey: "5", breaker: oldCB}
 
-	if err := r.reconcile(context.Background()); err != nil {
+	if err := r.reconcile(t.Context()); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
 
@@ -555,7 +555,7 @@ func TestHandleFuncBreakerIgnoresCanceledRequests(t *testing.T) {
 	h, calls := fixedStatusHandler(http.StatusBadGateway) // simulates ReverseProxy's cancel->502 mapping
 	s := withGroupHandler("dashboard.grafana.app", h)     // real newGroupBreaker defaults
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // pre-canceled: simulates a client that already disconnected
 
 	for i := 1; i <= 20; i++ {

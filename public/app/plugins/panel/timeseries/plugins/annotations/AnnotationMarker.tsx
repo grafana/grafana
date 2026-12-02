@@ -71,7 +71,10 @@ export const AnnotationMarker = ({
   const isClustering =
     annoVals.isCluster?.[annoIdx] && annoVals.clusterIdx?.[annoIdx] != null && annoVals.clusterIdx?.[annoIdx] > -1;
 
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: true,
     placement,
     middleware: floatingUtils.getPositioningMiddleware(placement),
@@ -158,7 +161,7 @@ export const AnnotationMarker = ({
           ? t('timeseries.annotation-marker.annotation-region-label', 'Annotation region')
           : t('timeseries.annotation-marker.annotation-label', 'Annotation')
       }
-      ref={refs.setReference}
+      ref={setReference}
       className={isRegion ? styles.annoRegion : styles.annoMarker}
       style={style!}
       onFocus={() => setIsHovering(true)}
@@ -170,7 +173,7 @@ export const AnnotationMarker = ({
     >
       {contents &&
         createPortal(
-          <div ref={refs.setFloating} className={styles.annoBox} style={floatingStyles} data-testid="annotation-marker">
+          <div ref={setFloating} className={styles.annoBox} style={floatingStyles} data-testid="annotation-marker">
             <ClickOutsideWrapper includeButtonPress={false} useCapture={true} onClick={() => setPinned(false)}>
               {contents}
             </ClickOutsideWrapper>

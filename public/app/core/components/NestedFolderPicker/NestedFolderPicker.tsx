@@ -54,8 +54,8 @@ export interface NestedFolderPickerProps {
   folderFilter?: (folder: DashboardViewItem) => boolean;
 
   /* Show folders matching this permission, mainly used to also show folders user can view. Defaults to showing only folders user has Edit.
-     Use create for dashboard destinations: with grafana.folderPickerFolderEditAccess on, while browsing, the folders on the way to ones the user
-     can create dashboards in are shown as read only. With the flag off, create is the same as edit */
+     Use create for dashboard destinations: it lists folders the user can create dashboards in. With grafana.folderPickerFolderEditAccess on,
+     while browsing, the folders on the way to those are also shown as read only */
   permission?: SearchDashboardsAndFoldersApiArg['permission'];
 
   /* Callback for when the user selects a folder */
@@ -96,7 +96,7 @@ export function NestedFolderPicker({
   rootFolderUID,
   rootFolderItem,
   folderFilter,
-  permission: permissionProp = 'edit',
+  permission = 'edit',
   onChange,
   id,
   triggerRef,
@@ -106,7 +106,6 @@ export function NestedFolderPicker({
   const getSelectedFolderResult = useGetCombinedFolderQuery(value);
 
   const isFolderEditAccessEnabled = useFlagGrafanaFolderPickerFolderEditAccess();
-  const permission = permissionProp === 'create' && !isFolderEditAccessEnabled ? 'edit' : permissionProp;
 
   // user might not have access to the folder, but they have access to the dashboard
   // in this case we disable the folder picker - this is an edge case when user has edit access to a dashboard
@@ -147,6 +146,7 @@ export function NestedFolderPicker({
     isBrowsing,
     openFolders: foldersOpenState,
     permission,
+    includePathToCreatable: isFolderEditAccessEnabled,
     rootFolderUID,
     rootFolderItem,
   });
@@ -183,7 +183,12 @@ export function NestedFolderPicker({
     }),
   ];
 
-  const { context, refs, floatingStyles, elements } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+    elements,
+  } = useFloating({
     open: overlayOpen,
     placement: 'bottom',
     onOpenChange: (value) => {
@@ -198,7 +203,7 @@ export function NestedFolderPicker({
     whileElementsMounted: autoUpdate,
   });
 
-  const mergedTriggerRef = useMergeRefs([refs.setReference, triggerRef]);
+  const mergedTriggerRef = useMergeRefs([setReference, triggerRef]);
 
   const click = useClick(context);
   const dismiss = useDismiss(context);
@@ -326,7 +331,17 @@ export function NestedFolderPicker({
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo folder={selectedFolder} canEdit={permission !== 'view'} />
+      <FolderRepo
+        // A plugin's managerAllowsEdits doesn't restrict saving into its folders, so the trigger never shows its lock.
+        folder={
+          selectedFolder && {
+            kind: 'folder',
+            managedBy: selectedFolder.managedBy,
+            managerId: selectedFolder.managerId,
+          }
+        }
+        canEdit={permission !== 'view'}
+      />
     </Stack>
   ) : (
     ''
@@ -359,7 +374,7 @@ export function NestedFolderPicker({
   return (
     <>
       <Input
-        ref={refs.setReference}
+        ref={setReference}
         autoFocus
         data-testid={selectors.components.FolderPicker.input}
         prefix={label ? <Icon name="folder" /> : <Icon name="search" />}
@@ -379,7 +394,7 @@ export function NestedFolderPicker({
         onKeyDown={handleKeyDown}
       />
       <fieldset
-        ref={refs.setFloating}
+        ref={setFloating}
         id={overlayId}
         className={styles.tableWrapper}
         style={{

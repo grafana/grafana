@@ -93,12 +93,8 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		DashboardPreferencesMergedSpec{}.OpenAPIModelName():                                                                                 schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesMergedSpec(ref),
 		DashboardPreferencesPanelDefaults{}.OpenAPIModelName():                                                                              schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesPanelDefaults(ref),
 		DashboardPreferencesSpec{}.OpenAPIModelName():                                                                                       schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesSpec(ref),
-		DashboardPreferencesV2beta1DashboardDefaultsAutoGrid{}.OpenAPIModelName():                                                           schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1DashboardDefaultsAutoGrid(ref),
 		DashboardPreferencesV2beta1DashboardDefaultsTimeRange{}.OpenAPIModelName():                                                          schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1DashboardDefaultsTimeRange(ref),
-		DashboardPreferencesV2beta1PanelDefaultsAxis{}.OpenAPIModelName():                                                                   schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsAxis(ref),
 		DashboardPreferencesV2beta1PanelDefaultsField{}.OpenAPIModelName():                                                                  schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsField(ref),
-		DashboardPreferencesV2beta1PanelDefaultsFrame{}.OpenAPIModelName():                                                                  schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsFrame(ref),
-		DashboardPreferencesV2beta1PanelDefaultsGraph{}.OpenAPIModelName():                                                                  schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsGraph(ref),
 		DashboardPreferencesV2beta1PanelDefaultsLegend{}.OpenAPIModelName():                                                                 schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsLegend(ref),
 		DashboardPreferencesV2beta1PanelDefaultsTooltip{}.OpenAPIModelName():                                                                schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsTooltip(ref),
 		DashboardPrompt{}.OpenAPIModelName():                                                                                                schema_pkg_apis_dashboard_v2beta1_DashboardPrompt(ref),
@@ -154,6 +150,10 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		Notebook{}.OpenAPIModelName():                                                            schema_pkg_apis_dashboard_v2beta1_Notebook(ref),
 		NotebookAction{}.OpenAPIModelName():                                                      schema_pkg_apis_dashboard_v2beta1_NotebookAction(ref),
 		NotebookActionVariable{}.OpenAPIModelName():                                              schema_pkg_apis_dashboard_v2beta1_NotebookActionVariable(ref),
+		NotebookAnnotationEventFieldMapping{}.OpenAPIModelName():                                 schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationEventFieldMapping(ref),
+		NotebookAnnotationPanelFilter{}.OpenAPIModelName():                                       schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationPanelFilter(ref),
+		NotebookAnnotationQueryKind{}.OpenAPIModelName():                                         schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationQueryKind(ref),
+		NotebookAnnotationQuerySpec{}.OpenAPIModelName():                                         schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationQuerySpec(ref),
 		NotebookCellKind{}.OpenAPIModelName():                                                    schema_pkg_apis_dashboard_v2beta1_NotebookCellKind(ref),
 		NotebookCellKindOrV2PanelKindOrLibraryPanelKind{}.OpenAPIModelName():                     schema_pkg_apis_dashboard_v2beta1_NotebookCellKindOrV2PanelKindOrLibraryPanelKind(ref),
 		NotebookCellSpec{}.OpenAPIModelName():                                                    schema_pkg_apis_dashboard_v2beta1_NotebookCellSpec(ref),
@@ -2287,6 +2287,20 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardFieldColor(ref common.ReferenceC
 							Format:      "",
 						},
 					},
+					"reverse": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Reverse the order of the colors in a by value color scheme.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"assignment": {
+						SchemaProps: spec.SchemaProps{
+							Description: "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"mode"},
 			},
@@ -3597,25 +3611,6 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesDashboardDefaults(ref
 							Ref: ref(DashboardPreferencesV2beta1DashboardDefaultsTimeRange{}.OpenAPIModelName()),
 						},
 					},
-					"fiscalYearStartMonth": {
-						SchemaProps: spec.SchemaProps{
-							Description: "0 is January.",
-							Type:        []string{"integer"},
-							Format:      "int64",
-						},
-					},
-					"nowDelay": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"hideTimepicker": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
 					"cursorSync": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Same values as the dashboard's cursorSync.",
@@ -3623,23 +3618,11 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesDashboardDefaults(ref
 							Format:      "",
 						},
 					},
-					"layout": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"autoGrid": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Applies only when the merged layout is AutoGridLayout.",
-							Ref:         ref(DashboardPreferencesV2beta1DashboardDefaultsAutoGrid{}.OpenAPIModelName()),
-						},
-					},
 				},
 			},
 		},
 		Dependencies: []string{
-			DashboardPreferencesV2beta1DashboardDefaultsAutoGrid{}.OpenAPIModelName(), DashboardPreferencesV2beta1DashboardDefaultsTimeRange{}.OpenAPIModelName()},
+			DashboardPreferencesV2beta1DashboardDefaultsTimeRange{}.OpenAPIModelName()},
 	}
 }
 
@@ -3731,7 +3714,7 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesMerged(ref common.Ref
 					},
 					"sources": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Where each field came from, keyed by its path as in spec.reset, such as \"dashboard.autoGrid.columnWidth\". A field with no entry uses Grafana's built-in default.",
+							Description: "Where each field came from, keyed by its path as in spec.reset, such as \"panels.legend.placement\". A field with no entry uses Grafana's built-in default.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -3830,32 +3813,16 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesPanelDefaults(ref com
 							Ref: ref(DashboardPreferencesV2beta1PanelDefaultsTooltip{}.OpenAPIModelName()),
 						},
 					},
-					"axis": {
-						SchemaProps: spec.SchemaProps{
-							Ref: ref(DashboardPreferencesV2beta1PanelDefaultsAxis{}.OpenAPIModelName()),
-						},
-					},
-					"graph": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Time series, trend and candlestick only.",
-							Ref:         ref(DashboardPreferencesV2beta1PanelDefaultsGraph{}.OpenAPIModelName()),
-						},
-					},
 					"field": {
 						SchemaProps: spec.SchemaProps{
 							Ref: ref(DashboardPreferencesV2beta1PanelDefaultsField{}.OpenAPIModelName()),
-						},
-					},
-					"frame": {
-						SchemaProps: spec.SchemaProps{
-							Ref: ref(DashboardPreferencesV2beta1PanelDefaultsFrame{}.OpenAPIModelName()),
 						},
 					},
 				},
 			},
 		},
 		Dependencies: []string{
-			DashboardPreferencesV2beta1PanelDefaultsAxis{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsField{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsFrame{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsGraph{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsLegend{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsTooltip{}.OpenAPIModelName()},
+			DashboardPreferencesV2beta1PanelDefaultsField{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsLegend{}.OpenAPIModelName(), DashboardPreferencesV2beta1PanelDefaultsTooltip{}.OpenAPIModelName()},
 	}
 }
 
@@ -3897,56 +3864,6 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesSpec(ref common.Refer
 	}
 }
 
-func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1DashboardDefaultsAutoGrid(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"maxColumnCount": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
-						},
-					},
-					"columnWidthMode": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"columnWidth": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Pixels; used when columnWidthMode is custom.",
-							Type:        []string{"integer"},
-							Format:      "int64",
-						},
-					},
-					"rowHeightMode": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"rowHeight": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Pixels; used when rowHeightMode is custom.",
-							Type:        []string{"integer"},
-							Format:      "int64",
-						},
-					},
-					"fillScreen": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
 func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1DashboardDefaultsTimeRange(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -3974,48 +3891,6 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1DashboardDefau
 	}
 }
 
-func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsAxis(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"axisPlacement": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"axisGridShow": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-					"axisBorderShow": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-					"axisCenteredZero": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-					"scale": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
 func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsField(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -4027,72 +3902,6 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsF
 							Description: "Number of decimal places, 0 to 15.",
 							Type:        []string{"integer"},
 							Format:      "int64",
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
-func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsFrame(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"transparent": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
-func schema_pkg_apis_dashboard_v2beta1_DashboardPreferencesV2beta1PanelDefaultsGraph(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
-				Properties: map[string]spec.Schema{
-					"lineInterpolation": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"lineWidth": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
-						},
-					},
-					"fillOpacity": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
-						},
-					},
-					"gradientMode": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"showPoints": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
-						},
-					},
-					"pointSize": {
-						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
 						},
 					},
 				},
@@ -6441,6 +6250,198 @@ func schema_pkg_apis_dashboard_v2beta1_NotebookActionVariable(ref common.Referen
 	}
 }
 
+func schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationEventFieldMapping(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "Annotation event field mapping. Defines how to map a data frame field to an annotation event field.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"source": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Source type for the field value",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"value": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Constant value to use when source is \"text\"",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"regex": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Regular expression to apply to the field value",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationPanelFilter(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"exclude": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Should the specified panels be included or excluded",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"ids": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Panel IDs that should be included or excluded",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"number"},
+										Format: "double",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"ids"},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationQueryKind(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"spec": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(NotebookAnnotationQuerySpec{}.OpenAPIModelName()),
+						},
+					},
+				},
+				Required: []string{"kind", "spec"},
+			},
+		},
+		Dependencies: []string{
+			NotebookAnnotationQuerySpec{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationQuerySpec(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"query": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(NotebookDataQueryKind{}.OpenAPIModelName()),
+						},
+					},
+					"enable": {
+						SchemaProps: spec.SchemaProps{
+							Default: false,
+							Type:    []string{"boolean"},
+							Format:  "",
+						},
+					},
+					"hide": {
+						SchemaProps: spec.SchemaProps{
+							Default: false,
+							Type:    []string{"boolean"},
+							Format:  "",
+						},
+					},
+					"iconColor": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"builtIn": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"boolean"},
+							Format: "",
+						},
+					},
+					"filter": {
+						SchemaProps: spec.SchemaProps{
+							Ref: ref(NotebookAnnotationPanelFilter{}.OpenAPIModelName()),
+						},
+					},
+					"placement": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"mappings": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Mappings define how to convert data frame fields to annotation event fields.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(NotebookAnnotationEventFieldMapping{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
+					"legacyOptions": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Catch-all field for datasource-specific properties. Should not be available in as code tooling.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"object"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"query", "enable", "hide", "iconColor", "name"},
+			},
+		},
+		Dependencies: []string{
+			NotebookAnnotationEventFieldMapping{}.OpenAPIModelName(), NotebookAnnotationPanelFilter{}.OpenAPIModelName(), NotebookDataQueryKind{}.OpenAPIModelName()},
+	}
+}
+
 func schema_pkg_apis_dashboard_v2beta1_NotebookCellKind(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -6876,6 +6877,20 @@ func schema_pkg_apis_dashboard_v2beta1_NotebookFieldColor(ref common.ReferenceCa
 					"seriesBy": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Some visualizations need to know how to assign a series color from by value color schemes.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"reverse": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Reverse the order of the colors in a by value color scheme.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"assignment": {
+						SchemaProps: spec.SchemaProps{
+							Description: "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -8163,12 +8178,25 @@ func schema_pkg_apis_dashboard_v2beta1_NotebookV2PanelSpec(ref common.ReferenceC
 							Format: "",
 						},
 					},
+					"annotations": {
+						SchemaProps: spec.SchemaProps{
+							Description: "The annotations this panel showed when it was added from a dashboard, the only way a cell gets any. Each cell has its own, so they are kept with its panel.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(NotebookAnnotationQueryKind{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 				},
 				Required: []string{"id", "title", "links", "data", "vizConfig"},
 			},
 		},
 		Dependencies: []string{
-			NotebookDataLink{}.OpenAPIModelName(), NotebookV2QueryGroupKind{}.OpenAPIModelName(), NotebookVizConfigKind{}.OpenAPIModelName()},
+			NotebookAnnotationQueryKind{}.OpenAPIModelName(), NotebookDataLink{}.OpenAPIModelName(), NotebookV2QueryGroupKind{}.OpenAPIModelName(), NotebookVizConfigKind{}.OpenAPIModelName()},
 	}
 }
 

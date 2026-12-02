@@ -143,17 +143,8 @@ func (c *ClientV2) queryData(ctx context.Context, req *backend.QueryDataRequest)
 		if status.Code(err) == codes.Unimplemented {
 			return nil, plugins.ErrMethodNotImplemented
 		}
-
-		if status.Code(err) == codes.Unavailable {
-			return nil, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err)
-		}
-
-		if status.Code(err) == codes.ResourceExhausted {
-			return nil, plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err)
-		}
-
-		if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
-			return nil, handleGrpcStatusError(ctx, errorSource, err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return nil, classified
 		}
 		return nil, fmt.Errorf("%v: %w", "Failed to query data", err)
 	}
@@ -175,15 +166,18 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 	}
 
 	protoReq := backend.ToProto().QueryChunkedDataRequest(req)
-	stream, err := c.DataClient.QueryChunkedData(ctx, protoReq)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := c.DataClient.QueryChunkedData(streamCtx, protoReq)
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
 			// The first query finds out it is unsupported and then tries DataQuery
 			c.chunkUnimplemented.Store(true)
 			return c.queryChunkedDataFacade(ctx, req, w)
 		}
-		if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
-			return handleGrpcStatusError(ctx, errorSource, err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return classified
 		}
 		return fmt.Errorf("%v: %w", "Failed to QueryChunkedData", err)
 	}
@@ -202,6 +196,9 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 				c.chunkUnimplemented.Store(true)
 				return c.queryChunkedDataFacade(ctx, req, w)
 			}
+			if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+				return classified
+			}
 			return err
 		}
 		received = true
@@ -214,11 +211,6 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			continue // do not decode the frame
 		}
 
-		frame, err := data.UnmarshalArrowFrame(chunk.Frame)
-		if err != nil {
-			return err
-		}
-
 		if chunk.Error != "" {
 			chunkStatus := backend.Status(chunk.Status)
 			errorSource := backend.ErrorSource(chunk.ErrorSource)
@@ -226,8 +218,20 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, chunkErr); err != nil {
 				return err
 			}
+		} else if chunkStatus := backend.Status(chunk.Status); chunkStatus.IsValid() && (chunkStatus != backend.StatusOK || len(chunk.Frame) == 0) {
+			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, nil); err != nil {
+				return err
+			}
 		}
 
+		// A chunk from WriteError has no frame.
+		if len(chunk.Frame) == 0 {
+			continue
+		}
+		frame, err := data.UnmarshalArrowFrame(chunk.Frame)
+		if err != nil {
+			return err
+		}
 		if err = w.WriteFrame(ctx, chunk.RefId, chunk.FrameId, frame); err != nil {
 			return err
 		}
@@ -348,6 +352,23 @@ func (c *ClientV2) RunStream(ctx context.Context, req *backend.RunStreamRequest,
 			return err
 		}
 	}
+}
+
+// classifyGrpcQueryError maps common gRPC query status errors to Grafana plugin errors.
+func classifyGrpcQueryError(ctx context.Context, err error) (error, bool) {
+	if status.Code(err) == codes.Unavailable {
+		return plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err), true
+	}
+
+	if status.Code(err) == codes.ResourceExhausted {
+		return plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err), true
+	}
+
+	if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
+		return handleGrpcStatusError(ctx, errorSource, err), true
+	}
+
+	return nil, false
 }
 
 // handleGrpcStatusError sets the error source via context based on the error source provided. Regardless of its value,

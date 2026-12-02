@@ -40,7 +40,12 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
     },
   });
 
+  // The overwrite prompt after a failed save continues the action the user started, so it must
+  // keep publishing if that save was Save and publish.
+  const [publishIntent, setPublishIntent] = useState(false);
+
   const onSave = async (overwrite: boolean, publish = false) => {
+    setPublishIntent(publish);
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
     const result = await onSaveDashboard(dashboard, {
@@ -75,7 +80,12 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
   );
 
   const saveButton = (overwrite: boolean) => (
-    <SaveButton isValid={hasChanges} isLoading={state.loading} onSave={onSave} overwrite={overwrite} />
+    <SaveButton
+      isValid={hasChanges}
+      isLoading={state.loading}
+      onSave={(ow) => onSave(ow, ow && publishIntent)}
+      overwrite={overwrite}
+    />
   );
 
   const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;

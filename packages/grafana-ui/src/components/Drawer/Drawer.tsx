@@ -1,6 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { FloatingFocusManager, useFloating } from '@floating-ui/react';
 import RcDrawer from '@rc-component/drawer';
+import { usePreventScroll } from '@react-aria/overlays';
 import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import * as React from 'react';
 
@@ -94,7 +95,10 @@ export function Drawer({
   const dragStyles = useStyles2(getDragStyles);
   const titleId = useId();
 
-  const { context, refs } = useFloating({
+  const {
+    context,
+    refs: { setFloating },
+  } = useFloating({
     open: true,
     onOpenChange: (open) => {
       if (!open) {
@@ -105,6 +109,7 @@ export function Drawer({
 
   // Adds body class while open so the toolbar nav can hide some actions while drawer is open
   useBodyClassWhileOpen();
+  usePreventScroll();
 
   const content = <div className={styles.content}>{children}</div>;
   const overrideWidth = drawerWidth ?? width ?? drawerSizes[size].width;
@@ -144,7 +149,7 @@ export function Drawer({
       autoFocus={false}
     >
       <FloatingFocusManager context={context} modal getInsideElements={getDrawerInsideElements}>
-        <div className={styles.container} ref={refs.setFloating}>
+        <div className={styles.container} ref={setFloating}>
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div
             className={cx(dragStyles.dragHandleVertical, styles.resizer)}

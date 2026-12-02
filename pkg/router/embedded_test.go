@@ -216,7 +216,7 @@ func TestMiddlewareServesEmbeddedGroups(t *testing.T) {
 func TestEmbeddedGroupsBypassTheBreaker(t *testing.T) {
 	server := &fakeEmbeddedAPIServer{groups: []string{"dashboard.grafana.app"}, status: http.StatusServiceUnavailable}
 	router := NewGrafanaRouter(newEmbeddedLoader(&mutableLoader{}, embeddedUpstreamFor(server)), nil)
-	require.NoError(t, router.reconcile(context.Background()))
+	require.NoError(t, router.reconcile(t.Context()))
 	for range 10 {
 		rec := httptest.NewRecorder()
 		router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, "/apis/dashboard.grafana.app/v1/namespaces/default/things", nil))
