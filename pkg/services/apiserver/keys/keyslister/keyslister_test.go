@@ -116,7 +116,7 @@ func TestFactory(t *testing.T) {
 
 	t.Run("an unfiltered re-list reads identities", func(t *testing.T) {
 		asked = nil
-		lister, err := factory(kind, operator.ListWatchOptions{})
+		lister, err := factory(kind, operator.ClientListerOptions{})
 		require.NoError(t, err)
 
 		assert.NotNil(t, lister)
@@ -127,11 +127,11 @@ func TestFactory(t *testing.T) {
 	// did not. Reporting the projection unsupported leaves the re-list on full objects.
 	tests := []struct {
 		name string
-		opts operator.ListWatchOptions
+		opts operator.ClientListerOptions
 	}{
-		{name: "namespace", opts: operator.ListWatchOptions{Namespace: "default"}},
-		{name: "label filters", opts: operator.ListWatchOptions{LabelFilters: []string{"a=b"}}},
-		{name: "field selectors", opts: operator.ListWatchOptions{FieldSelectors: []string{"spec.a=b"}}},
+		{name: "namespace", opts: operator.ClientListerOptions{ListWatchOptions: operator.ListWatchOptions{Namespace: "default"}}},
+		{name: "label filters", opts: operator.ClientListerOptions{ListWatchOptions: operator.ListWatchOptions{LabelFilters: []string{"a=b"}}}},
+		{name: "field selectors", opts: operator.ClientListerOptions{ListWatchOptions: operator.ListWatchOptions{FieldSelectors: []string{"spec.a=b"}}}},
 	}
 	for _, tt := range tests {
 		t.Run("a re-list scoped by "+tt.name+" is unsupported", func(t *testing.T) {

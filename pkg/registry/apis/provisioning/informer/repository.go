@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -55,7 +54,6 @@ func NewRepositoryDeltaSource(subscriber nats.Subscriber, client versioned.Inter
 		announced := operator.NewAnnouncementTracker(operator.AnnouncementTrackerOptions{})
 		source, err := NewRepositoryInformer(subscriber, client, "", resync, keys, usinformer.BusSourceOptions{
 			Announcements: announced,
-			Metrics:       metrics.Bus,
 			Delivery:      metrics.Delivery,
 		})
 		if err != nil {
@@ -115,22 +113,14 @@ func (g cachedRepositoryGetter) ConfirmRepositoryCount(ctx context.Context, name
 	return g.CountRepositories(ctx, namespace)
 }
 
-// RepositoryCounter is the informer's view of how many repositories a namespace holds, with the read-through a
-// shared delivery group makes necessary.
+// RepositoryCounter is the informer's view of which repositories a namespace holds.
 type RepositoryCounter interface {
-	Count(namespace string) int
-	Observe(obj resource.Object)
-	Forget(id resource.Identifier)
+	Snapshot() []resource.Identifier
 }
 
 // NewClientRepositoryGetter backs Get with the API client, fresh for the
 // reconcile, and the count with the informer's snapshot, which avoids an API
 // LIST on every quota check.
-//
-// Each read is written back through the counter: under round-robin delivery the
-// live ADDED may have reached another replica, so the repository this reconcile
-// just read can be absent from the snapshot, and the quota check that follows
-// has to count it. A re-list absorbs the entry either way.
 func NewClientRepositoryGetter(c typedclient.ProvisioningV0alpha1Interface, counter RepositoryCounter) RepositoryGetter {
 	return &clientRepositoryGetter{client: c, counter: counter}
 }
@@ -142,21 +132,23 @@ type clientRepositoryGetter struct {
 
 func (g *clientRepositoryGetter) Get(ctx context.Context, namespace, name string) (*provisioningapis.Repository, error) {
 	repo, err := g.client.Repositories(namespace).Get(ctx, name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		g.counter.Forget(resource.Identifier{Namespace: namespace, Name: name})
-		return nil, err
-	}
 	if err != nil {
 		return nil, err
 	}
-	g.counter.Observe(resource.NewWrappedObject[resource.WrappedObjectType](repo))
 	return repo, nil
 }
 
-// CountRepositories reads the informer's snapshot, which includes the repository
-// this reconcile just read.
+// CountRepositories reads the informer's snapshot. Under a shared delivery group the live ADDED may have reached
+// another replica, so the count can lag storage until the next re-list; it only ever under-counts, so a block is
+// confirmed against the API before it is applied.
 func (g *clientRepositoryGetter) CountRepositories(_ context.Context, namespace string) (int, error) {
-	return g.counter.Count(namespace), nil
+	count := 0
+	for _, id := range g.counter.Snapshot() {
+		if id.Namespace == namespace {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // ConfirmRepositoryCount lists the namespace from the API, which the snapshot can lag.

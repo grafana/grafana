@@ -1,12 +1,16 @@
 package informer
 
 import (
+	"context"
 	"errors"
+	"iter"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/tools/cache"
 
@@ -15,8 +19,13 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch/natsbus"
 )
 
-// DeltaSource is what a controller registers against, whichever informer is behind it.
-type DeltaSource = operator.DeltaSource
+// DeltaSource is the subset of cache.SharedIndexInformer a controller registers against, whichever informer is
+// behind it: an apiserver-backed SharedIndexInformer and the app-sdk's sources satisfy the same interface, so the
+// wiring picks one without the controller knowing which.
+type DeltaSource interface {
+	AddEventHandler(handler cache.ResourceEventHandler) (cache.ResourceEventHandlerRegistration, error)
+	Run(stopCh <-chan struct{})
+}
 
 // NewPeriodicDeltaSource returns a DeltaSource backed by the app-sdk's re-list-only informer: it lists the resource
 // on a jittered cadence and delivers every listed object as an add, keeping no cache. It suits idempotent,
@@ -31,19 +40,18 @@ func NewPeriodicDeltaSource(info ResourceInfo, zero resource.WrappedObjectType, 
 	}
 
 	// Identity rather than the listed body: it carries the metadata a cadence-driven handler reads — the creation
-	// timestamp an age-based cleanup ages off, the finalizers, the deletion timestamp — and unlike a conversion it
-	// works whatever the list returns.
-	lister, err := operator.NewPagedLister(kind, page, operator.PagedListerOptions{Payload: operator.PayloadIdentity})
+	// timestamp an age-based cleanup ages off — and unlike a conversion it works whatever the list returns.
+	lister, err := operator.NewPagedIdentityLister(kind, page, 0)
 	if err != nil {
 		return nil, err
 	}
-	informer, err := operator.NewPeriodicInformer(kind, lister, operator.PeriodicInformerOptions{
+	informer, err := operator.NewIdentityPeriodicInformer(kind, lister, operator.PeriodicInformerOptions{
 		ResyncInterval: resync,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return source{operator.NewDeltaSource(informer)}, nil
+	return operator.NewDeltaSource(informer), nil
 }
 
 // ResourceInfo is the pair of names a kind is addressed by: its GroupVersionKind, which the app-sdk's schema wants,
@@ -74,61 +82,6 @@ func SDKKind(info ResourceInfo) resource.Kind {
 	return kind
 }
 
-// unwrapObject returns the object the lister wrapped, so a handler type-asserts the type it registered for.
-func unwrapObject(obj any) any {
-	if wrapped, ok := obj.(*resource.WrappedObject[resource.WrappedObjectType]); ok {
-		return wrapped.Object
-	}
-	return obj
-}
-
-// source hands the controllers their own generated types back. The app-sdk's delta source dispatches the
-// resource.Object the informer holds, which for these kinds is a WrappedObject around the generated type, so the
-// handler is decorated to take it back out before the controller type-asserts it.
-type source struct {
-	*operator.InformerDeltaSource
-}
-
-func (s source) AddEventHandler(handler cache.ResourceEventHandler) (cache.ResourceEventHandlerRegistration, error) {
-	return s.InformerDeltaSource.AddEventHandler(unwrapping{handler: handler})
-}
-
-// busSource adds the snapshot reads, which the delta source does not expose: the informer behind it holds them.
-type busSource struct {
-	source
-	bus *operator.BusInformer
-}
-
-var _ BusSource = busSource{}
-
-func (s busSource) Count(namespace string) int    { return s.bus.Count(namespace) }
-func (s busSource) Observe(obj resource.Object)   { s.bus.Observe(obj) }
-func (s busSource) Forget(id resource.Identifier) { s.bus.Forget(id) }
-
-// unwrapping takes the generated type back out of the wrapper before the controller's handler sees it.
-type unwrapping struct {
-	handler cache.ResourceEventHandler
-}
-
-var _ cache.ResourceEventHandler = unwrapping{}
-
-func (h unwrapping) OnAdd(obj any, isInInitialList bool) {
-	h.handler.OnAdd(unwrapObject(obj), isInInitialList)
-}
-
-func (h unwrapping) OnUpdate(oldObj, newObj any) {
-	h.handler.OnUpdate(unwrapObject(oldObj), unwrapObject(newObj))
-}
-
-func (h unwrapping) OnDelete(obj any) {
-	if tombstone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
-		tombstone.Obj = unwrapObject(tombstone.Obj)
-		h.handler.OnDelete(tombstone)
-		return
-	}
-	h.handler.OnDelete(unwrapObject(obj))
-}
-
 // BusSourceOptions configures a bus-backed delta source beyond its list and resync.
 type BusSourceOptions struct {
 	// Namespace scopes both the subscription and the re-list; empty covers every namespace. The two must agree, or
@@ -143,35 +96,27 @@ type BusSourceOptions struct {
 	// Announcements records what each live notification announced, for the read-freshness instrumentation. A nil
 	// tracker disables it.
 	Announcements *operator.AnnouncementTracker
-	// Metrics are the bus informer's collectors, shared across every source a process builds. Nil disables them.
-	Metrics *operator.BusInformerMetrics
-	// Delivery are the collectors the re-list reports its requests and projection on, shared with every other
-	// informer shape in the process. Nil disables them.
+	// Delivery are the collectors every informer shape in the process reports its deliveries, re-list requests and
+	// projection on. Nil disables them.
 	Delivery *operator.InformerDeliveryMetrics
 }
 
 // BusSource is a bus-backed DeltaSource which also exposes what the informer last reconciled with storage.
 type BusSource interface {
 	DeltaSource
-	// Count reports how many objects of the namespace the informer last reconciled with storage. It lags by up to
+	// Snapshot reports the objects of every namespace the informer last reconciled with storage. It lags by up to
 	// one re-list and holds only what this replica was delivered, so it suits a staleness-tolerant count and
 	// nothing a reconcile's correctness depends on.
-	Count(namespace string) int
-	// Observe records an object the consumer read for itself, so a Count taken straight after includes it. Under a
-	// shared delivery group the live add may have gone to another replica, which would otherwise leave this one not
-	// counting the object until its next re-list.
-	Observe(obj resource.Object)
-	// Forget drops an object the consumer found absent, so a Count taken straight after stops including it.
-	Forget(id resource.Identifier)
+	Snapshot() []resource.Identifier
 }
 
 // NewBusDeltaSource returns a DeltaSource backed by the app-sdk's bus informer: it takes live deltas from the
 // change notifications unified storage publishes and re-lists on a jittered cadence to catch what the live stream
 // did not deliver here.
 //
-// Live events carry identity only, as the Grafana-side informer's do: the controllers treat a notification as a
-// signal and re-fetch the object in their reconcile. zero is the type they expect back — it is wrapped on the way
-// in and unwrapped on the way out, so the resource's kind does not implement resource.Object.
+// Live events carry identity only: the controllers treat a notification as a signal and re-fetch the object in their
+// reconcile. zero is the type they expect back — it is wrapped on the way in and unwrapped on the way out, so the
+// resource's kind does not implement resource.Object.
 func NewBusDeltaSource(subscriber nats.Subscriber, zero resource.WrappedObjectType, info ResourceInfo,
 	resync time.Duration, page operator.PageFunc, opts BusSourceOptions) (BusSource, error) {
 	bus := natsbus.New(subscriber, log.New("provisioning.informer.bus"))
@@ -189,22 +134,28 @@ func NewBusDeltaSource(subscriber nats.Subscriber, zero resource.WrappedObjectTy
 		return nil, err
 	}
 
-	informer, err := operator.NewBusInformer(kind, bus, lister, operator.BusInformerOptions{
-		Namespace:      opts.Namespace,
-		Payload:        operator.PayloadIdentity,
-		ResyncInterval: resync,
-		Group:          resourcebus.Group{Name: opts.Group, Delivery: resourcebus.GroupDeliveryRoundRobin},
-		// The informer is the controller's only feed, so holding the initial list until the subscription opens would
-		// stall its work while NATS is unavailable — at startup, before the embedded server has a client URL, for
-		// instance. In degraded mode only the live-event latency is lost until the subscription opens.
-		AllowDegradedStart: true,
-		Metrics:            opts.Metrics,
-	})
+	// A delivery policy is only meaningful inside a group, and the bus rejects one without a name.
+	group := resourcebus.Group{Name: opts.Group}
+	if group.Name != "" {
+		group.Delivery = resourcebus.GroupDeliveryRoundRobin
+	}
+
+	informer, err := operator.NewBusInformerWithRecovery(kind, bus, lister,
+		operator.BusInformerOptions{
+			Namespace: opts.Namespace,
+			Group:     group,
+		},
+		operator.BusRecoveryOptions{
+			ResyncInterval: resync,
+			// The informer is the controller's only feed, so holding the initial list until the subscription opens
+			// would stall its work while NATS is unavailable — at startup, before the embedded server has a client
+			// URL, for instance. In degraded mode only the live-event latency is lost until the subscription opens.
+			AllowDegradedStart: true,
+		})
 	if err != nil {
 		return nil, err
 	}
 
-	out := busSource{source: source{operator.NewDeltaSource(informer)}, bus: informer}
 	if opts.Announcements != nil {
 		// Registered first, and the informer dispatches to its watchers in order, so the announcement is in place
 		// before a controller's handler has enqueued the key.
@@ -212,28 +163,90 @@ func NewBusDeltaSource(subscriber nats.Subscriber, zero resource.WrappedObjectTy
 			return nil, err
 		}
 	}
-	return out, nil
+
+	delta := operator.NewDeltaSource(informer)
+	// One extra handler, so each event is counted once however many handlers the controllers register.
+	if _, err := delta.AddEventHandler(operator.NewDeliveryMeter(kind.GroupVersionKind(), opts.Delivery)); err != nil {
+		return nil, err
+	}
+	return busSource{InformerDeltaSource: delta, bus: informer}, nil
 }
+
+// busSource adds the snapshot read, which the delta source does not expose: the informer behind it holds it.
+type busSource struct {
+	*operator.InformerDeltaSource
+	bus *operator.BusInformerWithRecovery
+}
+
+var _ BusSource = busSource{}
+
+func (s busSource) Snapshot() []resource.Identifier { return s.bus.Snapshot() }
 
 // busLister builds the re-list: identities where the server serves them, full objects otherwise. Which one served a
 // re-list is reported on the app-sdk's projection counter, alongside its other delivery metrics.
 func busLister(kind resource.Kind, opts BusSourceOptions, page operator.PageFunc) (operator.ResourceLister, error) {
 	recorder := opts.Delivery.RelistRecorder(kind)
-	objects, err := operator.NewPagedLister(kind, page, operator.PagedListerOptions{
-		// The controllers key off identity and re-fetch in their reconcile, and a dynamic client's unstructured
-		// items cannot be converted into the kind anyway.
-		Payload:  operator.PayloadIdentity,
-		Recorder: recorder,
-	})
+	// The controllers key off identity and re-fetch in their reconcile, and a dynamic client's unstructured items
+	// cannot be converted into the kind anyway.
+	paged, err := operator.NewPagedIdentityLister(kind, countedPages(recorder, page), 0)
 	if err != nil {
 		return nil, err
 	}
+	objects := projectedLister{inner: paged, recorder: recorder}
 	if opts.Keys == nil {
 		return objects, nil
 	}
-	identities, err := operator.NewIdentityLister(kind, opts.Keys, operator.IdentityListerOptions{Recorder: recorder})
-	if err != nil {
-		return nil, err
+	return operator.NewIdentityLister(kind, projectedKeys{inner: opts.Keys, recorder: recorder}, objects)
+}
+
+// countedPages counts each page the full-object list reads, which is what the app-sdk's recorder counts as a
+// request.
+func countedPages(recorder operator.RelistRecorder, page operator.PageFunc) operator.PageFunc {
+	return func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+		recorder.Request()
+		return page(ctx, opts)
 	}
-	return operator.NewFallbackLister(identities, objects)
+}
+
+// projectedLister records that a re-list was served from object bodies. It wraps the fallback, so only a re-list
+// the keys projection did not serve is counted here.
+type projectedLister struct {
+	inner    operator.ResourceLister
+	recorder operator.RelistRecorder
+}
+
+func (l projectedLister) List(ctx context.Context) ([]resource.Object, string, error) {
+	objs, rv, err := l.inner.List(ctx)
+	if err == nil {
+		l.recorder.Projection(operator.ProjectionObjects)
+	}
+	return objs, rv, err
+}
+
+// projectedKeys records that a re-list was served from identities, and counts the request. The projection is
+// recorded once the snapshot has been read to its end, since a server which cannot serve it reports that through
+// the iterator.
+type projectedKeys struct {
+	inner    operator.ResourceKeyLister
+	recorder operator.RelistRecorder
+}
+
+func (k projectedKeys) ListKeys(ctx context.Context) (string, iter.Seq2[operator.ResourceKey, error]) {
+	k.recorder.Request()
+	rv, keys := k.inner.ListKeys(ctx)
+	if keys == nil {
+		return rv, nil
+	}
+	return rv, func(yield func(operator.ResourceKey, error) bool) {
+		failed := false
+		for key, err := range keys {
+			failed = failed || err != nil
+			if !yield(key, err) {
+				return
+			}
+		}
+		if !failed {
+			k.recorder.Projection(operator.ProjectionIdentities)
+		}
+	}
 }

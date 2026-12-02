@@ -34,8 +34,10 @@ func (testInfo) GroupVersionResource() schema.GroupVersionResource {
 	return schema.GroupVersionResource{Group: "example.grafana.app", Version: "v1", Resource: "entries"}
 }
 
+// entry is a listed item. Its resource version is numeric, as the bus informer requires of a list it arbitrates
+// notifications against.
 func entry(namespace, name string) *metav1.PartialObjectMetadata {
-	return &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}
+	return &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name, ResourceVersion: "1"}}
 }
 
 // recorder keeps the objects as delivered, so a test can assert what a handler would type-assert.
@@ -161,7 +163,7 @@ func TestBusDeltaSourceSubscribesOnTheResource(t *testing.T) {
 	subscriber := newFakeSubscriber()
 	src, err := NewBusDeltaSource(subscriber, &metav1.PartialObjectMetadata{}, testInfo{}, time.Hour,
 		func(context.Context, metav1.ListOptions) (runtime.Object, error) {
-			return &metav1.PartialObjectMetadataList{}, nil
+			return &metav1.PartialObjectMetadataList{ListMeta: metav1.ListMeta{ResourceVersion: "1"}}, nil
 		}, BusSourceOptions{Namespace: "ns"})
 	require.NoError(t, err)
 
@@ -188,14 +190,14 @@ func TestBusDeltaSourceSubscribesOnTheResource(t *testing.T) {
 	assert.Equal(t, "7", delivered.ResourceVersion)
 }
 
-// Metadata the publisher announced with an event reaches the handler on the delivered object, which is what lets a
-// controller filter on a label or an annotation without reading the object. Storage announces only what the
-// resource's owner registered, so an absent key here means unannounced rather than unset.
-func TestBusDeltaSourceCarriesAnnouncedMetadata(t *testing.T) {
+// A notification is a signal that something changed, not a replica of storage: the handler is given the changed
+// object's identity, whatever metadata the publisher announced alongside it, so a controller reads the object for
+// anything else.
+func TestBusDeltaSourceDeliversIdentityOnly(t *testing.T) {
 	subscriber := newFakeSubscriber()
 	src, err := NewBusDeltaSource(subscriber, &metav1.PartialObjectMetadata{}, testInfo{}, time.Hour,
 		func(context.Context, metav1.ListOptions) (runtime.Object, error) {
-			return &metav1.PartialObjectMetadataList{}, nil
+			return &metav1.PartialObjectMetadataList{ListMeta: metav1.ListMeta{ResourceVersion: "1"}}, nil
 		}, BusSourceOptions{Namespace: "ns"})
 	require.NoError(t, err)
 
@@ -214,7 +216,6 @@ func TestBusDeltaSourceCarriesAnnouncedMetadata(t *testing.T) {
 		Type: resourcepb.WatchNotification_MODIFIED, Namespace: "ns", Name: "one", ResourceVersion: 8,
 		Metadata: &resourcepb.NotificationMetadata{
 			Labels:                  map[string]string{"encrypted": "true"},
-			Annotations:             map[string]string{"example.grafana.app/paused": "true"},
 			Finalizers:              []string{"example.grafana.app/cleanup"},
 			Generation:              3,
 			DeletionTimestampMillis: 1700000000000,
@@ -224,12 +225,12 @@ func TestBusDeltaSourceCarriesAnnouncedMetadata(t *testing.T) {
 	require.Eventually(t, func() bool { return rec.last() != nil }, 5*time.Second, 5*time.Millisecond)
 	delivered, ok := rec.last().(*metav1.PartialObjectMetadata)
 	require.True(t, ok, "expected the configured type, got %T", rec.last())
-	assert.Equal(t, map[string]string{"encrypted": "true"}, delivered.Labels)
-	assert.Equal(t, map[string]string{"example.grafana.app/paused": "true"}, delivered.Annotations)
-	assert.Equal(t, []string{"example.grafana.app/cleanup"}, delivered.Finalizers)
-	assert.Equal(t, int64(3), delivered.Generation)
-	require.NotNil(t, delivered.DeletionTimestamp)
-	assert.Equal(t, int64(1700000000000), delivered.DeletionTimestamp.UnixMilli())
+	assert.Equal(t, "one", delivered.Name)
+	assert.Equal(t, "8", delivered.ResourceVersion)
+	assert.Empty(t, delivered.Labels)
+	assert.Empty(t, delivered.Finalizers)
+	assert.Zero(t, delivered.Generation)
+	assert.Nil(t, delivered.DeletionTimestamp)
 }
 
 // The bus informer drops a queued event a completed re-list already accounts for, and it decides that by comparing

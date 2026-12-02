@@ -44,12 +44,10 @@ func New(cfg app.Config) (app.App, error) {
 	var reconciler operator.Reconciler
 	// The delta source the reconciler's informer runs on. A nil subscriber selects the kubernetes watch.
 	var resourceBus resourcebus.Subscriber
-	var busKeyLister func(resource.Kind, operator.ListWatchOptions) (operator.ResourceKeyLister, error)
-	var busAnnouncesMetadata bool
+	var busKeyLister operator.KeyListerFactory
 	exampleConfig, ok := cfg.SpecificConfig.(*ExampleConfig)
 	if ok {
 		resourceBus, busKeyLister = exampleConfig.ResourceBus, exampleConfig.BusKeyLister
-		busAnnouncesMetadata = exampleConfig.BusAnnouncesMetadata
 	}
 	if ok && exampleConfig.EnableReconciler {
 		reconciler = NewExampleReconciler(client)
@@ -58,17 +56,6 @@ func New(cfg app.Config) (app.App, error) {
 		logging.DefaultLogger = logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 			Level: slog.LevelDebug, // Temporarily hardcoded to debug for the example
 		}))
-	}
-
-	// The reconciler is wrapped in the app-sdk's OpinionatedReconciler, which reads the deletion timestamp, the
-	// finalizers and the generation off the delivered object. An identity payload carries those only where the bus
-	// announces them, and only the host knows whether this one does — so where it does not, each event is delivered
-	// as a fetched object instead.
-	payload := operator.PayloadHydrated
-	var announced operator.AnnouncedMetadata
-	if busAnnouncesMetadata {
-		payload = operator.PayloadIdentity
-		announced = operator.AnnouncedMetadata{DeletionTimestamp: true, Finalizers: true, Generation: true}
 	}
 
 	// This is the configuration for our App.
@@ -82,11 +69,15 @@ func New(cfg app.Config) (app.App, error) {
 			// Take the reconciler's deltas from the resource change bus instead of a kubernetes watch, when the host
 			// injected one. The informer keeps no per-object cache; a periodic re-list is what keeps it reconciled
 			// with storage, so its cadence is a bound on staleness rather than a tuning knob.
-			InformerSupplier: simple.BusInformerSupplier(resourceBus, simple.BusInformerConfig{
-				Payload:           payload,
-				AnnouncedMetadata: announced,
-				KeyListerFactory:  busKeyLister,
-			}),
+			InformerSupplier: operator.NewSelectingInformerSupplier(simple.DefaultInformerSupplier,
+				operator.NewBusRecovery(resourceBus, resourcebus.Group{}, operator.BusRecoveryDefaults{
+					// The reconciler is wrapped in the app-sdk's OpinionatedReconciler, which reads the deletion
+					// timestamp, the finalizers and the generation off the delivered object. A notification carries
+					// identity only, so those come from a read of the announced object.
+					Detail:           operator.WatchDetailFullObject,
+					KeyListerFactory: busKeyLister,
+				}),
+			),
 		},
 		// ManagedKinds is the list of all kinds our app manages (the kinds owned by our app).
 		// Here, a Kind is defined as a distinct Group, Version, and Kind combination,

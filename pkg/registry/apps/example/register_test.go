@@ -28,13 +28,3 @@ func TestWatchMetadataCoversTheAppsFinalizers(t *testing.T) {
 	require.True(t, ok, "the example resource registers no watch metadata")
 	require.ElementsMatch(t, exampleapp.AnnouncedFinalizers, spec.Finalizers)
 }
-
-// Announcing is the publisher's decision, so the app is told what this deployment sends rather than assuming the
-// registration above reached the wire.
-func TestBusAnnouncesMetadataFollowsTheSetting(t *testing.T) {
-	cfg := setting.NewCfg()
-	cfg.NATS.NotificationMetadata = true
-	installer, err := ProvideAppInstaller(cfg, featuremgmt.WithFeatures(), nil, nil)
-	require.NoError(t, err)
-	require.NotNil(t, installer)
-}

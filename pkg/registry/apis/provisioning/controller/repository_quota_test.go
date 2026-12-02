@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -137,7 +136,7 @@ func TestRepositoryQuotaConditions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Create mock repositories
 			repos := make([]*provisioning.Repository, tt.repoCount)
@@ -185,7 +184,7 @@ func TestRepositoryQuotaConditions(t *testing.T) {
 // cost; once the store can carry the deletion state again, excluding deleting
 // repositories flips them back.
 func TestRepositoryQuotaConditions_CountsDeletingRepos(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	namespace := "test-ns"
 
 	tests := []struct {
@@ -309,43 +308,37 @@ func TestRepositoryQuotaConditions_CountsDeletingRepos(t *testing.T) {
 	}
 }
 
-// Under round-robin NATS delivery, a replica can reconcile a repository whose
-// live ADDED went to another replica, so its store does not hold it yet. Reading
-// the repository must make the quota check count it; otherwise a repository
-// blocked over quota elsewhere reads as within quota here and gets unblocked.
-func TestRepositoryQuotaConditions_CountsTheRepositoryUnderReconciliation(t *testing.T) {
-	ctx := context.Background()
+// Under round-robin NATS delivery, a replica can reconcile a repository whose live ADDED went to another replica,
+// so its snapshot does not hold it yet and the cached count reads within quota. Confirming against the API is what
+// keeps a repository blocked elsewhere from being unblocked here.
+func TestRepositoryQuotaConditions_CachedCountLagsTheConfirmedOne(t *testing.T) {
+	ctx := t.Context()
 	existing := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "existing", ResourceVersion: "1"}}
 	added := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "added-elsewhere", ResourceVersion: "2"}}
 
 	// This replica's snapshot has seen only the older repository.
 	snapshot := fakeSnapshot{{Namespace: existing.Namespace, Name: existing.Name}: {}}
 	getter := informer.NewClientRepositoryGetter(fake.NewClientset(existing, added).ProvisioningV0alpha1(), snapshot)
+	checker := NewRepositoryQuotaChecker(getter)
+	quota := provisioning.QuotaStatus{MaxRepositories: 1}
 
-	_, err := getter.Get(ctx, "ns", added.Name)
+	cached, err := checker.RepositoryQuotaConditions(ctx, "ns", quota)
 	require.NoError(t, err)
+	assert.Equal(t, provisioning.ReasonQuotaReached, cached.Reason, "the snapshot has seen one of the two")
 
-	condition, err := NewRepositoryQuotaChecker(getter).RepositoryQuotaConditions(ctx, "ns", provisioning.QuotaStatus{MaxRepositories: 1})
+	confirmed, err := checker.ConfirmRepositoryQuotaConditions(ctx, "ns", quota)
 	require.NoError(t, err)
-	assert.Equal(t, provisioning.ReasonQuotaExceeded, condition.Reason)
-	assert.Equal(t, "namespace quota exceeded: 2/1 repositories", condition.Message)
+	assert.Equal(t, provisioning.ReasonQuotaExceeded, confirmed.Reason)
+	assert.Equal(t, "namespace quota exceeded: 2/1 repositories", confirmed.Message)
 }
 
-// fakeSnapshot stands in for the informer's snapshot: identities only, with the read-through the real one has.
+// fakeSnapshot stands in for the informer's snapshot, which holds identities only.
 type fakeSnapshot map[resource.Identifier]struct{}
 
-func (s fakeSnapshot) Count(namespace string) int {
-	count := 0
+func (s fakeSnapshot) Snapshot() []resource.Identifier {
+	out := make([]resource.Identifier, 0, len(s))
 	for id := range s {
-		if id.Namespace == namespace {
-			count++
-		}
+		out = append(out, id)
 	}
-	return count
+	return out
 }
-
-func (s fakeSnapshot) Observe(obj resource.Object) {
-	s[resource.Identifier{Namespace: obj.GetNamespace(), Name: obj.GetName()}] = struct{}{}
-}
-
-func (s fakeSnapshot) Forget(id resource.Identifier) { delete(s, id) }

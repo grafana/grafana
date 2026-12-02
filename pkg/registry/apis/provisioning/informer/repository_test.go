@@ -1,7 +1,6 @@
 package informer
 
 import (
-	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -39,24 +38,16 @@ func terminating(r *provisioningapis.Repository) *provisioningapis.Repository {
 	return r
 }
 
-// fakeSnapshot stands in for the informer's snapshot: identities only, with the read-through the real one has.
+// fakeSnapshot stands in for the informer's snapshot, which holds identities only.
 type fakeSnapshot map[resource.Identifier]struct{}
 
-func (s fakeSnapshot) Count(namespace string) int {
-	count := 0
+func (s fakeSnapshot) Snapshot() []resource.Identifier {
+	out := make([]resource.Identifier, 0, len(s))
 	for id := range s {
-		if id.Namespace == namespace {
-			count++
-		}
+		out = append(out, id)
 	}
-	return count
+	return out
 }
-
-func (s fakeSnapshot) Observe(obj resource.Object) {
-	s[resource.Identifier{Namespace: obj.GetNamespace(), Name: obj.GetName()}] = struct{}{}
-}
-
-func (s fakeSnapshot) Forget(id resource.Identifier) { delete(s, id) }
 
 // seededSnapshot is the snapshot a re-list of objs would leave behind.
 func seededSnapshot(objs ...*provisioningapis.Repository) fakeSnapshot {
@@ -92,7 +83,7 @@ func TestNewRepositoryInformer_DeliversTheProjection(t *testing.T) {
 
 		sub.publish(t, subject, &resourcepb.WatchNotification{
 			Type: resourcepb.WatchNotification_MODIFIED, Group: gvr.Group, Resource: gvr.Resource,
-			Namespace: testNamespace, Name: "repo-a",
+			Namespace: testNamespace, Name: "repo-a", ResourceVersion: 7,
 		})
 
 		// Deliver the published notification before inspecting its projected object.
@@ -113,15 +104,15 @@ func TestNewCachedRepositoryGetter(t *testing.T) {
 	require.NoError(t, indexer.Add(repo("other", "c")))
 	getter := NewCachedRepositoryGetter(listers.NewRepositoryLister(indexer))
 
-	got, err := getter.Get(context.Background(), testNamespace, "a")
+	got, err := getter.Get(t.Context(), testNamespace, "a")
 	require.NoError(t, err)
 	assert.Equal(t, "a", got.Name)
 
-	count, err := getter.CountRepositories(context.Background(), testNamespace)
+	count, err := getter.CountRepositories(t.Context(), testNamespace)
 	require.NoError(t, err)
 	assert.Equal(t, 2, count, "scoped to the namespace, and a repository awaiting its finalizers still counts")
 
-	confirmed, err := getter.ConfirmRepositoryCount(context.Background(), testNamespace)
+	confirmed, err := getter.ConfirmRepositoryCount(t.Context(), testNamespace)
 	require.NoError(t, err)
 	assert.Equal(t, count, confirmed, "the apiserver watch reaches every replica, so the lister already is the confirmation")
 }
@@ -132,35 +123,34 @@ func TestClientRepositoryGetter_GetReadsTheAPI(t *testing.T) {
 	full.Spec.Title = "a title"
 	g := NewClientRepositoryGetter(fake.NewClientset(full).ProvisioningV0alpha1(), seededSnapshot())
 
-	got, err := g.Get(context.Background(), "ns", "fresh")
+	got, err := g.Get(t.Context(), "ns", "fresh")
 	require.NoError(t, err)
 	assert.Equal(t, "a title", got.Spec.Title, "the reconcile gets the whole object")
 
-	_, err = g.Get(context.Background(), "ns", "missing")
+	_, err = g.Get(t.Context(), "ns", "missing")
 	assert.True(t, apierrors.IsNotFound(err))
 }
 
 // A reconcile Get is remembered until a re-list picks it up, so the count
 // reflects the repository under reconciliation even when the snapshot has not
-// caught up; a Get that 404s drops it again.
-func TestClientRepositoryGetter_GetIsCountedBeforeTheSnapshotCatchesUp(t *testing.T) {
-	g := NewClientRepositoryGetter(fake.NewClientset(repoAt("ns", "fresh", "7")).ProvisioningV0alpha1(), seededSnapshot())
 
-	count, err := g.CountRepositories(context.Background(), "ns")
+// A repository the live ADDED did not reach this replica for is absent from the snapshot until the next re-list, so
+// the cached count lags storage. It only ever under-counts, which is why a block is confirmed against the API.
+func TestClientRepositoryGetter_CountLagsUntilTheSnapshotCatchesUp(t *testing.T) {
+	snapshot := seededSnapshot()
+	g := NewClientRepositoryGetter(fake.NewClientset(repoAt("ns", "fresh", "7")).ProvisioningV0alpha1(), snapshot)
+
+	got, err := g.Get(t.Context(), "ns", "fresh")
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", got.Name, "the reconcile reads the API, not the snapshot")
+
+	count, err := g.CountRepositories(t.Context(), "ns")
 	require.NoError(t, err)
 	assert.Zero(t, count, "the snapshot has seen nothing")
 
-	_, err = g.Get(context.Background(), "ns", "fresh")
+	confirmed, err := g.ConfirmRepositoryCount(t.Context(), "ns")
 	require.NoError(t, err)
-	count, err = g.CountRepositories(context.Background(), "ns")
-	require.NoError(t, err)
-	assert.Equal(t, 1, count, "the repository the reconcile just read counts")
-
-	_, err = g.Get(context.Background(), "ns", "gone")
-	require.True(t, apierrors.IsNotFound(err))
-	count, err = g.CountRepositories(context.Background(), "ns")
-	require.NoError(t, err)
-	assert.Equal(t, 1, count, "a repository that 404s does not")
+	assert.Equal(t, 1, confirmed, "the API has")
 }
 
 // The confirmed count reads the API, not the store.
@@ -168,11 +158,11 @@ func TestClientRepositoryGetter_ConfirmCountListsTheAPI(t *testing.T) {
 	client := fake.NewClientset(repo("ns-a", "one"), repo("ns-a", "two"), repo("ns-b", "other"))
 	g := NewClientRepositoryGetter(client.ProvisioningV0alpha1(), seededSnapshot())
 
-	cached, err := g.CountRepositories(context.Background(), "ns-a")
+	cached, err := g.CountRepositories(t.Context(), "ns-a")
 	require.NoError(t, err)
 	assert.Zero(t, cached, "the store has seen none of them")
 
-	confirmed, err := g.ConfirmRepositoryCount(context.Background(), "ns-a")
+	confirmed, err := g.ConfirmRepositoryCount(t.Context(), "ns-a")
 	require.NoError(t, err)
 	assert.Equal(t, 2, confirmed, "scoped to the namespace")
 }
@@ -184,7 +174,7 @@ func TestClientRepositoryGetter_CountFiltersNamespace(t *testing.T) {
 	snapshot := seededSnapshot(repo("ns-a", "one"), repo("ns-a", "two"), terminating(repo("ns-a", "going")), repo("ns-b", "other"))
 	g := NewClientRepositoryGetter(fake.NewClientset().ProvisioningV0alpha1(), snapshot)
 
-	count, err := g.CountRepositories(context.Background(), "ns-a")
+	count, err := g.CountRepositories(t.Context(), "ns-a")
 	require.NoError(t, err)
 	assert.Equal(t, 3, count)
 }
@@ -197,7 +187,7 @@ func TestNewRepositoryDeltaSource(t *testing.T) {
 	t.Run("nats enabled reads fresh from the API", func(t *testing.T) {
 		_, getter, err := NewRepositoryDeltaSource(newFakeSubscriber(), client, nil, time.Minute, Metrics{}, nil)
 		require.NoError(t, err)
-		got, err := getter.Get(context.Background(), testNamespace, "r")
+		got, err := getter.Get(t.Context(), testNamespace, "r")
 		require.NoError(t, err)
 		assert.Equal(t, "r", got.Name)
 	})
@@ -207,25 +197,23 @@ func TestNewRepositoryDeltaSource(t *testing.T) {
 		require.NoError(t, err)
 		// The cache getter reads the (empty, unsynced) informer lister, so the
 		// object present in the API is not found — proving it does not hit the API.
-		_, err = getter.Get(context.Background(), testNamespace, "r")
+		_, err = getter.Get(t.Context(), testNamespace, "r")
 		assert.True(t, apierrors.IsNotFound(err))
 	})
 }
 
 // A repository the informer saw deleted stops counting, so the namespace does not stay at its quota.
 func TestClientRepositoryGetter_ADeleteStopsItCounting(t *testing.T) {
-	snapshot := seededSnapshot()
-	g := NewClientRepositoryGetter(fake.NewClientset(repoAt("ns", "fresh", "7")).ProvisioningV0alpha1(), snapshot)
+	snapshot := seededSnapshot(repoAt("ns", "fresh", "7"))
+	g := NewClientRepositoryGetter(fake.NewClientset().ProvisioningV0alpha1(), snapshot)
 
-	_, err := g.Get(context.Background(), "ns", "fresh")
-	require.NoError(t, err)
-	count, err := g.CountRepositories(context.Background(), "ns")
+	count, err := g.CountRepositories(t.Context(), "ns")
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
 
-	snapshot.Forget(resource.Identifier{Namespace: "ns", Name: "fresh"})
+	delete(snapshot, resource.Identifier{Namespace: "ns", Name: "fresh"})
 
-	count, err = g.CountRepositories(context.Background(), "ns")
+	count, err = g.CountRepositories(t.Context(), "ns")
 	require.NoError(t, err)
 	assert.Zero(t, count)
 }

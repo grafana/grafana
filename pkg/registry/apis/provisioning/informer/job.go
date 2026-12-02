@@ -38,5 +38,5 @@ func NewJobBusDeltaSource(subscriber nats.Subscriber, client versioned.Interface
 		return c.Jobs(namespace).List(ctx, opts)
 	}
 	return usinformer.NewBusDeltaSource(subscriber, &provisioningapis.Job{}, &provisioningapis.JobResourceInfo,
-		resync, page, usinformer.BusSourceOptions{Namespace: namespace, Group: queueGroup, Metrics: metrics.Bus, Delivery: metrics.Delivery})
+		resync, page, usinformer.BusSourceOptions{Namespace: namespace, Group: queueGroup, Delivery: metrics.Delivery})
 }
