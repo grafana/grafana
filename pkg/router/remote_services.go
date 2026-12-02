@@ -28,8 +28,9 @@ import (
 //
 // The settings below replace what the embedded kube-aggregator reads to mount
 // MT APIs into an ST Grafana's API server. They keep the aggregator's names,
-// so a deployment moves to the router by dropping the
-// kubernetes_aggregator_enabled setting, not by rewriting its config:
+// so a deployment moves to the router by enabling the middleware, not by
+// rewriting its config. The middleware also keeps the aggregator from
+// starting, whatever kubernetes_aggregator_enabled says:
 //
 //	[grafana-apiserver] remote_services_file        the MT services to mount
 //	[grpc_client_authentication] token              CAP token that signs requests
