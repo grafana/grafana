@@ -25,14 +25,17 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
@@ -274,6 +277,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		ExtJWTJWKSURL:        jwks.URL,
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1},
+		},
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
@@ -354,7 +360,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
-	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter) *recordingWriter {
+	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter, opts ...cascadedelete.ControllerOption) *recordingWriter {
 		t.Helper()
 		clients := cascadedelete.NewDynamicClients(svc)
 		if deleter == nil {
@@ -371,7 +377,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Folders:   writer,
 			BatchSize: 2,
 		}
-		ctrl := cascadedelete.NewController(clients, r, nil)
+		ctrl := cascadedelete.NewController(clients, r, nil, opts...)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -443,6 +449,61 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}
 		require.NotNil(t, e.getFolder("e2e-keep"))
 		require.True(t, e.dashboardExists("e2e-keep1"))
+	})
+
+	t.Run("mode 1 panel-only folder waits for authoritative cleanup", func(t *testing.T) {
+		e := newEnv(t)
+		const target, control = "e2e-panel-only", "e2e-panel-control"
+		e.createFolder(target, "")
+		e.createFolder(control, "")
+		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(ns)
+		create := func(folder string) string {
+			t.Helper()
+			obj, err := panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": dashv0.LibraryPanelResourceInfo.GroupVersion().String(), "kind": "LibraryPanel",
+				"metadata": map[string]any{"name": folder + "-panel", "annotations": map[string]any{utils.AnnoKeyFolder: folder}},
+				"spec":     map[string]any{"title": folder, "type": "text"},
+			}}, metav1.CreateOptions{})
+			require.NoError(t, err)
+			return obj.GetName()
+		}
+		targetUID, controlUID := create(target), create(control)
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: folderGVR})
+		referencing := createDashboardWithLibraryPanel(t, helper, client, "External reference", targetUID, target, control)
+		connections := func() int {
+			rsp := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Method: http.MethodGet, Path: "/api/library-elements/" + targetUID + "/connections"}, &struct{ Result []json.RawMessage }{})
+			require.Equal(t, http.StatusOK, rsp.Response.StatusCode)
+			return len(rsp.Result.Result)
+		}
+		poll(t, func() bool { return connections() == 1 })
+		checkMirror := func(uid string) error {
+			_, err := helper.GetEnv().ResourceClient.Read(e.ctx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{Namespace: ns, Group: dashv0.APIGroup, Resource: "librarypanels", Name: uid}})
+			return err
+		}
+		poll(t, func() bool { return checkMirror(targetUID) == nil && checkMirror(controlUID) == nil })
+		startController(t, nil, cascadedelete.WithLegacyPanelGuard(svc, sets.New(ns), time.Second*10))
+		deleteForced(e, target)
+		poll(t, func() bool {
+			f := e.getFolder(target)
+			require.NotNil(t, f, "folder disappeared while it still owned a panel")
+			require.Contains(t, f.Finalizers, folders.CascadeDeleteFinalizer)
+			return f.Status.CascadeDelete != nil && slices.Contains(f.Status.CascadeDelete.Errors, "folder still contains 1 legacy library elements")
+		})
+		// Use the tenant API, not the standalone dashboard API (unified-only).
+		err := panels.Delete(t.Context(), targetUID, metav1.DeleteOptions{})
+		require.True(t, apierrors.IsForbidden(err), "the dashboard outside the folder still references the panel: %v", err)
+		require.Contains(t, e.getFolder(target).Finalizers, folders.CascadeDeleteFinalizer)
+		require.NoError(t, e.dashes.Delete(t.Context(), referencing, metav1.DeleteOptions{}))
+		poll(t, func() bool { return connections() == 0 })
+		require.NoError(t, panels.Delete(t.Context(), targetUID, metav1.DeleteOptions{}))
+		_, err = panels.Get(t.Context(), targetUID, metav1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "mode 1 reads legacy: %v", err)
+		poll(t, func() bool {
+			return e.getFolder(target) == nil && status.Code(checkMirror(targetUID)) == codes.NotFound
+		})
+		_, err = panels.Get(t.Context(), controlUID, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, checkMirror(controlUID))
 	})
 
 	t.Run("alert rules are deleted before the folder is released", func(t *testing.T) {

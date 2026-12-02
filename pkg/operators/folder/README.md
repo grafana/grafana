@@ -4,6 +4,10 @@ Watches `Folder` objects and, for each terminating folder carrying the `folder.g
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
 
+For stacks where legacy SQL is authoritative for library panels (including dual-write mode 1), set `[operator] legacy_panel_guard_namespaces` to an explicit comma-separated list such as `stacks-123,stacks-456`. An empty list disables the guard. Before releasing the finalizer, the controller calls `folders/{uid}/counts` and requires an explicit zero for `sql-fallback/library_elements`. Grant the controller `get` on `folders/counts` and configure the folder API to include legacy counts. A missing count, failed read, or remaining legacy element holds the finalizer. A stale unified copy is not evidence that the legacy panel still exists.
+
+The guard does not delete panels. Remove them through the tenant's library-panel API, resolving dashboard references first, then let the controller retry. Re-evaluate the guard after migration: a unified-only stack no longer reports the legacy count.
+
 ## Permissions
 
 Two identities are involved, and each needs its own permissions.

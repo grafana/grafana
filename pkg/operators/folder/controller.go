@@ -62,6 +62,14 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
+	guardNamespaces, err := legacyPanelGuardNamespaces(rt.Cfg)
+	if err != nil {
+		return nil, err
+	}
+	if len(guardNamespaces) > 0 {
+		listTimeout, _ := legacyDBTimeouts(rt.Cfg)
+		controllerOptions = append(controllerOptions, cascadedelete.WithLegacyPanelGuard(folders, guardNamespaces, listTimeout))
+	}
 	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),

@@ -121,6 +121,8 @@ type Reconciler struct {
 	Folders  FolderWriter
 	// BatchSize caps the deletes issued per reconcile; DefaultBatchSize when <= 0.
 	BatchSize int
+
+	panelGuard *legacyPanelGuard
 }
 
 // Reconcile deletes up to a batch of f's direct children and records progress in
@@ -162,6 +164,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 		n = max(n, int64(len(page)))
 		cursors = append(cursors, childCursor{h: h, page: page, offset: int64(len(page)), total: n})
 		total += n
+	}
+	if total == 0 && len(failures) == 0 && r.panelGuard != nil {
+		if err := r.panelGuard.check(ctx, f.Namespace, f.Name); err != nil {
+			failures = append(failures, err)
+		}
 	}
 	// With a kind unlisted the totals are partial, and the folder is not known to be empty.
 	listFailed := len(failures) > 0
