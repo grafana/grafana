@@ -291,7 +291,7 @@ var (
 		},
 		{
 			Name:            "appPlatform.sdkNatsInformers",
-			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,
 			RequiresRestart: true,
 			Expression:      "false",
@@ -3556,6 +3556,14 @@ var (
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
+			Name:        "grafana.assistantPageCanvas",
+			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 		},
 		{

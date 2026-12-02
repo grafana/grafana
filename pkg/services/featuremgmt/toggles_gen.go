@@ -92,7 +92,7 @@ const (
 	FlagProvisioningExport = "provisioningExport"
 
 	// FlagAppPlatformSdkNatsInformers
-	// Use Grafana App SDK informers for supported controllers in NATS-enabled deployments
+	// Use Grafana App SDK informers for supported controllers
 	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"
 
 	// FlagGrafanaFrontendLegacyFeatureToggleHandling
