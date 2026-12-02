@@ -75,14 +75,13 @@ describe('DataLinkInput', () => {
     expect(await screen.findByRole('textbox')).toHaveAttribute('aria-labelledby', 'url-label-id');
   });
 
-  it('typing triggers onChange', async () => {
+  it('passes only the edited value to onChange', async () => {
     const onChange = jest.fn();
     const user = userEvent.setup();
     render(<DataLinkInput value="" onChange={onChange} suggestions={mockSuggestions} />);
-    await screen.findByRole('textbox');
-    await user.click(screen.getByRole('textbox'));
+    await user.click(await screen.findByRole('textbox'));
     await user.keyboard('test');
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange).toHaveBeenLastCalledWith('test');
   });
 
   it('typing $ shows completion listbox', async () => {
