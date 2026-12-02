@@ -1,0 +1,39 @@
+import { ArgTypes } from '@storybook/addon-docs/blocks';
+import { Card } from './Card';
+
+# Card
+
+## When to use
+
+Use `Card` to group a title and related information about one item, such as a dashboard or data source. Use `href` when the card opens a page.
+
+## Never use for
+
+Use `TextLink` for a standalone text link. Use `Button` for a standalone action.
+
+## Do's and don'ts
+
+Put the title in `Card.Heading`. Put separate controls in `Card.Actions` or `Card.SecondaryActions` so they stay outside the heading link.
+
+## Usage
+
+```tsx
+import { Card } from '@grafana/ui';
+
+<Card href="/dashboards">
+  <Card.Heading>Dashboards</Card.Heading>
+  <Card.Description>Browse dashboards by folder.</Card.Description>
+</Card>;
+```
+
+## Accessibility
+
+When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
+
+Use descriptive heading text. For an icon-only heading link, pass `aria-label` to `Card.Heading` to name the link.
+
+If the card is selectable, the radio gets its accessible name from the disabled heading link. Give each option a distinct heading or label. If the heading is empty and has no label, the radio uses "option."
+
+## Props
+
+<ArgTypes of={Card} />
