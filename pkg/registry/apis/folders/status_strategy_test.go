@@ -1,6 +1,7 @@
 package folders
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -62,8 +63,8 @@ func TestFolderStatusStrategy_CascadeDeleteRequester(t *testing.T) {
 		}
 		return f.Status.CascadeDelete.Requester
 	}
-	user := identity.WithRequester(context.Background(), &identity.StaticRequester{UserUID: "u", Type: "user"})
-	service := identity.WithServiceIdentityContext(context.Background(), 1)
+	user := identity.WithRequester(t.Context(), &identity.StaticRequester{UserUID: "u", Type: "user"})
+	service := identity.WithServiceIdentityContext(t.Context(), 1)
 
 	tests := []struct {
 		name     string
@@ -95,7 +96,7 @@ func TestFolderStatusStrategy_RestoresTheStatusHoldingTheRequester(t *testing.T)
 	}}}
 	updated := &foldersv1.Folder{}
 
-	strategy.PrepareForUpdate(identity.WithRequester(context.Background(), &identity.StaticRequester{UserUID: "u", Type: "user"}), updated, old)
+	strategy.PrepareForUpdate(identity.WithRequester(t.Context(), &identity.StaticRequester{UserUID: "u", Type: "user"}), updated, old)
 
 	require.Equal(t, old.Status.CascadeDelete, updated.Status.CascadeDelete)
 }
