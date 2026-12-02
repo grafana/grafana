@@ -20,17 +20,21 @@ type storageService struct {
 // getStorageMode returns the StorageMode for a resource.
 // Without a statusReader or on error, the config-mode is used directly.
 func (m *storageService) getStorageMode(ctx context.Context, gr schema.GroupResource) unifiedmigrations.StorageMode {
+	mode, _ := m.resolveStorageMode(ctx, gr)
+	return mode
+}
+
+func (m *storageService) resolveStorageMode(ctx context.Context, gr schema.GroupResource) (unifiedmigrations.StorageMode, error) {
 	resource := gr.String()
 	if m.statusReader == nil {
 		m.metrics.statusReaderNull.WithLabelValues(resource).Inc()
-		return storageModeFromConfigMode(m.cfg.UnifiedStorageConfig(resource).DualWriterMode)
+		return storageModeFromConfigMode(m.cfg.UnifiedStorageConfig(resource).DualWriterMode), nil
 	}
 	mode, err := m.statusReader.GetStorageMode(ctx, gr)
 	if err != nil {
 		m.metrics.statusReaderErrors.WithLabelValues(resource).Inc()
-		return mode
 	}
-	return mode
+	return mode, err
 }
 
 // storageModeToDualWriterMode maps a StorageMode to a representative DualWriterMode value
@@ -129,7 +133,11 @@ func (m *storageService) Status(ctx context.Context, gr schema.GroupResource) (S
 		Group:    gr.Group,
 		Resource: gr.Resource,
 	}
-	switch m.getStorageMode(ctx, gr) {
+	mode, err := m.resolveStorageMode(ctx, gr)
+	if err != nil {
+		return StorageStatus{}, err
+	}
+	switch mode {
 	case unifiedmigrations.StorageModeUnified:
 		status.WriteUnified = true
 		status.ReadUnified = true

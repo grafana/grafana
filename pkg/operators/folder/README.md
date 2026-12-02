@@ -27,6 +27,12 @@ The controller authenticates with its own access token and needs access to the f
 
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*` and `dashboard.grafana.app/dashboards:*`.
 
+### Library panels on a test tenant
+
+Set `[operator] panel_owner_namespace` to one tenant namespace and `panel_owner_server_url` to **that tenant's embedded Grafana API**, not the standalone dashboard server. Grant the operator `dashboard.grafana.app/folderpanelcleanups:create` there. Other namespaces keep their existing behavior. Deploy the owner endpoint before configuring the route; a missing or unreachable owner keeps the folder terminating.
+
+After the other children are gone, the controller sends the terminating folder's name and UID to the owner. The owner checks dashboard references and deletes panels from the stores the tenant writes to. A connected panel blocks release; after the external reference is removed the controller retries. This route does not use or change the legacy rule DB provider.
+
 ### The stack's legacy database
 
 Alert rules do not live in unified storage, so the controller deletes them by writing to each stack's own database instead of through an apiserver. This needs `[legacy_databases] servers` in the operator's config, including the hgapi `default` connection that maps a namespace to its server and schema, and an enterprise build that registers a provider for it. Without either the cascade covers unified storage alone and leaves alert rules behind; the kinds it does cover are named in a log line at startup. A provider that cannot be opened aborts startup rather than quietly skipping rules.

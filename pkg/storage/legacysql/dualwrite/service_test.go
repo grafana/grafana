@@ -177,6 +177,15 @@ func TestService(t *testing.T) {
 		}
 	})
 
+	t.Run("Status does not report writable stores on a failed mode read", func(t *testing.T) {
+		failure := errors.New("mode unavailable")
+		svc, err := ProvideService(NewFakeConfig(), NewFakeMigrator(), &failingStatusReader{mode: unifiedmigrations.StorageModeLegacy, err: failure}, prometheus.NewRegistry())
+		require.NoError(t, err)
+		status, err := svc.Status(t.Context(), schema.GroupResource{Group: "dashboard.grafana.app", Resource: "librarypanels"})
+		require.ErrorIs(t, err, failure)
+		require.False(t, status.WriteLegacy || status.WriteUnified)
+	})
+
 	t.Run("dynamic getStorageMode delegates to statusReader", func(t *testing.T) {
 		gr := schema.GroupResource{Group: "iam.grafana.app", Resource: "users"}
 		reader := NewFakeMigrationStatusReader(gr.String(), unifiedmigrations.StorageModeUnified)

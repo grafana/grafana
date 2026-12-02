@@ -117,8 +117,9 @@ type Result struct {
 // Reconciler advances the cascade delete of one folder per call.
 type Reconciler struct {
 	// Handlers run in order.
-	Handlers []KindHandler
-	Folders  FolderWriter
+	Handlers      []KindHandler
+	Folders       FolderWriter
+	cleanupPanels func(context.Context, *foldersv1.Folder) error
 	// BatchSize caps the deletes issued per reconcile; DefaultBatchSize when <= 0.
 	BatchSize int
 }
@@ -169,7 +170,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 		status.Total = &total
 	}
 
-	if total == 0 && !listFailed {
+	// Dashboards inside the subtree may reference its panels. Ask the owner only
+	// after those dashboards and subfolders have finished deleting.
+	if total == 0 && !listFailed && r.cleanupPanels != nil {
+		if err := r.cleanupPanels(ctx, f); err != nil {
+			failures = append(failures, fmt.Errorf("clean up library panels: %w", err))
+		}
+	}
+	if total == 0 && len(failures) == 0 {
 		remaining := int64(0)
 		status.State = foldersv1.FolderCascadeDeleteStatusStateCompleted
 		status.Remaining = &remaining

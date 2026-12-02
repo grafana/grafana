@@ -11,6 +11,7 @@ import (
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
@@ -62,7 +63,19 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
+	section := rt.Cfg.SectionWithEnvOverrides("operator")
+	if namespace := section.Key("panel_owner_namespace").String(); namespace != "" {
+		ns, err := types.ParseNamespace(namespace)
+		if err != nil || ns.OrgID < 1 || (namespace != types.OrgNamespaceFormatter(ns.OrgID) && (ns.StackID < 1 || namespace != types.CloudNamespaceFormatter(ns.StackID))) {
+			return nil, errors.New("panel_owner_namespace must name one canonical tenant namespace")
+		}
+		owner, err := runner.RESTClient(rt.Clients, "panel_owner_server_url", dashboardGVR.Group)
+		if err != nil {
+			return nil, err
+		}
+		controllerOptions = append(controllerOptions, cascadedelete.WithPanelOwner(namespace, owner))
+	}
+	if section.Key("pending_deletion_recovery").MustBool(false) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),

@@ -129,6 +129,7 @@ type DashboardsAPIBuilder struct {
 	dualWriter                  dualwrite.Service
 	folderClientProvider        client.K8sHandlerProvider
 	libraryPanels               libraryelements.Service // for legacy library panels
+	panelOwner                  *folderPanelOwner
 	publicDashboardService      publicdashboards.Service
 	snapshotService             dashboardsnapshots.Service
 	snapshotOptions             dashv0.SnapshotSharingOptions
@@ -1414,6 +1415,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 		if err != nil {
 			return err
 		}
+		b.panelOwner = &folderPanelOwner{installed: libraryStorage, unified: unifiedLibraryStore}
 		// The Kubernetes API bypasses the legacy HTTP route's write guard. Wrap the
 		// mode-selected store so authorization remains enforced in every migration mode.
 		storage[libraryPanels.StoragePath()] = newLibraryPanelAccessStorage(
@@ -1681,6 +1683,9 @@ func (b *DashboardsAPIBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.API
 		legacySearchRoutes := b.search.GetAPIRoutes(defs)
 		snapshotAPIRoutes := snapshot.GetRoutes(b.snapshotOptions, b.accessControl, defs,
 			func() rest.Storage { return b.snapshotStorage }, b.dashboardService, b.snapshotBlobs, b.snapshotReadFromUnified)
+		if !b.isStandalone {
+			routes.Namespace = append(routes.Namespace, b.folderPanelCleanupRoute())
+		}
 		routes.Namespace = append(routes.Namespace, legacySearchRoutes.Namespace...)
 		routes.Namespace = append(routes.Namespace, snapshotAPIRoutes.Namespace...)
 	}
