@@ -825,10 +825,12 @@ func (l *LibraryElementService) deleteLibraryElementsInFolderUIDUnchecked(c cont
 	}
 
 	var elements []struct {
+		ID  int64  `xorm:"id"`
 		UID string `xorm:"uid"`
 	}
+	scope := fmt.Sprintf("FROM %s WHERE folder_uid=? AND org_id=?", libraryElementTable)
 	err := conn.WithDbSession(ctx, func(session *db.Session) error {
-		return session.SQL(fmt.Sprintf("SELECT uid FROM %s WHERE folder_uid=? AND org_id=?", libraryElementTable), folderUID, orgID).Find(&elements)
+		return session.SQL("SELECT id, uid "+scope, folderUID, orgID).Find(&elements)
 	})
 	if err != nil {
 		return err
@@ -846,8 +848,22 @@ func (l *LibraryElementService) deleteLibraryElementsInFolderUIDUnchecked(c cont
 	}
 
 	return conn.WithTransactionalDbSession(ctx, func(session *db.Session) error {
-		_, err := session.Exec(fmt.Sprintf("DELETE FROM %s WHERE folder_uid=? AND org_id=?", libraryElementTable), folderUID, orgID)
-		return err
+		// Only delete rows whose UID we checked. The folder predicate protects moves;
+		// the row ID distinguishes a replacement panel reusing the checked UID.
+		for _, elem := range elements {
+			if _, err := session.Exec("DELETE "+scope+" AND id=? AND uid=?", folderUID, orgID, elem.ID, elem.UID); err != nil {
+				return err
+			}
+		}
+		var id int64
+		remaining, err := session.SQL("SELECT id "+scope+" LIMIT 1", folderUID, orgID).Get(&id)
+		if err != nil {
+			return err
+		}
+		if remaining {
+			return errors.New("library elements changed during folder cleanup; retry")
+		}
+		return nil
 	})
 }
 

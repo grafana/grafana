@@ -108,6 +108,65 @@ func TestIntegration_DeleteLibraryPanelsInFolder(t *testing.T) {
 			require.Equal(t, 0, len(result.Result.Elements))
 		})
 
+	scenarioWithPanel(t, "a panel arriving after discovery must have its references checked on retry", func(t *testing.T, sc scenarioContext) {
+		ctx := sc.reqContext.Req.Context()
+		user := sc.reqContext.SignedInUser
+		original := sc.initialResult.Result.UID
+		var arrived string
+		sc.defaultGetDashByLP.Unset()
+		sc.dashboardSvc.On("GetDashboardsByLibraryPanelUID", mock.Anything, original, user.OrgID).
+			Run(func(mock.Arguments) {
+				cmd := getCreatePanelCommand(sc.folder.ID, sc.folder.UID, "late arrival") //nolint:staticcheck
+				panel, err := sc.service.CreateElement(ctx, user, cmd)
+				require.NoError(t, err)
+				arrived = panel.UID
+			}).Return([]*dashboards.DashboardRef{}, nil).Once()
+
+		cleanup := func() error { return sc.service.DeleteLibraryElementsInFolder(ctx, user, sc.folder.UID) }
+		assertMembers := func(want ...string) {
+			t.Helper()
+			var members []string
+			err := sc.sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
+				return sess.SQL("SELECT uid FROM library_element WHERE folder_uid=? AND org_id=?", sc.folder.UID, user.OrgID).Find(&members)
+			})
+			require.NoError(t, err)
+			require.ElementsMatch(t, want, members)
+		}
+		require.Error(t, cleanup())
+		assertMembers(original, arrived)
+		sc.dashboardSvc.On("GetDashboardsByLibraryPanelUID", mock.Anything, original, user.OrgID).Return([]*dashboards.DashboardRef{}, nil)
+		sc.dashboardSvc.On("GetDashboardsByLibraryPanelUID", mock.Anything, arrived, user.OrgID).
+			Return([]*dashboards.DashboardRef{{UID: "external-dashboard"}}, nil).Once()
+		require.ErrorIs(t, cleanup(), model.ErrFolderHasConnectedLibraryElements)
+		assertMembers(original, arrived)
+		sc.dashboardSvc.On("GetDashboardsByLibraryPanelUID", mock.Anything, arrived, user.OrgID).Return([]*dashboards.DashboardRef{}, nil)
+		require.NoError(t, cleanup())
+		assertMembers()
+		require.NoError(t, cleanup())
+	})
+
+	scenarioWithPanel(t, "a panel moved out during its reference check survives cleanup", func(t *testing.T, sc scenarioContext) {
+		ctx := sc.reqContext.Req.Context()
+		id := sc.initialResult.Result.ID
+		sc.defaultGetDashByLP.Unset()
+		sc.dashboardSvc.On("GetDashboardsByLibraryPanelUID", mock.Anything, sc.initialResult.Result.UID, sc.user.OrgID).
+			Run(func(mock.Arguments) {
+				require.NoError(t, sc.sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
+					_, err := sess.Exec("UPDATE library_element SET folder_uid = ? WHERE id = ?", "destination", id)
+					return err
+				}))
+			}).Return([]*dashboards.DashboardRef{}, nil).Once()
+		require.NoError(t, sc.service.DeleteLibraryElementsInFolder(ctx, sc.reqContext.SignedInUser, sc.folder.UID))
+		require.NoError(t, sc.sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
+			var parent string
+			found, err := sess.SQL("SELECT folder_uid FROM library_element WHERE id = ?", id).Get(&parent)
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Equal(t, "destination", parent)
+			return nil
+		}))
+	})
+
 	scenarioWithPanel(t, "When an admin deletes a folder, the delete query is routed through LegacyDatabaseProvider",
 		func(t *testing.T, sc scenarioContext) {
 			var requestedTables []string
