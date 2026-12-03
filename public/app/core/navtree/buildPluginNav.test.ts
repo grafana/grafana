@@ -415,6 +415,33 @@ describe('applyPluginNav', () => {
       const cfg = findById(merged, NavID.cfg);
       expect(findById(cfg?.children ?? [], 'plugin-page-grafana-advisor-app')?.text).toBe('Advisor');
     });
+
+    it('places the resource view app as a childless top-level link directly above Dashboards', () => {
+      // Dashboards is only in the tree for users who can read dashboards
+      setup({ permissions: ['dashboards:read'] });
+      const merged = merge(
+        app('grafana-unifiedresourceview-app', 'Browse resources', [
+          page('Resources', '/a/grafana-unifiedresourceview-app/resources', { defaultNav: true }),
+        ])
+      );
+
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toMatchObject({
+        text: 'Resources',
+        icon: 'layers',
+        url: '/a/grafana-unifiedresourceview-app/resources',
+        children: [],
+      });
+      const topLevel = ids(merged);
+      expect(topLevel[topLevel.indexOf(NavID.dashboards) - 1]).toBe('plugin-page-grafana-unifiedresourceview-app');
+      expect(moreApps(merged)).toBeUndefined();
+    });
+
+    it('adds no Resources link when the resource view app is not installed', () => {
+      const merged = merge(app('some-app', 'Some app', [page('Page', '/a/some-app/page')]));
+
+      expect(ids(moreApps(merged)?.children ?? [])).toEqual(['plugin-page-some-app']);
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toBeUndefined();
+    });
   });
 
   describe('assistant deployment-mode filtering', () => {
