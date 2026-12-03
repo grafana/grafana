@@ -18,7 +18,6 @@ import (
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
-	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -106,7 +105,7 @@ func runGrafana(t *testing.T, features ...string) *common.ProvisioningTestHelper
 		require.True(t, ok)
 		repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..", "..")
 		pluginDir := filepath.Join(dir, "plugins", testAppID)
-		require.NoError(t, grafanafs.CopyRecursive(filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID), pluginDir))
+		require.NoError(t, os.CopyFS(pluginDir, os.DirFS(filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID))))
 		writeManifest(t, filepath.Join(repoRoot, "pkg", "tests", "apis", "appplugin", "testdata", "app-sdk-manifest.json"), filepath.Join(pluginDir, "app-sdk-manifest.json"))
 		opts.Dir, opts.DirPath = dir, cfgPath
 	})

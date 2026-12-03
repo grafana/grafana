@@ -11,6 +11,9 @@ import (
 //
 // If src and dst files exist, and are the same, then return success. Otherwise, attempt to create a hard link
 // between the two files. If that fails, copy the file contents from src to dst.
+//
+// Deprecated: Use [os.ReadFile] and [os.WriteFile]. CopyFile hard-links where it
+// can, so a write to dst can change src.
 func CopyFile(src, dst string) (err error) {
 	absSrc, err := filepath.Abs(src)
 	if err != nil {
@@ -26,13 +29,11 @@ func CopyFile(src, dst string) (err error) {
 		return fmt.Errorf("non-regular source file %s (%q)", absSrc, sfi.Mode().String())
 	}
 	dpath := filepath.Dir(dst)
-	exists, err := Exists(dpath)
-	if err != nil {
+	if _, err := os.Stat(dpath); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("destination directory doesn't exist: %q", dpath)
+		}
 		return err
-	}
-	if !exists {
-		err = fmt.Errorf("destination directory doesn't exist: %q", dpath)
-		return
 	}
 
 	var dfi os.FileInfo
@@ -111,6 +112,9 @@ func copyPermissions(src, dst string) error {
 }
 
 // CopyRecursive copies files and directories recursively.
+//
+// Deprecated: Use [os.CopyFS] with [os.DirFS]. CopyRecursive copies files with
+// [CopyFile], so it has the same hard-link problem.
 func CopyRecursive(src, dst string) error {
 	sfi, err := os.Stat(src)
 	if err != nil {
