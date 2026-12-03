@@ -592,7 +592,7 @@ func (ng *AlertNG) init() error {
 	policyService := provisioning.NewNotificationPolicyService(configStore, ng.provenanceStore, ng.store, provisionRouteService, ng.Cfg.UnifiedAlerting, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol))
 	contactPointService := provisioning.NewContactPointService(provisioningReceiverAuthz, configStore, ng.SecretsService, ng.provenanceStore, ng.store, provisioningReceiverService, ng.Log, ng.ruleService, ng.ResourcePermissions, ng.Cfg.UnifiedAlerting.AllowedIntegrations, emailValidator)
 	templateService := provisioning.NewTemplateService(configStore, ng.provenanceStore, ng.store, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol))
-	if ng.FeatureToggles.IsEnabledGlobally(featuremgmt.FlagAlertingValidateTemplateExternalURL) {
+	if ng.Cfg.UnifiedAlerting.ValidateTemplateExternalURL {
 		templateService = templateService.WithExternalURLCheck()
 	}
 	templateServiceWithLimits := templateService.WithLimitsProvider(limitsProvider)
