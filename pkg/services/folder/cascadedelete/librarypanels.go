@@ -67,9 +67,8 @@ func (h *libraryPanels) resolve(ctx context.Context) (*legacysql.LegacyDatabaseH
 	return db, mode, err
 }
 
-// folder_id predates folder_uid. A panel moved on older Grafana versions can still carry its previous folder_uid.
-// Include candidates under either key, but never delete on contradictory membership.
-const panelScope = "org_id = ? AND kind = ? AND (folder_uid = ? OR (folder_id <> 0 AND folder_id = ?))"
+// General (folder_id = 0) is never a child of a named folder, even when an older writer left a stale folder_uid.
+const panelScope = "org_id = ? AND kind = ? AND folder_id <> 0 AND (folder_uid = ? OR folder_id = ?)"
 
 type legacyPanel struct {
 	ID        int64  `xorm:"id"`
@@ -80,8 +79,8 @@ type legacyPanel struct {
 }
 
 func (p legacyPanel) checkParent(folder string, id int64) error {
-	// panelScope already matched at least one key. A missing numeric ID on either side is not a contradiction.
-	if (p.FolderID != 0 && id != 0 && p.FolderID != id) || (p.FolderUID != "" && p.FolderUID != folder) {
+	// A folder without a deprecated internal ID can still match by UID.
+	if (id != 0 && p.FolderID != id) || (p.FolderUID != "" && p.FolderUID != folder) {
 		return fmt.Errorf("library panel %q has conflicting legacy folder identifiers; repair folder_uid before deleting", p.UID)
 	}
 	return nil

@@ -80,9 +80,9 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 		}))
 		return n != 0
 	}
-	insert(1, "sql-only", "a", 0)
-	insert(2, "sql-only", "a", 0)
-	insert(1, "outside", "elsewhere", 0)
+	insert(1, "sql-only", "a", 11)
+	insert(2, "sql-only", "a", 11)
+	insert(1, "outside", "elsewhere", 33)
 	res, err := reconcileOnce(t, r, m, "a")
 	require.ErrorIs(t, err, model.ErrLibraryElementHasConnections)
 	require.False(t, res.Released)
@@ -92,11 +92,12 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	require.Len(t, search.requests, 1)
 	require.Equal(t, []string{"sql-only"}, search.requests[0].Options.Fields[0].Values)
 	delete(search.byResource, dashboardGVR.Resource)
-	insert(1, "moved", "a", 0)
+	insert(1, "moved", "a", 11)
 	page, _ := list("a", 0, 10)
 	require.Contains(t, page, Child{ChildLibraryPanel, "moved"})
 	require.NoError(t, db.WithDbSession(ctx, func(s *sqlstore.DBSession) error {
-		_, err := s.Exec("UPDATE library_element SET folder_uid = ?, version = version + 1 WHERE org_id = ? AND uid = ?", "elsewhere", 1, "moved")
+		// Older writers moving a panel to General left its former folder_uid behind.
+		_, err := s.Exec("UPDATE library_element SET folder_id = 0, version = version + 1 WHERE org_id = ? AND uid = ?", 1, "moved")
 		return err
 	}))
 	outcome, err := h.Delete(ctx, testNamespace, "a", Child{ChildLibraryPanel, "moved"})
@@ -111,6 +112,7 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	res, err = reconcileOnce(t, r, m, "a")
 	require.NoError(t, err)
 	require.True(t, res.Released)
+	require.True(t, exists(1, "moved"), "releasing the former folder must not delete its former panel")
 
 	m.addFolder("b", "", folders.CascadeDeleteFinalizer)
 	insert(1, "p1", "b", 22)
