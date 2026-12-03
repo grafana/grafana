@@ -1,9 +1,15 @@
+import { GrafanaAlertStateDecision as Decision } from 'app/types/unified-alerting-dto';
+
 import { mockDataQuery, mockReduceExpression, mockResampleExpression, mockThresholdExpression } from '../../../mocks';
 import { getDefaultFormValues } from '../../../rule-editor/formDefaults';
 import { RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
-import { toApiNotificationSettings as getNotificationSettings } from './apiConverters';
+import {
+  toApiNotificationSettings as getNotificationSettings,
+  toApiExecErrState,
+  toApiNoDataState,
+} from './apiConverters';
 import { buildAlertRuleResource, buildRecordingRuleResource, toExpression } from './formValuesToAppPlatform';
 
 describe('getNotificationSettings', () => {
@@ -241,5 +247,18 @@ describe('rule labels stay out of the resource metadata', () => {
 
     expect(result.spec.labels).toEqual({ team: 'alerting', 'grafana.com/group': 'not-a-group' });
     expect(result.metadata.labels).toEqual({ 'grafana.app/folder': 'test-folder-uid' });
+  });
+});
+
+describe('form state → API state', () => {
+  it.each([
+    [Decision.OK, 'Ok', 'Ok'],
+    [Decision.Alerting, 'Alerting', 'Alerting'],
+    [Decision.KeepLast, 'KeepLast', 'KeepLast'],
+    [Decision.NoData, 'NoData', 'Error'],
+    [Decision.Error, 'NoData', 'Error'],
+  ])('%s → noDataState %s, execErrState %s', (decision, noData, execErr) => {
+    expect(toApiNoDataState(decision)).toBe(noData);
+    expect(toApiExecErrState(decision)).toBe(execErr);
   });
 });
