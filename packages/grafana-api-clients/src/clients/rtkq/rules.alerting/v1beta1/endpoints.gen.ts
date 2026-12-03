@@ -1223,9 +1223,7 @@ export type AlertRuleRelativeTimeRange = {
 };
 export type AlertRuleExpression = {
   datasourceUID?: AlertRuleDatasourceUid;
-  model: {
-    [key: string]: any;
-  };
+  model: object;
   /** The type of query if this is a query expression */
   queryType?: string;
   relativeTimeRange?: AlertRuleRelativeTimeRange;
@@ -1288,9 +1286,7 @@ export type AlertRuleOperatorState = {
   /** descriptiveState is an optional more descriptive state field which has no requirements on format */
   descriptiveState?: string;
   /** details contains any extra information that is operator-specific */
-  details?: {
-    [key: string]: any;
-  };
+  details?: object;
   /** lastEvaluation is the ResourceVersion last evaluated */
   lastEvaluation: string;
   /** state describes the state of the lastEvaluation.
@@ -1309,9 +1305,7 @@ export type AlertRuleAlertRuleInstanceTotals = {
 };
 export type AlertRuleStatus = {
   /** additionalFields is reserved for future use */
-  additionalFields?: {
-    [key: string]: any;
-  };
+  additionalFields?: object;
   /** duration of the last evaluation in seconds */
   evaluationDuration?: number;
   health?: AlertRuleAlertRuleHealth;
@@ -1406,9 +1400,7 @@ export type RecordingRuleRelativeTimeRange = {
 };
 export type RecordingRuleExpression = {
   datasourceUID?: RecordingRuleDatasourceUid;
-  model: {
-    [key: string]: any;
-  };
+  model: object;
   /** The type of query if this is a query expression */
   queryType?: string;
   relativeTimeRange?: RecordingRuleRelativeTimeRange;
@@ -1443,9 +1435,7 @@ export type RecordingRuleOperatorState = {
   /** descriptiveState is an optional more descriptive state field which has no requirements on format */
   descriptiveState?: string;
   /** details contains any extra information that is operator-specific */
-  details?: {
-    [key: string]: any;
-  };
+  details?: object;
   /** lastEvaluation is the ResourceVersion last evaluated */
   lastEvaluation: string;
   /** state describes the state of the lastEvaluation.
@@ -1454,9 +1444,7 @@ export type RecordingRuleOperatorState = {
 };
 export type RecordingRuleStatus = {
   /** additionalFields is reserved for future use */
-  additionalFields?: {
-    [key: string]: any;
-  };
+  additionalFields?: object;
   /** duration of the last evaluation in seconds */
   evaluationDuration?: number;
   health?: RecordingRuleRecordingRuleHealth;
@@ -1502,9 +1490,7 @@ export type RuleSequenceOperatorState = {
   /** descriptiveState is an optional more descriptive state field which has no requirements on format */
   descriptiveState?: string;
   /** details contains any extra information that is operator-specific */
-  details?: {
-    [key: string]: any;
-  };
+  details?: object;
   /** lastEvaluation is the ResourceVersion last evaluated */
   lastEvaluation: string;
   /** state describes the state of the lastEvaluation.
@@ -1513,9 +1499,7 @@ export type RuleSequenceOperatorState = {
 };
 export type RuleSequenceStatus = {
   /** additionalFields is reserved for future use */
-  additionalFields?: {
-    [key: string]: any;
-  };
+  additionalFields?: object;
   /** operatorStates is a map of operator ID to operator state evaluations.
     Any operator which consumes this kind SHOULD add its state evaluation information to this field. */
   operatorStates?: {

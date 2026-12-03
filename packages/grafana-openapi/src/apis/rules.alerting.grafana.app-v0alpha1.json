@@ -4210,7 +4210,7 @@
           },
           "model": {
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "queryType": {
             "description": "The type of query if this is a query expression",
@@ -4329,7 +4329,7 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -4487,7 +4487,7 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "evaluationDuration": {
             "description": "duration of the last evaluation in seconds",
@@ -4642,7 +4642,7 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -4682,7 +4682,7 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "conditions": {
             "description": "Standard k8s-style condition list. Each binary-state feature owns one\ncondition type. Current types:\n  - ExternalRulerSynced: True after a successful sync, False after a\n    failed attempt, Unknown until the first attempt.",
@@ -5441,7 +5441,7 @@
           },
           "model": {
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "queryType": {
             "description": "The type of query if this is a query expression",
@@ -5528,7 +5528,7 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -5607,7 +5607,7 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "evaluationDuration": {
             "description": "duration of the last evaluation in seconds",
@@ -5732,7 +5732,7 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -5795,7 +5795,7 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "operatorStates": {
             "description": "operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.",

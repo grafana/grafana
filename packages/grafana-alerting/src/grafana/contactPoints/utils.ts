@@ -72,7 +72,10 @@ export function getContactPointDescription(contactPoint: ContactPoint | Receiver
   }
 
   // Count the occurrences of each integration type
-  const integrationCounts = countBy(contactPoint.spec.integrations, (integration) => integration.type);
+  const integrationCounts = countBy(
+    contactPoint.spec.integrations,
+    (integration: { type: string }) => integration.type
+  );
 
   const description = Object.entries(integrationCounts)
     .map(([type, count]) => {

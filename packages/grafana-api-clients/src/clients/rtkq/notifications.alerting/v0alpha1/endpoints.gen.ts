@@ -2100,9 +2100,7 @@ export type ReceiverIntegration = {
   secureFields?: {
     [key: string]: boolean;
   };
-  settings: {
-    [key: string]: any;
-  };
+  settings: object;
   type: string;
   uid?: string;
   version: string;

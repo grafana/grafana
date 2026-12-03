@@ -915,7 +915,7 @@
       },
       "CorrelationTargetSpec": {
         "type": "object",
-        "additionalProperties": true
+        "x-kubernetes-preserve-unknown-fields": true
       },
       "CorrelationTransformationSpec": {
         "type": "object",

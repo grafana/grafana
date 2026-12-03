@@ -39,13 +39,16 @@ export const toEnrichedCorrelationDataK8s = async (item: CorrelationK8s): Promis
     });
 
     if (item.spec.type === 'external') {
+      // TODO: simplify once the generated client types open objects as an index signature
+      const target = item.spec.config?.target;
+      const targetUrl = target && 'url' in target && typeof target.url === 'string' ? target.url : '';
       const extCorr: CorrelationExternal = {
         ...baseCor,
         type: 'external',
         config: {
           field: item.spec.config.field,
           target: {
-            url: item.spec.config?.target?.url || '',
+            url: targetUrl,
           },
           transformations: transformationsFmt,
         },

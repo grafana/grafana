@@ -408,9 +408,7 @@ export type ObjectMeta = {
     Populated by the system. Read-only. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#uids */
   uid?: string;
 };
-export type CorrelationTargetSpec = {
-  [key: string]: any;
-};
+export type CorrelationTargetSpec = object;
 export type CorrelationTransformationSpec = {
   expression?: string;
   field?: string;

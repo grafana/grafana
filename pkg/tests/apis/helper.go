@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -1196,11 +1195,7 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 		var prettyJSON bytes.Buffer
 		err = json.Indent(&prettyJSON, body, "", "  ")
 		require.NoError(t, err)
-		// The extension is served so unknown fields are kept, but the API client
-		// generator ignores it and relies on the additionalProperties next to it, so
-		// it stays out of the snapshots the clients are built from.
-		// TODO: remove once the client generator understands the extension.
-		pretty := dropPreserveUnknownFields(prettyJSON.String())
+		pretty := prettyJSON.String()
 
 		write := false
 		fpath := filepath.Join(dir, fmt.Sprintf("%s-%s.json", gv.Group, gv.Version))
@@ -1464,24 +1459,4 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 		helper:   helper,
 		baseOpts: baseOpts,
 	}
-}
-
-var (
-	unstructuredSchema = regexp.MustCompile(`((?:Unstructured|jsonData)": \{\n\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
-	// preserveUnknownFieldsMiddle matches the extension followed by more keys.
-	preserveUnknownFieldsMiddle = regexp.MustCompile(`\n\s*"x-kubernetes-preserve-unknown-fields": true,`)
-	// preserveUnknownFieldsLast matches the extension as the final key, along with
-	// the comma on the key before it.
-	preserveUnknownFieldsLast = regexp.MustCompile(`,\n\s*"x-kubernetes-preserve-unknown-fields": true(\n\s*\})`)
-)
-
-// dropPreserveUnknownFields removes x-kubernetes-preserve-unknown-fields from an
-// indented OpenAPI document without reordering its keys.
-func dropPreserveUnknownFields(pretty string) string {
-	// Hand-written schemas (Unstructured, datasource jsonData) have always declared
-	// the extension themselves.
-	pretty = unstructuredSchema.ReplaceAllString(pretty, "${1}@@keep@@")
-	pretty = preserveUnknownFieldsMiddle.ReplaceAllString(pretty, "")
-	pretty = preserveUnknownFieldsLast.ReplaceAllString(pretty, "$1")
-	return strings.ReplaceAll(pretty, "@@keep@@", `"x-kubernetes-preserve-unknown-fields"`)
 }
