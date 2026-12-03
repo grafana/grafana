@@ -673,6 +673,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		e.createFolder("e2e-scoped-b", "e2e-scoped-a")
 		e.createDashboards("e2e-scoped-b", "e2e-scoped-b1")
 		e.waitIndexed("e2e-scoped-a", 1)
+		e.waitIndexed("e2e-scoped-b", 1)
 		// Granted on -a only: nothing on -top, so a check that required folders:write on the parent would fail.
 		user := userOn(t, "scoped", "e2e-scoped-a", fullGrant...)
 
