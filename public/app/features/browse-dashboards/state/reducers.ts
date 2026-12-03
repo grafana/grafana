@@ -99,18 +99,11 @@ export function setFolderOpenState(
   state.openFolders[folderUID] = isOpen;
 }
 
-export function setItemSelectionState(
-  state: BrowseDashboardsState,
+// SearchView doesn't use DashboardViewItemKind (yet), so we pick just the specific properties
+// we're interested in
+type SelectableViewItem = Pick<DashboardViewItem, 'kind' | 'uid' | 'parentUID' | 'managedBy'>;
 
-  // SearchView doesn't use DashboardViewItemKind (yet), so we pick just the specific properties
-  // we're interested in
-  action: PayloadAction<{
-    item: Pick<DashboardViewItem, 'kind' | 'uid' | 'parentUID' | 'managedBy'>;
-    isSelected: boolean;
-  }>
-) {
-  const { item, isSelected } = action.payload;
-
+function applyItemSelection(state: BrowseDashboardsState, item: SelectableViewItem, isSelected: boolean) {
   // UI shouldn't allow it, but also prevent sharedwithme/teamfolders from being selected
   if (isNonSelectableVirtualFolder(item.uid)) {
     return;
@@ -139,9 +132,30 @@ export function setItemSelectionState(
       state.selectedItems.folder[parent.uid] = false;
     }
   }
+}
 
+function updateSelectAllFlag(state: BrowseDashboardsState) {
   // Check to see if we should mark the header checkbox selected if all root items are selected
   state.selectedItems.$all = state.rootItems?.items?.every((v) => state.selectedItems[v.kind][v.uid]) ?? false;
+}
+
+export function setItemSelectionState(
+  state: BrowseDashboardsState,
+  action: PayloadAction<{ item: SelectableViewItem; isSelected: boolean }>
+) {
+  applyItemSelection(state, action.payload.item, action.payload.isSelected);
+  updateSelectAllFlag(state);
+}
+
+/** Same as setItemSelectionState for many items, as a single store update. */
+export function setItemsSelectionState(
+  state: BrowseDashboardsState,
+  action: PayloadAction<{ items: SelectableViewItem[]; isSelected: boolean }>
+) {
+  for (const item of action.payload.items) {
+    applyItemSelection(state, item, action.payload.isSelected);
+  }
+  updateSelectAllFlag(state);
 }
 
 export function setAllSelection(
