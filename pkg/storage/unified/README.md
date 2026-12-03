@@ -480,6 +480,18 @@ identity share a fallback quota. The quota uses `[database_vector]`
 `rate_limit_per_tenant` and `rate_limit_window`, which default to 60
 requests per minute.
 
+An authorized service listed in a cluster collection's
+`vector_allowed_read_services` can set `quota_tenant_namespace` from its
+authenticated caller. When rate limiting is enabled, each tenant gets one
+quarter of the service's quota (rounded down, with a minimum of one) across
+cluster kinds. With the default service limit of 60, each tenant gets 15
+requests per window. The service limit must be at least two when enforcing
+tenant quotas. Deploy server support before the proxy starts setting the field.
+
+A failed search may already have consumed quota. The GAP route disables
+automatic client retries. Direct RPC callers that set `quota_tenant_namespace`
+must disable automatic retries to avoid charging the tenant more than once.
+
 ### Publish and search a shared external collection
 
 In `custom.ini` on every serving storage and search server, map each shared `group/resource` collection to its allowed publisher service identities.
