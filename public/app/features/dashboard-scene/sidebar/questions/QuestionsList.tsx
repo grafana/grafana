@@ -7,7 +7,6 @@ import { useDragAndDrop } from '@grafana/ui/internal';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
-import { AiGradientIcon } from '../../components/AiGradientIcon';
 import { type SceneQuestion } from '../../questions/types';
 import { getQuestionLabel } from '../../questions/utils';
 import { useCanEditQuestions } from '../../scene/DashboardControlsExtensionPoint';
@@ -16,6 +15,7 @@ import { SidebarAddButton } from '../dashboard/SidebarAddButton';
 import { toDraggableListItemActions } from '../dashboard/helpers';
 import { SidebarCategoryType } from '../types';
 
+import { AiSparkleIcon } from './AiSparkleIcon';
 import { duplicateQuestion, openAddQuestionPane, openEditQuestionPane, QuestionEdit } from './QuestionEdit';
 import { questionActions } from './actions';
 import { type QuestionsOwner, type QuestionsOwnerKind } from './types';
@@ -131,7 +131,7 @@ const renderItemLabel = (question: QuestionItem) => (
 function QuestionsCategoryTitle({ title }: { title: string }) {
   return (
     <Stack direction="row" alignItems="center" gap={1}>
-      <AiGradientIcon name="ai-sparkle" />
+      <AiSparkleIcon />
       <span>{title}</span>
     </Stack>
   );

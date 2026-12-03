@@ -2,16 +2,13 @@ import { css } from '@emotion/css';
 import { useId } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { Icon, useStyles2, useTheme2, type IconName } from '@grafana/ui';
+import { Icon, useStyles2, useTheme2 } from '@grafana/ui';
 
-/**
- * An icon that marks an Assistant feature, such as `ai-sparkle` or Composer's `ai-select`, in the gradient of the
- * Assistant's Chat button in the top bar.
- */
-export function AiGradientIcon({ name }: { name: IconName }) {
+/** The sparkle that marks an Assistant feature, in the gradient of the Assistant's Chat button in the top bar. */
+export function AiSparkleIcon() {
   const theme = useTheme2();
   // useId returns colons, which a url(#…) paint reference does not reliably resolve.
-  const gradientId = `ai-gradient-icon-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
+  const gradientId = `ai-sparkle-gradient-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
   const styles = useStyles2(getStyles, gradientId);
 
   return (
@@ -25,7 +22,7 @@ export function AiGradientIcon({ name }: { name: IconName }) {
           </linearGradient>
         </defs>
       </svg>
-      <Icon name={name} />
+      <Icon name="ai-sparkle" />
     </span>
   );
 }
@@ -34,11 +31,8 @@ function getStyles(_theme: GrafanaTheme2, gradientId: string) {
   return {
     icon: css({
       display: 'inline-flex',
-      // Only what the icon paints: `ai-select`'s frame corners are open paths with no fill.
-      '& svg [fill="currentColor"]': {
+      '& svg path': {
         fill: `url(#${gradientId})`,
-      },
-      '& svg [stroke="currentColor"]': {
         stroke: `url(#${gradientId})`,
       },
     }),
