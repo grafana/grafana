@@ -1099,9 +1099,6 @@ importers:
       playwright:
         specifier: 1.65.2
         version: 1.65.2
-      prettier:
-        specifier: 3.10.2
-        version: 3.10.2
       prom-client:
         specifier: ^15.1.3
         version: 15.1.3
