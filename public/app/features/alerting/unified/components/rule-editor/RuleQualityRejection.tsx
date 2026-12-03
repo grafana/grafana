@@ -39,14 +39,6 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
                     </TextLink>
                   </>
                 )}
-                {detail.folderUID && (
-                  <>
-                    {' '}
-                    <TextLink href={`/dashboards/f/${encodeURIComponent(detail.folderUID)}`} inline>
-                      {t('alerting.rule-quality-rejection.folder-link', 'Open folder')}
-                    </TextLink>
-                  </>
-                )}
                 <div>
                   <Trans i18nKey="alerting.rule-quality-rejection.policy">Policy: {{ policy }}. Missing:</Trans>{' '}
                   {detail.missingFields.map((field) => (

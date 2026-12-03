@@ -1,10 +1,10 @@
-import { isArray, isObject, isString } from 'lodash';
+import { isArray, isString } from 'lodash';
 
 export const RULE_QUALITY_SETTINGS_PATH = '/alerting/admin/rule-quality';
 
 const RULE_REJECTED_CAUSE_TYPE = 'RuleRejected';
 
-export interface RuleQualityRejectionDetail {
+interface RuleQualityRejectionDetail {
   /** Empty for rules that are being created. */
   ruleUID: string;
   folderUID: string;
@@ -19,15 +19,19 @@ export interface RuleQualityRejection {
   details: RuleQualityRejectionDetail[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !isArray(value);
+}
+
 function toDetail(value: unknown): RuleQualityRejectionDetail | undefined {
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     return undefined;
   }
-  const { ruleUID, folderUID, group, title, policy, missingFields } = value as Record<string, unknown>;
-  if (!isArray(missingFields) || !isObject(policy) || !isString((policy as { name?: unknown }).name)) {
+  const { ruleUID, folderUID, group, title, policy, missingFields } = value;
+  if (!isArray(missingFields) || !isRecord(policy) || !isString(policy.name)) {
     return undefined;
   }
-  const { name, team } = policy as { name: string; team?: unknown };
+  const { name, team } = policy;
   return {
     ruleUID: isString(ruleUID) ? ruleUID : '',
     folderUID: isString(folderUID) ? folderUID : '',
@@ -54,20 +58,20 @@ function parseCauseMessage(message: unknown): RuleQualityRejectionDetail | undef
  * Handles the ruler and provisioning body (`details` array) and the k8s Status (`details.causes`).
  */
 export function parseRuleQualityRejection(error: unknown): RuleQualityRejection | undefined {
-  const body = isObject(error) && 'data' in error ? error.data : error;
-  if (!isObject(body)) {
+  const body = isRecord(error) && 'data' in error ? error.data : error;
+  if (!isRecord(body)) {
     return undefined;
   }
-  const { message, details } = body as { message?: unknown; details?: unknown };
+  const { message, details } = body;
 
   let parsed: RuleQualityRejectionDetail[] = [];
   if (isArray(details)) {
     parsed = details.map(toDetail).filter((d) => d !== undefined);
-  } else if (isObject(details) && isArray((details as { causes?: unknown }).causes)) {
-    const causes: unknown[] = (details as { causes: unknown[] }).causes;
-    parsed = causes
-      .filter((cause) => isObject(cause) && (cause as { type?: unknown }).type === RULE_REJECTED_CAUSE_TYPE)
-      .map((cause) => parseCauseMessage((cause as { message?: unknown }).message))
+  } else if (isRecord(details) && isArray(details.causes)) {
+    parsed = details.causes
+      .map((cause) =>
+        isRecord(cause) && cause.type === RULE_REJECTED_CAUSE_TYPE ? parseCauseMessage(cause.message) : undefined
+      )
       .filter((d) => d !== undefined);
   }
 

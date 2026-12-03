@@ -59,8 +59,6 @@ import {
 } from '../../../rule-editor/formProcessing';
 import { RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { stringifyErrorLike } from '../../../utils/misc';
-import { type RuleQualityRejection, parseRuleQualityRejection } from '../../../utils/ruleQualityRejection';
-import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { rulesNav } from '../../../utils/navigation';
 import {
   MANUAL_ROUTING_KEY,
@@ -69,6 +67,7 @@ import {
   formValuesToRulerRuleDTO,
 } from '../../../utils/rule-form';
 import { fromRulerRule, fromRulerRuleAndRuleGroupIdentifier } from '../../../utils/rule-id';
+import { type RuleQualityRejection, parseRuleQualityRejection } from '../../../utils/ruleQualityRejection';
 import { BacktestDropdownButton } from '../../backtesting/BacktestDropdownButton';
 import { GrafanaRuleExporter } from '../../export/GrafanaRuleExporter';
 import { AlertRuleNameAndMetric } from '../AlertRuleNameInput';
@@ -79,6 +78,7 @@ import { GrafanaFolderAndLabelsStep } from '../GrafanaFolderAndLabelsStep';
 import { NotificationsStep } from '../NotificationsStep';
 import { RecordingRulesNameSpaceAndGroupStep } from '../RecordingRulesNameSpaceAndGroupStep';
 import { RuleInspector } from '../RuleInspector';
+import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { QueryAndExpressionsStep } from '../query-and-alert-condition/QueryAndExpressionsStep';
 
 import { legacyRuleCacheTagsForUid } from './formValuesToAppPlatform';
