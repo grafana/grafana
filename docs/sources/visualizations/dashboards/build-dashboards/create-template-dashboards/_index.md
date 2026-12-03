@@ -109,7 +109,7 @@ To create a dashboard from a template using the template dialog box, follow thes
 1. Make any other edits to the dashboard to most effectively display your data.
 1. If you used a Grafana-provisioned template, when you've made all of your changes, hover the cursor over the top-right corner of the banner panel to open the panel edit menu; then click **Remove** to remove the panel.
 
-   {{< figure src="/media/docs/grafana/dashboards/screenshot-remove-banner-v13.3.png" max-width="750px" alt="Removing the sample data banner panel" >}}
+   {{< figure src="/media/docs/grafana/dashboards/screenshot-remove-banner-v13.4.png" max-width="750px" alt="Removing the sample data banner panel" >}}
 
 1. Click **Save**.
 1. (Optional) Enter a new title for the dashboard.
@@ -287,9 +287,9 @@ To use this option, hover the cursor over the template or suggestion that you wa
 
 When you choose this option, a preconfigured prompt is entered into the Assistant chat to start the process:
 
-{{< figure src="/media/docs/grafana/dashboards/screenshot-dash-template-w-asst-v13.3.png" max-width="750px" alt="Grafana Assistant helping create a dashboard from a template" caption="A dashboard template being customized by Grafana Assistant" >}}
+{{< figure src="/media/docs/grafana/dashboards/screenshot-dash-template-w-asst-v13.3.2.png" max-width="750px" alt="Grafana Assistant helping create a dashboard from a template" caption="A dashboard template being customized by Grafana Assistant" >}}
 
-{{< figure src="/media/docs/grafana/dashboards/screenshot-suggested-dash-w-asst-v13.3.png" max-width="750px" alt="Grafana Assistant helping create a dashboard from a suggestion" caption="A suggested dashboard being customized by Grafana Assistant" >}}
+{{< figure src="/media/docs/grafana/dashboards/screenshot-suggested-dash-w-asst-v13.3.2.png" max-width="750px" alt="Grafana Assistant helping create a dashboard from a suggestion" caption="A suggested dashboard being customized by Grafana Assistant" >}}
 
 You can also attach a template to the Assistant prompt on the new dashboard page, and optionally describe the changes you want.
 For more information, refer to [Start from an empty dashboard](#start-from-an-empty-dashboard).
