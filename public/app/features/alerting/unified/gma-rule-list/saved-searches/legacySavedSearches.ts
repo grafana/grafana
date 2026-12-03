@@ -48,12 +48,17 @@ export async function copyLegacySavedSearches(): Promise<void> {
       let hasDefault = destination.some(({ isDefault }) => isDefault);
       const copies: SavedSearch[] = [];
       for (const search of legacy) {
-        if (legacyKind(search.query) !== kind || ids.has(search.id)) {
+        if (legacyKind(search.query) !== kind || ids.has(search.id) || isDataSourceRulesOnly(search.query)) {
+          continue;
+        }
+        const query = convertLegacyQuery(search.query, kind, dataSourceUidsByName);
+        // Nothing left of it would filter, so it would list every rule under a name that says otherwise.
+        if (query === '') {
           continue;
         }
         const isDefault = search.isDefault && !hasDefault;
         hasDefault = hasDefault || isDefault;
-        copies.push({ ...search, query: convertLegacyQuery(search.query, kind, dataSourceUidsByName), isDefault });
+        copies.push({ ...search, query, isDefault });
       }
       return copies.length > 0 ? JSON.stringify([...destination, ...copies]) : undefined;
     });
@@ -101,6 +106,11 @@ const RENAMED_VALUES: Record<string, Record<string, string>> = {
 /** The old list has no GMA/DMA split: only `type:recording` goes to Recording rules. */
 function legacyKind(query: string): RuleKind {
   return tokenize(query).some(({ key, value }) => key === 'type' && value === 'recording') ? 'recording' : 'alert';
+}
+
+/** `source:datasource` lists only data-source-managed rules, which the GMA pages never show. */
+function isDataSourceRulesOnly(query: string): boolean {
+  return tokenize(query).some(({ key, value }) => key === 'source' && value === 'datasource');
 }
 
 /** Throws on malformed JSON, so a collection that can't be read is never overwritten. */

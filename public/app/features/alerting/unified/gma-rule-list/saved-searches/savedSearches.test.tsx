@@ -202,6 +202,19 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
     expect(JSON.parse((await new UserStorage('alerting').getItem(STORAGE_KEYS.old)) ?? '')).toEqual(OLD_SEARCHES);
   });
 
+  it('skips searches for data-source-managed rules and searches with no filter left', async () => {
+    await saveCollection('old', [
+      { id: 'mimir', name: 'Mimir firing', query: 'source:datasource state:firing', isDefault: true },
+      { id: 'infra', name: 'Infra group', query: 'group:infra', isDefault: false },
+      { ...OLD_SEARCHES[0], isDefault: false },
+    ]);
+
+    renderPage('alert', '/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('');
+    expect(await savedSearchNames()).toEqual(['Old CPUs']);
+  });
+
   it('replaces data-source names with their UIDs', async () => {
     setupDataSources(mockDataSource({ name: 'Prometheus', uid: 'prom-uid' }));
     await saveCollection('old', [
