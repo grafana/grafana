@@ -1,9 +1,6 @@
-import { contactPointRouting, policyRouting, toRuleNotificationSettings } from '@grafana/alerting/unstable';
 import {
   type AlertRule,
-  type AlertRuleExecErrState,
   type AlertRuleExpression,
-  type AlertRuleNoDataState,
   type AlertRuleSpec,
   type RecordingRule,
   type RecordingRuleExpression,
@@ -11,53 +8,15 @@ import {
 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 import { isExpressionQuery } from 'app/features/expressions/guards';
 import { ExpressionQueryType } from 'app/features/expressions/types';
-import { GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
 
 import { type RulesAPIVersion, rulesAPIGroupVersion } from '../../../api/rulesApiVersion';
 import { type RuleFormValues } from '../../../types/rule-form';
 import { cleanAnnotations, cleanLabels, fixBothInstantAndRangeQuery } from '../../../utils/rule-form';
 import { stripNamedRouteLabel } from '../../notification-policies/useNotificationPolicyRoute';
 
+import { toApiExecErrState, toApiNoDataState, toApiNotificationSettings } from './apiConverters';
+
 const FOLDER_ANNOTATION = 'grafana.app/folder';
-
-// TODO: GrafanaAlertStateDecision is a single enum used for both noDataState and execErrState form
-// fields, but the two fields have different valid values — noDataState doesn't accept Error, and
-// execErrState doesn't accept NoData. The API schema (AlertRuleNoDataState / AlertRuleExecErrState)
-// already models them as separate types. GrafanaAlertStateDecision should be split into two
-// separate types to make this constraint explicit in TypeScript and remove the need for the
-// defensive fallback cases below.
-
-// Maps the form's noDataState decision to the API type. Error is not a valid NoDataState in the
-// API schema, so it falls back to NoData. In practice this case is unreachable because the UI
-// picker excludes Error from the noDataState field.
-function toApiNoDataState(decision: GrafanaAlertStateDecision): AlertRuleNoDataState {
-  switch (decision) {
-    case GrafanaAlertStateDecision.OK:
-      return 'Ok';
-    case GrafanaAlertStateDecision.NoData:
-    case GrafanaAlertStateDecision.Alerting:
-    case GrafanaAlertStateDecision.KeepLast:
-      return decision;
-    case GrafanaAlertStateDecision.Error:
-      return 'NoData';
-  }
-}
-
-// Maps the form's execErrState decision to the API type. NoData is not a valid ExecErrState in
-// the API schema, so it falls back to Error. In practice this case is unreachable because the UI
-// picker excludes NoData from the execErrState field.
-function toApiExecErrState(decision: GrafanaAlertStateDecision): AlertRuleExecErrState {
-  switch (decision) {
-    case GrafanaAlertStateDecision.OK:
-      return 'Ok';
-    case GrafanaAlertStateDecision.Alerting:
-    case GrafanaAlertStateDecision.KeepLast:
-    case GrafanaAlertStateDecision.Error:
-      return decision;
-    case GrafanaAlertStateDecision.NoData:
-      return 'Error';
-  }
-}
 
 export function buildAlertRuleResource(
   values: RuleFormValues,
@@ -78,7 +37,7 @@ export function buildAlertRuleResource(
   // routingTree is unset (e.g. back to the Default policy).
   const labels = stripNamedRouteLabel(toRecord(cleanLabels(values.labels)));
   const annotations = toRecord(cleanAnnotations(values.annotations));
-  const notificationSettings = getNotificationSettings(values);
+  const notificationSettings = toApiNotificationSettings(values);
 
   const spec = {
     title: values.name,
@@ -204,26 +163,4 @@ function toRecord(items: Array<{ key: string; value: string }>): Record<string, 
     acc[item.key] = item.value;
     return acc;
   }, {});
-}
-
-export function getNotificationSettings(values: RuleFormValues): AlertRuleSpec['notificationSettings'] {
-  if (values.selectedPolicy && !values.manualRouting) {
-    return toRuleNotificationSettings(policyRouting(values.selectedPolicy));
-  }
-
-  const settings = values.contactPoints?.grafana;
-  if (!values.manualRouting || !settings?.selectedContactPoint) {
-    return undefined;
-  }
-
-  return toRuleNotificationSettings(
-    contactPointRouting(settings.selectedContactPoint, {
-      muteTimeIntervals: settings.muteTimeIntervals,
-      activeTimeIntervals: settings.activeTimeIntervals,
-      groupBy: settings.overrideGrouping ? settings.groupBy : undefined,
-      groupWait: settings.overrideTimings ? settings.groupWaitValue : undefined,
-      groupInterval: settings.overrideTimings ? settings.groupIntervalValue : undefined,
-      repeatInterval: settings.overrideTimings ? settings.repeatIntervalValue : undefined,
-    })
-  );
 }

@@ -3077,20 +3077,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "Restore",
+        "clone": "Clone",
         "review": "Review"
       },
       "empty": "No recently deleted rules found",
       "error": "Failed to load deleted rules",
-      "restore": {
-        "body": "Restore \"{{title}}\"?",
-        "confirm": "Restore",
-        "conflict": "A rule with this name already exists.",
-        "error": "Failed to restore rule. Please try again.",
-        "recording-title": "Restore recording rule",
-        "restoring": "Restoring…",
-        "title": "Restore alert rule"
-      },
       "retry": "Retry",
       "review": {
         "advanced": "Advanced",
