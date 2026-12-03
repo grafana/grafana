@@ -139,7 +139,6 @@ interface Props extends Themeable2 {
   loadMoreLogs?(range: InfiniteScrollTimeRange): void;
   onPinLineCallback?: () => void;
   includeAdditionalLogs?: IncludeAdditionalLogs;
-  includedAdditionalLogsCount?: number;
   logsResultChangeSource?: LogsResultChangeSource;
 }
 
@@ -189,7 +188,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     panelState,
     eventBus,
     includeAdditionalLogs,
-    includedAdditionalLogsCount,
     logsResultChangeSource,
     onPinLineCallback,
   } = props;
@@ -971,7 +969,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   dedupStrategy={dedupStrategy}
                   displayedFields={displayedFields}
                   filterLevels={filterLevels}
-                  includedAdditionalLogsCount={includedAdditionalLogsCount}
                   logsResultChangeSource={logsResultChangeSource}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}

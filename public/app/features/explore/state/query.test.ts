@@ -516,8 +516,11 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
 
-    await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
+    );
 
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 1, totalUniqueLogs: 1 });
     // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation).
     const { logsResult, logsResultChangeSource, includedAdditionalLogsCount } = getState().explore.panes.left!;
     expect(logsResultChangeSource).toBe('includeAdditionalLogs');
@@ -540,7 +543,6 @@ describe('includeAdditionalLogs', () => {
     });
 
     await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const { logsResult, includedAdditionalLogsCount, logsResultChangeSource } = getState().explore.panes.left!;
     expect(logsResult!.rows.length).toBe(4);
@@ -584,7 +586,6 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
     await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     // A second include, now merging on top of the first merge's own (already-larger) result.
     jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
@@ -597,7 +598,6 @@ describe('includeAdditionalLogs', () => {
     const result = await firstValueFrom(
       dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(result).toEqual({ status: 'success', addedUniqueLogs: 4, totalUniqueLogs: 7 });
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(7);
@@ -637,23 +637,6 @@ describe('includeAdditionalLogs', () => {
 
     expect(result).toEqual({ status: 'success', addedUniqueLogs: 3, totalUniqueLogs: 3 });
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(3);
-  });
-
-  it("resolves with the thunk's own addedUniqueLogs/totalUniqueLogs, not just updating Redux state", async () => {
-    const { dispatch } = setupWithBaseline();
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: [...baselineRows, mockRow('new-1')],
-      meta: [],
-      series: [],
-      queries: [],
-    });
-
-    const result = await firstValueFrom(
-      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
-    );
-
-    expect(result).toEqual({ status: 'success', addedUniqueLogs: 1, totalUniqueLogs: 1 });
   });
 
   it('skips dispatching when the merged frames contain no log-type frame at all', async () => {
@@ -726,14 +709,6 @@ describe('includeAdditionalLogs', () => {
     subscription.unsubscribe();
 
     expect(teardownFrames).toHaveBeenCalledTimes(1);
-  });
-
-  it('is cancelled when frames$ completes without emitting', async () => {
-    const { dispatch } = setupWithBaseline();
-
-    const result = await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: EMPTY })));
-
-    expect(result).toEqual({ status: 'cancelled' });
   });
 });
 

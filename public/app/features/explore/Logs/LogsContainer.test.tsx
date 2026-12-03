@@ -1,5 +1,5 @@
 import { act, render } from '@testing-library/react';
-import { firstValueFrom, Observable, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, Observable, of, Subject } from 'rxjs';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import {
@@ -120,12 +120,6 @@ describe('LogsContainer', () => {
     expect(getLastLogsProps().getFieldLinks).not.toBe(initialGetFieldLinks);
   });
 
-  it('forwards includedAdditionalLogsCount from state through to the Logs component', () => {
-    setup({ includedAdditionalLogsCount: 7 });
-
-    expect(getLastLogsProps().includedAdditionalLogsCount).toBe(7);
-  });
-
   it('never passes includeAdditionalLogs down when the adaptivelogs.enableTimeMachine flag is disabled', () => {
     setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
     setup();
@@ -211,5 +205,17 @@ describe('LogsContainer', () => {
 
     expect(results).toEqual([{ status: 'cancelled' }]);
     expect(teardownFrames).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports cancelled when frames$ completes without emitting', async () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    setup();
+
+    let result: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      result = await firstValueFrom(getLastLogsProps().includeAdditionalLogs!(EMPTY));
+    });
+
+    expect(result).toEqual({ status: 'cancelled' });
   });
 });

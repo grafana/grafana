@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
-import { defaultIfEmpty, defer, finalize, type Observable, of, Subject, takeUntil } from 'rxjs';
+import { defaultIfEmpty, defer, EMPTY, finalize, type Observable, Subject, takeUntil } from 'rxjs';
 
 import {
   type AbsoluteTimeRange,
@@ -33,7 +33,6 @@ import { type StoreState } from 'app/types/store';
 
 import { getTimeZone } from '../../profile/state/selectors';
 import {
-  INCLUDE_CANCELLED,
   includeAdditionalLogs,
   loadSupplementaryQueryData,
   selectIsWaitingForData,
@@ -108,7 +107,6 @@ const LogsContainer = memo(function LogsContainer({
   datasourceInstance,
   panelState,
   logsFrames,
-  includedAdditionalLogsCount,
   logsResultChangeSource,
   isFilterLabelActive,
   onClickFilterString,
@@ -191,18 +189,20 @@ const LogsContainer = memo(function LogsContainer({
         // A ref so callbacks captured on earlier renders see it.
         if (includeInFlightRef.current) {
           // Don't allow more than one call at a time
-          return of(INCLUDE_CANCELLED);
+          return EMPTY;
         }
         includeInFlightRef.current = true;
         return includeAdditionalLogs({ exploreId, frames$ }).pipe(
           // Closing the pane cancels the include, aborting the fetch.
           takeUntil(unmount$),
-          defaultIfEmpty(INCLUDE_CANCELLED),
           finalize(() => {
             includeInFlightRef.current = false;
           })
         );
-      }),
+      }).pipe(
+        // Refused, unmounted, or no frames: still one result.
+        defaultIfEmpty({ status: 'cancelled' } as const)
+      ),
     [exploreId, includeAdditionalLogs, unmount$]
   ) satisfies IncludeAdditionalLogs;
 
@@ -356,7 +356,6 @@ const LogsContainer = memo(function LogsContainer({
           onChangeTime={onChangeTime}
           loadMoreLogs={handleLoadMoreLogs}
           includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
-          includedAdditionalLogsCount={includedAdditionalLogsCount}
           logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
           onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
@@ -399,7 +398,6 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     range,
     absoluteRange,
     supplementaryQueries,
-    includedAdditionalLogsCount,
     logsResultChangeSource,
   } = item;
   const loading = selectIsWaitingForData(exploreId)(state);
@@ -425,7 +423,6 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     logsVolume,
     panelState,
     logsFrames: item.queryResponse.logsFrames,
-    includedAdditionalLogsCount,
     logsResultChangeSource,
   };
 }
