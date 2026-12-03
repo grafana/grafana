@@ -24,7 +24,6 @@ import (
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
-	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/keysroutes"
 	"github.com/grafana/grafana/pkg/services/apiserver/searchroutes"
@@ -120,11 +119,11 @@ func manifestPaths(version app.ManifestVersion, skip func(manifestroutes.Problem
 	paths := make(map[string]spec3.PathProps, len(version.OpenAPI.Paths))
 	for path, props := range version.OpenAPI.Paths {
 		for method, op := range manifestroutes.Operations(&props) {
-			if _, ok := op.Extensions[definition.ExtensionProxy]; !ok {
+			if _, ok := op.Extensions[manifestroutes.ExtensionProxy]; !ok {
 				continue
 			}
 			skip(manifestroutes.Problem{Version: version.Name, Path: path, Method: method,
-				Reason: definition.ExtensionProxy + " is only served by the app settings API, declared in the manifest whose group is the plugin ID"})
+				Reason: manifestroutes.ExtensionProxy + " is only served by the app settings API, declared in the manifest whose group is the plugin ID"})
 			props = withoutOperation(props, method)
 		}
 		paths[path] = props
@@ -163,21 +162,54 @@ func (b *manifestBuilder) routeMux(next http.Handler, reg prometheus.Registerer)
 	if b.manifest == nil {
 		return next
 	}
+	versions := b.routeVersions(func(gv schema.GroupVersion, p manifestroutes.Problem) {
+		logging.DefaultLogger.Warn("skipping manifest route",
+			"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
+	})
+	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler {
+		return b.routeHandler(gv, route)
+	}, next, reg)
+}
+
+// routeVersions returns the custom routes of every served version.
+func (b *manifestBuilder) routeVersions(skip func(schema.GroupVersion, manifestroutes.Problem)) []routemux.Version {
+	if b.manifest == nil {
+		return nil
+	}
 	var versions []routemux.Version
 	for _, version := range b.manifest.Versions {
 		if !version.Served {
 			continue
 		}
 		gv := schema.GroupVersion{Group: b.group, Version: version.Name}
-		warn := func(p manifestroutes.Problem) {
-			logging.DefaultLogger.Warn("skipping manifest route",
-				"group", gv.Group, "version", gv.Version, "path", p.Path, "method", p.Method, "reason", p.Reason)
-		}
-		versions = append(versions, routemux.Version{Name: version.Name, Routes: b.versionRoutes(gv, warn)})
+		routes := b.versionRoutes(gv, func(p manifestroutes.Problem) { skip(gv, p) })
+		versions = append(versions, routemux.Version{Name: version.Name, Routes: routes})
 	}
-	return routemux.Wrap(b.group, versions, func(gv schema.GroupVersion, route manifestroutes.Route) http.Handler {
-		return b.routeHandler(gv, route)
-	}, next, reg)
+	return versions
+}
+
+// extensionLongRunning declares, on an operation of a route, that its requests
+// may last as long as a watch: the API server's request timeout does not end
+// them. It is for a route that streams its response or waits on the plugin for
+// longer than the timeout.
+const extensionLongRunning = "x-grafana-long-running"
+
+func isLongRunningOperation(op *spec3.Operation) bool {
+	long, _ := op.Extensions[extensionLongRunning].(bool)
+	return long
+}
+
+// withLongRunningRoutes extends the API server's long-running check, which the
+// request timeout and in-flight limits consult before a request reaches
+// routeMux, to the route operations that declare extensionLongRunning.
+func (b *manifestBuilder) withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck {
+	routes := routemux.LongRunning(b.group, b.routeVersions(func(schema.GroupVersion, manifestroutes.Problem) {}), isLongRunningOperation)
+	if routes == nil {
+		return base
+	}
+	return func(r *http.Request, info *request.RequestInfo) bool {
+		return base(r, info) || routes(r)
+	}
 }
 
 // routeSpec documents the path segments a route is mounted under.

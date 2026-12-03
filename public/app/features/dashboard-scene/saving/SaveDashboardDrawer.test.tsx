@@ -15,6 +15,8 @@ import {
   AnnoKeyUseCrossDashboardVariables,
   ManagerKind,
   type MetaStatus,
+  LabelKeyLifecycle,
+  LifecycleDraft,
 } from 'app/features/apiserver/types';
 import {
   type DashboardRepositoryView,
@@ -34,7 +36,8 @@ import { transformSceneToSaveModelSchemaV2 } from '../serialization/transformSce
 import { createDeferred } from '../utils/test-utils';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
-import * as createDetectChangesWorker from './createDetectChangesWorker';
+import { createWorker } from './createDetectChangesWorker';
+import { registerDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 import {
   registerSaveAsTemplateForm,
   type SaveAsTemplateFormProps,
@@ -44,6 +47,17 @@ import {
   type SaveDashboardTemplateFormProps,
 } from './enterprise-components/SaveDashboardTemplateFormExtension';
 import { type DashboardChangesRequest, type DashboardChangesResponse } from './shared';
+
+jest.mock('./createDetectChangesWorker', () => ({
+  createWorker: jest.fn(() => jest.requireActual('./__mocks__/createDetectChangesWorker').createWorker()),
+}));
+
+afterEach(() => {
+  jest
+    .mocked(createWorker)
+    .mockReset()
+    .mockImplementation(jest.requireActual('./__mocks__/createDetectChangesWorker').createWorker);
+});
 
 jest.mock('app/features/manage-dashboards/services/ValidationSrv', () => ({
   validationSrv: {
@@ -105,7 +119,7 @@ const ui = {
 
 describe('SaveDashboardDrawer', () => {
   beforeEach(() => {
-    const worker = createDetectChangesWorker.createWorker();
+    const worker = createWorker();
     jest.mocked(worker.postMessage).mockImplementation(({ initial, changed, generation }: DashboardChangesRequest) => {
       worker.onmessage?.(new MessageEvent('message', { data: { generation, hasChanges: !isEqual(initial, changed) } }));
     });
@@ -764,6 +778,121 @@ describe('SaveDashboardDrawer', () => {
     });
   });
 
+  describe('Draft dashboards', () => {
+    const draftMeta = { k8s: { labels: { [LabelKeyLifecycle]: LifecycleDraft } } };
+
+    const registerDraftMode = (enabled: boolean) =>
+      registerDraftDashboardExtension({
+        isEnabled: () => enabled,
+        getCreateLabels: async () => ({}),
+        DraftBadge: () => null,
+        SaveAndPublishButton: ({ disabled, onClick }) => (
+          <button type="button" disabled={disabled} onClick={onClick}>
+            Save and publish
+          </button>
+        ),
+      });
+
+    afterEach(() => {
+      registerDraftDashboardExtension(null);
+    });
+
+    it('saves a draft published and clears its draft label', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(true);
+      expect(dashboard.isDraft()).toBe(false);
+    });
+
+    it('keeps a draft a draft when it is saved with Save', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard();
+
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(false);
+      expect(dashboard.isDraft()).toBe(true);
+    });
+
+    it('keeps publishing when Save and publish is overwritten after a version mismatch', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard({ saveError: 'version-mismatch' });
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+      expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0]).toMatchObject({ overwrite: true, publish: true });
+      expect(dashboard.isDraft()).toBe(false);
+    });
+
+    it('keeps a draft a draft when Save is overwritten after a version mismatch', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup({ meta: draftMeta });
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+      mockSaveDashboard({ saveError: 'version-mismatch' });
+
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0]).toMatchObject({ overwrite: true, publish: false });
+      expect(dashboard.isDraft()).toBe(true);
+    });
+
+    it('does not offer Save and publish for a published dashboard', async () => {
+      registerDraftMode(true);
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({ title: 'New title' });
+      await openAndRender();
+
+      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
+    });
+
+    it('creates a copy published with Save and publish when draft mode is on', async () => {
+      registerDraftMode(true);
+      const { openAndRender } = setup();
+      await openAndRender({ saveAsCopy: true });
+      mockSaveDashboard();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(true);
+    });
+
+    it('does not offer Save and publish for a copy when draft mode is off', async () => {
+      registerDraftMode(false);
+      const { openAndRender } = setup();
+      await openAndRender({ saveAsCopy: true });
+
+      expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('Save as copy', () => {
     it('Should show save as form', async () => {
       const { openAndRender } = setup();
@@ -1364,7 +1493,7 @@ function buildControlledWorker() {
     onmessage: null as ((event: MessageEvent<DashboardChangesResponse>) => void) | null,
     terminate: jest.fn(),
   };
-  jest.spyOn(createDetectChangesWorker, 'createWorker').mockReturnValue(worker as unknown as CorsWorker);
+  jest.mocked(createWorker).mockReturnValue(worker as unknown as CorsWorker);
   return worker;
 }
 

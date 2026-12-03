@@ -1,6 +1,8 @@
 import { FormProvider, useForm } from 'react-hook-form';
-import { render, screen, testWithFeatureToggles } from 'test/test-utils';
+import { render, screen } from 'test/test-utils';
 
+import { FlagKeys } from '@grafana/runtime/internal';
+import { testWithFlags } from '@grafana/test-utils/unstable';
 import { type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
 import { setupMswServer } from '../../mockApi';
@@ -180,44 +182,51 @@ function EvaluationBehaviorWrapper({
   );
 }
 
-const ungroupWarning = /This will remove the alert rule from its group/i;
+const groupedRuleDescription = /This rule is in an evaluation group/i;
+const ungroupedRuleDescription = /This rule has its own evaluation interval/i;
 
-describe('GrafanaEvaluationBehaviorStep — ungroup warning (rulesAPIV2)', () => {
-  testWithFeatureToggles({ enable: ['alerting.rulesAPIV2'] });
+describe('GrafanaEvaluationBehaviorStep — alerting.gmaOnlyListView on', () => {
+  testWithFlags({ [FlagKeys.AlertingGmaOnlyListView]: true });
 
-  it('warns when an existing grouped rule is switched to ungrouped', async () => {
-    const { user } = render(<EvaluationBehaviorWrapper existing group="my-group" isUngroupedRuleGroup={false} />);
+  it('shows only the evaluation interval for a new rule', () => {
+    render(<EvaluationBehaviorWrapper existing={false} group="" isUngroupedRuleGroup />);
 
-    expect(screen.queryByText(ungroupWarning)).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('radio', { name: 'Set interval' }));
-
-    expect(await screen.findByText(ungroupWarning)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /evaluation interval/i })).toBeInTheDocument();
+    expect(screen.getByText(ungroupedRuleDescription)).toBeInTheDocument();
+    expect(screen.queryByText('Select an evaluation group...')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /new evaluation group/i })).not.toBeInTheDocument();
   });
 
-  it('hides the warning again when switching back to using groups', async () => {
-    const { user } = render(<EvaluationBehaviorWrapper existing group="my-group" isUngroupedRuleGroup={false} />);
+  it('keeps the group picker when editing a grouped rule', () => {
+    render(<EvaluationBehaviorWrapper existing group="my-group" isUngroupedRuleGroup={false} />);
 
-    await user.click(screen.getByRole('radio', { name: 'Set interval' }));
-    expect(await screen.findByText(ungroupWarning)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('radio', { name: 'Use groups (Legacy)' }));
-    expect(screen.queryByText(ungroupWarning)).not.toBeInTheDocument();
+    expect(screen.getByText(groupedRuleDescription)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /new evaluation group/i })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /evaluation interval/i })).not.toBeInTheDocument();
   });
 
-  it('does not show the picker or warning for a rule that was already ungrouped', () => {
+  it('shows only the evaluation interval when editing an ungrouped rule', () => {
     render(<EvaluationBehaviorWrapper existing group={`no_group_for_rule_${'a'.repeat(36)}`} isUngroupedRuleGroup />);
 
-    expect(screen.queryByRole('radio', { name: 'Set interval' })).not.toBeInTheDocument();
-    expect(screen.queryByText(ungroupWarning)).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /evaluation interval/i })).toBeInTheDocument();
+    expect(screen.getByText(ungroupedRuleDescription)).toBeInTheDocument();
+    expect(screen.queryByText(groupedRuleDescription)).not.toBeInTheDocument();
+  });
+});
+
+describe('GrafanaEvaluationBehaviorStep — alerting.gmaOnlyListView off', () => {
+  it('shows the group picker without a mode switch for a new rule', () => {
+    render(<EvaluationBehaviorWrapper existing={false} group="" isUngroupedRuleGroup={false} />);
+
+    expect(screen.getByText('Select an evaluation group...')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /new evaluation group/i })).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('does not warn when a new (non-existing) rule is set to ungrouped', async () => {
-    const { user } = render(<EvaluationBehaviorWrapper existing={false} group="" isUngroupedRuleGroup={false} />);
+  it('does not explain evaluation groups when editing a grouped rule', () => {
+    render(<EvaluationBehaviorWrapper existing group="my-group" isUngroupedRuleGroup={false} />);
 
-    await user.click(screen.getByRole('radio', { name: 'Set interval' }));
-
-    expect(screen.queryByText(ungroupWarning)).not.toBeInTheDocument();
+    expect(screen.queryByText(groupedRuleDescription)).not.toBeInTheDocument();
   });
 });
 

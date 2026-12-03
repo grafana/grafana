@@ -323,10 +323,8 @@ export type ListDashboardApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardApiResponse = /** status 200 OK */
-  | Dashboard
-  | /** status 201 Created */ Dashboard
-  | /** status 202 Accepted */ Dashboard;
+export type CreateDashboardApiResponse =
+  /** status 200 OK */ Dashboard | /** status 201 Created */ Dashboard | /** status 202 Accepted */ Dashboard;
 export type CreateDashboardApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -438,10 +436,8 @@ export type ListLibraryPanelApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateLibraryPanelApiResponse = /** status 200 OK */
-  | LibraryPanel
-  | /** status 201 Created */ LibraryPanel
-  | /** status 202 Accepted */ LibraryPanel;
+export type CreateLibraryPanelApiResponse =
+  /** status 200 OK */ LibraryPanel | /** status 201 Created */ LibraryPanel | /** status 202 Accepted */ LibraryPanel;
 export type CreateLibraryPanelApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -888,8 +884,13 @@ export type ExistsPredicate = {
 };
 export type FilterPredicate = {
   field: string;
-  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do. */
-  operator: string;
+  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do.
+    
+    Possible enum values:
+     - `"All"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.
+     - `"In"` keeps the resources whose field matches any of the values.
+     - `"NotIn"` keeps the resources whose field matches none of them. */
+  operator: 'All' | 'In' | 'NotIn';
   values: string[];
 };
 export type RangePredicate = {
@@ -1252,6 +1253,8 @@ export type FacetResult = {
   total?: number;
 };
 export type ManagedBy = {
+  /** Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it */
+  allowEdits?: boolean;
   id?: string;
   kind: string;
 };

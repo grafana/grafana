@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"crypto/tls"
 	"sync"
 	"testing"
@@ -311,7 +310,7 @@ func TestReload(t *testing.T) {
 				loadingMutex: &sync.Mutex{},
 			}
 
-			err := ldapImpl.Reload(context.Background(), tt.settings)
+			err := ldapImpl.Reload(t.Context(), tt.settings)
 			require.NoError(t, err)
 			require.Equal(t, *tt.expectedServersConfig, *ldapImpl.ldapCfg)
 			require.Equal(t, *tt.expectedConfig, *ldapImpl.cfg)
@@ -545,7 +544,7 @@ func TestValidate(t *testing.T) {
 				loadingMutex: &sync.Mutex{},
 			}
 
-			err := ldapImpl.Validate(context.Background(), tt.settings, models.SSOSettings{}, nil)
+			err := ldapImpl.Validate(t.Context(), tt.settings, models.SSOSettings{}, nil)
 
 			if tt.isValid {
 				require.NoError(t, err)

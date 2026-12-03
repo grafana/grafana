@@ -1,7 +1,6 @@
 package templateGroup
 
 import (
-	"context"
 	"embed"
 	"path"
 	"testing"
@@ -56,7 +55,7 @@ func TestIntegrationImportedTemplates(t *testing.T) {
 	response := alertingApi.ConvertPrometheusPostAlertmanagerConfig(t, amConfig, headers)
 	require.Equal(t, "success", response.Status)
 
-	templates, err := client.List(context.Background(), apis.DefaultNamespace, resource.ListOptions{})
+	templates, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
 
 	require.NoError(t, err)
 	require.Len(t, templates.Items, 3)
@@ -89,12 +88,12 @@ func TestIntegrationImportedTemplates(t *testing.T) {
 	t.Run("should not be able to update", func(t *testing.T) {
 		tpl := templates.Items[1]
 		tpl.Spec.Content = "new content"
-		_, err := client.Update(context.Background(), &tpl, resource.UpdateOptions{})
+		_, err := client.Update(t.Context(), &tpl, resource.UpdateOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 	})
 
 	t.Run("should not be able to delete", func(t *testing.T) {
-		err := client.Delete(context.Background(), templates.Items[1].GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		err := client.Delete(t.Context(), templates.Items[1].GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 	})
 
@@ -107,14 +106,14 @@ func TestIntegrationImportedTemplates(t *testing.T) {
 		}
 		tpl.Spec.Kind = v1beta1.TemplateGroupTemplateKindGrafana
 
-		created, err := client.Create(context.Background(), &tpl, resource.CreateOptions{})
+		created, err := client.Create(t.Context(), &tpl, resource.CreateOptions{})
 		require.NoError(t, err)
 
 		assert.NotEqual(t, templates.Items[1].Name, created.Name)
 	})
 
 	t.Run("sort by kind and then name", func(t *testing.T) {
-		templates, err := client.List(context.Background(), apis.DefaultNamespace, resource.ListOptions{})
+		templates, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
 
 		require.NoError(t, err)
 		require.Len(t, templates.Items, 4)
@@ -174,7 +173,7 @@ receivers:
 	require.Equal(t, 404, status)
 
 	// Promoted templates must appear via the k8s API.
-	templates, err := client.List(context.Background(), apis.DefaultNamespace, resource.ListOptions{})
+	templates, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
 	require.NoError(t, err)
 
 	// Find the two promoted templates (default Grafana template is always present).

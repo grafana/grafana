@@ -26,6 +26,7 @@ describe('Virtualization', () => {
     showDuplicates: false,
     hasLogsWithErrors: false,
     hasSampledLogs: false,
+    hasLogsFromTimeMachine: false,
   };
 
   const preProcessOptions: PreProcessOptions = {
@@ -42,6 +43,12 @@ describe('Virtualization', () => {
     jest.spyOn(container, 'clientWidth', 'get').mockReturnValue(CONTAINER_SIZE);
     LETTER_WIDTH = virtualization.measureTextWidth('e');
     TWO_LINES_OF_CHARACTERS = (CONTAINER_SIZE / LETTER_WIDTH) * 1.5;
+  });
+
+  describe('measureTextHeight', () => {
+    test('Puts one char per line when no char fits in the available width', () => {
+      expect(virtualization.measureTextHeight('abc', 0).lines).toBe(3);
+    });
   });
 
   describe('getLogLineSize', () => {
@@ -224,6 +231,24 @@ describe('Virtualization', () => {
         0
       );
       // Two lines for the log and one extra for the sampled icon
+      expect(size).toBe(THREE_LINES_HEIGHT);
+    });
+
+    test('Measures a multi-line time machine log line', () => {
+      log = createLogLine(
+        { labels: { place: 'luna' }, entry: new Array(TWO_LINES_OF_CHARACTERS).fill('e').join('') },
+        preProcessOptions
+      );
+
+      const size = getLogLineSize(
+        virtualization,
+        [log],
+        container,
+        [],
+        { ...defaultOptions, wrap: true, hasLogsFromTimeMachine: true },
+        0
+      );
+      // Two lines for the log and one extra for the time machine icon
       expect(size).toBe(THREE_LINES_HEIGHT);
     });
 
