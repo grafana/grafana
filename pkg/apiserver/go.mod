@@ -8,7 +8,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/grafana-app-sdk v0.63.7
 	github.com/grafana/grafana-app-sdk/logging v0.63.7
-	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20250514132646-acbc7b54ed9e
+	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/contrib/propagators/jaeger v1.47.0
