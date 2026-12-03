@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -88,17 +88,11 @@ export function CodeCell({
     []
   );
 
-  // Bridges a fresh external `focusRequestId` into that same local nonce — the same "compare against
-  // what was last seen" pattern MarkdownCell's own `lastEmittedText` uses during render, rather than
-  // an effect (and the extra render an effect would cost).
-  const pendingExternalRequest = useRef(focusRequestId !== undefined);
-  const previousExternalId = useRef(focusRequestId);
-  if (
-    pendingExternalRequest.current ||
-    (focusRequestId !== undefined && focusRequestId !== previousExternalId.current)
-  ) {
-    pendingExternalRequest.current = false;
-    previousExternalId.current = focusRequestId;
+  // Bridges a fresh external `focusRequestId` into that same local nonce — using state during
+  // render rather than an effect (and the extra render an effect would cost).
+  const [prevExternalId, setPrevExternalId] = useState<number | undefined>(undefined);
+  if (focusRequestId !== undefined && focusRequestId !== prevExternalId) {
+    setPrevExternalId(focusRequestId);
     setLocalRequest((prev) => ({ id: (prev?.id ?? 0) + 1, caret: caretOffset, scrollAlign }));
   }
 
@@ -113,7 +107,12 @@ export function CodeCell({
   // Same ref-backed pattern MarkdownCell's own onSubmitRef uses: onNavigate's identity changes every
   // render, but whether this cell has the behavior at all doesn't.
   const onNavigateRef = useRef(onNavigate);
-  onNavigateRef.current = onNavigate;
+  const onBackspaceRef = useRef(onBackspace);
+  useEffect(() => {
+    onNavigateRef.current = onNavigate;
+    onBackspaceRef.current = onBackspace;
+  });
+
   const hasOnNavigate = Boolean(onNavigate);
   const navigateExt = useMemo(() => {
     if (!hasOnNavigate) {
@@ -122,8 +121,6 @@ export function CodeCell({
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
 
-  const onBackspaceRef = useRef(onBackspace);
-  onBackspaceRef.current = onBackspace;
   const hasOnBackspace = isEditing && Boolean(onBackspace);
   const backspaceExt = useMemo(() => {
     if (!hasOnBackspace) {

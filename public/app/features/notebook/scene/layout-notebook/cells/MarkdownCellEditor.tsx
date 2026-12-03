@@ -2,7 +2,7 @@ import { insertNewlineContinueMarkup, insertNewlineContinueMarkupCommand } from 
 import { syntaxTree } from '@codemirror/language';
 import { Prec, type Extension } from '@codemirror/state';
 import { keymap, type KeyBinding, type EditorView } from '@codemirror/view';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { t } from '@grafana/i18n';
 import { useTheme2 } from '@grafana/ui';
@@ -68,14 +68,21 @@ export function MarkdownCellEditor({
 
   const contentText = content.kind === 'Markdown' ? content.spec.text : '';
   const [text, setText] = useState(contentText);
-  const lastEmittedText = useRef(contentText);
-  if (contentText !== lastEmittedText.current) {
+  const [prevContentText, setPrevContentText] = useState(contentText);
+  if (contentText !== prevContentText) {
     setText(contentText);
-    lastEmittedText.current = contentText;
+    setPrevContentText(contentText);
   }
 
   const onSubmitRef = useRef(onSubmit);
-  onSubmitRef.current = onSubmit;
+  const onNavigateRef = useRef(onNavigate);
+  const onBackspaceRef = useRef(onBackspace);
+  useEffect(() => {
+    onSubmitRef.current = onSubmit;
+    onNavigateRef.current = onNavigate;
+    onBackspaceRef.current = onBackspace;
+  });
+
   const hasOnSubmit = Boolean(onSubmit);
   const enterExt = useMemo(() => {
     const bindings: KeyBinding[] = [
@@ -154,8 +161,6 @@ export function MarkdownCellEditor({
 
   // Same ref-backed pattern as onSubmitRef above: onNavigate's identity changes every render, but
   // whether this cell has the behavior at all doesn't.
-  const onNavigateRef = useRef(onNavigate);
-  onNavigateRef.current = onNavigate;
   const hasOnNavigate = Boolean(onNavigate);
   const navigateExt = useMemo(() => {
     if (!hasOnNavigate) {
@@ -164,8 +169,6 @@ export function MarkdownCellEditor({
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
 
-  const onBackspaceRef = useRef(onBackspace);
-  onBackspaceRef.current = onBackspace;
   const hasOnBackspace = Boolean(onBackspace);
   const backspaceExt = useMemo(() => {
     if (!hasOnBackspace) {
@@ -201,7 +204,7 @@ export function MarkdownCellEditor({
         aria-label={t('notebook.cell.markdown.aria-label-editor', 'Markdown')}
         onChange={(value) => {
           setText(value);
-          lastEmittedText.current = value;
+          setPrevContentText(value);
           onChange({ kind: 'Markdown', spec: { ...content.spec, text: value } });
         }}
       />
