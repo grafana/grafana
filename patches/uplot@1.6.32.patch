@@ -1,0 +1,26 @@
+diff --git a/dist/uPlot.cjs.js b/dist/uPlot.cjs.js
+index 98b7582dff68d4f4d9e0068cc77bec9d33ea4904..b2699a74b7c6c64e50f4c85a49fc577740339964 100644
+--- a/dist/uPlot.cjs.js
++++ b/dist/uPlot.cjs.js
+@@ -441,7 +441,7 @@ function _rangeNum(_min, _max, cfg) {
+ }
+ 
+ // alternative: https://stackoverflow.com/a/2254896
+-const numFormatter = new Intl.NumberFormat(domEnv ? nav.language : 'en-US');
++const numFormatter = new Intl.NumberFormat();
+ const fmtNum = val => numFormatter.format(val);
+ 
+ const M = Math;
+diff --git a/dist/uPlot.esm.js b/dist/uPlot.esm.js
+index 87473c9cfb3366f57883cb803114a87c64d4b6b8..ef2fca2e9e2919d0dc815a06beacf4fba160f77b 100644
+--- a/dist/uPlot.esm.js
++++ b/dist/uPlot.esm.js
+@@ -439,7 +439,7 @@ function _rangeNum(_min, _max, cfg) {
+ }
+ 
+ // alternative: https://stackoverflow.com/a/2254896
+-const numFormatter = new Intl.NumberFormat(domEnv ? nav.language : 'en-US');
++const numFormatter = new Intl.NumberFormat();
+ const fmtNum = val => numFormatter.format(val);
+ 
+ const M = Math;
