@@ -133,6 +133,8 @@ export function SaveProvisionedDashboardForm({
   // branch is a form default (never dirty), so the flag itself has to enable Save.
   const rawDashboardJSON = dashboard.getRawJsonFromEditor();
   const isDirtyState =
+    // A new file is written, so there is nothing to compare against. Save as copy needs no edit first.
+    isNew ||
     Boolean(dirtyFields.comment) ||
     Boolean(dirtyFields.path) ||
     Boolean(dirtyFields.ref) ||

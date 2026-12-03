@@ -1081,6 +1081,7 @@ describe('SaveProvisionedDashboardForm', () => {
 
   it('should disable save button when dashboard is not dirty', () => {
     setup({
+      isNew: false,
       dashboard: {
         state: {
           meta: {
@@ -1116,7 +1117,7 @@ describe('SaveProvisionedDashboardForm', () => {
   });
 
   it('should enable save when the target branch is changed even if the dashboard is not dirty', async () => {
-    const { user } = setup({ dashboard: makeNotDirtyDashboard() });
+    const { user } = setup({ dashboard: makeNotDirtyDashboard(), isNew: false });
 
     // Baseline: nothing changed yet, so Save is disabled.
     expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
@@ -1126,6 +1127,12 @@ describe('SaveProvisionedDashboardForm', () => {
     await user.type(branchCombobox, 'brand-new-branch{Enter}');
 
     expect(await screen.findByRole('button', { name: /save/i })).toBeEnabled();
+  });
+
+  it('should enable save for a copy of an unedited dashboard', async () => {
+    setup({ dashboard: makeNotDirtyDashboard(), isNew: true, saveAsCopy: true });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /save/i })).toBeEnabled());
   });
 
   it('should enable save in the deleted-branch recovery with no other changes', async () => {
