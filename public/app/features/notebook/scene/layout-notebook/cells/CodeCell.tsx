@@ -178,7 +178,6 @@ export function CodeCell({
       </Stack>
 
       <Box borderStyle="solid" borderColor="weak" borderRadius="default" padding={1}>
-        {/* On the editor alone, so Backspace in the language picker above is not a cell deletion. */}
         <InternalCodeMirrorEditor
           value={code}
           language={toCodeMirrorLanguage(language)}

@@ -180,8 +180,6 @@ export function MarkdownCellEditor({
 
   return (
     <div ref={editorContainerRef}>
-      {/* Kept on the editor alone: the format toolbar below is a separate set of tab stops, and
-          Backspace there must never be read as "delete the cell". */}
       <InternalCodeMirrorEditor
         value={text}
         height="auto"
