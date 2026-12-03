@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -153,6 +154,7 @@ type Cfg struct {
 	InstanceName      string
 	ServeFromSubPath  bool
 	StaticRootPath    string
+	staticRootFS      fs.FS
 	Protocol          Scheme
 	ServeOnSocket     bool
 	SocketGid         int
@@ -189,6 +191,9 @@ type Cfg struct {
 	HomePath                   string
 	ProvisioningPath           string
 	PermittedProvisioningPaths []string
+	// HomeFS, when set, replaces HomePath as the source of conf/defaults.ini
+	// and of a relative static root path.
+	HomeFS fs.FS
 	// Grafana API Server
 	DisableControllers bool
 	// Provisioning config
@@ -1410,14 +1415,18 @@ func (cfg *Cfg) loadConfiguration(args CommandLineArgs) (*ini.File, error) {
 	defaultConfigFile := path.Join(cfg.HomePath, "conf/defaults.ini")
 	cfg.configFiles = append(cfg.configFiles, defaultConfigFile)
 
-	// check if config file exists
-	if _, err := os.Stat(defaultConfigFile); os.IsNotExist(err) {
+	defaults, err := fs.ReadFile(cfg.homeFS(), "conf/defaults.ini")
+	if errors.Is(err, fs.ErrNotExist) {
 		fmt.Println("Grafana-server Init Failed: Could not find config defaults, make sure homepath command line parameter is set or working directory is homepath")
+		os.Exit(1)
+	}
+	if err != nil {
+		fmt.Printf("Failed to read defaults.ini, %v\n", err)
 		os.Exit(1)
 	}
 
 	// load defaults
-	parsedFile, err := ini.Load(defaultConfigFile)
+	parsedFile, err := ini.Load(defaults)
 	if err != nil {
 		fmt.Printf("Failed to parse defaults.ini, %v\n", err)
 		os.Exit(1)
@@ -1511,6 +1520,7 @@ func NewCfg() *Cfg {
 		Logger: log.New("settings"),
 		Raw:    ini.Empty(),
 		Azure:  &azsettings.AzureSettings{},
+		HomeFS: EmbeddedHomeFS,
 
 		// Initialize plugin API restriction maps
 		PluginRestrictedAPIsAllowList: make(map[string][]string),
@@ -1586,7 +1596,8 @@ func (cfg *Cfg) validateStaticRootPath() error {
 		return nil
 	}
 
-	if _, err := os.Stat(path.Join(cfg.StaticRootPath, "build")); err != nil {
+	staticRoot, _ := cfg.StaticRootFS()
+	if _, err := fs.Stat(staticRoot, "build"); err != nil {
 		cfg.Logger.Error("Failed to detect generated javascript files in public/build")
 	}
 
@@ -1600,6 +1611,7 @@ func (cfg *Cfg) Load(args CommandLineArgs) error {
 	if err != nil {
 		return err
 	}
+	cfg.ensureTempDir()
 
 	err = cfg.parseINIFile(iniFile)
 	if err != nil {
@@ -2460,6 +2472,9 @@ func (cfg *Cfg) readServerSettings(iniFile *ini.File) error {
 	cfg.EnforceDomain = server.Key("enforce_domain").MustBool(false)
 	staticRoot := valueAsString(server, "static_root_path", "")
 	cfg.StaticRootPath = makeAbsolute(staticRoot, cfg.HomePath)
+	if err := cfg.setStaticRootFS(staticRoot); err != nil {
+		return err
+	}
 
 	if err := cfg.validateStaticRootPath(); err != nil {
 		return err

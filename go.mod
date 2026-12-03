@@ -281,6 +281,7 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6 // @grafana/alerting-backend
 	gocloud.dev v0.46.0 // @grafana/grafana-app-platform-squad
 	gocloud.dev/secrets/hashivault v0.45.0 // @grafana/grafana-operator-experience-squad
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261123192653-4dc4fb521066 // @grafana/grafana-backend-group
 	golang.org/x/mod v0.43.0 // @grafana/grafana-search-and-storage
 	golang.org/x/net v0.63.0 // @grafana/data-sources-plugins
 	golang.org/x/oauth2 v0.38.0 // @grafana/identity-access-team

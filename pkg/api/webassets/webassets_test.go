@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/require"
 
@@ -44,6 +45,20 @@ func TestGetWebAssetsMissingBuildDir(t *testing.T) {
 	assets, err := GetWebAssets(t.Context(), "build-does-not-exist", cfg, license)
 	require.ErrorContains(t, err, "failed to load assets-manifest.json")
 	require.Nil(t, assets)
+}
+
+func TestReadWebAssetsFromFS(t *testing.T) {
+	manifest, err := os.ReadFile("testdata/assets-manifest.json")
+	require.NoError(t, err)
+
+	assets, err := ReadWebAssetsFromFS(fstest.MapFS{
+		"build/assets-manifest.json": {Data: manifest},
+	}, "build/assets-manifest.json")
+	require.NoError(t, err)
+	require.Equal(t, "public/build/runtime.js", assets.JSFiles[0].FilePath)
+
+	_, err = ReadWebAssetsFromFS(fstest.MapFS{}, "build/assets-manifest.json")
+	require.ErrorContains(t, err, "failed to load assets-manifest.json")
 }
 
 func TestReadWebassets(t *testing.T) {

@@ -30,6 +30,8 @@ var enterpriseCommit = bootstrap.DefaultCommitValue
 var buildBranch = "main"
 var buildstamp string
 
+var defaultCommand string
+
 func main() {
 	app := MainApp()
 
@@ -73,6 +75,7 @@ func MainApp() *cli.App {
 			gcli.CLICommand(version),
 			commands.ServerCommand(buildInfo, deps),
 		},
+		DefaultCommand:       defaultCommand,
 		CommandNotFound:      cmdNotFound,
 		EnableBashCompletion: true,
 	}

@@ -2,6 +2,7 @@ package pluginsources
 
 import (
 	"context"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/grafana/grafana/pkg/plugins"
@@ -14,24 +15,28 @@ import (
 type Service struct {
 	cfg            *config.PluginManagementCfg
 	staticRootPath string
+	// staticRootFS is set when the static root comes from setting.Cfg.HomeFS
+	// instead of staticRootPath on disk.
+	staticRootFS fs.FS
 
 	log log.Logger
 }
 
 func ProvideService(cfg *setting.Cfg, pCcfg *config.PluginManagementCfg) *Service {
-	return &Service{
+	s := &Service{
 		cfg:            pCcfg,
 		staticRootPath: cfg.StaticRootPath,
 		log:            log.New("plugin.sources"),
 	}
+	if staticRootFS, fromHomeFS := cfg.StaticRootFS(); fromHomeFS {
+		s.staticRootFS = staticRootFS
+	}
+	return s
 }
 
 func (s *Service) List(_ context.Context) []plugins.PluginSource {
 	r := []plugins.PluginSource{ //nolint:prealloc
-		sources.NewLocalSource(
-			plugins.ClassCore,
-			s.corePluginPaths(),
-		),
+		s.corePluginSource(),
 	}
 	r = append(r, s.externalPluginSources()...)
 	r = append(r, s.pluginSettingSources()...)
@@ -64,6 +69,17 @@ func (s *Service) pluginSettingSources() []plugins.PluginSource {
 	}
 
 	return srcs
+}
+
+func (s *Service) corePluginSource() plugins.PluginSource {
+	if s.staticRootFS != nil {
+		corePlugins, err := fs.Sub(s.staticRootFS, "app/plugins")
+		if err == nil {
+			return sources.NewIOFSSource(plugins.ClassCore, filepath.Join(s.staticRootPath, "app", "plugins"), corePlugins)
+		}
+		s.log.Error("Failed to read core plugins from the static root FS", "error", err)
+	}
+	return sources.NewLocalSource(plugins.ClassCore, s.corePluginPaths())
 }
 
 // corePluginPaths provides a list of the Core plugin file system paths

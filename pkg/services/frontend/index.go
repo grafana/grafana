@@ -7,8 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
-	"os"
+	"path"
 	"path/filepath"
 	"syscall"
 
@@ -111,8 +112,8 @@ func NewIndexProvider(cfg *setting.Cfg, license licensing.Licensing, hooksServic
 	logger := logging.DefaultLogger.With("logger", "index-provider")
 
 	bootScriptPath := filepath.Join(cfg.StaticRootPath, webassets.BuildDir, "boot.js")
-	//nolint:gosec
-	rawBootScript, err := os.ReadFile(bootScriptPath)
+	staticRoot, _ := cfg.StaticRootFS()
+	rawBootScript, err := fs.ReadFile(staticRoot, path.Join(webassets.BuildDir, "boot.js"))
 	if err != nil {
 		return nil, fmt.Errorf("no boot script found at %s: %w", bootScriptPath, err)
 	}

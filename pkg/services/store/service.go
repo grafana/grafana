@@ -82,26 +82,32 @@ func ProvideService(
 	}
 
 	// always exists
-	globalRoots := []storageRuntime{
-		newDiskStorage(RootStorageMeta{
-			ReadOnly: true,
-			Builtin:  true,
-		}, RootStorageConfig{
-			Prefix:      RootPublicStatic,
-			Name:        "Public static files",
-			Description: "Access files from the static public files",
-			Disk: &StorageLocalDiskConfig{
-				Path: cfg.StaticRootPath,
-				Roots: []string{
-					"/testdata/",
-					"/img/",
-					"/build/img/icons/",
-					"/gazetteer/",
-					"/maps/",
-				},
-			},
-		}),
+	publicStaticMeta := RootStorageMeta{
+		ReadOnly: true,
+		Builtin:  true,
 	}
+	publicStaticConfig := RootStorageConfig{
+		Prefix:      RootPublicStatic,
+		Name:        "Public static files",
+		Description: "Access files from the static public files",
+		Disk: &StorageLocalDiskConfig{
+			Path: cfg.StaticRootPath,
+			Roots: []string{
+				"/testdata/",
+				"/img/",
+				"/build/img/icons/",
+				"/gazetteer/",
+				"/maps/",
+			},
+		},
+	}
+	var publicStatic storageRuntime
+	if staticRoot, fromHomeFS := cfg.StaticRootFS(); fromHomeFS {
+		publicStatic = newIOFSStorage(context.Background(), publicStaticMeta, publicStaticConfig, staticRoot)
+	} else {
+		publicStatic = newDiskStorage(publicStaticMeta, publicStaticConfig)
+	}
+	globalRoots := []storageRuntime{publicStatic}
 
 	// Development dashboards
 	if settings.AddDevEnv && cfg.Env != setting.Prod {

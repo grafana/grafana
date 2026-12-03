@@ -34,6 +34,10 @@ func (cr *configReaderImpl) readConfig(ctx context.Context, path string) ([]*plu
 
 	files, err := os.ReadDir(path)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			cr.log.Info("No plugin provisioning directory, skipping", "path", path)
+			return apps, nil
+		}
 		cr.log.Error("Failed to read plugin provisioning files from directory", "path", path, "error", err)
 		return apps, nil
 	}

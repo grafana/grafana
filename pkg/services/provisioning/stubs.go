@@ -1,6 +1,8 @@
 package provisioning
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -27,6 +29,9 @@ func NewStubProvisioning(path string) (StubProvisioningService, error) {
 	}
 
 	cfgs, err := dashboards.ReadDashboardConfig(filepath.Join(path, "dashboards"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return stub, nil
+	}
 	if err != nil {
 		logger.Warn("can't read dashboard provisioning files from directory", "path", filepath.Join(path, "dashboards"), "error", err)
 		return stub, nil

@@ -17,6 +17,7 @@ package httpstatic
 
 import (
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -88,6 +89,20 @@ func newStaticFileSystem(directory string) staticFileSystem {
 
 func (fs staticFileSystem) Open(name string) (http.File, error) {
 	return fs.dir.Open(name)
+}
+
+// FS returns an http.FileSystem that serves fsys, cleaning each name the
+// way http.Dir does.
+func FS(fsys fs.FS) http.FileSystem {
+	return cleanFS{http.FS(fsys)}
+}
+
+type cleanFS struct {
+	fs http.FileSystem
+}
+
+func (c cleanFS) Open(name string) (http.File, error) {
+	return c.fs.Open(path.Clean("/" + name))
 }
 
 func prepareStaticOption(dir string, opt StaticOptions) StaticOptions {

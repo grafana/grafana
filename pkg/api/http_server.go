@@ -12,13 +12,13 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io/fs"
 	stdlog "log"
 	"math/big"
 	"net"
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -711,13 +711,14 @@ func (hs *HTTPServer) addMiddlewaresAndStaticRoutes() {
 	m.UseMiddleware(middleware.Recovery(hs.Cfg, hs.License))
 	m.UseMiddleware(hs.Csrf.Middleware())
 
-	hs.mapStatic(m, hs.Cfg.StaticRootPath, webassets.BuildDir, "public/build")
-	hs.mapStatic(m, hs.Cfg.StaticRootPath, "", "public")
-	hs.mapStatic(m, hs.Cfg.StaticRootPath, "robots.txt", "robots.txt")
-	hs.mapStatic(m, hs.Cfg.StaticRootPath, "mockServiceWorker.js", "mockServiceWorker.js")
+	staticRoot, _ := hs.Cfg.StaticRootFS()
+	hs.mapStatic(m, staticRoot, webassets.BuildDir, "public/build")
+	hs.mapStatic(m, staticRoot, "", "public")
+	hs.mapStatic(m, staticRoot, "robots.txt", "robots.txt")
+	hs.mapStatic(m, staticRoot, "mockServiceWorker.js", "mockServiceWorker.js")
 
 	if hs.Cfg.ImageUploadProvider == "local" {
-		hs.mapStatic(m, hs.Cfg.ImagesDir, "", "/public/img/attachments")
+		hs.mapStatic(m, os.DirFS(hs.Cfg.ImagesDir), "", "/public/img/attachments")
 	}
 
 	if len(hs.Cfg.CustomResponseHeaders) > 0 {
@@ -731,7 +732,11 @@ func (hs *HTTPServer) addMiddlewaresAndStaticRoutes() {
 		m.UseMiddleware(middleware.SubPathRedirect(hs.Cfg))
 	}
 
-	m.UseMiddleware(web.Renderer(filepath.Join(hs.Cfg.StaticRootPath, "views"), "[[", "]]"))
+	views, err := fs.Sub(staticRoot, "views")
+	if err != nil {
+		panic("Renderer: " + err.Error())
+	}
+	m.UseMiddleware(web.RendererFS(views, "[[", "]]"))
 
 	// These endpoints are used for monitoring the Grafana instance
 	// and should not be redirected or rejected.
@@ -863,7 +868,7 @@ func (hs *HTTPServer) apiHealthHandler(ctx *web.Context) {
 	}
 }
 
-func (hs *HTTPServer) mapStatic(m *web.Mux, rootDir string, dir string, prefix string, exclude ...string) {
+func (hs *HTTPServer) mapStatic(m *web.Mux, root fs.FS, dir string, prefix string, exclude ...string) {
 	headers := func(c *web.Context) {
 		c.Resp.Header().Set("Cache-Control", "public, max-age=3600")
 	}
@@ -886,13 +891,20 @@ func (hs *HTTPServer) mapStatic(m *web.Mux, rootDir string, dir string, prefix s
 		}
 	}
 
+	sub, err := fs.Sub(root, path.Join(".", dir))
+	if err != nil {
+		hs.log.Error("Failed to map static directory", "dir", dir, "error", err)
+		return
+	}
+
 	m.Use(httpstatic.Static(
-		path.Join(rootDir, dir),
+		"",
 		httpstatic.StaticOptions{
 			SkipLogging: true,
 			Prefix:      prefix,
 			AddHeaders:  headers,
 			Exclude:     exclude,
+			FileSystem:  httpstatic.FS(sub),
 		},
 	))
 }

@@ -2,7 +2,7 @@ package fswebassets
 
 import (
 	"context"
-	"path/filepath"
+	"path"
 
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/webassets"
@@ -36,7 +36,8 @@ func getCDNRoot(cfg *setting.Cfg, license licensing.Licensing) string {
 
 // New codepath for retrieving web assets URLs for the frontend-service
 func GetWebAssets(ctx context.Context, cfg *setting.Cfg, license licensing.Licensing, buildDir string) (dtos.EntryPointAssets, error) {
-	assetsManifest, err := webassets.ReadWebAssetsFromFile(filepath.Join(cfg.StaticRootPath, buildDir, webassets.AssetsManifestFile))
+	staticRoot, _ := cfg.StaticRootFS()
+	assetsManifest, err := webassets.ReadWebAssetsFromFS(staticRoot, path.Join(buildDir, webassets.AssetsManifestFile))
 	if err != nil {
 		return dtos.EntryPointAssets{}, err
 	}
