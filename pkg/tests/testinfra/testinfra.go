@@ -25,7 +25,6 @@ import (
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
@@ -63,7 +62,7 @@ func findTestLicense() string {
 		filepath.Join(rootDir, "pkg", "extensions", "apiserver", "testdata", "valid", "license.jwt"),
 		filepath.Join(rootDir, "..", "grafana-enterprise", "pkg", "apiserver", "testdata", "valid", "license.jwt"),
 	} {
-		if exists, err := fs.Exists(candidate); err == nil && exists {
+		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 	}
@@ -304,6 +303,8 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 	require.NoError(t, err)
 	logsDir := filepath.Join(tmpDir, "logs")
 	pluginsDir := filepath.Join(tmpDir, "plugins")
+	err = os.MkdirAll(pluginsDir, 0o750)
+	require.NoError(t, err)
 	publicDir := filepath.Join(tmpDir, "public")
 	err = os.MkdirAll(publicDir, 0o750)
 	require.NoError(t, err)
@@ -1140,7 +1141,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 	err = cfg.SaveTo(cfgPath)
 	require.NoError(t, err)
 
-	err = fs.CopyFile(filepath.Join(rootDir, "conf", "defaults.ini"), filepath.Join(cfgDir, "defaults.ini"))
+	err = os.Symlink(filepath.Join(rootDir, "conf", "defaults.ini"), filepath.Join(cfgDir, "defaults.ini"))
 	require.NoError(t, err)
 
 	return tmpDir, cfgPath
