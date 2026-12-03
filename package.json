@@ -294,7 +294,7 @@
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
     "@lezer/lr": "1.4.13",
-    "@lezer/markdown": "1.8.2",
+    "@lezer/markdown": "1.8.3",
     "@locker/near-membrane-dom": "0.19.1",
     "@locker/near-membrane-shared": "0.19.1",
     "@msagl/core": "^1.1.19",
@@ -416,7 +416,7 @@
   "engines": {
     "node": ">= 22 <27"
   },
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.25.1",
   "msw": {
     "workerDirectory": [
       "public"
