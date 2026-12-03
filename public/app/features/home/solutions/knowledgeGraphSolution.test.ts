@@ -43,11 +43,19 @@ const mockAccessibleAppPage = jest.mocked(accessibleAppPage);
 
 // One stack's answer: it has SLOs, services and databases, and no frontend app reports.
 const STACK = {
-  Slo: { total: 427, withInsights: 0 },
+  Slo: {
+    total: 427,
+    withInsights: 0,
+    groups: {
+      o11y_apps_backend: { total: 15, withInsights: 0 },
+      loki: { total: 18, withInsights: 0 },
+      search_storage: { total: 27, withInsights: 0 },
+    },
+  },
   Service: {
     total: 49904,
     withInsights: 5444,
-    byNamespace: {
+    groups: {
       'loki-dev': { total: 30, withInsights: 1 },
       'loki-prod': { total: 8, withInsights: 0 },
       mimir: { total: 900, withInsights: 40 },
@@ -56,7 +64,7 @@ const STACK = {
   Database: {
     total: 1583,
     withInsights: 5,
-    byNamespace: { 'loki-dev': { total: 2, withInsights: 0 }, mimir: { total: 12, withInsights: 1 } },
+    groups: { 'loki-dev': { total: 2, withInsights: 0 }, mimir: { total: 12, withInsights: 1 } },
   },
   Frontend: { total: 0, withInsights: 0 },
 };
@@ -174,6 +182,44 @@ describe('knowledgeGraphSolutions', () => {
     await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
     await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
     // SLOs have no namespace, so who owns namespaces says nothing about them.
+    await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
+  });
+
+  it.each([
+    {
+      name: "a Grafana team's title",
+      memberships: [{ name: 'ff5v8in4', title: 'O11y Apps Backend' }],
+      slos: '15 SLOs',
+    },
+    { name: "a group's name", memberships: [{ name: 'loki' }], slos: '18 SLOs' },
+    {
+      name: "a group's display name",
+      memberships: [{ name: 'grafana-search-storage', displayName: 'Search & Storage' }],
+      slos: '27 SLOs',
+    },
+    {
+      name: 'several teams, added up',
+      memberships: [{ name: 'ff5v8in4', title: 'O11y Apps Backend' }, { name: 'loki' }],
+      slos: '33 SLOs',
+    },
+  ])(
+    'counts the SLOs whose team label matches $name, whatever its case or separators',
+    async ({ memberships, slos }) => {
+      mockOwnership({ memberships });
+      const requests = mockEntityCounts(STACK);
+      const { slo } = cards();
+
+      await expect(slo.stats()).resolves.toEqual({ primary: slos, secondary: 'Labelled for your teams' });
+      expect(requests[0].items[0]).toMatchObject({ entityType: 'Slo', groupBy: ['team_name'] });
+    }
+  );
+
+  it("keeps the stack's SLOs in the user's own view, saying none is labelled for their teams, when no label names one", async () => {
+    mockOwnership({ memberships: [{ name: 'eerxzqe5', title: 'Grafana Frontend Navigation' }] });
+    mockEntityCounts(STACK);
+    const { slo } = cards();
+
+    await expect(slo.stats()).resolves.toEqual({ primary: '427 SLOs', secondary: 'None labelled for your teams' });
     await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
   });
 

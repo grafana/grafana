@@ -21,7 +21,8 @@ import {
   SLO_APP_ID,
 } from 'app/core/appPluginIds';
 
-import { ownedEntityCounts, ownedNamespaces, ownsNoNamespace } from '../ownedScope';
+import { ownedEntityCounts, ownedNamespaces, ownsNoNamespace, ownTeamNames } from '../ownedScope';
+import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
 
 import { type EntityCount, type EntityCounts, fetchEntityCounts, knowledgeGraphDatasource } from './knowledgeGraphData';
 import { accessibleAppPage, openAppLabel } from './pluginPages';
@@ -29,6 +30,18 @@ import { type KnowledgeGraphCardId, type Solution, type SolutionCta } from './ty
 
 const formatCount = getValueFormat('short');
 const formatted = (count: number) => formattedValueToString(formatCount(count));
+
+/**
+ * What makes an entity the user's own: its namespace is one their teams own, or its team label
+ * names one of their teams.
+ */
+type Ownership = 'namespace' | 'team';
+
+// The entity property each kind of ownership reads; the count is split by it.
+const OWNERSHIP_PROPERTY: Record<Ownership, string> = { namespace: 'namespace', team: 'team_name' };
+
+/** Tells whether a group of a split count is the user's own. */
+type OwnGroup = (group: string) => boolean;
 
 /**
  * A card the Knowledge Graph fills in. Whether it shows, its count and its health come from the
@@ -41,8 +54,8 @@ interface KnowledgeGraphCard {
   icon: IconName;
   /** The app the card opens. */
   appId: string;
-  /** The type's entities live in a namespace, so the card counts those the user's teams own when there are any. */
-  namespaced: boolean;
+  /** How the type's entities are owned, when they are: the card then counts the user's own while there are any. */
+  ownedThrough?: Ownership;
   countLabel: (count: number, value: string) => string;
 }
 
@@ -55,7 +68,7 @@ function knowledgeGraphCards(): KnowledgeGraphCard[] {
       title: t('home.solutions.slo.title', 'SLO'),
       icon: 'tachometer-fast',
       appId: SLO_APP_ID,
-      namespaced: false,
+      ownedThrough: 'team',
       countLabel: (count, value) =>
         t('home.solutions.slo.slos', '', {
           count,
@@ -70,7 +83,7 @@ function knowledgeGraphCards(): KnowledgeGraphCard[] {
       title: t('home.solutions.application-observability.title', 'Application Observability'),
       icon: 'application-observability',
       appId: APP_OBSERVABILITY_APP_ID,
-      namespaced: true,
+      ownedThrough: 'namespace',
       countLabel: (count, value) =>
         t('home.solutions.application-observability.services', '', {
           count,
@@ -85,7 +98,7 @@ function knowledgeGraphCards(): KnowledgeGraphCard[] {
       title: t('home.solutions.database-observability.title', 'Database Observability'),
       icon: 'database',
       appId: DATABASE_OBSERVABILITY_APP_ID,
-      namespaced: true,
+      ownedThrough: 'namespace',
       countLabel: (count, value) =>
         t('home.solutions.database-observability.databases', '', {
           count,
@@ -100,7 +113,6 @@ function knowledgeGraphCards(): KnowledgeGraphCard[] {
       title: t('home.solutions.frontend-observability.title', 'Frontend Observability'),
       icon: 'frontend-observability',
       appId: FRONTEND_OBSERVABILITY_APP_ID,
-      namespaced: false,
       countLabel: (count, value) =>
         t('home.solutions.frontend-observability.apps', '', {
           count,
@@ -175,17 +187,16 @@ async function openAppCta(appId: string, appName: string, path = ''): Promise<So
     : null;
 }
 
-// A type's count within `namespaces`, added up from its per-namespace rows.
-function countIn(counts: EntityCounts, namespaces: string[]): EntityCount {
-  const within = { total: 0, withInsights: 0 };
-  for (const namespace of namespaces) {
-    const count = counts.byNamespace.get(namespace);
-    if (count) {
-      within.total += count.total;
-      within.withInsights += count.withInsights;
+// The part of a type's count in the groups that are the user's own.
+function countWhere(counts: EntityCounts, isOwn: OwnGroup): EntityCount {
+  const own = { total: 0, withInsights: 0 };
+  for (const [group, count] of counts.byGroup) {
+    if (isOwn(group)) {
+      own.total += count.total;
+      own.withInsights += count.withInsights;
     }
   }
-  return within;
+  return own;
 }
 
 /**
@@ -195,38 +206,75 @@ function countIn(counts: EntityCounts, namespaces: string[]): EntityCount {
 export function knowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>> {
   const cards = knowledgeGraphCards();
   const datasource = memoize(knowledgeGraphDatasource);
+  // For each kind of ownership, what tells the user's own groups apart; null when the user has
+  // nothing to match them with.
+  const ownGroups = memoize(async (): Promise<Record<Ownership, OwnGroup | null>> => {
+    const [namespaces, teamNames] = await Promise.all([ownedNamespaces(), ownTeamNames()]);
+    const owned = new Set(namespaces);
+    const pattern = tolerantTeamsPattern(teamNames);
+    const teamLabel = pattern === null ? null : teamLabelRegex(pattern);
+    return {
+      namespace: owned.size > 0 ? (namespace) => owned.has(namespace) : null,
+      team: teamLabel && ((label) => teamLabel.test(label)),
+    };
+  });
   const counts = memoize(async (): Promise<Record<string, EntityCounts> | null> => {
     const ds = await datasource();
     if (!ds) {
       return null;
     }
-    // The split by namespace is worth its rows only to a user whose teams own namespaces.
-    const ownsNamespaces = (await ownedNamespaces()).length > 0;
+    // A split is worth its rows only to a user who has something to match them with.
+    const own = await ownGroups();
     return fetchEntityCounts(
       ds,
-      cards.map((card) => ({ entityType: card.entityType, byNamespace: card.namespaced && ownsNamespaces }))
+      cards.map((card) => ({
+        entityType: card.entityType,
+        groupBy: card.ownedThrough && own[card.ownedThrough] ? OWNERSHIP_PROPERTY[card.ownedThrough] : undefined,
+      }))
     );
   });
-  return [...cards.map((card) => entityCountSolution(card, datasource, counts)), serviceCenterSolution(datasource)];
+  return [
+    ...cards.map((card) => entityCountSolution(card, datasource, counts, ownGroups)),
+    serviceCenterSolution(datasource),
+  ];
 }
 
 function entityCountSolution(
   card: KnowledgeGraphCard,
   datasource: () => Promise<DataSourceInstanceListItem | null>,
-  counts: () => Promise<Record<string, EntityCounts> | null>
+  counts: () => Promise<Record<string, EntityCounts> | null>,
+  ownGroups: () => Promise<Record<Ownership, OwnGroup | null>>
 ): Solution<KnowledgeGraphCardId> {
-  // What the card counts: the entities in the namespaces the user's teams own while there are any,
-  // else the stack's. Null when the graph holds none of the type.
+  // What the card counts: the user's own entities of the type while there are any, else the
+  // stack's. Null when the graph holds none of the type.
   const count = memoize(async (): Promise<(EntityCount & { owned: boolean }) | null> => {
     const stack = (await counts())?.[card.entityType];
     if (!stack || stack.total <= 0) {
       return null;
     }
-    const owned = card.namespaced ? countIn(stack, await ownedNamespaces()) : null;
-    return owned && owned.total > 0
-      ? { ...owned, owned: true }
+    const isOwn = card.ownedThrough ? (await ownGroups())[card.ownedThrough] : null;
+    const own = isOwn ? countWhere(stack, isOwn) : null;
+    return own && own.total > 0
+      ? { ...own, owned: true }
       : { total: stack.total, withInsights: stack.withInsights, owned: false };
   });
+
+  // Under the count: whose entities it holds. A type owned through a team label also says when no
+  // label names the user's teams, so a team learns to label its own.
+  const scopeNote = async (owned: boolean): Promise<string | undefined> => {
+    if (card.ownedThrough === 'namespace') {
+      return owned ? t('home.solutions.knowledge-graph.owned', 'In namespaces your teams own') : undefined;
+    }
+    if (card.ownedThrough === 'team') {
+      if (owned) {
+        return t('home.solutions.knowledge-graph.labelled', 'Labelled for your teams');
+      }
+      return (await ownGroups()).team
+        ? t('home.solutions.knowledge-graph.none-labelled', 'None labelled for your teams')
+        : undefined;
+    }
+    return undefined;
+  };
 
   return {
     id: card.id,
@@ -242,8 +290,9 @@ function entityCountSolution(
     // Live only while the graph holds entities of the type.
     datasource: async () => ((await count()) ? datasource() : null),
     needsAttention: async () => ((await count())?.withInsights ?? 0) > 0,
-    // A namespaced type is the user's own only through the namespaces their teams own.
-    ...(card.namespaced && {
+    // Only namespaces can put a card outside the user's own scope: a team label that names no
+    // team of theirs is something to fix, and the card says so instead.
+    ...(card.ownedThrough === 'namespace' && {
       outsideOwnScope: async () => {
         const found = await count();
         if (!found || found.owned) {
@@ -261,7 +310,7 @@ function entityCountSolution(
       }
       return {
         primary: card.countLabel(found.total, formatted(found.total)),
-        secondary: found.owned ? t('home.solutions.knowledge-graph.owned', 'In namespaces your teams own') : undefined,
+        secondary: await scopeNote(found.owned),
       };
     },
     refinedStats: async () => null,

@@ -1,3 +1,5 @@
+import { uniq } from 'lodash';
+
 import { type DataSourceInstanceListItem, store } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -5,7 +7,13 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { ownedScopeResolved } from './analytics/main';
 import { type OwnedScopeResolved } from './analytics/types';
 import { GRAPH_WINDOW_MS, knowledgeGraphDatasource, postToKnowledgeGraph } from './solutions/knowledgeGraphData';
-import { createTtlCachedPromise, DeadlineError, PROBE_TTL_MS, withDeadline } from './solutions/probeUtils';
+import {
+  createTtlCachedPromise,
+  DeadlineError,
+  PROBE_TTL_MS,
+  type TtlCachedPromise,
+  withDeadline,
+} from './solutions/probeUtils';
 
 // The Cypher endpoint gives up after 2s, and the alerts list waits on this lookup.
 const OWNED_SCOPE_TIMEOUT_MS = 2000;
@@ -15,6 +23,9 @@ const MAX_OWNED_NAMESPACES = 300;
 
 // Far more than the kinds of thing a team owns; the endpoint requires a LIMIT.
 const MAX_OWNED_TYPES = 50;
+
+// More teams and groups than anyone belongs to; the endpoint requires a LIMIT.
+const MAX_TEAMS = 100;
 
 /**
  * POC only: an email to resolve ownership for instead of the signed-in user's, so someone who owns
@@ -64,15 +75,14 @@ function ownerEmail(): string {
   return store.get(OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY) || contextSrv.user.email;
 }
 
-// The start of a query for what the user's teams and groups own, matched as `owned`. Each identity
-// source syncs its own user node to the graph, and the email is the one property they share, in
-// whatever casing the source keeps: both sides are lower-cased. The endpoint takes no parameters,
-// so the email goes in as a JSON-escaped, double-quoted literal.
-function ownedBy(email: string, owned: string): string {
-  return (
-    `MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->${owned} ` +
-    `WHERE toLower(u.email) = ${JSON.stringify(email.toLowerCase())} `
-  );
+// The start of a query about the teams and groups the user belongs to, matched as `owner`; `path`
+// carries on from them, to what they own. Each identity source syncs its own user node to the
+// graph, and the email is the one property they share, in whatever casing the source keeps: both
+// sides are lower-cased. The endpoint takes no parameters, so the email goes in as a
+// JSON-escaped, double-quoted literal.
+function fromOwners(email: string, path = ''): string {
+  const user = JSON.stringify(email.toLowerCase());
+  return `MATCH (u:User)<-[:HAS_MEMBER]-(owner)${path} WHERE toLower(u.email) = ${user} `;
 }
 
 /** What one lookup found, and how it settled. */
@@ -99,7 +109,7 @@ async function resolveOwnedNamespaces(): Promise<OwnedLookup> {
 
     const rows = await queryGraph(
       datasource,
-      ownedBy(email, '(ns:Namespace)') +
+      fromOwners(email, '-[:OWNS]->(ns:Namespace)') +
         `RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT ${MAX_OWNED_NAMESPACES}`,
       startedAt
     );
@@ -144,7 +154,7 @@ async function resolveOwnedEntityCounts(): Promise<Record<string, number>> {
     }
     const rows = await queryGraph(
       datasource,
-      ownedBy(email, '(owned)') +
+      fromOwners(email, '-[:OWNS]->(owned)') +
         `RETURN labels(owned) AS type, count(DISTINCT owned) AS entities ORDER BY entities DESC LIMIT ${MAX_OWNED_TYPES}`,
       Date.now()
     );
@@ -163,6 +173,34 @@ async function resolveOwnedEntityCounts(): Promise<Record<string, number>> {
 }
 
 const entityCounts = createTtlCachedPromise(resolveOwnedEntityCounts, PROBE_TTL_MS);
+
+// The names of the teams and groups the user belongs to. Never rejects: a failed lookup finds none.
+async function resolveTeamNames(): Promise<string[]> {
+  try {
+    const email = ownerEmail();
+    const datasource = await knowledgeGraphDatasource();
+    if (!datasource || email === '') {
+      return [];
+    }
+    const rows = await queryGraph(
+      datasource,
+      fromOwners(email) +
+        `RETURN DISTINCT owner.name AS name, owner.title AS title, owner.displayName AS displayName LIMIT ${MAX_TEAMS}`,
+      Date.now()
+    );
+    // A Grafana team is named by its title; a group by its name and by its display name.
+    return uniq(rows.flat().filter((name): name is string => typeof name === 'string' && name !== ''));
+  } catch {
+    return [];
+  }
+}
+
+const teamNames = createTtlCachedPromise(resolveTeamNames, PROBE_TTL_MS);
+
+// Runs a lookup behind the namespaces one in the queue: the alerts list waits on that one.
+function afterNamespaces<T>(lookup: TtlCachedPromise<T>): Promise<T> {
+  return resolution.get().then(() => lookup.get());
+}
 
 function scopeEnabled(): boolean {
   const flags = getFeatureFlagClient();
@@ -203,8 +241,16 @@ export async function ownsNoNamespace(): Promise<boolean> {
  * type. Empty while the Knowledge Graph scope is off or the lookup finds none. Never rejects.
  */
 export function ownedEntityCounts(): Promise<Record<string, number>> {
-  // Behind the namespaces lookup in the queue: the alerts list waits on that one.
-  return scopeEnabled() ? resolution.get().then(() => entityCounts.get()) : Promise.resolve({});
+  return scopeEnabled() ? afterNamespaces(entityCounts) : Promise.resolve({});
+}
+
+/**
+ * The names of the teams and groups the Knowledge Graph says the user belongs to, in every form
+ * it holds: a Grafana team's title, a group's name and its display name. Empty while the
+ * Knowledge Graph scope is off or the lookup finds none. Never rejects.
+ */
+export function ownTeamNames(): Promise<string[]> {
+  return scopeEnabled() ? afterNamespaces(teamNames) : Promise.resolve([]);
 }
 
 // Reset the cached lookups (test seam).
@@ -212,4 +258,5 @@ export function resetOwnedScope(): void {
   resolution.reset();
   ownershipRecorded.reset();
   entityCounts.reset();
+  teamNames.reset();
 }

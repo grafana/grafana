@@ -38,17 +38,21 @@ interface Ownership {
   ownershipRecorded?: boolean;
   /** Entities the user's teams own, counted by type. */
   entities?: Record<string, number>;
+  /** Teams and groups the user belongs to: a Grafana team has a title, a group may have a display name. */
+  memberships?: Array<{ name: string; title?: string; displayName?: string }>;
 }
 
 /**
- * Mocks the graph's Cypher endpoint for the three things the homepage asks it: the namespaces the
- * user's teams own, whether anyone on the stack owns a namespace, and what the teams own by type.
- * Returns each request received, with the uid of the datasource it was sent to.
+ * Mocks the graph's Cypher endpoint for the four things the homepage asks it: the namespaces the
+ * user's teams own, whether anyone on the stack owns a namespace, what the teams own by type, and
+ * which teams the user belongs to. Returns each request received, with the uid of the datasource
+ * it was sent to.
  */
 export function mockOwnership({
   namespaces = [],
   ownershipRecorded = namespaces.length > 0,
   entities = {},
+  memberships = [],
 }: Ownership = {}) {
   const requests: Array<CypherRequestBody & { uid: string }> = [];
   server.use(
@@ -59,6 +63,12 @@ export function mockOwnership({
         return HttpResponse.json({
           columns: ['type', 'entities'],
           rows: Object.entries(entities).map(([type, count]) => [[type], count]),
+        });
+      }
+      if (body.query.includes('owner.title')) {
+        return HttpResponse.json({
+          columns: ['name', 'title', 'displayName'],
+          rows: memberships.map(({ name, title = null, displayName = null }) => [name, title, displayName]),
         });
       }
       // Of the two namespace lookups, only the one for the user names a user.
@@ -90,12 +100,12 @@ interface MockEntityCount {
   withInsights: number;
 }
 
-/** A type's count across the stack, and its rows per namespace for a request that asks for them. */
-type MockEntityCounts = Record<string, MockEntityCount & { byNamespace?: Record<string, MockEntityCount> }>;
+/** A type's count across the stack, and its count per group for a request that splits it by a property. */
+type MockEntityCounts = Record<string, MockEntityCount & { groups?: Record<string, MockEntityCount> }>;
 
 /**
- * Mocks the graph's entity count endpoint with `counts`; a type the request groups by namespace
- * also gets its `byNamespace` rows. Returns each request received.
+ * Mocks the graph's entity count endpoint with `counts`; a type the request splits by a property
+ * also gets a row per entry of its `groups`, under that property. Returns each request received.
  */
 export function mockEntityCounts(counts: MockEntityCounts) {
   const requests: EntityCountRequestBody[] = [];
@@ -106,12 +116,16 @@ export function mockEntityCounts(counts: MockEntityCounts) {
       return HttpResponse.json(
         Object.fromEntries(
           body.items.map(({ entityType, groupBy }) => {
-            const { byNamespace = {}, ...count } = counts[entityType] ?? { total: 0, withInsights: 0 };
-            const groups = Object.entries(byNamespace).map(([namespace, group]) => ({
-              groupedBy: { namespace },
+            const { groups = {}, ...count } = counts[entityType] ?? { total: 0, withInsights: 0 };
+            const [property] = groupBy ?? [];
+            if (property === undefined) {
+              return [entityType, count];
+            }
+            const rows = Object.entries(groups).map(([value, group]) => ({
+              groupedBy: { [property]: value },
               ...group,
             }));
-            return [entityType, groupBy ? { ...count, groupBy: groups } : count];
+            return [entityType, { ...count, groupBy: rows }];
           })
         )
       );

@@ -48,9 +48,9 @@ export interface EntityCount {
   withInsights: number;
 }
 
-/** One type's count across the stack and, for a type counted by namespace, per namespace name. */
+/** One type's count across the stack and, for a type split by a property, per value of that property. */
 export interface EntityCounts extends EntityCount {
-  byNamespace: Map<string, EntityCount>;
+  byGroup: Map<string, EntityCount>;
 }
 
 // Insights raised on the entity itself that report a problem. The other categories report a
@@ -62,9 +62,11 @@ interface CountedEntities {
   withInsights?: unknown;
 }
 
-type EntityCountResponse = Partial<
-  Record<string, CountedEntities & { groupBy?: Array<CountedEntities & { groupedBy?: { namespace?: unknown } }> }>
->;
+interface CountedGroup extends CountedEntities {
+  groupedBy?: Partial<Record<string, unknown>>;
+}
+
+type EntityCountResponse = Partial<Record<string, CountedEntities & { groupBy?: CountedGroup[] }>>;
 
 // A proxy may answer 200 with an HTML page: anything but a number counts as zero.
 function toEntityCount(counted: CountedEntities | undefined): EntityCount {
@@ -73,14 +75,14 @@ function toEntityCount(counted: CountedEntities | undefined): EntityCount {
 }
 
 /**
- * Counts for each type over the last hour, in one request. A type asked for `byNamespace` also
- * comes back split by namespace name: a row per namespace of the stack, from which the caller adds
- * up any set of namespaces. Asking the graph for the count within a list of namespaces instead
- * takes a request per type, each seconds long.
+ * Counts for each type over the last hour, in one request. A type given a `groupBy` property also
+ * comes back split by it: a row per value on the stack, from which the caller adds up any set of
+ * values. Asking the graph for the count within a list of values instead takes a request per
+ * type, each seconds long.
  */
 export async function fetchEntityCounts(
   datasource: Pick<DataSourceInstanceListItem, 'uid'>,
-  types: Array<{ entityType: string; byNamespace: boolean }>
+  types: Array<{ entityType: string; groupBy?: string }>
 ): Promise<Record<string, EntityCounts>> {
   const end = Date.now();
   const response = await withDeadline(PROBE_TIMEOUT_MS, undefined, (signal) =>
@@ -88,10 +90,10 @@ export async function fetchEntityCounts(
       datasource,
       '/v1/search/count',
       {
-        items: types.map(({ entityType, byNamespace }) => ({
+        items: types.map(({ entityType, groupBy }) => ({
           entityType,
           withInsights: PROBLEM_INSIGHTS,
-          ...(byNamespace && { groupBy: ['namespace'] }),
+          groupBy: groupBy === undefined ? undefined : [groupBy],
         })),
         timeCriteria: { start: end - GRAPH_WINDOW_MS, end },
       },
@@ -99,17 +101,19 @@ export async function fetchEntityCounts(
     )
   );
   return Object.fromEntries(
-    types.map(({ entityType }) => {
+    types.map(({ entityType, groupBy }) => {
       const counted = response?.[entityType];
       const groups = counted?.groupBy;
-      const byNamespace = new Map<string, EntityCount>();
-      for (const group of Array.isArray(groups) ? groups : []) {
-        const namespace = group?.groupedBy?.namespace;
-        if (typeof namespace === 'string' && namespace !== '') {
-          byNamespace.set(namespace, toEntityCount(group));
+      const byGroup = new Map<string, EntityCount>();
+      if (groupBy !== undefined && Array.isArray(groups)) {
+        for (const group of groups) {
+          const value = group?.groupedBy?.[groupBy];
+          if (typeof value === 'string' && value !== '') {
+            byGroup.set(value, toEntityCount(group));
+          }
         }
       }
-      return [entityType, { ...toEntityCount(counted), byNamespace }];
+      return [entityType, { ...toEntityCount(counted), byGroup }];
     })
   );
 }

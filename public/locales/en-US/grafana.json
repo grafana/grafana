@@ -12262,6 +12262,8 @@
         "title": "Frontend Observability"
       },
       "knowledge-graph": {
+        "labelled": "Labelled for your teams",
+        "none-labelled": "None labelled for your teams",
         "owned": "In namespaces your teams own",
         "with-insights": "{{value}} with failure, error or saturation insights · last hour"
       },

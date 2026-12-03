@@ -1,5 +1,4 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { uniq } from 'lodash';
 import { useMemo } from 'react';
 import { useAsync } from 'react-use';
 
@@ -18,6 +17,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
 import { ownedNamespaces } from '../ownedScope';
+import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
 
 import { HOME_CARD_MAX_ITEMS } from './constants';
 import { type FilterScope, type FilterSelection, resolveFilterScope } from './filterSelection';
@@ -27,24 +27,6 @@ import { severityLevelRank } from './severity';
 /** Canonical severity level for an alert, tolerant of a missing severity label so the card never crashes. */
 function alertSeverityLevel(alert: AlertmanagerAlert) {
   return canonicalSeverity(alert.labels.severity ?? '');
-}
-
-// Any run of separator characters between or around the name's letter/digit runs.
-// Alertmanager compiles matchers with Go's RE2, which supports \p{...} classes;
-// don't reuse this pattern in a JS RegExp without the `u` flag.
-const SEPARATORS = '[^\\p{L}\\p{N}]*';
-
-/**
- * Regex pattern matching any labeling convention of a team name: only the
- * letter/digit runs must appear, with arbitrary separators (or none) between
- * and around them. "Team (US)" matches "Team (US)", "team-us" or "TeamUS" —
- * but not "team-us-2", since Alertmanager anchors regex matchers.
- * Null for names without any letters or digits.
- */
-function toTolerantPattern(teamName: string): string | null {
-  // Runs of letters/digits contain no regex metacharacters, so no escaping is needed.
-  const runs = teamName.match(/[\p{L}\p{N}]+/gu);
-  return runs && SEPARATORS + runs.join(SEPARATORS) + SEPARATORS;
 }
 
 // Alertmanager takes matchers only in the query string. A matcher of up to this many encoded
@@ -95,11 +77,10 @@ function buildNamespaceMatchers(namespaces: string[]): Matcher[] {
 
 /** The user's own alerts: those labelled with one of their teams, and those in a namespace their teams own. */
 function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[]): AlertFilter {
-  const patterns = uniq(teamNames.map(toTolerantPattern).filter((p): p is string => p !== null));
-  if (patterns.length === 0) {
+  const pattern = tolerantTeamsPattern(teamNames);
+  if (pattern === null) {
     return { requests: requestPerMatcher(namespaceMatchers) };
   }
-  const pattern = patterns.join('|');
   // (?i) (a Go RE2 inline flag): the label's casing is as unpredictable as its separators.
   const teamMatcher = { name: 'team', value: `(?i)${pattern}`, isRegex: true, isEqual: true };
   // Past the limit the own-teams filter runs in the browser, on a request for every alert; that
@@ -196,8 +177,7 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     if (!fetchedAlerts || !clientTeamPattern) {
       return fetchedAlerts;
     }
-    // `u` for the \p{...} classes and `i` for RE2's (?i); anchored like Alertmanager's regex matchers.
-    const teamRegex = new RegExp(`^(?:${clientTeamPattern})$`, 'iu');
+    const teamRegex = teamLabelRegex(clientTeamPattern);
     // The request for every alert returns the ones in owned namespaces too, so they are kept here.
     const owned = new Set(namespaces);
     return fetchedAlerts.filter(

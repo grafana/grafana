@@ -20,6 +20,7 @@ import {
   ownedEntityCounts,
   ownedNamespaces,
   ownsNoNamespace,
+  ownTeamNames,
   resetOwnedScope,
 } from './ownedScope';
 
@@ -293,6 +294,44 @@ describe('ownedEntityCounts', () => {
   });
 });
 
+describe('ownTeamNames', () => {
+  it('names the teams and groups the user belongs to, in every form the graph holds', async () => {
+    const requests = mockOwnership({
+      memberships: [
+        { name: 'ff5v8in4', title: 'O11y Apps Backend' },
+        { name: 'loki-squad', displayName: 'Loki Squad' },
+        { name: 'all-staff', displayName: 'all-staff' },
+      ],
+    });
+
+    await expect(ownTeamNames()).resolves.toEqual([
+      'ff5v8in4',
+      'O11y Apps Backend',
+      'loki-squad',
+      'Loki Squad',
+      'all-staff',
+    ]);
+    // It lets the namespaces lookup go first, which the alerts list waits on.
+    expect(requests.map((request) => request.query)).toEqual([
+      expect.stringContaining('(ns:Namespace)'),
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner) WHERE toLower(u.email) = "jo@example.com" RETURN DISTINCT owner.name AS name, owner.title AS title, owner.displayName AS displayName LIMIT 100',
+    ]);
+  });
+
+  it.each([
+    {
+      name: 'the lookup fails',
+      arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
+    },
+    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
+  ])('finds no team, rather than rejecting, when $name', async ({ arrange }) => {
+    mockOwnership({ memberships: [{ name: 'loki-squad' }] });
+    arrange();
+
+    await expect(ownTeamNames()).resolves.toEqual([]);
+  });
+});
+
 describe('the lookups together', () => {
   it('reach the graph one at a time, since it refuses a third query while two run', async () => {
     let inFlight = 0;
@@ -306,7 +345,7 @@ describe('the lookups together', () => {
       })
     );
 
-    await Promise.all([ownedNamespaces(), ownedEntityCounts(), ownsNoNamespace()]);
+    await Promise.all([ownedNamespaces(), ownedEntityCounts(), ownsNoNamespace(), ownTeamNames()]);
 
     expect(most).toBe(1);
   });
