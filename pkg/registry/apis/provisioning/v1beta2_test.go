@@ -79,7 +79,7 @@ func testV1beta2Repository() *v1beta2.Repository {
 func TestV1beta2StorageSerializer(t *testing.T) {
 	_, scheme := newV1beta2TestBuilder(t, &APIBuilder{})
 	serializer := &v1beta2StorageSerializer{scheme: scheme}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("persists the storage version", func(t *testing.T) {
 		raw, err := serializer.Encode(ctx, testV1beta2Repository())
@@ -187,7 +187,7 @@ func repositoryAttributes(obj, old runtime.Object, op admission.Operation) admis
 
 func TestV1beta2Admission(t *testing.T) {
 	_, scheme := newV1beta2TestBuilder(t, &APIBuilder{})
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("mutates the storage version and copies the result back", func(t *testing.T) {
 		inner := &recordingAdmission{mutate: func(a admission.Attributes) {
@@ -359,7 +359,7 @@ func TestV1beta2APIBuilder(t *testing.T) {
 	})
 
 	t.Run("allows service identities", func(t *testing.T) {
-		ctx, _ := identity.WithServiceIdentity(context.Background(), 1)
+		ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 		decision, _, err := newV1beta2APIBuilder(&APIBuilder{}).GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{Resource: "repositories"})
 		require.NoError(t, err)
 		assert.Equal(t, authorizer.DecisionAllow, decision)
