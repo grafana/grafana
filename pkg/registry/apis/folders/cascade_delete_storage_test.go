@@ -2329,15 +2329,6 @@ func TestCheckFolderContentsAccess(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(err))
 	})
 
-	t.Run("a failing access check is returned as is, not reported as a denial", func(t *testing.T) {
-		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false})
-		boom := errors.New("authz down")
-		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{err: boom}}
-		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
-		require.ErrorIs(t, err, boom)
-		require.False(t, apierrors.IsForbidden(err))
-	})
-
 	t.Run("denies when folders:delete is not allowed", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false})
 		ac := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
@@ -2358,12 +2349,13 @@ func TestCheckFolderContentsAccess(t *testing.T) {
 		require.True(t, apierrors.IsForbidden(err))
 	})
 
-	t.Run("surfaces Check transport error", func(t *testing.T) {
+	t.Run("surfaces Check transport error as is, not as a denial", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false})
-		ac := &recordingAccessClient{err: errors.New("boom")}
-		s := &cascadeDeleteStorage{accessClient: ac}
+		boom := errors.New("boom")
+		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{err: boom}}
 		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
-		require.ErrorContains(t, err, "boom")
+		require.ErrorIs(t, err, boom)
+		require.False(t, apierrors.IsForbidden(err))
 	})
 }
 

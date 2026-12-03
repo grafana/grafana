@@ -589,54 +589,53 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		poll(t, func() bool { return e.getFolder("e2e-fail") == nil })
 		require.False(t, e.dashboardExists(bad))
 	})
-	// The controller deletes the contents as its own identity, so the requester's access to them is
-	// checked when the delete is requested: alert.rules:delete, dashboards:delete, and variables:delete
-	// on the folder, and folders:write on the folder.
-	userWithActions := func(t *testing.T, name string, actions ...string) *dynamic.DynamicClient {
+	userOn := func(t *testing.T, name, folderUID string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
-			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: "e2e-" + name + "-top",
+			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: folderUID,
 		}})
 		c, err := dynamic.NewForConfig(u.NewRestConfig())
 		require.NoError(t, err)
 		return c
 	}
-	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
-		t.Helper()
-		return userWithActions(t, name, append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
-			dashboards.ActionDashboardsRead}, extra...)...)
-	}
+	// The controller deletes the contents as its own identity, so the requester's access to them is
+	// checked when the delete is requested. fullGrant is everything that check needs: alert.rules:delete,
+	// dashboards:delete and variables:delete on the folder, and folders:write on the folder. Each denial
+	// case removes exactly one action.
+	fullGrant := []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead,
+		dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}
 
 	for _, tc := range []struct {
 		name    string
 		uid     string
-		granted []string
+		without string
 	}{
-		{"delete access to alert rules", "rules", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionVariablesDelete}},
-		{"delete access to dashboards", "dash", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}},
-		{"delete access to variables", "vars", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete}},
-		{"delete access to the folder itself", "self", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}},
-		{"write access to the folder", "write", []string{folder.ActionFoldersRead, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}},
+		{"delete access to alert rules", "rules", accesscontrol.ActionAlertingRuleDelete},
+		{"delete access to dashboards", "dash", dashboards.ActionDashboardsDelete},
+		{"delete access to variables", "vars", accesscontrol.ActionVariablesDelete},
+		{"delete access to the folder itself", "self", folder.ActionFoldersDelete},
+		{"write access to the folder", "write", folder.ActionFoldersWrite},
 	} {
 		t.Run("a delete without "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
 			name := "denied-" + tc.uid
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
-			e.createFolder("e2e-"+name+"-b", "e2e-"+name+"-a")
-			e.createDashboards("e2e-"+name+"-b", "e2e-"+name+"-b1")
-			e.waitIndexed("e2e-"+name+"-a", 1)
-			user := userWithActions(t, name, tc.granted...)
+			user := userOn(t, name, "e2e-"+name+"-top", slices.DeleteFunc(slices.Clone(fullGrant), func(a string) bool { return a == tc.without })...)
 
-			startController(t, nil)
+			before := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, before)
 			zero := int64(0)
 			err := user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-"+name+"-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
 			require.True(t, apierrors.IsForbidden(err), "expected 403: %v", err)
 
-			require.Never(t, func() bool {
-				a := e.getFolder("e2e-" + name + "-a")
-				return a == nil || a.DeletionTimestamp != nil || e.getFolder("e2e-"+name+"-b") == nil || !e.dashboardExists("e2e-"+name+"-b1")
-			}, 3*time.Second, 100*time.Millisecond, "a rejected delete must not mark the folder or touch its contents")
+			// The controller only acts on a folder the API has marked for deletion, so an unchanged folder
+			// means it had nothing to act on and there is no need to run it or wait.
+			after := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, after, "a rejected delete must not remove the folder")
+			require.Equal(t, before.UID, after.UID)
+			require.Equal(t, before.ResourceVersion, after.ResourceVersion, "a rejected delete must not modify the folder")
+			require.Nil(t, after.DeletionTimestamp)
 		})
 	}
 
@@ -651,8 +650,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		e.waitIndexed("e2e-allowed-a", 2)
 		e.waitIndexed("e2e-allowed-b", 1)
 		e.waitIndexed("e2e-allowed-c", 1)
-		user := userWith(t, "allowed", accesscontrol.ActionAlertingRuleDelete, dashboards.ActionDashboardsDelete,
-			accesscontrol.ActionVariablesDelete)
+		user := userOn(t, "allowed", "e2e-allowed-top", fullGrant...)
 
 		startController(t, nil)
 		zero := int64(0)
@@ -666,6 +664,27 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			require.False(t, e.dashboardExists(d), "dashboard %s should be gone", d)
 		}
 		require.NotNil(t, e.getFolder("e2e-allowed-top"), "the parent must be left alone")
+	})
+
+	t.Run("a delete needs no access to the parent when the grant is scoped to the folder", func(t *testing.T) {
+		e := newEnv(t)
+		e.createFolder("e2e-scoped-top", "")
+		e.createFolder("e2e-scoped-a", "e2e-scoped-top")
+		e.createFolder("e2e-scoped-b", "e2e-scoped-a")
+		e.createDashboards("e2e-scoped-b", "e2e-scoped-b1")
+		e.waitIndexed("e2e-scoped-a", 1)
+		e.waitIndexed("e2e-scoped-b", 1)
+		// Granted on -a only: nothing on -top, so a check that required folders:write on the parent would fail.
+		user := userOn(t, "scoped", "e2e-scoped-a", fullGrant...)
+
+		startController(t, nil)
+		zero := int64(0)
+		require.NoError(t, user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-scoped-a", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+
+		poll(t, func() bool { return e.getFolder("e2e-scoped-a") == nil })
+		require.Nil(t, e.getFolder("e2e-scoped-b"))
+		require.False(t, e.dashboardExists("e2e-scoped-b1"))
+		require.NotNil(t, e.getFolder("e2e-scoped-top"), "the parent must be left alone")
 	})
 }
 
