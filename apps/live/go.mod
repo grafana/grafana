@@ -13,7 +13,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/grafana-app-sdk v0.63.7
 	github.com/grafana/grafana-plugin-sdk-go v0.303.1
-	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261022000032-e40de7898e1c
+	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/grafana/grafana/pkg/infra/log v0.0.0-20261022000032-e40de7898e1c
 	github.com/influxdata/line-protocol v0.0.0-20210922203350-b1ad95c89adf
 	github.com/json-iterator/go v1.1.12
