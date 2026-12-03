@@ -10,17 +10,18 @@ import { type IconName, Button, Icon, Stack, Text, Dropdown, Menu, useTheme2, us
 import { useStoredString } from 'app/core/hooks/useStored';
 
 import { ctaClicked } from '../analytics/main';
-import { type Solution } from '../solutions/types';
+import { type OverviewSolution } from '../solutions/types';
 
 import { GetStarted } from './GetStarted';
 import { SolutionGridSkeleton, Solutions } from './Solutions';
-import { groupOverviewCards } from './solutionGroups';
+import { groupOverviewCards, ownOverviewCards } from './solutionGroups';
 import { useGuides } from './useGuides';
 import { useOverviewPlacement } from './useOverviewPlacement';
 
 const HOME_OVERVIEW_OPTION_LOCAL_STORAGE_KEY = 'grafana.home.overview.option';
 
 const GET_STARTED_OPTION_VALUE = 'get-started';
+const OWN_SOLUTIONS_OPTION_VALUE = 'own-solutions';
 
 interface Option {
   value: string;
@@ -31,7 +32,7 @@ interface Option {
 }
 
 interface OverviewProps {
-  solutions: Solution[];
+  solutions: OverviewSolution[];
 }
 
 export function Overview({ solutions }: OverviewProps) {
@@ -40,11 +41,30 @@ export function Overview({ solutions }: OverviewProps) {
   const styles = useStyles2(getStyles);
   const guides = useGuides();
   const groups = useMemo(() => groupOverviewCards(cards), [cards]);
+  // The default view shows these; a card outside what the user's teams own waits under All solutions.
+  const ownCards = useMemo(() => ownOverviewCards(cards), [cards]);
+  const someOutside = ownCards.length < cards.length;
   // Get started is offered while guides load and once any exist; settled-empty guides drop it.
   const guidesOffered = !guides || guides.length > 0;
 
   const options = useMemo<Option[]>(
     () => [
+      // Offered only while it differs from All solutions.
+      ...(someOutside
+        ? [
+            {
+              value: OWN_SOLUTIONS_OPTION_VALUE,
+              label: t('home.overview.options.own', 'Your solutions'),
+              content: (
+                <Solutions
+                  cards={ownCards}
+                  pendingCount={pendingCount}
+                  emptyMessage={t('home.overview.empty.own', 'No solutions cover what your teams own.')}
+                />
+              ),
+            },
+          ]
+        : []),
       {
         value: 'all-solutions',
         label: t('home.overview.options.all', 'All solutions'),
@@ -101,11 +121,11 @@ export function Overview({ solutions }: OverviewProps) {
           ]
         : []),
     ],
-    [cards, pendingCount, groups, guides, guidesOffered]
+    [cards, ownCards, someOutside, pendingCount, groups, guides, guidesOffered]
   );
   const [storedRaw, setStored] = useStoredString(HOME_OVERVIEW_OPTION_LOCAL_STORAGE_KEY, '');
   const settled = pendingCount === 0;
-  const anyLive = cards.some((card) => card.kind === 'live');
+  const anyLive = ownCards.some((card) => card.kind === 'live');
   // The unset default is computed from settled cards and guides; keep the filter hidden until
   // then so its label never flips (e.g. All solutions → Get started) in front of the user.
   const optionsSettled = settled && guides !== undefined;

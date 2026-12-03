@@ -12031,7 +12031,8 @@
         "all": "No solutions were found.",
         "attention": "No solutions need attention.",
         "available": "No available solutions to show yet.",
-        "enabled": "No enabled solutions with recent activity were found."
+        "enabled": "No enabled solutions with recent activity were found.",
+        "own": "No solutions cover what your teams own."
       },
       "get-started": {
         "cards": {
@@ -12110,7 +12111,8 @@
         "attention": "Needs attention",
         "available": "Available solutions",
         "enabled": "Enabled solutions",
-        "get-started": "Get started"
+        "get-started": "Get started",
+        "own": "Your solutions"
       },
       "status": {
         "attention": "Needs attention",
@@ -12228,11 +12230,21 @@
       "title": "Recommendations for your stack"
     },
     "solutions": {
+      "application-observability": {
+        "services_one": "{{value}} service",
+        "services_other": "{{value}} services",
+        "title": "Application Observability"
+      },
       "cta": {
         "enable": "Enable",
         "open-app": "Open {{appName}}",
         "open-explore": "Open in Explore",
         "set-up": "Set up"
+      },
+      "database-observability": {
+        "databases_one": "{{value}} database",
+        "databases_other": "{{value}} databases",
+        "title": "Database Observability"
       },
       "filter": {
         "badge-ignored": "Filters not applied",
@@ -12243,6 +12255,15 @@
         "no-match-hint": "Adjust the filters",
         "save": "Save",
         "save-failed": "Could not save to browser storage. Try again."
+      },
+      "frontend-observability": {
+        "apps_one": "{{value}} app",
+        "apps_other": "{{value}} apps",
+        "title": "Frontend Observability"
+      },
+      "knowledge-graph": {
+        "owned": "In namespaces your teams own",
+        "with-insights": "{{value}} with failure, error or saturation insights · last hour"
       },
       "kubernetes": {
         "alerts-firing_one": "{{value}} alert firing",
@@ -12322,6 +12343,25 @@
         "stats-hosts_one": "active · {{count}} host",
         "stats-hosts_other": "active · {{count}} hosts",
         "title": "Metrics & infrastructure"
+      },
+      "service-center": {
+        "apis_one": "{{value}} API",
+        "apis_other": "{{value}} APIs",
+        "components_one": "{{value}} component",
+        "components_other": "{{value}} components",
+        "domains_one": "{{value}} domain",
+        "domains_other": "{{value}} domains",
+        "owned": "Owned by your teams",
+        "resources_one": "{{value}} resource",
+        "resources_other": "{{value}} resources",
+        "systems_one": "{{value}} system",
+        "systems_other": "{{value}} systems",
+        "title": "Service Center"
+      },
+      "slo": {
+        "slos_one": "{{value}} SLO",
+        "slos_other": "{{value}} SLOs",
+        "title": "SLO"
       },
       "synthetics": {
         "checks_one": "{{value}} check",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { type Solution, type SolutionId } from '../solutions/types';
+import { type OverviewSolution } from '../solutions/types';
 
 import { type OverviewCard, resolveOverviewCard } from './solutionGroups';
 
@@ -18,14 +18,14 @@ export interface OverviewPlacement {
  * recreated under the same id (new inputs) reloads in place, and solutions no longer in the set
  * are simply never read.
  */
-export function useOverviewPlacement(solutions: Solution[]): OverviewPlacement {
+export function useOverviewPlacement(solutions: OverviewSolution[]): OverviewPlacement {
   // Keyed by id, not identity: a solution recreated for new inputs (the Kubernetes filter) reloads
   // in its own slot instead of rejoining the pending skeletons.
-  const [placed, setPlaced] = useState(() => new Map<SolutionId, OverviewCard | null>());
+  const [placed, setPlaced] = useState(() => new Map<OverviewSolution['id'], OverviewCard | null>());
   // Newest placement per solution: an older one that settles later must not overwrite it.
-  const latest = useRef(new Map<SolutionId, Promise<OverviewCard | null>>());
+  const latest = useRef(new Map<OverviewSolution['id'], Promise<OverviewCard | null>>());
 
-  const place = useCallback((solution: Solution) => {
+  const place = useCallback((solution: OverviewSolution) => {
     // A recreated live solution holds its slot as a skeleton while its fresh facts settle; the same
     // object placed again (a recreated solutions array) keeps its card.
     setPlaced((prev) => {

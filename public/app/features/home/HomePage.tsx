@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 
 import { OrgRole, PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
@@ -19,6 +19,7 @@ import { HomePageFrame } from './HomePageFrame';
 import { Overview } from './Overview/Overview';
 import { Recommendations } from './Recommendations/Recommendations';
 import { homepageViewed } from './analytics/main';
+import { useKnowledgeGraphSolutions } from './solutions/knowledgeGraphSolution';
 import { useHomepageSolutions } from './useHomepageSolutions';
 
 /**
@@ -27,6 +28,9 @@ import { useHomepageSolutions } from './useHomepageSolutions';
  */
 export default function HomePage() {
   const solutions = useHomepageSolutions();
+  const graphCards = useKnowledgeGraphSolutions();
+  // One stable list: the Overview places every solution again whenever it is handed a new one.
+  const overviewSolutions = useMemo(() => [...solutions.solutions, ...graphCards], [solutions.solutions, graphCards]);
   // Onboarding for org members; anonymous or no-org users can't act on it, so skip the sections and their probes.
   const showSolutions = contextSrv.isSignedIn && contextSrv.user.orgRole !== OrgRole.None;
 
@@ -82,7 +86,7 @@ export default function HomePage() {
               <Recommendations solutions={solutions} />
             </ErrorBoundaryAlert>
             <ErrorBoundaryAlert boundaryName="home-overview">
-              <Overview solutions={solutions.solutions} />
+              <Overview solutions={overviewSolutions} />
             </ErrorBoundaryAlert>
           </>
         )}

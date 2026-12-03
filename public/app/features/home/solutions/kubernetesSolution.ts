@@ -67,7 +67,8 @@ export function kubernetesDetection(): () => Promise<SignalDetection> {
 export function kubernetesSolution(
   /** The scope the card applies on the datasource it resolved; null is the whole fleet. */
   scopeOn: (ds: DataSourceInstanceListItem) => Promise<KubernetesScope | null>,
-  detect: () => Promise<SignalDetection> = kubernetesDetection()
+  detect: () => Promise<SignalDetection> = kubernetesDetection(),
+  outsideOwnScope: () => Promise<boolean> = async () => false
 ): Solution {
   const datasource = async () => (await detect()).datasource;
   // Looked up once, so every fact and the no-match hint read the same scope.
@@ -111,6 +112,7 @@ export function kubernetesSolution(
     signal,
     datasource,
     needsAttention,
+    outsideOwnScope,
     offer: solutionOffer(signal, {
       appId: KUBERNETES_APP_ID,
       description: t(

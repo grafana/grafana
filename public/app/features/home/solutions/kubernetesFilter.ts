@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
-import { ownedNamespaces } from '../ownedScope';
+import { ownedNamespaces, ownsNoNamespace } from '../ownedScope';
 
 import { hasSelection, type KubernetesScope } from './kubernetesData';
 import { fetchLabelValues } from './promQuery';
@@ -51,6 +51,15 @@ export function kubernetesScope(
     case 'filter':
       return async (ds) => scopeFor(stored.filter, ds);
   }
+}
+
+/**
+ * Whether the card falls outside what the user's teams own: nothing is stored for it, and the
+ * Knowledge Graph says they own no namespace. Anything stored is the user's own pick of what the
+ * card shows, so it stays theirs.
+ */
+export function kubernetesOutsideOwnScope(raw: string): () => Promise<boolean> {
+  return readStoredScope(raw, parseKubernetesFilter).kind === 'default' ? ownsNoNamespace : async () => false;
 }
 
 /** Human summary for tooltips: non-empty parts joined with ' · '. */

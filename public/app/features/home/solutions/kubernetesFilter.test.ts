@@ -1,9 +1,14 @@
 import { type DataSourceApi } from '@grafana/data';
 import { getDataSourceInstance } from '@grafana/runtime';
 
-import { ownedNamespaces } from '../ownedScope';
+import { ownedNamespaces, ownsNoNamespace } from '../ownedScope';
 
-import { fetchKubernetesLabelValues, kubernetesScope, parseKubernetesFilter } from './kubernetesFilter';
+import {
+  fetchKubernetesLabelValues,
+  kubernetesOutsideOwnScope,
+  kubernetesScope,
+  parseKubernetesFilter,
+} from './kubernetesFilter';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -11,10 +16,11 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 // The Knowledge Graph lookup is a network call with tests of its own.
-jest.mock('../ownedScope', () => ({ ownedNamespaces: jest.fn() }));
+jest.mock('../ownedScope', () => ({ ownedNamespaces: jest.fn(), ownsNoNamespace: jest.fn() }));
 
 const mockGetDataSourceInstance = jest.mocked(getDataSourceInstance);
 const mockOwnedNamespaces = jest.mocked(ownedNamespaces);
+const mockOwnsNoNamespace = jest.mocked(ownsNoNamespace);
 const getTagValues = jest.fn();
 
 const stored = {
@@ -31,6 +37,8 @@ beforeEach(() => {
   mockGetDataSourceInstance.mockResolvedValue({ getTagValues } as unknown as DataSourceApi);
   mockOwnedNamespaces.mockReset();
   mockOwnedNamespaces.mockResolvedValue([]);
+  mockOwnsNoNamespace.mockReset();
+  mockOwnsNoNamespace.mockResolvedValue(false);
 });
 
 describe('parseKubernetesFilter', () => {
@@ -80,6 +88,26 @@ describe('kubernetesScope', () => {
 
     await expect(kubernetesScope(raw)({ uid: 'uid-a' })).resolves.toBeNull();
     expect(mockOwnedNamespaces).not.toHaveBeenCalled();
+  });
+});
+
+describe('kubernetesOutsideOwnScope', () => {
+  it("follows what the graph says the user's teams own while nothing is stored", async () => {
+    mockOwnsNoNamespace.mockResolvedValue(true);
+    await expect(kubernetesOutsideOwnScope('')()).resolves.toBe(true);
+
+    mockOwnsNoNamespace.mockResolvedValue(false);
+    await expect(kubernetesOutsideOwnScope('')()).resolves.toBe(false);
+  });
+
+  it.each([
+    { name: 'a stored filter', raw: JSON.stringify(stored) },
+    { name: 'a pick of the whole fleet', raw: 'all' },
+  ])("keeps the card the user's own for $name, without asking the graph", async ({ raw }) => {
+    mockOwnsNoNamespace.mockResolvedValue(true);
+
+    await expect(kubernetesOutsideOwnScope(raw)()).resolves.toBe(false);
+    expect(mockOwnsNoNamespace).not.toHaveBeenCalled();
   });
 });
 

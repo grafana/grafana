@@ -117,6 +117,29 @@ describe('Overview', () => {
     expect(screen.getByRole('button', { name: /all solutions/i })).toBeInTheDocument();
   });
 
+  it("leaves a solution outside what the user's teams own out of the default view, and shows it under All solutions", async () => {
+    const metrics = stubSolution('metrics', {
+      title: 'Metrics & infrastructure',
+      datasource: async () => stubDatasource,
+    });
+    const kubernetes = stubSolution('kubernetes', {
+      title: 'Kubernetes Monitoring',
+      datasource: async () => stubDatasource,
+      outsideOwnScope: async () => true,
+    });
+
+    const { user } = render(<Overview solutions={[metrics, kubernetes]} />);
+
+    expect(await screen.findByRole('heading', { name: metrics.title })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: kubernetes.title })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /your solutions/i }));
+    await user.click(screen.getByRole('menuitem', { name: 'All solutions' }));
+
+    expect(await screen.findByRole('heading', { name: kubernetes.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: metrics.title })).toBeInTheDocument();
+  });
+
   it('respects a stored preference over the empty-instance default', async () => {
     mockUseGuides.mockReturnValue([guide]);
     window.localStorage.setItem('grafana.home.overview.option', 'all-solutions');

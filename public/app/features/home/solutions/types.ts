@@ -34,8 +34,8 @@ interface SolutionAlert {
   details?: string[];
 }
 
-interface SolutionIdentity {
-  id: SolutionId;
+interface SolutionIdentity<TId extends string> {
+  id: TId;
   title: string;
   icon: IconName;
 }
@@ -53,13 +53,18 @@ export interface SolutionOffer {
  * A solution exposes lazy facts and owns any work shared between them. Each homepage section
  * requests only what it needs, derives its own presentation, and decides how rejected facts degrade.
  */
-export type Solution = SolutionIdentity & {
+export type Solution<TId extends string = SolutionId> = SolutionIdentity<TId> & {
   /** Producers settle failures to 'unknown'; consumers guard the boundary anyway. */
   signal: () => Promise<SignalStatus>;
   /** The datasource carrying the data; null when the solution has none to render from. */
   datasource: () => Promise<DataSourceInstanceListItem | null>;
   /** Whether the solution belongs in the Overview's attention group. */
   needsAttention: () => Promise<boolean>;
+  /**
+   * Whether the card falls outside what the user's teams own, so the Overview's default view
+   * leaves it out. A solution with no notion of ownership has none.
+   */
+  outsideOwnScope?: () => Promise<boolean>;
   stats: () => Promise<SolutionStats | null>;
   /** Slower, richer stats for the same card; readers prefer these once they resolve. */
   refinedStats: () => Promise<SolutionStats | null>;
@@ -69,3 +74,14 @@ export type Solution = SolutionIdentity & {
   alert: () => Promise<SolutionAlert | null>;
   offer: () => Promise<SolutionOffer | null>;
 };
+
+/** Overview cards the Knowledge Graph fills in. They are not homepage solutions: only the Overview places them. */
+export type KnowledgeGraphCardId =
+  | 'slo'
+  | 'application-observability'
+  | 'frontend-observability'
+  | 'database-observability'
+  | 'service-center';
+
+/** What the Overview places: a homepage solution, or a card the Knowledge Graph fills in. */
+export type OverviewSolution = Solution<SolutionId | KnowledgeGraphCardId>;

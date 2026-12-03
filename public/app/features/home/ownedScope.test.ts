@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 
 import { getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -8,8 +8,14 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { ownedScopeResolved } from './analytics/main';
-import { CYPHER_PATH, knowledgeGraphDatasource, mockOwnedNamespaces } from './mockKnowledgeGraphApi';
-import { OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY, ownedNamespaces, resetOwnedScope } from './ownedScope';
+import { CYPHER_PATH, knowledgeGraphDatasource, mockOwnedNamespaces, mockOwnership } from './mockKnowledgeGraphApi';
+import {
+  OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY,
+  ownedEntityCounts,
+  ownedNamespaces,
+  ownsNoNamespace,
+  resetOwnedScope,
+} from './ownedScope';
 
 // The datasource registry is not available under Jest, so the listing is stubbed.
 jest.mock('@grafana/runtime', () => ({
@@ -167,5 +173,103 @@ describe('ownedNamespaces', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('ownsNoNamespace', () => {
+  it('is true when the graph answers that the teams own none, on a stack that records who owns namespaces', async () => {
+    const requests = mockOwnedNamespaces([], true);
+
+    await expect(ownsNoNamespace()).resolves.toBe(true);
+    expect(requests.map((request) => request.query)).toEqual([
+      expect.stringContaining('(u:User)'),
+      'MATCH (owner)-[:OWNS]->(ns:Namespace) RETURN ns.name AS namespace LIMIT 1',
+    ]);
+  });
+
+  it('is false on a stack where no namespace has an owner: owning none says nothing there', async () => {
+    mockOwnedNamespaces([], false);
+
+    await expect(ownsNoNamespace()).resolves.toBe(false);
+  });
+
+  it('is false, without asking about the stack, when the teams own a namespace', async () => {
+    const requests = mockOwnedNamespaces(['loki-dev']);
+
+    await expect(ownsNoNamespace()).resolves.toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      name: 'the lookup fails',
+      arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
+    },
+    {
+      name: 'the stack cannot be asked who owns its namespaces',
+      arrange: () =>
+        server.use(
+          http.post<never, { query: string }>(CYPHER_PATH, async ({ request }) =>
+            (await request.json()).query.includes('(u:User)')
+              ? HttpResponse.json({ columns: ['namespace'], rows: [] })
+              : HttpResponse.json({ message: 'nope' }, { status: 500 })
+          )
+        ),
+    },
+    {
+      name: 'the stack has no Knowledge Graph datasource',
+      arrange: () => jest.mocked(getDataSourceInstanceList).mockResolvedValue([]),
+    },
+    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
+  ])('is false when $name, so nothing is hidden on a guess', async ({ arrange }) => {
+    mockOwnedNamespaces([], true);
+    arrange();
+
+    await expect(ownsNoNamespace()).resolves.toBe(false);
+  });
+});
+
+describe('ownedEntityCounts', () => {
+  it("counts what the user's teams own by entity type", async () => {
+    const requests = mockOwnership({ entities: { Namespace: 179, System: 10 } });
+
+    await expect(ownedEntityCounts()).resolves.toEqual({ Namespace: 179, System: 10 });
+    // It lets the namespaces lookup go first, which the alerts list waits on.
+    expect(requests.map((request) => request.query)).toEqual([
+      expect.stringContaining('(ns:Namespace)'),
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(owned) WHERE toLower(u.email) = "jo@example.com" RETURN labels(owned) AS type, count(DISTINCT owned) AS entities ORDER BY entities DESC LIMIT 50',
+    ]);
+  });
+
+  it.each([
+    {
+      name: 'the lookup fails',
+      arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
+    },
+    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
+  ])('owns nothing, rather than rejecting, when $name', async ({ arrange }) => {
+    mockOwnership({ entities: { System: 10 } });
+    arrange();
+
+    await expect(ownedEntityCounts()).resolves.toEqual({});
+  });
+});
+
+describe('the lookups together', () => {
+  it('reach the graph one at a time, since it refuses a third query while two run', async () => {
+    let inFlight = 0;
+    let most = 0;
+    server.use(
+      http.post(CYPHER_PATH, async () => {
+        most = Math.max(most, ++inFlight);
+        await delay(20);
+        inFlight--;
+        return HttpResponse.json({ columns: [], rows: [] });
+      })
+    );
+
+    await Promise.all([ownedNamespaces(), ownedEntityCounts(), ownsNoNamespace()]);
+
+    expect(most).toBe(1);
   });
 });

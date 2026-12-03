@@ -21,16 +21,90 @@ interface CypherRequestBody {
   end: number;
 }
 
+interface Ownership {
+  /** Namespaces the user's teams own. */
+  namespaces?: string[];
+  /** Whether any namespace of the stack has an owner; by default, whether the user's teams own one. */
+  ownershipRecorded?: boolean;
+  /** Entities the user's teams own, counted by type. */
+  entities?: Record<string, number>;
+}
+
 /**
- * Mocks the graph's Cypher endpoint with one row per namespace the user's teams own; returns each
- * request received, with the uid of the datasource it was sent to.
+ * Mocks the graph's Cypher endpoint for the three things the homepage asks it: the namespaces the
+ * user's teams own, whether anyone on the stack owns a namespace, and what the teams own by type.
+ * Returns each request received, with the uid of the datasource it was sent to.
  */
-export function mockOwnedNamespaces(namespaces: string[]) {
+export function mockOwnership({
+  namespaces = [],
+  ownershipRecorded = namespaces.length > 0,
+  entities = {},
+}: Ownership = {}) {
   const requests: Array<CypherRequestBody & { uid: string }> = [];
   server.use(
     http.post<{ uid: string }, CypherRequestBody>(CYPHER_PATH, async ({ request, params }) => {
-      requests.push({ uid: params.uid, ...(await request.json()) });
-      return HttpResponse.json({ columns: ['namespace'], rows: namespaces.map((namespace) => [namespace]) });
+      const body = await request.json();
+      requests.push({ uid: params.uid, ...body });
+      if (body.query.includes('labels(owned)')) {
+        return HttpResponse.json({
+          columns: ['type', 'entities'],
+          rows: Object.entries(entities).map(([type, count]) => [[type], count]),
+        });
+      }
+      // Of the two namespace lookups, only the one for the user names a user.
+      const rows = body.query.includes('(u:User)') ? namespaces : ownershipRecorded ? ['some-namespace'] : [];
+      return HttpResponse.json({ columns: ['namespace'], rows: rows.map((namespace) => [namespace]) });
+    })
+  );
+  return requests;
+}
+
+/** {@link mockOwnership} for a user whose teams own `namespaces` and nothing else. */
+export function mockOwnedNamespaces(namespaces: string[], ownershipRecorded?: boolean) {
+  return mockOwnership({ namespaces, ownershipRecorded });
+}
+
+export const ENTITY_COUNT_PATH = '/api/datasources/uid/:uid/resources/api-server/v1/search/count';
+
+interface EntityCountRequestBody {
+  items: Array<{
+    entityType: string;
+    withInsights: { insightSource: string; alertCategories: string[] };
+    groupBy?: string[];
+  }>;
+  timeCriteria: { start: number; end: number };
+}
+
+interface MockEntityCount {
+  total: number;
+  withInsights: number;
+}
+
+/** A type's count across the stack, and its rows per namespace for a request that asks for them. */
+type MockEntityCounts = Record<string, MockEntityCount & { byNamespace?: Record<string, MockEntityCount> }>;
+
+/**
+ * Mocks the graph's entity count endpoint with `counts`; a type the request groups by namespace
+ * also gets its `byNamespace` rows. Returns each request received.
+ */
+export function mockEntityCounts(counts: MockEntityCounts) {
+  const requests: EntityCountRequestBody[] = [];
+  server.use(
+    http.post<{ uid: string }, EntityCountRequestBody>(ENTITY_COUNT_PATH, async ({ request }) => {
+      const body = await request.json();
+      requests.push(body);
+      return HttpResponse.json(
+        Object.fromEntries(
+          body.items.map(({ entityType, groupBy }) => {
+            const { byNamespace = {}, ...count } = counts[entityType] ?? { total: 0, withInsights: 0 };
+            const groups = Object.entries(byNamespace).map(([namespace, group]) => ({
+              groupedBy: { namespace },
+              ...group,
+            }));
+            return [entityType, groupBy ? { ...count, groupBy: groups } : count];
+          })
+        )
+      );
     })
   );
   return requests;
