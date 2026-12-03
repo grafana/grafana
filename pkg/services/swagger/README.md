@@ -47,6 +47,8 @@ The page loads its bundle from `public/build-swagger`, which the normal frontend
 | `/swagger`    | The API navigator                            |
 | `/swagger-ui` | Deprecated, redirects to `/swagger`          |
 | `/public/*`   | The swagger bundle and the OpenAPI spec files |
+| `/apis/discovery/*`, `/openapi/v3`, `/openapi/v3/*` | The router's discovery documents and OpenAPI specs, proxied (standalone only, when `[swagger] router_url` is set) |
+| `/pods`, `/pods/<ip>/...` | Per-pod router pages (standalone only, when `[swagger] router_pods_dns` is set) |
 | `/metrics`    | Prometheus metrics (standalone only)         |
 | `/-/health`   | Liveness check (standalone only)             |
 
@@ -59,3 +61,40 @@ The proxy is also expected to handle what the core server would. The standalone 
 - Serves plain HTTP only. `protocol`, `cert_file` and `cert_key` are ignored, so terminate TLS at the proxy.
 - Ignores `serve_from_sub_path`. The proxy has to strip the sub-path before forwarding.
 - Serves `/metrics` on `http_port` without authentication. `[metrics] enabled` and the `basic_auth_*` settings don't apply, so don't expose `/metrics` through the proxy.
+
+## Reading the router status without a Grafana login
+
+The router's status page (`swagger?router=status`) reads `/apis/discovery/v1alpha2/status`, which the router only serves to an authenticated requester. A standalone swagger server can make those reads itself, signed as an access policy, so a deployment inside a private network doesn't need a separate proxy that signs them. Set, in `[swagger]`:
+
+| Key                          | Meaning                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `router_url`                 | The router's address. The proxy is off when it is empty.                                      |
+| `router_token_exchange_url`  | The token exchange service.                                                                   |
+| `router_access_policy_token` | The access policy's token. The policy needs the router's status permission, `discovery/status:get`. |
+| `router_audience`            | The audience the router accepts.                                                              |
+| `router_token_namespace`     | The namespace to sign for. Default `*`.                                                       |
+
+When `router_url` is `https`, the router's certificate is verified against the system's CAs. For a private CA or a self-signed certificate, set:
+
+| Key              | Meaning                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router_ca_file` | A PEM bundle to verify the router's certificate against. A self-signed certificate can be its own entry. Applies to `router_url` and to the pods. The file is checked every 10 seconds and followed when it changes, so a rotated certificate, such as one cert-manager updates in a mounted volume, needs no restart. A file that can't be read or parsed keeps the previous CA.                    |
+| `router_insecure` | Turns certificate verification off, like `curl -k`, and wins over `router_ca_file`. For troubleshooting only: anything between the server and the router can read the token it sends. It logs a warning at start. |
+
+The proxy serves only `GET` and `HEAD` for `/apis/discovery/...` and `/openapi/v3...`, on canonical paths. Everything else, such as another group's resources or `whoami`, is a 404 and never reaches the router, because the access policy's identity would be passed on to any group's backend. It drops the caller's `Cookie`, `Authorization` and `X-Access-Token`, and logs the `Tailscale-User-Login` header, if there is one, with each request.
+
+The standalone server has no login of its own. Put it where only the people who may read the router status can reach it, such as a private network, and keep `/metrics` off the path they use.
+
+### Each router pod's status
+
+Router pods build their routes from their own source, so they should agree but can drift. With `router_pods_dns` set to a headless Service for the router's pods (publishing not-ready addresses too, so a pod that is stuck still shows), the server also serves:
+
+| Key                           | Meaning                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `router_pods_dns`             | The headless Service's DNS name. It resolves to one address per pod. Resolved at most every 5 seconds. |
+| `router_pods_tls_server_name` | The name the pods' certificates are for, when `router_url` is `https`: a pod is reached by IP. |
+
+- `/pods` lists each pod with whether it is ready, and the groups that the pods don't all serve from the same source and key.
+- `/pods/<ip>/swagger?router=status` is the same page as `/swagger`, reading from that pod. The page's URLs are all relative, so it needs no change under the prefix. Only an address that the DNS name currently resolves to is served, and each pod is reached on the port of `router_url`. Anything else is a 404, so a request can't name another host.
+
+The pod pages are labeled by IP.
