@@ -104,7 +104,7 @@ WithCompletions.args = {
 
 export const WithOverviewRuler = ControlledEditor.bind({});
 WithOverviewRuler.args = {
-  value: '{\n  "title": "Example",\n  "panels": [],\n}',
+  value: `{\n${Array.from({ length: 60 }, (_, i) => `  "key${i}": ${i},`).join('\n')}\n}`,
   language: 'json',
   height: '320px',
   overviewRuler: true,
