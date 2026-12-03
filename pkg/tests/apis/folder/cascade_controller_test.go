@@ -537,11 +537,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	})
 	// The controller deletes the contents as its own identity, so the requester's access to them is
 	// checked when the delete is requested: alert.rules:delete and dashboards:delete on the folder, and
-	// folders:write on its parent.
-	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
+	// folders:write on the folder.
+	userWithActions := func(t *testing.T, name string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
-		actions := append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
-			dashboards.ActionDashboardsRead}, extra...)
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
 			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: "e2e-" + name + "-top",
 		}})
@@ -549,23 +547,31 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		return c
 	}
+	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
+		t.Helper()
+		return userWithActions(t, name, append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
+			dashboards.ActionDashboardsRead}, extra...)...)
+	}
 
 	for _, tc := range []struct {
 		name    string
+		uid     string
 		granted []string
 	}{
-		{"alert rules", []string{dashboards.ActionDashboardsDelete}},
-		{"dashboards", []string{accesscontrol.ActionAlertingRuleDelete}},
+		{"delete access to alert rules", "rules", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete}},
+		{"delete access to dashboards", "dash", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, accesscontrol.ActionAlertingRuleDelete}},
+		{"delete access to the folder itself", "self", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete}},
+		{"write access to the folder", "write", []string{folder.ActionFoldersRead, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete}},
 	} {
-		t.Run("a delete without delete access to "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
-			name := "denied-" + strings.ReplaceAll(tc.name, " ", "")
+		t.Run("a delete without "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
+			name := "denied-" + tc.uid
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
 			e.createFolder("e2e-"+name+"-b", "e2e-"+name+"-a")
 			e.createDashboards("e2e-"+name+"-b", "e2e-"+name+"-b1")
 			e.waitIndexed("e2e-"+name+"-a", 1)
-			user := userWith(t, name, tc.granted...)
+			user := userWithActions(t, name, tc.granted...)
 
 			startController(t, nil)
 			zero := int64(0)

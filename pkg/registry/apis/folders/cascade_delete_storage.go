@@ -830,7 +830,7 @@ type contentsAccessCheck struct {
 // checkFolderContentsAccess denies the delete unless the requester has:
 //   - alert.rules:delete and dashboards:delete on folderUID
 //   - folders:delete on folderUID, since the folder itself is deleted under the service identity
-//   - folders:write on parentUID, which covers the library elements (General for a root folder)
+//   - folders:write on folderUID, which covers the library elements; parentUID only resolves inheritance (General for a root folder)
 //   - variables:delete on folderUID, only when global variables are enabled
 //
 // parentUID lets folder permissions resolve through inheritance. No-op when no access client is wired
