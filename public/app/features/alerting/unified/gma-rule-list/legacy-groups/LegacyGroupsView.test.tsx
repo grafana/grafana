@@ -443,6 +443,17 @@ describe('LegacyGroupsView', () => {
     expect(within(dialog).getByRole('button', { name: 'Convert' })).toBeDisabled();
   });
 
+  it('keeps the rules in the group when the user cannot create rules in the group folder for the new subfolder', async () => {
+    setupCpuGroup([cpuRule('a', 'High CPU')], { readOnlyFolders: ['platform'] });
+
+    const { user } = await expandPlatform();
+    await user.click(await screen.findByRole('button', { name: 'Convert cpu to subfolder' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const stays = await within(dialog).findByRole('list', { name: 'Stays in the group (1)' });
+    expect(within(stays).getByText('High CPU').closest('li')).toHaveTextContent('No permission to move');
+  });
+
   it.each([
     {
       origin: 'provisioned',

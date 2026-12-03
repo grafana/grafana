@@ -170,8 +170,11 @@ function canMoveRulesBetween(source: FolderAccess, target: FolderAccess | 'new-f
   const rules = getRulesPermissions('grafana');
   const canReadRulesInGroupFolder = Boolean(source?.[AccessControlAction.FoldersRead] && source?.[rules.read]);
   const canDeleteFromGroupFolder = Boolean(source?.[rules.delete]);
-  // The run creates a missing subfolder, and its creator may add rules to it.
-  const canCreateInSubfolder = target === 'new-folder' || Boolean(target?.[rules.create]);
+  // A new subfolder gets no creator permissions; it inherits the group's folder.
+  const canCreateInSubfolder =
+    target === 'new-folder'
+      ? Boolean(source?.[AccessControlAction.FoldersCreate] && source?.[rules.create])
+      : Boolean(target?.[rules.create]);
   return canReadRulesInGroupFolder && canDeleteFromGroupFolder && canCreateInSubfolder;
 }
 

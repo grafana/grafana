@@ -270,6 +270,7 @@ export function setupRuleListBackend({
           ? HttpResponse.json({
               accessControl: {
                 'folders:read': true,
+                'folders:create': true,
                 'alert.rules:read': true,
                 'alert.rules:delete': true,
                 'alert.rules:create': !readOnlyFolders.includes(String(params.name)),
