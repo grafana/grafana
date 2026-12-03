@@ -87,7 +87,7 @@ func TestRBACSync_SyncPermissionsWithoutOrgStoresGlobalPermissions(t *testing.T)
 	require.NoError(t, err)
 
 	require.Contains(t, ident.Permissions, int64(accesscontrol.GlobalOrgID))
-	require.NotContains(t, ident.Permissions, int64(accesscontrol.NoOrgID))
+	require.NotContains(t, ident.Permissions, accesscontrol.NoOrgID)
 	require.Contains(t, ident.Permissions[int64(accesscontrol.GlobalOrgID)], accesscontrol.ActionUsersRead)
 }
 
