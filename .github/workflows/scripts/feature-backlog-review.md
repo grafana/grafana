@@ -8,7 +8,8 @@ conversations. It does not run the skill or close issues.
 ## Detection
 
 - Compare the generated feature registry at the PR branch point with the PR head.
-- Match recorded owners `@grafana/dashboards-squad` (Core) and
+- Match recorded owners `@grafana/dashboards-squad` (existing registry owner),
+  `@grafana/grafana-dashboards-core` (Core), and
   `@grafana/grafana-dashboards-edit` (Edit).
 - Include new flags introduced at public preview (`preview`) or GA, and existing
   flags moving forward into those stages.

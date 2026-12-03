@@ -1,5 +1,9 @@
 const registryPath = 'pkg/services/featuremgmt/toggles_gen.json';
-const dashboardOwners = new Set(['@grafana/dashboards-squad', '@grafana/grafana-dashboards-edit']);
+const dashboardOwners = new Set([
+  '@grafana/dashboards-squad',
+  '@grafana/grafana-dashboards-core',
+  '@grafana/grafana-dashboards-edit',
+]);
 const stageRank = { experimental: 0, privatePreview: 1, preview: 2, GA: 3 };
 const commentMarker = '<!-- dashboards-feature-backlog-review:v1 -->';
 const skillPath = '.claude/skills/find-resolved-issues/SKILL.md';

@@ -2,19 +2,34 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { detectPromotions, run, reminderBody } = require('./feature-backlog-review.cjs');
 
-const coreOwner = '@grafana/dashboards-squad';
+const legacyOwner = '@grafana/dashboards-squad';
 const editOwner = '@grafana/grafana-dashboards-edit';
-const feature = (name, stage, codeowner = coreOwner, extra = {}) => ({
+const coreOwner = '@grafana/grafana-dashboards-core';
+const feature = (name, stage, codeowner = legacyOwner, extra = {}) => ({
   metadata: { name },
   spec: { stage, codeowner, ...extra },
 });
 const list = (...items) => ({ kind: 'FeatureList', items });
 
-test('finds public-preview and GA introductions for both Dashboards owners', () => {
+test('finds public-preview and GA introductions for legacy Dashboards and Edit owners', () => {
   assert.deepEqual(detectPromotions(list(), list(feature('core', 'preview'), feature('edit', 'GA', editOwner))), [
-    { name: 'core', from: 'new', to: 'preview', owner: coreOwner },
+    { name: 'core', from: 'new', to: 'preview', owner: legacyOwner },
     { name: 'edit', from: 'new', to: 'GA', owner: editOwner },
   ]);
+});
+
+test('recognizes the explicit Core owner for introductions and stage promotions', () => {
+  for (const [from, to] of [
+    [null, 'preview'],
+    [null, 'GA'],
+    ['experimental', 'preview'],
+    ['preview', 'GA'],
+  ]) {
+    const base = from === null ? list() : list(feature('core', from, coreOwner));
+    assert.deepEqual(detectPromotions(base, list(feature('core', to, coreOwner))), [
+      { name: 'core', from: from ?? 'new', to, owner: coreOwner },
+    ]);
+  }
 });
 
 test('finds experimental/private-preview promotions and direct-to-GA promotions', () => {
@@ -30,7 +45,7 @@ test('finds experimental/private-preview promotions and direct-to-GA promotions'
 
 test('does not count generated timestamps, descriptions, defaults or owner-only changes', () => {
   const before = feature('flag', 'preview', '@grafana/another-team', { expression: 'false' });
-  const after = feature('flag', 'preview', coreOwner, { expression: 'true', description: 'Updated' });
+  const after = feature('flag', 'preview', legacyOwner, { expression: 'true', description: 'Updated' });
   after.metadata.resourceVersion = '123';
   assert.deepEqual(detectPromotions(list(before), list(after)), []);
 });
@@ -213,7 +228,7 @@ test('updates the bot-owned reminder and ignores a human copying its marker', as
 
 test('does not rewrite an unchanged comment on reruns', async () => {
   const h = harness();
-  const matches = [{ name: 'grafana.dashboardGlobalVariables', from: 'preview', to: 'GA', owner: coreOwner }];
+  const matches = [{ name: 'grafana.dashboardGlobalVariables', from: 'preview', to: 'GA', owner: legacyOwner }];
   h.comments.push({
     id: 2,
     body: reminderBody(h.pr, matches, 'https://github.com/grafana/grafana/pull/42'),
