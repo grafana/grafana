@@ -31,8 +31,6 @@ type ClientV2 struct {
 	grpcplugin.ResourceClient
 	grpcplugin.DataClient
 	grpcplugin.StreamClient
-	grpcplugin.AdmissionClient
-	grpcplugin.ConversionClient
 
 	// Chunking will fallback to DataQuery
 	chunkUnimplemented atomic.Bool
@@ -50,16 +48,6 @@ func newClientV2(rpcClient plugin.ClientProtocol) (*ClientV2, error) {
 	}
 
 	rawData, err := rpcClient.Dispense("data")
-	if err != nil {
-		return nil, err
-	}
-
-	rawAdmission, err := rpcClient.Dispense("admission")
-	if err != nil {
-		return nil, err
-	}
-
-	rawConversion, err := rpcClient.Dispense("conversion")
 	if err != nil {
 		return nil, err
 	}
@@ -85,18 +73,6 @@ func newClientV2(rpcClient plugin.ClientProtocol) (*ClientV2, error) {
 	if rawData != nil {
 		if dataClient, ok := rawData.(grpcplugin.DataClient); ok {
 			c.DataClient = dataClient
-		}
-	}
-
-	if rawAdmission != nil {
-		if admissionClient, ok := rawAdmission.(grpcplugin.AdmissionClient); ok {
-			c.AdmissionClient = admissionClient
-		}
-	}
-
-	if rawConversion != nil {
-		if conversionClient, ok := rawConversion.(grpcplugin.ConversionClient); ok {
-			c.ConversionClient = conversionClient
 		}
 	}
 
@@ -152,7 +128,7 @@ func (c *ClientV2) QueryData(ctx context.Context, req *backend.QueryDataRequest)
 	if err != nil {
 		return nil, err
 	}
-	return backend.FromProto().QueryDataResponse(protoResp)
+	return backend.FromProto().ConsumeQueryDataResponse(protoResp)
 }
 
 func (c *ClientV2) queryData(ctx context.Context, req *backend.QueryDataRequest) (*pluginv2.QueryDataResponse, error) {
@@ -167,17 +143,8 @@ func (c *ClientV2) queryData(ctx context.Context, req *backend.QueryDataRequest)
 		if status.Code(err) == codes.Unimplemented {
 			return nil, plugins.ErrMethodNotImplemented
 		}
-
-		if status.Code(err) == codes.Unavailable {
-			return nil, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err)
-		}
-
-		if status.Code(err) == codes.ResourceExhausted {
-			return nil, plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err)
-		}
-
-		if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
-			return nil, handleGrpcStatusError(ctx, errorSource, err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return nil, classified
 		}
 		return nil, fmt.Errorf("%v: %w", "Failed to query data", err)
 	}
@@ -199,28 +166,42 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 	}
 
 	protoReq := backend.ToProto().QueryChunkedDataRequest(req)
-	stream, err := c.DataClient.QueryChunkedData(ctx, protoReq)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := c.DataClient.QueryChunkedData(streamCtx, protoReq)
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
 			// The first query finds out it is unsupported and then tries DataQuery
 			c.chunkUnimplemented.Store(true)
 			return c.queryChunkedDataFacade(ctx, req, w)
 		}
-		if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
-			return handleGrpcStatusError(ctx, errorSource, err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return classified
 		}
 		return fmt.Errorf("%v: %w", "Failed to QueryChunkedData", err)
 	}
 
 	sizes := responsesize.FromContext(ctx)
+	received := false
 	for {
 		chunk, err := stream.Recv()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
+			// A server stream reports the status of the plugin at the first Recv, not when it opens.
+			// The fallback is safe only before a chunk reached the writer.
+			if !received && status.Code(err) == codes.Unimplemented {
+				c.chunkUnimplemented.Store(true)
+				return c.queryChunkedDataFacade(ctx, req, w)
+			}
+			if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+				return classified
+			}
 			return err
 		}
+		received = true
 		sizes.AddChunk(chunk)
 
 		if isRaw {
@@ -230,11 +211,6 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			continue // do not decode the frame
 		}
 
-		frame, err := data.UnmarshalArrowFrame(chunk.Frame)
-		if err != nil {
-			return err
-		}
-
 		if chunk.Error != "" {
 			chunkStatus := backend.Status(chunk.Status)
 			errorSource := backend.ErrorSource(chunk.ErrorSource)
@@ -242,8 +218,20 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, chunkErr); err != nil {
 				return err
 			}
+		} else if chunkStatus := backend.Status(chunk.Status); chunkStatus.IsValid() && (chunkStatus != backend.StatusOK || len(chunk.Frame) == 0) {
+			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, nil); err != nil {
+				return err
+			}
 		}
 
+		// A chunk from WriteError has no frame.
+		if len(chunk.Frame) == 0 {
+			continue
+		}
+		frame, err := data.UnmarshalArrowFrame(chunk.Frame)
+		if err != nil {
+			return err
+		}
 		if err = w.WriteFrame(ctx, chunk.RefId, chunk.FrameId, frame); err != nil {
 			return err
 		}
@@ -269,7 +257,7 @@ func (c *ClientV2) queryChunkedDataFacade(ctx context.Context, req *backend.Quer
 	}
 
 	// Send the responses as individual chunks
-	rsp, err := backend.FromProto().QueryDataResponse(protoResp)
+	rsp, err := backend.FromProto().ConsumeQueryDataResponse(protoResp)
 	if err != nil {
 		return err
 	}
@@ -366,61 +354,21 @@ func (c *ClientV2) RunStream(ctx context.Context, req *backend.RunStreamRequest,
 	}
 }
 
-func (c *ClientV2) ValidateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.ValidationResponse, error) {
-	if c.AdmissionClient == nil {
-		return nil, plugins.ErrMethodNotImplemented
+// classifyGrpcQueryError maps common gRPC query status errors to Grafana plugin errors.
+func classifyGrpcQueryError(ctx context.Context, err error) (error, bool) {
+	if status.Code(err) == codes.Unavailable {
+		return plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err), true
 	}
 
-	protoReq := backend.ToProto().AdmissionRequest(req)
-	protoResp, err := c.AdmissionClient.ValidateAdmission(ctx, protoReq)
-
-	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
-			return nil, plugins.ErrMethodNotImplemented
-		}
-
-		return nil, fmt.Errorf("%v: %w", "Failed to ValidateAdmission", err)
+	if status.Code(err) == codes.ResourceExhausted {
+		return plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err), true
 	}
 
-	return backend.FromProto().ValidationResponse(protoResp), nil
-}
-
-func (c *ClientV2) MutateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.MutationResponse, error) {
-	if c.AdmissionClient == nil {
-		return nil, plugins.ErrMethodNotImplemented
+	if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
+		return handleGrpcStatusError(ctx, errorSource, err), true
 	}
 
-	protoReq := backend.ToProto().AdmissionRequest(req)
-	protoResp, err := c.AdmissionClient.MutateAdmission(ctx, protoReq)
-
-	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
-			return nil, plugins.ErrMethodNotImplemented
-		}
-
-		return nil, fmt.Errorf("%v: %w", "Failed to MutateAdmission", err)
-	}
-
-	return backend.FromProto().MutationResponse(protoResp), nil
-}
-
-func (c *ClientV2) ConvertObjects(ctx context.Context, req *backend.ConversionRequest) (*backend.ConversionResponse, error) {
-	if c.ConversionClient == nil {
-		return nil, plugins.ErrMethodNotImplemented
-	}
-
-	protoReq := backend.ToProto().ConversionRequest(req)
-	protoResp, err := c.ConversionClient.ConvertObjects(ctx, protoReq)
-
-	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
-			return nil, plugins.ErrMethodNotImplemented
-		}
-
-		return nil, fmt.Errorf("%v: %w", "Failed to ConvertObject", err)
-	}
-
-	return backend.FromProto().ConversionResponse(protoResp), nil
+	return nil, false
 }
 
 // handleGrpcStatusError sets the error source via context based on the error source provided. Regardless of its value,

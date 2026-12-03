@@ -1,15 +1,7 @@
 import { type ResponsiveProp } from './utils/responsiveness';
 
 export type AlignItems =
-  | 'stretch'
-  | 'flex-start'
-  | 'flex-end'
-  | 'center'
-  | 'baseline'
-  | 'start'
-  | 'end'
-  | 'self-start'
-  | 'self-end';
+  'stretch' | 'flex-start' | 'flex-end' | 'center' | 'baseline' | 'start' | 'end' | 'self-start' | 'self-end';
 
 export type JustifyContent =
   | 'flex-start'

@@ -32,7 +32,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationInhibitionRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -149,7 +149,7 @@ func TestIntegrationInhibitionRules(t *testing.T) {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -307,7 +307,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -389,7 +389,7 @@ func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 		unprov, err := writerClient.Create(ctx, newRule("update-unprov"), resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		provRule := newRule("update-prov")
@@ -397,7 +397,7 @@ func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 		prov, err := provisionerClient.Create(ctx, provRule, resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		t.Run("writer can update resource without provenance", func(t *testing.T) {
@@ -465,7 +465,7 @@ func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 			created, err := provisionerClient.Create(ctx, rule, resource.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = provisionerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+				_ = provisionerClient.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			})
 			err = writerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)

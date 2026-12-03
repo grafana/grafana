@@ -103,7 +103,7 @@ func TestAuthorizeResource(t *testing.T) {
 			return req.Verb == utils.VerbCreate
 		}), "dest-folder").Return(nil).Once()
 
-		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false).AuthorizeResource(context.Background(), parsed, utils.VerbCreate)
+		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil).AuthorizeResource(t.Context(), parsed, utils.VerbCreate)
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
 	})
@@ -115,7 +115,7 @@ func TestAuthorizeResource(t *testing.T) {
 			return req.Verb == utils.VerbUpdate
 		}), "folder-a").Return(nil).Once()
 
-		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false).AuthorizeResource(context.Background(), parsed, utils.VerbUpdate)
+		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil).AuthorizeResource(t.Context(), parsed, utils.VerbUpdate)
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
 	})
@@ -132,7 +132,7 @@ func TestAuthorizeResource(t *testing.T) {
 			return req.Verb == utils.VerbUpdate
 		}), "folder-b").Return(nil).Once()
 
-		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false).AuthorizeResource(context.Background(), parsed, utils.VerbUpdate)
+		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil).AuthorizeResource(t.Context(), parsed, utils.VerbUpdate)
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
 	})
@@ -149,7 +149,7 @@ func TestAuthorizeResource(t *testing.T) {
 			return req.Verb == utils.VerbUpdate
 		}), "restricted-folder").Return(assert.AnError).Once()
 
-		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false).AuthorizeResource(context.Background(), parsed, utils.VerbUpdate)
+		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil).AuthorizeResource(t.Context(), parsed, utils.VerbUpdate)
 		assert.Error(t, err)
 		mockAccess.AssertExpectations(t)
 	})
@@ -162,7 +162,7 @@ func TestAuthorizeResource(t *testing.T) {
 			return req.Verb == utils.VerbUpdate
 		}), "restricted-folder").Return(assert.AnError).Once()
 
-		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false).AuthorizeResource(context.Background(), parsed, utils.VerbUpdate)
+		err := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil).AuthorizeResource(t.Context(), parsed, utils.VerbUpdate)
 		assert.Error(t, err)
 		mockAccess.AssertExpectations(t)
 	})
@@ -461,7 +461,7 @@ func testAuthorizeResourceReadExistingAncestor(t *testing.T, gvr schema.GroupVer
 				cfg.Spec.Sync.Target = provisioning.SyncTargetTypeFolder
 			}
 			caller := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace}
-			ctx := identity.WithRequester(context.Background(), caller)
+			ctx := identity.WithRequester(t.Context(), caller)
 			destination := tt.destination
 			if destination == "" {
 				destination = newID
@@ -543,8 +543,8 @@ func testAuthorizeResourceReadExistingAncestor(t *testing.T, gvr schema.GroupVer
 
 			expectMissingFolderMetadata(&reader.Mock)
 
-			folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-			err := NewAuthorizer(cfg, reader, access, clients, folders, false).AuthorizeResourcePreview(ctx, parsed)
+			folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind)
+			err := NewAuthorizer(cfg, reader, access, clients, folders).AuthorizeResourcePreview(ctx, parsed)
 			if tt.wantForbidden {
 				require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
 			} else if tt.wantErr != nil {
@@ -599,7 +599,7 @@ func testAuthorizeResourceReadUsesRoot(t *testing.T, target provisioning.SyncTar
 					cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "preview-repo", Namespace: "default"}}
 					cfg.Spec.Sync.Target = target
 					caller := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace}
-					ctx := identity.WithRequester(context.Background(), caller)
+					ctx := identity.WithRequester(t.Context(), caller)
 					destination := tt.destination
 					if destination == "" {
 						destination = ParseFolder("team/new/", cfg.Name).ID
@@ -646,7 +646,7 @@ func testAuthorizeResourceReadUsesRoot(t *testing.T, target provisioning.SyncTar
 						}).Once()
 					}
 
-					err := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders, true).AuthorizeResourcePreview(ctx, parsed)
+					err := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders).AuthorizeResourcePreview(ctx, parsed)
 					if tt.denySource || tt.denyRoot {
 						require.ErrorIs(t, err, denied)
 					} else {
@@ -714,7 +714,7 @@ func TestAuthorizeResourcePreview_SkipsUnrelatedAncestors(t *testing.T) {
 					caller := &identity.StaticRequester{
 						Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace,
 					}
-					ctx := identity.WithRequester(context.Background(), caller)
+					ctx := identity.WithRequester(t.Context(), caller)
 					decoyID, path := "configured-folder", "team/new/resource.json"
 					if tt.root {
 						decoyID, path = cfg.Name, "resource.json"
@@ -777,9 +777,9 @@ func TestAuthorizeResourcePreview_SkipsUnrelatedAncestors(t *testing.T) {
 							Group: gvr.Group, Resource: gvr.Resource, Name: parsed.Obj.GetName(), Verb: utils.VerbGet,
 						}, authorizationFolder).Return(accessErr).Once()
 					}
-					folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
+					folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind)
 
-					err = NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders, true).AuthorizeResourcePreview(ctx, parsed)
+					err = NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders).AuthorizeResourcePreview(ctx, parsed)
 					if canAuthorize && tt.canReadAncestor {
 						require.NoError(t, err)
 					} else {
@@ -863,7 +863,7 @@ func TestAuthorizeResource_FolderReadsUseDirectAuthorization(t *testing.T) {
 						}
 					}
 					reader := repository.NewMockReaderWriter(t)
-					authorizer := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), nil, true)
+					authorizer := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), nil)
 
 					err := authorizer.AuthorizeResource(t.Context(), parsed, utils.VerbGet)
 					require.ErrorIs(t, err, wantErr)
@@ -885,7 +885,7 @@ func TestAuthorizeResourcePreview_PanicsWithoutFolderManager(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "preview-repo", Namespace: "default"}}
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace,
 			})
 			parsed := makeAuthorizeResourceParsed(t, "destination-folder", tt.existingFolder, tt.existingFolder != "")
@@ -901,7 +901,7 @@ func TestAuthorizeResourcePreview_PanicsWithoutFolderManager(t *testing.T) {
 			reader := repository.NewMockReaderWriter(t)
 
 			require.Panics(t, func() {
-				_ = NewAuthorizer(cfg, reader, access, clients, nil, true).AuthorizeResourcePreview(ctx, parsed)
+				_ = NewAuthorizer(cfg, reader, access, clients, nil).AuthorizeResourcePreview(ctx, parsed)
 			})
 		})
 	}
@@ -926,7 +926,7 @@ func TestAuthorizeResourcePreview_RequiresSourceAccess(t *testing.T) {
 			} {
 				t.Run(tt.name, func(t *testing.T) {
 					cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "preview-repo", Namespace: "default"}}
-					ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+					ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 						Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace,
 					})
 					parsed := makeAuthorizeResourceParsed(t, "missing-destination", "source-folder", true)
@@ -945,7 +945,7 @@ func TestAuthorizeResourcePreview_RequiresSourceAccess(t *testing.T) {
 						Group: gvr.Group, Resource: gvr.Resource, Name: parsed.Existing.GetName(), Verb: utils.VerbGet,
 					}, "source-folder").Return(tt.err).Once()
 
-					err := NewAuthorizer(cfg, reader, access, clients, nil, true).AuthorizeResourcePreview(ctx, parsed)
+					err := NewAuthorizer(cfg, reader, access, clients, nil).AuthorizeResourcePreview(ctx, parsed)
 					require.ErrorIs(t, err, tt.err)
 				})
 			}
@@ -962,7 +962,7 @@ func TestAuthorizeResourcePreview_MatchingPRMetadataRetainsSourceCheck(t *testin
 		t.Run(gvr.Resource, func(t *testing.T) {
 			cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "preview-repo", Namespace: "default"}}
 			cfg.Spec.Sync.Target = provisioning.SyncTargetTypeFolder
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace,
 			})
 			parsed := makeAuthorizeResourceParsed(t, "restricted-source", "restricted-source", true)
@@ -986,9 +986,9 @@ func TestAuthorizeResourcePreview_MatchingPRMetadataRetainsSourceCheck(t *testin
 				assert.True(t, found, "matching PR and DB metadata must not skip the source check when the resolved ancestor differs")
 			}).Once()
 			expectMissingFolderMetadata(&reader.Mock)
-			folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
+			folders := NewFolderManager(reader, folderClient, NewEmptyFolderTree(), FolderKind)
 
-			err := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders, true).AuthorizeResourcePreview(ctx, parsed)
+			err := NewAuthorizer(cfg, reader, access, NewMockResourceClients(t), folders).AuthorizeResourcePreview(ctx, parsed)
 			require.ErrorIs(t, err, denied)
 		})
 	}
@@ -1071,8 +1071,8 @@ func testResourceDirectAuthorization(t *testing.T, gvr schema.GroupVersionResour
 			access.On("Check", mock.Anything, req, parsed.Meta.GetFolder()).Return(tt.result).Once()
 			clients := NewMockResourceClients(t)
 			reader := repository.NewMockReaderWriter(t)
-			err = NewAuthorizer(&provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitRepositoryType, Git: &provisioning.GitRepositoryConfig{Branch: "main"}}}, reader, access, clients, nil, true).
-				AuthorizeResource(context.Background(), parsed, tt.verb)
+			err = NewAuthorizer(&provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitRepositoryType, Git: &provisioning.GitRepositoryConfig{Branch: "main"}}}, reader, access, clients, nil).
+				AuthorizeResource(t.Context(), parsed, tt.verb)
 			assert.Equal(t, tt.result, err)
 		})
 	}
@@ -1086,7 +1086,7 @@ func TestAuthorizeResourcePreview_StopsOnWrappedAccessErrors(t *testing.T) {
 		{name: "token", new: auth.NewTokenAccessChecker},
 		{name: "session", new: auth.NewSessionAccessChecker},
 		{name: "session with unmet role fallback", new: func(inner authlib.AccessChecker) auth.AccessChecker {
-			return auth.NewSessionAccessChecker(inner).WithFallbackRole(identity.RoleAdmin)
+			return auth.NewSessionAccessChecker(inner).WithFallbackRole(authlib.RoleAdmin)
 		}},
 	} {
 		t.Run(checker.name, func(t *testing.T) {
@@ -1117,9 +1117,9 @@ func TestAuthorizeResourcePreview_StopsOnWrappedAccessErrors(t *testing.T) {
 						}},
 					}
 					caller := &identity.StaticRequester{
-						Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace, OrgRole: identity.RoleViewer,
+						Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace, OrgRole: authlib.RoleViewer,
 					}
-					ctx := identity.WithRequester(context.Background(), caller)
+					ctx := identity.WithRequester(t.Context(), caller)
 					destination := ParseFolder("team/new/", cfg.Name).ID
 					parent := ParseFolder("team/", cfg.Name).ID
 					ancestorPaths := map[string]string{destination: "team/new/", parent: "team/", cfg.Name: ""}
@@ -1194,7 +1194,7 @@ func TestAuthorizeResourcePreview_StopsOnWrappedAccessErrors(t *testing.T) {
 					expectMissingFolderMetadata(&reader.Mock)
 
 					folderManager := NewFolderManager(reader, folders, NewEmptyFolderTree(), FolderKind)
-					err := NewAuthorizer(cfg, reader, access, clients, folderManager, false).AuthorizeResourcePreview(ctx, parsed)
+					err := NewAuthorizer(cfg, reader, access, clients, folderManager).AuthorizeResourcePreview(ctx, parsed)
 					require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
 					if tt.accessErr != nil {
 						assert.ErrorContains(t, err, serviceErr.Error())
@@ -1255,8 +1255,8 @@ func TestAuthorizeCreateFolder(t *testing.T) {
 				mockAccess.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError).Once()
 			}
 
-			authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-			err := authorizer.AuthorizeCreateFolder(context.Background(), tt.path)
+			authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+			err := authorizer.AuthorizeCreateFolder(t.Context(), tt.path)
 
 			if tt.shouldAllow {
 				assert.NoError(t, err, tt.description)
@@ -1323,8 +1323,8 @@ func TestAuthorizeDeleteByPath_Folders(t *testing.T) {
 				mockAccess.On("Check", mock.Anything, mock.Anything, expectedParentFolderID).Return(assert.AnError).Once()
 			}
 
-			authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-			err := authorizer.AuthorizeDeleteByPath(context.Background(), tt.path)
+			authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+			err := authorizer.AuthorizeDeleteByPath(t.Context(), tt.path)
 
 			if tt.shouldAllow {
 				assert.NoError(t, err, tt.description)
@@ -1427,8 +1427,8 @@ func TestAuthorizeMoveByPath_Folders(t *testing.T) {
 				}
 			}
 
-			authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-			err := authorizer.AuthorizeMoveByPath(context.Background(), tt.originalPath, tt.targetPath)
+			authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+			err := authorizer.AuthorizeMoveByPath(t.Context(), tt.originalPath, tt.targetPath)
 
 			if tt.shouldSucceed {
 				assert.NoError(t, err, tt.description)
@@ -1518,8 +1518,8 @@ func TestAuthorizeFolderMetadata(t *testing.T) {
 				}), tt.expectedFolder).Return(nil).Once()
 			}
 
-			authorizer := NewAuthorizer(repo, reader, mockAccess, authTestClients(t), nil, true)
-			err := authorizer.AuthorizeDeleteByPath(context.Background(), tt.folderPath)
+			authorizer := NewAuthorizer(repo, reader, mockAccess, authTestClients(t), nil)
+			err := authorizer.AuthorizeDeleteByPath(t.Context(), tt.folderPath)
 
 			if tt.shouldPass {
 				assert.NoError(t, err, tt.description)
@@ -1609,8 +1609,8 @@ func TestAuthorizeCreateFolderWithMetadata(t *testing.T) {
 				}), tt.expectedParentID).Return(nil).Once()
 			}
 
-			authorizer := NewAuthorizer(repo, reader, mockAccess, authTestClients(t), nil, true)
-			err := authorizer.AuthorizeCreateFolder(context.Background(), tt.childPath)
+			authorizer := NewAuthorizer(repo, reader, mockAccess, authTestClients(t), nil)
+			err := authorizer.AuthorizeCreateFolder(t.Context(), tt.childPath)
 
 			if tt.shouldPass {
 				assert.NoError(t, err, tt.description)
@@ -1661,8 +1661,8 @@ func TestAuthorizeMoveByPathWithMetadata(t *testing.T) {
 			return req.Verb == utils.VerbCreate
 		}), "target-parent-stable-uid").Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, rw, mockAccess, authTestClients(t), nil, true)
-		err := authorizer.AuthorizeMoveByPath(context.Background(), "source/", "target-parent/moved/")
+		authorizer := NewAuthorizer(repo, rw, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeMoveByPath(t.Context(), "source/", "target-parent/moved/")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1685,8 +1685,8 @@ func TestAuthorizeReadAllSupported(t *testing.T) {
 			}), "").Return(nil).Once()
 		}
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeReadAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeReadAllSupported(t.Context())
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1699,8 +1699,8 @@ func TestAuthorizeReadAllSupported(t *testing.T) {
 		mockAccess := auth.NewMockAccessChecker(t)
 		mockAccess.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeReadAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeReadAllSupported(t.Context())
 
 		assert.Error(t, err)
 	})
@@ -1724,8 +1724,8 @@ func TestAuthorizeCreateAllSupported(t *testing.T) {
 			}), "my-repo").Return(nil).Once()
 		}
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeCreateAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeCreateAllSupported(t.Context())
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1748,8 +1748,8 @@ func TestAuthorizeCreateAllSupported(t *testing.T) {
 			}), "").Return(nil).Once()
 		}
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeCreateAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeCreateAllSupported(t.Context())
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1765,8 +1765,8 @@ func TestAuthorizeCreateAllSupported(t *testing.T) {
 		mockAccess := auth.NewMockAccessChecker(t)
 		mockAccess.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeCreateAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeCreateAllSupported(t.Context())
 
 		assert.Error(t, err)
 	})
@@ -1787,8 +1787,8 @@ func TestAuthorizeDeleteAllSupported(t *testing.T) {
 			}), "").Return(nil).Once()
 		}
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteAllSupported(t.Context())
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1801,8 +1801,8 @@ func TestAuthorizeDeleteAllSupported(t *testing.T) {
 		mockAccess := auth.NewMockAccessChecker(t)
 		mockAccess.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteAllSupported(context.Background())
+		authorizer := NewAuthorizer(repo, nil, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteAllSupported(t.Context())
 
 		assert.Error(t, err)
 	})
@@ -1835,8 +1835,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 				req.Verb == utils.VerbDelete
 		}), mock.AnythingOfType("string")).Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "team-a/dashboard.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "team-a/dashboard.json")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1860,8 +1860,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 				req.Verb == utils.VerbDelete
 		}), rootFolder).Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "dashboard.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "dashboard.json")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1883,8 +1883,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 				req.Verb == utils.VerbDelete
 		}), mock.AnythingOfType("string")).Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "team-a/")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "team-a/")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -1904,8 +1904,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 
 		mockAccess.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "restricted/dashboard.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "restricted/dashboard.json")
 
 		assert.Error(t, err)
 	})
@@ -1920,8 +1920,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).
 			Return(nil, repository.ErrFileNotFound).Maybe()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "unknown/file.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "unknown/file.json")
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "read file")
@@ -1941,8 +1941,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).
 			Return(nil, repository.ErrFileNotFound).Maybe()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "bad/widget.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "bad/widget.json")
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unsupported resource type")
@@ -1962,8 +1962,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 		mockReader.On("Read", mock.Anything, mock.Anything, mock.Anything).
 			Return(nil, repository.ErrFileNotFound).Maybe()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "sneaky/folder.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "sneaky/folder.json")
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "unsupported resource type")
@@ -1992,8 +1992,8 @@ func TestAuthorizeDeleteByPath(t *testing.T) {
 				req.Verb == utils.VerbDelete
 		}), "stable-folder-uid").Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, rw, mockAccess, authTestClients(t), nil, true)
-		err := authorizer.AuthorizeDeleteByPath(context.Background(), "team-a/dashboard.json")
+		authorizer := NewAuthorizer(repo, rw, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeDeleteByPath(t.Context(), "team-a/dashboard.json")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -2024,8 +2024,8 @@ func TestAuthorizeMoveByPath(t *testing.T) {
 				req.Verb == utils.VerbCreate
 		}), mock.AnythingOfType("string")).Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeMoveByPath(context.Background(), "src/dashboard.json", "dst/dashboard.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeMoveByPath(t.Context(), "src/dashboard.json", "dst/dashboard.json")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -2052,8 +2052,8 @@ func TestAuthorizeMoveByPath(t *testing.T) {
 				req.Verb == utils.VerbCreate
 		}), mock.AnythingOfType("string")).Return(nil).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeMoveByPath(context.Background(), "src-folder/", "dst-folder/")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeMoveByPath(t.Context(), "src-folder/", "dst-folder/")
 
 		assert.NoError(t, err)
 		mockAccess.AssertExpectations(t)
@@ -2075,8 +2075,8 @@ func TestAuthorizeMoveByPath(t *testing.T) {
 			return req.Verb == utils.VerbUpdate
 		}), mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeMoveByPath(context.Background(), "restricted/dash.json", "dest/dash.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeMoveByPath(t.Context(), "restricted/dash.json", "dest/dash.json")
 
 		assert.Error(t, err)
 	})
@@ -2100,8 +2100,8 @@ func TestAuthorizeMoveByPath(t *testing.T) {
 			return req.Verb == utils.VerbCreate
 		}), mock.Anything).Return(assert.AnError).Once()
 
-		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil, false)
-		err := authorizer.AuthorizeMoveByPath(context.Background(), "src/dash.json", "restricted/dash.json")
+		authorizer := NewAuthorizer(repo, mockReader, mockAccess, authTestClients(t), nil)
+		err := authorizer.AuthorizeMoveByPath(t.Context(), "src/dash.json", "restricted/dash.json")
 
 		assert.Error(t, err)
 	})
@@ -2158,8 +2158,8 @@ func testReadNewResourcePreviewWithTokenAuth(t *testing.T, kind schema.GroupVers
 				Data: []byte(fmt.Sprintf(`{"apiVersion":%q,"kind":%q,"metadata":{"name":%q},"spec":{"title":"Preview resource"}}`, kind.GroupVersion().String(), kind.Kind, resourceName)),
 			}, nil).Once()
 
-			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: identity.RoleEditor}
-			ctx := authlib.WithAuthInfo(context.Background(), caller)
+			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: authlib.RoleEditor}
+			ctx := authlib.WithAuthInfo(t.Context(), caller)
 			_, provisioningID, err := identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 			require.NoError(t, err)
 			provisioningContext := mock.MatchedBy(func(ctx context.Context) bool {
@@ -2238,11 +2238,11 @@ func testReadNewResourcePreviewWithTokenAuth(t *testing.T, kind schema.GroupVers
 				}, req)
 				checkedFolders = append(checkedFolders, folder)
 				return authlib.CheckResponse{Allowed: tt.canRead && folder == checkedFolder}, nil
-			})).WithFallbackRole(identity.RoleViewer)
+			})).WithFallbackRole(authlib.RoleViewer)
 			expectMissingFolderMetadata(&repo.Mock)
-			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-			authorizer := NewAuthorizer(cfg, repo, access, clients, fm, false)
-			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, false, 0)
+			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind)
+			authorizer := NewAuthorizer(cfg, repo, access, clients, fm)
+			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, 0)
 
 			parsed, err := readWriter.Read(ctx, tt.path, tt.ref)
 			if tt.canRead {
@@ -2288,15 +2288,15 @@ func testReadPreviewAtRoot(t *testing.T, kind schema.GroupVersionKind, resource 
 	for _, tt := range []struct {
 		name        string
 		newChecker  func(authlib.AccessChecker) auth.AccessChecker
-		role        identity.RoleType
+		role        authlib.RoleType
 		rootAllowed bool
 		wantAllowed bool
 	}{
-		{name: "token permits root", newChecker: auth.NewTokenAccessChecker, role: identity.RoleNone, rootAllowed: true, wantAllowed: true},
-		{name: "token denies root without role fallback", newChecker: auth.NewTokenAccessChecker, role: identity.RoleViewer},
-		{name: "session permits root", newChecker: auth.NewSessionAccessChecker, role: identity.RoleNone, rootAllowed: true, wantAllowed: true},
-		{name: "session denies root without matching role", newChecker: auth.NewSessionAccessChecker, role: identity.RoleNone},
-		{name: "session viewer fallback permits root", newChecker: auth.NewSessionAccessChecker, role: identity.RoleViewer, wantAllowed: true},
+		{name: "token permits root", newChecker: auth.NewTokenAccessChecker, role: authlib.RoleNone, rootAllowed: true, wantAllowed: true},
+		{name: "token denies root without role fallback", newChecker: auth.NewTokenAccessChecker, role: authlib.RoleViewer},
+		{name: "session permits root", newChecker: auth.NewSessionAccessChecker, role: authlib.RoleNone, rootAllowed: true, wantAllowed: true},
+		{name: "session denies root without matching role", newChecker: auth.NewSessionAccessChecker, role: authlib.RoleNone},
+		{name: "session viewer fallback permits root", newChecker: auth.NewSessionAccessChecker, role: authlib.RoleViewer, wantAllowed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &provisioning.Repository{
@@ -2309,7 +2309,7 @@ func testReadPreviewAtRoot(t *testing.T, kind schema.GroupVersionKind, resource 
 			}
 			resourceName := "root-" + resource.Resource
 			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: tt.role}
-			ctx := identity.WithRequester(context.Background(), caller)
+			ctx := identity.WithRequester(t.Context(), caller)
 			callerContext := mock.MatchedBy(func(readCtx context.Context) bool {
 				id, err := identity.GetRequester(readCtx)
 				return err == nil && id == caller
@@ -2363,11 +2363,11 @@ func testReadPreviewAtRoot(t *testing.T, kind schema.GroupVersionKind, resource 
 				require.Equal(t, expectedProbes, probedFolders)
 				checkedFolders = append(checkedFolders, folder)
 				return authlib.CheckResponse{Allowed: tt.rootAllowed}, nil
-			})).WithFallbackRole(identity.RoleViewer)
+			})).WithFallbackRole(authlib.RoleViewer)
 			expectMissingFolderMetadata(&repo.Mock)
-			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-			authorizer := NewAuthorizer(cfg, repo, access, clients, fm, false)
-			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, false, 0)
+			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind)
+			authorizer := NewAuthorizer(cfg, repo, access, clients, fm)
+			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, 0)
 
 			parsed, err := readWriter.Read(ctx, resourcePath, "feature")
 			if tt.wantAllowed {
@@ -2411,8 +2411,8 @@ func TestDualReadWriter_ReadRejectsReadableUnmanagedAncestor(t *testing.T) {
 		Path: resourcePath, Ref: "feature",
 		Data: []byte(fmt.Sprintf(`{"apiVersion":%q,"kind":%q,"metadata":{"name":%q},"spec":{"title":"Decoy preview"}}`, DashboardKind.GroupVersion().String(), DashboardKind.Kind, resourceName)),
 	}, nil).Once()
-	caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: identity.RoleEditor}
-	ctx := authlib.WithAuthInfo(context.Background(), caller)
+	caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: authlib.RoleEditor}
+	ctx := authlib.WithAuthInfo(t.Context(), caller)
 	_, provisioningID, err := identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 	require.NoError(t, err)
 	provisioningContext := mock.MatchedBy(func(ctx context.Context) bool {
@@ -2453,11 +2453,11 @@ func TestDualReadWriter_ReadRejectsReadableUnmanagedAncestor(t *testing.T) {
 		require.Same(t, caller, id)
 		checkedFolders = append(checkedFolders, folder)
 		return authlib.CheckResponse{Allowed: folder == decoyUID}, nil
-	})).WithFallbackRole(identity.RoleViewer)
+	})).WithFallbackRole(authlib.RoleViewer)
 	expectMissingFolderMetadata(&repo.Mock)
-	fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-	authorizer := NewAuthorizer(cfg, repo, access, clients, fm, false)
-	readWriter := NewDualReadWriter(repo, parser, nil, authorizer, false, 0)
+	fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind)
+	authorizer := NewAuthorizer(cfg, repo, access, clients, fm)
+	readWriter := NewDualReadWriter(repo, parser, nil, authorizer, 0)
 
 	parsed, err := readWriter.Read(ctx, resourcePath, "feature")
 	require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
@@ -2541,8 +2541,8 @@ func testReadNewResourcePreviewValidatesConfiguredFolder(t *testing.T, kind sche
 				}, nil).Once()
 			}
 
-			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: identity.RoleEditor}
-			ctx := authlib.WithAuthInfo(context.Background(), caller)
+			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: authlib.RoleEditor}
+			ctx := authlib.WithAuthInfo(t.Context(), caller)
 			_, provisioningID, err := identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 			require.NoError(t, err)
 			provisioningContext := mock.MatchedBy(func(ctx context.Context) bool {
@@ -2605,11 +2605,11 @@ func testReadNewResourcePreviewValidatesConfiguredFolder(t *testing.T, kind sche
 					(tt.canReadConfigured && folder == configuredFolder) ||
 					(tt.canReadAncestor && folder == cfg.Name)
 				return authlib.CheckResponse{Allowed: allowed}, nil
-			})).WithFallbackRole(identity.RoleViewer)
+			})).WithFallbackRole(authlib.RoleViewer)
 			expectMissingFolderMetadata(&repo.Mock)
-			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-			authorizer := NewAuthorizer(cfg, repo, access, clients, fm, false)
-			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, false, 0)
+			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind)
+			authorizer := NewAuthorizer(cfg, repo, access, clients, fm)
+			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, 0)
 
 			parsed, err := readWriter.Read(ctx, resourcePath, "feature")
 			if tt.wantAllowed {
@@ -2824,8 +2824,8 @@ func testReadMovedResourcePreviewWithTokenAuth(t *testing.T, kind schema.GroupVe
 			f := newMovedResourcePreviewFixture(tt, resource, cfg.Name)
 			repo := f.expectRepositoryReads(t, tt, cfg, kind)
 
-			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: identity.RoleEditor}
-			ctx := authlib.WithAuthInfo(context.Background(), caller)
+			caller := &identity.StaticRequester{Type: authlib.TypeUser, Namespace: cfg.Namespace, OrgRole: authlib.RoleEditor}
+			ctx := authlib.WithAuthInfo(t.Context(), caller)
 			_, provisioningID, err := identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 			require.NoError(t, err)
 			provisioningContext := mock.MatchedBy(func(ctx context.Context) bool {
@@ -2874,11 +2874,11 @@ func testReadMovedResourcePreviewWithTokenAuth(t *testing.T, kind schema.GroupVe
 				checkedFolders = append(checkedFolders, folder)
 				allowed := (folder == f.sourceFolder && tt.canReadSource) || (folder == f.resolvedFolder && tt.canReadAncestor)
 				return authlib.CheckResponse{Allowed: allowed}, nil
-			})).WithFallbackRole(identity.RoleViewer)
+			})).WithFallbackRole(authlib.RoleViewer)
 			expectMissingFolderMetadata(&repo.Mock)
-			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
-			authorizer := NewAuthorizer(cfg, repo, access, clients, fm, false)
-			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, false, 0)
+			fm := NewFolderManager(repo, folders, NewEmptyFolderTree(), FolderKind)
+			authorizer := NewAuthorizer(cfg, repo, access, clients, fm)
+			readWriter := NewDualReadWriter(repo, parser, nil, authorizer, 0)
 
 			parsed, err := readWriter.Read(ctx, f.resourcePath, "feature")
 			if tt.wantAllowed {
@@ -2999,7 +2999,7 @@ func TestAuthorizeResourcePreview_Eligibility(t *testing.T) {
 			access.EXPECT().Check(t.Context(), authlib.CheckRequest{
 				Group: parsed.GVR.Group, Resource: parsed.GVR.Resource, Name: parsed.Obj.GetName(), Verb: utils.VerbGet,
 			}, wantFolder).Return(nil).Once()
-			authorizer := NewAuthorizer(cfg, repository.NewMockReader(t), access, NewMockResourceClients(t), folders, true)
+			authorizer := NewAuthorizer(cfg, repository.NewMockReader(t), access, NewMockResourceClients(t), folders)
 			require.NoError(t, authorizer.AuthorizeResourcePreview(t.Context(), parsed))
 		})
 	}

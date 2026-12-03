@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,7 +42,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 		})
 		t.Cleanup(helper.Shutdown)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvr,
@@ -99,7 +98,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 
 		obj.Object["spec"].(map[string]any)["title"] = "Changed title"
 
-		updated, err := client.Resource.Update(context.Background(),
+		updated, err := client.Resource.Update(t.Context(),
 			obj,
 			metav1.UpdateOptions{},
 		)
@@ -150,7 +149,7 @@ func TestIntegrationDashboardsAppV2beta1(t *testing.T) {
 func TestIntegrationLegacySupport(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 
 	clientV0 := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -577,7 +576,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
@@ -664,7 +663,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
@@ -747,7 +746,7 @@ func TestIntegrationListPagination(t *testing.T) {
 func TestIntegrationSearchTypeFiltering(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -905,7 +904,7 @@ func TestIntegrationSearchTypeFiltering(t *testing.T) {
 
 func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Step 1: Start Grafana normally so migrations complete
 	env := apis.NewSearchDownTestEnv(t, testinfra.GrafanaOpts{

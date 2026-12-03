@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -87,13 +86,13 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// A user with no permissions can still GET a snapshot (snapshots are shared via URL)
-				got, err := noneClient.Resource.Get(context.Background(), createResp.Key, metav1.GetOptions{})
+				got, err := noneClient.Resource.Get(t.Context(), createResp.Key, metav1.GetOptions{})
 				require.NoError(t, err, "GET on snapshots should always be allowed")
 				assert.Equal(t, createResp.Key, got.GetName())
 			})
 
 			t.Run("RBAC denies LIST without snapshots:read", func(t *testing.T) {
-				_, err := noneClient.Resource.List(context.Background(), metav1.ListOptions{})
+				_, err := noneClient.Resource.List(t.Context(), metav1.ListOptions{})
 				require.Error(t, err, "user without snapshots:read should be denied")
 				assert.Contains(t, err.Error(), "forbidden", "error should indicate forbidden access")
 			})
@@ -104,7 +103,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// Try to delete the snapshot as a user with no permissions
-				err := noneClient.Resource.Delete(context.Background(), createResp.Key, metav1.DeleteOptions{})
+				err := noneClient.Resource.Delete(t.Context(), createResp.Key, metav1.DeleteOptions{})
 				require.Error(t, err, "user without snapshots:delete should be denied")
 				assert.Contains(t, err.Error(), "forbidden", "error should indicate forbidden access")
 			})
@@ -183,7 +182,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// Try to get the snapshot
-				got, err := adminClient.Resource.Get(context.Background(), createResp.Key, metav1.GetOptions{})
+				got, err := adminClient.Resource.Get(t.Context(), createResp.Key, metav1.GetOptions{})
 				require.NoError(t, err, "Failed to get snapshot in mode %d", tc.dualWrite)
 				require.NotNil(t, got)
 				assert.Equal(t, createResp.Key, got.GetName())
@@ -229,7 +228,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				}
 
 				// List snapshots
-				list, err := adminClient.Resource.List(context.Background(), metav1.ListOptions{})
+				list, err := adminClient.Resource.List(t.Context(), metav1.ListOptions{})
 
 				require.NoError(t, err)
 				require.NotNil(t, list)
@@ -256,13 +255,13 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, resp.Key)
 
 				// Delete the snapshot
-				err := adminClient.Resource.Delete(context.Background(), resp.Key, metav1.DeleteOptions{})
+				err := adminClient.Resource.Delete(t.Context(), resp.Key, metav1.DeleteOptions{})
 
 				// Both modes should support deletion
 				require.NoError(t, err)
 
 				// Verify it's deleted
-				_, err = adminClient.Resource.Get(context.Background(), resp.Key, metav1.GetOptions{})
+				_, err = adminClient.Resource.Get(t.Context(), resp.Key, metav1.GetOptions{})
 
 				require.Error(t, err, "snapshot should be deleted")
 			})
@@ -341,6 +340,6 @@ func createTestDashboard(t *testing.T, helper *apis.K8sTestHelper, ns string) {
 		},
 	}
 
-	_, err := dashClient.Resource.Create(context.Background(), obj, metav1.CreateOptions{})
+	_, err := dashClient.Resource.Create(t.Context(), obj, metav1.CreateOptions{})
 	require.NoError(t, err, "failed to create test dashboard")
 }
