@@ -231,7 +231,7 @@ describe('MegaMenu', () => {
   });
 
   describe('profile in the mega menu', () => {
-    const PROFILE_FLAG = 'grafana.profileInMegaMenu';
+    const PROFILE_FLAG = 'grafana.moveTopNavToMegaMenu';
     const adminNode = customisableNavTree.find((item) => item.id === 'cfg')!;
 
     const renderWithAdmin = () =>

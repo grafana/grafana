@@ -11,7 +11,7 @@ import { config, reportInteraction } from '@grafana/runtime';
 import {
   useFlagGrafanaNavigationAdminSubNav,
   useFlagGrafanaNavigationInfoArchRefresh,
-  useFlagGrafanaProfileInMegaMenu,
+  useFlagGrafanaMoveTopNavToMegaMenu,
 } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
@@ -308,7 +308,7 @@ export const useNavCustomization = () => {
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
   const navigationAdminSubNav = useFlagGrafanaNavigationAdminSubNav();
   const canCustomise = customizableMegaMenu && contextSrv.isSignedIn;
-  const profileInMegaMenu = useFlagGrafanaProfileInMegaMenu();
+  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
 
   // A/B experiment instrumentation: with a boolean flag, "treatment" = flag on, "control" = flag
   // off. Cache the variant so the KPI interactions can be stamped with it, and fire the exposure
@@ -338,7 +338,7 @@ export const useNavCustomization = () => {
       ...NON_MENU_NAV_IDS,
       ...(navigationInfoArchRefresh ? HIDDEN_NAV_ITEMS : []),
       // Administration moves to the footer
-      ...(profileInMegaMenu ? ['cfg'] : []),
+      ...(moveTopNavToMegaMenu ? ['cfg'] : []),
     ].map((key) =>
       // If the key starts with a slash, it means it is a URL so we add the subUrl to it
       key.startsWith('/') ? `${config.appSubUrl}${key}` : key
@@ -491,7 +491,7 @@ export const useNavCustomization = () => {
 
   return {
     canCustomise,
-    profileInMegaMenu,
+    moveTopNavToMegaMenu,
     isLoading,
     navItems,
     starredItemsLoading,

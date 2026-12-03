@@ -5,7 +5,7 @@ import { useToggle } from 'react-use';
 import { type GrafanaTheme2, type NavModelItem, PluginExtensionPoints } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, renderLimitedComponents } from '@grafana/runtime';
-import { useFlagGrafanaProfileInMegaMenu } from '@grafana/runtime/internal';
+import { useFlagGrafanaMoveTopNavToMegaMenu } from '@grafana/runtime/internal';
 import { Dropdown, Menu, MenuItem, ToolbarButton, useStyles2 } from '@grafana/ui';
 import { type TooltipPlacement } from '@grafana/ui/internal';
 import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
@@ -32,9 +32,9 @@ export function ProfileButton({ profileNode, onToggleKioskMode, placement = 'bot
   const [showNewsDrawer, onToggleShowNewsDrawer] = useToggle(false);
   const [showThemeDrawer, onToggleThemeDrawer] = useToggle(false);
   // With the profile in the mega menu the menu holds the organization switcher, which the mega menu header shows otherwise
-  const profileInMegaMenu = useFlagGrafanaProfileInMegaMenu();
-  const { orgs, switchOrganization } = useOrganizations({ enabled: profileInMegaMenu });
-  const hasSeveralOrgs = profileInMegaMenu && orgs.length > 1;
+  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
+  const { orgs, switchOrganization } = useOrganizations({ enabled: moveTopNavToMegaMenu });
+  const hasSeveralOrgs = moveTopNavToMegaMenu && orgs.length > 1;
   const currentOrgName = hasSeveralOrgs
     ? (orgs.find((org) => org.orgId === contextSrv.user.orgId)?.name ?? contextSrv.user.orgName)
     : undefined;
@@ -108,7 +108,7 @@ export function ProfileButton({ profileNode, onToggleKioskMode, placement = 'bot
           imgAlt="User avatar"
           aria-label={t('navigation.profile.aria-label', 'Profile')}
           tooltip={
-            profileInMegaMenu
+            moveTopNavToMegaMenu
               ? t('navigation.profile.tooltip', 'Profile: {{name}}', {
                   name: contextSrv.user.name || contextSrv.user.login,
                 })

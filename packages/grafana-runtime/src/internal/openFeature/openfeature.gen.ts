@@ -256,6 +256,8 @@ export const FlagKeys = {
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
   /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
   GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
+  /** Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar */
+  GrafanaMoveTopNavToMegaMenu: "grafana.moveTopNavToMegaMenu",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -294,8 +296,6 @@ export const FlagKeys = {
   GrafanaPreserveDashboardLoginTabTitle: "grafana.preserveDashboardLoginTabTitle",
   /** Preserves the navigation section label in the browser tab title after session expiry */
   GrafanaPreserveLoginTabTitle: "grafana.preserveLoginTabTitle",
-  /** Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar */
-  GrafanaProfileInMegaMenu: "grafana.profileInMegaMenu",
   /** Disables creating new recorded queries while preserving access to existing queries */
   GrafanaRecordedQueriesDisableCreate: "grafana.recordedQueriesDisableCreate",
   /** Enable tabs and an inline calendar in the compact time range picker */
@@ -1788,6 +1788,17 @@ export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluatio
 };
 
 /**
+ * Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar
+ *
+ * **Details:**
+ * - flag key: `grafana.moveTopNavToMegaMenu`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMoveTopNavToMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.moveTopNavToMegaMenu", false, options).value;
+};
+
+/**
  * Enables multi-tenant fallback behavior
  *
  * **Details:**
@@ -1994,17 +2005,6 @@ export const useFlagGrafanaPreserveDashboardLoginTabTitle = (options?: ReactFlag
  */
 export const useFlagGrafanaPreserveLoginTabTitle = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.preserveLoginTabTitle", false, options).value;
-};
-
-/**
- * Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar
- *
- * **Details:**
- * - flag key: `grafana.profileInMegaMenu`
- * - default value: `false`
- */
-export const useFlagGrafanaProfileInMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.profileInMegaMenu", false, options).value;
 };
 
 /**

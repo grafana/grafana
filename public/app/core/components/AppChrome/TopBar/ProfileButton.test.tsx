@@ -169,7 +169,7 @@ describe('ProfileButton', () => {
     });
 
     it('lists them in a submenu of the profile menu, switching to the one picked', async () => {
-      setTestFlags({ [FlagKeys.GrafanaProfileInMegaMenu]: true });
+      setTestFlags({ [FlagKeys.GrafanaMoveTopNavToMegaMenu]: true });
       render(<ProfileButton {...defaultProps} />);
 
       await user.click(screen.getByRole('button', { name: /profile/i }));
@@ -182,7 +182,7 @@ describe('ProfileButton', () => {
     });
 
     it('names the current organization under the user in the menu header', async () => {
-      setTestFlags({ [FlagKeys.GrafanaProfileInMegaMenu]: true });
+      setTestFlags({ [FlagKeys.GrafanaMoveTopNavToMegaMenu]: true });
       contextSrv.user.orgId = 2;
       render(<ProfileButton {...defaultProps} />);
 

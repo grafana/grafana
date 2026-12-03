@@ -7,7 +7,7 @@ import { t } from '@grafana/i18n';
 import { type ScopesContextValue } from '@grafana/runtime';
 import {
   useFlagGrafanaMegaMenuPeekAndDock,
-  useFlagGrafanaProfileInMegaMenu,
+  useFlagGrafanaMoveTopNavToMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
 } from '@grafana/runtime/internal';
 import { Icon, Stack, ToolbarButton, useStyles2 } from '@grafana/ui';
@@ -72,7 +72,7 @@ export const SingleTopBar = memo(function SingleTopBar({
   // Below this width the docked menu is hidden, so it is never docked.
   const canDockMenu = useMediaQueryMinWidth('xl');
   const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
-  const profileInMegaMenu = useFlagGrafanaProfileInMegaMenu();
+  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
   const topLevelScopes = !showToolbarLevel && isLargeScreen && scopes?.state.enabled;
 
   const onMenuToggleClick = () => {
@@ -150,7 +150,7 @@ export const SingleTopBar = memo(function SingleTopBar({
           <TopBarExtensionPoint />
           <TopSearchBarCommandPaletteTrigger />
           {!isSmallScreen && <QuickAdd />}
-          {!profileInMegaMenu && (
+          {!moveTopNavToMegaMenu && (
             <>
               <LazyFeatureControlButton />
               <HelpTopBarButton isSmallScreen={isSmallScreen} />
@@ -161,7 +161,7 @@ export const SingleTopBar = memo(function SingleTopBar({
           {!showToolbarLevel && actions}
           <NavRightButton />
           <AssistantToolbarButtons />
-          {!profileInMegaMenu && profileNode && <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />}
+          {!moveTopNavToMegaMenu && profileNode && <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />}
           {!contextSrv.user.isSignedIn && <SignInLink />}
         </Stack>
       </div>

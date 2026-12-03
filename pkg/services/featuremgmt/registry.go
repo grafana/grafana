@@ -3567,7 +3567,7 @@ var (
 			Expression:  "false",
 		},
 		{
-			Name:         "grafana.profileInMegaMenu",
+			Name:         "grafana.moveTopNavToMegaMenu",
 			Description:  "Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaFrontendNavigation,
