@@ -1,8 +1,18 @@
 import { type AnyAction, createAction, type PayloadAction } from '@reduxjs/toolkit';
 import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
-import { combineLatest, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
-import { map as rxjsMap, mergeMap, switchMap, take, throttleTime } from 'rxjs/operators';
+import {
+  combineLatest,
+  defer,
+  EMPTY,
+  identity,
+  type Observable,
+  of,
+  Subject,
+  type SubscriptionLike,
+  type Unsubscribable,
+} from 'rxjs';
+import { filter, map as rxjsMap, mergeMap, switchMap, take, takeUntil, throttleTime } from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -278,11 +288,16 @@ export function addQueryRow(exploreId: string, index: number): ThunkResult<Promi
     dispatch(addQueryRowAction({ exploreId, index, query }));
   };
 }
+
+// Cancels a pane's in-flight includeAdditionalLogs.
+const cancelIncludeAdditionalLogs$ = new Subject<string>();
+
 /**
  * Cancel running queries
  */
 export function cancelQueries(exploreId: string): ThunkResult<void> {
   return (dispatch, getState) => {
+    cancelIncludeAdditionalLogs$.next(exploreId);
     dispatch(scanStopAction({ exploreId }));
     dispatch(cancelQueriesAction({ exploreId }));
 
@@ -604,6 +619,8 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       );
 
       newQuerySubscription = newQuerySource.subscribe((data) => {
+        // An include may have started since cancelQueries.
+        cancelIncludeAdditionalLogs$.next(exploreId);
         dispatch(queryStreamUpdatedAction({ exploreId, response: data }));
       });
 
@@ -675,6 +692,8 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       newQuerySubscription = newQuerySource.subscribe({
         next(data) {
           const exploreState = getState().explore.panes[exploreId];
+          // An include may have started since cancelQueries.
+          cancelIncludeAdditionalLogs$.next(exploreId);
           dispatch(queryStreamUpdatedAction({ exploreId, response: data }));
 
           // Keep scanning for results if this was the last scanning transaction
@@ -835,7 +854,16 @@ export const includeAdditionalLogs = (
         })
       );
 
-    return frames$.pipe(take(1), switchMap(merge));
+    return defer(() =>
+      // Refused while loading: the logs it would merge into are about to change.
+      selectIsWaitingForData(exploreId)(getState())
+        ? of(cancelled)
+        : frames$.pipe(
+            take(1),
+            switchMap(merge),
+            takeUntil(cancelIncludeAdditionalLogs$.pipe(filter((id) => id === exploreId)))
+          )
+    );
   };
 };
 
@@ -879,12 +907,6 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
     dispatch(cancelQueries(exploreId));
 
     const { datasourceInstance, containerWidth, queryResponse } = getState().explore.panes[exploreId]!;
-    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
-      getState(),
-      exploreId
-    );
-    const correlations$ = getCorrelations(exploreId);
-
     let newQuerySource: Observable<ExplorePanelData>;
 
     const queries = queryResponse.logsResult?.queries || [];
@@ -908,6 +930,15 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       return;
     }
 
+    // Before the await, so an include can't start in between.
+    dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
+
+    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
+      getState(),
+      exploreId
+    );
+    const correlations$ = getCorrelations(exploreId);
+
     const queryOptions: QueryOptions = {
       minInterval: datasourceInstance?.interval,
       maxDataPoints: containerWidth,
@@ -924,17 +955,19 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
     );
     const transaction = buildQueryTransaction(exploreId, logQueries, queryOptions, range, false, timeZone, scopedVars);
 
-    dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
-
     newQuerySource = combineLatest([runRequest(datasourceInstance, transaction.request), correlations$]).pipe(
       mergeMap(([data, correlations]) => {
         // For query splitting, otherwise duplicates results
         if (data.state !== LoadingState.Done) {
-          // While loading, return the previous response and override state, otherwise it's set to Done
-          return of({ ...queryResponse, state: LoadingState.Loading });
+          return EMPTY;
+        }
+        // Fresh, not the snapshot from before the request.
+        const pane = getState().explore.panes[exploreId];
+        if (!pane) {
+          return EMPTY;
         }
         return mergeIntoLogsResponse({
-          current: queryResponse,
+          current: pane.queryResponse,
           incoming: data,
           absoluteRange,
           queries,
