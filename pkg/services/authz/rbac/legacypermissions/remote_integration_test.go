@@ -46,7 +46,7 @@ func (s *remoteIntegrationServer) LegacyGetUserPermissions(r *authzv1.LegacyGetU
 func seedRemoteIdentity(t *testing.T, sql db.DB) {
 	t.Helper()
 	now := time.Now()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Insert(&user.User{ID: 7, UID: "user-7", Login: "remote-user", Email: "remote@example.com", Created: now, Updated: now},
 			&org.OrgUser{OrgID: 1, UserID: 7, Role: org.RoleViewer, Created: now, Updated: now},
 			&team.Team{ID: 9, UID: "team-9", OrgID: 1, Name: "remote-team", Created: now, Updated: now},
@@ -62,7 +62,7 @@ func TestIntegrationRemoteLegacyPermissionsGRPC(t *testing.T) {
 		sql := db.NewTestStore(t)
 		seedRemoteIdentity(t, sql)
 		seedGrant(t, sql, "custom:tenant", 1, 7, ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:" + ns})
-		require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+		require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 			now := time.Now()
 			for _, kind := range []string{"basic", "team"} {
 				role := ac.Role{Name: kind + ":tenant", UID: kind + "-tenant", OrgID: 1, Created: now, Updated: now}
@@ -99,7 +99,7 @@ func TestIntegrationRemoteLegacyPermissionsGRPC(t *testing.T) {
 	for _, ns := range []string{"stacks-1", "stacks-2", "stacks-1", "stacks-2"} {
 		req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: ns, Identity: &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7", InternalId: &id, HasUniqueId: false, OrgRole: "Admin", IsGrafanaAdmin: true, TeamIds: []int64{999}, CacheKey: &maliciousKey}}
 		//nolint:staticcheck // Exercise the transitional RPC directly, without its wrapper client.
-		stream, err := client.LegacyGetUserPermissions(context.Background(), req)
+		stream, err := client.LegacyGetUserPermissions(t.Context(), req)
 		require.NoError(t, err)
 		_, err = stream.Recv()
 		require.Equal(t, codes.Unauthenticated, status.Code(err))
@@ -134,7 +134,7 @@ func startRemoteReplica(t *testing.T, loader *legacypermissions.Loader) authzv1.
 // receivePermissions reads the stream to EOF with the test credential.
 func receivePermissions(t *testing.T, client authzv1.LegacyAuthzServiceClient, req *authzv1.LegacyGetUserPermissionsRequest) []ac.Permission {
 	t.Helper()
-	ctx := metadata.NewOutgoingContext(context.Background(), metadata.Pairs("authorization", "test-credential"))
+	ctx := metadata.NewOutgoingContext(t.Context(), metadata.Pairs("authorization", "test-credential"))
 	//nolint:staticcheck // Exercise the transitional RPC directly, without its wrapper client.
 	stream, err := client.LegacyGetUserPermissions(ctx, req)
 	require.NoError(t, err)

@@ -125,7 +125,9 @@ describe('TableCellActions', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByRole('menuitem', { name: 'Inspect value' }));
       expect(setInspectCell).toHaveBeenCalledWith(
-        enabled ? { value, mode: TableCellInspectorMode.code } : { value, mode: TableCellInspectorMode.text }
+        enabled
+          ? { value, mode: TableCellInspectorMode.code, field: expect.anything() }
+          : { value, mode: TableCellInspectorMode.text, field: expect.anything() }
       );
     });
 
@@ -136,6 +138,7 @@ describe('TableCellActions', () => {
       expect(setInspectCell).toHaveBeenCalledWith({
         value: 'hello',
         mode: TableCellInspectorMode.text,
+        field: expect.anything(),
       });
       expect(screen.getByRole('button', { name: 'Cell actions' })).toHaveAttribute('aria-expanded', 'false');
     });
@@ -196,6 +199,7 @@ describe('TableCellActions', () => {
       expect(setInspectCell).toHaveBeenCalledWith({
         value: 'hello',
         mode: TableCellInspectorMode.text,
+        field: expect.anything(),
       });
       expect(parentClick).not.toHaveBeenCalled();
     });
@@ -218,6 +222,7 @@ describe('TableCellActions', () => {
     expect(setInspectCell).toHaveBeenCalledWith({
       value,
       mode: TableCellInspectorMode.code,
+      field: expect.anything(),
     });
   });
 
@@ -244,6 +249,7 @@ describe('TableCellActions', () => {
     expect(setInspectCell).toHaveBeenCalledWith({
       value: 'hello',
       mode: TableCellInspectorMode.text,
+      field: expect.anything(),
     });
   });
 

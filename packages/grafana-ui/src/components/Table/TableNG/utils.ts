@@ -19,7 +19,6 @@ import {
   isTimeSeriesFrame,
   reduceField,
   ReducerID,
-  type FieldSparkline,
   type DecimalCount,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
@@ -34,7 +33,7 @@ import {
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { isGeometry } from '../geo';
+import { isGeoValue, isSparklineValue } from '../TableCellInspectorFormatters';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -1878,30 +1877,6 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
   };
 };
 
-export function prepareSparklineValue(value: unknown, field: Field): FieldSparkline | undefined {
-  if (Array.isArray(value)) {
-    return {
-      y: {
-        name: `${field.name}-sparkline`,
-        type: FieldType.number,
-        values: value,
-        config: {},
-      },
-    };
-  }
-
-  if (isDataFrame(value)) {
-    const timeField = value.fields.find((x) => x.type === FieldType.time);
-    const numberField = value.fields.find((x) => x.type === FieldType.number);
-
-    if (timeField && numberField) {
-      return { x: timeField, y: numberField };
-    }
-  }
-
-  return;
-}
-
 function isPlainObject(value: unknown): value is object {
   return typeof value === 'object' && value != null && !Array.isArray(value);
 }
@@ -1917,12 +1892,9 @@ export function buildInspectValue(
   // is JSON, so the plain text tab always shows what the data source returned.
   let mode = TableCellInspectorMode.text;
 
-  if (field.type === FieldType.geo && isGeometry(value)) {
+  if (isGeoValue(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (
-    cellOptions.type === TableCellDisplayMode.Sparkline ||
-    getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
-  ) {
+  } else if (isSparklineValue(field, value)) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;

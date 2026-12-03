@@ -78,7 +78,6 @@
 /pkg/README.md @grafana/grafana-backend-services-squad
 /pkg/ruleguard.rules.go @grafana/grafana-backend-services-squad
 /.golangci.yml @grafana/grafana-backend-services-squad
-/.golangci-usetesting.yml @grafana/grafana-backend-services-squad
 /scripts/modowners/ @grafana/grafana-backend-services-squad
 /scripts/go-workspace @grafana/grafana-app-platform-squad
 /scripts/ci/backend-tests @grafana/grafana-operator-experience-squad
@@ -241,6 +240,8 @@
 /pkg/tests/compat/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/dashboards/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/folders/ @grafana/grafana-search-and-storage
+/pkg/tests/compat/scopes/ @grafana/grafana-operator-experience-squad
+/pkg/tests/compat/securevalues/ @grafana/grafana-operator-experience-squad
 /pkg/tsdb/grafanads/ @grafana/grafana-backend-services-squad
 /pkg/util/ @grafana/grafana-backend-services-squad
 /pkg/web/ @grafana/grafana-backend-services-squad
@@ -1412,6 +1413,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/pr-endpoint-feature-toggle.yml @grafana/alerting-squad
 /.github/workflows/pr-mt-service-compatibility.yml @evictorero
 /.github/workflows/pr-unified-storage-compatibility.yml @grafana/grafana-search-and-storage
+/.github/workflows/build-search-engine-adapter-dev.yml @grafana/grafana-search-and-storage
 /.github/workflows/pr-test-compat.yml @grafana/grafana-search-and-storage
 /.github/workflows/run-compat-tests.yml @grafana/grafana-search-and-storage
 /.github/actions/run-compat-phase/ @grafana/grafana-search-and-storage

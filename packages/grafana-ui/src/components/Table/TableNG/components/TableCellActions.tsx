@@ -81,7 +81,7 @@ export const TableCellActions = memo(
           testId: selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton,
           onClick: () => {
             const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
-            setInspectCell({ value: inspectValue, mode });
+            setInspectCell({ value: inspectValue, mode, field });
           },
         },
         filterFor: {
@@ -156,7 +156,7 @@ export const TableCellActions = memo(
             aria-label={t('grafana-ui.table.cell-inspect-tooltip', 'Inspect value')}
             onClick={() => {
               const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
-              setInspectCell({ value: inspectValue, mode });
+              setInspectCell({ value: inspectValue, mode, field });
             }}
           />
         )}

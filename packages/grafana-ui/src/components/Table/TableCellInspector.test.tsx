@@ -1,5 +1,9 @@
 import { screen, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Point } from 'ol/geom';
+
+import { type Field, FieldType } from '@grafana/data';
+import { TableCellDisplayMode } from '@grafana/schema';
 
 import { copyTextToClipboard } from '../../utils/copyToClipboard';
 import { type CodeMirrorEditorProps } from '../CodeMirror/types';
@@ -54,6 +58,31 @@ describe('TableCellInspector', () => {
   it('formats the JSON only in the code editor', () => {
     render(<TableCellInspector value={'{"region":"eu"}'} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
     expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "region": "eu" }');
+  });
+
+  it('formats geo values as WKT', () => {
+    const field: Field = { name: 'geo', type: FieldType.geo, values: [], config: {} };
+    render(
+      <TableCellInspector
+        value={new Point([0, -74.1])}
+        field={field}
+        formatGeometry={() => 'POINT(0 -74.1)'}
+        onDismiss={() => {}}
+        mode={TableCellInspectorMode.code}
+      />
+    );
+    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('POINT(0 -74.1)');
+  });
+
+  it('formats sparkline values as coordinate tuples', () => {
+    const field: Field = {
+      name: 'sparkline',
+      type: FieldType.other,
+      values: [],
+      config: { custom: { cellOptions: { type: TableCellDisplayMode.Sparkline } } },
+    };
+    render(<TableCellInspector value={[1, 2]} field={field} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('[ 1, 2 ]');
   });
 
   it('shows a JSON null in the code editor', () => {

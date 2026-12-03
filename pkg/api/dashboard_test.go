@@ -804,7 +804,7 @@ func TestIntegrationDashboardAPIEndpoint(t *testing.T) {
 
 				hs := HTTPServer{
 					Cfg:                     cfg,
-					ProvisioningService:     provisioning.NewProvisioningServiceMock(context.Background()),
+					ProvisioningService:     provisioning.NewProvisioningServiceMock(t.Context()),
 					Live:                    newTestLive(t),
 					QuotaService:            quotatest.New(false, nil),
 					LibraryElementService:   &libraryelementsfake.LibraryElementService{},
@@ -860,7 +860,7 @@ func TestIntegrationDashboardAPIEndpoint(t *testing.T) {
 		dashboardService.On("GetDashboard", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).Return(qResult, nil)
 		dashboardProvisioningService.On("GetProvisionedDashboardDataByDashboardID", mock.Anything, mock.AnythingOfType("int64")).Return(&dashboards.DashboardProvisioning{ExternalID: "/dashboard1.json"}, nil)
 		loggedInUserScenarioWithRole(t, "When calling GET on", "GET", "/api/dashboards/uid/dash", "/api/dashboards/uid/:uid", org.RoleEditor, func(sc *scenarioContext) {
-			fakeProvisioningService := provisioning.NewProvisioningServiceMock(context.Background())
+			fakeProvisioningService := provisioning.NewProvisioningServiceMock(t.Context())
 			fakeProvisioningService.GetDashboardProvisionerResolvedPathFunc = func(name string) string {
 				return "/tmp/grafana/dashboards"
 			}
@@ -889,7 +889,7 @@ func TestIntegrationDashboardAPIEndpoint(t *testing.T) {
 		}, mockSQLStore)
 
 		loggedInUserScenarioWithRole(t, "When allowUiUpdates is true and calling GET on", "GET", "/api/dashboards/uid/dash", "/api/dashboards/uid/:uid", org.RoleEditor, func(sc *scenarioContext) {
-			fakeProvisioningService := provisioning.NewProvisioningServiceMock(context.Background())
+			fakeProvisioningService := provisioning.NewProvisioningServiceMock(t.Context())
 			fakeProvisioningService.GetDashboardProvisionerResolvedPathFunc = func(name string) string {
 				return "/tmp/grafana/dashboards"
 			}
@@ -1167,7 +1167,7 @@ func restoreDashboardVersionScenario(t *testing.T, desc string, url string, rout
 
 		hs := HTTPServer{
 			Cfg:                     cfg,
-			ProvisioningService:     provisioning.NewProvisioningServiceMock(context.Background()),
+			ProvisioningService:     provisioning.NewProvisioningServiceMock(t.Context()),
 			Live:                    newTestLive(t),
 			QuotaService:            quotatest.New(false, nil),
 			LibraryElementService:   &libraryelementsfake.LibraryElementService{},

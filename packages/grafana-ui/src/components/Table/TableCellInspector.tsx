@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { useState } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { type Field, type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
@@ -13,6 +13,8 @@ import { CodeEditor } from '../Monaco/CodeEditor';
 import { Tab } from '../Tabs/Tab';
 import { TabsBar } from '../Tabs/TabsBar';
 
+import { formatForCodeEditor, formatForPlainText, type GeometryFormatter } from './TableCellInspectorFormatters';
+
 export enum TableCellInspectorMode {
   code = 'code',
   text = 'text',
@@ -20,6 +22,8 @@ export enum TableCellInspectorMode {
 
 interface TableCellInspectorProps {
   value: unknown;
+  field?: Field;
+  formatGeometry?: GeometryFormatter;
   onDismiss: () => void;
   mode: TableCellInspectorMode;
 }
@@ -28,50 +32,6 @@ interface TableCellInspectorDrawerProps extends TableCellInspectorProps {
   /** Show the code view in CodeMirror instead of Monaco. */
   codeMirrorEnabled?: boolean;
 }
-
-const toString = (value: unknown): string => {
-  if (typeof value === 'string') {
-    return value;
-  }
-  return value?.toString?.() ?? '';
-};
-
-const toPlainText = (value: unknown): string => {
-  if (value != null && typeof value === 'object') {
-    try {
-      return JSON.stringify(value);
-    } catch {
-      // Circular structures fall through to the string form.
-    }
-  }
-  return toString(value);
-};
-
-/** Only the code view gets the formatted version; the plain text tab keeps the raw value. */
-const formatForCodeEditor = (value: unknown): string => {
-  if (value === null) {
-    return 'null';
-  }
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      if (parsed != null && typeof parsed === 'object') {
-        return JSON.stringify(parsed, null, 2);
-      }
-    } catch {
-      // Not JSON, show it as it came.
-    }
-    return value.trim();
-  }
-  if (value != null && typeof value === 'object') {
-    try {
-      return JSON.stringify(value, null, 2);
-    } catch {
-      // Circular structures fall through to the string form.
-    }
-  }
-  return toString(value);
-};
 
 export function TableCellInspector(props: TableCellInspectorProps) {
   return <TableCellInspectorDrawer {...props} />;
@@ -84,15 +44,16 @@ export function TableCellInspector(props: TableCellInspectorProps) {
  */
 export function TableCellInspectorDrawer({
   value,
+  field,
+  formatGeometry,
   onDismiss,
   mode,
   codeMirrorEnabled = false,
 }: TableCellInspectorDrawerProps) {
   const [currentMode, setMode] = useState(mode);
-  // The value arrives as the data source returned it: the plain text tab shows it untouched,
-  // and the code view formats it when it is JSON.
-  const text = formatForCodeEditor(value);
-  const textOnly = toPlainText(value);
+  // The value arrives as the data source returned it; the formatters decide how each tab shows it.
+  const text = formatForCodeEditor(value, field, formatGeometry);
+  const textOnly = formatForPlainText(value, field, formatGeometry);
   const styles = useStyles2(getStyles);
 
   const tabs = [

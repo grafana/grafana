@@ -58,7 +58,7 @@ it.each([false, true])('gates JSON highlighting with new table features=%s', asy
     ],
   });
   render(
-    <OpenFeatureTestProvider flagValueMap={{ [FlagKeys.TableRefreshNewFeatures]: enabled }}>
+    <OpenFeatureTestProvider flagValueMap={{ [FlagKeys.TableRefresh]: enabled }}>
       <CommonTableNG data={data} width={800} height={400} timeZone="UTC" />
     </OpenFeatureTestProvider>
   );

@@ -9,13 +9,7 @@ import {
   type FieldConfigSource,
   type InterpolateFunction,
 } from '@grafana/data';
-import {
-  useFlagTableAutoColumnWidths,
-  useFlagTablePaginationPageSize,
-  useFlagTableRefresh,
-  useFlagTableRefreshNewFeatures,
-  useFlagTableSharedCrosshair,
-} from '@grafana/runtime/internal';
+import { useFlagTableRefresh, useFlagTableSharedCrosshair } from '@grafana/runtime/internal';
 import { type TableOptions } from '@grafana/schema';
 import { usePanelContext } from '@grafana/ui';
 import { getSourceFrameIndex, useColumnTransformations } from '@grafana/ui/internal';
@@ -84,10 +78,7 @@ type CommonTableOptions = Pick<
  * are left to the caller. Spread the result onto `<TableNG {...props} />`.
  */
 export function useCommonTableProps(options: CommonTableOptions, fieldConfig: FieldConfigSource) {
-  const contentAwareWidthsEnabled = useFlagTableAutoColumnWidths();
-  const paginationPageSizeEnabled = useFlagTablePaginationPageSize();
   const tableRefreshEnabled = useFlagTableRefresh();
-  const refreshNewFeaturesEnabled = useFlagTableRefreshNewFeatures();
 
   return useMemo(
     () => ({
@@ -99,20 +90,16 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       frozenColumns: options.frozenColumns?.left,
       enablePagination: options.enablePagination,
       // pageSize is gated behind the feature toggle; when disabled the page size falls back to the panel height
-      pageSize: paginationPageSizeEnabled ? options.pageSize : undefined,
+      pageSize: tableRefreshEnabled ? options.pageSize : undefined,
       cellHeight: options.cellHeight,
       maxRowHeight: options.maxRowHeight,
       disableKeyboardEvents: options.disableKeyboardEvents,
       hoverOverflow: options.hoverOverflow ?? true,
-      zebraStriping: refreshNewFeaturesEnabled && options.zebraStriping,
-      showRowNumbers: tableRefreshEnabled && refreshNewFeaturesEnabled && (options.showRowNumbers ?? false),
-      showRowNumberToggle: tableRefreshEnabled && refreshNewFeaturesEnabled,
+      zebraStriping: tableRefreshEnabled && options.zebraStriping,
+      showRowNumbers: tableRefreshEnabled && (options.showRowNumbers ?? false),
+      showRowNumberToggle: tableRefreshEnabled,
       disableSanitizeHtml: getConfig().disableSanitizeHtml,
-      contentAwareWidthsEnabled,
       tableRefreshEnabled,
-      jsonSyntaxHighlightingEnabled: refreshNewFeaturesEnabled,
-      autoDetectJsonEnabled: refreshNewFeaturesEnabled,
-      rangeFiltersEnabled: refreshNewFeaturesEnabled,
     }),
     [
       options.showHeader,
@@ -128,21 +115,12 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       options.zebraStriping,
       options.showRowNumbers,
       fieldConfig.defaults.noValue,
-      contentAwareWidthsEnabled,
-      paginationPageSizeEnabled,
       tableRefreshEnabled,
-      refreshNewFeaturesEnabled,
     ]
   );
 }
 
-export function useTableRefreshNewFeatures(): boolean {
-  // Read both hooks unconditionally to keep hook order stable.
-  const newFeaturesEnabled = useFlagTableRefreshNewFeatures();
-  const refreshEnabled = useFlagTableRefresh();
-
-  return newFeaturesEnabled && refreshEnabled;
-}
+export const useTableRefresh = useFlagTableRefresh;
 
 /** Returns column state when column controls are supported for the selected frame. */
 export function useAdHocColumnState(
