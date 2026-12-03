@@ -6,7 +6,7 @@ import * as CardStories from './Card.story';
 
 ## When to use
 
-Use `Card` to group information and actions for one item, such as a dashboard with a title, a short description, and tags. The card can present content, open a destination, or trigger an action.
+Use `Card` to group a title and related information about one item, such as a dashboard or data source.
 
 ## Never use for
 
@@ -17,7 +17,7 @@ Use `Card` to group information and actions for one item, such as a dashboard wi
 
 Use `Card.Heading` for the title, `Card.Description` for explanatory text, `Card.Meta` for details such as a folder name, and `Card.Figure` for an icon or image. Put a [TagList](?path=/docs/information-taglist--docs) in `Card.Tags` to display tags. Place the `Card` subcomponents directly inside `Card` so it can lay them out.
 
-Pass a `href` prop to `Card` to make the entire card function as a link to take the user somewhere. Pass `onClick` when activating the card runs an action, such as opening a dialog. When there is no single destination or default action, leave the card static and put explicit controls in `Card.Actions`. Put supporting controls such as an icon button for more options in `Card.SecondaryActions`.
+`href` makes the card a link. `onClick` makes the heading a button. `Card.Actions` and `Card.SecondaryActions` hold separate controls.
 
 Keep links and buttons out of `Card.Heading`. Use `isCompact` to reduce the card's padding in dense layouts.
 
@@ -85,9 +85,7 @@ Set `separator` on `Card.Meta` to change the separator between items.
 
 ## Accessibility
 
-For navigation, `Card.Heading` renders a native link. For an enabled action, it renders a native button. Use a title that identifies the destination or action. Give icon-only actions an accessible name. In `Card.Figure`, describe informative images with `alt` and use `alt=""` for decorative images.
-
-`Card.Heading` provides a visual title. Use semantic headings in the surrounding layout where users need to navigate by heading. For a list of cards, use a `<ul>` or `<ol>` with each card in an `<li>`.
+For navigation, `Card.Heading` renders a native link. For an enabled action, it renders a native button.
 
 When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
 

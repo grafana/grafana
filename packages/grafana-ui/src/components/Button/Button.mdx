@@ -161,7 +161,9 @@ Use the solid secondary `Button` for actions other than the main action. Use Des
 
 ### Destructive
 
-Use Destructive sparingly for removing or deleting. If the action has a confirmation step, use Destructive on the confirmation button. The button that opens the confirmation can use solid Secondary or Secondary text.
+- Use Destructive for the button that performs an action that deletes, removes, or discards something the user can't easily get back. Use it sparingly, because it draws the most attention.
+- Require a confirmation when the user cannot recover from the action, or when the action affects other users or items. A confirmation is not required when the product already lets the user recover from the mistake, such as with an Undo or Restore action.
+- When an action needs a confirmation, use a Destructive button in the confirmation. The button that opens the confirmation can be Secondary if the destructive action is not the main purpose of the view. If the destructive action is the main purpose of the view, such as in a dedicated deletion flow, use Destructive. Use at most one Destructive button per view.
 
 In tables containing delete actions we recommend `DeleteButton`. It renders a secondary `Button` with the trash-alt icon, gives it the accessible label "Delete" unless you pass `aria-label`, and asks for confirmation inline.
 
