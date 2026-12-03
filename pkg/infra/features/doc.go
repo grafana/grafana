@@ -2,10 +2,6 @@
 // OpenFeature-compatible feature flag providers over OFREP
 // (OpenFeature Remote Evaluation Protocol), such as go-feature-flag.
 //
-// The Multi-tenant Feature Flag service (MTFF, features.grafana.app) and its
-// token exchange helpers are deprecated and will be removed. Connect to an
-// OFREP provider directly instead.
-//
 // # Connecting to an OFREP provider
 //
 //	// Create an HTTP client for the provider.
