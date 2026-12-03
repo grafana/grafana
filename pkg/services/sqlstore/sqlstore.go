@@ -301,7 +301,7 @@ func (ss *SQLStore) initEngine(engine *xorm.Engine) error {
 			return fmt.Errorf("can't check for existence of %q: %w", ss.dbCfg.Path, err)
 		}
 
-		const perms = 0640
+		const perms = 0o640
 		if !exists {
 			ss.log.Info("Creating SQLite database file", "path", ss.dbCfg.Path)
 			f, err := os.OpenFile(ss.dbCfg.Path, os.O_CREATE|os.O_RDWR, perms)

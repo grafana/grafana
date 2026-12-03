@@ -308,7 +308,7 @@ func TestValues_readFile(t *testing.T) {
 		Val StringValue `yaml:"val"`
 	}
 
-	f, err := os.CreateTemp(os.TempDir(), "file expansion *")
+	f, err := os.CreateTemp(t.TempDir(), "file expansion *")
 	require.NoError(t, err)
 	file := f.Name()
 

@@ -140,7 +140,7 @@ func TestSQLCommandCellLimits(t *testing.T) {
 				}
 			}
 
-			res, _ := cmd.Execute(context.Background(), time.Now(), vars, &testTracer{}, metrics.NewTestMetrics())
+			res, _ := cmd.Execute(t.Context(), time.Now(), vars, &testTracer{}, metrics.NewTestMetrics())
 
 			if tt.expectError {
 				require.Error(t, res.Error)
@@ -161,7 +161,7 @@ func TestSQLCommandMetrics(t *testing.T) {
 	require.NoError(t, err)
 
 	// Execute successful command
-	_, err = cmd.Execute(context.Background(), time.Now(), mathexp.Vars{}, &testTracer{}, m)
+	_, err = cmd.Execute(t.Context(), time.Now(), mathexp.Vars{}, &testTracer{}, m)
 	require.NoError(t, err)
 
 	// Verify count metric was recorded
@@ -172,6 +172,23 @@ func TestSQLCommandMetrics(t *testing.T) {
 
 	// Verify cell count was recorded
 	require.Equal(t, 1, testutil.CollectAndCount(m.SqlCommandCellCount), "Expected cell count metric to be recorded")
+}
+
+func TestSQLCommandPanicCountsAsError(t *testing.T) {
+	m := metrics.NewTestMetrics()
+
+	cmd, err := NewSQLCommand(t.Context(), log.NewNullLogger(), "B", "", "SELECT * FROM A", 0, 0, 0)
+	require.NoError(t, err)
+
+	// A table value without a frame panics when the command reads its input.
+	vars := mathexp.Vars{"A": mathexp.Results{Values: mathexp.Values{mathexp.TableData{}}}}
+
+	res, err := cmd.Execute(t.Context(), time.Now(), vars, &testTracer{}, m)
+	require.NoError(t, err)
+	require.ErrorIs(t, res.Error, PanicError)
+
+	require.Equal(t, 1.0, counterVal(t, m.SqlCommandCount, "error", "unknown"))
+	require.Equal(t, 0.0, counterVal(t, m.SqlCommandCount, "ok", "none"))
 }
 
 func TestHandleSqlInput(t *testing.T) {

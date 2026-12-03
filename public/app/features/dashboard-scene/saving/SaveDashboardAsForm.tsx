@@ -10,7 +10,9 @@ import { validationSrv } from 'app/features/manage-dashboards/services/Validatio
 
 import { type DashboardScene } from '../scene/DashboardScene';
 
+import { FolderDescription } from './FolderDescription';
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
+import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 import { getSaveDashboardErrorInfo } from './saveErrors';
 import {
   type DashboardChangeInfo,
@@ -107,7 +109,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
     [setValue, trigger]
   );
 
-  const onSave = async (overwrite: boolean) => {
+  const onSave = async (overwrite: boolean, publish = false) => {
     if (isHeld) {
       return;
     }
@@ -133,6 +135,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
 
     const result = await onSaveDashboard(dashboard, {
       overwrite,
+      publish,
       folderUid: data.folder.uid,
       rawDashboardJSON: changedSaveModel,
 
@@ -175,6 +178,10 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
       <SaveButton isValid={isValid} isLoading={state.loading} disabled={isHeld} onSave={onSave} overwrite={overwrite} />
     );
   };
+  const SaveAndPublishButton = getDraftDashboardExtension()?.isEnabled()
+    ? getDraftDashboardExtension()?.SaveAndPublishButton
+    : undefined;
+
   function renderFooter(error?: Error) {
     const formValuesMatchContentSent =
       formValues.title.trim() === contentSent.title?.trim() && formValues.folder.uid === contentSent.folderUid;
@@ -189,6 +196,9 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
         {errorInfo && <SaveDashboardErrorAlert info={errorInfo} />}
         <Stack alignItems="center">
           {saveButton(false)}
+          {SaveAndPublishButton && (
+            <SaveAndPublishButton disabled={!isValid || state.loading || isHeld} onClick={() => onSave(false, true)} />
+          )}
           {cancelButton}
         </Stack>
       </>
@@ -235,9 +245,17 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
           />
         </Field>
 
-        <Field noMargin label={t('dashboard-scene.save-dashboard-as-form.label-folder', 'Folder')}>
-          <FolderPicker onChange={onFolderChange} value={formValues.folder?.uid} disabled={state.loading} />
-        </Field>
+        <Stack direction="column" gap={1}>
+          <Field noMargin label={t('dashboard-scene.save-dashboard-as-form.label-folder', 'Folder')}>
+            <FolderPicker
+              onChange={onFolderChange}
+              value={formValues.folder?.uid}
+              disabled={state.loading}
+              permission="create"
+            />
+          </Field>
+          <FolderDescription folderUid={formValues.folder?.uid} />
+        </Stack>
         {!changeInfo.isNew && (
           <Field noMargin label={t('dashboard-scene.save-dashboard-as-form.label-copy-tags', 'Copy tags')}>
             <Switch {...register('copyTags')} disabled={state.loading} />

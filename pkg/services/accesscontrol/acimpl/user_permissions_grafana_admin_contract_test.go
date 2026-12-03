@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -17,7 +16,7 @@ import (
 
 func seedContractGrafanaAdmin(t *testing.T, sql db.DB, storedAdmin bool) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		if _, err := sess.Insert(&user.User{
 			ID: 7, UID: "admin-contract-user", Login: "admin-contract-user", Email: "admin-contract@example.test",
@@ -111,7 +110,7 @@ func TestIntegrationGetUserPermissions_ContractGrafanaAdmin(t *testing.T) {
 								}
 								check := func(options accesscontrol.Options) {
 									t.Helper()
-									got, err := s.GetUserPermissions(context.Background(), requester, options)
+									got, err := s.GetUserPermissions(t.Context(), requester, options)
 									require.NoError(t, err)
 									require.ElementsMatch(t, want, got, "requester admin=%t, stored admin=%t", requesterAdmin, storedAdmin)
 								}

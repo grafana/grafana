@@ -12,7 +12,6 @@ import (
 	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -36,6 +35,7 @@ func TestParseResults(t *testing.T) {
 				{Name: "customFlags", Type: resourcepb.ResourceSearchField_BOOLEAN, IsArray: true},
 				{Name: resource.SEARCH_FIELD_LEGACY_ID, Type: resourcepb.ResourceSearchField_INT64},
 				{Name: builders.DASHBOARD_LINK_COUNT, Type: resourcepb.ResourceSearchField_INT64},
+				{Name: resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS, Type: resourcepb.ResourceSearchField_BOOLEAN},
 			},
 			Rows: []*resourcepb.ResourceSearchRow{{
 				Key:             &resourcepb.ResourceKey{Name: "uid", Resource: "dashboards"},
@@ -53,6 +53,7 @@ func TestParseResults(t *testing.T) {
 					{FieldIndex: 8, BooleanValues: []bool{true, false}},
 					{FieldIndex: 9, Int64Values: []int64{42}},
 					{FieldIndex: 10, Int64Values: []int64{25}},
+					{FieldIndex: 11, BooleanValues: []bool{true}},
 				},
 			}},
 			TotalHits: 1,
@@ -83,6 +84,8 @@ func TestParseResults(t *testing.T) {
 		assert.Equal(t, "description", hit.Description)
 		assert.Equal(t, "repo", string(hit.ManagedBy.Kind))
 		assert.Equal(t, "manager", hit.ManagedBy.ID)
+		assert.Equal(t, new(true), hit.ManagedBy.AllowEdits)
+		assert.NotContains(t, hit.Field.Object, resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS)
 		assert.Equal(t, []string{"iam.grafana.app/Team/devops"}, hit.OwnerReferences)
 		assert.Equal(t, score, hit.Score)
 		assert.Equal(t, int64(100), hit.Field.Object[builders.DASHBOARD_ERRORS_LAST_1_DAYS])
@@ -90,6 +93,29 @@ func TestParseResults(t *testing.T) {
 		assert.Equal(t, int64(9007199254740993), hit.Field.Object[resource.SEARCH_FIELD_RV])
 		assert.Equal(t, int64(42), hit.Field.Object[resource.SEARCH_FIELD_LEGACY_ID])
 		assert.Equal(t, int64(25), hit.Field.Object[builders.DASHBOARD_LINK_COUNT])
+	})
+
+	t.Run("keeps a manager that does not allow edits apart from an unknown one", func(t *testing.T) {
+		results, err := ParseResults(&resourcepb.ResourceSearchResponse{
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Fields: []*resourcepb.ResourceSearchField{
+				{Name: resource.SEARCH_FIELD_MANAGER_KIND, Type: resourcepb.ResourceSearchField_STRING},
+				{Name: resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS, Type: resourcepb.ResourceSearchField_BOOLEAN},
+			},
+			Rows: []*resourcepb.ResourceSearchRow{
+				{Key: &resourcepb.ResourceKey{Name: "locked", Resource: "folders"}, Values: []*resourcepb.ResourceSearchValue{
+					{FieldIndex: 0, StringValues: []string{"plugin"}},
+					{FieldIndex: 1, BooleanValues: []bool{false}},
+				}},
+				{Key: &resourcepb.ResourceKey{Name: "unknown", Resource: "folders"}, Values: []*resourcepb.ResourceSearchValue{
+					{FieldIndex: 0, StringValues: []string{"plugin"}},
+				}},
+			},
+		}, 0)
+		require.NoError(t, err)
+		require.Len(t, results.Hits, 2)
+		assert.Equal(t, new(false), results.Hits[0].ManagedBy.AllowEdits)
+		assert.Nil(t, results.Hits[1].ManagedBy.AllowEdits)
 	})
 
 	t.Run("missing values keep defaults and omit the resource version", func(t *testing.T) {
@@ -144,16 +170,6 @@ func TestParseResults(t *testing.T) {
 			require.ErrorContains(t, err, "has no resource key")
 		}
 	})
-	t.Run("should preserve the status of a response error", func(t *testing.T) {
-		resSearchResp := &resourcepb.ResourceSearchResponse{
-			Error: resource.AsErrorResult(apierrors.NewServiceUnavailable("search unavailable")),
-		}
-
-		_, err := ParseResults(resSearchResp, 0)
-		require.Error(t, err)
-		require.True(t, apierrors.IsServiceUnavailable(err))
-		require.Equal(t, responsewriters.ErrorToAPIStatus(resource.StatusError(resSearchResp.Error)), responsewriters.ErrorToAPIStatus(err))
-	})
 }
 
 func makeResponse(names []string, totalHits int64) *resourcepb.ResourceSearchResponse {
@@ -177,19 +193,20 @@ func TestSearchAll_Errors(t *testing.T) {
 	grpcStatus, err := status.New(codes.ResourceExhausted, result.Message).WithDetails(result)
 	require.NoError(t, err)
 	for _, tc := range []struct {
-		name string
-		resp *resourcepb.ResourceSearchResponse
-		err  error
+		name        string
+		resp        *resourcepb.ResourceSearchResponse
+		err         error
+		richDetails bool
 	}{
-		{name: "embedded", resp: &resourcepb.ResourceSearchResponse{Error: result}},
-		{name: "grpc", err: grpcStatus.Err()},
-		{name: "wrapped grpc", err: fmt.Errorf("search: %w", grpcStatus.Err())},
+		{name: "grpc", err: grpcStatus.Err(), richDetails: true},
+		{name: "wrapped grpc", err: fmt.Errorf("search: %w", grpcStatus.Err()), richDetails: true},
+		{name: "grpc with partial response", resp: makeResponse([]string{"dashboard-2"}, 2), err: grpcStatus.Err(), richDetails: true},
+		{name: "permission denied", err: status.Error(codes.PermissionDenied, "denied")},
 		{name: "canceled", err: context.Canceled},
 		{name: "wrapped canceled", err: fmt.Errorf("search: %w", context.Canceled)},
 		{name: "deadline exceeded", err: context.DeadlineExceeded},
 		{name: "unstructured grpc", err: status.Error(codes.Unavailable, "private transport details")},
 		{name: "other transport error", err: fmt.Errorf("connection refused")},
-		{name: "transport takes precedence", resp: &resourcepb.ResourceSearchResponse{Error: result}, err: fmt.Errorf("connection refused")},
 	} {
 		for _, errorPage := range []int{1, 2} {
 			t.Run(fmt.Sprintf("%s/page %d", tc.name, errorPage), func(t *testing.T) {
@@ -203,12 +220,11 @@ func TestSearchAll_Errors(t *testing.T) {
 				}
 				request := &resourcepb.ResourceSearchRequest{Limit: 1}
 
-				results, err := SearchAll(context.Background(), 1, request, searchFn)
+				results, err := SearchAll(t.Context(), 1, request, searchFn)
 
-				if tc.err != nil {
-					require.True(t, err == tc.err, "transport errors must be returned unchanged") //nolint:errorlint // Assert identity, not merely membership in the error chain.
-				} else {
-					requireDashboardSearchRateLimitStatus(t, err)
+				require.True(t, err == tc.err, "returned errors must be passed through unchanged") //nolint:errorlint // Assert identity, not merely membership in the error chain.
+				if tc.richDetails {
+					requireDashboardSearchRateLimitStatus(t, resource.StatusErrorFromGRPC(err))
 				}
 				require.Empty(t, results.Hits, "partial results must not be returned as a complete result")
 				require.Equal(t, errorPage, calls)
@@ -263,7 +279,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 3)
 		assert.Equal(t, 1, callCount)
@@ -286,7 +302,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 2}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 5)
 		assert.Equal(t, "a", results.Hits[0].Title)
@@ -302,7 +318,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 0}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, int64(100000), capturedLimit)
 	})
@@ -316,7 +332,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10, Page: 5, Offset: 999}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), capturedPage)
 		assert.Equal(t, int64(0), capturedOffset)
@@ -339,7 +355,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 1}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Equal(t, []int64{1, 2, 3}, pages)
 	})
@@ -350,7 +366,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Empty(t, results.Hits)
 	})
@@ -366,7 +382,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 1)
 		assert.Equal(t, 2, callCount, "should stop after one empty page")
@@ -378,7 +394,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 10}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.ErrorContains(t, err, "connection refused")
 	})
 
@@ -393,7 +409,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 2}
-		_, err := SearchAll(context.Background(), 1, req, searchFn)
+		_, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.ErrorContains(t, err, "timeout")
 	})
 
@@ -414,7 +430,7 @@ func TestSearchAll(t *testing.T) {
 		}
 
 		req := &resourcepb.ResourceSearchRequest{Limit: 3}
-		results, err := SearchAll(context.Background(), 1, req, searchFn)
+		results, err := SearchAll(t.Context(), 1, req, searchFn)
 		require.NoError(t, err)
 		assert.Len(t, results.Hits, 7)
 		assert.Equal(t, []int64{0, 3, 5}, offsets)

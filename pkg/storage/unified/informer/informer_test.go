@@ -45,6 +45,12 @@ func newFakeSubscriber() *fakeSubscriber {
 
 func (f *fakeSubscriber) Enabled() bool { return true }
 
+func (*fakeSubscriber) Started() <-chan struct{} {
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}
+
 // failSubscribes makes the next n Subscribe calls fail, as they do while the
 // embedded NATS server is still starting and has no client URL.
 func (f *fakeSubscriber) failSubscribes(n int) {
@@ -327,7 +333,7 @@ func TestInformer_LiveDeleteEvictsFromStore(t *testing.T) {
 		sub.publish(t, subject(), event(resourcepb.WatchNotification_DELETED, "gone"))
 		synctest.Wait()
 
-		snapshot := n.store.List(context.Background())
+		snapshot := n.store.List(t.Context())
 		got := make([]string, 0, len(snapshot))
 		for _, o := range snapshot {
 			got = append(got, o.(*metav1.PartialObjectMetadata).Name)
@@ -348,7 +354,7 @@ func TestInformer_LiveAddWritesToStore(t *testing.T) {
 		sub.publish(t, subject(), event(resourcepb.WatchNotification_ADDED, "fresh"))
 		synctest.Wait()
 
-		snapshot := n.store.List(context.Background())
+		snapshot := n.store.List(t.Context())
 		got := make([]string, 0, len(snapshot))
 		for _, o := range snapshot {
 			got = append(got, o.(*metav1.PartialObjectMetadata).Name)
@@ -410,8 +416,8 @@ func TestInformer_RelistDiffEmitsDeletes(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))  // initial: adds a, b; no deletes
-	require.NoError(t, n.relist(context.Background(), false)) // resync: b is gone -> delete
+	require.NoError(t, n.relist(t.Context(), true))  // initial: adds a, b; no deletes
+	require.NoError(t, n.relist(t.Context(), false)) // resync: b is gone -> delete
 
 	assert.ElementsMatch(t, []string{"a", "b"}, handler.addedNames())
 	assert.Equal(t, []string{"b"}, handler.deletedNames(), "vanished object must be delivered as a delete")
@@ -437,8 +443,8 @@ func TestInformer_RelistEmitsAddForNewKeys(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))  // initial: a added
-	require.NoError(t, n.relist(context.Background(), false)) // resync: b new -> add, a -> update
+	require.NoError(t, n.relist(t.Context(), true))  // initial: a added
+	require.NoError(t, n.relist(t.Context(), false)) // resync: b new -> add, a -> update
 
 	assert.ElementsMatch(t, []string{"a", "b"}, handler.addedNames(), "b must be an add, not an update")
 	assert.Equal(t, []string{"a"}, handler.updatedNames(), "the already-known object is an update")
@@ -808,9 +814,9 @@ func TestInformer_MetricsObserveRelist(t *testing.T) {
 	_, err := n.AddEventHandler(&recordingHandler{})
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))
-	require.NoError(t, n.relist(context.Background(), false))
-	require.NoError(t, n.relist(context.Background(), false))
+	require.NoError(t, n.relist(t.Context(), true))
+	require.NoError(t, n.relist(t.Context(), false))
+	require.NoError(t, n.relist(t.Context(), false))
 
 	// Each re-list dispatches its adds, then updates, then deletes.
 	assert.Equal(t, []observedEvent{
@@ -847,7 +853,7 @@ func TestInformer_LiveAddNotReCountedAsRelistRecovery(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial list: empty
+	require.NoError(t, n.relist(t.Context(), true)) // initial list: empty
 
 	// Deliver a live ADD for "x" straight through the notification handler.
 	evt := event(resourcepb.WatchNotification_ADDED, "x")
@@ -856,7 +862,7 @@ func TestInformer_LiveAddNotReCountedAsRelistRecovery(t *testing.T) {
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: x retained -> update
+	require.NoError(t, n.relist(t.Context(), false)) // resync: x retained -> update
 
 	assert.Equal(t, []observedEvent{{verb: VerbAdd, rv: 55}}, m.observedLiveEvents())
 	assert.Equal(t, []observedEvent{{verb: VerbUpdate, rv: 0}}, m.observedRelistEvents(),
@@ -887,7 +893,7 @@ func TestInformer_LiveAddNewerThanRelistSnapshotIsNotDeleted(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial: empty
+	require.NoError(t, n.relist(t.Context(), true)) // initial: empty
 
 	evt := event(resourcepb.WatchNotification_ADDED, "x")
 	evt.ResourceVersion = 200
@@ -895,11 +901,11 @@ func TestInformer_LiveAddNewerThanRelistSnapshotIsNotDeleted(t *testing.T) {
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: the rv-150 snapshot still omits x
+	require.NoError(t, n.relist(t.Context(), false)) // resync: the rv-150 snapshot still omits x
 
 	assert.Equal(t, []string{"x"}, handler.addedNames(), "the live ADD is the only add")
 	assert.Empty(t, handler.deletedNames(), "a live add newer than the snapshot must not be diffed as a delete")
-	assert.Equal(t, []string{"x"}, storeNames(n.store.List(context.Background())), "x is carried forward in the snapshot")
+	assert.Equal(t, []string{"x"}, storeNames(n.store.List(t.Context())), "x is carried forward in the snapshot")
 	assert.Equal(t, []observedEvent{{verb: VerbAdd, rv: 200}}, m.observedLiveEvents())
 	assert.Empty(t, m.observedRelistEvents(), "no spurious relist add or delete for the live-added object")
 }
@@ -923,7 +929,7 @@ func TestInformer_LiveDeleteNewerThanRelistSnapshotIsNotResurrected(t *testing.T
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial: x added
+	require.NoError(t, n.relist(t.Context(), true)) // initial: x added
 
 	evt := event(resourcepb.WatchNotification_DELETED, "x")
 	evt.ResourceVersion = 200
@@ -931,12 +937,12 @@ func TestInformer_LiveDeleteNewerThanRelistSnapshotIsNotResurrected(t *testing.T
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: the rv-150 snapshot still lists x
+	require.NoError(t, n.relist(t.Context(), false)) // resync: the rv-150 snapshot still lists x
 
 	assert.Equal(t, []string{"x"}, handler.addedNames(), "x is added once, by the initial list")
 	assert.Equal(t, []string{"x"}, handler.deletedNames(), "the live DELETE is delivered")
 	assert.Empty(t, handler.updatedNames(), "the stale re-list must not re-deliver the deleted object")
-	assert.Empty(t, storeNames(n.store.List(context.Background())), "x stays evicted; the stale snapshot must not resurrect it")
+	assert.Empty(t, storeNames(n.store.List(t.Context())), "x stays evicted; the stale snapshot must not resurrect it")
 }
 
 // Every reconnect of the live subscription is observed — each one is a window

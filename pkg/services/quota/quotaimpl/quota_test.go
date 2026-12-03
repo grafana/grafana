@@ -19,7 +19,6 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/serverlock"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -43,6 +42,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngalertmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	ngalertprovisioning "github.com/grafana/grafana/pkg/services/ngalert/provisioning"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	ngstore "github.com/grafana/grafana/pkg/services/ngalert/store"
 	ngprovenance "github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	ngrules "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
@@ -50,8 +50,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginconfig"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/quota/quotatest"
@@ -79,7 +77,7 @@ func TestQuotaService(t *testing.T) {
 	}
 
 	t.Run("delete quota", func(t *testing.T) {
-		err := quotaService.DeleteQuotaForUser(context.Background(), 1)
+		err := quotaService.DeleteQuotaForUser(t.Context(), 1)
 		require.NoError(t, err)
 	})
 }
@@ -184,7 +182,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	b := bus.ProvideBus(tracing.InitializeTracerForTest())
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+	quotaService := ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 	require.NoError(t, err)
 	userService, err := userimpl.ProvideService(
@@ -194,14 +192,14 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	require.NoError(t, err)
 	setupEnv(t, sqlStore, cfg, b, quotaService)
 
-	u, err := userService.Create(context.Background(), &user.CreateUserCommand{
+	u, err := userService.Create(t.Context(), &user.CreateUserCommand{
 		Name:         "TestUser",
 		Login:        "TestUser",
 		SkipOrgSetup: true,
 	})
 	require.NoError(t, err)
 
-	o, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{
+	o, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{
 		Name:   "TestOrg",
 		UserID: u.ID,
 	})
@@ -211,7 +209,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	defaultGlobalLimits := make(map[quota.Tag]int64)
 	existingGlobalUsage := make(map[quota.Tag]int64)
 	scope := quota.GlobalScope
-	result, err := quotaService.GetQuotasByScope(context.Background(), scope, 0)
+	result, err := quotaService.GetQuotasByScope(t.Context(), scope, 0)
 	require.NoError(t, err)
 	for _, r := range result {
 		tag, err := r.Tag()
@@ -245,7 +243,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	defaultOrgLimits := make(map[quota.Tag]int64)
 	existingOrgUsage := make(map[quota.Tag]int64)
 	scope = quota.OrgScope
-	result, err = quotaService.GetQuotasByScope(context.Background(), scope, o.ID)
+	result, err = quotaService.GetQuotasByScope(t.Context(), scope, o.ID)
 	require.NoError(t, err)
 	for _, r := range result {
 		tag, err := r.Tag()
@@ -273,7 +271,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	defaultUserLimits := make(map[quota.Tag]int64)
 	existingUserUsage := make(map[quota.Tag]int64)
 	scope = quota.UserScope
-	result, err = quotaService.GetQuotasByScope(context.Background(), scope, u.ID)
+	result, err = quotaService.GetQuotasByScope(t.Context(), scope, u.ID)
 	require.NoError(t, err)
 	for _, r := range result {
 		tag, err := r.Tag()
@@ -293,7 +291,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customOrgUserLimit,
 		}
-		err := quotaService.Update(context.Background(), &orgCmd)
+		err := quotaService.Update(t.Context(), &orgCmd)
 		require.NoError(t, err)
 
 		t.Run("Should be able to get saved limit/usage for org users", func(t *testing.T) {
@@ -325,7 +323,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 
 			cfgProvider, err := configprovider.ProvideService(cfg)
 			require.NoError(t, err)
-			quotaSrv := ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+			quotaSrv := ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 			q, err := getQuotaBySrvTargetScope(t, quotaSrv, ngalertmodels.QuotaTargetSrv, ngalertmodels.QuotaTarget, quota.OrgScope, &quota.ScopeParameters{OrgID: o.ID})
 
 			require.NoError(t, err)
@@ -333,7 +331,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 		})
 
 		t.Run("Should be able to quota list for org", func(t *testing.T) {
-			result, err := quotaService.GetQuotasByScope(context.Background(), quota.OrgScope, o.ID)
+			result, err := quotaService.GetQuotasByScope(t.Context(), quota.OrgScope, o.ID)
 			require.NoError(t, err)
 			require.Len(t, result, 5)
 
@@ -361,7 +359,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: string(dashboards.QuotaTarget),
 			Limit:  customOrgDashboardLimit,
 		}
-		err := quotaService.Update(context.Background(), &orgCmd)
+		err := quotaService.Update(t.Context(), &orgCmd)
 		require.NoError(t, err)
 
 		t.Run("Should be able to get saved quota by org id and target", func(t *testing.T) {
@@ -383,7 +381,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customUserOrgsLimit,
 		}
-		err := quotaService.Update(context.Background(), &userQuotaCmd)
+		err := quotaService.Update(t.Context(), &userQuotaCmd)
 		require.NoError(t, err)
 
 		t.Run("Should be able to get saved limit/usage for user orgs", func(t *testing.T) {
@@ -406,7 +404,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 		})
 
 		t.Run("Should be able to quota list for user", func(t *testing.T) {
-			result, err = quotaService.GetQuotasByScope(context.Background(), quota.UserScope, u.ID)
+			result, err = quotaService.GetQuotasByScope(t.Context(), quota.UserScope, u.ID)
 			require.NoError(t, err)
 			require.Len(t, result, 1)
 			for _, res := range result {
@@ -473,7 +471,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customOrgUserLimit,
 		}
-		err := quotaService.Update(context.Background(), &orgCmd)
+		err := quotaService.Update(t.Context(), &orgCmd)
 		require.NoError(t, err)
 
 		query, err := getQuotaBySrvTargetScope(t, quotaService, quota.TargetSrv(org.QuotaTargetSrv), quota.Target(org.OrgUserQuotaTarget), quota.OrgScope, &quota.ScopeParameters{OrgID: o.ID})
@@ -489,7 +487,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customOrgUserLimit,
 		}
-		err = quotaService.Update(context.Background(), &orgCmd)
+		err = quotaService.Update(t.Context(), &orgCmd)
 		require.NoError(t, err)
 
 		query, err = getQuotaBySrvTargetScope(t, quotaService, quota.TargetSrv(org.QuotaTargetSrv), quota.Target(org.OrgUserQuotaTarget), quota.OrgScope, &quota.ScopeParameters{OrgID: o.ID})
@@ -506,7 +504,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customUserOrgLimit,
 		}
-		err := quotaService.Update(context.Background(), &userQuotaCmd)
+		err := quotaService.Update(t.Context(), &userQuotaCmd)
 		require.NoError(t, err)
 
 		query, err := getQuotaBySrvTargetScope(t, quotaService, quota.TargetSrv(org.QuotaTargetSrv), quota.Target(org.OrgUserQuotaTarget), quota.UserScope, &quota.ScopeParameters{UserID: u.ID})
@@ -522,7 +520,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 			Target: org.OrgUserQuotaTarget,
 			Limit:  customUserOrgLimit,
 		}
-		err = quotaService.Update(context.Background(), &userQuotaCmd)
+		err = quotaService.Update(t.Context(), &userQuotaCmd)
 		require.NoError(t, err)
 
 		query, err = getQuotaBySrvTargetScope(t, quotaService, quota.TargetSrv(org.QuotaTargetSrv), quota.Target(org.OrgUserQuotaTarget), quota.UserScope, &quota.ScopeParameters{UserID: u.ID})
@@ -546,7 +544,7 @@ func getQuotaBySrvTargetScope(t *testing.T, quotaService quota.Service, srv quot
 		id = scopeParams.UserID
 	}
 
-	result, err := quotaService.GetQuotasByScope(context.Background(), scope, id)
+	result, err := quotaService.GetQuotasByScope(t.Context(), scope, id)
 	require.NoError(t, err)
 	for _, r := range result {
 		if r.Target != string(target) {
@@ -620,11 +618,10 @@ func setupEnv(t *testing.T, sqlStore *sqlstore.SQLStore, cfg *setting.Cfg, b bus
 	require.NoError(t, err)
 	dashService.RegisterDashboardPermissions(acmock.NewMockedPermissionsService())
 	secretsService := secretsmng.SetupTestService(t, fakes.NewFakeSecretsStore())
-	secretsStore := secretskvs.NewSQLSecretsKVStore(sqlStore, secretsService, log.New("test.logger"))
+	secretsStore := secretskvs.NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 	dsRetriever := dsservice.ProvideDataSourceRetriever(sqlStore, featuremgmt.WithFeatures())
 	_, err = dsservice.ProvideService(sqlStore, secretsService, secretsStore, cfg, featuremgmt.WithFeatures(), acmock.New(), acmock.NewMockedPermissionsService(),
-		quotaService, &pluginstore.FakePluginStore{}, &pluginfakes.FakePluginClient{}, plugincontext.
-			ProvideBaseService(cfg, pluginconfig.NewFakePluginRequestConfigProvider()), dsRetriever)
+		quotaService, &pluginstore.FakePluginStore{}, dsRetriever, nil)
 	require.NoError(t, err)
 	m := metrics.NewNGAlert(prometheus.NewRegistry())
 
@@ -633,11 +630,13 @@ func setupEnv(t *testing.T, sqlStore *sqlstore.SQLStore, cfg *setting.Cfg, b bus
 	provenanceStore := ngprovenance.ProvideProvenanceStore(featuremgmt.WithFeatures(), sqlStore)
 	ruleStore, err := ngrules.ProvideRuleStore(cfg, featuremgmt.WithFeatures(), sqlStore, &foldertest.FakeService{}, ac, provenanceStore)
 	require.NoError(t, err)
+	ruleService, err := ngrulesvc.ProvideService(ruleStore, &foldertest.FakeService{})
+	require.NoError(t, err)
 	cfg.UnifiedAlerting.InitializationTimeout = 30 * time.Second
 	_, err = ngalert.ProvideService(
 		cfg, featuremgmt.WithFeatures(), nil, nil, routing.NewRouteRegister(), sqlStore, ngalertfakes.NewFakeKVStore(t), nil, nil, ngalertprovisioning.NoopRuleMutationValidator{}, quotaService,
 		secretsService, nil, m, &foldertest.FakeService{}, &acmock.Mock{}, &dashboards.FakeDashboardService{}, nil, b, &acmock.Mock{},
-		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleStore, provenanceStore, httpclient.NewProvider(), nil, ngalertfakes.NewFakeReceiverPermissionsService(), ngalertfakes.NewFakeRoutePermissionsService(), ngalertfakes.NewFakeFolderPermissionsService(), usertest.NewUserServiceFake(), orgtest.NewOrgServiceFake(),
+		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleService, ruleStore, provenanceStore, httpclient.NewProvider(), nil, ngalertfakes.NewFakeReceiverPermissionsService(), ngalertfakes.NewFakeRoutePermissionsService(), ngalertfakes.NewFakeFolderPermissionsService(), usertest.NewUserServiceFake(), orgtest.NewOrgServiceFake(),
 		nil, // clientGenerator
 		nil, // cfgProvider
 	)

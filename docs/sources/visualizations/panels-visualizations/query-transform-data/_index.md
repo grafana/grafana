@@ -105,7 +105,7 @@ image_maps:
         content: |
           **Query inspector button**
 
-          Click **Query inspector** in the footer of the editor pane to open the query inspector panel, where you can view and optimize your query.
+          Click **Inspect queries** in the footer of the editor pane to open the query inspector panel, where you can view and optimize your query.
 ---
 
 # Query and transform data
@@ -129,14 +129,6 @@ For more information, refer to [Data sources](https://grafana.com/docs/grafana/<
 
 ### Query editors
 
-{{< admonition type="note" >}}
-The screenshots of the panel query editor on this page show the new query editing experience, currently in public preview.
-For information about the classic, generally available query editor, refer to the [Grafana v13.0 documentation](https://grafana.com/docs/grafana/v13.0/visualizations/panels-visualizations/query-transform-data/).
-
-Grafana Labs offers limited support for public preview features, and breaking changes might occur prior to the feature being made generally available.
-To use this feature, enable the `queryEditorNext` feature toggle in your Grafana configuration file or contact Support.
-{{< /admonition >}}
-
 Each data source's query editor provides a customized user interface that helps you write queries that take advantage of its unique capabilities.
 
 Because of the differences between query languages, each data source query editor looks and functions differently.
@@ -150,7 +142,7 @@ For details on a specific data source's unique query editor features, refer to i
 - For data sources installed as plugins, refer to the documentation for the plugin.
   - Data source plugins in the Grafana [plugin catalog](/grafana/plugins/) link to or include their documentation in their catalog listings.
     For details about the plugin catalog, refer to [Plugin management](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/plugin-management/).
-  - For links to Grafana Enterprise data source plugin documentation, refer to the [Enterprise plugins index](/docs/plugins/).
+  - For links to Grafana Enterprise data source plugin documentation, refer to the [Enterprise plugins index](https://grafana.com/docs/plugins/).
 
 ### Query syntax
 
@@ -188,7 +180,7 @@ Saved queries are supported in:
 
 - [Dashboards](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#create-a-dashboard)
 - [Explore](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/explore/query-editor/)
-- [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-new-annotation-queries)
+- [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-annotation-queries)
 
 Learn more about saved queries:
 
@@ -280,7 +272,7 @@ However, the substitutions only apply to the query when it's reused, and the ori
 ### Manage saved queries as code
 
 You can manage saved queries as code with the Grafana Terraform provider, which lets you version-control your query library and keep it consistent across instances.
-For more information, refer to [Manage saved queries using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/manage-saved-queries/).
+For more information, refer to [Manage saved queries using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/manage-saved-queries/).
 
 ### Known limitations
 
@@ -288,14 +280,6 @@ For more information, refer to [Manage saved queries using Terraform](https://gr
 - You can save a maximum of 1000 queries.
 
 ## Navigate the query editor
-
-{{< admonition type="note" >}}
-The screenshots of the panel query editor on this page reflect the new query editing experience, currently in public preview.
-For information about the classic, generally available query editor, refer to the [Grafana v13.0 documentation](https://grafana.com/docs/grafana/v13.0/visualizations/panels-visualizations/query-transform-data/).
-
-Grafana Labs offers limited support for public preview features, and breaking changes might occur prior to the feature being made generally available.
-To use this feature, enable the `queryEditorNext` feature toggle in your Grafana configuration file or contact Support.
-{{< /admonition >}}
 
 A panel's query editor has the following elements.
 Hover your cursor over a number to display information about the query editor element.
@@ -424,7 +408,7 @@ The **Min interval** corresponds to the min step in Prometheus. Changing the Pro
 Sets a time span that you can use when aggregating or grouping data points by time.
 
 Grafana automatically calculates an appropriate interval that you can use as a variable in templated queries.
-The variable is measured in either seconds (`$__interval`) or milliseconds (`$__interval_ms`).
+The `$__interval` variable returns a formatted duration string, such as `2m` or `1d`. The `$__interval_ms` variable returns the interval in milliseconds.
 
 Intervals are typically used in aggregation functions like sum or average.
 For example, this is a Prometheus query that uses the interval variable: `rate(http_requests_total[$__interval])`.

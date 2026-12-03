@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,7 +41,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -56,12 +57,40 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		},
 	}
 
-	t.Run("create should fail if object name is specified", func(t *testing.T) {
+	t.Run("create should fail if object name is not a valid UID", func(t *testing.T) {
+		for _, name := range []string{"Upper_Case", "with:colon", strings.Repeat("a", 41)} {
+			template := newTemplate.Copy().(*v1beta1.TemplateGroup)
+			template.Name = name
+			_, err := client.Create(ctx, template, resource.CreateOptions{})
+			assert.Error(t, err, name)
+			require.Truef(t, errors.IsBadRequest(err), "Expected BadRequest for %q but got %s", name, err)
+		}
+	})
+
+	t.Run("create should fail if object name is the name of the default template", func(t *testing.T) {
 		template := newTemplate.Copy().(*v1beta1.TemplateGroup)
-		template.Name = "new-templateGroup"
+		template.Name = templates.DefaultTemplateName
 		_, err := client.Create(ctx, template, resource.CreateOptions{})
 		assert.Error(t, err)
 		require.Truef(t, errors.IsBadRequest(err), "Expected BadRequest but got %s", err)
+	})
+
+	t.Run("create should use the object name that is specified", func(t *testing.T) {
+		template := newTemplate.Copy().(*v1beta1.TemplateGroup)
+		template.Name = "chosen-name"
+		template.Spec.Title = "chosenTemplateGroup"
+		actual, err := client.Create(ctx, template, resource.CreateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "chosen-name", actual.Name)
+
+		t.Run("and fail if it is used by another template", func(t *testing.T) {
+			duplicate := newTemplate.Copy().(*v1beta1.TemplateGroup)
+			duplicate.Name = "chosen-name"
+			duplicate.Spec.Title = "anotherTemplateGroup"
+			_, err := client.Create(ctx, duplicate, resource.CreateOptions{})
+			require.Error(t, err)
+			require.Truef(t, errors.IsConflict(err), "Expected Conflict but got %s", err)
+		})
 	})
 
 	var resourceID resource.Identifier
@@ -82,7 +111,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		existingTemplateGroup = actual
 	})
 
-	t.Run("update should rename template if name in the specification changes", func(t *testing.T) {
+	t.Run("update should rename template and keep its name if the title in the specification changes", func(t *testing.T) {
 		if existingTemplateGroup == nil {
 			t.Skip()
 		}
@@ -91,13 +120,28 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		actual, err := client.Update(ctx, updated, resource.UpdateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, updated.Spec, actual.Spec)
-		require.NotEqualf(t, updated.Name, actual.Name, "Update should change the resource name but it didn't")
+		require.Equalf(t, updated.Name, actual.Name, "Update should keep the resource name but it changed")
 
 		resource, err := client.Get(ctx, actual.GetStaticMetadata().Identifier())
 		require.NoError(t, err)
 		require.Equal(t, actual, resource)
 
 		existingTemplateGroup = actual
+	})
+
+	t.Run("update should fail if the title in the specification is the title of another template", func(t *testing.T) {
+		if existingTemplateGroup == nil {
+			t.Skip()
+		}
+		updated := existingTemplateGroup.Copy().(*v1beta1.TemplateGroup)
+		updated.Spec.Title = "chosenTemplateGroup"
+		_, err := client.Update(ctx, updated, resource.UpdateOptions{})
+		require.Error(t, err)
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
+
+		actual, err := client.Get(ctx, existingTemplateGroup.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, existingTemplateGroup.Spec, actual.Spec, "the template must not be changed")
 	})
 
 	var defaultTemplateGroup *v1beta1.TemplateGroup
@@ -134,12 +178,36 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 
 		require.Equal(t, newTemplateWithOverlappingName.Spec, actual.Spec) // This is the new template, not the default one.
 	})
+
+	t.Run("resource is addressed by its name and not by the title of another", func(t *testing.T) {
+		target, err := client.Create(ctx, newTemplate.Copy().(*v1beta1.TemplateGroup), resource.CreateOptions{})
+		require.NoError(t, err)
+
+		// A template that is titled with the name of the first one.
+		decoy := newTemplate.Copy().(*v1beta1.TemplateGroup)
+		decoy.Spec.Title = target.Name
+		decoy, err = client.Create(ctx, decoy, resource.CreateOptions{})
+		require.NoError(t, err)
+
+		actual, err := client.Get(ctx, target.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, target.Name, actual.Name)
+		require.Equal(t, target.Spec.Title, actual.Spec.Title)
+
+		require.NoError(t, client.Delete(ctx, target.GetStaticMetadata().Identifier(), resource.DeleteOptions{}))
+
+		_, err = client.Get(ctx, target.GetStaticMetadata().Identifier())
+		require.Truef(t, errors.IsNotFound(err), "Expected NotFound but got %s", err)
+		actual, err = client.Get(ctx, decoy.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, decoy.Spec.Title, actual.Spec.Title)
+	})
 }
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -370,7 +438,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -443,7 +511,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		unprov, err := writerClient.Create(ctx, newTemplate("update-unprov"), resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		provTmpl := newTemplate("update-prov")
@@ -451,7 +519,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		prov, err := provisionerClient.Create(ctx, provTmpl, resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		t.Run("writer can update resource without provenance", func(t *testing.T) {
@@ -519,7 +587,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			created, err := provisionerClient.Create(ctx, tmpl, resource.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = provisionerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+				_ = provisionerClient.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			})
 			err = writerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
@@ -539,7 +607,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -624,7 +692,7 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -684,7 +752,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -787,7 +855,7 @@ func TestIntegrationListSelector(t *testing.T) {
 func TestIntegrationKinds(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)

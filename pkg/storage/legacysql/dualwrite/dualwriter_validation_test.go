@@ -25,7 +25,7 @@ func TestDualWriter_Create_ValidationErrors(t *testing.T) {
 		objWithUID := exampleObj.DeepCopyObject().(*example.Pod)
 		objWithUID.UID = "preset-uid"
 
-		_, err = dw.Create(context.Background(), objWithUID,
+		_, err = dw.Create(t.Context(), objWithUID,
 			func(ctx context.Context, obj runtime.Object) error { return nil },
 			&metav1.CreateOptions{})
 		require.Error(t, err)
@@ -48,7 +48,7 @@ func TestDualWriter_Create_ValidationErrors(t *testing.T) {
 			ObjectMeta: metav1.ObjectMeta{},
 		}
 
-		_, err = dw.Create(context.Background(), nameless,
+		_, err = dw.Create(t.Context(), nameless,
 			func(ctx context.Context, obj runtime.Object) error { return nil },
 			&metav1.CreateOptions{})
 		require.Error(t, err)
