@@ -278,6 +278,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		ExtJWTJWKSURL:        jwks.URL,
 		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
+		// The test runs its own controller.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)

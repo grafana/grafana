@@ -55,6 +55,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/datasource"
 	migrator5 "github.com/grafana/grafana/pkg/registry/apis/datasource/migrator"
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
+	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/externalgroupmapping"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/globalrole/inmemory"
@@ -995,13 +996,16 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 		return nil, err
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
+	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
+	folderAPIBuilder := folders.RegisterAPIService(cfg, featureToggles, features, apiserverService, folderPermissionsService, acimplService, sqlStore, accessClient, registerer, v5, zanzanaClient, eventualRestConfigProvider, contentsCleaner)
+	foldercontrollerService := foldercontroller.ProvideService(cfg, featureToggles, folderAPIBuilder, eventualRestConfigProvider, subscriberService, registerer, tracingService, v5)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
 	serverHost := provisioning4.ProvideServerHost(cfg, apiBuilder, registerer, v5, informerMetrics)
 	connectionControllerService := provisioning4.ProvideConnectionControllerService(serverHost, subscriberService, tracingService)
 	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(serverHost, bootstrapService, subscriberService, tracingService)
 	jobQueueService := provisioning4.ProvideJobQueueService(serverHost, subscriberService, tracingService, renderingService, v5)
 	jobsService := provisioning4.ProvideJobsService(serverHost, tracingService)
-	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
+	operatorsOperators := operators.ProvideOperators(foldercontrollerService, connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)
 	if err != nil {
@@ -1020,8 +1024,6 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	if err != nil {
 		return nil, err
 	}
-	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
-	folderAPIBuilder := folders.RegisterAPIService(cfg, featureToggles, features, apiserverService, folderPermissionsService, acimplService, sqlStore, accessClient, registerer, v5, zanzanaClient, eventualRestConfigProvider, contentsCleaner)
 	userPermissionsClient := authz.ProvideAuthZUserPermissionsClient(authZClients)
 	roleApiInstaller := iam.ProvideNoopRoleApiInstaller()
 	globalRoleApiInstaller := inmemory.ProvideInMemoryGlobalRoleApiInstaller(acimplService)
@@ -1811,13 +1813,16 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 		return nil, err
 	}
 	usageStatsService := provisioning3.ProvideUsageStatsService(cfg, apiBuilder, usageStats, orgService, tracingService)
+	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
+	folderAPIBuilder := folders.RegisterAPIService(cfg, featureToggles, features, apiserverService, folderPermissionsService, acimplService, sqlStore, accessClient, registerer, v5, zanzanaClient, eventualRestConfigProvider, contentsCleaner)
+	foldercontrollerService := foldercontroller.ProvideService(cfg, featureToggles, folderAPIBuilder, eventualRestConfigProvider, subscriberService, registerer, tracingService, v5)
 	informerMetrics := provisioning3.ProvideInformerMetrics(registerer)
 	serverHost := provisioning4.ProvideServerHost(cfg, apiBuilder, registerer, v5, informerMetrics)
 	connectionControllerService := provisioning4.ProvideConnectionControllerService(serverHost, subscriberService, tracingService)
 	repositoryControllerService := provisioning4.ProvideRepositoryControllerService(serverHost, bootstrapService, subscriberService, tracingService)
 	jobQueueService := provisioning4.ProvideJobQueueService(serverHost, subscriberService, tracingService, renderingService, v5)
 	jobsService := provisioning4.ProvideJobsService(serverHost, tracingService)
-	operatorsOperators := operators.ProvideOperators(connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
+	operatorsOperators := operators.ProvideOperators(foldercontrollerService, connectionControllerService, repositoryControllerService, jobQueueService, jobsService)
 	healthService := grpcserver.ProvideHealthService(grpcserverProvider)
 	reflectionService, err := grpcserver.ProvideReflectionService(cfg, grpcserverProvider)
 	if err != nil {
@@ -1836,8 +1841,6 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	if err != nil {
 		return nil, err
 	}
-	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
-	folderAPIBuilder := folders.RegisterAPIService(cfg, featureToggles, features, apiserverService, folderPermissionsService, acimplService, sqlStore, accessClient, registerer, v5, zanzanaClient, eventualRestConfigProvider, contentsCleaner)
 	userPermissionsClient := authz.ProvideAuthZUserPermissionsClient(authZClients)
 	roleApiInstaller := iam.ProvideNoopRoleApiInstaller()
 	globalRoleApiInstaller := inmemory.ProvideInMemoryGlobalRoleApiInstaller(acimplService)
