@@ -112,7 +112,7 @@ func (s *swaggerService) newSwaggerServer(ctx context.Context) *http.Server {
 		// Bounds header reads to protect against Slowloris attacks.
 		ReadHeaderTimeout: 5 * time.Second,
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           s.routerProxy.withPods(handler),
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 	}
 }
@@ -198,5 +198,8 @@ func (s *swaggerService) registerRoutes(m *web.Mux) {
 		s.routeGet(m, "/apis/discovery/*", s.routerProxy.ServeHTTP)
 		s.routeGet(m, "/openapi/v3", s.routerProxy.ServeHTTP)
 		s.routeGet(m, "/openapi/v3/*", s.routerProxy.ServeHTTP)
+		if s.routerProxy.pods != nil {
+			s.routeGet(m, podsPath, s.routerProxy.servePods)
+		}
 	}
 }

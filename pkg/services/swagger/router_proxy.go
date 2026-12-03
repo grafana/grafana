@@ -1,7 +1,9 @@
 package swagger
 
 import (
+	"crypto/tls"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -37,6 +39,12 @@ type routerProxyConfig struct {
 	// Audience and Namespace are what the exchanged token is signed for.
 	Audience  string
 	Namespace string
+	// PodsDNS is the name of a headless Service for the router's pods, which
+	// resolves to each pod's IP. It turns on the per-pod pages under /pods.
+	PodsDNS string
+	// PodsTLSServerName is the name the pods' certificates are for, when
+	// router_url is https: a pod is reached by IP.
+	PodsTLSServerName string
 }
 
 func readRouterProxyConfig(cfg *setting.Cfg) (*routerProxyConfig, error) {
@@ -57,6 +65,8 @@ func readRouterProxyConfig(cfg *setting.Cfg) (*routerProxyConfig, error) {
 		AccessPolicyToken: section.Key("router_access_policy_token").MustString(""),
 		Audience:          section.Key("router_audience").MustString(""),
 		Namespace:         section.Key("router_token_namespace").MustString(clientauth.WildcardNamespace),
+		PodsDNS:           section.Key("router_pods_dns").MustString(""),
+		PodsTLSServerName: section.Key("router_pods_tls_server_name").MustString(""),
 	}
 	if c.TokenExchangeURL == "" || c.AccessPolicyToken == "" || c.Audience == "" {
 		return nil, fmt.Errorf("[%s] router_token_exchange_url, router_access_policy_token and router_audience are required with router_url", routerProxySection)
@@ -70,6 +80,14 @@ func readRouterProxyConfig(cfg *setting.Cfg) (*routerProxyConfig, error) {
 type routerProxy struct {
 	proxy *httputil.ReverseProxy
 	log   log.Logger
+
+	// The rest is set with router_pods_dns: the same documents read from one
+	// pod, by IP, instead of from the router's Service.
+	pods      *podSet
+	podProxy  *httputil.ReverseProxy
+	podClient *http.Client
+	podScheme string
+	podPort   string
 }
 
 func newRouterProxy(c *routerProxyConfig, logger log.Logger) (*routerProxy, error) {
@@ -80,27 +98,49 @@ func newRouterProxy(c *routerProxyConfig, logger log.Logger) (*routerProxy, erro
 	if err != nil {
 		return nil, fmt.Errorf("router token exchange client: %w", err)
 	}
-	return newRouterProxyWithExchanger(c, exchanger, http.DefaultTransport.(*http.Transport).Clone(), logger), nil
+	return newRouterProxyWithExchanger(c, exchanger, http.DefaultTransport.(*http.Transport).Clone(), net.DefaultResolver, logger), nil
 }
 
-func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenExchanger, base http.RoundTripper, logger log.Logger) *routerProxy {
+func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenExchanger, base http.RoundTripper, resolver hostResolver, logger log.Logger) *routerProxy {
 	sign := clientauth.NewStaticTokenExchangeTransportWrapper(exchanger, c.Audience, c.Namespace)
-	return &routerProxy{
-		log: logger,
-		proxy: &httputil.ReverseProxy{
-			Rewrite: func(r *httputil.ProxyRequest) {
-				r.SetURL(c.URL)
-				// Nothing of the caller's reaches the router: the token is
-				// the proxy's own.
-				for _, h := range []string{"Cookie", "Authorization", "X-Access-Token", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"} {
-					r.Out.Header.Del(h)
-				}
-			},
-			Transport: sign(base),
-			ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
-				logger.Error("router proxy failed", "path", req.URL.Path, "error", err)
-				http.Error(w, "router unavailable", http.StatusBadGateway)
-			},
+	p := &routerProxy{log: logger, proxy: newReverseProxy(logger, sign(base), func(*http.Request) *url.URL { return c.URL })}
+
+	if c.PodsDNS != "" {
+		podBase := base
+		if t, ok := base.(*http.Transport); ok && c.PodsTLSServerName != "" {
+			t = t.Clone()
+			if t.TLSClientConfig == nil {
+				t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			} else {
+				t.TLSClientConfig = t.TLSClientConfig.Clone()
+			}
+			t.TLSClientConfig.ServerName = c.PodsTLSServerName
+			podBase = t
+		}
+		signed := sign(podBase)
+		p.pods = &podSet{resolver: resolver, host: c.PodsDNS}
+		p.podProxy = newReverseProxy(logger, signed, func(r *http.Request) *url.URL { return podTargetFrom(r.Context()) })
+		p.podClient = &http.Client{Transport: signed}
+		p.podScheme = c.URL.Scheme
+		p.podPort = c.URL.Port()
+	}
+	return p
+}
+
+func newReverseProxy(logger log.Logger, transport http.RoundTripper, target func(*http.Request) *url.URL) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(target(r.In))
+			// Nothing of the caller's reaches the router: the token is
+			// the proxy's own.
+			for _, h := range []string{"Cookie", "Authorization", "X-Access-Token", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"} {
+				r.Out.Header.Del(h)
+			}
+		},
+		Transport: transport,
+		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
+			logger.Error("router proxy failed", "path", req.URL.Path, "error", err)
+			http.Error(w, "router unavailable", http.StatusBadGateway)
 		},
 	}
 }
@@ -127,6 +167,11 @@ func (p *routerProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The tailnet proxy names who asked, so the audit trail has a person.
-	p.log.Info("router proxy request", "path", r.URL.Path, "user", r.Header.Get("Tailscale-User-Login"))
-	p.proxy.ServeHTTP(w, r)
+	proxy := p.proxy
+	pod := ""
+	if target := podTargetFrom(r.Context()); target != nil {
+		proxy, pod = p.podProxy, target.Hostname()
+	}
+	p.log.Info("router proxy request", "path", r.URL.Path, "pod", pod, "user", r.Header.Get("Tailscale-User-Login"))
+	proxy.ServeHTTP(w, r)
 }

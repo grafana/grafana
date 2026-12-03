@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
@@ -15,10 +16,13 @@ import (
 )
 
 type fakeExchanger struct {
+	mu       sync.Mutex
 	requests []authnlib.TokenExchangeRequest
 }
 
 func (f *fakeExchanger) Exchange(_ context.Context, r authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.requests = append(f.requests, r)
 	return &authnlib.TokenExchangeResponse{Token: "exchanged"}, nil
 }
@@ -42,7 +46,7 @@ func newTestRouterProxy(t *testing.T) (*routerProxy, *fakeExchanger, *[]*http.Re
 	require.NotNil(t, cfg)
 
 	ex := &fakeExchanger{}
-	return newRouterProxyWithExchanger(cfg, ex, http.DefaultTransport, log.NewNopLogger()), ex, &seen
+	return newRouterProxyWithExchanger(cfg, ex, http.DefaultTransport, nil, log.NewNopLogger()), ex, &seen
 }
 
 func cfgWithSwagger(t *testing.T, keys map[string]string) *setting.Cfg {

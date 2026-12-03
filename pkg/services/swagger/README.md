@@ -48,6 +48,7 @@ The page loads its bundle from `public/build-swagger`, which the normal frontend
 | `/swagger-ui` | Deprecated, redirects to `/swagger`          |
 | `/public/*`   | The swagger bundle and the OpenAPI spec files |
 | `/apis/discovery/*`, `/openapi/v3`, `/openapi/v3/*` | The router's discovery documents and OpenAPI specs, proxied (standalone only, when `[swagger] router_url` is set) |
+| `/pods`, `/pods/<ip>/...` | Per-pod router pages (standalone only, when `[swagger] router_pods_dns` is set) |
 | `/metrics`    | Prometheus metrics (standalone only)         |
 | `/-/health`   | Liveness check (standalone only)             |
 
@@ -76,3 +77,17 @@ The router's status page (`swagger?router=status`) reads `/apis/discovery/v1alph
 The proxy serves only `GET` and `HEAD` for `/apis/discovery/...` and `/openapi/v3...`, on canonical paths. Everything else, such as another group's resources or `whoami`, is a 404 and never reaches the router, because the access policy's identity would be passed on to any group's backend. It drops the caller's `Cookie`, `Authorization` and `X-Access-Token`, and logs the `Tailscale-User-Login` header, if there is one, with each request.
 
 The standalone server has no login of its own. Put it where only the people who may read the router status can reach it, such as a private network, and keep `/metrics` off the path they use.
+
+### Each router pod's status
+
+Router pods build their routes from their own source, so they should agree but can drift. With `router_pods_dns` set to a headless Service for the router's pods (publishing not-ready addresses too, so a pod that is stuck still shows), the server also serves:
+
+| Key                           | Meaning                                                                                      |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `router_pods_dns`             | The headless Service's DNS name. It resolves to one address per pod. Resolved at most every 5 seconds. |
+| `router_pods_tls_server_name` | The name the pods' certificates are for, when `router_url` is `https`: a pod is reached by IP. |
+
+- `/pods` lists each pod with whether it is ready, and the groups that the pods don't all serve from the same source and key.
+- `/pods/<ip>/swagger?router=status` is the same page as `/swagger`, reading from that pod. The page's URLs are all relative, so it needs no change under the prefix. Only an address that the DNS name currently resolves to is served, and each pod is reached on the port of `router_url`. Anything else is a 404, so a request can't name another host.
+
+The pod pages are labeled by IP.
