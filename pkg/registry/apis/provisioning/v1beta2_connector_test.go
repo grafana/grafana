@@ -64,7 +64,7 @@ func (f *fakeV0alpha1Connector) Connect(_ context.Context, _ string, _ runtime.O
 func serveV1beta2Connector(t *testing.T, c *v1beta2Connector, method, body string) *recordingResponder {
 	t.Helper()
 	responder := &recordingResponder{}
-	handler, err := c.Connect(context.Background(), "repo", nil, responder)
+	handler, err := c.Connect(t.Context(), "repo", nil, responder)
 	require.NoError(t, err)
 	var reader io.Reader
 	if body != "" {
