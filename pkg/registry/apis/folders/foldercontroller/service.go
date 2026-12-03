@@ -13,6 +13,7 @@ import (
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/folder"
@@ -22,6 +23,7 @@ import (
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
@@ -29,9 +31,9 @@ import (
 // ServiceName is the module name of [Service].
 const ServiceName = "folder-controller"
 
-// Service runs the folder cascade-delete controller in the Grafana process. It is
-// the in-process counterpart of the standalone folder-controller operator, so like it, it deletes
-// child folders and dashboards but not alert rules or library elements.
+// Service runs the folder cascade-delete controller in the Grafana process. It is the in-process
+// counterpart of the standalone folder-controller operator. It deletes child folders, dashboards,
+// alert rules and library panels, the last two from the server's own database.
 type Service struct {
 	*inprocess.Service
 }
@@ -47,6 +49,7 @@ func ProvideService(
 	registry prometheus.Registerer,
 	tracer tracing.Tracer,
 	unified resource.ResourceClient,
+	sqlStore db.DB,
 ) *Service {
 	// Only the startup value counts; a later change needs a restart.
 	asyncCascadeDelete := features.IsEnabledGlobally(featuremgmt.FlagFolderAsyncCascadeDeleteThroughController) //nolint:staticcheck
@@ -60,8 +63,9 @@ func ProvideService(
 		return restConfigProvider.GetRestConfig(ctx)
 	}
 	op := folder.NewInProcess(folder.InProcessDeps{
-		Search: serviceIdentitySearch{unified},
-		Keys:   keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
+		Search:   serviceIdentitySearch{unified},
+		Keys:     keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
+		LegacyDB: legacysql.NewDatabaseProvider(sqlStore),
 	})
 	op.Name = ServiceName
 	return &Service{Service: inprocess.New(op, cfg, registry, awaitStart, opts)}

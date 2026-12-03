@@ -61,6 +61,17 @@ type InProcessDeps struct {
 	Search resourcepb.ResourceIndexClient
 	// Keys lists the folders' keys, which the controller re-lists in place of a watch.
 	Keys keysapi.Lister
+	// LegacyDB is the server's own database, which holds the alert rules and library panels of the
+	// stack the server runs. The registered factory is not used in-process: it may need remote clients.
+	LegacyDB legacysql.LegacyDatabaseProvider
+}
+
+// openLegacyDB hands out the server's database, which the server owns and closes.
+func (d *InProcessDeps) openLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	if d.LegacyDB == nil {
+		return nil, func() {}, errors.New("an in-process folder controller requires a legacy database provider")
+	}
+	return d.LegacyDB, func() {}, nil
 }
 
 // NewInProcess returns the operator for a Grafana server that hosts it. The server owns deps.
@@ -95,6 +106,11 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		controllerOptions = append(controllerOptions, cascadedelete.WithSubfolderWake())
 	}
 
+	openDB := openLegacyDB
+	if in != nil {
+		openDB = in.openLegacyDB
+	}
+
 	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
 		var searchClient resourcepb.ResourceIndexClient
 		if in != nil {
@@ -111,7 +127,7 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
 			fallback: folders,
 		}
-		handlers, closeHandlers, err := cascadeHandlers(ctx, rt, searchClient, cascadedelete.NewDynamicClients(router))
+		handlers, closeHandlers, err := buildCascadeHandlers(ctx, rt, openDB, searchClient, cascadedelete.NewDynamicClients(router))
 		if err != nil {
 			return err
 		}
@@ -180,7 +196,12 @@ func openLegacyDB(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyData
 }
 
 func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
-	provider, closeDB, err := openLegacyDB(ctx, rt)
+	return buildCascadeHandlers(ctx, rt, openLegacyDB, searcher, clients)
+}
+
+// buildCascadeHandlers builds the handlers over whichever legacy database open returns.
+func buildCascadeHandlers(ctx context.Context, rt *runner.Runtime, open func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error), searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
+	provider, closeDB, err := open(ctx, rt)
 	if err != nil {
 		return nil, closeDB, err
 	}
