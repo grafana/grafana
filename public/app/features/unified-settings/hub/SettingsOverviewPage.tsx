@@ -13,6 +13,7 @@ import {
   Icon,
   LoadingPlaceholder,
   Stack,
+  TagList,
   Text,
   TextLink,
   useStyles2,
@@ -79,6 +80,7 @@ export function SettingsOverviewPage() {
               autoFocus
               value={query}
               onChange={setQuery}
+              escapeRegex={false}
               placeholder={t(
                 'unified-settings.overview.search-placeholder',
                 'Search settings, such as "token", "slack" or "retention"'
@@ -97,7 +99,7 @@ export function SettingsOverviewPage() {
               : ''}
           </div>
           {searching ? (
-            <SearchResults results={results} query={query} indexing={indexing} />
+            <SearchResults results={results} query={query} indexing={indexing} onTagClick={setQuery} />
           ) : (
             <Stack direction="column" gap={4}>
               {groups.map((group) => (
@@ -168,10 +170,12 @@ function SearchResults({
   results,
   query,
   indexing,
+  onTagClick,
 }: {
   results: SettingsSearchItem[];
   query: string;
   indexing: boolean;
+  onTagClick: (tag: string) => void;
 }) {
   const styles = useStyles2(getStyles);
 
@@ -213,6 +217,19 @@ function SearchResults({
               {result.context}
             </Text>
             {result.description && <Text variant="bodySmall">{result.description}</Text>}
+            {result.tags && (
+              <TagList
+                tags={result.tags}
+                onClick={onTagClick}
+                className={styles.tags}
+                getAriaLabel={(tag) =>
+                  t('unified-settings.overview.tag-search', 'Search for {{tag}}', {
+                    tag,
+                    interpolation: { escapeValue: false },
+                  })
+                }
+              />
+            )}
           </div>
         </li>
       ))}
@@ -262,4 +279,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
     minWidth: 0,
     overflowWrap: 'anywhere',
   }),
+  tags: css({ justifyContent: 'flex-start', marginTop: theme.spacing(0.5) }),
 });

@@ -16,7 +16,9 @@ export interface SettingsSearchItem {
   context: string;
   url: string;
   icon?: IconName;
-  searchText: { title: string; keywords: string; description: string; context: string };
+  /** The plugin's name, then the setting's own tags */
+  tags?: string[];
+  searchText: { title: string; keywords: string; tags: string; description: string; context: string };
 }
 
 function lower(...parts: Array<string | string[] | undefined>): string {
@@ -25,6 +27,19 @@ function lower(...parts: Array<string | string[] | undefined>): string {
     .filter((part): part is string => Boolean(part))
     .join(' ')
     .toLowerCase();
+}
+
+// A tag that differs only in case is listed once, as the first one written
+function uniqueTags(tags: Array<string | undefined>): string[] | undefined {
+  const seen = new Set<string>();
+  const unique = tags.filter((tag): tag is string => {
+    if (!tag || seen.has(tag.toLowerCase())) {
+      return false;
+    }
+    seen.add(tag.toLowerCase());
+    return true;
+  });
+  return unique.length > 0 ? unique : undefined;
 }
 
 export interface CoreSettingsEntry {
@@ -55,6 +70,7 @@ export function buildSearchIndex(
       searchText: {
         title: lower(entry.title),
         keywords: '',
+        tags: '',
         description: lower(entry.description),
         context: lower(entry.section),
       },
@@ -63,10 +79,10 @@ export function buildSearchIndex(
 
   // A field is listed under its plugin's form page, not under whichever of the plugin's pages comes last. A schema
   // whose plugin lists no form has no page to link its fields to, so it stays out of search
-  const titles = new Map(
+  const forms = new Map(
     destinations
       .filter((destination) => destination.source.kind === 'schema')
-      .map((destination) => [destination.pluginId, destination.title])
+      .map((destination) => [destination.pluginId, destination])
   );
   // A destination Administration already lists (Default preferences) is that core entry, found by its keywords too
   const coreByUrl = new Map(items.map((item) => [locationUtil.stripBaseFromUrl(item.url), item]));
@@ -80,6 +96,7 @@ export function buildSearchIndex(
     const context = destination.sectionTitle
       ? `${destination.pluginName ?? destination.pluginId} · ${destination.sectionTitle}`
       : groupTitle;
+    const tags = uniqueTags([destination.pluginName]);
     items.push({
       id: destination.id,
       kind: 'destination',
@@ -88,9 +105,11 @@ export function buildSearchIndex(
       context,
       url: destinationUrl(destination),
       icon: destination.icon,
+      tags,
       searchText: {
         title: lower(destination.title),
         keywords: lower(destination.keywords, destination.pluginId),
+        tags: lower(tags),
         description: lower(destination.description),
         context: lower(context, groupTitle),
       },
@@ -99,12 +118,14 @@ export function buildSearchIndex(
 
   for (const schema of schemas) {
     const pluginId = schema.spec.pluginId;
-    const owner = titles.get(pluginId);
-    if (owner === undefined) {
+    const form = forms.get(pluginId);
+    if (form === undefined) {
       continue;
     }
+    const owner = form.title;
     const entries: SettingsSearchEntry[] = getSearchEntries(parseSettingsSchema(schema));
     for (const entry of entries) {
+      const tags = uniqueTags([form.pluginName, ...(entry.tags ?? [])]);
       items.push({
         id: `${pluginId}#${entry.fieldKey}`,
         kind: 'field',
@@ -112,9 +133,11 @@ export function buildSearchIndex(
         description: entry.description,
         context: entry.sectionTitle ? `${owner} / ${entry.sectionTitle}` : owner,
         url: `${settingsHubUrl(pluginId)}#${entry.fieldKey}`,
+        tags,
         searchText: {
           title: lower(entry.label),
           keywords: lower(entry.keywords, entry.fieldKey),
+          tags: lower(tags),
           description: lower(entry.description),
           context: lower(owner, entry.sectionTitle),
         },
@@ -149,8 +172,8 @@ const collator = new Intl.Collator();
 const KIND_RANK: Record<SettingsSearchItem['kind'], number> = { destination: 0, core: 1, field: 2 };
 
 /**
- * Every whitespace-separated term must match somewhere. A title match counts most, then keywords, then the
- * description and context; a whole-word or leading match beats a substring. Pages rank above the fields
+ * Every whitespace-separated term must match somewhere. A title match counts most, then tags, then keywords, then
+ * the description and context; a whole-word or leading match beats a substring. Pages rank above the fields
  * inside them at equal score.
  */
 export function searchSettings(index: SettingsSearchItem[], query: string, limit = 60): SettingsSearchItem[] {
@@ -192,6 +215,9 @@ function scoreTerm({ searchText }: SettingsSearchItem, term: string): number {
   }
   if (searchText.title.includes(term)) {
     return 8;
+  }
+  if (searchText.tags.includes(term)) {
+    return 7;
   }
   if (searchText.keywords.includes(term)) {
     return 6;

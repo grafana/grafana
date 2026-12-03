@@ -119,6 +119,7 @@ export interface SettingsSearchEntry {
   description?: string;
   sectionTitle?: string;
   keywords?: string[];
+  tags?: string[];
   /** Where it lives, for linking: the hub URL of the owning destination plus `#fieldKey` */
   fieldKey: string;
 }

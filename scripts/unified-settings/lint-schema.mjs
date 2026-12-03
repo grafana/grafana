@@ -23,6 +23,7 @@ const FIELD_ANNOTATIONS = [
   'x-grafana-requires',
   'x-grafana-reload',
   'x-grafana-keywords',
+  'x-grafana-tags',
   'x-grafana-datasource-type',
   'x-grafana-action',
   'x-grafana-escape',

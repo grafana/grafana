@@ -108,6 +108,42 @@ describe('sectioned destinations', () => {
   });
 });
 
+describe('tags', () => {
+  const schema = schemaOf('p');
+  schema.spec.settings.spec.properties.retries['x-grafana-tags'] = ['Reliability', 'acme'];
+  // The form is placed by a page with a title of its own, and the other page has no section
+  const items = buildSearchIndex(
+    [],
+    [
+      destination({ pluginName: 'Acme', title: 'Connection' }),
+      destination({
+        id: 'p/other',
+        pageId: 'other',
+        pluginName: 'Acme',
+        title: 'Remote settings',
+        source: { kind: 'link', url: '/a/p/remote' },
+      }),
+    ],
+    [schema]
+  );
+
+  it('give every page, section and field its plugin name, so the name finds them all', () => {
+    expect(searchSettings(items, 'acme').map((item) => item.id)).toEqual([
+      'p/settings',
+      'p/other',
+      'p#apiToken',
+      'p#section:auth',
+      'p#retries',
+    ]);
+  });
+
+  it('add the tags a field declares, listing a tag only once', () => {
+    expect(searchSettings(items, 'reliability')).toEqual([
+      expect.objectContaining({ id: 'p#retries', tags: ['Acme', 'Reliability'] }),
+    ]);
+  });
+});
+
 describe('results that would read the same', () => {
   it('are told apart by their field key, and others are left as they are', () => {
     const schema = schemaOf('p');

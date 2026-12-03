@@ -9,6 +9,7 @@ const MAX_NESTING = 32;
 const MAX_FIELDS = 500;
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 2000;
+const MAX_TAG_LENGTH = 50;
 const MAX_DEFAULT_ENTRIES = 200;
 const MAX_ACTION_PATH_LENGTH = 512;
 const MAX_OPTIONS_PARAMS = 10;
@@ -106,6 +107,8 @@ export interface SettingsField {
   requires?: string;
   reload: boolean;
   keywords: string[];
+  /** Shown on the field's search results, and matched by search */
+  tags: string[];
   when?: SettingsWhen;
   action?: SettingsAction;
   /** `schema` is the field's own schema node, frozen, for the plugin component */
@@ -159,6 +162,7 @@ const FIELD_ANNOTATIONS = [
   'x-grafana-requires',
   'x-grafana-reload',
   'x-grafana-keywords',
+  'x-grafana-tags',
   'x-grafana-datasource-type',
   'x-grafana-action',
   'x-grafana-escape',
@@ -752,6 +756,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
   }
 
   const keywordsRaw = raw['x-grafana-keywords'];
+  const tagsRaw = raw['x-grafana-tags'];
   const placeholderRaw = Array.isArray(raw.examples) ? raw.examples[0] : undefined;
   const action = raw['x-grafana-action'] === undefined ? undefined : parseAction(raw['x-grafana-action'], key, issues);
   const datasourceType = asString(raw['x-grafana-datasource-type']);
@@ -779,6 +784,7 @@ function parsePropertyUnsafe(name: string, raw: unknown, parent: ParentInfo, ctx
     requires,
     reload: raw['x-grafana-reload'] === true,
     keywords: Array.isArray(keywordsRaw) ? keywordsRaw.filter((k): k is string => typeof k === 'string') : [],
+    tags: Array.isArray(tagsRaw) ? tagsRaw.flatMap((tag) => asText(tag, MAX_TAG_LENGTH, key, issues) ?? []) : [],
     when,
     action,
     escape,

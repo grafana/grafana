@@ -17,7 +17,7 @@ const item = (index: number, overrides: Partial<SettingsSearchItem> = {}): Setti
   title: `Token ${index}`,
   context: 'Assistant · Connectors',
   url: `/a/ai/token-${index}`,
-  searchText: { title: '', keywords: '', description: '', context: '' },
+  searchText: { title: '', keywords: '', tags: '', description: '', context: '' },
   ...overrides,
 });
 

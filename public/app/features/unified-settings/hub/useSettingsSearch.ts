@@ -4,6 +4,7 @@ import { useAsync } from 'react-use';
 import { type NavModelItem } from '@grafana/data';
 import { loadAllSettingsSchemas } from '@grafana/runtime/internal';
 import { NavID } from 'app/core/navtree/constants';
+import { findNavById, pluginPageId } from 'app/core/navtree/utils';
 import { useSelector } from 'app/types/store';
 
 import { type SettingsDestination } from '../types';
@@ -89,15 +90,29 @@ interface SettingsSearch {
  */
 export function useSettingsSearch(query: string): SettingsSearch {
   const destinations = useSettingsDestinations();
-  const adminTree = useSelector((state) => state.navBarTree.find((item) => item.id === NavID.cfg));
+  const navTree = useSelector((state) => state.navBarTree);
+  const adminTree = navTree.find((item) => item.id === NavID.cfg);
   const core = useMemo(() => coreEntries(adminTree), [adminTree]);
+  // Manifest entries do not name their plugin: their tag falls back to the app's nav entry, like the overview's cards
+  const named = useMemo(
+    () =>
+      destinations.map((destination) =>
+        destination.pluginName
+          ? destination
+          : {
+              ...destination,
+              pluginName: findNavById(navTree, pluginPageId(destination.pluginId))?.text ?? destination.pluginId,
+            }
+      ),
+    [destinations, navTree]
+  );
   const searching = query.trim().length > 0;
   // A failed list costs search its field entries only; the loader does not cache failures, so the next search retries
   const schemas = useAsync(async () => (searching ? (await loadAllSettingsSchemas()).items : []), [searching]);
   const dataSources = useMemo(() => dataSourceEntries(adminTree), [adminTree]);
   const index = useMemo(
-    () => buildSearchIndex([...core, ...dataSources], destinations, schemas.value ?? []),
-    [core, dataSources, destinations, schemas.value]
+    () => buildSearchIndex([...core, ...dataSources], named, schemas.value ?? []),
+    [core, dataSources, named, schemas.value]
   );
   const results = useMemo(() => searchSettings(index, query), [index, query]);
   return { destinations, core, results, indexing: searching && schemas.loading };

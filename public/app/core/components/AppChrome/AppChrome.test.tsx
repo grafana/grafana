@@ -1480,7 +1480,7 @@ describe('AppChrome', () => {
               title: 'Users',
               context: 'Users and access',
               url: '/admin/users',
-              searchText: { title: '', keywords: '', description: '', context: '' },
+              searchText: { title: '', keywords: '', tags: '', description: '', context: '' },
             },
           ],
         });

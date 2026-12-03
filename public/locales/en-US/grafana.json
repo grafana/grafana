@@ -19206,6 +19206,7 @@
       "search-label": "Search settings",
       "search-placeholder": "Search settings, such as \"token\", \"slack\" or \"retention\"",
       "subtitle": "Find and manage settings for Grafana and the plugins installed on this stack",
+      "tag-search": "Search for {{tag}}",
       "title": "Settings"
     },
     "page": {

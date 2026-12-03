@@ -27,6 +27,7 @@ export function getSearchEntries(model: SettingsModel): SettingsSearchEntry[] {
         description: field.description,
         sectionTitle: section.title || undefined,
         keywords: field.keywords.length > 0 ? field.keywords : undefined,
+        tags: field.tags.length > 0 ? field.tags : undefined,
         fieldKey: field.key,
       });
     }
