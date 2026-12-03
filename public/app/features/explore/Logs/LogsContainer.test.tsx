@@ -54,7 +54,7 @@ function setup(paneStateOverrides?: Partial<ExploreItemState>) {
     }),
   };
 
-  render(
+  const { unmount } = render(
     <TestProvider store={store}>
       <LogsContainer
         exploreId="left"
@@ -74,7 +74,7 @@ function setup(paneStateOverrides?: Partial<ExploreItemState>) {
     </TestProvider>
   );
 
-  return { store };
+  return { store, unmount };
 }
 
 describe('LogsContainer', () => {
@@ -194,5 +194,22 @@ describe('LogsContainer', () => {
     });
 
     expect(thirdResult).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
+  });
+
+  it('cancels an in-flight include when it unmounts, unsubscribing frames$', () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    const { unmount } = setup();
+    const teardownFrames = jest.fn();
+    const results: IncludeAdditionalLogsResult[] = [];
+
+    act(() => {
+      getLastLogsProps().includeAdditionalLogs!(new Observable<DataFrame[]>(() => teardownFrames)).subscribe((result) =>
+        results.push(result)
+      );
+    });
+    unmount();
+
+    expect(results).toEqual([{ status: 'cancelled' }]);
+    expect(teardownFrames).toHaveBeenCalledTimes(1);
   });
 });
