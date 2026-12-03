@@ -189,6 +189,7 @@ declare module "@openfeature/core" {
     | "grafana.navigationInfoArchRefresh"
     | "grafana.navigationAdminSubNav"
     | "grafana.unifiedSettings"
+    | "grafana.unifiedSettingsHideLegacy"
     | "grafana.exploreMetricsSidebar"
     | "grafana.dynamicTraceToLogs"
     | "grafana.configFromQueryDynamicName"

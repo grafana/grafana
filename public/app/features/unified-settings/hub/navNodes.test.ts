@@ -3,7 +3,7 @@ import { findNavById } from 'app/core/navtree/utils';
 
 import { ORG_PREFERENCES_DESTINATION_ID, type SettingsDestination } from '../types';
 
-import { HUB_OVERVIEW_NAV_ID, addSettingsDestinations } from './navNodes';
+import { HUB_OVERVIEW_NAV_ID, addSettingsDestinations, removeReplacedSettings } from './navNodes';
 
 const destination = (id: string, group: SettingsDestination['group'], url = `/a/${id}`): SettingsDestination => ({
   id: `${id}/page`,
@@ -71,10 +71,15 @@ describe('addSettingsDestinations', () => {
     expect(ai?.children?.map((node) => node.text)).toEqual(['LLM plugin', 'Solo page']);
   });
 
-  it('puts Search settings right after Default preferences, the first destination of the panel', () => {
+  it('lists Settings first and visible, and leads Administration and General to it', () => {
     const tree = addSettingsDestinations(adminTree(), []);
-    const general = tree.find((node) => node.id === 'cfg')?.children?.[0];
-    expect(ids(general?.children)).toEqual(['org-settings', HUB_OVERVIEW_NAV_ID, 'provisioning']);
+    const admin = tree.find((node) => node.id === 'cfg');
+    const general = admin?.children?.[0];
+    expect(ids(general?.children)).toEqual([HUB_OVERVIEW_NAV_ID, 'org-settings', 'provisioning']);
+    expect(general?.children?.[0]).toMatchObject({ text: 'Settings', url: '/admin/plugin-settings' });
+    expect(general?.children?.[0].hideFromTabs).toBeUndefined();
+    expect(admin?.url).toBe('/admin/plugin-settings');
+    expect(general?.url).toBe('/admin/plugin-settings');
   });
 
   it('replaces what an earlier pass added instead of duplicating it', () => {
@@ -99,6 +104,43 @@ describe('addSettingsDestinations', () => {
     const before = JSON.stringify(tree);
     addSettingsDestinations(tree, [destination('llm', 'ai')]);
     expect(JSON.stringify(tree)).toBe(before);
+  });
+});
+
+describe('removeReplacedSettings', () => {
+  const tree = (): NavModelItem[] => [
+    {
+      id: 'cfg',
+      text: 'Administration',
+      children: [
+        {
+          id: 'cfg/general',
+          text: 'General',
+          children: [{ id: 'server-settings', text: 'Settings', url: '/admin/settings' }],
+        },
+      ],
+    },
+    {
+      id: 'plugin-page-acme',
+      text: 'Acme',
+      children: [
+        { id: 'acme-home', text: 'Home', url: '/a/acme' },
+        { id: 'acme-settings', text: 'Settings', url: '/a/acme/settings' },
+      ],
+    },
+  ];
+
+  it('removes server settings and the app nav item of a page the hub lists, by path', () => {
+    const result = removeReplacedSettings(tree(), [destination('acme', 'apps', '/a/acme/settings?tab=general')]);
+    expect(findNavById(result, 'server-settings')).toBeUndefined();
+    expect(findNavById(result, 'acme-settings')).toBeUndefined();
+    expect(findNavById(result, 'acme-home')).toBeDefined();
+  });
+
+  it('keeps app nav items the hub does not list', () => {
+    const result = removeReplacedSettings(tree(), [{ ...destination('acme', 'apps'), source: { kind: 'schema' } }]);
+    expect(findNavById(result, 'acme-settings')).toBeDefined();
+    expect(findNavById(result, 'acme-home')).toBeDefined();
   });
 });
 

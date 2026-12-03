@@ -165,24 +165,20 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
 
   const overview: NavModelItem = {
     id: HUB_OVERVIEW_NAV_ID,
-    text: t('unified-settings.overview.title', 'Search settings'),
+    text: t('unified-settings.overview.title', 'Settings'),
     subTitle: t(
       'unified-settings.overview.subtitle',
       'Find and manage settings for Grafana and the plugins installed on this stack'
     ),
-    icon: 'search',
+    icon: 'sliders-v-alt',
     url: withAppSubUrl(SETTINGS_HUB_ROOT),
-    // The search lives in the side panel; the node stays so the panel shows on this page and its breadcrumb works
-    hideFromTabs: true,
   };
 
-  const addOverview = (general: NavModelItem): NavModelItem => {
-    // Physical order, not sortWeight: the tree was sorted before tweaks run. Right after Default
-    // preferences
-    const own = general.children ?? [];
-    const after = own.findIndex((child) => child.id === 'org-settings') + 1;
-    return { ...general, children: [...own.slice(0, after), overview, ...own.slice(after)] };
-  };
+  // Physical order, not sortWeight: the tree was sorted before tweaks run. First, so the hub is the entry point
+  const addOverview = (general: NavModelItem): NavModelItem => ({
+    ...general,
+    children: [overview, ...(general.children ?? [])],
+  });
 
   // Organization preferences is Default preferences: the node leads to it, and a rebuild without it leads back
   const orgPreferences = destinations.find((destination) => destination.id === ORG_PREFERENCES_DESTINATION_ID);
@@ -201,10 +197,36 @@ export function addSettingsDestinations(tree: NavModelItem[], destinations: Sett
       return node;
     }
     const children = (node.children ?? []).map((child) =>
-      child.id === NavID.cfgGeneral ? addOverview(retarget(child)) : child
+      child.id === NavID.cfgGeneral ? { ...addOverview(retarget(child)), url: overview.url } : child
     );
-    return { ...node, children: [...children, ...groups] };
+    return { ...node, url: overview.url, children: [...children, ...groups] };
   });
+}
+
+/** Administration's server settings page: a read-only view of the Grafana config */
+export const SERVER_SETTINGS_NAV_ID = 'server-settings';
+
+const pathOf = (url: string) => url.split(/[?#]/)[0].replace(/\/+$/, '');
+
+/**
+ * Removes the nav items the hub replaces: server settings, and an app's own nav item for a page the hub lists, so
+ * a page is reached one way.
+ */
+export function removeReplacedSettings(tree: NavModelItem[], destinations: SettingsDestination[]): NavModelItem[] {
+  const ids = [SERVER_SETTINGS_NAV_ID];
+  for (const destination of destinations) {
+    if (destination.source.kind !== 'link') {
+      continue;
+    }
+    const path = pathOf(withAppSubUrl(destination.source.url) ?? '');
+    const app = findNavById(tree, pluginPageId(destination.pluginId));
+    for (const child of app?.children ?? []) {
+      if (child.id && child.url && pathOf(child.url) === path) {
+        ids.push(child.id);
+      }
+    }
+  }
+  return ids.reduce((current, id) => removeNavById(current, id), tree);
 }
 
 function stripHubNodes(tree: NavModelItem[]): NavModelItem[] {

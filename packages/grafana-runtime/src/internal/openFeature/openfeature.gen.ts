@@ -300,6 +300,8 @@ export const FlagKeys = {
   GrafanaThresholdsInterpolation: "grafana.thresholdsInterpolation",
   /** Lists plugin settings pages and schema-declared settings forms in the Administration section nav, grouped by topic */
   GrafanaUnifiedSettings: "grafana.unifiedSettings",
+  /** With unified settings on, hides the settings pages the hub replaces: server settings and the config tab of plugins the hub lists */
+  GrafanaUnifiedSettingsHideLegacy: "grafana.unifiedSettingsHideLegacy",
   /** Use the find default scope endpoint to seed the initial scope selection when none is set. */
   GrafanaUseDefaultScopesEndpoint: "grafana.useDefaultScopesEndpoint",
   /** Enables the sidebar pane with new toggles and options in panel view mode */
@@ -2013,6 +2015,17 @@ export const useFlagGrafanaThresholdsInterpolation = (options?: ReactFlagEvaluat
  */
 export const useFlagGrafanaUnifiedSettings = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.unifiedSettings", false, options).value;
+};
+
+/**
+ * With unified settings on, hides the settings pages the hub replaces: server settings and the config tab of plugins the hub lists
+ *
+ * **Details:**
+ * - flag key: `grafana.unifiedSettingsHideLegacy`
+ * - default value: `false`
+ */
+export const useFlagGrafanaUnifiedSettingsHideLegacy = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.unifiedSettingsHideLegacy", false, options).value;
 };
 
 /**

@@ -63,7 +63,7 @@ export function SettingsOverviewPage() {
       navId="cfg"
       pageNav={{
         id: HUB_OVERVIEW_NAV_ID,
-        text: t('unified-settings.overview.title', 'Search settings'),
+        text: t('unified-settings.overview.title', 'Settings'),
         subTitle: t(
           'unified-settings.overview.subtitle',
           'Find and manage settings for Grafana and the plugins installed on this stack'

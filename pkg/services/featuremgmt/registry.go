@@ -3301,6 +3301,14 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:        "grafana.unifiedSettingsHideLegacy",
+			Description: "With unified settings on, hides the settings pages the hub replaces: server settings and the config tab of plugins the hub lists",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+			Generate:    Generate{React: true},
+		},
+		{
 			Name:        "grafana.exploreMetricsSidebar",
 			Description: "Enables the sidebar in Explore metrics (Metrics Drilldown)",
 			Stage:       FeatureStageExperimental,

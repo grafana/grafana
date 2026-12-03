@@ -4128,6 +4128,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.unifiedSettingsHideLegacy",
+        "resourceVersion": "1796189124756",
+        "creationTimestamp": "2026-12-02T05:25:24Z"
+      },
+      "spec": {
+        "description": "With unified settings on, hides the settings pages the hub replaces: server settings and the config tab of plugins the hub lists",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.useDefaultScopesEndpoint",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-03T14:35:58Z"
