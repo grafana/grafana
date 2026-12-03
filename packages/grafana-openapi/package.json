@@ -42,7 +42,7 @@
     "copy:api": "cp ../../public/openapi3.json ./src/api",
     "copy:dist": "cp ./src/apis/* ./dist/apis && cp ./src/api/* ./dist/api",
     "create:folders": "mkdir -p dist/api dist/apis",
-    "format": "prettier \"**/*.json\" --write --log-level=warn",
+    "format": "oxfmt \"**/*.json\"",
     "generate:openapi": "make -C ../../ generate-openapi",
     "process-specs": "node src/scripts/process-specs.ts && pnpm run copy:api && pnpm run format"
   },
@@ -51,6 +51,6 @@
   },
   "devDependencies": {
     "openapi-types": "^12.1.3",
-    "prettier": "3.10.2"
+    "oxfmt": "0.71.0"
   }
 }
