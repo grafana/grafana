@@ -174,7 +174,7 @@ func (h *libraryPanels) Delete(ctx context.Context, ns, folder string, child Chi
 		return 0, err
 	}
 	if mode == contract.StorageModeDualWrite {
-		// Keep the discoverable (legacy) row until the mirror is gone so a partial failure can be retried.
+		// The embedded API may already delete the SQL row and return before its unified delete finishes.
 		outcome, err := h.unified.Delete(ctx, ns, folder, child)
 		if err != nil {
 			return 0, err

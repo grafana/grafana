@@ -7,7 +7,7 @@ Folders get the finalizer when they are created, or when their delete starts, wi
 Library panels do not need to be migrated first. Before listing or deleting panels, the controller reads their storage mode through a session on the folder namespace’s legacy database. A successful `librarypanels migration` selects unified storage. Otherwise the session reader uses the operator’s `librarypanels.dashboard.grafana.app` `dualWriterMode` setting (legacy by default); it does not fetch config from the stack.
 
 - **Legacy:** list panels in the folder’s `library_element` rows and delete unreferenced panels there.
-- **Dual-write:** discover panels in legacy and delete the unified copy before deleting the legacy row, so failures can be retried.
+- **Dual-write:** SQL is authoritative. The controller requests deletion through the dashboard API and removes the SQL row if it remains. The embedded dashboard API deletes from SQL first and attempts unified deletion in the background. Folder finalization does not wait for that background delete.
 - **Unified:** discover panels in unified search and delete through the dashboard API. Stale SQL rows are ignored.
 
 A panel referenced by a surviving dashboard blocks completion until the reference is removed. A failed storage lookup also keeps the finalizer in place; an empty unified search is not proof that a legacy folder is empty.
