@@ -1,8 +1,8 @@
 package orphanedfolder
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,29 +12,24 @@ import (
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
+var env = common.NewSharedEnv(func(opts *testinfra.GrafanaOpts) {
+	opts.EnableFeatureToggles = append(opts.EnableFeatureToggles, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController)
+})
+
 func TestMain(m *testing.M) {
-	db.SetupTestDB()
-	code := m.Run()
-	db.CleanupTestDB()
-	os.Exit(code)
+	env.RunTestMain(m)
 }
 
 // With the async cascade on, a folder carries the cascade finalizer. Once its repository is gone,
 // storage only lets the write that marks it terminating through, so a delete must not need any other
 // write, such as recording the requester, to succeed first.
 func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
-
-	helper := common.RunGrafana(t, func(opts *testinfra.GrafanaOpts) {
-		opts.EnableFeatureToggles = append(opts.EnableFeatureToggles, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController)
-	})
+	helper := env.GetCleanHelper(t)
 
 	const repo = "orphaned-async"
 	helper.CreateLocalRepo(t, common.TestRepo{
@@ -58,6 +53,16 @@ func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *te
 	require.NoError(t, err)
 	require.NoError(t, helper.Repositories.Resource.Delete(t.Context(), repo, metav1.DeleteOptions{}))
 	helper.WaitForRepositoryDeleted(t, repo)
+
+	// No controller runs here, so drop the finalizer for the shared cleanup to remove the terminating folders.
+	t.Cleanup(func() {
+		for _, name := range []string{nestedFolder, repo} {
+			_, err := helper.Folders.Resource.Patch(context.WithoutCancel(t.Context()), name, types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`), metav1.PatchOptions{})
+			if !apierrors.IsNotFound(err) {
+				require.NoError(t, err)
+			}
+		}
+	})
 
 	forceDelete := metav1.DeleteOptions{GracePeriodSeconds: new(int64)}
 	for name, folder := range map[string]string{"an orphaned nested folder": nestedFolder, "an orphaned root folder": repo} {
