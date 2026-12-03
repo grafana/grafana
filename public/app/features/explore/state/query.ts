@@ -270,11 +270,16 @@ export function addQueryRow(exploreId: string, index: number): ThunkResult<Promi
     dispatch(addQueryRowAction({ exploreId, index, query }));
   };
 }
+
+// Each pane's runQueries still awaiting setup, which has no subscription for cancelQueries to stop yet.
+const latestRunQueries = new Map<string, string>();
+
 /**
  * Cancel running queries
  */
 export function cancelQueries(exploreId: string): ThunkResult<void> {
   return (dispatch, getState) => {
+    latestRunQueries.delete(exploreId);
     dispatch(scanStopAction({ exploreId }));
     dispatch(cancelQueriesAction({ exploreId }));
 
@@ -525,28 +530,24 @@ interface RunQueriesOptions {
   exploreId: string;
   preserveCache?: boolean;
 }
-
-// Newest runQueries per pane still awaiting setup; cancelQueries can't stop a run before it subscribes.
-const latestRunQueries = new Map<string, string>();
-
 /**
  * Main action to run queries and dispatches sub-actions based on which result viewers are active
  */
 export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
   'explore/runQueries',
   async ({ exploreId, preserveCache }, { dispatch, getState, requestId }) => {
-    latestRunQueries.set(exploreId, requestId);
-
     // Running cancel queries when Explore is scanning will cancel the scanning state
     if (!getState().explore?.panes[exploreId]?.scanning) {
       dispatch(cancelQueries(exploreId));
     }
+    // After the cancel, which would otherwise clear this run's own entry.
+    latestRunQueries.set(exploreId, requestId);
 
     const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
       getState(),
       exploreId
     );
-    // A newer run started during the await.
+    // Cancelled, or a newer run started, during the await.
     if (latestRunQueries.get(exploreId) !== requestId) {
       return;
     }

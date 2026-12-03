@@ -341,6 +341,30 @@ describe('runQueries', () => {
 
     expect(query).toHaveBeenCalledTimes(1);
   });
+
+  it('does not query when cancelled while setting up, and the next run still does', async () => {
+    const query = jest.fn().mockReturnValue(of({ data: [] }));
+    const { dispatch } = configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            datasourceInstance: { ...defaultInitialState.explore.panes.left.datasourceInstance, query },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+
+    const run = dispatch(runQueries({ exploreId: 'left' }));
+    dispatch(cancelQueries('left'));
+    await run;
+    expect(query).not.toHaveBeenCalled();
+
+    await dispatch(runQueries({ exploreId: 'left' }));
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('runLoadMoreLogsQueries', () => {
