@@ -14,7 +14,7 @@ let originalAppEvents: EventBus;
 beforeEach(() => {
   originalAppEvents = getAppEvents();
   setAppEvents(new EventBusSrv());
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterEach(() => {

@@ -584,6 +584,57 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		require.Equal(t, codes.ResourceExhausted, status.Code(vectorSearch(serviceContext(""))))
 		require.Equal(t, int64(2), limiter.counts[ClusterNamespace])
 	})
+	t.Run("proxy tenant quota protects the shared service budget", func(t *testing.T) {
+		const proxy = "search-proxy"
+		limiter := &perBucketRateLimiter{counts: map[string]int64{}}
+		s.rateLimiter, s.rateLimitPerTenant, s.rateLimitWindow = limiter, 3, time.Minute
+		t.Cleanup(func() {
+			s.rateLimiter = nil
+			s.allowedReadServices = nil
+		})
+		search := func(service, resourceNamespace, quotaTenant, grant string) error {
+			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+				Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
+				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					ServiceIdentity: service, Permissions: []string{group + "/" + plural + ":" + grant},
+				}},
+			})
+			_, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
+				Namespace: resourceNamespace, QuotaTenantNamespace: quotaTenant,
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
+				Query:     "database", SkipRerank: true,
+			})
+			return err
+		}
+
+		require.Equal(t, codes.PermissionDenied, status.Code(search(proxy, "", "stacks-1", "get")), "attribution requires an explicit collection reader")
+		s.allowedReadServices = map[string][]string{group + "/" + plural: {proxy, "another-reader"}}
+		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-1", "get")))
+		require.Equal(t, codes.PermissionDenied, status.Code(search(proxy, "", "stacks-1", "update")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "stacks-1", "stacks-2", "get")))
+		require.Empty(t, limiter.counts)
+
+		require.NoError(t, search(proxy, "", "stacks-1", "get"))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-001", "get")))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-1", "get")))
+		require.NoError(t, search(proxy, "", "stacks-2", "get"))
+		require.NoError(t, search(proxy, "", "", "get"), "unattributed calls use the existing shared service quota")
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-3", "get")))
+		require.NoError(t, search("another-reader", "", "", "get"))
+
+		s.rateLimitPerTenant = 10
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-4", "get")))
+
+		s.rateLimitPerTenant = 1
+		require.Equal(t, codes.FailedPrecondition, status.Code(search(proxy, "", "stacks-4", "get")))
+		s.rateLimiter = nil
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-4", "get")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
+	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
 		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)
 		s.hybridSearchConfig.Reload(manifest)
