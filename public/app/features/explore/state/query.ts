@@ -1,8 +1,8 @@
 import { type AnyAction, createAction, type PayloadAction } from '@reduxjs/toolkit';
 import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
-import { combineLatest, from, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
-import { defaultIfEmpty, map as rxjsMap, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
+import { combineLatest, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
+import { map as rxjsMap, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -774,8 +774,6 @@ function buildIncludedLogsResponse(
   };
 }
 
-export const INCLUDE_CANCELLED: IncludeAdditionalLogsResult = { status: 'cancelled' };
-
 export const includeAdditionalLogs = (
   options: IncludeAdditionalLogsOptions
 ): ThunkResult<Observable<IncludeAdditionalLogsResult>> => {
@@ -783,55 +781,51 @@ export const includeAdditionalLogs = (
     const { exploreId, frames$ } = options;
 
     const mergeFrames = (frames: DataFrame[]): Observable<IncludeAdditionalLogsResult> =>
-      from(getCorrelationsData(getState(), exploreId)).pipe(
-        switchMap(({ defaultCorrelationEditorDatasource, showCorrelationEditorLinks }) =>
-          getCorrelations(exploreId).pipe(
-            switchMap((correlations) => {
-              const {
-                queryResponse,
-                absoluteRange,
-                includedAdditionalLogsCount: previousCount = 0,
-              } = getState().explore.panes[exploreId]!;
-              const queries = queryResponse.logsResult?.queries || [];
+      combineLatest([getCorrelationsData(getState(), exploreId), getCorrelations(exploreId)]).pipe(
+        switchMap(([{ defaultCorrelationEditorDatasource, showCorrelationEditorLinks }, correlations]) => {
+          const {
+            queryResponse,
+            absoluteRange,
+            includedAdditionalLogsCount: previousCount = 0,
+          } = getState().explore.panes[exploreId]!;
+          const queries = queryResponse.logsResult?.queries || [];
 
-              // Similar to `decorateData` in `runLoadMoreLogsQueries`
-              return decorateData(
-                // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
-                combinePanelData(queryResponse, { ...queryResponse, series: frames, state: LoadingState.Done }),
-                queryResponse,
-                decorateWithLogsResult({ absoluteRange, queries, deduplicate: true }),
-                queries,
-                correlations,
-                showCorrelationEditorLinks,
-                defaultCorrelationEditorDatasource
-              ).pipe(
-                rxjsMap((data) => buildIncludedLogsResponse(data, queryResponse)),
-                tap(({ response, delta }) => {
-                  if (response) {
-                    dispatch(
-                      queryStreamUpdatedAction({
-                        exploreId,
-                        response,
-                        includedAdditionalLogsDelta: delta,
-                        logsResultChangeSource: 'includeAdditionalLogs',
-                      })
-                    );
-                  }
-                }),
-                rxjsMap(
-                  ({ delta }): IncludeAdditionalLogsResult => ({
-                    status: 'success',
-                    addedUniqueLogs: delta,
-                    totalUniqueLogs: previousCount + delta,
+          // Similar to `decorateData` in `runLoadMoreLogsQueries`
+          return decorateData(
+            // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
+            combinePanelData(queryResponse, { ...queryResponse, series: frames, state: LoadingState.Done }),
+            queryResponse,
+            decorateWithLogsResult({ absoluteRange, queries, deduplicate: true }),
+            queries,
+            correlations,
+            showCorrelationEditorLinks,
+            defaultCorrelationEditorDatasource
+          ).pipe(
+            rxjsMap((data) => buildIncludedLogsResponse(data, queryResponse)),
+            tap(({ response, delta }) => {
+              if (response) {
+                dispatch(
+                  queryStreamUpdatedAction({
+                    exploreId,
+                    response,
+                    includedAdditionalLogsDelta: delta,
+                    logsResultChangeSource: 'includeAdditionalLogs',
                   })
-                )
-              );
-            })
-          )
-        )
+                );
+              }
+            }),
+            rxjsMap(
+              ({ delta }): IncludeAdditionalLogsResult => ({
+                status: 'success',
+                addedUniqueLogs: delta,
+                totalUniqueLogs: previousCount + delta,
+              })
+            )
+          );
+        })
       );
 
-    return frames$.pipe(take(1), switchMap(mergeFrames), defaultIfEmpty(INCLUDE_CANCELLED));
+    return frames$.pipe(take(1), switchMap(mergeFrames));
   };
 };
 

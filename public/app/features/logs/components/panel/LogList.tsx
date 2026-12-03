@@ -63,8 +63,6 @@ export interface Props {
   displayedFields: string[];
   enableLogDetails: boolean;
   eventBus?: EventBus;
-  /** Tracks the contributions from `includeAdditionalLogs` since the last Loki query refresh or `loadMore` */
-  includedAdditionalLogsCount?: number;
   /** What caused the most recent `logs` update. */
   logsResultChangeSource?: LogsResultChangeSource;
   filterLevels?: LogLevel[];
@@ -153,7 +151,6 @@ export const LogList = ({
   dedupStrategy,
   enableLogDetails,
   eventBus,
-  includedAdditionalLogsCount,
   logsResultChangeSource,
   filterLevels,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
@@ -210,7 +207,6 @@ export const LogList = ({
       containerElement={containerElement}
       dedupStrategy={dedupStrategy}
       displayedFields={displayedFields}
-      includedAdditionalLogsCount={includedAdditionalLogsCount}
       filterLevels={filterLevels}
       fontSize={fontSize}
       getRowContextQuery={getRowContextQuery}
