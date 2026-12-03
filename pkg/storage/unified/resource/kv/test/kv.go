@@ -1520,7 +1520,11 @@ func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "", "v2")}), kvpkg.ErrEmptyValue)
 		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "")}), kvpkg.ErrEmptyValue)
 		// An invalid operation fails the batch before an earlier one can run.
-		require.ErrorIs(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "other", "v2"), cas(key, "", "v2")}), kvpkg.ErrEmptyValue)
+		err := kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "other", "v2"), cas(key, "", "v2")})
+		require.ErrorIs(t, err, kvpkg.ErrEmptyValue)
+		var batchErr *kvpkg.BatchError
+		require.ErrorAs(t, err, &batchErr)
+		assert.Equal(t, 1, batchErr.Index)
 		assert.Equal(t, "v1", getKVValue(t, ctx, kv, section, key))
 	})
 
@@ -1579,6 +1583,35 @@ func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 		}
 		require.NotEqual(t, -1, winner, "no swap succeeded")
 		assert.Equal(t, fmt.Sprintf("from-%d", winner), getKVValue(t, ctx, kv, section, key))
+	})
+
+	// The swap sees the key either before the create, as missing, or after it,
+	// holding the expected value. It never sees a different value.
+	t.Run("concurrent create and swap of a missing key", func(t *testing.T) {
+		for i := range 50 {
+			key := nk(fmt.Sprintf("create-race-%d", i))
+			var wg sync.WaitGroup
+			var createErr, casErr error
+			start := make(chan struct{})
+			wg.Go(func() {
+				<-start
+				createErr = kv.Batch(ctx, section, []kvpkg.BatchOp{{Mode: kvpkg.BatchOpCreate, Key: key, Value: []byte("v1")}})
+			})
+			wg.Go(func() {
+				<-start
+				casErr = kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "v1", "v2")})
+			})
+			close(start)
+			wg.Wait()
+
+			require.NoError(t, createErr)
+			if casErr != nil {
+				require.ErrorIs(t, casErr, kvpkg.ErrNotFound, "iteration %d", i)
+				assert.Equal(t, "v1", getKVValue(t, ctx, kv, section, key))
+			} else {
+				assert.Equal(t, "v2", getKVValue(t, ctx, kv, section, key))
+			}
+		}
 	})
 
 	t.Run("guarded delete succeeds when value matches", func(t *testing.T) {
