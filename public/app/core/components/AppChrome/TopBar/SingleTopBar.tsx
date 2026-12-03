@@ -161,7 +161,9 @@ export const SingleTopBar = memo(function SingleTopBar({
           {!showToolbarLevel && actions}
           <NavRightButton />
           <AssistantToolbarButtons />
-          {!moveTopNavToMegaMenu && profileNode && <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />}
+          {!moveTopNavToMegaMenu && profileNode && (
+            <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />
+          )}
           {!contextSrv.user.isSignedIn && <SignInLink />}
         </Stack>
       </div>
