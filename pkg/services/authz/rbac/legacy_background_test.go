@@ -54,7 +54,7 @@ func TestLegacyCheckBackgroundPermissions(t *testing.T) {
 			ac := acimpl.ProvideAccessControlTest()
 			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
 			service.store, service.permissionStore = nil, nil
-			client := newEmbeddedLegacyCheckTestClient(service)
+			client := newEmbeddedLegacyCheckTestClient(t, service)
 
 			want, err := ac.Evaluate(t.Context(), requester, tc.evaluator)
 			require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestLegacyCheckBackgroundResolverPermissions(t *testing.T) {
 
 			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
 			service.store, service.permissionStore = nil, nil
-			client := newEmbeddedLegacyCheckTestClient(service)
+			client := newEmbeddedLegacyCheckTestClient(t, service)
 
 			allowed, err := client.LegacyCheck(t.Context(), backgroundLegacyRequest(permissions, accesscontrol.EvalPermission("test:read", "test:id:target")))
 			require.NoError(t, err)
@@ -113,7 +113,7 @@ func TestLegacyCheckBackgroundResolverPermissions(t *testing.T) {
 
 func TestLegacyCheckBackgroundValidation(t *testing.T) {
 	service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
-	client := newEmbeddedLegacyCheckTestClient(service)
+	client := newEmbeddedLegacyCheckTestClient(t, service)
 
 	for _, tc := range []struct {
 		name   string
@@ -123,7 +123,7 @@ func TestLegacyCheckBackgroundValidation(t *testing.T) {
 			r.InternalIdentity.Profile = legacyclient.LegacyInternalIdentityService
 		}},
 		{name: "subject", modify: func(r *legacyclient.LegacyCheckRequest) { r.Subject = "user:someone" }},
-		{name: "global evaluation", modify: func(r *legacyclient.LegacyCheckRequest) { r.GlobalEvaluation = &legacyclient.LegacyGlobalEvaluation{} }},
+		{name: "global evaluation", modify: func(r *legacyclient.LegacyCheckRequest) { r.RequesterOrgID = new(int64(accesscontrol.GlobalOrgID)) }},
 		{name: "action restriction", modify: func(r *legacyclient.LegacyCheckRequest) { r.Restriction = &legacyclient.LegacyActionRestriction{} }},
 		{name: "wildcard namespace", modify: func(r *legacyclient.LegacyCheckRequest) { r.Namespace = "*" }},
 		{name: "other instance", modify: func(r *legacyclient.LegacyCheckRequest) { r.Namespace = "stacks-123" }},

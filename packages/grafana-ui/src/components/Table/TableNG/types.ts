@@ -1,6 +1,7 @@
 import { type FC, type SyntheticEvent } from 'react';
 
 import {
+  type AbsoluteTimeRange,
   type DataFrame,
   type Field,
   type GrafanaTheme2,
@@ -153,6 +154,8 @@ interface BaseTableProps {
   noValue?: string;
   /** used by SparklineCell when provided */
   timeRange?: TimeRange;
+  /** Lets sparkline cells set the dashboard time range; omitted when the feature is off. */
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
   /** Timezone used by the field display processors and value-filter matcher. */
   timeZone?: string;
   enableSharedCrosshair?: boolean;
@@ -171,7 +174,7 @@ interface BaseTableProps {
   disableKeyboardEvents?: boolean;
   // controls whether cells overflow when hovered. Selected cells always overflow.
   hoverOverflow?: boolean;
-  // temporary feature toggle to manage rollout of content-aware auto column widths (table.autoColumnWidths)
+  // Overrides content-aware auto column widths; defaults to tableRefreshEnabled.
   contentAwareWidthsEnabled?: boolean;
   /**
    * Set by callers that would rather see a column's content truncated than have the table scroll
@@ -183,11 +186,15 @@ interface BaseTableProps {
   preventHorizontalOverflow?: boolean;
   // temporary feature toggle to manage rollout of the refreshed table experience (table.refresh)
   tableRefreshEnabled?: boolean;
+  /** Overrides JSON syntax highlighting; defaults to tableRefreshEnabled. */
   jsonSyntaxHighlightingEnabled?: boolean;
-  /** Enables numeric and date range filter editors (table.refreshNewFeatures). */
+  /** Overrides numeric and date range filter editors; defaults to tableRefreshEnabled. */
   rangeFiltersEnabled?: boolean;
-  // alternates the background color of every other row (table.refreshNewFeatures)
+  // alternates the background color of every other row (table.refresh)
   zebraStriping?: boolean;
+  /** Display generated row positions in a presentation-only gutter. */
+  showRowNumbers?: boolean;
+  /** Offer a local show/hide control for row numbers in the columns sidebar (feature-gated). */
   /** Initial sidebar state. Later prop changes also update the sidebar. */
   showColumnsSidebar?: boolean;
   /** Controlled column order, by display name. */
@@ -211,6 +218,7 @@ export interface TableCellRendererProps {
   rowIdx: number;
   frame: DataFrame;
   timeRange?: TimeRange;
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
   value: TableCellValue;
   height: number;
   // flags that are static per column
@@ -260,6 +268,7 @@ export interface SparklineCellProps {
   rowIdx: number;
   theme: GrafanaTheme2;
   timeRange?: TimeRange;
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
   value: TableCellValue;
   width: number;
 }

@@ -14,6 +14,7 @@ import (
 	sdkK8s "github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	errorsK8s "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -299,12 +300,12 @@ func TestSyncer_Sync(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Setup feature toggles
 			ft := featuremgmt.NewMockFeatureToggles(t)
-			ft.EXPECT().IsEnabled(ctx, featuremgmt.FlagPluginInstallAPISync).Return(tt.pluginInstallAPISyncEnabled).Maybe()
-			ft.EXPECT().IsEnabled(ctx, featuremgmt.FlagPluginStoreServiceLoading).Return(tt.pluginStoreServiceEnabled).Maybe()
+			ft.EXPECT().IsEnabled(mock.Anything, featuremgmt.FlagPluginInstallAPISync).Return(tt.pluginInstallAPISyncEnabled).Maybe()
+			ft.EXPECT().IsEnabled(mock.Anything, featuremgmt.FlagPluginStoreServiceLoading).Return(tt.pluginStoreServiceEnabled).Maybe()
 
 			// Setup org service
 			orgService := orgtest.NewOrgServiceFake()
@@ -536,6 +537,75 @@ func TestSyncer_syncNamespace(t *testing.T) {
 			unregisteredIDs:    []string{"plugin-gone"},
 		},
 		{
+			name:             "record created after process start is not unregistered",
+			installedPlugins: []pluginstore.Plugin{},
+			apiPlugins: []pluginsv0alpha1.Plugin{
+				{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "plugin-just-installed",
+						CreationTimestamp: metav1.Now(),
+						Annotations: map[string]string{
+							install.PluginInstallSourceAnnotation: install.SourcePluginStore,
+						},
+					},
+					Spec: pluginsv0alpha1.PluginSpec{Id: "plugin-just-installed", Version: "1.0.0"},
+				},
+				{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "plugin-gone",
+						CreationTimestamp: metav1.NewTime(time.Now().Add(-time.Hour)),
+						Annotations: map[string]string{
+							install.PluginInstallSourceAnnotation: install.SourcePluginStore,
+						},
+					},
+					Spec: pluginsv0alpha1.PluginSpec{Id: "plugin-gone", Version: "1.0.0"},
+				},
+			},
+			expectedError:      nil,
+			expectedRegCalls:   0,
+			expectedUnregCalls: 1,
+			unregisteredIDs:    []string{"plugin-gone"},
+		},
+		{
+			name:             "record created within the clock skew before process start is not unregistered",
+			installedPlugins: []pluginstore.Plugin{},
+			apiPlugins: []pluginsv0alpha1.Plugin{
+				{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "plugin-skewed",
+						CreationTimestamp: metav1.NewTime(time.Now().Add(-30 * time.Second)),
+						Annotations: map[string]string{
+							install.PluginInstallSourceAnnotation: install.SourcePluginStore,
+						},
+					},
+					Spec: pluginsv0alpha1.PluginSpec{Id: "plugin-skewed", Version: "1.0.0"},
+				},
+			},
+			expectedError:      nil,
+			expectedRegCalls:   0,
+			expectedUnregCalls: 0,
+		},
+		{
+			name:             "record created before the startup cutoff is unregistered",
+			installedPlugins: []pluginstore.Plugin{},
+			apiPlugins: []pluginsv0alpha1.Plugin{
+				{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "plugin-stale",
+						CreationTimestamp: metav1.NewTime(time.Now().Add(-2 * time.Minute)),
+						Annotations: map[string]string{
+							install.PluginInstallSourceAnnotation: install.SourcePluginStore,
+						},
+					},
+					Spec: pluginsv0alpha1.PluginSpec{Id: "plugin-stale", Version: "1.0.0"},
+				},
+			},
+			expectedError:      nil,
+			expectedRegCalls:   0,
+			expectedUnregCalls: 1,
+			unregisteredIDs:    []string{"plugin-stale"},
+		},
+		{
 			name: "mixed - some match",
 			installedPlugins: []pluginstore.Plugin{
 				{JSONData: plugins.JSONData{ID: "plugin-1", Info: plugins.Info{Version: "1.0.0"}}, Class: plugins.ClassCore},
@@ -579,7 +649,7 @@ func TestSyncer_syncNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Track calls
 			var registeredIDs []string
@@ -671,11 +741,9 @@ func TestSyncer_syncNamespace(t *testing.T) {
 				}
 			}
 
-			if tt.expectedUnregCalls > 0 {
-				require.Len(t, unregisteredIDs, tt.expectedUnregCalls)
-				if tt.unregisteredIDs != nil {
-					require.ElementsMatch(t, tt.unregisteredIDs, unregisteredIDs)
-				}
+			require.Len(t, unregisteredIDs, tt.expectedUnregCalls)
+			if tt.unregisteredIDs != nil {
+				require.ElementsMatch(t, tt.unregisteredIDs, unregisteredIDs)
 			}
 
 			require.ElementsMatch(t, tt.updatedIDs, updatedIDs)
@@ -684,7 +752,7 @@ func TestSyncer_syncNamespace(t *testing.T) {
 }
 
 func TestSyncer_syncAllNamespaces_ContinuesAfterNamespaceError(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var listedNamespaces []string
 	fakeClient := &fakePluginInstallClient{
