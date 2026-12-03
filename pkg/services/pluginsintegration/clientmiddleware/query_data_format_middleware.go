@@ -12,6 +12,7 @@ import (
 
 // NewQueryDataFormatMiddleware creates a middleware that requests the JSON wire format for QueryData
 // while the datasources.jsonQueryDataFormat toggle is on, and Arrow for plugins listed in arrowPlugins.
+// The toggle is evaluated with the pluginId and namespace attributes, so a flag provider can target either.
 func NewQueryDataFormatMiddleware(arrowPlugins []string) backend.HandlerMiddleware {
 	ids := make(map[string]struct{}, len(arrowPlugins))
 	for _, id := range arrowPlugins {
@@ -34,7 +35,7 @@ type QueryDataFormatMiddleware struct {
 
 func (m *QueryDataFormatMiddleware) QueryData(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
 	format := grpcplugin.QueryDataFormatArrow
-	if m.requestJSON(ctx, req.PluginContext.PluginID) {
+	if m.requestJSON(ctx, req.PluginContext) {
 		format = grpcplugin.QueryDataFormatJSON
 	}
 	return m.BaseHandler.QueryData(grpcplugin.WithQueryDataFormat(ctx, format), req)
@@ -45,9 +46,14 @@ func (m *QueryDataFormatMiddleware) QueryChunkedData(ctx context.Context, req *b
 	return m.BaseHandler.QueryChunkedData(ctx, req, w)
 }
 
-func (m *QueryDataFormatMiddleware) requestJSON(ctx context.Context, pluginID string) bool {
-	if _, ok := m.arrowPlugins[pluginID]; ok {
+func (m *QueryDataFormatMiddleware) requestJSON(ctx context.Context, pluginCtx backend.PluginContext) bool {
+	if _, ok := m.arrowPlugins[pluginCtx.PluginID]; ok {
 		return false
 	}
+	attrs := map[string]any{"pluginId": pluginCtx.PluginID}
+	if pluginCtx.Namespace != "" {
+		attrs["namespace"] = pluginCtx.Namespace
+	}
+	ctx = openfeature.MergeTransactionContext(ctx, openfeature.NewEvaluationContext(pluginCtx.Namespace, attrs))
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesJsonQueryDataFormat, false, openfeature.TransactionContext(ctx))
 }
