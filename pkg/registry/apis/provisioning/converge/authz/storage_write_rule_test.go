@@ -23,6 +23,10 @@ func resolved(folder string) *Location {
 	return &Location{Folder: folder, Provenance: ProvenanceResolved}
 }
 
+func ancestor(folder string) *Location {
+	return &Location{Folder: folder, Provenance: ProvenanceResolved, Ancestor: true}
+}
+
 func item(id, verb string, gr schema.GroupResource, name, folder string) authlib.BatchCheckItem {
 	return authlib.BatchCheckItem{CorrelationID: id, Verb: verb, Group: gr.Group, Resource: gr.Resource, Name: name, Folder: folder}
 }
@@ -78,6 +82,16 @@ var storageWriteCases = []struct {
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
 			item("create", utils.VerbCreate, dashboards, "", "other"),
+		},
+	},
+	// A folder the same set creates under the current folder is checked in
+	// the current folder, and the change stays a move.
+	{
+		name:   "move into a folder the same set creates",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: ancestor("team")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, dashboards, "dash", "team"),
+			item("create", utils.VerbCreate, dashboards, "", "team"),
 		},
 	},
 	{
@@ -137,6 +151,14 @@ var storageWriteCases = []struct {
 		want: []authlib.BatchCheckItem{
 			item("update", utils.VerbUpdate, folderResource, "child", "old"),
 			item("create", utils.VerbCreate, folderResource, "child", "new"),
+		},
+	},
+	{
+		name:   "folder move into a folder the same set creates",
+		change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: ancestor("old")},
+		want: []authlib.BatchCheckItem{
+			item("update", utils.VerbUpdate, folderResource, "child", "old"),
+			item("create", utils.VerbCreate, folderResource, "child", "old"),
 		},
 	},
 	{

@@ -37,6 +37,13 @@ func TestFolderMoveRule(t *testing.T) {
 			}, tierProbes("from-", "child", "old")...), tierProbes("to-", "child", "new")...),
 		},
 		{
+			name:   "folder move into a folder the same set creates",
+			change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: ancestor("old")},
+			want: append(append([]authlib.BatchCheckItem{
+				item("destination", utils.VerbCreate, folderResource, "", "old"),
+			}, tierProbes("from-", "child", "old")...), tierProbes("to-", "child", "old")...),
+		},
+		{
 			name:   "folder move to the root folder",
 			change: Change{Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("old"), To: observed("")},
 			want: append(append([]authlib.BatchCheckItem{

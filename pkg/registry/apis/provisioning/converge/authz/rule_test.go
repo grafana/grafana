@@ -71,6 +71,14 @@ var invalidChanges = []struct {
 		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash"},
 	},
 	{
+		name:   "current location marked as an ancestor",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: &Location{Folder: "team", Provenance: ProvenanceObserved, Ancestor: true}, To: observed("other")},
+	},
+	{
+		name:   "observed destination marked as an ancestor",
+		change: Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: &Location{Folder: "team", Provenance: ProvenanceObserved, Ancestor: true}},
+	},
+	{
 		name:   "delete with a destination",
 		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("team")},
 	},
