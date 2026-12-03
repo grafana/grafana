@@ -51,6 +51,6 @@
   },
   "devDependencies": {
     "openapi-types": "^12.1.3",
-    "oxfmt": "0.71.0"
+    "oxfmt": "0.81.0"
   }
 }
