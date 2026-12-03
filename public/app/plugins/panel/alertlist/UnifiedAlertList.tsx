@@ -1,9 +1,8 @@
-import { css } from '@emotion/css';
 import { sortBy } from 'lodash';
 import { useEffect, useMemo, useRef } from 'react';
 import { useEffectOnce, useToggle } from 'react-use';
 
-import { type GrafanaTheme2, type PanelProps } from '@grafana/data';
+import { type PanelProps } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config, TimeRangeUpdatedEvent } from '@grafana/runtime';
 import {
@@ -51,6 +50,7 @@ import { AlertingAction, useAlertingAbility } from '../../../features/alerting/u
 import { getAlertingRule } from '../../../features/alerting/unified/utils/rules';
 import { type AlertingRule, type CombinedRuleWithLocation } from '../../../types/unified-alerting';
 
+import { getStyles } from './styles';
 import {
   GroupMode,
   SortOrder,
