@@ -841,6 +841,8 @@ GENERATE_POLICY_BOT_CONFIG_SHA := sha256:d05ff5c7d4247da155c85f8c6f1f9f7c6d013d1
 		.
 # We don't want the patch workflow to be run. This is exclusively useful for the security-mirror. It won't work in OSS.
 	sed -i.bak '/- Workflow \.github\/workflows\/create-security-patch-from-security-mirror/d' .policy.yml; rm -f .policy.yml.bak
+# pr-commands runs on `pull_request_target`, which GitHub's default policy now blocks, so its runs end in startup_failure and policy-bot never sees a result. It only sets labels and projects, so it should not gate merges.
+	sed -i.bak -e '/- Workflow \.github\/workflows\/pr-commands\.yml/d' -e '/name: Workflow \.github\/workflows\/pr-commands\.yml/,/- \.github\/workflows\/pr-commands\.yml$$/d' .policy.yml; rm -f .policy.yml.bak
 # Make govulncheck non-blocking - accept failure so it doesn't prevent merge
 	sed -i.bak '/name: Workflow \.github\/workflows\/govulncheck\.yml/,/workflows:/{s/- success/- success\n            - failure/;}' .policy.yml; rm -f .policy.yml.bak
 # Make check-frontend-test-coverage non-blocking - accept failure so it doesn't prevent merge
