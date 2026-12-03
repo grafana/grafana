@@ -130,8 +130,7 @@ export function MarkdownCell({
     const rewriteHashLinks = () => {
       const current = locationService.getLocation();
       el.querySelectorAll('a').forEach((anchor) => {
-        const fragment =
-          rewrittenAnchors.get(anchor) ?? resolveInPageHash(anchor.getAttribute('href') ?? '', current);
+        const fragment = rewrittenAnchors.get(anchor) ?? resolveInPageHash(anchor.getAttribute('href') ?? '', current);
         if (!fragment) {
           return;
         }
@@ -189,13 +188,7 @@ export function MarkdownCell({
     if (!html) {
       return null;
     }
-    return (
-      <MarkdownHTML
-        ref={containerRef}
-        className={cx('markdown-html', styles.markdown)}
-        html={html}
-      />
-    );
+    return <MarkdownHTML ref={containerRef} className={cx('markdown-html', styles.markdown)} html={html} />;
   }
 
   return (

@@ -12,13 +12,7 @@ export interface MarkdownHTMLProps extends Omit<HTMLAttributes<HTMLDivElement>, 
  * disable sanitization for user-controlled input.
  */
 export const MarkdownHTML = forwardRef<HTMLDivElement, MarkdownHTMLProps>(({ html, ...rest }, ref) => {
-  return (
-    <div
-      ref={ref}
-      {...rest}
-      dangerouslySetInnerHTML={{ __html: textUtil.sanitizeTextPanelContent(html) }}
-    />
-  );
+  return <div ref={ref} {...rest} dangerouslySetInnerHTML={{ __html: textUtil.sanitizeTextPanelContent(html) }} />;
 });
 
 MarkdownHTML.displayName = 'MarkdownHTML';

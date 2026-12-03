@@ -125,7 +125,10 @@ describe('MarkdownCell', () => {
       };
       rerender(<MarkdownCell content={updated} isEditing={false} onChange={jest.fn()} />);
 
-      expect(await screen.findByRole('heading', { name: 'Spices' })).toHaveAttribute('id', `${HEADING_ID_PREFIX}spices`);
+      expect(await screen.findByRole('heading', { name: 'Spices' })).toHaveAttribute(
+        'id',
+        `${HEADING_ID_PREFIX}spices`
+      );
     });
 
     it('scrolls smoothly to the heading a contents link names', async () => {
