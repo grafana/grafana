@@ -20,6 +20,7 @@ import (
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/names"
 	"k8s.io/kube-openapi/pkg/common"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
@@ -210,6 +211,13 @@ func New(
 	}
 	optsGetter := opts.StorageOptsGetter(storageOpts)
 
+	// Kinds without selectable fields keep Grafana's default attributes.
+	predicateFunc, attrFunc := grafanaregistry.Matcher, storage.AttrFunc(grafanaregistry.GetAttrs)
+	if len(kind.SelectableFields) > 0 {
+		attrFunc = selectableAttrs(kind.SelectableFields)
+		predicateFunc = selectableMatcher(attrFunc)
+	}
+
 	store := &registry.Store{
 		NewFunc: func() runtime.Object {
 			u := &unstructured.Unstructured{}
@@ -223,7 +231,7 @@ func New(
 		},
 		KeyRootFunc:              grafanaregistry.KeyRootFunc(gr),
 		KeyFunc:                  keyFunc,
-		PredicateFunc:            grafanaregistry.Matcher,
+		PredicateFunc:            predicateFunc,
 		DefaultQualifiedResource: gr,
 		// Used by discovery and error messages.
 		SingularQualifiedResource: schema.GroupResource{Group: gvk.Group, Resource: strings.ToLower(gvk.Kind)},
@@ -236,7 +244,7 @@ func New(
 	wrap.Store = store
 	if err := store.CompleteWithOptions(&generic.StoreOptions{
 		RESTOptions: optsGetter,
-		AttrFunc:    grafanaregistry.GetAttrs,
+		AttrFunc:    attrFunc,
 	}); err != nil {
 		return nil, err
 	}
