@@ -40,7 +40,7 @@ interface CommonProps {
 }
 
 /** A notebook that exists. Its autosave writes edits straight through to the resource. */
-export interface SavedNotebookViewProps extends CommonProps {
+interface SavedNotebookViewProps extends CommonProps {
   /** The notebook to render, by `metadata.name`. */
   uid: string;
   /** Enters edit mode when this becomes true, e.g. right after content was added. False does nothing. */

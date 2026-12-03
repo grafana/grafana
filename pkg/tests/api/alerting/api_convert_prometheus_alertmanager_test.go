@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"path"
@@ -805,7 +804,7 @@ receivers:
 		})
 		if len(globalActions) > 0 {
 			_, err := permissionsStore.SetUserResourcePermission(
-				context.Background(), 1,
+				t.Context(), 1,
 				accesscontrol.User{ID: uid},
 				resourcepermissions.SetResourcePermissionCommand{Actions: globalActions},
 				nil,
@@ -814,7 +813,7 @@ receivers:
 		}
 		if len(importsActions) > 0 {
 			_, err := permissionsStore.SetUserResourcePermission(
-				context.Background(), 1,
+				t.Context(), 1,
 				accesscontrol.User{ID: uid},
 				resourcepermissions.SetResourcePermissionCommand{
 					Actions:           importsActions,

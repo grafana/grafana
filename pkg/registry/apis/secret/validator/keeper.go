@@ -37,7 +37,7 @@ func (v *keeperValidator) Validate(keeper *secretv1beta1.Keeper, oldKeeper *secr
 	if err := validation.IsDNS1123Subdomain(keeper.Namespace); len(err) > 0 {
 		errs = append(
 			errs,
-			field.Invalid(field.NewPath("metadata", "namespace"), keeper.Name, strings.Join(err, ",")),
+			field.Invalid(field.NewPath("metadata", "namespace"), keeper.Namespace, strings.Join(err, ",")),
 		)
 	}
 
@@ -47,7 +47,7 @@ func (v *keeperValidator) Validate(keeper *secretv1beta1.Keeper, oldKeeper *secr
 	}
 
 	if keeper.Name == contracts.SystemKeeperName {
-		errs = append(errs, field.Forbidden(field.NewPath("name"), "the keeper name `system` is reserved"))
+		errs = append(errs, field.Forbidden(field.NewPath("metadata", "name"), "the keeper name `system` is reserved"))
 	}
 
 	if keeper.Spec.Description == "" {

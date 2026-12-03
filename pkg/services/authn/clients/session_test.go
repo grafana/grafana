@@ -37,17 +37,17 @@ func TestSession_Test(t *testing.T) {
 	require.NoError(t, err)
 	s := ProvideSession(cfgProvider, &authtest.FakeUserAuthTokenService{}, &authinfotest.FakeService{}, tracing.InitializeTracerForTest())
 
-	disabled := s.Test(context.Background(), &authn.Request{HTTPRequest: validHTTPReq})
+	disabled := s.Test(t.Context(), &authn.Request{HTTPRequest: validHTTPReq})
 	assert.False(t, disabled)
 
 	cfg.LoginCookieName = cookieName
 
-	good := s.Test(context.Background(), &authn.Request{HTTPRequest: validHTTPReq})
+	good := s.Test(t.Context(), &authn.Request{HTTPRequest: validHTTPReq})
 	assert.True(t, good)
 
 	invalidHTTPReq := &http.Request{Header: map[string][]string{}}
 
-	bad := s.Test(context.Background(), &authn.Request{HTTPRequest: invalidHTTPReq})
+	bad := s.Test(t.Context(), &authn.Request{HTTPRequest: invalidHTTPReq})
 	assert.False(t, bad)
 }
 
@@ -202,7 +202,7 @@ func TestSession_Authenticate(t *testing.T) {
 			require.NoError(t, err)
 			s := ProvideSession(cfgProvider, tt.fields.sessionService, tt.fields.authInfoService, tracing.InitializeTracerForTest())
 
-			got, err := s.Authenticate(context.Background(), tt.args.r)
+			got, err := s.Authenticate(t.Context(), tt.args.r)
 			require.True(t, (err != nil) == tt.wantErr, err)
 			if err != nil {
 				return

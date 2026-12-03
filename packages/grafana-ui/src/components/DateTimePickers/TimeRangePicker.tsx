@@ -153,7 +153,10 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const theme = useTheme2();
   const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
   const placement = 'bottom-end';
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     strategy: 'fixed',
@@ -165,9 +168,9 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const setOverlayRef = useCallback(
     (node: HTMLElement | null) => {
       overlayRef.current = node;
-      refs.setFloating(node);
+      setFloating(node);
     },
-    [refs]
+    [setFloating]
   );
   const { overlayProps, underlayProps } = useOverlay(
     {
@@ -201,7 +204,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const currentTimeRange = formattedRange(value, timeZone, quickRanges);
 
   return (
-    <ButtonGroup className={styles.container} ref={refs.setReference}>
+    <ButtonGroup className={styles.container} ref={setReference}>
       <ToolbarButton
         variant={variant}
         onClick={onMoveBackward}
