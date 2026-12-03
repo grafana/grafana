@@ -12,15 +12,21 @@ import (
 
 func requireGeneratedResourceVersion(t *testing.T, g *snowflakeResourceVersionGenerator) int64 {
 	t.Helper()
-	rv, err := g.Generate()
+	return requireGeneratedAfter(t, g, 0).rv
+}
+
+func requireGeneratedAfter(t *testing.T, g *snowflakeResourceVersionGenerator, after int64) generatedResourceVersion {
+	t.Helper()
+	generated, err := g.Generate(after)
 	require.NoError(t, err)
-	return rv
+	require.Greater(t, generated.rv, after)
+	return generated
 }
 
 func requireResourceVersionFailure(t *testing.T, g *snowflakeResourceVersionGenerator, reason string) {
 	t.Helper()
-	rv, err := g.Generate()
-	require.Zero(t, rv)
+	generated, err := g.Generate(0)
+	require.Zero(t, generated)
 	var failure *resourceVersionGenerationError
 	require.ErrorAs(t, err, &failure)
 	require.Equal(t, reason, failure.reason)
@@ -58,10 +64,19 @@ func TestResourceVersionGeneratorClockRegression(t *testing.T) {
 	g := newResourceVersionGenerator(1, func() time.Time { return now })
 	first := requireGeneratedResourceVersion(t, g)
 	now = now.Add(-38 * time.Second)
-	requireResourceVersionFailure(t, g, resourceVersionClockRegression)
-	requireResourceVersionFailure(t, g, resourceVersionClockRegression)
-	now = now.Add(38 * time.Second)
-	require.Equal(t, first+1, requireGeneratedResourceVersion(t, g))
+
+	// The versions continue from the last emitted timestamp instead of failing.
+	second := requireGeneratedAfter(t, g, 0)
+	require.Equal(t, first+1, second.rv)
+	require.Equal(t, 38*time.Second, second.regression)
+	third := requireGeneratedAfter(t, g, 0)
+	require.Equal(t, first+2, third.rv)
+
+	now = now.Add(38*time.Second + time.Millisecond)
+	caughtUp := requireGeneratedAfter(t, g, 0)
+	require.Zero(t, caughtUp.regression)
+	require.Equal(t, now.UnixMilli(), snowflake.ID(caughtUp.rv).Time())
+	require.Zero(t, snowflake.ID(caughtUp.rv).Step())
 }
 
 func TestResourceVersionGeneratorSequenceExhaustion(t *testing.T) {
@@ -74,46 +89,57 @@ func TestResourceVersionGeneratorSequenceExhaustion(t *testing.T) {
 		previous = rv
 	}
 	require.EqualValues(t, 4095, snowflake.ID(previous).Step())
-	samples := 0
-	g.now = func() time.Time {
-		samples++
-		if samples <= 3 {
-			return now
-		}
-		return now.Add(time.Millisecond)
-	}
+
+	// The next millisecond is taken without waiting for the clock to reach it.
 	rv := requireGeneratedResourceVersion(t, g)
-	require.Equal(t, 4, samples, "generation must wait until wall time advances")
 	require.Greater(t, rv, previous)
 	require.Equal(t, now.UnixMilli()+1, snowflake.ID(rv).Time())
 	require.Zero(t, snowflake.ID(rv).Step())
 }
 
-func TestResourceVersionGeneratorSequenceWaitClockFailure(t *testing.T) {
-	for _, reason := range []string{resourceVersionClockRegression, resourceVersionTimestampOutOfRange} {
-		t.Run(reason, func(t *testing.T) {
-			now := time.Now()
-			invalid := now.Add(-time.Millisecond)
-			if reason == resourceVersionTimestampOutOfRange {
-				now = time.UnixMilli(resourceVersionEpoch + resourceVersionMaxTimestamp)
-				invalid = now.Add(time.Millisecond)
+func TestResourceVersionGeneratorFollowsAfter(t *testing.T) {
+	now := time.Now()
+	ahead := now.Add(5 * time.Second)
+	for _, tc := range []struct {
+		name       string
+		afterNode  int64
+		afterTime  time.Time
+		wantTime   time.Time
+		wantBumped bool
+	}{
+		{name: "clock ahead of after", afterNode: 43, afterTime: now.Add(-time.Second), wantTime: now},
+		{name: "after ahead of the clock from a lower node", afterNode: 41, afterTime: ahead, wantTime: ahead, wantBumped: true},
+		{name: "after ahead of the clock from a higher node", afterNode: 43, afterTime: ahead, wantTime: ahead.Add(time.Millisecond), wantBumped: true},
+		{name: "after ahead of the clock from the same node", afterNode: 42, afterTime: ahead, wantTime: ahead, wantBumped: true},
+		{name: "same millisecond from a higher node", afterNode: 43, afterTime: now, wantTime: now.Add(time.Millisecond), wantBumped: true},
+		{name: "same millisecond from a lower node", afterNode: 41, afterTime: now, wantTime: now},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			other := newResourceVersionGenerator(tc.afterNode, func() time.Time { return tc.afterTime })
+			for range 3 {
+				requireGeneratedResourceVersion(t, other)
 			}
-			samples := 0
-			g := newResourceVersionGenerator(1, func() time.Time {
-				samples++
-				if samples == 1 {
-					return now
-				}
-				return invalid
-			})
-			g.lastMillis = now.UnixMilli()
-			g.sequence = resourceVersionMaxSequence
-			requireResourceVersionFailure(t, g, reason)
-			require.Equal(t, 2, samples)
-			require.Equal(t, now.UnixMilli(), g.lastMillis)
-			require.Equal(t, resourceVersionMaxSequence, g.sequence)
+			after := requireGeneratedResourceVersion(t, other)
+
+			g := newResourceVersionGenerator(42, func() time.Time { return now })
+			generated := requireGeneratedAfter(t, g, after)
+			require.Equal(t, tc.wantBumped, generated.bumped)
+			require.Equal(t, tc.wantTime.UnixMilli(), snowflake.ID(generated.rv).Time())
+			require.EqualValues(t, 42, snowflake.ID(generated.rv).Node(), "a raised version keeps this node's bits")
+
+			// Later versions keep increasing from the raised one.
+			require.Greater(t, requireGeneratedResourceVersion(t, g), generated.rv)
 		})
 	}
+}
+
+func TestResourceVersionGeneratorFollowsAfterAtSequenceCapacity(t *testing.T) {
+	now := time.Now()
+	after := (now.UnixMilli()-resourceVersionEpoch)<<resourceVersionTimestampShift | 42<<resourceVersionSequenceBits | resourceVersionMaxSequence
+	g := newResourceVersionGenerator(42, func() time.Time { return now })
+	generated := requireGeneratedAfter(t, g, after)
+	require.Equal(t, now.UnixMilli()+1, snowflake.ID(generated.rv).Time())
+	require.Zero(t, snowflake.ID(generated.rv).Step())
 }
 
 func TestResourceVersionGeneratorTimestampRange(t *testing.T) {
@@ -137,12 +163,7 @@ func TestResourceVersionGeneratorTimestampRange(t *testing.T) {
 
 func TestResourceVersionGeneratorConcurrent(t *testing.T) {
 	now := time.Now()
-	samples := 0
-	g := newResourceVersionGenerator(1, func() time.Time {
-		samples++
-		// Two extra clock reads per millisecond exercise waiting at sequence capacity.
-		return now.Add(time.Duration((samples-1)/4098) * time.Millisecond)
-	})
+	g := newResourceVersionGenerator(1, func() time.Time { return now })
 	const workers, perWorker = 32, 256
 	ids := make([]int64, workers*perWorker)
 	errs := make([]error, workers*perWorker)
@@ -151,7 +172,9 @@ func TestResourceVersionGeneratorConcurrent(t *testing.T) {
 		wg.Go(func() {
 			for i := range perWorker {
 				index := worker*perWorker + i
-				ids[index], errs[index] = g.Generate()
+				var generated generatedResourceVersion
+				generated, errs[index] = g.Generate(0)
+				ids[index] = generated.rv
 			}
 		})
 	}
@@ -159,7 +182,6 @@ func TestResourceVersionGeneratorConcurrent(t *testing.T) {
 	for _, err := range errs {
 		require.NoError(t, err)
 	}
-	require.Greater(t, samples, len(ids), "concurrent generation must wait at sequence capacity")
 	slices.Sort(ids)
 	for i, rv := range ids {
 		require.Equal(t, now.UnixMilli()+int64(i/4096), snowflake.ID(rv).Time())

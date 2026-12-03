@@ -355,7 +355,6 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	// fed from NATS, 3s otherwise.
 	cfg.NotifierSettleDelay = section.Key("notifier_settle_delay").MustDuration(0)
 	cfg.ResourceVersionBatchTransactionTimeout = section.Key("resource_version_batch_transaction_timeout").MustDuration(5 * time.Second)
-	cfg.ResourceVersionMaxWait = section.Key("resource_version_max_wait").MustDuration(time.Second)
 
 	// TTL for caching statusReader results in the dynamic dualwrite service. 0 = no expiration.
 	cfg.StorageModeCacheTTL = section.Key("storage_mode_cache_ttl").MustDuration(5 * time.Second)

@@ -189,10 +189,10 @@ func TestKvStorageBackend_WriteEvent_FencesConcurrentWriter(t *testing.T) {
 	store.before = func() {
 		state, err := direct.getLatest(ctx, objectKey)
 		require.NoError(t, err)
-		competitorRV, err := backend.generateResourceVersion()
+		generated, err := backend.generateResourceVersion(state.record.ResourceVersion)
 		require.NoError(t, err)
 		competitor = state.dataKey(objectKey)
-		competitor.ResourceVersion = competitorRV
+		competitor.ResourceVersion = generated.rv
 		competitor.Action = DataActionUpdated
 		require.NoError(t, direct.write(ctx, competitor, []byte(`{"competitor":true}`), &state))
 	}

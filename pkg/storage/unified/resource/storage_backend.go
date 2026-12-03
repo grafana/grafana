@@ -46,7 +46,6 @@ const (
 	defaultEventRetentionPeriod       = 1 * time.Hour
 	defaultEventPruningInterval       = 5 * time.Minute
 	defaultSearchLookback             = 1 * time.Second
-	defaultResourceVersionMaxWait     = 1 * time.Second
 	defaultGarbageCollectionBatchWait = 1 * time.Second
 	persistDeadline                   = 10 * time.Second
 	eventStoreRetentionMargin         = 2 * time.Minute
@@ -86,14 +85,13 @@ type GarbageCollectionConfig struct {
 
 // kvStorageBackend Unified storage backend based on KV storage.
 type kvStorageBackend struct {
-	resourceVersions       *snowflakeResourceVersionGenerator
-	resourceVersionMaxWait time.Duration
-	kv                     KV
-	bulkLock               *BulkLock
-	dataStore              *dataStore
-	eventStore             *eventStore
-	notifier               notifier
-	watchPublisher         *WatchNotificationPublisher
+	resourceVersions *snowflakeResourceVersionGenerator
+	kv               KV
+	bulkLock         *BulkLock
+	dataStore        *dataStore
+	eventStore       *eventStore
+	notifier         notifier
+	watchPublisher   *WatchNotificationPublisher
 	// watchNotificationMetadata adds object metadata to published notifications.
 	watchNotificationMetadata bool
 	// keysSubscriber lets search watch written keys straight from the bus. Set only
@@ -159,8 +157,7 @@ type kvBackendMetrics struct {
 	GCCycleBatches                    *prometheus.HistogramVec
 	ResourceVersionGenerationFailures *prometheus.CounterVec
 	ResourceVersionClockRegression    prometheus.Gauge
-	ResourceVersionOrderingRejections *prometheus.CounterVec
-	ResourceVersionWaitDuration       *prometheus.HistogramVec
+	ResourceVersionBumps              *prometheus.CounterVec
 }
 
 func newKVBackendMetrics(reg prometheus.Registerer) *kvBackendMetrics {
@@ -168,35 +165,20 @@ func newKVBackendMetrics(reg prometheus.Registerer) *kvBackendMetrics {
 		Name: "grafana_storage_resource_version_generation_failures_total",
 		Help: "Resource version generation failures by reason.",
 	}, []string{"reason"})
-	for _, reason := range []string{resourceVersionClockRegression, resourceVersionTimestampOutOfRange} {
-		failures.WithLabelValues(reason)
-	}
-	orderingRejections := promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-		Name: "grafana_storage_resource_version_ordering_rejections_total",
-		Help: "Update and delete writes rejected because the generated resource version is not greater than the stored revision, by operation and reason (clock_behind, same_timestamp).",
-	}, []string{"operation", "reason"})
-	for _, operation := range []string{"update", "delete"} {
-		for _, reason := range []string{"clock_behind", "same_timestamp"} {
-			orderingRejections.WithLabelValues(operation, reason)
-		}
-	}
-	waits := promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "grafana_storage_resource_version_wait_duration_seconds",
-		Help:    "Time spent waiting for resource version clock drift or ordering to recover, by reason and outcome (recovered, exhausted, canceled).",
-		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1},
-	}, []string{"reason", "outcome"})
-	for _, reason := range []string{resourceVersionClockRegression, "clock_behind", "same_timestamp"} {
-		for _, outcome := range []string{"recovered", "exhausted", "canceled"} {
-			waits.WithLabelValues(reason, outcome)
-		}
+	failures.WithLabelValues(resourceVersionTimestampOutOfRange)
+	bumps := promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
+		Name: "grafana_storage_resource_version_bumps_total",
+		Help: "Writes whose resource version was raised above the local clock to sort after the object's latest revision, by operation (create, update, delete).",
+	}, []string{"operation"})
+	for _, operation := range []string{"create", "update", "delete"} {
+		bumps.WithLabelValues(operation)
 	}
 	return &kvBackendMetrics{
-		ResourceVersionWaitDuration:       waits,
 		ResourceVersionGenerationFailures: failures,
-		ResourceVersionOrderingRejections: orderingRejections,
+		ResourceVersionBumps:              bumps,
 		ResourceVersionClockRegression: promauto.With(reg).NewGauge(prometheus.GaugeOpts{
 			Name: "grafana_storage_resource_version_clock_regression_seconds",
-			Help: "Wall-clock regression relative to the last emitted resource version, reset on successful generation.",
+			Help: "How far the wall clock was behind the last resource version this process emitted, as of the latest generation.",
 		}),
 		WriteConflicts: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_storage_server_write_conflicts_total",
@@ -246,21 +228,15 @@ func (m *kvBackendMetrics) observeGCGroupResource(group, resource string, d time
 	m.GCGroupResourceDuration.WithLabelValues(group, resource).Observe(d.Seconds())
 }
 
-func (m *kvBackendMetrics) recordResourceVersionOrderingRejection(event WriteEvent, rv int64) {
-	var operation string
+func (m *kvBackendMetrics) recordResourceVersionBump(event WriteEvent) {
 	switch event.Type {
+	case resourcepb.WatchEvent_ADDED:
+		m.ResourceVersionBumps.WithLabelValues("create").Inc()
 	case resourcepb.WatchEvent_MODIFIED:
-		operation = "update"
+		m.ResourceVersionBumps.WithLabelValues("update").Inc()
 	case resourcepb.WatchEvent_DELETED:
-		operation = "delete"
-	default:
-		return
+		m.ResourceVersionBumps.WithLabelValues("delete").Inc()
 	}
-	reason := "same_timestamp"
-	if snowflakeTimestampMillis(rv) < snowflakeTimestampMillis(event.PreviousRV) {
-		reason = "clock_behind"
-	}
-	m.ResourceVersionOrderingRejections.WithLabelValues(operation, reason).Inc()
 }
 
 func (m *kvBackendMetrics) recordConflict(event WriteEvent) {
@@ -369,10 +345,6 @@ type KVBackendOptions struct {
 	// LeaseTTL overrides the per-resource write lease TTL. Zero uses the lease
 	// package default (10s).
 	LeaseTTL time.Duration
-
-	// ResourceVersionMaxWait bounds write latency from recoverable RV drift.
-	// Zero uses the default (1s); a negative value disables waiting.
-	ResourceVersionMaxWait time.Duration
 }
 
 // NewKVBackendOptions returns the options that come from Grafana's config. The
@@ -384,7 +356,6 @@ func NewKVBackendOptions(cfg *setting.Cfg) KVBackendOptions {
 	return KVBackendOptions{
 		Holder:                    newLeaseHolder(cfg.InstanceID),
 		LeaseTTL:                  cfg.KVLeaseTTL,
-		ResourceVersionMaxWait:    cfg.ResourceVersionMaxWait,
 		LastImportTimeMaxAge:      cfg.MaxFileIndexAge,
 		EventRetentionPeriod:      cfg.EventRetentionPeriod,
 		EventPruningInterval:      cfg.EventPruningInterval,
@@ -454,11 +425,6 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 		garbageCollection.BatchWait = defaultGarbageCollectionBatchWait
 	}
 
-	resourceVersionMaxWait := opts.ResourceVersionMaxWait
-	if resourceVersionMaxWait == 0 {
-		resourceVersionMaxWait = defaultResourceVersionMaxWait
-	}
-
 	metrics := newKVBackendMetrics(opts.Reg)
 
 	holder := opts.Holder
@@ -488,7 +454,6 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 		watchOpts:                 kvWatchOptions(opts.WatchOptions, metrics.WatchLateNotifications, logger),
 		watchInvalidator:          opts.WatchInvalidator,
 		resourceVersions:          processResourceVersions,
-		resourceVersionMaxWait:    resourceVersionMaxWait,
 		log:                       logger,
 		eventRetentionPeriod:      eventRetentionPeriod,
 		eventPruningInterval:      eventPruningInterval,
@@ -1202,25 +1167,6 @@ func kvWatchOptions(opts WatchOptions, late prometheus.Counter, log logging.Logg
 	return opts
 }
 
-func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
-	rv, err := k.resourceVersions.Generate()
-	if err == nil {
-		k.metrics.ResourceVersionClockRegression.Set(0)
-		return rv, nil
-	}
-	var failure *resourceVersionGenerationError
-	if errors.As(err, &failure) {
-		k.metrics.ResourceVersionGenerationFailures.WithLabelValues(failure.reason).Inc()
-		if failure.reason == resourceVersionClockRegression {
-			skewSeconds := float64(failure.lastMillis-failure.currentMillis) / 1000
-			k.metrics.ResourceVersionClockRegression.Set(skewSeconds)
-			k.log.Error("Resource version clock moved backwards", "currentTime", failure.currentMillis,
-				"lastEmittedTime", failure.lastMillis, "skewSeconds", skewSeconds, "error", err)
-		}
-	}
-	return 0, err
-}
-
 func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
 	return k.latestResourceVersion(ctx)
 }
@@ -1229,7 +1175,8 @@ func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, er
 	key, err := k.eventStore.LastEventKey(ctx)
 	if errors.Is(err, ErrNotFound) {
 		// An empty store still needs a positive RV for initial watch bookmarks.
-		return k.generateResourceVersion()
+		generated, err := k.generateResourceVersion(0)
+		return generated.rv, err
 	}
 	if err != nil {
 		return 0, err
@@ -1299,7 +1246,8 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 	}
 
 	// A new revision must sort after the latest one, a recreated resource's
-	// tombstone included, to be visible.
+	// tombstone included, to be visible. The latest key fences the write, so
+	// the version only has to exceed it, whatever this host's clock says.
 	var minimumRV int64
 	if latest != nil {
 		minimumRV = latest.record.ResourceVersion
@@ -1325,17 +1273,14 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 		return 0, fmt.Errorf("object is nil")
 	}
 
-	rv, err = k.generateResourceVersionWithRetry(ctx, minimumRV)
+	generated, err := k.generateResourceVersion(minimumRV)
 	if err != nil {
-		var ordering *resourceVersionOrderingError
-		if errors.As(err, &ordering) {
-			k.metrics.recordResourceVersionOrderingRejection(event, ordering.rv)
-		}
-		if ctx.Err() != nil {
-			return 0, ctx.Err()
-		}
 		return 0, apierrors.NewServiceUnavailable(err.Error())
 	}
+	if generated.bumped {
+		k.metrics.recordResourceVersionBump(event)
+	}
+	rv = generated.rv
 
 	// Write the data
 	dataKey := DataKey{
