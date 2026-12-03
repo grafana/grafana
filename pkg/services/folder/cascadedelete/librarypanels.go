@@ -80,7 +80,8 @@ type legacyPanel struct {
 }
 
 func (p legacyPanel) checkParent(folder string, id int64) error {
-	if p.FolderID != id || (p.FolderUID != "" && p.FolderUID != folder) {
+	// panelScope already matched at least one key. A missing numeric ID on either side is not a contradiction.
+	if (p.FolderID != 0 && id != 0 && p.FolderID != id) || (p.FolderUID != "" && p.FolderUID != folder) {
 		return fmt.Errorf("library panel %q has conflicting legacy folder identifiers; repair folder_uid before deleting", p.UID)
 	}
 	return nil

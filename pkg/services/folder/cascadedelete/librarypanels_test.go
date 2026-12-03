@@ -12,6 +12,7 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/libraryelements/model"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
@@ -33,19 +34,22 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	m.addFolder("a", "", folders.CascadeDeleteFinalizer)
 	m.userDelete("a")
 	search := &pagedSearcher{byResource: map[string][]string{dashboardGVR.Resource: {"survivor"}}}
+	a := unstructuredFolder("a", true)
+	a.SetLabels(map[string]string{utils.LabelKeyDeprecatedInternalID: "11"})
+	folderClient := NewDynamicClients(newFake(a, unstructuredFolder("b", true)))
 	var calls []string
 	h := &libraryPanels{provider: func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		ns, ok := request.NamespaceFrom(ctx)
 		require.True(t, ok)
 		require.Equal(t, testNamespace, ns)
 		return provider(ctx)
-	}, folders: m, cfg: cfg, search: search, unified: tagDeleter{&calls}}
+	}, folders: folderClient, cfg: cfg, search: search, unified: tagDeleter{&calls}}
 	r := &Reconciler{Handlers: []KindHandler{{ChildLibraryPanel, h, h}}, Folders: m}
-	insert := func(org int64, uid, folder string) {
+	insert := func(org int64, uid, folder string, folderID int64) {
 		t.Helper()
 		now := time.Now()
 		require.NoError(t, db.WithDbSession(ctx, func(s *sqlstore.DBSession) error {
-			_, err := s.Table("library_element").Insert(&model.LibraryElement{OrgID: org, FolderUID: folder, UID: uid, Name: uid, Kind: int64(model.PanelElement), Model: []byte("{}"), Version: 1, Created: now, Updated: now})
+			_, err := s.Table("library_element").Insert(&model.LibraryElement{OrgID: org, FolderUID: folder, FolderID: folderID, UID: uid, Name: uid, Kind: int64(model.PanelElement), Model: []byte("{}"), Version: 1, Created: now, Updated: now})
 			return err
 		}))
 	}
@@ -65,9 +69,9 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 		}))
 		return n != 0
 	}
-	insert(1, "sql-only", "a")
-	insert(2, "sql-only", "a")
-	insert(1, "outside", "elsewhere")
+	insert(1, "sql-only", "a", 0)
+	insert(2, "sql-only", "a", 0)
+	insert(1, "outside", "elsewhere", 0)
 	res, err := reconcileOnce(t, r, m, "a")
 	require.ErrorIs(t, err, model.ErrLibraryElementHasConnections)
 	require.False(t, res.Released)
@@ -77,7 +81,7 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	require.Len(t, search.requests, 1)
 	require.Equal(t, []string{"sql-only"}, search.requests[0].Options.Fields[0].Values)
 	delete(search.byResource, dashboardGVR.Resource)
-	insert(1, "moved", "a")
+	insert(1, "moved", "a", 0)
 	page, _ := list("a", 0, 10)
 	require.Contains(t, page, Child{ChildLibraryPanel, "moved"})
 	require.NoError(t, db.WithDbSession(ctx, func(s *sqlstore.DBSession) error {
@@ -98,8 +102,8 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	require.True(t, res.Released)
 
 	m.addFolder("b", "", folders.CascadeDeleteFinalizer)
-	insert(1, "p1", "b")
-	insert(1, "p2", "b")
+	insert(1, "p1", "b", 22)
+	insert(1, "p2", "b", 22)
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{libraryPanelGVR.GroupResource().String(): {DualWriterMode: grafanarest.Mode1}}
 	page, total := list("b", 1, 1)
 	require.Equal(t, int64(2), total)
@@ -132,6 +136,16 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	page, total = list("b", 0, 1)
 	require.EqualValues(t, 1, total)
 	require.Equal(t, []Child{{ChildLibraryPanel, "unified-only"}}, page)
+}
+
+func TestLegacyPanelParentConflicts(t *testing.T) {
+	for _, panel := range []legacyPanel{
+		{FolderUID: "target", FolderID: 2},
+		{FolderUID: "other", FolderID: 1},
+	} {
+		require.ErrorContains(t, panel.checkParent("target", 1), "conflicting legacy folder identifiers")
+	}
+	require.NoError(t, (legacyPanel{FolderID: 1}).checkParent("target", 1))
 }
 
 func TestCascadePanelModeLookupFailureKeepsFinalizer(t *testing.T) {
