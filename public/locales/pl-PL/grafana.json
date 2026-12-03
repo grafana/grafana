@@ -893,7 +893,8 @@
       "label-disabled": "Źródło danych",
       "message": {
         "please-select-a-data-source": "Wybierz źródło danych"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Okres, w którym musi zostać spełniony warunek progowy, aby uruchomić alert. Wybranie opcji „Brak” uruchamia alert natychmiast po spełnieniu warunku.",
@@ -1957,7 +1958,8 @@
           "title": "Źródło danych"
         },
         "label": "Źródło danych",
-        "required-message": "Wybierz źródło danych"
+        "required-message": "Wybierz źródło danych",
+        "rules-sources-error": ""
       },
       "error": "Nie udało się zaimportować reguł alertów: {{error}}",
       "group": {
@@ -2016,7 +2018,6 @@
         "preview-config-aria": "Podgląd konfiguracji",
         "preview-rules-aria": "Podgląd reguł alertów",
         "routing": "Przekierowywanie powiadomień",
-        "routing-none": "Nie wybrano drzewa zasad",
         "routing-tree": "Drzewo zasad: {{name}}",
         "rules-error": "",
         "rules-skipped": "Reguły alertów nie zostaną zaimportowane.",
@@ -3237,6 +3238,7 @@
         },
         "group-name": "Nazwa grupy oceny",
         "group-text": "Wszystkie reguły w wybranej grupie są oceniane co {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Odstęp czasu oceny",
         "new-group": "Nowa grupa oceny",
         "pause": {
@@ -3244,8 +3246,7 @@
           "recording": "Włącz, aby wstrzymać ocenę tej reguły rejestracji."
         },
         "select-folder-first-tooltip": "Najpierw wybierz folder",
-        "ungroup-warning": "To działanie jest nieodwracalne. Po zapisaniu nie będzie można dodać reguły z powrotem do grupy.",
-        "ungroup-warning-title": "To działanie spowoduje usunięcie reguły alertu z jej grupy"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3340,6 +3341,8 @@
         "action": "Wyświetl reguły w Prometheus Alerting",
         "body": "Ich reguły alertów i rejestrowania nie są już tutaj wyświetlane.",
         "inline-action": "Wyświetl",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} źródło danych jest zarządzane przez wtyczkę Prometheus Alerting",
         "inline_few": "{{count}} źródła danych są zarządzane przez wtyczkę Prometheus Alerting",
         "inline_many": "{{count}} źródeł danych jest zarządzanych przez wtyczkę Prometheus Alerting",
@@ -3393,6 +3396,10 @@
       "return-button": {
         "title": "Reguły alertu"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Użyj nowego interfejsu",
         "view-previous-experience-deprecated": "Przywróć poprzedni interfejs (przestarzały)"
@@ -3409,6 +3416,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Błędy wczytywania reguł",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Nie udało się wczytać konfiguracji reguł Grafany:",
       "failed-to-load-grafana-rules-state": "Nie udało się wczytać stanu reguł Grafany:",
       "failed-to-load-rules-config": "Nie udało się wczytać konfiguracji reguł ze źródła <2>{{dataSource}}</2>",
@@ -4420,7 +4428,8 @@
     },
     "unified-alert-list": {
       "clear": "Wyczyść",
-      "text-loading": "Ładowanie…"
+      "text-loading": "Ładowanie…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Nie masz wymaganych uprawnień do odczytu reguł alertów.",
@@ -5060,6 +5069,10 @@
       "cancel-label": "Anuluj",
       "create-label": "Utwórz",
       "name-label": "Nazwa folderu"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Utwórz",
@@ -11871,14 +11884,12 @@
       "remove-button": "Usuń podrzędne: {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Wybrano wszystkie szeregi",
       "clear-filters": "Wyczyść wszystko",
       "color-picker": "Edytuj kolor dla szeregu {{seriesName}}",
       "faceted-by-labels": "Według etykiet",
       "faceted-by-name": "Według nazwy",
       "faceted-deselect-all": "Odznacz wszystkie",
       "faceted-select-all": "Zaznacz wszystkie",
-      "only-this-series-selected": "Wybrano tylko etykietę {{label}}",
       "pin-filter": "Przypnij do paska bocznego",
       "right-axis-indicator": "(prawa półoś OY)",
       "series-visibility": "Widoczność szeregu",
@@ -12987,6 +12998,8 @@
       "has-error": "Zawiera błędy",
       "has-error-fields": "Zawiera pola błędów",
       "has-stacktrace": "Zawiera ślad stosu",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Jest próbką",
       "show-less": "pokaż mniej",
       "show-more": "pokaż więcej",
@@ -14288,6 +14301,8 @@
       "error-conflict": "Ten notatnik został w trakcie dodawania do niego treści. Spróbuj ponownie dodać panel do najnowszej wersji.",
       "error-generic": "Nie udało się dodać panelu do notatnika",
       "error-open-conflict": "Ten notatnik uległ zmianie od momentu jego otwarcia. Odśwież go i spróbuj ponownie.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Nie udało się wczytać notatników",
       "list-error-body": "Podczas ładowania notatników wystąpił problem. Spróbuj ponownie lub utwórz nowy notatnik.",
       "list-label": "Notatniki",
@@ -14328,7 +14343,8 @@
       "conflict-confirm": "Zapisz i zastąp",
       "conflict-text": "Czy nadal chcesz zapisać ten notatnik?",
       "conflict-title": "Ktoś inny zaktualizował ten notatnik",
-      "error-conflict": "Ktoś inny wcześniej zapisał ten notatnik."
+      "error-conflict": "Ktoś inny wcześniej zapisał ten notatnik.",
+      "error-title": ""
     },
     "delete": {
       "body": "Na pewno chcesz usunąć notatnik „{{title}}”?",
@@ -14483,6 +14499,13 @@
       "swatch-placeholder-aria-label": "Wybierz kolor, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Kolory serii wg",
       "reverse-label": ""
     },
@@ -14771,7 +14794,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Element listy odtwarzania, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Znaleziono wiele elementów: {{items}}",
       "no-dashboards-found": "Nie znaleziono pulpitów",
       "not-found": "Nie znaleziono: {{items}}"
@@ -14807,6 +14834,7 @@
       "add-title-label": "Dodaj według tytułu",
       "cancel": "Anuluj",
       "heading": "Dodaj pulpity",
+      "interval-invalid": "",
       "interval-label": "Interwał",
       "interval-placeholder": "5 m",
       "interval-required": "Wymagany interwał",
@@ -15729,6 +15757,7 @@
       "actions": "",
       "classic-file-provisioning": "Zarządzane przez aprowizację plików",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Zarządzane przez Kubectl",
       "manage-repository": "Zarządzaj repozytorium",
       "plugin": "Zarządzane przez wtyczkę {{id}}",
@@ -18452,6 +18481,7 @@
           "binary-operation": "Działanie dwuargumentowe",
           "reduce-row": "Zredukuj wiersz",
           "row-index": "Indeks wiersza",
+          "template": "",
           "unary-operation": "Działanie jednoargumentowe"
         }
       },
@@ -19154,6 +19184,18 @@
         "prepare-spatial-field": "Przygotuj pole przestrzenne",
         "transform": "Przekształć"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

@@ -883,7 +883,8 @@
       "label-disabled": "Data source",
       "message": {
         "please-select-a-data-source": "Please select a data source"
-      }
+      },
+      "rules-sources-error": "Failed to load the list of data sources with a ruler"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met.",
@@ -984,10 +985,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Search by name or type",
       "placeholder-search": "Search"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contact Points",
-      "label-notification-templates": "Notification Templates"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "add contact point",
@@ -1498,6 +1495,33 @@
       "interval": "Evaluated every {{interval}}",
       "labels_one": "{{formatted}} label",
       "labels_other": "{{formatted}} labels",
+      "legacy-groups": {
+        "alert-count_one": "{{count}} alert rule",
+        "alert-count_other": "{{count}} alert rules",
+        "folder-group-count_one": "{{count}} group",
+        "folder-group-count_other": "{{count}} groups",
+        "group-interval": "Every {{interval}}",
+        "groups-error": "Failed to load groups",
+        "hide-rules": "Hide rules in {{group}}",
+        "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
+        "list-label": "Legacy evaluation groups by folder",
+        "no-groups": "No legacy groups",
+        "no-match": "No groups match",
+        "no-match-hint": "Looking for a folder? Use the folder filter.",
+        "plugin-managed": "Plugin",
+        "provisioned": "Provisioned",
+        "recording-count_one": "{{count}} recording rule",
+        "recording-count_other": "{{count}} recording rules",
+        "recording-rule": "Recording rule",
+        "rules-in": "Rules in {{group}}",
+        "search-folder": "Filter by folder",
+        "search-group": "Search by group name",
+        "show-rules": "Show rules in {{group}}",
+        "some-plugin-managed_one": "{{count}} plugin-managed",
+        "some-plugin-managed_other": "{{count}} plugin-managed",
+        "some-provisioned_one": "{{count}} provisioned",
+        "some-provisioned_other": "{{count}} provisioned"
+      },
       "recorded-metric": {
         "records": "Records",
         "to": "to"
@@ -1937,7 +1961,8 @@
           "title": "Data source"
         },
         "label": "Data source",
-        "required-message": "Please select a data source"
+        "required-message": "Please select a data source",
+        "rules-sources-error": "Failed to load the list of data sources with a ruler"
       },
       "error": "Failed to import alert rules: {{error}}",
       "group": {
@@ -2000,7 +2025,6 @@
         "preview-config-aria": "Preview configuration",
         "preview-rules-aria": "Preview alert rules",
         "routing": "Notification routing",
-        "routing-none": "No policy tree selected",
         "routing-tree": "Policy tree: {{name}}",
         "rules-error": "Could not read the rules file",
         "rules-skipped": "Alert rules will not be imported.",
@@ -2499,6 +2523,7 @@
       "alert-rules": "Alert rules",
       "alerts": "Alerts",
       "contact-points": "Contact points",
+      "legacy-groups": "Legacy evaluation groups",
       "notification-policies": "Notification policies",
       "recently-deleted": "Recently deleted",
       "recording-rules": "Recording rules",
@@ -2622,10 +2647,6 @@
       "title-error-loading-alertmanager-config": "Error loading Alertmanager config",
       "title-notification-policies-have-changed": "Notification policies have changed"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Notification Policies",
-      "label-time-intervals": "Time intervals"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "View notification policy tree"
     },
@@ -2671,10 +2692,6 @@
       },
       "text-loading-notification-templates": "Loading notification templates",
       "title-failed-to-fetch-notification-templates": "Failed to fetch notification templates"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "New notification template",
-      "create-notification-templates-customize-notifications": "Create notification templates to customize your notifications."
     },
     "notifications-list": {
       "error-fetching": "Error fetching notifications",
@@ -3189,6 +3206,7 @@
         },
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
+        "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3196,8 +3214,7 @@
           "recording": "Turn on to pause evaluation for this recording rule."
         },
         "select-folder-first-tooltip": "Select a folder first",
-        "ungroup-warning": "This action is irreversible. After you save, you will not be able to add it back to a group.",
-        "ungroup-warning-title": "This will remove the alert rule from its group"
+        "ungrouped-rule-description": "This rule has its own evaluation interval. Older rules may still be in an evaluation group, where the group sets the interval."
       },
       "evaluation-behaviour": {
         "description": {
@@ -3296,8 +3313,10 @@
         "inline_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
         "inline_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
         "inline-action": "View",
+        "inline-unknown-count": "Data sources are managed by the Prometheus Alerting plugin",
         "title_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
-        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin"
+        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
+        "title-unknown-count": "Data sources are managed by the Prometheus Alerting plugin"
       },
       "ds-error": {
         "title": "Cannot load rules for this datasource"
@@ -3344,6 +3363,10 @@
       "recording-rules": "Recording rules",
       "return-button": {
         "title": "Alert rules"
+      },
+      "rules-sources-error": {
+        "body": "Data source-managed rules are missing from the results.",
+        "title": "Could not load the data source list"
       },
       "toggle": {
         "use-new-experience": "Use new experience",
@@ -4343,7 +4366,8 @@
     },
     "unified-alert-list": {
       "clear": "Clear",
-      "text-loading": "Loading..."
+      "text-loading": "Loading...",
+      "title-rules-source-list-error": "Failed to load data source-managed rules"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sorry, you do not have the required permissions to read alert rules.",
@@ -4423,6 +4447,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "All tabs are closed",
+      "all-closed-hint": "Press {{shortcut}} to reopen the last one, or reopen them all.",
+      "close-canvas-shortcut": "Close canvas ({{shortcut}})",
+      "close-named-tab": "Close {{label}}",
+      "close-other-tabs": "Close other tabs",
+      "close-tab": "Close tab",
+      "close-tabs-right": "Close tabs to the right",
+      "open-as-page": "Open as a Grafana page",
+      "reopen-all": "Reopen all tabs"
+    },
     "skip-content-button": "Skip to main content",
     "st-loading": {
       "background-tooltip": "Preparing {{itemName}}",
@@ -4969,6 +5004,10 @@
       "cancel-label": "Cancel",
       "create-label": "Create",
       "name-label": "Folder name"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
     },
     "new-provisioned-folder-form": {
       "button-create": "Create",
@@ -11700,14 +11739,12 @@
       "remove-button": "Remove {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "All series selected",
       "clear-filters": "Clear all",
       "color-picker": "Edit color for {{seriesName}}",
       "faceted-by-labels": "By labels",
       "faceted-by-name": "By name",
       "faceted-deselect-all": "Deselect all",
       "faceted-select-all": "Select all",
-      "only-this-series-selected": "Only {{label}} selected",
       "pin-filter": "Pin to sidebar",
       "right-axis-indicator": "(right y-axis)",
       "series-visibility": "Series visibility",
@@ -12772,6 +12809,8 @@
       "has-error": "Has errors",
       "has-error-fields": "Has error fields",
       "has-stacktrace": "Has a stack trace",
+      "is-from-time-machine": "Dropped log, temporarily available",
+      "is-from-time-machine-tooltip": "This log line was dropped by Adaptive Logs but remains available for a limited time",
       "is-sampled": "Is sampled",
       "show-less": "show less",
       "show-more": "show more",
@@ -13739,12 +13778,6 @@
       "menu": "Grafana Assistant layout",
       "move": "Move Assistant",
       "navigation-assistant-page": "Navigation, Assistant and page",
-      "navigation-page-assistant": "Navigation, page and Assistant",
-      "navigation-page-assistant-below": "Navigation and page with Assistant below",
-      "navigation-page-floating-assistant": "Navigation and page with floating Assistant",
-      "page-assistant": "Page and Assistant",
-      "page-assistant-below": "Page with Assistant below",
-      "page-floating-assistant": "Page with floating Assistant",
       "page-only": "Page only",
       "pop-out": "Pop out",
       "right": "Right"
@@ -14063,6 +14096,8 @@
       "error-conflict": "This notebook changed while you were adding to it. Try again to add the panel to the latest version.",
       "error-generic": "Failed to add the panel to the notebook",
       "error-open-conflict": "This notebook changed since it was opened. Reload it and try again.",
+      "include-annotations": "Include annotations",
+      "include-annotations-description": "Copy the annotations this panel is showing now. They won't update afterwards.",
       "list-error": "Failed to load notebooks",
       "list-error-body": "Something went wrong loading your notebooks. Try again, or create a new one instead.",
       "list-label": "Notebooks",
@@ -14103,7 +14138,8 @@
       "conflict-confirm": "Save and overwrite",
       "conflict-text": "Would you still like to save this notebook?",
       "conflict-title": "Someone else has updated this notebook",
-      "error-conflict": "Someone else saved this notebook first."
+      "error-conflict": "Someone else saved this notebook first.",
+      "error-title": "Notebook not saved"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14256,6 +14292,13 @@
       "swatch-placeholder-aria-label": "Pick a color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "Assign colors by",
+      "assignment-series-index": "Series index",
+      "assignment-series-index-description": "Use the next color for each series",
+      "assignment-series-name": "Series name",
+      "assignment-series-name-description": "Give each series the same color everywhere its name appears",
+      "assignment-value": "Value",
+      "assignment-value-description": "Give each value the same color everywhere it appears. Different values can share a color.",
       "color-by-label": "Color series by",
       "reverse-label": "Reverse colors"
     },
@@ -14544,7 +14587,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "Interval for {{itemValue}}",
       "aria-label-playlist-item": "Playlist item, {{itemType}}, {{itemValue}}",
+      "interval-help": "Dashboard interval, e.g. 30s, 5m or 1h. Blank uses the playlist interval.",
+      "interval-placeholder": "Default ({{interval}})",
+      "invalid-interval": "Invalid interval. Use a duration such as 30s, 5m or 1h.",
       "multiple-dashboards-found": "Multiple items found: {{items}}",
       "no-dashboards-found": "No dashboards found",
       "not-found": "Not found: {{items}}"
@@ -14580,6 +14627,7 @@
       "add-title-label": "Add by title",
       "cancel": "Cancel",
       "heading": "Add dashboards",
+      "interval-invalid": "Invalid interval, e.g. 30s, 5m or 1h",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval is required",
@@ -15492,6 +15540,7 @@
       "actions": "Managed resource actions",
       "classic-file-provisioning": "Managed by: File provisioning",
       "file-provisioning": "Managed by: Grafana configuration",
+      "grafana-cloud": "Managed by: Grafana Cloud",
       "kubectl": "Managed by: Kubectl",
       "manage-repository": "Manage repository",
       "plugin": "Managed by: Plugin {{id}}",
@@ -15515,9 +15564,18 @@
     },
     "migrate": {
       "all-resources": "All resources",
+      "badge-parent-unsupported": "Parent contains unsupported resources",
+      "badge-unsupported": "Contains unsupported resources",
       "branch-description-generated": "Grafana creates this branch and opens the pull request for you. Edit the name to use a different branch.",
       "branch-label": "Target branch",
       "branch-must-differ": "Choose a branch other than the configured branch ({{branch}})",
+      "checking-unsupported": "Checking folders for unsupported resources...",
+      "counts-error-body": "You may still migrate these folders but they may contain resources that will be orphaned.",
+      "counts-error-more_one": "and {{count}} more folder",
+      "counts-error-more_other": "and {{count}} more folders",
+      "counts-error-status": "Request failed ({{status}})",
+      "counts-error-title": "Failed to retrieve whether the folders contain all supported resources",
+      "counts-error-unknown": "Request failed",
       "drawer-cancel": "Cancel",
       "drawer-description": "All resources not yet managed by Git will be migrated into the selected repository. This is a one-time operation.",
       "drawer-description-selective_one": "{{count}} selected resource (and the folder that contains it) will be migrated into the selected repository. This is a one-time operation.",
@@ -15547,6 +15605,7 @@
       "migrate-button-selected": "Migrate selected",
       "migrate-everything": "Migrate everything",
       "n-of-m-managed": "{{managed}} of {{total}} managed",
+      "not-supported": "Not supported",
       "partial-error-body": "{{kinds}} aren't shown below, so this list is incomplete. Selecting everything here migrates only the resources listed; use Migrate everything to include all unmanaged resources, or refresh to load the full list.",
       "partial-error-title": "Some resource types could not be loaded",
       "repo-description": "The repository your resources will be migrated into.",
@@ -15575,11 +15634,19 @@
       "resources-to-migrate-migrate-selected_one": "Migrate selected ({{count}})",
       "resources-to-migrate-migrate-selected_other": "Migrate selected ({{count}})",
       "resources-to-migrate-search": "Search folders and resources",
-      "resources-to-migrate-subtitle": "Pick whole folders, or individual resources within them. Selecting a folder also selects everything in its subfolders.",
+      "resources-to-migrate-subtitle": "Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.",
       "retain-resources-description": "Keep the migrated resources on this instance while the pull request is open, so they stay live until the branch is merged. These resources must be manually deleted before the pull request is merged or else there will be errors during sync due to conflicting resources.",
       "retain-resources-label": "Keep existing resources during review",
       "retain-resources-warning-body": "You must delete the migrated resources yourself before merging the pull request. If they still exist when the branch merges, they will conflict with the incoming managed resources and will not be reconciled.",
       "retain-resources-warning-title": "Delete these resources before merging",
+      "unsupported-alert-rules_one": "{{count}} alert rule",
+      "unsupported-alert-rules_other": "{{count}} alert rules",
+      "unsupported-library-panels_one": "{{count}} library panel",
+      "unsupported-library-panels_other": "{{count}} library panels",
+      "unsupported-recording-rules_one": "{{count}} recording rule",
+      "unsupported-recording-rules_other": "{{count}} recording rules",
+      "unsupported-variables_one": "{{count}} variable",
+      "unsupported-variables_other": "{{count}} variables",
       "workflow-branch-description": "Write the migrated resources to a new branch and open a pull request for review.",
       "workflow-branch-title": "Open a pull request",
       "workflow-label": "How should changes be applied?",
@@ -15856,6 +15923,7 @@
       "status-filter-warning": "Warnings",
       "status-pending": "Pending",
       "status-synced": "Synced",
+      "type-file": "File",
       "view": "View"
     },
     "resource-view": {
@@ -16758,6 +16826,7 @@
     },
     "actions": {
       "created-by-me": "Created by me",
+      "drafts-only": "Drafts",
       "include-panels": "Include panels",
       "remove-datasource-filter": "Datasource: {{datasource}}",
       "sort-placeholder": "Sort",
@@ -18163,6 +18232,7 @@
           "binary-operation": "Binary operation",
           "reduce-row": "Reduce row",
           "row-index": "Row index",
+          "template": "Template",
           "unary-operation": "Unary operation"
         }
       },
@@ -18865,6 +18935,18 @@
         "prepare-spatial-field": "Prepare spatial field",
         "transform": "Transform"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "Insert field",
+      "error-unknown-fields": "Unknown fields: {{fields}}",
+      "label-decimals": "Decimals",
+      "label-insert-field": "Insert field",
+      "label-template": "Template",
+      "placeholder-decimals": "auto",
+      "placeholder-insert-field": "Select field",
+      "placeholder-template": "${__data.fields.host}: ${__data.fields.message}",
+      "tooltip-decimals": "Decimals for numbers in the template. Panel decimals do not apply because they are set after transformations run.",
+      "tooltip-template": "Combine text and field values into a string. Reference a field with ${__data.fields.name}."
     },
     "time-series-table": {
       "description": {

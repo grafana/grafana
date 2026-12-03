@@ -1,7 +1,6 @@
 package dualwrite
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -18,7 +17,7 @@ func TestZanzanaReconciler_hasBasicRolePermissions(t *testing.T) {
 		store: env.db,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	require.False(t, r.hasBasicRolePermissions(ctx))
 
 	err := env.db.WithDbSession(ctx, func(sess *db.Session) error {

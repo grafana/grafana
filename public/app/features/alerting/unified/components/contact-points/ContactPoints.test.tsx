@@ -140,12 +140,6 @@ describe('contact points', () => {
         expect(await screen.findByText(/new contact point/i)).toBeInTheDocument();
       });
 
-      test('loads templates tab', async () => {
-        renderWithProvider(<ContactPointsPageContents />, { initialEntries: ['/?tab=templates'] });
-
-        expect(await screen.findByText(/new notification template/i)).toBeInTheDocument();
-      });
-
       test('defaults to contact points tab with invalid query param', async () => {
         renderWithProvider(<ContactPointsPageContents />, { initialEntries: ['/?tab=foo_bar'] });
 
@@ -170,18 +164,6 @@ describe('contact points', () => {
         renderWithProvider(<ContactPointsPageContents />);
 
         expect(await screen.findByText(/new contact point/i)).toBeInTheDocument();
-      });
-    });
-
-    describe('templates tab', () => {
-      it('does not show a warning for a "misconfigured" template', async () => {
-        renderWithProvider(
-          <ContactPointsPageContents />,
-          { initialEntries: ['/?tab=templates'] },
-          { alertmanagerSourceName: GRAFANA_RULES_SOURCE_NAME }
-        );
-        await screen.findByText(/create notification templates/i);
-        expect(screen.queryByText(/^misconfigured$/i)).not.toBeInTheDocument();
       });
     });
 
@@ -264,7 +246,7 @@ describe('contact points', () => {
     it('should disable certain actions if the user has no write permissions', async () => {
       grantUserPermissions([AccessControlAction.AlertingNotificationsRead]);
 
-      const { user } = renderWithProvider(<ContactPointsPageContents />);
+      renderWithProvider(<ContactPointsPageContents />);
 
       // wait for loading to be done
       await waitForElementToBeRemoved(screen.queryByText('Loading...'));
@@ -279,11 +261,6 @@ describe('contact points', () => {
       // there should be view buttons though - one for provisioned, and one for the un-editable contact point
       const viewButtons = screen.getAllByRole('link', { name: /^view$/i });
       expect(viewButtons).toHaveLength(2);
-
-      // check buttons in Notification Templates
-      const notificationTemplatesTab = screen.getByRole('tab', { name: 'Notification Templates' });
-      await user.click(notificationTemplatesTab);
-      expect(screen.getByRole('link', { name: 'New notification template' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('allows deleting when not disabled', async () => {
@@ -455,17 +432,6 @@ describe('contact points', () => {
         expect(button).toBeEnabled();
       });
     });
-
-    describe('templates tab', () => {
-      it('shows a warning when a template is misconfigured', async () => {
-        renderWithProvider(
-          <ContactPointsPageContents />,
-          { initialEntries: ['/?tab=templates'] },
-          { alertmanagerSourceName: MIMIR_DATASOURCE_UID }
-        );
-        expect((await screen.findAllByText(/^misconfigured$/i))[0]).toBeInTheDocument();
-      });
-    });
   });
 
   describe('Vanilla Alertmanager ', () => {
@@ -478,7 +444,7 @@ describe('contact points', () => {
     });
 
     it("should not allow any editing because it's not supported", async () => {
-      const { user } = renderWithProvider(<ContactPointsPageContents />, undefined, {
+      renderWithProvider(<ContactPointsPageContents />, undefined, {
         alertmanagerSourceName: alertManager.name,
       });
 
@@ -490,11 +456,6 @@ describe('contact points', () => {
       const viewButton = screen.getByRole('link', { name: /^view$/i });
       expect(viewButton).toBeInTheDocument();
       expect(viewButton).toBeEnabled();
-
-      // check buttons in Notification Templates
-      const notificationTemplatesTab = screen.getByRole('tab', { name: 'Notification Templates' });
-      await user.click(notificationTemplatesTab);
-      expect(screen.queryByRole('link', { name: 'New notification template' })).not.toBeInTheDocument();
     });
   });
 

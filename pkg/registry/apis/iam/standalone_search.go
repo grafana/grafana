@@ -25,10 +25,13 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(
 		return errors.New("standalone IAM admission requires the storage mode service")
 	}
 	getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter)
-	if !ok || getter == nil || getter.ResourceIndex() == nil {
+	if !ok || getter == nil {
 		return errors.New("standalone IAM admission requires a unified storage search client")
 	}
-	index := getter.ResourceIndex()
+	index := getter.ResourceIndexClient()
+	if index == nil {
+		return errors.New("standalone IAM admission requires a unified storage search client")
+	}
 	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
 		standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}))
 	b.teamSearchClient = dualwrite.NewSelector[team.SearchBackend](opts.DualWriteService, iamv0.TeamResourceInfo.GroupResource(),

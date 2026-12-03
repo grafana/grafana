@@ -893,7 +893,8 @@
       "label-disabled": "Zdroj dat",
       "message": {
         "please-select-a-data-source": "Vyberte zdroj dat"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Období, během kterého musí být splněna podmínka prahové hodnoty pro spuštění výstrahy. Výběrem možnosti „Žádné“ se spustí výstraha okamžitě po splnění podmínky.",
@@ -1957,7 +1958,8 @@
           "title": "Zdroj dat"
         },
         "label": "Zdroj dat",
-        "required-message": "Vyberte zdroj dat"
+        "required-message": "Vyberte zdroj dat",
+        "rules-sources-error": ""
       },
       "error": "Nepodařilo se importovat pravidla výstrah: {{error}}",
       "group": {
@@ -2016,7 +2018,6 @@
         "preview-config-aria": "Zobrazit náhled konfigurace",
         "preview-rules-aria": "Náhled pravidel výstrah",
         "routing": "Směrování oznámení",
-        "routing-none": "Není vybrán žádný strom zásad",
         "routing-tree": "Strom zásad: {{name}}",
         "rules-error": "",
         "rules-skipped": "Pravidla výstrah nebudou importována.",
@@ -3237,6 +3238,7 @@
         },
         "group-name": "Název hodnotící skupiny",
         "group-text": "Všechna pravidla ve vybrané skupině jsou vyhodnocena každých {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval hodnocení",
         "new-group": "Nová hodnotící skupina",
         "pause": {
@@ -3244,8 +3246,7 @@
           "recording": "Zapnutím pozastavíte hodnocení tohoto pravidla záznamu."
         },
         "select-folder-first-tooltip": "Nejprve vyberte složku",
-        "ungroup-warning": "Tento krok je nevratný. Po uložení ji nebudete moci přidat zpět do skupiny.",
-        "ungroup-warning-title": "Tímto odeberete pravidlo výstrahy z její skupiny"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3340,6 +3341,8 @@
         "action": "Zobrazit pravidla v Prometheus Alerting",
         "body": "Jejich pravidla pro výstrahy a záznamy se zde již nezobrazují.",
         "inline-action": "Zobrazit",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} zdroj dat spravuje plugin Prometheus Alerting",
         "inline_few": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
         "inline_many": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
@@ -3393,6 +3396,10 @@
       "return-button": {
         "title": "Pravidla výstrah"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Použít nové prostředí",
         "view-previous-experience-deprecated": "Vrátit se k předchozímu prostředí (zastaralé)"
@@ -3409,6 +3416,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Chyby při načítání pravidel",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Konfiguraci pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-grafana-rules-state": "Stav pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-rules-config": "Konfiguraci pravidel se nepodařilo načíst z <2>{{dataSource}}</2>",
@@ -4420,7 +4428,8 @@
     },
     "unified-alert-list": {
       "clear": "Vymazat",
-      "text-loading": "Načítání…"
+      "text-loading": "Načítání…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Je nám líto, ale nemáte potřebná oprávnění k čtení pravidel výstrah.",
@@ -5060,6 +5069,10 @@
       "cancel-label": "Zrušit",
       "create-label": "Vytvořit",
       "name-label": "Název složky"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Vytvořit",
@@ -11871,14 +11884,12 @@
       "remove-button": "Odebrat {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Vybrány všechny řady",
       "clear-filters": "Vymazat vše",
       "color-picker": "Upravit barvu pro řadu {{seriesName}}",
       "faceted-by-labels": "Podle štítků",
       "faceted-by-name": "Podle názvu",
       "faceted-deselect-all": "Zrušit výběr všeho",
       "faceted-select-all": "Vybrat vše",
-      "only-this-series-selected": "Vybrán pouze štítek {{label}}",
       "pin-filter": "Připnout k postrannímu panelu",
       "right-axis-indicator": "(pravá osa y)",
       "series-visibility": "Viditelnost řady",
@@ -12987,6 +12998,8 @@
       "has-error": "Obsahuje chyby",
       "has-error-fields": "Obsahuje pole s chybami",
       "has-stacktrace": "Obsahuje výpis zásobníku volání",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Je vzorkováno",
       "show-less": "zobrazit méně",
       "show-more": "zobrazit více",
@@ -14288,6 +14301,8 @@
       "error-conflict": "Tento zápisník se změnil, zatímco jste do něj přidávali obsah. Zkuste znovu přidat panel do nejnovější verze.",
       "error-generic": "Nepodařilo se přidat panel do zápisníku",
       "error-open-conflict": "Tento zápisník se od otevření změnil. Znovu jej načtěte a zkuste to znovu.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Zápisníky se nepodařilo načíst",
       "list-error-body": "Při načítání vašich zápisníků se něco pokazilo. Zkuste to znovu nebo místo toho vytvořte nový.",
       "list-label": "Zápisníky",
@@ -14328,7 +14343,8 @@
       "conflict-confirm": "Uložit a přepsat",
       "conflict-text": "Chcete přesto tento zápisník uložit?",
       "conflict-title": "Tento zápisník aktualizoval jiný uživatel",
-      "error-conflict": "Tento zápisník uložil někdo jiný dříve."
+      "error-conflict": "Tento zápisník uložil někdo jiný dříve.",
+      "error-title": ""
     },
     "delete": {
       "body": "Opravdu chcete odstranit „{{title}}“?",
@@ -14483,6 +14499,13 @@
       "swatch-placeholder-aria-label": "Vyberte barvu, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Vybarvit řady podle",
       "reverse-label": ""
     },
@@ -14771,7 +14794,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Položka playlistu, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Bylo nalezeno více položek: {{items}}",
       "no-dashboards-found": "Nebyly nalezeny žádné nástěnky",
       "not-found": "Nenalezeno: {{items}}"
@@ -14807,6 +14834,7 @@
       "add-title-label": "Přidat podle názvu",
       "cancel": "Zrušit",
       "heading": "Přidat nástěnky",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5 m",
       "interval-required": "Interval je povinný",
@@ -15729,6 +15757,7 @@
       "actions": "",
       "classic-file-provisioning": "Spravuje: Zajišťování souborů",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Spravuje: Kubectl",
       "manage-repository": "Spravovat úložiště",
       "plugin": "Spravováno pluginem {{id}}",
@@ -18452,6 +18481,7 @@
           "binary-operation": "Binární operace",
           "reduce-row": "Zmenšit řádek",
           "row-index": "Index řádku",
+          "template": "",
           "unary-operation": "Unární operace"
         }
       },
@@ -19154,6 +19184,18 @@
         "prepare-spatial-field": "Připravit prostorové pole",
         "transform": "Transformovat"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

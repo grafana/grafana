@@ -883,7 +883,8 @@
       "label-disabled": "Fonte de dados",
       "message": {
         "please-select-a-data-source": "Selecione uma fonte de dados"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Período durante o qual a condição limite deve ser atendida para disparar um alerta. Ao selecionar \"Nenhum\", o alerta será disparado imediatamente assim que a condição for atendida.",
@@ -1937,7 +1938,8 @@
           "title": "Fonte de dados"
         },
         "label": "Fonte de dados",
-        "required-message": "Selecione uma fonte de dados"
+        "required-message": "Selecione uma fonte de dados",
+        "rules-sources-error": ""
       },
       "error": "Falha ao importar regras de alerta: {{error}}",
       "group": {
@@ -1996,7 +1998,6 @@
         "preview-config-aria": "Pré-visualizar a configuração",
         "preview-rules-aria": "Pré-visualizar regras de alerta",
         "routing": "Encaminhamento de notificação",
-        "routing-none": "Nenhuma árvore de políticas selecionada",
         "routing-tree": "Árvore de políticas: {{name}}",
         "rules-error": "",
         "rules-skipped": "As regras de alerta não serão importadas.",
@@ -3189,6 +3190,7 @@
         },
         "group-name": "Nome do grupo de avaliação",
         "group-text": "Todas as regras no grupo selecionado são avaliadas a cada {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Intervalo de avaliação",
         "new-group": "Novo grupo de avaliação",
         "pause": {
@@ -3196,8 +3198,7 @@
           "recording": "Ative para pausar a avaliação desta regra de registro."
         },
         "select-folder-first-tooltip": "Selecione uma pasta primeiro",
-        "ungroup-warning": "Esta ação não pode ser desfeita. Depois de salvar, você não poderá adicioná-la novamente a um grupo.",
-        "ungroup-warning-title": "Isso removerá a regra de alerta do seu grupo"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3292,6 +3293,8 @@
         "action": "Visualizar regras no Prometheus Alerting",
         "body": "As regras de alerta e registro delas não são mais exibidas aqui.",
         "inline-action": "Visualizar",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} fonte de dados é gerenciada pelo plug-in de alertas do Prometheus",
         "inline_other": "{{count}} fontes de dados são gerenciadas pelo plug-in de alertas do Prometheus",
         "title_one": "{{count}} fonte de dados é gerenciada pelo plug-in de alertas do Prometheus",
@@ -3341,6 +3344,10 @@
       "return-button": {
         "title": "Regras de alerta"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Usar nova experiência",
         "view-previous-experience-deprecated": "Reverter para a experiência anterior (obsoleta)"
@@ -3353,6 +3360,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Erros ao carregar regras",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Falha ao carregar a configuração das regras da Grafana:",
       "failed-to-load-grafana-rules-state": "Falha ao carregar a situação das regras da Grafana:",
       "failed-to-load-rules-config": "Falha ao carregar a configuração das regras de <2>{{dataSource}}</2>",
@@ -4342,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "Limpar",
-      "text-loading": "Carregando..."
+      "text-loading": "Carregando...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Desculpe, você não tem as permissões necessárias para ler as regras de alerta.",
@@ -4968,6 +4977,10 @@
       "cancel-label": "Cancelar",
       "create-label": "Criar",
       "name-label": "Nome da pasta"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Criar",
@@ -11697,14 +11710,12 @@
       "remove-button": "Remover {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Todas as séries selecionadas",
       "clear-filters": "Limpar tudo",
       "color-picker": "Editar cor para {{seriesName}}",
       "faceted-by-labels": "Por rótulos",
       "faceted-by-name": "Por nome",
       "faceted-deselect-all": "Desmarcar tudo",
       "faceted-select-all": "Selecionar tudo",
-      "only-this-series-selected": "Apenas {{label}} selecionado(s)",
       "pin-filter": "Fixar na barra lateral",
       "right-axis-indicator": "(eixo y à direita)",
       "series-visibility": "Visibilidade de série",
@@ -12769,6 +12780,8 @@
       "has-error": "Contém erros",
       "has-error-fields": "Contém campos com erro",
       "has-stacktrace": "Contém um rastro de pilha",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "É amostrado",
       "show-less": "exibir menos",
       "show-more": "exibir mais",
@@ -14060,6 +14073,8 @@
       "error-conflict": "Este bloco de anotações foi alterado enquanto você estava adicionando algo a ele. Tente novamente adicionar o painel à versão mais recente.",
       "error-generic": "Erro ao adicionar o painel ao bloco de anotações",
       "error-open-conflict": "Este bloco de anotações foi alterado desde que foi aberto. Recarregue-o e tente novamente.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Erro ao carregar os blocos de anotações",
       "list-error-body": "Ocorreu um erro ao carregar seus blocos de anotações. Tente novamente ou crie um novo.",
       "list-label": "Blocos de anotações",
@@ -14100,7 +14115,8 @@
       "conflict-confirm": "Salvar e substituir",
       "conflict-text": "Deseja salvar este bloco de anotações mesmo assim?",
       "conflict-title": "Outro usuário atualizou este bloco de anotações",
-      "error-conflict": "Outro usuário salvou este bloco de anotações primeiro."
+      "error-conflict": "Outro usuário salvou este bloco de anotações primeiro.",
+      "error-title": ""
     },
     "delete": {
       "body": "Tem certeza de que deseja excluir \"{{title}}\"?",
@@ -14253,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Escolher uma cor, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Série de cores por",
       "reverse-label": ""
     },
@@ -14541,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Item da lista de reprodução, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Vários itens encontrados: {{items}}",
       "no-dashboards-found": "Nenhum painel de controle encontrado",
       "not-found": "Não encontrado: {{items}}"
@@ -14577,6 +14604,7 @@
       "add-title-label": "Adicionar por título",
       "cancel": "Cancelar",
       "heading": "Adicionar painéis de controle",
+      "interval-invalid": "",
       "interval-label": "Intervalo",
       "interval-placeholder": "5m",
       "interval-required": "O intervalo é obrigatório",
@@ -15489,6 +15517,7 @@
       "actions": "",
       "classic-file-provisioning": "Gerenciado por: provisionamento de arquivos",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Gerenciado por: Kubectl",
       "manage-repository": "Gerenciar repositório",
       "plugin": "Gerenciado por: Plug-in {{id}}",
@@ -18160,6 +18189,7 @@
           "binary-operation": "Operação binária",
           "reduce-row": "Reduzir fileira",
           "row-index": "Índice de fileira",
+          "template": "",
           "unary-operation": "Operação unária"
         }
       },
@@ -18862,6 +18892,18 @@
         "prepare-spatial-field": "Preparar campo espacial",
         "transform": "Transformar"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

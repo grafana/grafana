@@ -137,8 +137,8 @@ type RESTOptionsGetter struct {
 	versionPolicy *versionpolicy.VersionPolicyRegistry
 }
 
-// ResourceIndex lets admission use the same search connection as the API group's storage.
-func (r *RESTOptionsGetter) ResourceIndex() resourcepb.ResourceIndexClient {
+// ResourceIndexClient shares the same Unified Storage connection as the REST stores.
+func (r *RESTOptionsGetter) ResourceIndexClient() resourcepb.ResourceIndexClient {
 	return r.client
 }
 

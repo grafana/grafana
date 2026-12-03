@@ -238,6 +238,57 @@ describe('browse-dashboards DashboardsTree', () => {
     expect(within(childRow).queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
 
+  it('shows the plugin badge only on the topmost plugin-managed folder, wherever it is nested', () => {
+    const unmanagedParent = { ...folder, item: { ...folder.item, uid: 'first', title: 'First', parentUID: undefined } };
+    const pluginFolder = {
+      ...folder,
+      level: unmanagedParent.level + 1,
+      parentUID: 'first',
+      parentManager: unmanagedParent.item,
+      item: {
+        ...folder.item,
+        uid: 'app-folder',
+        title: 'App folder',
+        managedBy: ManagerKind.Plugin,
+        managerId: 'my-app',
+        parentUID: 'first',
+      },
+    };
+    const inPluginFolder = { level: pluginFolder.level + 1, parentUID: 'app-folder', parentManager: pluginFolder.item };
+    const pluginChild = {
+      ...folder,
+      ...inPluginFolder,
+      item: { ...pluginFolder.item, uid: 'app-child', title: 'App child', parentUID: 'app-folder' },
+    };
+    const pluginDashboard = {
+      ...dashboard,
+      ...inPluginFolder,
+      item: { ...dashboard.item, title: 'App dashboard', managedBy: ManagerKind.Plugin, parentUID: 'app-folder' },
+    };
+
+    render(
+      <DashboardsTree
+        permissions={mockPermissions}
+        items={[unmanagedParent, pluginFolder, pluginChild, pluginDashboard]}
+        isSelected={isSelected}
+        width={WIDTH}
+        height={HEIGHT}
+        onFolderClick={noop}
+        onTagClick={noop}
+        onItemSelectionChange={noop}
+        onAllSelectionChange={noop}
+        isItemLoaded={allItemsAreLoaded}
+        requestLoadMore={requestLoadMore}
+      />
+    );
+
+    const row = (title: string) => screen.getByTestId(selectors.pages.BrowseDashboards.table.row(title));
+    expect(within(row('App folder')).getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+    expect(within(row('First')).queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    expect(within(row('App child')).queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    expect(within(row('App dashboard')).queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+  });
+
   it('renders a folder link', () => {
     render(
       <DashboardsTree

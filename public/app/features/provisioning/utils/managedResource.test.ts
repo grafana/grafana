@@ -15,6 +15,9 @@ import {
   isManaged,
   isManagedByRepository,
   isManagedResourceReadOnly,
+  isPluginManagedFolder,
+  isPluginManagedFolderReadOnly,
+  isTopPluginManagedFolder,
   type ManagedResource,
 } from './managedResource';
 
@@ -123,6 +126,58 @@ describe('managedResource helpers', () => {
       expect(isAppGeneratedResource('my-dashboard')).toBe(false);
       expect(isAppGeneratedResource('grafana-slo-app-x')).toBe(false); // hyphens, not the underscore prefix
       expect(isAppGeneratedResource(undefined)).toBe(false);
+    });
+  });
+
+  describe('isPluginManagedFolder', () => {
+    it('returns true only for a folder managed by a plugin', () => {
+      expect(isPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Plugin })).toBe(true);
+      expect(isPluginManagedFolder({ kind: 'dashboard', managedBy: ManagerKind.Plugin })).toBe(false);
+      expect(isPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Repo })).toBe(false);
+      expect(isPluginManagedFolder({ kind: 'folder' })).toBe(false);
+      expect(isPluginManagedFolder(undefined)).toBe(false);
+    });
+  });
+
+  describe('isTopPluginManagedFolder', () => {
+    const appFolder = { kind: 'folder', managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+
+    it.each([
+      { name: 'no parent', parent: undefined },
+      { name: 'an unmanaged parent', parent: {} },
+      { name: 'a repository-managed parent', parent: { managedBy: ManagerKind.Repo, managerId: 'my-app' } },
+      { name: 'a parent of another plugin', parent: { managedBy: ManagerKind.Plugin, managerId: 'other-app' } },
+    ])('returns true for a plugin-managed folder with $name', ({ parent }) => {
+      expect(isTopPluginManagedFolder(appFolder, parent)).toBe(true);
+    });
+
+    it('returns false below a folder of the same plugin, and for anything but a plugin-managed folder', () => {
+      expect(isTopPluginManagedFolder(appFolder, appFolder)).toBe(false);
+      expect(isTopPluginManagedFolder({ ...appFolder, kind: 'dashboard' })).toBe(false);
+      expect(isTopPluginManagedFolder({ kind: 'folder', managedBy: ManagerKind.Repo, managerId: 'repo-1' })).toBe(
+        false
+      );
+    });
+  });
+
+  describe('isPluginManagedFolderReadOnly', () => {
+    const appFolder = { kind: 'folder', managedBy: ManagerKind.Plugin, managerId: 'my-app' };
+
+    it('returns true only for a plugin-managed folder whose plugin is known not to allow edits', () => {
+      expect(isPluginManagedFolderReadOnly({ ...appFolder, managerAllowsEdits: false })).toBe(true);
+    });
+
+    it.each([
+      { name: 'the plugin allows edits', item: { ...appFolder, managerAllowsEdits: true } },
+      { name: 'the value is unknown', item: appFolder },
+      { name: 'it is a dashboard', item: { ...appFolder, kind: 'dashboard', managerAllowsEdits: false } },
+      {
+        name: 'a repository manages the folder',
+        item: { kind: 'folder', managedBy: ManagerKind.Repo, managerAllowsEdits: false },
+      },
+      { name: 'there is no item', item: undefined },
+    ])('returns false when $name', ({ item }) => {
+      expect(isPluginManagedFolderReadOnly(item)).toBe(false);
     });
   });
 
