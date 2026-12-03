@@ -39,6 +39,7 @@ jobs:
               - 'scripts/rspack/**'
               - '.eslintrc*'
               - '.oxfmtrc.json'
+              - '.prettierrc.js'
               - '.stylelintrc*'
               - 'tsconfig*'
               - 'pnpm-lock.yaml'

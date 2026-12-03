@@ -23,6 +23,11 @@ pre-commit:
       run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
+    docs-format:
+      glob: 'docs/**/*.md'
+      run: pnpm exec prettier --write {staged_files}
+      stage_fixed: true
+
     typecheck-smoke:
       glob: '{public/app/**/__smoke__/**,public/app/**/*.smoke.ts,scripts/cuj-smoke.ts,tsconfig.smoke.json}'
       run: pnpm run typecheck:smoke
