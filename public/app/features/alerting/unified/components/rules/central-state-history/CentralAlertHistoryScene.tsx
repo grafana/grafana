@@ -179,7 +179,7 @@ export function getEventsScenesFlexItem() {
     minHeight: 300,
     ySizing: 'content',
     body: PanelBuilders.timeseries()
-      .setTitle('Alert Events')
+      .setTitle('Alert events')
       .setDescription(
         'Each alert event represents an alert instance that changed its state at a particular point in time. The history of the data is displayed over a period of time.'
       )

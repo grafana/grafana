@@ -13994,7 +13994,7 @@
       "heading": "Heading",
       "label": "Click to add above",
       "more-visualization-options": "More visualization options",
-      "new-from-saved-queries": "New from Saved Queries",
+      "new-from-saved-queries": "New from saved queries",
       "paragraph": "Paragraph",
       "prompt": "Type to start writing — press / for blocks",
       "saved-query-no-suggestion": "No visualization found",
@@ -15904,7 +15904,7 @@
       "tab-overview-title": "Repository overview",
       "tab-resources": "Resources",
       "tab-resources-title": "Repository files and resources",
-      "title": "Repository Status",
+      "title": "Repository status",
       "title-queued-for-deletion": "Queued for deletion"
     },
     "repository-type-cards": {

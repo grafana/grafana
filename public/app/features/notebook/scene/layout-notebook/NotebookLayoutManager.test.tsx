@@ -367,7 +367,7 @@ describe('NotebookLayoutManager', () => {
       await user.click(screen.getAllByRole('button', { name: 'Click to add above' })[0]);
       fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Visualization' }), { key: 'ArrowRight' });
       const submenu = within(await screen.findByTestId(selectors.components.Menu.SubMenu.container));
-      fireEvent.click(submenu.getByRole('menuitem', { name: 'New from Saved Queries' }));
+      fireEvent.click(submenu.getByRole('menuitem', { name: 'New from saved queries' }));
 
       expect(openDrawer).toHaveBeenCalledWith(expect.objectContaining({ options: { context: CoreApp.Notebook } }));
 

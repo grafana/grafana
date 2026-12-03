@@ -108,7 +108,7 @@ export function NotebookBlockTypeMenu({ onPick, onPickSavedQuery }: Props) {
           <Menu.Item
             key="new-from-saved-queries"
             icon="book-open"
-            label={t('notebook.add-block.new-from-saved-queries', 'New from Saved Queries')}
+            label={t('notebook.add-block.new-from-saved-queries', 'New from saved queries')}
             onClick={onPickSavedQuery}
           />,
         ];
