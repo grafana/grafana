@@ -525,12 +525,18 @@ interface RunQueriesOptions {
   exploreId: string;
   preserveCache?: boolean;
 }
+
+// Newest runQueries per pane still awaiting setup; cancelQueries can't stop a run before it subscribes.
+const latestRunQueries = new Map<string, string>();
+
 /**
  * Main action to run queries and dispatches sub-actions based on which result viewers are active
  */
 export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
   'explore/runQueries',
-  async ({ exploreId, preserveCache }, { dispatch, getState }) => {
+  async ({ exploreId, preserveCache }, { dispatch, getState, requestId }) => {
+    latestRunQueries.set(exploreId, requestId);
+
     // Running cancel queries when Explore is scanning will cancel the scanning state
     if (!getState().explore?.panes[exploreId]?.scanning) {
       dispatch(cancelQueries(exploreId));
@@ -540,6 +546,11 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       getState(),
       exploreId
     );
+    // A newer run started during the await.
+    if (latestRunQueries.get(exploreId) !== requestId) {
+      return;
+    }
+    latestRunQueries.delete(exploreId);
     const correlations$ = getCorrelations(exploreId);
 
     dispatch(updateTime({ exploreId }));

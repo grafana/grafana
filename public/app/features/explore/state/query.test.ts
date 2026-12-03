@@ -320,6 +320,27 @@ describe('runQueries', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0][0].queries).toHaveLength(2);
   });
+
+  it('runs only the newer of two runs that overlap while setting up', async () => {
+    const query = jest.fn().mockReturnValue(of({ data: [] }));
+    const { dispatch } = configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            datasourceInstance: { ...defaultInitialState.explore.panes.left.datasourceInstance, query },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+
+    // The second starts before the first finishes awaiting its correlations data.
+    await Promise.all([dispatch(runQueries({ exploreId: 'left' })), dispatch(runQueries({ exploreId: 'left' }))]);
+
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('runLoadMoreLogsQueries', () => {
