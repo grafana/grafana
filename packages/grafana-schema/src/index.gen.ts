@@ -36,6 +36,7 @@ export type {
   RegexMap,
   SpecialValueMap,
   ValueMappingResult,
+  PanelLink,
   LibraryPanelRef,
   MatcherScope
 } from './raw/dashboard/x/types.gen';

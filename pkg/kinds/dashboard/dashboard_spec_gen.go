@@ -155,7 +155,7 @@ type Panel struct {
 	// Grid position.
 	GridPos *GridPos `json:"gridPos,omitempty"`
 	// Panel links.
-	Links []DashboardLink `json:"links,omitempty"`
+	Links []PanelLink `json:"links,omitempty"`
 	// Name of template variable to repeat for.
 	Repeat *string `json:"repeat,omitempty"`
 	// Direction to repeat in if 'repeat' is set.
@@ -232,6 +232,8 @@ type DataSourceRef struct {
 	Type *string `json:"type,omitempty"`
 	// Specific datasource instance
 	Uid *string `json:"uid,omitempty"`
+	// API version when a datasource is referenced as a resource.
+	ApiVersion *string `json:"apiVersion,omitempty"`
 }
 
 // NewDataSourceRef creates a new DataSourceRef object.
@@ -263,76 +265,15 @@ func NewGridPos() *GridPos {
 	}
 }
 
-// Links with references to other dashboards or external resources
-type DashboardLink struct {
-	// Title to display with the link
-	Title string `json:"title"`
-	// Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)
-	Type DashboardLinkType `json:"type"`
-	// Icon name to be displayed with the link
-	Icon string `json:"icon"`
-	// Tooltip to display when the user hovers their mouse over it
-	Tooltip string `json:"tooltip"`
-	// Link URL. Only required/valid if the type is link
-	Url *string `json:"url,omitempty"`
-	// List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards
-	Tags []string `json:"tags"`
-	// If true, all dashboards links will be displayed in a dropdown. If false, all dashboards links will be displayed side by side. Only valid if the type is dashboards
-	AsDropdown bool `json:"asDropdown"`
-	// Placement can be used to display the link somewhere else on the dashboard other than above the visualisations.
-	Placement *string `json:"placement,omitempty"`
-	// If true, the link will be opened in a new tab
-	TargetBlank bool `json:"targetBlank"`
-	// If true, includes current template variables values in the link as query params
-	IncludeVars bool `json:"includeVars"`
-	// If true, includes current time range in the link as query params
-	KeepTime bool `json:"keepTime"`
-	// The source that registered the link (if any)
-	Origin *ControlSourceRef `json:"origin,omitempty"`
+type PanelLink struct {
+	Title       string  `json:"title"`
+	Url         *string `json:"url,omitempty"`
+	TargetBlank *bool   `json:"targetBlank,omitempty"`
 }
 
-// NewDashboardLink creates a new DashboardLink object.
-func NewDashboardLink() *DashboardLink {
-	return &DashboardLink{
-		Tags:        []string{},
-		AsDropdown:  false,
-		Placement:   (func(input string) *string { return &input })(DashboardLinkPlacement),
-		TargetBlank: false,
-		IncludeVars: false,
-		KeepTime:    false,
-	}
-}
-
-// Dashboard Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)
-type DashboardLinkType string
-
-const (
-	DashboardLinkTypeLink       DashboardLinkType = "link"
-	DashboardLinkTypeDashboards DashboardLinkType = "dashboards"
-)
-
-// Dashboard Link placement. Defines where the link should be displayed.
-// - "inControlsMenu" renders the link in bottom part of the dashboard controls dropdown menu
-const DashboardLinkPlacement = "inControlsMenu"
-
-type ControlSourceRef = DatasourceControlSourceRef
-
-// NewControlSourceRef creates a new ControlSourceRef object.
-func NewControlSourceRef() *ControlSourceRef {
-	return NewDatasourceControlSourceRef()
-}
-
-type DatasourceControlSourceRef struct {
-	Type string `json:"type"`
-	// The plugin type-id
-	Group string `json:"group"`
-}
-
-// NewDatasourceControlSourceRef creates a new DatasourceControlSourceRef object.
-func NewDatasourceControlSourceRef() *DatasourceControlSourceRef {
-	return &DatasourceControlSourceRef{
-		Type: "datasource",
-	}
+// NewPanelLink creates a new PanelLink object.
+func NewPanelLink() *PanelLink {
+	return &PanelLink{}
 }
 
 // Transformations allow to manipulate data returned by a query before the system applies a visualization.
@@ -1094,6 +1035,78 @@ func NewAnnotationTarget() *AnnotationTarget {
 // Annotation Query placement. Defines where the annotation query should be displayed.
 // - "inControlsMenu" renders the annotation query in the dashboard controls dropdown menu
 const AnnotationQueryPlacement = "inControlsMenu"
+
+// Links with references to other dashboards or external resources
+type DashboardLink struct {
+	// Title to display with the link
+	Title string `json:"title"`
+	// Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)
+	Type DashboardLinkType `json:"type"`
+	// Icon name to be displayed with the link
+	Icon string `json:"icon"`
+	// Tooltip to display when the user hovers their mouse over it
+	Tooltip string `json:"tooltip"`
+	// Link URL. Only required/valid if the type is link
+	Url *string `json:"url,omitempty"`
+	// List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards
+	Tags []string `json:"tags"`
+	// If true, all dashboards links will be displayed in a dropdown. If false, all dashboards links will be displayed side by side. Only valid if the type is dashboards
+	AsDropdown bool `json:"asDropdown"`
+	// Placement can be used to display the link somewhere else on the dashboard other than above the visualisations.
+	Placement *string `json:"placement,omitempty"`
+	// If true, the link will be opened in a new tab
+	TargetBlank bool `json:"targetBlank"`
+	// If true, includes current template variables values in the link as query params
+	IncludeVars bool `json:"includeVars"`
+	// If true, includes current time range in the link as query params
+	KeepTime bool `json:"keepTime"`
+	// The source that registered the link (if any)
+	Origin *ControlSourceRef `json:"origin,omitempty"`
+}
+
+// NewDashboardLink creates a new DashboardLink object.
+func NewDashboardLink() *DashboardLink {
+	return &DashboardLink{
+		Tags:        []string{},
+		AsDropdown:  false,
+		Placement:   (func(input string) *string { return &input })(DashboardLinkPlacement),
+		TargetBlank: false,
+		IncludeVars: false,
+		KeepTime:    false,
+	}
+}
+
+// Dashboard Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)
+type DashboardLinkType string
+
+const (
+	DashboardLinkTypeLink       DashboardLinkType = "link"
+	DashboardLinkTypeDashboards DashboardLinkType = "dashboards"
+)
+
+// Dashboard Link placement. Defines where the link should be displayed.
+// - "inControlsMenu" renders the link in bottom part of the dashboard controls dropdown menu
+const DashboardLinkPlacement = "inControlsMenu"
+
+type ControlSourceRef = DatasourceControlSourceRef
+
+// NewControlSourceRef creates a new ControlSourceRef object.
+func NewControlSourceRef() *ControlSourceRef {
+	return NewDatasourceControlSourceRef()
+}
+
+type DatasourceControlSourceRef struct {
+	Type string `json:"type"`
+	// The plugin type-id
+	Group string `json:"group"`
+}
+
+// NewDatasourceControlSourceRef creates a new DatasourceControlSourceRef object.
+func NewDatasourceControlSourceRef() *DatasourceControlSourceRef {
+	return &DatasourceControlSourceRef{
+		Type: "datasource",
+	}
+}
 
 // A dashboard snapshot shares an interactive dashboard publicly.
 // It is a read-only version of a dashboard, and is not editable.

@@ -141,7 +141,7 @@ func LegacyModelToLibraryPanel(name string, legacyModel json.RawMessage) (v0alph
 	if err := json.Unmarshal(legacyModel, &spec); err != nil {
 		return spec, status, fmt.Errorf("invalid library panel model: %w", err)
 	}
-	if err := json.Unmarshal(legacyModel, &status.Missing.Object); err != nil {
+	if err := json.Unmarshal(legacyModel, &status.Missing); err != nil {
 		return spec, status, fmt.Errorf("invalid library panel model: %w", err)
 	}
 

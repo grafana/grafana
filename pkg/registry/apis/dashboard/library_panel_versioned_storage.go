@@ -137,6 +137,9 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 	if !ok {
 		return nil, fmt.Errorf("expected beta library panel, got %T", obj)
 	}
+	if errs := validateLibraryPanelStorageFields(beta.Spec); len(errs) > 0 {
+		return nil, apierrors.NewInvalid(dashv1beta1.LibraryPanelResourceInfo.GroupVersionKind().GroupKind(), beta.Name, errs)
+	}
 	if mode != metav1.FieldValidationIgnore {
 		data, err := json.Marshal(beta.Spec)
 		if err != nil {
@@ -156,6 +159,34 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 		return nil, apierrors.NewBadRequest(err.Error())
 	}
 	return alpha, nil
+}
+
+func validateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.ErrorList {
+	var errs field.ErrorList
+	path := field.NewPath("spec")
+	if spec.Title == "" {
+		errs = append(errs, field.Required(path.Child("title"), "library panel title must not be empty"))
+	}
+	panelPath := path.Child("panel")
+	if spec.Panel == nil {
+		return append(errs, field.Required(panelPath, "panel must be an object"))
+	}
+	if panelType, ok := spec.Panel["type"].(string); !ok || panelType == "" {
+		errs = append(errs, field.Invalid(panelPath.Child("type"), field.OmitValueType{}, "must be a nonempty string"))
+	}
+	// Alpha storage does not represent these fields. Reject them in all modes
+	// instead of accepting a write that silently discards them.
+	for _, key := range []string{"id", "libraryPanel"} {
+		if _, ok := spec.Panel[key]; ok {
+			errs = append(errs, field.Forbidden(panelPath.Child(key), "not supported by library panel storage"))
+		}
+	}
+	if grid, ok := spec.Panel["gridPos"].(map[string]any); ok {
+		if _, ok := grid["static"]; ok {
+			errs = append(errs, field.Forbidden(panelPath.Child("gridPos", "static"), "not supported by library panel storage"))
+		}
+	}
+	return errs
 }
 
 func libraryPanelBetaResult(obj runtime.Object, err error) (runtime.Object, error) {

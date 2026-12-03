@@ -80,6 +80,9 @@ func TestCanonicalLibraryPanelSpecValidation(t *testing.T) {
 		valid      bool
 	}{
 		{"valid", `{"title":"library","panel":{"type":"text","options":{"arbitrary":true}}}`, true},
+		{"panel links", `{"title":"library","panel":{"type":"text","links":[{"title":"Docs","url":"/docs"}]}}`, true},
+		{"invalid panel link", `{"title":"library","panel":{"type":"text","links":[{"title":"Docs","url":42}]}}`, false},
+		{"datasource metadata", `{"title":"library","panel":{"type":"text","datasource":{"type":"prometheus","uid":"prom","apiVersion":"datasource.grafana.app/v0alpha1"}}}`, true},
 		{"missing panel", `{"title":"library"}`, false},
 		{"missing title", `{"panel":{"type":"text"}}`, false},
 		{"missing panel type", `{"title":"library","panel":{}}`, false},

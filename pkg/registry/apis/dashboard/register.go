@@ -1598,6 +1598,17 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 			}
 		}
 
+		// The SDK's OpenAPI conversion drops the open-object marker. Keep the
+		// published panel map open even though writes use the shared CUE schema.
+		panelSpecKey := dashv1beta1.LibraryPanelSpec{}.OpenAPIModelName()
+		if def, ok := defs[panelSpecKey]; ok {
+			if panel, ok := def.Schema.Properties["panel"]; ok {
+				panel.AdditionalProperties = &spec.SchemaOrBool{Allows: true}
+				def.Schema.Properties["panel"] = panel
+				defs[panelSpecKey] = def
+			}
+		}
+
 		// Fix legacyOptions schema for v2alpha1, v2beta1, and v2 to allow any value type
 		// The generated schema incorrectly restricts values to objects, but map[string]interface{} can hold any type
 		// This fix must be applied here so structured-merge-diff uses the correct schema

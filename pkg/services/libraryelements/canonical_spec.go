@@ -37,6 +37,11 @@ func ToCanonicalLibraryPanelSpec(panel *dashv0.LibraryPanel) (CanonicalLibraryPa
 	if config, ok := spec.Panel["fieldConfig"].(map[string]any); ok && len(config) == 0 {
 		delete(spec.Panel, "fieldConfig")
 	}
+	for _, key := range []string{"timeFrom", "timeShift"} {
+		if spec.Panel[key] == nil {
+			delete(spec.Panel, key)
+		}
+	}
 	conversion.NormalizeLibraryPanelDatasources(spec.Panel)
 	return spec, nil
 }
