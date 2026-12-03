@@ -328,7 +328,7 @@ const NO_CARDS: Array<Solution<KnowledgeGraphCardId>> = [];
 /** The Knowledge Graph cards while the graph scope is on; a stable empty list otherwise. */
 export function useKnowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>> {
   const scopeOn = useFlagGrafanaHomepageKnowledgeGraphScope();
-  // The graph is read through a legacy /api route, which a multi-tenant stack does not serve.
+  // The Knowledge Graph datasource does not serve multi-tenant stacks yet.
   const multiTenant = useFlagGrafanaMultiTenantHomepage();
   const enabled = scopeOn && !multiTenant;
   return useMemo(() => (enabled ? knowledgeGraphSolutions() : NO_CARDS), [enabled]);

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 
-import { getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -11,6 +11,7 @@ import { resolveOverviewCard } from '../Overview/solutionGroups';
 import {
   ENTITY_COUNT_PATH,
   knowledgeGraphDatasource,
+  knowledgeGraphInstance,
   mockEntityCounts,
   mockOwnedNamespaces,
   mockOwnership,
@@ -20,9 +21,10 @@ import { resetOwnedScope } from '../ownedScope';
 import { knowledgeGraphSolutions } from './knowledgeGraphSolution';
 import { accessibleAppPage } from './pluginPages';
 
-// The datasource registry is not available under Jest, so the listing is stubbed.
+// The datasource registry is not available under Jest, so the listing and the instance lookup are stubbed.
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceInstance: jest.fn(),
   getDataSourceInstanceList: jest.fn(),
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
@@ -75,6 +77,7 @@ beforeEach(() => {
   resetOwnedScope();
   setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
   jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+  jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
   jest.replaceProperty(contextSrv, 'isSignedIn', true);
   jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
   mockAccessibleAppPage.mockReset();

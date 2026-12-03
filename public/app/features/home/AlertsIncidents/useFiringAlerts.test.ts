@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
-import { getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -10,7 +10,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { type AlertmanagerAlert } from 'app/plugins/datasource/alertmanager/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { knowledgeGraphDatasource, mockOwnedNamespaces } from '../mockKnowledgeGraphApi';
+import { knowledgeGraphDatasource, knowledgeGraphInstance, mockOwnedNamespaces } from '../mockKnowledgeGraphApi';
 import { resetOwnedScope } from '../ownedScope';
 
 import { makeAlert, mockAlerts, mockTeams } from './alertIncidentTabsTestUtils';
@@ -18,9 +18,11 @@ import { HOME_CARD_MAX_ITEMS } from './constants';
 import { ALL_SCOPE } from './filterSelection';
 import { useFiringAlerts } from './useFiringAlerts';
 
-// The datasource registry is not available under Jest; the listing is stubbed for the Knowledge Graph lookup.
+// The datasource registry is not available under Jest; the listing and the instance lookup are stubbed for the
+// Knowledge Graph lookup.
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceInstance: jest.fn(),
   getDataSourceInstanceList: jest.fn(),
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
@@ -284,6 +286,7 @@ describe('useFiringAlerts', () => {
       resetOwnedScope();
       setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
       jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+      jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
       jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
     });
 

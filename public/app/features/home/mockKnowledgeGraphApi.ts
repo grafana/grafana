@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 
 import { type DataSourceInstanceListItem } from '@grafana/data';
+import { DataSourceWithBackend } from '@grafana/runtime';
 import server from '@grafana/test-utils/server';
 
 import { stubDatasource } from './solutions/test-utils';
@@ -12,6 +13,15 @@ export const knowledgeGraphDatasource: DataSourceInstanceListItem = {
   type: 'grafana-knowledgegraph-datasource',
   meta: { ...stubDatasource.meta, id: 'grafana-knowledgegraph-datasource' },
 };
+
+/**
+ * The instance behind a Knowledge Graph datasource; tests stub the instance lookup with it. It is
+ * the runtime's own backend client, so a request takes the resource route of the datasource asked for.
+ */
+export async function knowledgeGraphInstance(ref?: { uid?: string } | string | null): Promise<DataSourceWithBackend> {
+  const uid = (typeof ref === 'string' ? ref : ref?.uid) ?? knowledgeGraphDatasource.uid;
+  return new DataSourceWithBackend({ ...knowledgeGraphDatasource, uid, readOnly: true, jsonData: {}, access: 'proxy' });
+}
 
 export const CYPHER_PATH = '/api/datasources/uid/:uid/resources/api-server/v1/query/cypher';
 

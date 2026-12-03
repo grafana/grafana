@@ -1,32 +1,45 @@
 import { type DataSourceInstanceListItem } from '@grafana/data';
-import { getBackendSrv } from '@grafana/runtime';
 
-import { listProbeCandidates, PROBE_TIMEOUT_MS, withDeadline } from './probeUtils';
+import { listProbeCandidates, PROBE_TIMEOUT_MS, resolveBackendInstance, withDeadline } from './probeUtils';
 
 const KNOWLEDGE_GRAPH_DATASOURCE_TYPE = 'grafana-knowledgegraph-datasource';
+
+// The uid Grafana Cloud gives the Knowledge Graph datasource it provisions on a stack.
+const CLOUD_KNOWLEDGE_GRAPH_DATASOURCE_UID = 'grafanacloud-knowledgegraph';
 
 // Graph reads require a time window and have no default; the last hour is what Knowledge Graph tooling defaults to.
 export const GRAPH_WINDOW_MS = 60 * 60 * 1000;
 
-/** The stack's Knowledge Graph datasource; null when it has none. */
+/**
+ * The Knowledge Graph datasource that reads this stack's graph; null when the stack has none. An
+ * added instance can read another stack's graph, so among several only the provisioned one counts.
+ */
 export async function knowledgeGraphDatasource(): Promise<DataSourceInstanceListItem | null> {
-  const [datasource] = await listProbeCandidates(KNOWLEDGE_GRAPH_DATASOURCE_TYPE);
-  return datasource ?? null;
+  const candidates = await listProbeCandidates(KNOWLEDGE_GRAPH_DATASOURCE_TYPE);
+  if (candidates.length === 1) {
+    return candidates[0];
+  }
+  return candidates.find((candidate) => candidate.uid === CLOUD_KNOWLEDGE_GRAPH_DATASOURCE_UID) ?? null;
 }
 
 /** POST to the Knowledge Graph API behind `datasource`. Never toasts. */
-export function postToKnowledgeGraph<T>(
+export async function postToKnowledgeGraph<T>(
   datasource: Pick<DataSourceInstanceListItem, 'uid'>,
   path: string,
   body: object,
   signal: AbortSignal
 ): Promise<T> {
+  const instance = await resolveBackendInstance(datasource.uid);
+  if (!instance) {
+    throw new Error('The Knowledge Graph datasource has no backend');
+  }
+  // The instance lookup is an ordinary promise, so an abort during it must not issue the request afterwards.
+  if (signal.aborted) {
+    throw new DOMException('Request aborted', 'AbortError');
+  }
   // The datasource's resource router, not /api/ds/query: it takes none of BackendSrv's data-request slots.
-  return getBackendSrv().post<T>(
-    `/api/datasources/uid/${encodeURIComponent(datasource.uid)}/resources/api-server${path}`,
-    body,
-    { showErrorAlert: false, abortSignal: signal }
-  );
+  // The instance sends to whichever resource route the stack serves.
+  return instance.postResource<T>(`api-server${path}`, body, { showErrorAlert: false, abortSignal: signal });
 }
 
 /** Entities of one type the graph holds, and how many of them had a problem insight within the window. */

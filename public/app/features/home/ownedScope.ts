@@ -169,7 +169,7 @@ function scopeEnabled(): boolean {
   // Read per call, not cached: a value read before the flags loaded must not stick for a TTL window.
   return (
     flags.getBooleanValue(FlagKeys.GrafanaHomepageKnowledgeGraphScope, false) &&
-    // The graph is read through a legacy /api route, which a multi-tenant stack does not serve.
+    // The Knowledge Graph datasource does not serve multi-tenant stacks yet.
     !flags.getBooleanValue(FlagKeys.GrafanaMultiTenantHomepage, false) &&
     contextSrv.isSignedIn
   );

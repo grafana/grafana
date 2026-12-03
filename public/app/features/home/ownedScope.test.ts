@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw';
 
-import { getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -8,7 +8,13 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { ownedScopeResolved } from './analytics/main';
-import { CYPHER_PATH, knowledgeGraphDatasource, mockOwnedNamespaces, mockOwnership } from './mockKnowledgeGraphApi';
+import {
+  CYPHER_PATH,
+  knowledgeGraphDatasource,
+  knowledgeGraphInstance,
+  mockOwnedNamespaces,
+  mockOwnership,
+} from './mockKnowledgeGraphApi';
 import {
   OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY,
   ownedEntityCounts,
@@ -17,9 +23,10 @@ import {
   resetOwnedScope,
 } from './ownedScope';
 
-// The datasource registry is not available under Jest, so the listing is stubbed.
+// The datasource registry is not available under Jest, so the listing and the instance lookup are stubbed.
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getDataSourceInstance: jest.fn(),
   getDataSourceInstanceList: jest.fn(),
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
@@ -37,6 +44,7 @@ beforeEach(() => {
   mockLookupReported.mockClear();
   setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
   jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+  jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
   jest.replaceProperty(contextSrv, 'isSignedIn', true);
   jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
 });
@@ -77,6 +85,36 @@ describe('ownedNamespaces', () => {
       'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "jo@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
     );
     expect(requests[0].end - requests[0].start).toBe(3_600_000);
+  });
+
+  it.each([
+    {
+      name: 'the one Grafana Cloud provisions, when the stack has several',
+      datasources: [{ ...knowledgeGraphDatasource, uid: 'another-stack-graph' }, knowledgeGraphDatasource],
+      owned: ['loki-dev'],
+      asked: ['grafanacloud-knowledgegraph'],
+    },
+    {
+      name: 'the only one, whatever its uid',
+      datasources: [{ ...knowledgeGraphDatasource, uid: 'self-hosted-graph' }],
+      owned: ['loki-dev'],
+      asked: ['self-hosted-graph'],
+    },
+    {
+      name: 'none of several that Grafana Cloud did not provision: any of them may read another stack',
+      datasources: [
+        { ...knowledgeGraphDatasource, uid: 'graph-a' },
+        { ...knowledgeGraphDatasource, uid: 'graph-b' },
+      ],
+      owned: [],
+      asked: [],
+    },
+  ])('asks $name', async ({ datasources, owned, asked }) => {
+    jest.mocked(getDataSourceInstanceList).mockResolvedValue(datasources);
+    const requests = mockOwnedNamespaces(['loki-dev']);
+
+    await expect(ownedNamespaces()).resolves.toEqual(owned);
+    expect(requests.map((request) => request.uid)).toEqual(asked);
   });
 
   it('splices the email into the query as an escaped, lower-cased string literal', async () => {
@@ -163,7 +201,7 @@ describe('ownedNamespaces', () => {
   it('reports a timeout once the graph has not answered for two seconds', async () => {
     jest.useFakeTimers();
     try {
-      jest.spyOn(backendSrv, 'post').mockReturnValue(new Promise(() => {}));
+      server.use(http.post(CYPHER_PATH, () => delay('infinite')));
 
       const namespaces = ownedNamespaces();
       await jest.advanceTimersByTimeAsync(2000);
