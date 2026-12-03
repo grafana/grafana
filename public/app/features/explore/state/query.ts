@@ -549,8 +549,9 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       console.error(error);
     };
 
+    // As cancelQueries left it, which an early return restores.
+    const stateBeforeLoading = getState().explore.panes[exploreId]?.queryResponse?.state;
     // Before the await, so the pane reads as busy while this run sets up.
-    const stateBeforeRun = getState().explore.panes[exploreId]?.queryResponse?.state;
     dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
 
     const setup = await getCorrelationsData(getState(), exploreId).catch((error: Error) => ({ error }));
@@ -626,8 +627,8 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       // If we don't have results saved in cache, run new queries
     } else {
       if (!hasNonEmptyQuery(queries) || !datasourceInstance) {
-        if (stateBeforeRun) {
-          dispatch(changeLoadingStateAction({ exploreId, loadingState: stateBeforeRun }));
+        if (stateBeforeLoading) {
+          dispatch(changeLoadingStateAction({ exploreId, loadingState: stateBeforeLoading }));
         }
         return;
       }

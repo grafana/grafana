@@ -438,8 +438,11 @@ describe('runQueries', () => {
       expect(Object.values(getState().appNotifications.byId)).toEqual([]);
     });
 
-    it('returns to its previous state when there is no query to run', async () => {
-      const { dispatch, getState, query } = setupWithQuery({ queries: [] });
+    it('is not left loading when there is no query to run, even if a previous run was still loading', async () => {
+      const { dispatch, getState, query } = setupWithQuery({
+        queries: [],
+        queryResponse: { ...createEmptyQueryResponse(), state: LoadingState.Loading },
+      });
 
       await dispatch(runQueries({ exploreId: 'left' }));
 
