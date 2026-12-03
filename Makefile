@@ -861,3 +861,5 @@ GENERATE_POLICY_BOT_CONFIG_SHA := sha256:ebd798a15f5d05af418da11366eb7cc01d1c474
 	sed -i.bak '/name: Workflow \.github\/workflows\/govulncheck\.yml/,/workflows:/{s/- success/- success\n            - failure/;}' .policy.yml; rm -f .policy.yml.bak
 # Make detect-breaking-changes-levitate non-blocking - accept failure so it doesn't prevent merge
 	sed -i.bak '/name: Workflow \.github\/workflows\/detect-breaking-changes-levitate\.yml/,/workflows:/{s/- success/- success\n            - failure/;}' .policy.yml; rm -f .policy.yml.bak
+# External PR triage only labels PRs and posts to Slack, so it should not gate merges.
+	sed -i.bak -e '/- Workflow \.github\/workflows\/external-pr-notify-trigger\.yml/d' -e '/name: Workflow \.github\/workflows\/external-pr-notify-trigger\.yml/,/- \.github\/workflows\/external-pr-notify-trigger\.yml$$/d' .policy.yml; rm -f .policy.yml.bak
