@@ -132,7 +132,18 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 			if err != nil {
 				return err
 			}
-			go inf.Run(ctx.Done())
+			// Run unsubscribes and abandons an in-flight list on stop; the server may close the clients
+			// they use as soon as this returns.
+			infCtx, stopInformer := context.WithCancel(ctx)
+			infDone := make(chan struct{})
+			go func() {
+				defer close(infDone)
+				inf.Run(infCtx.Done())
+			}()
+			defer func() {
+				stopInformer()
+				<-infDone
+			}()
 		} else {
 			factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(folders, cascadedelete.ResyncPeriod, "", nil)
 			reg, err = factory.ForResource(folderGVR).Informer().AddEventHandler(handler)
