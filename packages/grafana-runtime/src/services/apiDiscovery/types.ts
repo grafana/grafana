@@ -41,17 +41,11 @@ export interface AppManifestVersion {
 }
 
 /** @alpha */
-export enum AppManifestKindScope {
-  Namespaced = 'Namespaced',
-  Cluster = 'Cluster',
-}
-
-/** @alpha */
 export interface AppManifestKind {
   readonly kind: string;
   readonly plural?: string;
   readonly resource?: string;
-  readonly scope: AppManifestKindScope;
+  readonly scope: 'Namespaced' | 'Cluster';
   readonly folderScoped?: boolean;
   readonly extensions?: { readonly ui?: AppManifestKindUI };
 }

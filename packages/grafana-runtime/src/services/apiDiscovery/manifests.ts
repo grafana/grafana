@@ -5,13 +5,7 @@ import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from 
 import { entries, field, hasList, isOptionalString } from './fields';
 import { logAPIDiscoveryWarning } from './logging';
 import { getDiscoveryDocument } from './request';
-import {
-  type AppManifest,
-  type AppManifestKind,
-  AppManifestKindScope,
-  type AppManifestKindUI,
-  type AppManifestVersion,
-} from './types';
+import { type AppManifest, type AppManifestKind, type AppManifestKindUI, type AppManifestVersion } from './types';
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
@@ -89,7 +83,7 @@ function toAppManifestKind(value: unknown): AppManifestKind | undefined {
   const ui = rawUI === undefined ? undefined : toAppManifestKindUI(rawUI);
   if (
     typeof kind !== 'string' ||
-    (scope !== AppManifestKindScope.Namespaced && scope !== AppManifestKindScope.Cluster) ||
+    (scope !== 'Namespaced' && scope !== 'Cluster') ||
     !isOptionalString(plural) ||
     !isOptionalString(resource) ||
     (folderScoped !== undefined && typeof folderScoped !== 'boolean') ||

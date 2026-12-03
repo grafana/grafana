@@ -1,7 +1,6 @@
-import { type AppPluginConfig } from '@grafana/data';
 import { addResourceBundle, changeLanguage, getI18nInstance } from '@grafana/i18n/internal';
-import { type AppManifest, type AppManifestKind, AppManifestKindScope } from '@grafana/runtime';
-import { setAPIDiscoveryForTesting, setAppManifestsForTesting, setAppPluginMetas } from '@grafana/runtime/internal';
+import { type AppManifest, type AppManifestKind } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting, setAppManifestsForTesting } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { findKind } from './coreKinds';
@@ -21,7 +20,7 @@ const widget: AppManifestKind = {
   kind: 'Widget',
   plural: 'Widgets',
   resource: 'widgets',
-  scope: AppManifestKindScope.Namespaced,
+  scope: 'Namespaced',
   extensions: {
     ui: {
       icon: 'apps',
@@ -50,9 +49,7 @@ describe('kindsFromManifest', () => {
   });
 
   it('falls back to the kind, its plural and a default icon without UI fields', () => {
-    const [kind] = kindsOf([
-      { kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: AppManifestKindScope.Cluster },
-    ]);
+    const [kind] = kindsOf([{ kind: 'Gadget', plural: 'Gadgets', resource: 'gadgets', scope: 'Cluster' }]);
 
     expect(kind.getLabel({ upperFirst: false })).toBe('Gadget');
     expect(kind.getPluralLabel({ upperFirst: false })).toBe('Gadgets');
@@ -62,15 +59,15 @@ describe('kindsFromManifest', () => {
   });
 
   it('falls back to the kind with an s without a plural', () => {
-    const [kind] = kindsOf([{ kind: 'Gadget', resource: 'gadgets', scope: AppManifestKindScope.Cluster }]);
+    const [kind] = kindsOf([{ kind: 'Gadget', resource: 'gadgets', scope: 'Cluster' }]);
 
     expect(kind.getPluralLabel({ upperFirst: false })).toBe('Gadgets');
   });
 
-  it.each<[AppManifestKindScope, boolean | undefined, boolean]>([
-    [AppManifestKindScope.Namespaced, undefined, true],
-    [AppManifestKindScope.Namespaced, false, false],
-    [AppManifestKindScope.Cluster, true, false],
+  it.each<[AppManifestKind['scope'], boolean | undefined, boolean]>([
+    ['Namespaced', undefined, true],
+    ['Namespaced', false, false],
+    ['Cluster', true, false],
   ])('gives a %s kind with folderScoped %s a folderScoped of %s', (scope, folderScoped, expected) => {
     const [kind] = kindsOf([{ ...widget, scope, folderScoped }]);
 
@@ -90,13 +87,13 @@ describe('kindsFromManifest', () => {
   });
 
   it('skips a kind without a resource, which the server does not serve', () => {
-    const gadget: AppManifestKind = { kind: 'Gadget', plural: 'Gadgets', scope: AppManifestKindScope.Namespaced };
+    const gadget: AppManifestKind = { kind: 'Gadget', plural: 'Gadgets', scope: 'Namespaced' };
 
     expect(kindsOf([widget, gadget]).map(({ kind }) => kind)).toEqual(['Widget']);
   });
 
   it('translates the labels in the namespace of the plugin', async () => {
-    addResourceBundle('fr-FR', 'my-app', { [`${group}/Widget_one`]: 'gadget', [`${group}/Widget_other`]: 'gadgets' });
+    addResourceBundle('fr-FR', 'my-app', { [`${group}/Widget`]: 'gadget', [`${group}/Widget-plural`]: 'gadgets' });
     await changeLanguage('fr-FR');
     const [kind] = kindsOf([widget]);
     const labels = [kind.getLabel(), kind.getPluralLabel()];
@@ -164,8 +161,6 @@ describe('loadManifestKinds', () => {
       manifests.map(({ spec }) => ({ group: spec.group, versions: ['v1', 'v2'], preferredVersion }))
     );
     setAppManifestsForTesting(manifests);
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    setAppPluginMetas({ 'my-app': { id: 'my-app' } as AppPluginConfig });
     return loadManifestKinds();
   }
 
@@ -187,13 +182,21 @@ describe('loadManifestKinds', () => {
     expect(findKind(group, 'Older')).toBeUndefined();
   });
 
-  it('skips the manifests of core apps and of plugins this instance has not installed', async () => {
+  it('adds the kinds of a plugin without a frontend', async () => {
+    await load([
+      manifest([{ ...widget, kind: 'Backend' }], { appName: 'backend-only', group: 'backend.ext.grafana.app' }),
+    ]);
+
+    expect(findKind('backend.ext.grafana.app', 'Backend')).toBeDefined();
+  });
+
+  it('skips the manifests of core apps and of plugin settings, whose groups are not plugin groups', async () => {
     await load([
       manifest([{ ...widget, kind: 'Core' }], { appName: 'dashboard', group: 'dashboard.grafana.app' }),
-      manifest([{ ...widget, kind: 'Other' }], { appName: 'other-app', group: 'otherapp.ext.grafana.app' }),
+      manifest([{ ...widget, kind: 'Settings', resource: 'app' }], { appName: 'my-app', group: 'my-app' }),
     ]);
 
     expect(findKind('dashboard.grafana.app', 'Core')).toBeUndefined();
-    expect(findKind('otherapp.ext.grafana.app', 'Other')).toBeUndefined();
+    expect(findKind('my-app', 'Settings')).toBeUndefined();
   });
 });
