@@ -5,7 +5,7 @@ import { usePluginComponent } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { LogsSortOrder } from '@grafana/schema';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { createLogRow } from 'app/features/logs/components/mocks/logRow';
+import { createLogLine, createLogRow } from 'app/features/logs/components/mocks/logRow';
 
 import { AdaptiveLogsIncludeDroppedLogs } from './AdaptiveLogsIncludeDroppedLogs';
 
@@ -32,11 +32,10 @@ const props = {
   logsLoadingState: LoadingState.Streaming,
   queries: [{ refId: 'A' }],
   renderedLogsWindow: {
-    startNs: '1000000000',
-    endNs: '2000000000',
     startRowIndex: 0,
     endRowIndex: 0,
     logsSortOrder: LogsSortOrder.Descending,
+    logs: [createLogLine({ uid: 'log-1' })],
   },
 };
 
@@ -105,7 +104,10 @@ describe('AdaptiveLogsIncludeDroppedLogs', () => {
   it.each([
     { desc: 'renderedLogsWindow is missing', override: { renderedLogsWindow: undefined } },
     { desc: 'includeAdditionalLogs is missing', override: { includeAdditionalLogs: undefined } },
-    { desc: 'logs is empty', override: { logs: [] } },
+    {
+      desc: 'logs is empty',
+      override: { logs: [], renderedLogsWindow: { ...props.renderedLogsWindow, logs: [] } },
+    },
   ])('renders the plugin component when $desc', ({ override }) => {
     mockPluginComponent({ component: PluginComponent, isLoading: false });
 

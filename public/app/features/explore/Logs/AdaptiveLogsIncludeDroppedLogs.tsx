@@ -4,16 +4,20 @@ import { type DataFrame, type LoadingState, type LogRowModel, type TimeRange } f
 import { usePluginComponent } from '@grafana/runtime';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type LogsSortOrder, type DataQuery } from '@grafana/schema';
+import { type LogListModel } from 'app/features/logs/components/panel/processing';
 
 const INCLUDE_DROPPED_LOGS_COMPONENT_ID = 'grafana-adaptivelogs-app/include-dropped-logs/v1';
 
 /**
  * Indicate which logs are currently visible on screen (so we can include more in that range)
+ * If indices are undefined, they are not visible (successfully fetched empty or filtered to zero)
  */
 type RenderedLogsWindow = {
-  startRowIndex: number;
-  endRowIndex: number;
+  startRowIndex: number | undefined;
+  endRowIndex: number | undefined;
   logsSortOrder: LogsSortOrder;
+  /** The (potentially filtered) array of logs the indices apply to */
+  logs: LogListModel[];
 };
 
 /**
@@ -28,6 +32,7 @@ type IncludeAdditionalLogsResult =
 
 type Props = {
   includeAdditionalLogs?: IncludeAdditionalLogs;
+  /** All unique fetched logs */
   logs: LogRowModel[];
   logsLoadingState: LoadingState;
   queries?: DataQuery[];
