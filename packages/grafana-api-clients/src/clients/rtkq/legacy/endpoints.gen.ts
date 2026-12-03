@@ -4638,6 +4638,8 @@ export type AnnotationQuery = {
   /** Set to 1 for the standard annotation query all dashboards have by default. */
   builtIn?: number;
   datasource?: DataSourceRef;
+  /** Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls. */
+  description?: string;
   /** When enabled the annotation query is issued with every dashboard refresh */
   enable?: boolean;
   filter?: AnnotationPanelFilter;

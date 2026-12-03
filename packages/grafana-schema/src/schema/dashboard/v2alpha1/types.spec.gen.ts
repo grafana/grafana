@@ -17,6 +17,8 @@ export interface AnnotationQuerySpec {
 	hide: boolean;
 	iconColor: string;
 	name: string;
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	description?: string;
 	builtIn?: boolean;
 	filter?: AnnotationPanelFilter;
 	// Mappings define how to convert data frame fields to annotation event fields.
