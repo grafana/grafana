@@ -49,7 +49,7 @@ export function RuleEvaluationIntervalField({ inputId, description }: RuleEvalua
             {description && <>{description} </>}
             {t(
               'alerting.rule-form.evaluation.interval-description',
-              'Pick a preset or type a custom interval in 10-second increments, such as 2m30s.'
+              'Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.'
             )}
           </>
         }

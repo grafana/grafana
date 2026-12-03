@@ -636,7 +636,7 @@ export function EvaluationGroupCreationModal({
                   htmlFor={evaluateEveryId}
                   description={t(
                     'alerting.evaluation-group-creation-modal.description-often-rules-group-evaluated',
-                    'How often all rules in the group are evaluated. Pick a preset or type a custom interval in 10-second increments, such as 2m30s.'
+                    'How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.'
                   )}
                 >
                   <Trans i18nKey="alerting.rule-form.evaluation.group.interval">Evaluation interval</Trans>
