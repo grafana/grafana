@@ -3,14 +3,24 @@ import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
 import {
   combineLatest,
-  firstValueFrom,
+  from,
   identity,
   type Observable,
   of,
   type SubscriptionLike,
+  throwError,
   type Unsubscribable,
 } from 'rxjs';
-import { mergeMap, throttleTime } from 'rxjs/operators';
+import {
+  catchError,
+  defaultIfEmpty,
+  map as rxjsMap,
+  mergeMap,
+  switchMap,
+  take,
+  tap,
+  throttleTime,
+} from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -742,7 +752,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
 
 interface IncludeAdditionalLogsOptions {
   exploreId: string;
-  frames: DataFrame[];
+  frames$: Observable<DataFrame[]>;
 }
 
 // Net-new row delta for one includeAdditionalLogs merge. No `response` when delta is 0.
@@ -782,80 +792,78 @@ function buildIncludedLogsResponse(
   };
 }
 
-// Per-pane chain so an overlapping includeAdditionalLogs call never merges against a stale baseline.
-const includeAdditionalLogsChains = new Map<string, Promise<unknown>>();
+const INCLUDE_CANCELLED: IncludeAdditionalLogsResult = { status: 'cancelled' };
 
 export const includeAdditionalLogs = (
   options: IncludeAdditionalLogsOptions
-): ThunkResult<Promise<IncludeAdditionalLogsResult>> => {
+): ThunkResult<Observable<IncludeAdditionalLogsResult>> => {
   return (dispatch, getState) => {
-    const { exploreId, frames } = options;
+    const { exploreId, frames$ } = options;
 
-    const run = async (): Promise<IncludeAdditionalLogsResult> => {
-      let data: ExplorePanelData;
-      try {
-        const { defaultCorrelationEditorDatasource, showCorrelationEditorLinks } = await getCorrelationsData(
-          getState(),
-          exploreId
-        );
-        const correlations = await firstValueFrom(getCorrelations(exploreId));
-
-        // Read fresh - a stale snapshot here would regress the pane.
-        const { queryResponse, absoluteRange } = getState().explore.panes[exploreId]!;
-        const queries = queryResponse.logsResult?.queries || [];
-
-        // Similar to `decorateData` in `runLoadMoreLogsQueries`
-        const merged$ = decorateData(
-          // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
-          combinePanelData(queryResponse, { ...queryResponse, series: frames, state: LoadingState.Done }),
-          queryResponse,
-          decorateWithLogsResult({ absoluteRange, queries, deduplicate: true }),
-          queries,
-          correlations,
-          showCorrelationEditorLinks,
-          defaultCorrelationEditorDatasource
-        );
-        data = await firstValueFrom(merged$); // decorateData's source is `of(data)`: always exactly one value.
-      } catch (error) {
-        dispatch(
-          notifyApp(createErrorNotification('Query processing error', error instanceof Error ? error : undefined))
-        );
-        console.error(error);
-        throw error;
+    const mergeFrames = (frames: DataFrame[]): Observable<IncludeAdditionalLogsResult> => {
+      // The pane may have closed during the fetch.
+      if (!getState().explore.panes[exploreId]) {
+        return of(INCLUDE_CANCELLED);
       }
+      return from(getCorrelationsData(getState(), exploreId)).pipe(
+        switchMap(({ defaultCorrelationEditorDatasource, showCorrelationEditorLinks }) =>
+          getCorrelations(exploreId).pipe(
+            take(1),
+            switchMap((correlations) => {
+              const {
+                queryResponse,
+                absoluteRange,
+                includedAdditionalLogsCount: previousCount = 0,
+              } = getState().explore.panes[exploreId]!;
+              const queries = queryResponse.logsResult?.queries || [];
 
-      // Re-read fresh to avoid double-counting a stale baseline.
-      const {
-        queryResponse: latestQueryResponse,
-        includedAdditionalLogsCount: previousIncludedAdditionalLogsCount = 0,
-      } = getState().explore.panes[exploreId]!;
-
-      const { response, delta } = buildIncludedLogsResponse(data, latestQueryResponse);
-      if (response) {
-        dispatch(
-          queryStreamUpdatedAction({
-            exploreId,
-            response,
-            includedAdditionalLogsDelta: delta,
-            logsResultChangeSource: 'includeAdditionalLogs',
-          })
-        );
-      }
-      return { addedUniqueLogs: delta, totalUniqueLogs: previousIncludedAdditionalLogsCount + delta };
+              // Similar to `decorateData` in `runLoadMoreLogsQueries`
+              return decorateData(
+                // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
+                combinePanelData(queryResponse, { ...queryResponse, series: frames, state: LoadingState.Done }),
+                queryResponse,
+                decorateWithLogsResult({ absoluteRange, queries, deduplicate: true }),
+                queries,
+                correlations,
+                showCorrelationEditorLinks,
+                defaultCorrelationEditorDatasource
+              ).pipe(
+                rxjsMap((data) => buildIncludedLogsResponse(data, queryResponse)),
+                tap(({ response, delta }) => {
+                  if (response) {
+                    dispatch(
+                      queryStreamUpdatedAction({
+                        exploreId,
+                        response,
+                        includedAdditionalLogsDelta: delta,
+                        logsResultChangeSource: 'includeAdditionalLogs',
+                      })
+                    );
+                  }
+                }),
+                rxjsMap(
+                  ({ delta }): IncludeAdditionalLogsResult => ({
+                    status: 'success',
+                    addedUniqueLogs: delta,
+                    totalUniqueLogs: previousCount + delta,
+                  })
+                )
+              );
+            })
+          )
+        ),
+        // Merge failures only; `frames$` errors are the caller's to report.
+        catchError((error) => {
+          dispatch(
+            notifyApp(createErrorNotification('Query processing error', error instanceof Error ? error : undefined))
+          );
+          console.error(error);
+          return throwError(() => error);
+        })
+      );
     };
 
-    const previousCall = includeAdditionalLogsChains.get(exploreId) ?? Promise.resolve();
-    const thisCall: Promise<IncludeAdditionalLogsResult> = previousCall
-      .catch(() => undefined)
-      .then(run)
-      .finally(() => {
-        // Only clear this call's own entry - an overlapping call may have already replaced it with a newer one.
-        if (includeAdditionalLogsChains.get(exploreId) === thisCall) {
-          includeAdditionalLogsChains.delete(exploreId);
-        }
-      });
-    includeAdditionalLogsChains.set(exploreId, thisCall);
-    return thisCall;
+    return frames$.pipe(take(1), switchMap(mergeFrames), defaultIfEmpty(INCLUDE_CANCELLED));
   };
 };
 

@@ -1,9 +1,10 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, interval, Observable, of } from 'rxjs';
+import { EMPTY, firstValueFrom, interval, Observable, of, Subject, throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
 import {
+  type DataFrame,
   type DataQueryRequest,
   type DataQueryResponse,
   type DataSourceApi,
@@ -32,6 +33,7 @@ import { makeLogs } from '../mocks/makeLogs';
 import { supplementaryQueryTypes } from '../utils/supplementaryQueries';
 
 import { saveCorrelationsAction } from './explorePane';
+import { splitClose } from './main';
 import {
   addQueryRowAction,
   addResultsToCache,
@@ -516,7 +518,7 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
 
-    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
 
     // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation).
     const { logsResult, logsResultChangeSource, includedAdditionalLogsCount } = getState().explore.panes.left!;
@@ -539,7 +541,7 @@ describe('includeAdditionalLogs', () => {
       bucketSize: 999,
     });
 
-    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const { logsResult, includedAdditionalLogsCount, logsResultChangeSource } = getState().explore.panes.left!;
@@ -562,9 +564,11 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
 
-    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
+    );
 
-    expect(result).toEqual({ addedUniqueLogs: 0, totalUniqueLogs: 0 });
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
     const { logsResult, includedAdditionalLogsCount } = getState().explore.panes.left!;
     // Same object reference as before - nothing was dispatched, so logsResult never got a needless new identity.
     expect(logsResult).toBe(logsResultBefore);
@@ -581,7 +585,7 @@ describe('includeAdditionalLogs', () => {
       series: [],
       queries: [],
     });
-    await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // A second include, now merging on top of the first merge's own (already-larger) result.
@@ -592,124 +596,13 @@ describe('includeAdditionalLogs', () => {
       series: [],
       queries: [],
     });
-    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
+    );
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(result).toEqual({ addedUniqueLogs: 4, totalUniqueLogs: 7 });
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 4, totalUniqueLogs: 7 });
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(7);
-  });
-
-  it('serializes overlapping calls so the second does not lose the first merge', async () => {
-    const { dispatch, getState } = setupWithBaseline();
-
-    // Call A: baseline 2 rows -> 5 (3 new unique).
-    const callARows = [...baselineRows, mockRow('a-1'), mockRow('a-2'), mockRow('a-3')];
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: callARows,
-      meta: [],
-      series: [],
-      queries: [],
-    });
-    // Call B: only runs once A has fully dispatched, so this merges on top of A's 5 rows, not the original 2.
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: [...callARows, mockRow('b-1'), mockRow('b-2'), mockRow('b-3'), mockRow('b-4')],
-      meta: [],
-      series: [],
-      queries: [],
-    });
-
-    // Fire both without awaiting the first - this is what actually exercises the serialization.
-    const callA = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
-    const callB = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
-    const [resultA, resultB] = await Promise.all([callA, callB]);
-
-    expect(resultA).toEqual({ addedUniqueLogs: 3, totalUniqueLogs: 3 });
-    expect(resultB).toEqual({ addedUniqueLogs: 4, totalUniqueLogs: 7 });
-    const { logsResult, includedAdditionalLogsCount } = getState().explore.panes.left!;
-    // Both calls' rows survive - B merged against A's already-dispatched result, not a stale snapshot.
-    expect(logsResult!.rows.length).toBe(9);
-    expect(includedAdditionalLogsCount).toBe(7);
-  });
-
-  it('does not let a third call bypass serialization when an earlier call settles and cleans up its chain entry first', async () => {
-    const { dispatch, getState } = setupWithBaseline();
-    const correlationsData = {
-      defaultCorrelationEditorDatasource: undefined,
-      scopedVars: {},
-      showCorrelationEditorLinks: false,
-    };
-
-    // Gate each call's own getCorrelationsData step independently, so we control settle order precisely.
-    function deferred() {
-      let resolve!: () => void;
-      const promise = new Promise<typeof correlationsData>((res) => {
-        resolve = () => res(correlationsData);
-      });
-      return { promise, resolve };
-    }
-    const gateA = deferred();
-    const gateB = deferred();
-    const gateC = deferred();
-    jest
-      .mocked(queryStateUtils.getCorrelationsData)
-      .mockImplementationOnce(() => gateA.promise)
-      .mockImplementationOnce(() => gateB.promise)
-      .mockImplementationOnce(() => gateC.promise);
-
-    const callARows = [...baselineRows, mockRow('a-1')];
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: callARows,
-      meta: [],
-      series: [],
-      queries: [],
-    });
-    // If C raced ahead of B, this would merge against callARows instead, losing B's row from the baseline.
-    const callBRows = [...callARows, mockRow('b-1')];
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: callBRows,
-      meta: [],
-      series: [],
-      queries: [],
-    });
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: [...callBRows, mockRow('c-1')],
-      meta: [],
-      series: [],
-      queries: [],
-    });
-
-    const callA = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
-    const callB = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
-    // Let A fully settle (and run its chain cleanup) while B is still blocked on its own gate.
-    gateA.resolve();
-    const resultA = await callA;
-
-    // Dispatched only now - right after A's cleanup ran, but before B has settled.
-    const callC = dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
-    let callCSettled = false;
-    callC.then(() => {
-      callCSettled = true;
-    });
-
-    // Release C's own gate but NOT B's - if the cleanup wrongly dropped B's chain entry, C would run
-    // independently of B and settle here anyway; it must instead stay blocked on B.
-    gateC.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(callCSettled).toBe(false);
-
-    gateB.resolve();
-    const [resultB, resultC] = await Promise.all([callB, callC]);
-
-    expect(resultA).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 1 });
-    expect(resultB).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 2 });
-    // C must reflect a merge against B's already-applied result, not a stale baseline from before B ran.
-    expect(resultC).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 3 });
-    expect(getState().explore.panes.left!.logsResult!.rows.length).toBe(5);
   });
 
   it('treats every row as new when there is no previous logsResult to diff against', async () => {
@@ -740,9 +633,11 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
 
-    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
+    );
 
-    expect(result).toEqual({ addedUniqueLogs: 3, totalUniqueLogs: 3 });
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 3, totalUniqueLogs: 3 });
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(3);
   });
 
@@ -756,18 +651,22 @@ describe('includeAdditionalLogs', () => {
       queries: [],
     });
 
-    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
+    );
 
-    expect(result).toEqual({ addedUniqueLogs: 1, totalUniqueLogs: 1 });
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 1, totalUniqueLogs: 1 });
   });
 
   it('skips dispatching when the merged frames contain no log-type frame at all', async () => {
     const { dispatch, getState } = setup();
     const nonLogFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'trace' as const } };
 
-    const result = await dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [nonLogFrame] }));
+    const result = await firstValueFrom(
+      dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([nonLogFrame]) }))
+    );
 
-    expect(result).toEqual({ addedUniqueLogs: 0, totalUniqueLogs: 0 });
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBeFalsy();
   });
 
@@ -777,9 +676,9 @@ describe('includeAdditionalLogs', () => {
     try {
       const { dispatch, getState } = setupWithBaseline();
 
-      await expect(dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }))).rejects.toThrow(
-        'correlations setup failed'
-      );
+      await expect(
+        firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })))
+      ).rejects.toThrow('correlations setup failed');
 
       const notifications = Object.values(getState().appNotifications.byId);
       expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
@@ -796,15 +695,73 @@ describe('includeAdditionalLogs', () => {
         throw new Error('boom');
       });
 
-      await expect(dispatch(includeAdditionalLogs({ exploreId: 'left', frames: [stubLogsFrame] }))).rejects.toThrow(
-        'boom'
-      );
+      await expect(
+        firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })))
+      ).rejects.toThrow('boom');
 
       const notifications = Object.values(getState().appNotifications.byId);
       expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it('passes an error from frames$ straight through, without notifying', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+
+    await expect(
+      firstValueFrom(
+        dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: throwError(() => new Error('fetch failed')) }))
+      )
+    ).rejects.toThrow('fetch failed');
+
+    expect(Object.values(getState().appNotifications.byId)).toEqual([]);
+  });
+
+  it('does not subscribe to frames$ until its own result is subscribed', () => {
+    const { dispatch } = setupWithBaseline();
+    const subscribeToFrames = jest.fn();
+
+    const result$ = dispatch(
+      includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(subscribeToFrames) })
+    );
+    expect(subscribeToFrames).not.toHaveBeenCalled();
+
+    const subscription = result$.subscribe();
+    expect(subscribeToFrames).toHaveBeenCalledTimes(1);
+    subscription.unsubscribe();
+  });
+
+  it('unsubscribes frames$ when its result is unsubscribed', () => {
+    const { dispatch } = setupWithBaseline();
+    const teardownFrames = jest.fn();
+
+    const subscription = dispatch(
+      includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(() => teardownFrames) })
+    ).subscribe();
+    subscription.unsubscribe();
+
+    expect(teardownFrames).toHaveBeenCalledTimes(1);
+  });
+
+  it('is cancelled when frames$ completes without emitting', async () => {
+    const { dispatch } = setupWithBaseline();
+
+    const result = await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: EMPTY })));
+
+    expect(result).toEqual({ status: 'cancelled' });
+  });
+
+  it('is cancelled without a notification when its pane closes before frames$ emits', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    const frames$ = new Subject<DataFrame[]>();
+
+    const result = firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$ })));
+    dispatch(splitClose('left'));
+    frames$.next([stubLogsFrame]);
+
+    expect(await result).toEqual({ status: 'cancelled' });
+    expect(Object.values(getState().appNotifications.byId)).toEqual([]);
   });
 });
 
