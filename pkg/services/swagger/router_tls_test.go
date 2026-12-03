@@ -21,18 +21,22 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 )
 
-// writeCert writes srv's certificate, which is self-signed, as a CA file.
+// certPEM is srv's certificate, which is self-signed.
+func certPEM(srv *httptest.Server) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+}
+
+// writeCert writes srv's certificate as a CA file.
 func writeCert(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "ca.pem")
-	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	require.NoError(t, os.WriteFile(path, data, 0o600))
+	require.NoError(t, os.WriteFile(path, certPEM(srv), 0o600))
 	return path
 }
 
-// writeUnrelatedCert writes a CA file for a certificate that signed nothing here.
-// httptest gives every TLS server the same certificate, so another server's would match.
-func writeUnrelatedCert(t *testing.T) string {
+// unrelatedCertPEM is a CA certificate that signed nothing here. httptest gives
+// every TLS server the same certificate, so another server's would match.
+func unrelatedCertPEM(t *testing.T) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -47,8 +51,13 @@ func writeUnrelatedCert(t *testing.T) string {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	require.NoError(t, err)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+func writeUnrelatedCert(t *testing.T) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "unrelated.pem")
-	require.NoError(t, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600))
+	require.NoError(t, os.WriteFile(path, unrelatedCertPEM(t), 0o600))
 	return path
 }
 
@@ -167,12 +176,8 @@ func TestRouterTransportFollowsCAFile(t *testing.T) {
 	t.Cleanup(router.Close)
 
 	caFile := filepath.Join(t.TempDir(), "ca.pem")
-	set := func(src string) {
-		data, err := os.ReadFile(src)
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(caFile, data, 0o600))
-	}
-	set(writeUnrelatedCert(t))
+	set := func(data []byte) { require.NoError(t, os.WriteFile(caFile, data, 0o600)) }
+	set(unrelatedCertPEM(t))
 
 	cfg, err := readRouterProxyConfig(cfgWithSwagger(t, map[string]string{
 		"router_url":                 router.URL,
@@ -194,7 +199,7 @@ func TestRouterTransportFollowsCAFile(t *testing.T) {
 
 	require.Equal(t, http.StatusBadGateway, status(), "the old CA didn't sign it")
 
-	set(writeCert(t, router))
+	set(certPEM(router))
 	require.Equal(t, http.StatusOK, status(), "the rotated CA did")
 	require.Equal(t, http.StatusOK, status(), "and a connection kept alive is still good")
 
@@ -204,7 +209,7 @@ func TestRouterTransportFollowsCAFile(t *testing.T) {
 	require.NoError(t, os.Remove(caFile))
 	require.Equal(t, http.StatusOK, status(), "so does a file that is briefly gone, as in a symlink swap")
 
-	set(writeUnrelatedCert(t))
+	set(unrelatedCertPEM(t))
 	require.Equal(t, http.StatusBadGateway, status(), "a CA that no longer signs it is refused, kept-alive connections included")
 }
 

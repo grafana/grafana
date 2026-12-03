@@ -34,19 +34,19 @@ func (f *fakeResolver) LookupHost(context.Context, string) ([]string, error) {
 func TestPodSet(t *testing.T) {
 	t.Run("sorts, dedupes and drops what is not an IP", func(t *testing.T) {
 		s := &podSet{resolver: &fakeResolver{addrs: []string{"10.0.0.2", "10.0.0.1", "10.0.0.2", "not-an-ip"}}}
-		ips, err := s.list(context.Background())
+		ips, err := s.list(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, []string{"10.0.0.1", "10.0.0.2"}, ips)
-		require.True(t, s.has(context.Background(), "10.0.0.1"))
-		require.False(t, s.has(context.Background(), "10.0.0.3"))
-		require.False(t, s.has(context.Background(), "example.com"))
+		require.True(t, s.has(t.Context(), "10.0.0.1"))
+		require.False(t, s.has(t.Context(), "10.0.0.3"))
+		require.False(t, s.has(t.Context(), "example.com"))
 	})
 
 	t.Run("resolves once per TTL and keeps the last answer when a lookup fails", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := &fakeResolver{addrs: []string{"10.0.0.1"}}
 			s := &podSet{resolver: r}
-			ctx := context.Background()
+			ctx := t.Context()
 
 			_, _ = s.list(ctx)
 			_, _ = s.list(ctx)
@@ -123,7 +123,7 @@ func startPods(t *testing.T, ips ...string) (port string, seen map[string]*podRe
 			}
 			_, _ = w.Write([]byte("pod " + ip))
 		}))
-		srv.Listener.Close()
+		require.NoError(t, srv.Listener.Close())
 		srv.Listener = l
 		srv.Start()
 		t.Cleanup(srv.Close)
@@ -242,13 +242,13 @@ func TestRouterPodsDoNotFollowRedirects(t *testing.T) {
 	require.NoError(t, err)
 	_, port, _ := net.SplitHostPort(l.Addr().String())
 	pod := httptest.NewUnstartedServer(http.RedirectHandler(target.URL, http.StatusFound))
-	pod.Listener.Close()
+	require.NoError(t, pod.Listener.Close())
 	pod.Listener = l
 	pod.Start()
 	t.Cleanup(pod.Close)
 
 	p := newTestPodProxy(t, port, "127.0.0.1")
-	st := p.fetchPod(context.Background(), "127.0.0.1")
+	st := p.fetchPod(t.Context(), "127.0.0.1")
 	require.Equal(t, "status 302", st.Err)
 	require.Zero(t, elsewhere.Load(), "the token was sent to the redirect's target")
 }

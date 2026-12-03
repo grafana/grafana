@@ -31,7 +31,7 @@ func newTestRouterProxy(t *testing.T) (*routerProxy, *fakeExchanger, *[]*http.Re
 	t.Helper()
 	var seen []*http.Request
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = append(seen, r.Clone(context.Background()))
+		seen = append(seen, r.Clone(t.Context()))
 		_, _ = w.Write([]byte("from router"))
 	}))
 	t.Cleanup(backend.Close)
