@@ -44,20 +44,15 @@ describe('table module', () => {
   afterEach(() => setTestFlags({}));
 
   it.each([
-    { refresh: false, newFeatures: false, shown: true },
-    { refresh: true, newFeatures: false, shown: true },
-    { refresh: false, newFeatures: true, shown: true },
-    { refresh: true, newFeatures: true, shown: false },
-  ])(
-    'offers the Column filter setting and new override when refresh=$refresh and newFeatures=$newFeatures',
-    ({ refresh, newFeatures, shown }) => {
-      setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: newFeatures });
-      const filterable = customConfigItem('filterable');
+    { refresh: false, shown: true },
+    { refresh: true, shown: false },
+  ])('offers the Column filter setting and new override when refresh=$refresh', ({ refresh, shown }) => {
+    setTestFlags({ [FlagKeys.TableRefresh]: refresh });
+    const filterable = customConfigItem('filterable');
 
-      expect(filterable.showIf?.({}, undefined)).toBe(shown);
-      expect(filterable.showIfOverride?.({ data: [] })).toBe(shown);
-    }
-  );
+    expect(filterable.showIf?.({}, undefined)).toBe(shown);
+    expect(filterable.showIfOverride?.({ data: [] })).toBe(shown);
+  });
 
   it('exports a PanelPlugin rendering TablePanel', () => {
     expect(plugin).toBeInstanceOf(PanelPlugin);
