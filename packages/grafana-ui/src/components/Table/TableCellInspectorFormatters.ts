@@ -3,6 +3,7 @@ import { type Geometry } from 'ol/geom';
 import { type Field, type FieldSparkline, FieldType, isDataFrame, isTimeSeriesFrame } from '@grafana/data';
 import { TableCellDisplayMode } from '@grafana/schema';
 
+import { getCellOptions } from './TableNG/utils';
 import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
@@ -21,9 +22,14 @@ export function isGeoValue(field: Field, value: unknown): value is Geometry {
 
 /** The value is rendered as a sparkline, so its inspector shows the coordinate tuples. */
 export function isSparklineValue(field: Field, value: unknown): boolean {
-  const explicitType = field.config.custom?.cellOptions?.type ?? field.config.custom?.displayMode;
-  if (explicitType === TableCellDisplayMode.Sparkline) {
+  const cellType = getCellOptions(field).type;
+  if (cellType === TableCellDisplayMode.Sparkline) {
     return true;
+  }
+
+  // Auto mode still renders a time-series frame as a sparkline; any other explicit type wins.
+  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
+    return false;
   }
 
   return field.type === FieldType.frame && isDataFrame(value) && isTimeSeriesFrame(value);

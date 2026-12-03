@@ -74,6 +74,19 @@ describe('TableCellInspector', () => {
     expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('POINT(0 -74.1)');
   });
 
+  it('prefers the legacy displayMode over the cell options type', () => {
+    const field: Field = {
+      name: 'legacy',
+      type: FieldType.other,
+      values: [],
+      config: {
+        custom: { displayMode: TableCellDisplayMode.Sparkline, cellOptions: { type: TableCellDisplayMode.Auto } },
+      },
+    };
+    render(<TableCellInspector value={[1, 2]} field={field} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('[ 1, 2 ]');
+  });
+
   it('formats sparkline values as coordinate tuples', () => {
     const field: Field = {
       name: 'sparkline',

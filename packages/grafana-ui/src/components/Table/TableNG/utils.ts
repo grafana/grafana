@@ -1900,7 +1900,9 @@ export function buildInspectValue(
     mode = TableCellInspectorMode.code;
   } else if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
     const text = value.trim();
-    if ((text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
+    const startsLikeJson = text.startsWith('{') || text.startsWith('[');
+    const endsLikeJson = text.endsWith('}') || text.endsWith(']');
+    if (startsLikeJson && endsLikeJson) {
       try {
         JSON.parse(text);
         mode = TableCellInspectorMode.code;

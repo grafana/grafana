@@ -9,11 +9,7 @@ import {
   type FieldConfigSource,
   type InterpolateFunction,
 } from '@grafana/data';
-import {
-  useFlagTableRefresh,
-  useFlagTableRefreshNewFeatures,
-  useFlagTableSharedCrosshair,
-} from '@grafana/runtime/internal';
+import { useFlagTableRefresh, useFlagTableSharedCrosshair } from '@grafana/runtime/internal';
 import { type TableOptions } from '@grafana/schema';
 import { usePanelContext } from '@grafana/ui';
 import { getSourceFrameIndex, useColumnTransformations } from '@grafana/ui/internal';
@@ -83,7 +79,6 @@ type CommonTableOptions = Pick<
  */
 export function useCommonTableProps(options: CommonTableOptions, fieldConfig: FieldConfigSource) {
   const tableRefreshEnabled = useFlagTableRefresh();
-  const tableRefreshNewFeaturesEnabled = useFlagTableRefreshNewFeatures();
 
   return useMemo(
     () => ({
@@ -105,7 +100,6 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       showRowNumberToggle: tableRefreshEnabled,
       disableSanitizeHtml: getConfig().disableSanitizeHtml,
       tableRefreshEnabled,
-      autoDetectJsonEnabled: tableRefreshNewFeaturesEnabled,
     }),
     [
       options.showHeader,
@@ -122,7 +116,6 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       options.showRowNumbers,
       fieldConfig.defaults.noValue,
       tableRefreshEnabled,
-      tableRefreshNewFeaturesEnabled,
     ]
   );
 }

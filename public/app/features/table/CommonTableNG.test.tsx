@@ -12,7 +12,7 @@ beforeAll(() => {
   mockBoundingClientRect({ width: 800, height: 600 });
 });
 
-it.each([false, true])('opens inspected JSON strings with new features=%s', async (enabled) => {
+it.each([false, true])('gates JSON inspection with table.refresh=%s', async (enabled) => {
   const data = createDataFrame({
     fields: [
       {
@@ -25,12 +25,14 @@ it.each([false, true])('opens inspected JSON strings with new features=%s', asyn
     ],
   });
   render(
-    <OpenFeatureTestProvider
-      flagValueMap={{ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: enabled }}
-    >
+    <OpenFeatureTestProvider flagValueMap={{ [FlagKeys.TableRefresh]: enabled }}>
       <CommonTableNG data={data} width={800} height={400} timeZone="UTC" />
     </OpenFeatureTestProvider>
   );
+  if (!enabled) {
+    expect(screen.queryByRole('button', { name: 'Cell actions' })).not.toBeInTheDocument();
+    return;
+  }
   screen.getByRole('button', { name: 'Cell actions' }).focus();
   await userEvent.keyboard('{Enter}');
   await userEvent.click(screen.getByRole('menuitem', { name: 'Inspect value' }));

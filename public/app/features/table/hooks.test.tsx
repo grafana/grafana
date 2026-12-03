@@ -474,7 +474,6 @@ describe('useCommonTableProps', () => {
       hoverOverflow: false,
       disableSanitizeHtml: false,
       tableRefreshEnabled: false,
-      autoDetectJsonEnabled: false,
       zebraStriping: false,
       showRowNumbers: false,
       showRowNumberToggle: false,
