@@ -94,7 +94,7 @@ func TestSecureLifecycle(t *testing.T) {
 
 		info := &objectForStorage{}
 		secureStore := secret.NewMockInlineSecureValueSupport(t) // nothing may be created or deleted
-		err := prepareSecureValues(context.Background(), secureStore, obj, obj, utils.ToObjectReference(obj), info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, obj, utils.ToObjectReference(obj), info)
 		require.NoError(t, err)
 		require.Empty(t, info.deleteSecureValues)
 		secure, err := obj.GetSecureValues()
