@@ -143,12 +143,12 @@ func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcep
 	store := newRuleStore(rt, provider, list)
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
-	handler := cascadedelete.NewAlertRuleHandler(
+	alertRules := cascadedelete.NewAlertRuleHandler(
 		configuredRuleLister{store},
 		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
 	)
 	// A full batch of referenced panels must not starve rule cleanup on every retry.
-	return []cascadedelete.KindHandler{handler, panels}, closeDB, nil
+	return []cascadedelete.KindHandler{alertRules, panels}, closeDB, nil
 }
 
 type configuredRuleLister struct {
