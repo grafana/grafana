@@ -30,7 +30,6 @@ policy:
             - Workflow .github/workflows/pr-bundle-size.yml succeeded or skipped
             - Workflow .github/workflows/pr-check-conventional-commits-title.yml succeeded or skipped
             - Workflow .github/workflows/pr-checks.yml succeeded or skipped
-            - Workflow .github/workflows/pr-commands.yml succeeded or skipped
             - Workflow .github/workflows/pr-e2e-tests.yml succeeded or skipped
             - Workflow .github/workflows/pr-endpoint-feature-toggle.yml succeeded or skipped
             - Workflow .github/workflows/pr-frontend-unit-tests.yml succeeded or skipped
