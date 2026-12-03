@@ -95,16 +95,18 @@ export function UnpruneDrawer({ traceId, target, datasource, timeRange, splitOpe
 
   const title =
     target.spanCount !== undefined && target.spanCount > 0
-      ? t('explore.unprune-drawer.title', '{{spanCount}} × {{name}}', {
-          spanCount: target.spanCount,
+      ? t('explore.unprune-drawer.title', '', {
+          count: target.spanCount,
           name: target.summaryName,
+          defaultValue_one: '{{count}} {{name}} span',
+          defaultValue_other: '{{count}} {{name}} spans',
         })
-      : t('explore.unprune-drawer.title-no-count', '{{name}}', { name: target.summaryName });
+      : t('explore.unprune-drawer.title-no-count', '{{name}} spans', { name: target.summaryName });
 
   return (
     <Drawer
       title={title}
-      subtitle={t('explore.unprune-drawer.subtitle', 'Showing all spans under {{service}} · {{operation}}', {
+      subtitle={t('explore.unprune-drawer.subtitle', 'Pruned from {{service}} · {{operation}}', {
         service: target.parentService,
         operation: target.parentOperation,
       })}

@@ -9990,9 +9990,10 @@
     "unprune-drawer": {
       "error-fallback": "Failed to load spans",
       "no-data": "No spans returned for this summary.",
-      "subtitle": "Showing all spans under {{service}} · {{operation}}",
-      "title": "{{spanCount}} × {{name}}",
-      "title-no-count": "{{name}}"
+      "subtitle": "Pruned from {{service}} · {{operation}}",
+      "title_one": "{{count}} {{name}} span",
+      "title_other": "{{count}} {{name}} spans",
+      "title-no-count": "{{name}} spans"
     },
     "unthemed-logs": {
       "description": {

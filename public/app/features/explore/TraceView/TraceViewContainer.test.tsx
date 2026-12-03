@@ -174,8 +174,8 @@ describe('TraceViewContainer', () => {
       await expandSummarySpan();
       await user.click(screen.getByRole('button', { name: 'Show 4 spans' }));
 
-      expect(await screen.findByText('4 × db.query')).toBeInTheDocument();
-      expect(screen.getByText('Showing all spans under loki-all · HTTP GET - root')).toBeInTheDocument();
+      expect(await screen.findByText('4 db.query spans')).toBeInTheDocument();
+      expect(screen.getByText('Pruned from loki-all · HTTP GET - root')).toBeInTheDocument();
       expect(reportInteraction).toHaveBeenCalledWith(
         'grafana_traces_summary_span_unprune_clicked',
         expect.objectContaining({ datasourceType: 'tempo' })
@@ -198,10 +198,10 @@ describe('TraceViewContainer', () => {
 
       await expandSummarySpan();
       await user.click(screen.getByRole('button', { name: 'Show 4 spans' }));
-      expect(await screen.findByText('4 × db.query')).toBeInTheDocument();
+      expect(await screen.findByText('4 db.query spans')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /close/i }));
-      expect(screen.queryByText('4 × db.query')).not.toBeInTheDocument();
+      expect(screen.queryByText('4 db.query spans')).not.toBeInTheDocument();
     });
 
     it('does not show the unprune button without a datasource', async () => {

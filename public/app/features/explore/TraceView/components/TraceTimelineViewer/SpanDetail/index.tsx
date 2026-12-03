@@ -650,6 +650,7 @@ export default function SpanDetail(props: SpanDetailProps) {
             <Button
               className={styles.unpruneButton}
               size="sm"
+              icon="eye"
               variant="secondary"
               fill="outline"
               disabled={!unpruneParent}

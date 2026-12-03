@@ -82,14 +82,14 @@ describe('UnpruneDrawer', () => {
     setup(jest.fn().mockReturnValue(of({ data: [traceFrame] })));
 
     expect(await screen.findByTestId('trace-view')).toBeInTheDocument();
-    expect(screen.getByText('10 × check-scope')).toBeInTheDocument();
-    expect(screen.getByText('Showing all spans under svc · parent')).toBeInTheDocument();
+    expect(screen.getByText('10 check-scope spans')).toBeInTheDocument();
+    expect(screen.getByText('Pruned from svc · parent')).toBeInTheDocument();
   });
 
   it('falls back to the summary name when there is no span count', () => {
     setup(jest.fn().mockReturnValue(NEVER), jest.fn(), { ...defaultTarget, spanCount: undefined });
 
-    expect(screen.getByText('check-scope')).toBeInTheDocument();
+    expect(screen.getByText('check-scope spans')).toBeInTheDocument();
   });
 
   it('shows the error message from an error response and stops loading before the stream completes', async () => {
