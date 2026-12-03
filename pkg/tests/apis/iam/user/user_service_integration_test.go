@@ -1,7 +1,6 @@
 package user
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -441,7 +440,7 @@ func TestIntegrationUserServiceSearch(t *testing.T) {
 				Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
 				GVR:       gvrUsers,
 			})
-			ctx := context.Background()
+			ctx := t.Context()
 			alphaObj, err := userClient.Resource.Get(ctx, alphaUser.Result.UID, metav1.GetOptions{})
 			require.NoError(t, err)
 			alphaSpec := alphaObj.Object["spec"].(map[string]interface{})

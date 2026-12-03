@@ -24,31 +24,30 @@ No component-specific guidance documented yet.
 ## Usage
 
 ```tsx
-import { Forms } from '@grafana/ui';
+import { Button, Field, Form, Input } from '@grafana/ui';
 
 interface UserDTO {
   name: string;
   email: string;
-  //...
 }
 
-const defaultUser: Partial<UserDTO> = {
-  name: 'Roger Waters',
-  // ...
-}
-
-<Form
-  defaultValues={defaultUser}
-  onSubmit={async (user: UserDTO) => await createUser(user)}
->{({register, errors}) => {
+function CreateUserForm({ createUser }: { createUser: (user: UserDTO) => Promise<void> }) {
   return (
-    <Field>
-      <Input {...register("name")}/>
-      <Input {...register("email", {required: true})} type="email" />
-      <Button type="submit">Create User</Button>
-    </Field>
-  )
-}}</Form>
+    <Form<UserDTO> defaultValues={{ name: 'Roger Waters' }} onSubmit={createUser}>
+      {({ register }) => (
+        <>
+          <Field label="Name">
+            <Input {...register('name')} />
+          </Field>
+          <Field label="Email">
+            <Input {...register('email', { required: true })} type="email" />
+          </Field>
+          <Button type="submit">Create user</Button>
+        </>
+      )}
+    </Form>
+  );
+}
 ```
 
 ### Form API

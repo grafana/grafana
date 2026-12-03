@@ -14,7 +14,7 @@ export type DashboardMode = 'view' | 'edit' | 'agent' | 'composer';
 export function dashboardModesEnabled(): boolean {
   return Boolean(
     isDashboardNewLayoutsEnabled() &&
-      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardPreviewMode, false)
+    getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardPreviewMode, false)
   );
 }
 

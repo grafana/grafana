@@ -47,7 +47,7 @@ const setup = (mode: TextMode, doc = '', selection?: { anchor: number; head?: nu
 const clickButton = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterEach(() => {
@@ -77,8 +77,8 @@ describe('TextNGFormatToolbar', () => {
       expect(screen.queryByRole('button', { name: 'Checklist' })).not.toBeInTheDocument();
     });
 
-    it('hides the diagram action when the text.newFeatures flag is off', () => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+    it('hides the diagram action when the grafana.newTextPanel flag is off', () => {
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
 
       setup(TextMode.Markdown);
 

@@ -137,7 +137,7 @@ func TestRawChunkWriter_WriteError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			writer := NewChunkedHTTPWriter(recorder)
-			require.NoError(t, writer.WriteError(context.Background(), "B", backend.StatusForbidden, tc.err))
+			require.NoError(t, writer.WriteError(t.Context(), "B", backend.StatusForbidden, tc.err))
 			frame, err := data.NewFrame("result", data.NewField("value", nil, []int64{42})).MarshalJSON()
 			require.NoError(t, err)
 			require.NoError(t, writer.OnChunk(&pluginv2.QueryChunkedDataResponse{
@@ -162,7 +162,7 @@ func TestRawChunkWriter_WriteFrame(t *testing.T) {
 	w := httptest.NewRecorder()
 	writer := NewChunkedHTTPWriter(w)
 	frame := data.NewFrame("test")
-	err := writer.WriteFrame(context.Background(), "ref", "frame-id", frame)
+	err := writer.WriteFrame(t.Context(), "ref", "frame-id", frame)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "rawChunkWriter does not support: WriteFrame")
 }
@@ -442,7 +442,7 @@ func TestProcessTypedResponsePreservesErrorSource(t *testing.T) {
 				"A": {Status: tc.status, Error: queryErr, ErrorSource: tc.source},
 			}}
 			writer := &typedResponseErrorWriter{}
-			require.NoError(t, ProcessTypedResponse(context.Background(), response, writer))
+			require.NoError(t, ProcessTypedResponse(t.Context(), response, writer))
 			require.Equal(t, "A", writer.refID)
 			require.Equal(t, tc.status, writer.status)
 			require.ErrorIs(t, writer.err, cause)
@@ -462,7 +462,7 @@ func TestProcessTypedResponseErrorSourceOverHTTP(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	httpWriter := NewChunkedHTTPWriter(recorder)
 	sdkWriter := backend.NewChunkedDataWriter(backend.DataFrameFormat_JSON, httpWriter.OnChunk)
-	require.NoError(t, ProcessTypedResponse(context.Background(), response, sdkWriter))
+	require.NoError(t, ProcessTypedResponse(t.Context(), response, sdkWriter))
 
 	rsp, err := AccumulateJSONLines(recorder.Body)
 	require.NoError(t, err)
