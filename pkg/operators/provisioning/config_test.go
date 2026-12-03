@@ -178,6 +178,54 @@ func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.
 	require.ErrorContains(t, err, "aggregated_server_url is required")
 }
 
+func TestClientsRequireTheDashboardAndFolderServersWithoutTheRouterClientSetting(t *testing.T) {
+	for _, key := range []string{"dashboards_server_url", "folders_server_url"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+
+			_, err := cfg.ResourceClients()
+			require.ErrorContains(t, err, key+" is required")
+
+			cfg = newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": "https://router.invalid"})
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+			cfg.Cfg.ProvisioningRouterClient = true
+
+			_, err = cfg.ResourceClients()
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestProvisioningClientServerURL(t *testing.T) {
+	repositories := "/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories"
+	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`
+
+	for name, routerClient := range map[string]bool{"provisioning server without the router client setting": false, "router with the router client setting": true} {
+		t.Run(name, func(t *testing.T) {
+			provisioningServer := routertest.NewServer(t, map[string]string{repositories: list})
+			router := routertest.NewServer(t, map[string]string{repositories: list})
+			cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{
+				"provisioning_server_url": provisioningServer.URL,
+				"aggregated_server_url":   router.URL,
+			})
+			cfg.Cfg.ProvisioningRouterClient = routerClient
+
+			client, err := cfg.ProvisioningClient()
+			require.NoError(t, err)
+			_, err = client.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
+			require.NoError(t, err)
+
+			want, other := provisioningServer, router
+			if routerClient {
+				want, other = router, provisioningServer
+			}
+			require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, want.AccessToken(repositories))
+			require.Empty(t, other.AccessToken(repositories))
+		})
+	}
+}
+
 // Production has no aggregated server yet, so the operators must run with the configured
 // resources only.
 func TestClientsWithoutAnAggregatedServer(t *testing.T) {
