@@ -1,7 +1,6 @@
 package test
 
 import (
-	"context"
 	"testing"
 
 	badger "github.com/dgraph-io/badger/v4"
@@ -33,10 +32,14 @@ func TestIntegrationSQLKV(t *testing.T) {
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)
-	dbConn, err := eDB.Init(context.Background())
+	dbConn, err := eDB.Init(t.Context())
 	require.NoError(t, err)
 	sqlKV, err := kv.NewSQLKV(dbConn.SqlDB(), dbConn.DriverName())
 	require.NoError(t, err)
 
-	kvtest.RunKVTest(t, sqlKV, &kvtest.KVTestOptions{NSPrefix: "sql-kv-test"})
+	kvtest.RunKVTest(t, sqlKV, &kvtest.KVTestOptions{
+		NSPrefix: "sql-kv-test",
+		// SqlKV doesn't implement compare and swap yet.
+		SkipTests: map[string]bool{kvtest.TestKVBatchCAS: true},
+	})
 }

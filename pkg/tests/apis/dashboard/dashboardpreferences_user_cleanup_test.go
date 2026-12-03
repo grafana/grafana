@@ -1,12 +1,12 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -39,7 +39,7 @@ func TestIntegrationDashboardPreferencesUserCleanup(t *testing.T) {
 
 	t.Run("removing a user from an org deletes their preferences in that org only", func(t *testing.T) {
 		u, id, uid := createDashboardPreferencesCleanupViewer(t, helper, "prefs-cleanup-org-removal")
-		helper.AddUserToOrg(u, apis.Org2, identity.RoleViewer)
+		helper.AddUserToOrg(u, apis.Org2, authlib.RoleViewer)
 		seedDashboardPreferencesUserTier(t, helper, 1, uid)
 		seedDashboardPreferencesUserTier(t, helper, orgB, uid)
 
@@ -57,7 +57,7 @@ func TestIntegrationDashboardPreferencesUserCleanup(t *testing.T) {
 
 	t.Run("deleting a user deletes their preferences in every org", func(t *testing.T) {
 		u, id, uid := createDashboardPreferencesCleanupViewer(t, helper, "prefs-cleanup-user-delete")
-		helper.AddUserToOrg(u, apis.Org2, identity.RoleViewer)
+		helper.AddUserToOrg(u, apis.Org2, authlib.RoleViewer)
 		seedDashboardPreferencesUserTier(t, helper, 1, uid)
 		seedDashboardPreferencesUserTier(t, helper, orgB, uid)
 
@@ -115,7 +115,7 @@ func TestIntegrationDashboardPreferencesUserCleanupKubernetesUsers(t *testing.T)
 			})
 			t.Cleanup(helper.Shutdown)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			users := helper.GetResourceClient(apis.ResourceClientArgs{
 				User:      helper.Org1.Admin,
 				Namespace: helper.Namespacer(1),
@@ -182,7 +182,7 @@ func TestIntegrationDashboardPreferencesUserCleanupKubernetesUsers(t *testing.T)
 // createDashboardPreferencesCleanupViewer creates a Viewer in org 1 and returns the user, its ID and its UID.
 func createDashboardPreferencesCleanupViewer(t *testing.T, helper *apis.K8sTestHelper, name string) (apis.User, int64, string) {
 	t.Helper()
-	u := helper.CreateUser(name, apis.Org1, identity.RoleViewer, nil)
+	u := helper.CreateUser(name, apis.Org1, authlib.RoleViewer, nil)
 	id, err := identity.UserIdentifier(u.Identity.GetID())
 	require.NoError(t, err)
 	uid := u.Identity.GetIdentifier()
@@ -220,7 +220,7 @@ func createDashboardPreferencesCleanupUser(t *testing.T, helper *apis.K8sTestHel
 // also works while the API refuses writes because grafana.dashboardPreferences is off.
 func seedDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, orgID int64, userUID string) {
 	t.Helper()
-	ctx, _ := identity.WithServiceIdentity(context.Background(), orgID)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), orgID)
 	key := dashboardPreferencesUserTierKey(helper, orgID, userUID)
 	value, err := json.Marshal(map[string]any{
 		"apiVersion": dashv2beta1.DashboardPreferencesResourceInfo.GroupVersion().String(),
@@ -239,7 +239,7 @@ func seedDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, 
 // requireDashboardPreferencesUserTier checks whether user-<userUID> is in unified storage.
 func requireDashboardPreferencesUserTier(t *testing.T, helper *apis.K8sTestHelper, orgID int64, userUID string, wantPresent bool) {
 	t.Helper()
-	serviceCtx, _ := identity.WithServiceIdentity(context.Background(), orgID)
+	serviceCtx, _ := identity.WithServiceIdentity(t.Context(), orgID)
 	rsp, err := helper.GetEnv().ResourceClient.Read(serviceCtx, &resourcepb.ReadRequest{Key: dashboardPreferencesUserTierKey(helper, orgID, userUID)})
 	if wantPresent {
 		require.NoError(t, err)

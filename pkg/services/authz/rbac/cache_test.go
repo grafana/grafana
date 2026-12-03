@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +21,7 @@ func newTestCache() libcache.Cache {
 func TestCacheWrap_LocalTTL(t *testing.T) {
 	remote := newTestCache()
 	c := newCacheWrap[string](remote, log.NewNopLogger(), tracing.NewNoopTracerService(), 30*time.Second, 50*time.Millisecond)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	v, ok := c.Get(ctx, "key")
 	assert.False(t, ok)
@@ -52,7 +51,7 @@ func TestCacheWrap_LocalTTL(t *testing.T) {
 func TestCacheWrap_NoLocalTTL(t *testing.T) {
 	remote := newTestCache()
 	c := newCacheWrap[string](remote, log.NewNopLogger(), tracing.NewNoopTracerService(), 30*time.Second)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	c.Set(ctx, "key", "value1")
 
