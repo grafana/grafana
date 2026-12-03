@@ -90,7 +90,6 @@ const ContactPointsTab = () => {
           {isSupported(addContactPointAbility) && (
             <LinkButton
               icon="plus"
-              aria-label={t('alerting.contact-points-tab.aria-label-add-contact-point', 'add contact point')}
               variant="primary"
               href="/alerting/notifications/receivers/new"
               disabled={!addContactPointAbility.granted}

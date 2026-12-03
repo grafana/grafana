@@ -987,7 +987,6 @@
       "placeholder-search": "Search"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "add contact point",
       "aria-label-export-all": "export all",
       "export-all": "Export all",
       "text-loading": "Loading...",
