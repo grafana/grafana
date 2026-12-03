@@ -2,13 +2,16 @@ import { css } from '@emotion/css';
 import { useId } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { Icon, useStyles2, useTheme2 } from '@grafana/ui';
+import { Icon, useStyles2, useTheme2, type IconName } from '@grafana/ui';
 
-/** The sparkle that marks an Assistant feature, in the gradient of the Assistant's Chat button in the top bar. */
-export function AiSparkleIcon() {
+/**
+ * An icon that marks an Assistant feature, such as `ai-sparkle` or Composer's `ai-select`, in the gradient of the
+ * Assistant's Chat button in the top bar.
+ */
+export function AiGradientIcon({ name }: { name: IconName }) {
   const theme = useTheme2();
   // useId returns colons, which a url(#…) paint reference does not reliably resolve.
-  const gradientId = `ai-sparkle-gradient-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
+  const gradientId = `ai-gradient-icon-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
   const styles = useStyles2(getStyles, gradientId);
 
   return (
@@ -22,7 +25,7 @@ export function AiSparkleIcon() {
           </linearGradient>
         </defs>
       </svg>
-      <Icon name="ai-sparkle" />
+      <Icon name={name} />
     </span>
   );
 }
