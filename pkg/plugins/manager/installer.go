@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
@@ -183,7 +184,15 @@ func (m *PluginInstaller) replace(ctx context.Context, previous *plugins.Plugin,
 		return err
 	}
 	if err := os.RemoveAll(targetDir); err != nil {
-		return err
+		// Hackathon fix (H19 unified settings demo), not for main.
+		// Files owned by another user (e.g. a plugin Hosted Grafana provisioned before startup)
+		// can't be deleted, but the directory can still be renamed within the same parent. The
+		// suffix sorts after targetDir, so the new version wins plugin dedupe on the next start.
+		aside := fmt.Sprintf("%s.replaced-%d", targetDir, time.Now().UnixNano())
+		if renameErr := os.Rename(targetDir, aside); renameErr != nil {
+			return errors.Join(err, renameErr)
+		}
+		m.log.Warn("Could not remove previous plugin version, moved it aside", "pluginId", previous.ID, "path", aside, "error", err)
 	}
 	if err := os.Rename(staged.Path, targetDir); err != nil {
 		return err

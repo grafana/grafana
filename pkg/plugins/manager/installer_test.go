@@ -928,6 +928,38 @@ func TestPluginInstaller_UpdateInstallsBeforeUnloading(t *testing.T) {
 		requireOnlyEntries(t, pluginsDir, pluginID)
 	})
 
+	t.Run("previous version in the install path that can't be deleted is moved aside", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("directory permissions are not enforced for root")
+		}
+		pluginsDir := t.TempDir()
+		previousDir := writePluginDir(t, pluginsDir, pluginID, "1.0.0")
+		// Like a plugin another user installed before startup: its files can't be deleted.
+		require.NoError(t, os.Chmod(previousDir, 0o500)) //nolint:gosec // Directory needs execute permission so the test can read the plugin left in it.
+		t.Cleanup(func() {
+			matches, _ := filepath.Glob(filepath.Join(pluginsDir, pluginID+".replaced-*"))
+			for _, m := range append(matches, previousDir) {
+				_ = os.Chmod(m, 0o750) //nolint:gosec
+			}
+		})
+
+		s := newSetup(t, previousDir, newArchive(t))
+		s.pluginsDir = pluginsDir
+		s.inst.pluginStorage = storage.FileSystem(log.NewPrettyLogger("test"), pluginsDir)
+		require.NoError(t, update(s))
+
+		require.Equal(t, []string{"unload 1.0.0", "load " + previousDir}, s.events)
+		require.Equal(t, "2.0.0", pluginVersionInDir(t, previousDir))
+		aside, err := filepath.Glob(filepath.Join(pluginsDir, pluginID+".replaced-*"))
+		require.NoError(t, err)
+		require.Len(t, aside, 1)
+		require.Equal(t, "1.0.0", pluginVersionInDir(t, aside[0]))
+		// The new version sorts first, so it wins plugin dedupe on the next start.
+		entries, err := os.ReadDir(pluginsDir)
+		require.NoError(t, err)
+		require.Equal(t, pluginID, entries[0].Name())
+	})
+
 	t.Run("previous version in the install path reached through a symlink is replaced", func(t *testing.T) {
 		pluginsDir := t.TempDir()
 		writePluginDir(t, pluginsDir, pluginID, "1.0.0")
