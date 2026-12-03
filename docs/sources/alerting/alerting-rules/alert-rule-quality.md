@@ -82,22 +82,22 @@ For example, requiring a runbook URL doesn't check whether the link works.
 
 You choose a mode for each requirement:
 
-| Mode        | Behavior                                                                                                   |
-| ----------- | ---------------------------------------------------------------------------------------------------------- |
-| Detect-only | Missing values appear as findings but don't block rule creation or updates.                                |
-| Enforced    | Missing values appear as findings and block rule creation or updates through supported provisioning paths. |
+| Mode        | Behavior                                                                    |
+| ----------- | --------------------------------------------------------------------------- |
+| Detect-only | Missing values appear as findings but don't block rule creation or updates. |
+| Enforced    | Missing values appear as findings and block rule creation or updates.       |
 
 Both modes contribute to the quality score.
 Enabling enforcement doesn't stop existing rules from evaluating or sending notifications.
 
-### Supported enforcement paths
+### Where enforcement applies
 
-Enforcement applies to provisioned rules created or updated through Terraform and the Alerting provisioning HTTP API, with the following exceptions:
+Enforcement applies to every alert rule write: the Grafana rule editor, Terraform, `kubectl`, the Alerting provisioning HTTP API, and writes that set the `X-Disable-Provenance` header.
+Pausing a rule and moving it to another folder or group are writes too.
 
-- Provisioning API requests that set the `X-Disable-Provenance` header, including Terraform `grafana_rule_group` resources with `disable_provenance = true`, aren't enforced.
-- `kubectl` writes are enforced only when the manifest sets `grafana.app/managedBy` to `kubectl` or `terraform` together with a non-empty `grafana.app/managerId`, or sets `grafana.com/provenance` to `api`.
-
-Writes from the Grafana rule editor aren't enforced, but the resulting rules can still have quality findings.
+A rejected write returns a short message and a list of the rejected rules.
+Each entry has the rule, its folder and group, the policy it failed, and the missing fields.
+The rule editor shows this list with links to the rules and to the policy settings.
 
 ## Team policies
 
@@ -106,7 +106,7 @@ A Team policy lets a team define what the alert rules in its own folders must ca
 ### When a policy applies
 
 The policy that applies to a rule depends on the folder the rule is saved in.
-Grafana checks these policies when a rule is written to a folder through a [supported enforcement path](#supported-enforcement-paths).
+Grafana checks these policies when a rule is written to a folder.
 
 - **Team policy:** Applies to every rule written to a folder that the team owns.
 - **Org policy:** Applies when no owning team of the folder or any of its ancestors has a Team policy.
@@ -138,11 +138,8 @@ A rejected write lists every policy the rule failed, and the missing fields for 
 It shows every missing enforced requirement, including requirements set by other teams that you aren't a member of, so you can fix the source configuration in one pass.
 Each failing policy is named: either the Org policy or the policy of a team.
 
-Team policies change only which requirements are enforced. Enforcement scope stays the same as described in [Supported enforcement paths](#supported-enforcement-paths):
-
-- Writes from the Grafana rule editor remain exempt.
-- Only as-code writers (Terraform, `kubectl`, and the provisioning HTTP API) are enforced.
-- Each requirement keeps its own **Enforce** setting inside its policy.
+Team policies change only which requirements are enforced.
+Each requirement keeps its own **Enforce** setting inside its policy.
 
 Grafana evaluates policies when a write happens, using the folder's current owners.
 
@@ -260,7 +257,7 @@ To resolve a finding in the rule editor, follow these steps:
 
 ## Optional: Enforce quality requirements
 
-After reviewing and resolving findings, enable enforcement for the requirements you want to apply to supported provisioning writes.
+After reviewing and resolving findings, enable enforcement for the requirements you want to apply to rule writes.
 You can enforce selected requirements while keeping others detect-only.
 
 To enable enforcement, follow these steps:
@@ -286,17 +283,17 @@ To stop checking a field altogether, remove its requirement instead: turn off it
 
 Use the following guidance when you can't access the feature, resolve a finding, or apply a rule change.
 
-| Symptom                                                                    | Action                                                                                                                                                                                    |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Alert quality** or the **Quality policy settings** button isn't visible. | Ask your stack administrator to check your [permissions](#before-you-begin) and the feature's availability in your stack.                                                                 |
-| A rule has no **Edit** action.                                             | If it has a **Provisioned** badge, update its source configuration. Otherwise, check your permission to update rules in that folder.                                                      |
-| Grafana reports that no quality policy is configured.                      | Add at least one requirement in the **Quality policy** drawer and click **Save**. An empty policy doesn't assess any fields.                                                              |
-| No findings match your search, but the score is below 10.0.                | Clear **Search** to view all findings. Search filters don't change the score.                                                                                                             |
-| A finding remains after enforcement is disabled.                           | Detect-only requirements still produce findings. Fill in the missing value or remove the requirement from the policy.                                                                     |
-| A provisioning write is rejected by the quality policy.                    | Use the rule and field details in the error to update the source configuration, then reapply it.                                                                                          |
-| A rejection names a team policy that you didn't expect.                    | The write goes to a folder, or a subfolder of a folder, owned by that team. Add the fields every named policy lists, or ask an organization administrator to change the policy.           |
-| A rule in a team's folder isn't checked against the Org policy.            | The team has its own policy, which replaces the Org policy for its folders. Review the team's policy.                                                                                     |
-| A write succeeds despite a quality finding.                                | Check that the requirement is enforced and the policy is saved. Confirm that the write uses a [supported enforcement path](#supported-enforcement-paths) and isn't one of its exceptions. |
+| Symptom                                                                    | Action                                                                                                                                                                          |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Alert quality** or the **Quality policy settings** button isn't visible. | Ask your stack administrator to check your [permissions](#before-you-begin) and the feature's availability in your stack.                                                       |
+| A rule has no **Edit** action.                                             | If it has a **Provisioned** badge, update its source configuration. Otherwise, check your permission to update rules in that folder.                                            |
+| Grafana reports that no quality policy is configured.                      | Add at least one requirement in the **Quality policy** drawer and click **Save**. An empty policy doesn't assess any fields.                                                    |
+| No findings match your search, but the score is below 10.0.                | Clear **Search** to view all findings. Search filters don't change the score.                                                                                                   |
+| A finding remains after enforcement is disabled.                           | Detect-only requirements still produce findings. Fill in the missing value or remove the requirement from the policy.                                                           |
+| A rule write is rejected by the quality policy.                            | Use the rule and field details in the error to fill in the missing fields, then save again.                                                                                     |
+| A rejection names a team policy that you didn't expect.                    | The write goes to a folder, or a subfolder of a folder, owned by that team. Add the fields every named policy lists, or ask an organization administrator to change the policy. |
+| A rule in a team's folder isn't checked against the Org policy.            | The team has its own policy, which replaces the Org policy for its folders. Review the team's policy.                                                                           |
+| A write succeeds despite a quality finding.                                | Check that the requirement is enforced and the policy is saved. Confirm that the rule isn't recording-only or owned by a plugin, because those aren't checked.                  |
 
 ## Next steps
 

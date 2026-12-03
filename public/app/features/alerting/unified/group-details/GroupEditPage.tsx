@@ -44,6 +44,8 @@ import { type SwapOperation } from '../reducers/ruler/ruleGroups';
 import { DEFAULT_GROUP_EVALUATION_INTERVAL } from '../rule-editor/formDefaults';
 import { ruleGroupIdentifierV2toV1 } from '../utils/groupIdentifier';
 import { stringifyErrorLike } from '../utils/misc';
+import { type RuleQualityRejection, parseRuleQualityRejection } from '../utils/ruleQualityRejection';
+import { RuleQualityRejectionAlert } from '../components/rule-editor/RuleQualityRejection';
 import { alertListPageLink, createListFilterLink, groups } from '../utils/navigation';
 import { getRulerGroupReadOnlyStatus, isUngroupedRuleGroup } from '../utils/rules';
 
@@ -271,7 +273,10 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
     });
   }, []);
 
+  const [rejection, setRejection] = useState<RuleQualityRejection>();
+
   const onSubmit: SubmitHandler<GroupEditFormData> = async (data) => {
+    setRejection(undefined);
     try {
       const changeDelta: UpdateGroupDelta = {
         namespaceName: dirtyFields.namespace ? data.namespace : undefined,
@@ -303,6 +308,11 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
           statusText: error.statusText ?? '',
         }),
       });
+      const parsed = parseRuleQualityRejection(error);
+      if (parsed) {
+        setRejection(parsed);
+        return;
+      }
       appInfo.error(t('alerting.group-edit.form.update-error', 'Failed to update rule group'), message);
     }
   };
@@ -317,6 +327,7 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
     <>
       <form onSubmit={handleSubmit(onSubmit)}>
         <Stack direction="column" gap={2}>
+          {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
           {groupIdentifier.groupOrigin === 'datasource' && (
             <Field
               noMargin
