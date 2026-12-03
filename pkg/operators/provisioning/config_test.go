@@ -296,3 +296,17 @@ func TestOperatorDefaultsKeepPreviousValues(t *testing.T) {
 func testRuntime(cfg *setting.Cfg) *runner.Runtime {
 	return &runner.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: runner.NewClients(cfg)}
 }
+
+// Every informer in the process must report on one set of collectors, or a kind loses its series when its source
+// changes shape. They register on first use, so a second call that rebuilt them would fail on the duplicate.
+func TestInformerMetricsIsMemoized(t *testing.T) {
+	r := &ProvisioningRunner{Runtime: &runner.Runtime{Registerer: prometheus.NewRegistry()}}
+
+	metrics, freshness := r.sharedInformerMetrics()
+	require.NotNil(t, metrics.Delivery)
+	require.NotNil(t, freshness)
+
+	again, againFreshness := r.sharedInformerMetrics()
+	assert.Same(t, metrics.Delivery, again.Delivery)
+	assert.Same(t, freshness, againFreshness)
+}

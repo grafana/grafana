@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
@@ -97,7 +99,13 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 
 		var reg cache.ResourceEventHandlerRegistration
 		if nats.Enabled(rt.Subscriber) {
-			inf := newFolderInformer(rt.Subscriber, keysapi.NewHTTPLister(restClient, folderGVR))
+			page := func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+				return folders.Resource(folderGVR).Namespace("").List(ctx, opts)
+			}
+			inf, err := newFolderInformer(rt.Subscriber, keysapi.NewHTTPLister(restClient, folderGVR), page)
+			if err != nil {
+				return fmt.Errorf("build folder delta source: %w", err)
+			}
 			reg, err = inf.AddEventHandler(handler)
 			if err != nil {
 				return err

@@ -30,7 +30,10 @@ type ConnectionControllerRunner struct {
 // ProvideConnectionController builds the connection controller and its delta
 // source, and registers the controller's event handler with the source.
 func ProvideConnectionController(deps ConnectionControllerDeps) (*ConnectionControllerRunner, error) {
-	source, getter := informer.NewConnectionDeltaSource(deps.Subscriber, deps.Client, deps.Keys, deps.ResyncInterval, deps.RelistMetrics, deps.FreshnessMetrics)
+	source, getter, err := informer.NewConnectionDeltaSource(deps.Subscriber, deps.Client, deps.Keys, deps.ResyncInterval, deps.Deps.Metrics, deps.FreshnessMetrics)
+	if err != nil {
+		return nil, fmt.Errorf("build connection delta source: %w", err)
+	}
 	return newConnectionControllerRunner(source, getter, deps)
 }
 

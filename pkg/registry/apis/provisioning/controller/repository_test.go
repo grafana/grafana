@@ -4671,7 +4671,7 @@ func TestRepositoryController_process_BlockedRepositoryStaysBlockedWhenTheCacheL
 	addedElsewhere := blockedOverQuotaRepo(namespace, "added-elsewhere", time.Now(), false)
 	rc, patcher, stub, _ := newQuotaController(t, 1, repo)
 
-	getter := informer.NewClientRepositoryGetter(fake.NewClientset(repo, addedElsewhere).ProvisioningV0alpha1(), usinformer.NewStore())
+	getter := informer.NewClientRepositoryGetter(fake.NewClientset(repo, addedElsewhere).ProvisioningV0alpha1(), fakeSnapshot{})
 	rc.repos = getter
 	rc.quotaChecker = NewRepositoryQuotaChecker(getter)
 
@@ -4691,10 +4691,13 @@ func TestRepositoryController_process_ConfirmsOnlyToReleaseABlock(t *testing.T) 
 	other := blockedOverQuotaRepo(namespace, "other-repo", time.Now(), false)
 	rc, patcher, _, _ := newQuotaController(t, 1, repo)
 
-	store := usinformer.NewStore()
-	store.Update(t.Context(), &metav1.PartialObjectMetadata{ObjectMeta: other.ObjectMeta})
+	// A re-list has reconciled the snapshot with storage, so the cached count already holds the block.
+	snapshot := fakeSnapshot{
+		{Namespace: repo.Namespace, Name: repo.Name}:   {},
+		{Namespace: other.Namespace, Name: other.Name}: {},
+	}
 	clientset := fake.NewClientset(repo, other)
-	getter := informer.NewClientRepositoryGetter(clientset.ProvisioningV0alpha1(), store)
+	getter := informer.NewClientRepositoryGetter(clientset.ProvisioningV0alpha1(), snapshot)
 	rc.repos = getter
 	rc.quotaChecker = NewRepositoryQuotaChecker(getter)
 

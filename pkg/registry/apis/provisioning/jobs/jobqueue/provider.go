@@ -113,7 +113,10 @@ func ProvideJobQueue(cfg Config, deps Dependencies) (*Queue, error) {
 	}
 	driver.SetTracer(deps.Tracer)
 
-	source := informer.NewJobDeltaSource(deps.Subscriber, deps.Client, cfg.JobInterval, deps.Registry)
+	source, err := informer.NewJobDeltaSource(deps.Subscriber, deps.Client, cfg.JobInterval, deps.Metrics)
+	if err != nil {
+		return nil, fmt.Errorf("build job delta source: %w", err)
+	}
 	registration, err := source.AddEventHandler(driver.EventHandler())
 	if err != nil {
 		return nil, fmt.Errorf("add job event handler: %w", err)

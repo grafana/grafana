@@ -3,7 +3,7 @@ module github.com/grafana/grafana/apps/userstorage
 go 1.27.4
 
 require (
-	github.com/grafana/grafana-app-sdk v0.63.7
+	github.com/grafana/grafana-app-sdk v0.62.2-0.20261202101917-03ddb1d98ed5
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6
 	k8s.io/apimachinery v0.37.3
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
@@ -97,7 +97,7 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/api v0.37.3 // indirect
-	k8s.io/apiextensions-apiserver v0.37.2 // indirect
+	k8s.io/apiextensions-apiserver v0.37.3 // indirect
 	k8s.io/client-go v0.37.3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab // indirect

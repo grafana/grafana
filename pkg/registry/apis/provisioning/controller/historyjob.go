@@ -30,7 +30,10 @@ func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client vers
 		return newHistoryJobApp(sdkConfig, cleaner.Watcher(), expiration)
 	}
 
-	source := informer.NewHistoricJobDeltaSource(natsEnabled, client, expiration)
+	source, err := informer.NewHistoricJobDeltaSource(natsEnabled, client, expiration)
+	if err != nil {
+		return nil, fmt.Errorf("build history job delta source: %w", err)
+	}
 	if _, err := source.AddEventHandler(cleaner.EventHandler(ctx)); err != nil {
 		return nil, fmt.Errorf("add history job controller event handler: %w", err)
 	}

@@ -64,14 +64,17 @@ func ProvideRepositoryController(deps RepositoryControllerDeps) (*RepositoryCont
 	}
 	healthChecker := NewRepositoryHealthChecker(statusPatcher, repository.NewTester(validators...), NewHealthMetricsRecorder(deps.Registry))
 
-	source, repoGetter := informer.NewRepositoryDeltaSource(
+	source, repoGetter, err := informer.NewRepositoryDeltaSource(
 		deps.Subscriber,
 		deps.Client,
 		deps.Keys,
 		deps.ResyncInterval,
-		deps.RelistMetrics,
+		deps.Deps.Metrics,
 		deps.FreshnessMetrics,
 	)
+	if err != nil {
+		return nil, fmt.Errorf("build repository delta source: %w", err)
+	}
 
 	rc := NewRepositoryController(
 		provisioningClient,

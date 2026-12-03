@@ -72,8 +72,7 @@ func TestOptionsSupplyWhatLoopbackClientsCannotBuild(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, connectionGVR, listedFor)
 		require.Same(t, lister, got.Keys)
-		relist, freshness := metrics.Get()
-		require.Same(t, relist, got.RelistMetrics)
+		_, freshness := metrics.Get()
 		require.Same(t, freshness, got.FreshnessMetrics)
 	})
 

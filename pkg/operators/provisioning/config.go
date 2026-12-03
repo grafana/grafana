@@ -349,7 +349,8 @@ func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
 	if err != nil {
 		return controller.Deps{}, fmt.Errorf("failed to create provisioning client: %w", err)
 	}
-	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
+	metrics, _ := c.sharedInformerMetrics()
+	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer, Metrics: metrics}, nil
 }
 
 var sdkInformerSupplier = operator.NewSelectingInformerSupplier(
@@ -375,17 +376,22 @@ func (c *ProvisioningRunner) ControllerInformer(gvr schema.GroupVersionResource)
 	if err != nil {
 		return controller.Informer{}, err
 	}
-	if c.informerMetrics == nil {
-		c.informerMetrics = informer.NewControllerMetrics(c.Registerer)
-	}
-	relist, freshness := c.informerMetrics.Get()
+	_, freshness := c.sharedInformerMetrics()
 	return controller.Informer{
 		Keys:             keys,
-		RelistMetrics:    relist,
 		FreshnessMetrics: freshness,
 		ResyncInterval:   c.Options.Resync,
 		DrainTimeout:     c.Options.DrainTimeout,
 	}, nil
+}
+
+// sharedInformerMetrics returns the collectors every delta source of the process reports on. They register on
+// first use, so a process that runs no controller registers nothing.
+func (c *ProvisioningRunner) sharedInformerMetrics() (informer.Metrics, *operator.FreshnessMetrics) {
+	if c.informerMetrics == nil {
+		c.informerMetrics = informer.NewControllerMetrics(c.Registerer)
+	}
+	return c.informerMetrics.Get()
 }
 
 func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
