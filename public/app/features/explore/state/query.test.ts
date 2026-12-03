@@ -340,9 +340,10 @@ describe('runQueries', () => {
     await Promise.all([dispatch(runQueries({ exploreId: 'left' })), dispatch(runQueries({ exploreId: 'left' }))]);
 
     expect(query).toHaveBeenCalledTimes(1);
+    expect(richHistory.addToRichHistory).toHaveBeenCalledTimes(1);
   });
 
-  it('does not query when cancelled while setting up, and the next run still does', async () => {
+  it('neither queries nor records history when cancelled while setting up, and the next run does both', async () => {
     const query = jest.fn().mockReturnValue(of({ data: [] }));
     const { dispatch } = configureStore({
       ...defaultInitialState,
@@ -361,9 +362,11 @@ describe('runQueries', () => {
     dispatch(cancelQueries('left'));
     await run;
     expect(query).not.toHaveBeenCalled();
+    expect(richHistory.addToRichHistory).not.toHaveBeenCalled();
 
     await dispatch(runQueries({ exploreId: 'left' }));
     expect(query).toHaveBeenCalledTimes(1);
+    expect(richHistory.addToRichHistory).toHaveBeenCalledTimes(1);
   });
 });
 
