@@ -126,7 +126,13 @@ func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenE
 		signed := sign(podBase)
 		p.pods = &podSet{resolver: resolver, host: c.PodsDNS}
 		p.podProxy = newReverseProxy(logger, signed, func(r *http.Request) *url.URL { return podTargetFrom(r.Context()) })
-		p.podClient = &http.Client{Transport: signed}
+		p.podClient = &http.Client{
+			Transport: signed,
+			// The signer adds the token on every hop, and Go keeps X-Access-Token
+			// across a redirect to another host, so a redirect is an answer,
+			// never followed.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 		p.podScheme = c.URL.Scheme
 		p.podPort = c.URL.Port()
 	}

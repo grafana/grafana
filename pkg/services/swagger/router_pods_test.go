@@ -227,3 +227,28 @@ func TestRouterPodsPage(t *testing.T) {
 	require.Contains(t, body, "<li>drifts</li>")
 	require.False(t, strings.Contains(body, "<li>same</li>"))
 }
+
+// A pod that redirects must not be followed: the token would go to the new host.
+func TestRouterPodsDoNotFollowRedirects(t *testing.T) {
+	var elsewhere atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Access-Token") != "" {
+			elsewhere.Add(1)
+		}
+	}))
+	t.Cleanup(target.Close)
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	pod := httptest.NewUnstartedServer(http.RedirectHandler(target.URL, http.StatusFound))
+	pod.Listener.Close()
+	pod.Listener = l
+	pod.Start()
+	t.Cleanup(pod.Close)
+
+	p := newTestPodProxy(t, port, "127.0.0.1")
+	st := p.fetchPod(context.Background(), "127.0.0.1")
+	require.Equal(t, "status 302", st.Err)
+	require.Zero(t, elsewhere.Load(), "the token was sent to the redirect's target")
+}
