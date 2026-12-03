@@ -127,17 +127,28 @@ func newRequesterStore() (*terminatingStore, *fakeStatusStore, *cascadeDeleteSto
 }
 
 func TestCascadeDelete_RecordsTheRequesterInStatus(t *testing.T) {
-	setRequesterToggles(t, true)
-	store, _, s := newRequesterStore()
+	serviceAccount := &identity.StaticRequester{Type: authlib.TypeServiceAccount, UserID: 9, UserUID: "sa-1", OrgID: 1}
+	tests := []struct {
+		name string
+		user identity.Requester
+		want foldersv1.FolderCascadeDeleteRequester
+	}{
+		{"user", requesterUser, foldersv1.FolderCascadeDeleteRequester{Sub: "user:7", Identifier: "fg57", Type: foldersv1.FolderCascadeDeleteRequesterTypeUser}},
+		{"service account", serviceAccount, foldersv1.FolderCascadeDeleteRequester{Sub: "service-account:9", Identifier: "sa-1", Type: foldersv1.FolderCascadeDeleteRequesterTypeServiceAccount}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setRequesterToggles(t, true)
+			store, _, s := newRequesterStore()
 
-	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
-	require.NoError(t, err)
+			_, _, err := s.Delete(requesterCtx(tt.user), "root", nil, forceDelete())
+			require.NoError(t, err)
 
-	got := store.existing["root"].Status.CascadeDelete
-	require.NotNil(t, got)
-	require.Equal(t, cascadeDeleteRequesterOf(requesterUser), got.Requester)
-	require.Equal(t, foldersv1.FolderCascadeDeleteRequesterTypeUser, got.Requester.Type)
-	require.Equal(t, "fg57", got.Requester.Identifier)
+			got := store.existing["root"].Status.CascadeDelete
+			require.NotNil(t, got)
+			require.Equal(t, &tt.want, got.Requester)
+		})
+	}
 }
 
 func TestCascadeDelete_StampsTheRequesterBeforeTheDelete(t *testing.T) {
