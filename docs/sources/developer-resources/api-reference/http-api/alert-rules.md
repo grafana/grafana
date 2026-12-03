@@ -62,7 +62,7 @@ An `AlertRule` resource contains the following fields in `metadata`, `spec`, and
 
 - **`metadata.name`:** Required on legacy storage; optional if unified storage is enabled and `metadata.generateName` is set. Identifies the rule UID in request paths.
 - **`metadata.annotations["grafana.app/folder"]`:** Required. UID of the folder that contains the rule.
-- **`metadata.annotations["grafana.com/provenance"]`:** Optional. Set to `api` to mark the rule as provisioned so it can't be edited in the Grafana UI, or omit it to allow UI edits.
+- **`metadata.annotations["grafana.com/provenance"]`:** Optional. On create, set it to `api` to mark the rule as provisioned so it can't be edited in the Grafana UI, or omit it to allow UI edits. On update, omitting it doesn't change a provisioned rule. To make a provisioned rule editable in the UI again, remove the `grafana.app/managedBy` and `grafana.app/managerId` annotations and set this annotation to `""`. This requires the `alert.provisioning.provenance:write`, `alert.provisioning:write`, or `alert.rules.provisioning:write` permission, and isn't allowed for rules provisioned from files or a Git repository, which return `409 Conflict`.
 - **`spec.title`:** Required. Display title of the alert rule (up to 190 characters).
 - **`spec.trigger.interval`:** Required. Evaluation interval as a Prometheus duration string, such as `1m`, that is a multiple of your instance's base evaluation interval.
 - **`spec.expressions`:** Required. Map of query and expression nodes keyed by `refId` (for example, `A`, `B`, `C`). Exactly one expression must set `"source": true` to mark the alert condition. Omit `datasourceUID` on server-side expression nodes (`__expr__`).
@@ -966,7 +966,7 @@ When you migrate, consider the following differences:
 - **One resource per rule:** You no longer need to `PUT` an entire rule group to change evaluation intervals or rule membership. Each rule sets its own `spec.trigger.interval`, and ordered evaluation across rules uses `RuleSequence`.
 - **Metadata placement:** `uid` moves to `metadata.name`, `folderUID` moves to `metadata.annotations["grafana.app/folder"]`, and optimistic concurrency uses `metadata.resourceVersion`.
 - **Expressions map:** The legacy `data` array and top-level `condition` string become `spec.expressions`, a map keyed by `refId` where the alert condition or recorded query sets `"source": true` and `relativeTimeRange` uses duration strings (such as `"from": "5m", "to": "0s"`) instead of integer seconds.
-- **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` to lock a rule from UI edits, or omit the annotation to allow UI edits.
+- **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` when you create a rule to lock it from UI edits, or omit the annotation to allow UI edits. To unlock an existing rule, update it with the `grafana.app/managedBy` and `grafana.app/managerId` annotations removed and `grafana.com/provenance` set to `""`. Omitting the annotations on update doesn't unlock the rule.
 - **Notification endpoints:** Contact points, notification policies, templates, and mute timings are managed through the [Alert notifications HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-notifications/).
 
 ## Related resources
