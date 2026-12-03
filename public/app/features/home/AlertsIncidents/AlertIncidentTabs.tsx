@@ -56,7 +56,7 @@ export function AlertIncidentTabs({
 
   const [storedTab, setActiveTab] = useStoredString(ALERTS_INCIDENTS_TAB_STORAGE_KEY, '');
   const onCall = useMyShifts();
-  const { count, hasAlerts, hasTeams, teamsLoading, loading, viewAllHref, error } = alertsData;
+  const { count, hasAlerts, hasOwnScope, ownScopeLoading, loading, viewAllHref, error } = alertsData;
   const {
     loading: incidentsLoading,
     error: incidentsError,
@@ -66,8 +66,8 @@ export function AlertIncidentTabs({
     canAccess: incidentsCanAccess,
   } = incidentsData;
   // Kept here rather than in the dropdown, which only renders for the active tab.
-  // The alerts dropdown waits for teams: until then it's unknown whether its default is "Your teams".
-  const loadAlertOptions = useAlertFilterOptions(canViewAlerts && !teamsLoading);
+  // The alerts dropdown waits for the user's own scope: until then it's unknown whether its default is "Your teams".
+  const loadAlertOptions = useAlertFilterOptions(canViewAlerts && !ownScopeLoading);
   const loadIncidentOptions = useIncidentFilterOptions(canViewIncidents);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ export function AlertIncidentTabs({
           loadOptions={loadAlertOptions}
           selected={alertsFilter}
           onChange={onAlertsFilterChange}
-          offersYourTeams={hasTeams}
+          offersYourTeams={hasOwnScope}
           allOptionLabel={t('home.alerts-incidents.alert-filter-all', 'All alerts')}
           ariaLabel={t('home.alerts-incidents.alert-filter-label', 'Filter alerts by label')}
         />

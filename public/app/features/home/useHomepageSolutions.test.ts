@@ -205,33 +205,40 @@ describe('useHomepageSolutions', () => {
       scope: { job: ['canary'], instance: [], probe: [] },
       detect: detectSynthetics,
     },
-  ])('recreates only the $solution solution when its filter changes', ({ solution: id, index, scope, detect }) => {
-    mockFactories[id].mockImplementation(() => solution(id, 'active'));
-    const { result } = renderHook(() => useHomepageSolutions());
-    const first = result.current;
+  ])(
+    'recreates only the $solution solution when its filter changes',
+    async ({ solution: id, index, scope, detect }) => {
+      mockFactories[id].mockImplementation(() => solution(id, 'active'));
+      const { result } = renderHook(() => useHomepageSolutions());
+      const first = result.current;
 
-    act(() => {
-      store.set(
-        solutionFilterStorageKey(id),
-        JSON.stringify({ datasourceUid: 'prometheus', datasourceName: 'Prometheus', ...scope })
-      );
-    });
+      act(() => {
+        store.set(
+          solutionFilterStorageKey(id),
+          JSON.stringify({ datasourceUid: 'prometheus', datasourceName: 'Prometheus', ...scope })
+        );
+      });
 
-    expect(mockFactories[id]).toHaveBeenCalledTimes(2);
-    expect(mockFactories[id]).toHaveBeenLastCalledWith(
-      { datasourceUid: 'prometheus', datasourceName: 'Prometheus', ...scope },
-      detect
-    );
-    result.current.solutions.forEach((current, i) => {
-      if (i === index) {
-        expect(current).not.toBe(first.solutions[i]);
-      } else {
-        expect(current).toBe(first.solutions[i]);
+      expect(mockFactories[id]).toHaveBeenCalledTimes(2);
+      const [given, sharedDetect] = mockFactories[id].mock.calls.at(-1) ?? [];
+      expect(sharedDetect).toBe(detect);
+      // Kubernetes takes its scope as a lookup by datasource; the others take the stored filter itself.
+      expect(typeof given === 'function' ? await given(datasource) : given).toEqual({
+        datasourceUid: 'prometheus',
+        datasourceName: 'Prometheus',
+        ...scope,
+      });
+      result.current.solutions.forEach((current, i) => {
+        if (i === index) {
+          expect(current).not.toBe(first.solutions[i]);
+        } else {
+          expect(current).toBe(first.solutions[i]);
+        }
+      });
+      expect(result.current.signals).toBe(first.signals);
+      for (const other of Object.keys(mockFactories) as SolutionId[]) {
+        expect(mockFactories[other]).toHaveBeenCalledTimes(other === id ? 2 : 1);
       }
-    });
-    expect(result.current.signals).toBe(first.signals);
-    for (const other of Object.keys(mockFactories) as SolutionId[]) {
-      expect(mockFactories[other]).toHaveBeenCalledTimes(other === id ? 2 : 1);
     }
-  });
+  );
 });

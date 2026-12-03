@@ -5,7 +5,7 @@ import { useStoredString } from 'app/core/hooks/useStored';
 
 import { SOLUTION_IDS } from './solutions/constants';
 import { detectIrmSignal } from './solutions/irmSignal';
-import { parseKubernetesFilter } from './solutions/kubernetesFilter';
+import { kubernetesScope } from './solutions/kubernetesFilter';
 import { kubernetesDetection, kubernetesSolution } from './solutions/kubernetesSolution';
 import { logsSolution } from './solutions/logsSolution';
 import { parseMetricsFilter } from './solutions/metricsFilter';
@@ -67,7 +67,7 @@ export function useHomepageSolutions(): HomepageSolutions {
 
   // Saving or clearing a filter recreates only its solution, so every consumer re-reads its facts.
   const kubernetes = useMemo(
-    () => kubernetesSolution(parseKubernetesFilter(rawKubernetesFilter), shared.detectKubernetes),
+    () => kubernetesSolution(kubernetesScope(rawKubernetesFilter), shared.detectKubernetes),
     [rawKubernetesFilter, shared]
   );
   const metrics = useMemo(

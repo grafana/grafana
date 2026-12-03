@@ -46,7 +46,7 @@ function severityLabel(level?: SeverityLevel): string {
  * "your teams" default filter, so the copy names the picked label instead
  * of claiming it's the user's own teams.
  */
-function emptyMessage(filterScope: FilterScope, hasTeams: boolean): string {
+function emptyMessage(filterScope: FilterScope, hasOwnScope: boolean): string {
   switch (filterScope.kind) {
     case 'all':
       return t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
@@ -56,7 +56,7 @@ function emptyMessage(filterScope: FilterScope, hasTeams: boolean): string {
         interpolation: { escapeValue: false },
       });
     case 'default':
-      return hasTeams
+      return hasOwnScope
         ? t('home.firing-alerts-card.empty-teams', 'All clear! No alerts are firing for your teams.')
         : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
   }
@@ -64,7 +64,7 @@ function emptyMessage(filterScope: FilterScope, hasTeams: boolean): string {
 
 /** Render-only card body; data comes from useFiringAlerts so callers control where the hook runs. */
 export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
-  const { visibleAlerts, hasTeams, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
+  const { visibleAlerts, hasOwnScope, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
 
   return (
     <SummaryCard
@@ -99,7 +99,7 @@ export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
           />
         );
       }}
-      emptyMessage={emptyMessage(filterScope, hasTeams)}
+      emptyMessage={emptyMessage(filterScope, hasOwnScope)}
       emptyImage={<AllClearGrot />}
       emptyAction={
         canCreate ? (

@@ -104,7 +104,11 @@ export function syntheticsSolution(
         return null;
       }
       if (usage.checks <= 0) {
-        return noMatchStats(filter, datasource, t('home.solutions.synthetics.filter.no-match', 'All checks ignored'));
+        const ds = await datasource();
+        return noMatchStats(
+          ds !== null && scopeFor(filter, ds) !== null,
+          t('home.solutions.synthetics.filter.no-match', 'All checks ignored')
+        );
       }
       const checkCount = Math.ceil(usage.checks);
       return {

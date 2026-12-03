@@ -3,10 +3,10 @@ import { uniq } from 'lodash';
 import { useMemo } from 'react';
 import { useAsync } from 'react-use';
 
+import { escapeRegex } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
 import { useFlagGrafanaMultiTenantHomepage } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
-import { alertmanagerApi } from 'app/features/alerting/unified/api/alertmanagerApi';
 import { canonicalSeverity } from 'app/features/alerting/unified/triage/scene/filters/severity';
 import { matcherToMatcherField } from 'app/features/alerting/unified/utils/alertmanager';
 import { ALERTMANAGER_NAME_QUERY_KEY, GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
@@ -17,8 +17,11 @@ import { type AlertmanagerAlert, type Matcher } from 'app/plugins/datasource/ale
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
+import { ownedNamespaces } from '../ownedScope';
+
 import { HOME_CARD_MAX_ITEMS } from './constants';
 import { type FilterScope, type FilterSelection, resolveFilterScope } from './filterSelection';
+import { firingAlertsApi } from './firingAlertsApi';
 import { severityLevelRank } from './severity';
 
 /** Canonical severity level for an alert, tolerant of a missing severity label so the card never crashes. */
@@ -44,47 +47,94 @@ function toTolerantPattern(teamName: string): string | null {
   return runs && SEPARATORS + runs.join(SEPARATORS) + SEPARATORS;
 }
 
-// Alertmanager takes matchers only in the query string. Past this many encoded characters the own-teams
-// filter runs in the browser, keeping the request line well under proxy limits like nginx's 8 KiB default.
-const MAX_SERVER_TEAM_FILTER_LENGTH = 4096;
+// Alertmanager takes matchers only in the query string. A matcher of up to this many encoded
+// characters keeps the request line well under proxy limits like nginx's 8 KiB default.
+const MAX_SERVER_FILTER_LENGTH = 4096;
 
-/** `matchers` go to Alertmanager; `clientTeamPattern`, when set, is matched against each fetched alert's team label. */
-type AlertFilter = { matchers: Matcher[]; clientTeamPattern?: string };
+function fitsRequestLine(matcher: Matcher): boolean {
+  return encodeURIComponent(encodeMatcher(matcherToMatcherField(matcher))).length <= MAX_SERVER_FILTER_LENGTH;
+}
 
-function buildTolerantTeamFilter(teamNames: string[]): AlertFilter {
+/**
+ * Each entry of `requests` is the matchers of one request, and the alerts shown are the ones any
+ * of them returns. `clientTeamPattern`, when set, is matched against each fetched alert's team label.
+ */
+type AlertFilter = { requests: Matcher[][]; clientTeamPattern?: string };
+
+// One request without a matcher: every firing alert.
+const EVERY_ALERT: Matcher[][] = [[]];
+
+// Alertmanager ANDs the matchers of a request, so matchers that widen each other each go in a
+// request of their own. With nothing to match, the one request is for every alert.
+function requestPerMatcher(matchers: Matcher[]): Matcher[][] {
+  return matchers.length > 0 ? matchers.map((matcher) => [matcher]) : EVERY_ALERT;
+}
+
+/**
+ * One regex matcher for the namespaces the user's teams own, split wherever it would outgrow the
+ * request line: fetching every alert to filter in the browser is megabytes on a large stack.
+ */
+function buildNamespaceMatchers(namespaces: string[]): Matcher[] {
+  const toMatcher = (names: string[]): Matcher => ({
+    name: 'namespace',
+    value: names.map(escapeRegex).join('|'),
+    isRegex: true,
+    isEqual: true,
+  });
+  const matchers: Matcher[] = [];
+  let chunk: string[] = [];
+  for (const namespace of namespaces) {
+    if (chunk.length > 0 && !fitsRequestLine(toMatcher([...chunk, namespace]))) {
+      matchers.push(toMatcher(chunk));
+      chunk = [];
+    }
+    chunk.push(namespace);
+  }
+  return chunk.length > 0 ? [...matchers, toMatcher(chunk)] : matchers;
+}
+
+/** The user's own alerts: those labelled with one of their teams, and those in a namespace their teams own. */
+function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[]): AlertFilter {
   const patterns = uniq(teamNames.map(toTolerantPattern).filter((p): p is string => p !== null));
   if (patterns.length === 0) {
-    return { matchers: [] };
+    return { requests: requestPerMatcher(namespaceMatchers) };
   }
   const pattern = patterns.join('|');
   // (?i) (a Go RE2 inline flag): the label's casing is as unpredictable as its separators.
-  const matcher = { name: 'team', value: `(?i)${pattern}`, isRegex: true, isEqual: true };
-  const encodedLength = encodeURIComponent(encodeMatcher(matcherToMatcherField(matcher))).length;
-  return encodedLength <= MAX_SERVER_TEAM_FILTER_LENGTH
-    ? { matchers: [matcher] }
-    : { matchers: [], clientTeamPattern: pattern };
+  const teamMatcher = { name: 'team', value: `(?i)${pattern}`, isRegex: true, isEqual: true };
+  // Past the limit the own-teams filter runs in the browser, on a request for every alert; that
+  // request already holds the alerts in owned namespaces.
+  return fitsRequestLine(teamMatcher)
+    ? { requests: requestPerMatcher([teamMatcher, ...namespaceMatchers]) }
+    : { requests: EVERY_ALERT, clientTeamPattern: pattern };
 }
 
 /**
  * How to filter for the current dropdown selection:
  * an explicit "All" pick means no filter at all, a picked label wins next,
- * and with no selection we fall back to the user's own teams when they have any.
+ * and with no selection we fall back to the user's own teams and the namespaces
+ * those teams own, when they have any.
  */
-function resolveAlertFilter(scope: FilterScope, userTeamNames: string[]): AlertFilter {
+function resolveAlertFilter(scope: FilterScope, userTeamNames: string[], namespaceMatchers: Matcher[]): AlertFilter {
   switch (scope.kind) {
     case 'all':
-      return { matchers: [] };
+      return { requests: EVERY_ALERT };
     case 'label':
       // Picks are labels set on real rules, so they're matched exactly.
-      return { matchers: [{ name: scope.label.key, value: scope.label.value, isRegex: false, isEqual: true }] };
+      return {
+        requests: [[{ name: scope.label.key, value: scope.label.value, isRegex: false, isEqual: true }]],
+      };
     case 'default':
       // The `team` alert label is free-form — typically some slugged or re-cased variant
       // of the Grafana team name — so the own-teams default matches tolerantly.
-      return buildTolerantTeamFilter(userTeamNames);
+      return buildOwnScopeFilter(userTeamNames, namespaceMatchers);
   }
 }
 
 export type FiringAlertsData = ReturnType<typeof useFiringAlerts>;
+
+// A stable empty list, so the memos reading the owned namespaces do not rerun on every render.
+const NO_NAMESPACES: string[] = [];
 
 /**
  * All data fetching and derived state for the homepage Firing alerts view.
@@ -113,27 +163,34 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     return Array.isArray(result) ? result : [];
   }, [shouldLoadTeams]);
 
+  // Namespaces the user's teams own, per the Knowledge Graph; none while that scope is off.
+  const { value: namespaces = NO_NAMESPACES, loading: namespacesLoading } = useAsync(
+    async () => (enabled ? ownedNamespaces() : NO_NAMESPACES),
+    [enabled]
+  );
+  // Splitting a long list encodes it again for each namespace, too much to redo on every render.
+  const namespaceMatchers = useMemo(() => buildNamespaceMatchers(namespaces), [namespaces]);
+
   const teamNames = (teams ?? []).map((t) => t.name);
-  const hasTeams = teamNames.length > 0;
+  // Owned namespaces make the default scope the user's own even without a Grafana team.
+  const hasOwnScope = teamNames.length > 0 || namespaces.length > 0;
+  // Whether the default scope is the user's own is unknown until both lookups settle.
+  const ownScopeLoading = teamsLoading || namespacesLoading;
 
   const filterScope = resolveFilterScope(selectedFilter);
   // No memo needed: RTK Query serializes query args, and the client pattern is a string compared by value.
-  const { matchers, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames);
+  const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames, namespaceMatchers);
+  // Only the default scope needs the owned namespaces before its requests can be built.
+  const filterLoading = teamsLoading || (filterScope.kind === 'default' && namespacesLoading);
 
+  // currentData is undefined until the current scope's alerts arrive, so another scope's alerts are
+  // never counted as this one's.
   const {
-    data: fetchedAlerts,
+    currentData: fetchedAlerts,
     isFetching: alertsLoading,
     error,
     refetch,
-  } = alertmanagerApi.useGetAlertmanagerAlertsQuery(
-    !enabled || teamsLoading
-      ? skipToken
-      : {
-          amSourceName: GRAFANA_RULES_SOURCE_NAME,
-          filter: { active: true, silenced: false, inhibited: false, matchers },
-          showErrorAlert: false,
-        }
-  );
+  } = firingAlertsApi.useGetHomeFiringAlertsQuery(!enabled || filterLoading ? skipToken : { requests });
 
   const alerts = useMemo(() => {
     if (!fetchedAlerts || !clientTeamPattern) {
@@ -141,11 +198,15 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     }
     // `u` for the \p{...} classes and `i` for RE2's (?i); anchored like Alertmanager's regex matchers.
     const teamRegex = new RegExp(`^(?:${clientTeamPattern})$`, 'iu');
-    return fetchedAlerts.filter((alert) => teamRegex.test(alert.labels.team ?? ''));
-  }, [fetchedAlerts, clientTeamPattern]);
+    // The request for every alert returns the ones in owned namespaces too, so they are kept here.
+    const owned = new Set(namespaces);
+    return fetchedAlerts.filter(
+      (alert) => teamRegex.test(alert.labels.team ?? '') || owned.has(alert.labels.namespace ?? '')
+    );
+  }, [fetchedAlerts, clientTeamPattern, namespaces]);
 
   // enabled && ... so the useAsync microtask tick doesn't report loading for gated users
-  const loading = enabled && (teamsLoading || alertsLoading);
+  const loading = enabled && (filterLoading || alertsLoading);
 
   // Severity and timestamp are derived once per alert so the sort comparator,
   // the header's severity counts, and the rows don't recompute them.
@@ -184,8 +245,8 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     criticalCount,
     highCount,
     hasAlerts,
-    hasTeams,
-    teamsLoading: enabled && teamsLoading,
+    hasOwnScope,
+    ownScopeLoading: enabled && ownScopeLoading,
     // Echoed back so the card can scope its empty message to the picked label.
     filterScope,
     enabled,

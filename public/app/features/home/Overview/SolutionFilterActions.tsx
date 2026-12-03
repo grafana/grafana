@@ -9,7 +9,14 @@ import { useStoredString } from 'app/core/hooks/useStored';
 
 import { ctaClicked, solutionFilterChanged } from '../analytics/main';
 import { type SolutionFilterChanged } from '../analytics/types';
-import { type DatasourceBoundFilter, scopeFor, solutionFilterStorageKey } from '../solutions/solutionFilter';
+import {
+  type DatasourceBoundFilter,
+  readStoredScope,
+  scopeFor,
+  solutionFilterStorageKey,
+  type StoredScope,
+  WHOLE_FLEET,
+} from '../solutions/solutionFilter';
 import { type SolutionId } from '../solutions/types';
 
 /** What a solution contributes to the shared filter dialog. The scope is its stored filter minus the datasource binding. */
@@ -30,6 +37,15 @@ export interface SolutionFilterSpec<TScope extends FieldValues> {
   customized: (scope: TScope) => string;
 }
 
+/** A scope the card applies while nothing is stored, e.g. what the user's teams own. */
+export interface DefaultScope<TScope extends FieldValues> {
+  scope: DefaultValues<TScope>;
+  /** Gear tooltip while the default applies. */
+  appliedLabel: string;
+  /** Label of the dialog action that returns to the default. */
+  restoreLabel: string;
+}
+
 /** Props every card filter control takes; the card renders it once the solution's datasource resolved. */
 export interface CardFilterActionsProps {
   /** Datasource the card reads; a filter saved for another one is shown as not applied. */
@@ -43,6 +59,8 @@ interface SolutionFilterActionsProps<TScope extends FieldValues> extends CardFil
   title: string;
   /** The dialog's fields, registered on the form; each field carries its own validation rule. */
   children: (form: UseFormReturn<TScope>) => ReactNode;
+  /** Applied while nothing is stored; saving a filter or clearing the card replaces it. */
+  defaultScope?: DefaultScope<TScope> | null;
 }
 
 export function SolutionFilterActions<TScope extends FieldValues>({
@@ -51,11 +69,14 @@ export function SolutionFilterActions<TScope extends FieldValues>({
   openLabel,
   title,
   children,
+  defaultScope = null,
 }: SolutionFilterActionsProps<TScope>) {
   const styles = useStyles2(getStyles);
   const [raw] = useStoredString(solutionFilterStorageKey(spec.solution), '');
-  const filter = useMemo(() => spec.parse(raw), [spec, raw]);
+  const stored = useMemo(() => readStoredScope(raw, spec.parse), [spec, raw]);
+  const filter = stored.kind === 'filter' ? stored.filter : null;
   const applied = scopeFor(filter, datasource);
+  const appliedDefault = stored.kind === 'default' ? defaultScope : null;
   const [open, setOpen] = useState(false);
 
   return (
@@ -81,9 +102,9 @@ export function SolutionFilterActions<TScope extends FieldValues>({
                 summary: spec.summarize(applied),
                 interpolation: { escapeValue: false },
               })
-            : openLabel
+            : (appliedDefault?.appliedLabel ?? openLabel)
         }
-        className={applied ? styles.applied : undefined}
+        className={applied || appliedDefault ? styles.applied : undefined}
         onClick={() => {
           setOpen(true);
           ctaClicked({
@@ -98,7 +119,8 @@ export function SolutionFilterActions<TScope extends FieldValues>({
         <SolutionFilterModal
           spec={spec}
           datasource={datasource}
-          filter={filter}
+          stored={stored}
+          defaultScope={defaultScope}
           title={title}
           onClose={() => setOpen(false)}
         >
@@ -112,7 +134,8 @@ export function SolutionFilterActions<TScope extends FieldValues>({
 interface SolutionFilterModalProps<TScope extends FieldValues> {
   spec: SolutionFilterSpec<TScope>;
   datasource: DataSourceInstanceListItem;
-  filter: (DatasourceBoundFilter & TScope) | null;
+  stored: StoredScope<DatasourceBoundFilter & TScope>;
+  defaultScope: DefaultScope<TScope> | null;
   title: string;
   onClose: () => void;
   children: (form: UseFormReturn<TScope>) => ReactNode;
@@ -122,13 +145,20 @@ interface SolutionFilterModalProps<TScope extends FieldValues> {
 function SolutionFilterModal<TScope extends FieldValues>({
   spec,
   datasource,
-  filter,
+  stored,
+  defaultScope,
   title,
   onClose,
   children,
 }: SolutionFilterModalProps<TScope>) {
+  const filter = stored.kind === 'filter' ? stored.filter : null;
+  // While nothing is stored the default is what the card applies, so the dialog starts from it.
+  const appliedDefault = stored.kind === 'default' ? defaultScope : null;
   // Fields validate as they change, so a mistake shows where it is made.
-  const form = useForm<TScope>({ defaultValues: spec.defaultValues(filter), mode: 'onChange' });
+  const form = useForm<TScope>({
+    defaultValues: appliedDefault?.scope ?? spec.defaultValues(filter),
+    mode: 'onChange',
+  });
   const values = form.watch();
   const [error, setError] = useState<string | null>(null);
 
@@ -159,7 +189,27 @@ function SolutionFilterModal<TScope extends FieldValues>({
       spec.customized(scope)
     )
   );
-  const clear = () => persist(() => store.delete(storageKey), 'cleared', '');
+  // Deleting the key brings a default back, so with one in play "clear" stores the whole-fleet
+  // pick in the filter's place.
+  const clear = () =>
+    persist(
+      () => (defaultScope ? store.set(storageKey, WHOLE_FLEET, { throwOnFailure: true }) : store.delete(storageKey)),
+      'cleared',
+      ''
+    );
+  const restoreDefault = () => persist(() => store.delete(storageKey), 'restored', '');
+
+  const clearButton = (filter || appliedDefault) && (
+    <Button variant="secondary" fill="outline" onClick={clear}>
+      <Trans i18nKey="home.solutions.filter.clear">Clear filters</Trans>
+    </Button>
+  );
+  // The way back to the default, once something is stored in its place.
+  const restoreButton = defaultScope && stored.kind !== 'default' && (
+    <Button variant="secondary" fill="outline" onClick={restoreDefault}>
+      {defaultScope.restoreLabel}
+    </Button>
+  );
 
   return (
     <Modal isOpen title={title} onDismiss={onClose}>
@@ -170,10 +220,11 @@ function SolutionFilterModal<TScope extends FieldValues>({
         </Stack>
         <Modal.ButtonRow
           leftItems={
-            filter && (
-              <Button variant="secondary" fill="outline" onClick={clear}>
-                <Trans i18nKey="home.solutions.filter.clear">Clear filters</Trans>
-              </Button>
+            (clearButton || restoreButton) && (
+              <>
+                {clearButton}
+                {restoreButton}
+              </>
             )
           }
         >

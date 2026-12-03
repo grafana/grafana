@@ -9,6 +9,7 @@ import { Combobox, Field, MultiCombobox } from '@grafana/ui';
 import { hasSelection, type KubernetesScope } from '../solutions/kubernetesData';
 import {
   fetchKubernetesLabelValues,
+  ownedKubernetesScope,
   parseKubernetesFilter,
   summarizeKubernetesFilter,
 } from '../solutions/kubernetesFilter';
@@ -48,12 +49,25 @@ const spec: SolutionFilterSpec<KubernetesScope> = {
 };
 
 export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) {
+  // The namespaces the user's teams own are the card's scope until a filter is stored.
+  const { value: owned = null } = useAsync(ownedKubernetesScope, []);
   return (
     <SolutionFilterActions
       spec={spec}
       datasource={datasource}
       openLabel={t('home.solutions.kubernetes.filter.open', 'Filter by cluster, namespace, or node')}
       title={t('home.solutions.kubernetes.filter.title', 'Filter Kubernetes Monitoring')}
+      defaultScope={
+        owned && {
+          scope: owned,
+          appliedLabel: t('home.solutions.kubernetes.filter.owned-applied', '', {
+            count: owned.namespaces.length,
+            defaultValue_one: "Edit filters (your teams' namespace)",
+            defaultValue_other: "Edit filters (your teams' {{count}} namespaces)",
+          }),
+          restoreLabel: t('home.solutions.kubernetes.filter.owned-restore', "Use my teams' namespaces"),
+        }
+      }
     >
       {(form) => <KubernetesFilterFields datasource={datasource} form={form} />}
     </SolutionFilterActions>

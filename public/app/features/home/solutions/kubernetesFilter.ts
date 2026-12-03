@@ -1,10 +1,19 @@
 import * as z from 'zod/mini';
 
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
-import { hasSelection } from './kubernetesData';
+import { ownedNamespaces } from '../ownedScope';
+
+import { hasSelection, type KubernetesScope } from './kubernetesData';
 import { fetchLabelValues } from './promQuery';
-import { DatasourceBoundFilterSchema, parseStoredFilter, TrimmedValues } from './solutionFilter';
+import {
+  DatasourceBoundFilterSchema,
+  parseStoredFilter,
+  readStoredScope,
+  scopeFor,
+  TrimmedValues,
+} from './solutionFilter';
 
 const KubernetesFilterSchema = z.extend(DatasourceBoundFilterSchema, {
   cluster: z.string().check(z.trim()),
@@ -17,6 +26,31 @@ export type KubernetesFilter = z.infer<typeof KubernetesFilterSchema>;
 /** Stored JSON → filter. Null for a missing/malformed value or an empty selection: both mean fleet-wide. */
 export function parseKubernetesFilter(raw: string | undefined): KubernetesFilter | null {
   return parseStoredFilter(raw, KubernetesFilterSchema, (filter) => !hasSelection(filter));
+}
+
+/** The namespaces the user's teams own, as the card's scope while no filter is stored; null when the Knowledge Graph reports none. */
+export async function ownedKubernetesScope(): Promise<KubernetesScope | null> {
+  const namespaces = await ownedNamespaces();
+  return namespaces.length > 0 ? { cluster: '', namespaces, nodes: [] } : null;
+}
+
+/**
+ * The scope the card applies on a datasource, for what is stored: the namespaces the user's teams
+ * own while nothing is, the whole fleet once they cleared the card, and a stored filter on the
+ * datasource it was saved for.
+ */
+export function kubernetesScope(
+  raw: string
+): (ds: Pick<DataSourceInstanceListItem, 'uid'>) => Promise<KubernetesScope | null> {
+  const stored = readStoredScope(raw, parseKubernetesFilter);
+  switch (stored.kind) {
+    case 'default':
+      return ownedKubernetesScope;
+    case 'all':
+      return async () => null;
+    case 'filter':
+      return async (ds) => scopeFor(stored.filter, ds);
+  }
 }
 
 /** Human summary for tooltips: non-empty parts joined with ' · '. */

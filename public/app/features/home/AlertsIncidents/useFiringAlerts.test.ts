@@ -1,17 +1,29 @@
 import { http, HttpResponse } from 'msw';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
-import { setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
+import { type AlertmanagerAlert } from 'app/plugins/datasource/alertmanager/types';
 import { AccessControlAction } from 'app/types/accessControl';
+
+import { knowledgeGraphDatasource, mockOwnedNamespaces } from '../mockKnowledgeGraphApi';
+import { resetOwnedScope } from '../ownedScope';
 
 import { makeAlert, mockAlerts, mockTeams } from './alertIncidentTabsTestUtils';
 import { HOME_CARD_MAX_ITEMS } from './constants';
+import { ALL_SCOPE } from './filterSelection';
 import { useFiringAlerts } from './useFiringAlerts';
+
+// The datasource registry is not available under Jest; the listing is stubbed for the Knowledge Graph lookup.
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  getDataSourceInstanceList: jest.fn(),
+  getDefaultDataSourceInstanceListItem: jest.fn(),
+}));
 
 setBackendSrv(backendSrv);
 setupMockServer();
@@ -19,6 +31,19 @@ setupMockServer();
 // Wire form of the tolerant pattern's separator gap: quoteWithEscape doubles
 // the backslashes when the matcher value is serialized into the filter param.
 const WIRE_SEP = '[^\\\\p{L}\\\\p{N}]*';
+
+/** Answers the alerts endpoint by the label its matcher names; returns the `filter` query params of each request received. */
+function mockAlertsByLabel(alerts: { team: AlertmanagerAlert[]; namespace: AlertmanagerAlert[] }) {
+  const requests: string[][] = [];
+  server.use(
+    http.get('/api/alertmanager/:datasourceUid/api/v2/alerts', ({ request }) => {
+      const filters = new URL(request.url).searchParams.getAll('filter');
+      requests.push(filters);
+      return HttpResponse.json(filters[0]?.startsWith('namespace') ? alerts.namespace : alerts.team);
+    })
+  );
+  return requests;
+}
 
 beforeEach(() => {
   jest
@@ -148,7 +173,7 @@ describe('useFiringAlerts', () => {
     expect(result.current.hasAlerts).toBe(false);
   });
 
-  it('sets hasTeams when the user belongs to teams', async () => {
+  it('sets hasOwnScope when the user belongs to teams', async () => {
     mockTeams([{ name: 'platform' }]);
     mockAlerts([]);
 
@@ -156,7 +181,7 @@ describe('useFiringAlerts', () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current.hasTeams).toBe(true);
+    expect(result.current.hasOwnScope).toBe(true);
   });
 
   it.each([
@@ -173,8 +198,27 @@ describe('useFiringAlerts', () => {
 
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).toEqual([]);
-    expect(result.current.hasTeams).toBe(false);
+    expect(result.current.hasOwnScope).toBe(false);
     await waitFor(() => expect(result.current.loading).toBe(false));
+  });
+
+  it('counts no alerts of another scope while the picked scope fails to load', async () => {
+    mockAlerts([makeAlert({ labels: { alertname: 'One' } }), makeAlert({ labels: { alertname: 'Two' } })]);
+    const { result, rerender } = renderHook(({ filter }) => useFiringAlerts(filter), {
+      wrapper: getWrapper({}),
+      initialProps: { filter: '' },
+    });
+    await waitFor(() => expect(result.current.count).toBe(2));
+
+    server.use(
+      http.get('/api/alertmanager/:datasourceUid/api/v2/alerts', () =>
+        HttpResponse.json({ message: 'nope' }, { status: 500 })
+      )
+    );
+    rerender({ filter: 'team:platform' });
+
+    await waitFor(() => expect(result.current.error).toMatchObject({ status: 500 }));
+    expect(result.current.count).toBe(0);
   });
 
   describe('team matchers', () => {
@@ -232,6 +276,135 @@ describe('useFiringAlerts', () => {
       await waitFor(() => expect(result.current.loading).toBe(false));
 
       expect(requests).toEqual([['team="team.one"']]);
+    });
+  });
+
+  describe('namespaces owned through the Knowledge Graph', () => {
+    beforeEach(() => {
+      resetOwnedScope();
+      setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
+      jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+      jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
+    });
+
+    afterEach(async () => {
+      // setTestFlags fires OpenFeature events that update React state while the hook is still mounted
+      // (RTL cleanup runs in a later afterEach).
+      await act(async () => {
+        setTestFlags({});
+      });
+    });
+
+    it('widens the own-teams default with alerts in owned namespaces, listing one that matches both once', async () => {
+      mockTeams([{ name: 'platform' }]);
+      mockOwnedNamespaces(['loki-dev', 'loki-prod']);
+      const both = makeAlert({
+        labels: { alertname: 'Own team in owned namespace', team: 'platform', namespace: 'loki-dev' },
+      });
+      const requests = mockAlertsByLabel({
+        team: [makeAlert({ labels: { alertname: 'Own team', team: 'platform' } }), both],
+        namespace: [makeAlert({ labels: { alertname: 'Owned namespace', namespace: 'loki-prod' } }), both],
+      });
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.count).toBe(3));
+
+      expect(result.current.visibleAlerts.map(({ alert }) => alert.labels.alertname).sort()).toEqual([
+        'Own team',
+        'Own team in owned namespace',
+        'Owned namespace',
+      ]);
+      // Alertmanager ANDs the matchers of one request, so the namespaces go in a request of their own.
+      expect(requests).toHaveLength(2);
+      expect(requests).toEqual(
+        expect.arrayContaining([[`team=~"(?i)${WIRE_SEP}platform${WIRE_SEP}"`], ['namespace=~"loki-dev|loki-prod"']])
+      );
+    });
+
+    it('asks only for the owned namespaces when the user has no team, and still calls the scope their own', async () => {
+      mockOwnedNamespaces(['loki-dev']);
+      const requests = mockAlertsByLabel({
+        team: [],
+        namespace: [makeAlert({ labels: { alertname: 'Owned namespace', namespace: 'loki-dev' } })],
+      });
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.count).toBe(1));
+
+      // No unfiltered request: it would return every alert in the org.
+      expect(requests).toEqual([['namespace=~"loki-dev"']]);
+      expect(result.current.hasOwnScope).toBe(true);
+    });
+
+    it.each([
+      { name: 'a picked label', selection: 'team:team.one', filters: ['team="team.one"'] },
+      { name: 'the "All" scope', selection: ALL_SCOPE, filters: [] },
+    ])('sends only its own request for $name', async ({ selection, filters }) => {
+      mockTeams([{ name: 'platform' }]);
+      mockOwnedNamespaces(['loki-dev']);
+      const requests = mockAlerts([]);
+
+      const { result } = renderHook(() => useFiringAlerts(selection), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(requests).toEqual([filters]);
+    });
+
+    it('splits a long namespace list across requests that each fit the request line', async () => {
+      const namespaces = Array.from({ length: 300 }, (_, i) => `team-${i}-service-with-a-long-descriptive-namespace`);
+      mockOwnedNamespaces(namespaces);
+      const requests = mockAlerts([]);
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(requests).toHaveLength(4);
+      for (const [filter] of requests) {
+        expect(encodeURIComponent(filter).length).toBeLessThanOrEqual(4096);
+      }
+      // Read back off the wire: every namespace is asked for, each exactly once.
+      const asked = requests.flatMap(([filter]) => filter.slice('namespace=~"'.length, -1).split('|'));
+      expect(asked.sort()).toEqual([...namespaces].sort());
+    });
+
+    it('unions the owned namespaces in the browser when the team matcher is too long for a request', async () => {
+      mockTeams(Array.from({ length: 50 }, (_, i) => ({ name: `Team ${i} Platform Ops` })));
+      mockOwnedNamespaces(['loki-dev']);
+      const requests = mockAlerts([
+        makeAlert({ labels: { alertname: 'Own team', team: 'team-3-platform-ops' } }),
+        makeAlert({ labels: { alertname: 'Owned namespace', namespace: 'loki-dev' } }),
+        makeAlert({ labels: { alertname: 'Neither', team: 'other', namespace: 'mimir-dev' } }),
+      ]);
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.count).toBe(2));
+
+      // The one unfiltered request already holds the alerts in owned namespaces.
+      expect(requests).toEqual([[]]);
+      expect(result.current.visibleAlerts.map(({ alert }) => alert.labels.alertname).sort()).toEqual([
+        'Own team',
+        'Owned namespace',
+      ]);
+    });
+
+    it('reports a failed owned-namespace request and loads its alerts on retry', async () => {
+      mockOwnedNamespaces(['loki-dev']);
+      server.use(
+        http.get('/api/alertmanager/:datasourceUid/api/v2/alerts', () =>
+          HttpResponse.json({ message: 'nope' }, { status: 500 })
+        )
+      );
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.error).toMatchObject({ status: 500 }));
+
+      mockAlerts([makeAlert({ labels: { alertname: 'Owned namespace', namespace: 'loki-dev' } })]);
+      act(() => {
+        result.current.refetch();
+      });
+
+      await waitFor(() => expect(result.current.count).toBe(1));
+      expect(result.current.error).toBeUndefined();
     });
   });
 });
