@@ -19,21 +19,31 @@ import { type ContactPoint, type RuleFormValues } from '../../../types/rule-form
 // ── form → k8s ───────────────────────────────────────────────────────────────
 
 export function toApiNoDataState(decision: GrafanaAlertStateDecision): AlertRuleNoDataState {
-  if (decision === GrafanaAlertStateDecision.Error) {
-    return 'NoData';
+  switch (decision) {
+    case GrafanaAlertStateDecision.OK:
+      return 'Ok';
+    case GrafanaAlertStateDecision.NoData:
+    case GrafanaAlertStateDecision.Alerting:
+    case GrafanaAlertStateDecision.KeepLast:
+      return decision;
+    case GrafanaAlertStateDecision.Error:
+      return 'NoData';
   }
-
-  return decision === GrafanaAlertStateDecision.OK ? 'Ok' : decision;
 }
 
 // NoData is not a valid ExecErrState in the API schema, so it falls back to Error.
 // In practice this case is unreachable because the UI picker excludes NoData from execErrState.
 export function toApiExecErrState(decision: GrafanaAlertStateDecision): AlertRuleExecErrState {
-  if (decision === GrafanaAlertStateDecision.NoData) {
-    return 'Error';
+  switch (decision) {
+    case GrafanaAlertStateDecision.OK:
+      return 'Ok';
+    case GrafanaAlertStateDecision.Alerting:
+    case GrafanaAlertStateDecision.KeepLast:
+    case GrafanaAlertStateDecision.Error:
+      return decision;
+    case GrafanaAlertStateDecision.NoData:
+      return 'Error';
   }
-
-  return decision === GrafanaAlertStateDecision.OK ? 'Ok' : decision;
 }
 
 export function toApiNotificationSettings(values: RuleFormValues): AlertRuleSpec['notificationSettings'] {
@@ -46,26 +56,14 @@ export function toApiNotificationSettings(values: RuleFormValues): AlertRuleSpec
     return undefined;
   }
 
-  const {
-    selectedContactPoint,
-    muteTimeIntervals,
-    activeTimeIntervals,
-    overrideGrouping,
-    groupBy,
-    overrideTimings,
-    groupWaitValue,
-    groupIntervalValue,
-    repeatIntervalValue,
-  } = settings;
-
   return toRuleNotificationSettings(
-    contactPointRouting(selectedContactPoint, {
-      muteTimeIntervals,
-      activeTimeIntervals,
-      groupBy: overrideGrouping ? groupBy : undefined,
-      groupWait: overrideTimings ? groupWaitValue : undefined,
-      groupInterval: overrideTimings ? groupIntervalValue : undefined,
-      repeatInterval: overrideTimings ? repeatIntervalValue : undefined,
+    contactPointRouting(settings.selectedContactPoint, {
+      muteTimeIntervals: settings.muteTimeIntervals,
+      activeTimeIntervals: settings.activeTimeIntervals,
+      groupBy: settings.overrideGrouping ? settings.groupBy : undefined,
+      groupWait: settings.overrideTimings ? settings.groupWaitValue : undefined,
+      groupInterval: settings.overrideTimings ? settings.groupIntervalValue : undefined,
+      repeatInterval: settings.overrideTimings ? settings.repeatIntervalValue : undefined,
     })
   );
 }
