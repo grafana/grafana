@@ -181,6 +181,7 @@ Saved queries are supported in:
 - [Dashboards](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#create-a-dashboard)
 - [Explore](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/explore/query-editor/)
 - [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-annotation-queries)
+- [Notebooks](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/notebooks)
 
 Learn more about saved queries:
 
