@@ -84,15 +84,14 @@ describe('NestedFolderList', () => {
   it('shows the read-only badge on a provisioned folder row when the user can edit', async () => {
     renderList({ canEdit: true });
 
-    expect(await screen.findByText('Read only')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
   });
 
-  it('keeps the managed badge but hides the read-only badge when the user cannot edit', async () => {
+  it('keeps the managed badge but hides the lock when the user cannot edit', async () => {
     renderList({ canEdit: false });
 
     expect(await screen.findByTestId('icon-exchange-alt')).toBeInTheDocument();
-    expect(screen.queryByText('Read only')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
   });
 
   it('shows the managed badge for a nested search result', async () => {
@@ -105,5 +104,27 @@ describe('NestedFolderList', () => {
     renderList({ items: [NESTED_PROVISIONED_FOLDER], foldersAreOpenable: true });
 
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
+  });
+
+  describe('nested plugin-managed browse row', () => {
+    const pluginFolder: DashboardsTreeItem<DashboardViewItem> = {
+      ...NESTED_PROVISIONED_FOLDER,
+      item: { ...NESTED_PROVISIONED_FOLDER.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' },
+    };
+
+    it.each([
+      { name: 'no manager', parentManager: {} },
+      { name: 'another plugin', parentManager: { managedBy: ManagerKind.Plugin, managerId: 'other-app' } },
+    ])('shows the badge when its parent has $name', ({ parentManager }) => {
+      renderList({ items: [{ ...pluginFolder, parentManager }], foldersAreOpenable: true });
+
+      expect(screen.getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+    });
+
+    it('hides the badge when its parent is managed by the same plugin', () => {
+      renderList({ items: [{ ...pluginFolder, parentManager: pluginFolder.item }], foldersAreOpenable: true });
+
+      expect(screen.queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    });
   });
 });

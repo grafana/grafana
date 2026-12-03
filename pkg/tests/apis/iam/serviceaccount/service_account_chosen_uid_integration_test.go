@@ -37,7 +37,7 @@ func TestIntegrationServiceAccountCallerSpecifiedUID(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 	saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
@@ -52,7 +52,7 @@ func TestIntegrationServiceAccountCallerSpecifiedUID(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, name, created.GetName())
 		t.Cleanup(func() {
-			_ = saClient.Resource.Delete(context.Background(), name, metav1.DeleteOptions{})
+			_ = saClient.Resource.Delete(context.WithoutCancel(t.Context()), name, metav1.DeleteOptions{})
 		})
 
 		title, _, err := unstructured.NestedString(created.Object, "spec", "title")
@@ -110,7 +110,7 @@ func serviceAccountUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) 
 	t.Helper()
 	var row storedServiceAccountUID
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Get(&row)
 		return err
@@ -123,7 +123,7 @@ func serviceAccountUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) 
 func serviceAccountUIDExists(t *testing.T, helper *apis.K8sTestHelper, uid string) bool {
 	t.Helper()
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Exist()
 		return err
