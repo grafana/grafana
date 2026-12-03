@@ -342,6 +342,20 @@ func TestCascadeDelete_FailedDeleteClearsTheRequesterAfterTheFolderIsEdited(t *t
 	require.Nil(t, store.existing["root"].Status.CascadeDelete, "an edit since the stamp does not keep the requester")
 }
 
+func TestCascadeDelete_FailedDeleteKeepsTheRequesterOfAFolderThatBecameTerminating(t *testing.T) {
+	setRequesterToggles(t, true)
+	store, _, s := newRequesterStore()
+	store.deleteErr = errors.New("boom")
+	store.afterDelete = func() { // a concurrent delete by the same user went through
+		now := metav1.Now()
+		store.existing["root"].DeletionTimestamp = &now
+	}
+
+	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
+	require.Error(t, err)
+	require.Equal(t, cascadeDeleteRequesterOf(requesterUser), store.existing["root"].Status.CascadeDelete.Requester)
+}
+
 func TestCascadeDelete_ClearRunsAfterTheRequestIsCancelledButIsBounded(t *testing.T) {
 	setRequesterToggles(t, true)
 	store, status, s := newRequesterStore()

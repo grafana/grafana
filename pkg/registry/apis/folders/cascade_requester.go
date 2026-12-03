@@ -49,10 +49,10 @@ func (s *cascadeDeleteStorage) recordCascadeDeleteRequester(ctx context.Context,
 }
 
 // clearCascadeDeleteRequester undoes a stamp after a failed delete. It is not pinned to the version, so an edit
-// made since the stamp does not leave the requester on a live folder.
+// made since the stamp does not leave the requester on a live folder; a terminating folder keeps its requester.
 func (s *cascadeDeleteStorage) clearCascadeDeleteRequester(ctx context.Context, stamped *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) error {
 	_, err := s.updateCascadeDeleteRequester(ctx, stamped, false, func(obj *foldersv1.Folder) {
-		if obj.Status.CascadeDelete != nil && obj.Status.CascadeDelete.Requester != nil && *obj.Status.CascadeDelete.Requester == *requester {
+		if obj.DeletionTimestamp == nil && obj.Status.CascadeDelete != nil && obj.Status.CascadeDelete.Requester != nil && *obj.Status.CascadeDelete.Requester == *requester {
 			obj.Status.CascadeDelete.Requester = nil
 		}
 	})
