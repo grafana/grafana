@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sony/gobreaker/v2"
@@ -85,6 +86,30 @@ func TestRouterStatusRequiresGrafanaAdmin(t *testing.T) {
 	req.Host = "stack.grafana-dev.net"
 	svc.router.HandleFunc(rec, req)
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+}
+
+// An access policy reads the status only with the permission in its own signed token.
+func TestRouterStatusAccessPolicyPermission(t *testing.T) {
+	svc, _, _ := newStatusService(t)
+	const path = "/apis/discovery/v1alpha2/status"
+	status := func(typ types.IdentityType, claims *authnlib.Claims[authnlib.AccessTokenClaims]) int {
+		rec := httptest.NewRecorder()
+		svc.router.HandleFunc(rec, newRequestAs(http.MethodGet, path, &identity.StaticRequester{
+			Type: typ, UserUID: "test-policy", OrgID: 1, Namespace: "*", AccessTokenClaims: claims,
+		}))
+		return rec.Code
+	}
+	permissions := func(own, delegated []string) *authnlib.Claims[authnlib.AccessTokenClaims] {
+		return &authnlib.Claims[authnlib.AccessTokenClaims]{
+			Rest: authnlib.AccessTokenClaims{Permissions: own, DelegatedPermissions: delegated},
+		}
+	}
+
+	require.Equal(t, http.StatusOK, status(types.TypeAccessPolicy, permissions([]string{statusReadPermission}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, nil), "no token claims")
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions([]string{"discovery/other:get"}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions(nil, []string{statusReadPermission})), "delegated only")
+	require.Equal(t, http.StatusForbidden, status(types.TypeUser, permissions([]string{statusReadPermission}, nil)), "not an access policy")
 }
 
 func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
