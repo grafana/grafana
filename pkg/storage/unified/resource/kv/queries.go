@@ -122,7 +122,7 @@ func (qb *queryBuilder) buildInsertQuery(keyPath string, value []byte) (string, 
 }
 
 // buildInsertBatchQuery generates a multi-row plain INSERT (key_path, value).
-func (qb *queryBuilder) buildInsertBatchQuery(rows []DataImportRow) (string, []interface{}) {
+func (qb *queryBuilder) buildInsertBatchQuery(rows []DataImportRow) (string, []interface{}, error) {
 	valueRows := make([]string, 0, len(rows))
 	args := make([]interface{}, 0, len(rows)*2)
 	for i, row := range rows {
@@ -135,7 +135,7 @@ func (qb *queryBuilder) buildInsertBatchQuery(rows []DataImportRow) (string, []i
 		qb.dialect.QuoteIdent("key_path"), qb.dialect.QuoteIdent("value"),
 		strings.Join(valueRows, ", "),
 	)
-	return query, args
+	return query, args, nil
 }
 
 // buildDeleteQuery generates DELETE query

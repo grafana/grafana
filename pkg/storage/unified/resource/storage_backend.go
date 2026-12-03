@@ -883,16 +883,11 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 	totalDeleted := int64(0)
 	deletedPerNamespace := map[string]int64{}
 
-	// get the start and end keys for the list operation based on the resource prefix
-	// for example, for dashboards, the start key will be "unified/data/dashboard.grafana.app/dashboards/"
-	// and the end key will be "unified/data/dashboard.grafana.app/dashboards0"
 	key := ListRequestKey{
 		Group:    group,
 		Resource: resourceName,
 	}
-	prefix := key.Prefix()
-	startKey := prefix
-	endKey := PrefixRangeEnd(prefix)
+	var after DataKey
 
 	var currentObject ListRequestKey
 	var buffer []DataKey
@@ -915,14 +910,7 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 	for {
 		keysProcessed := int64(0)
 
-		it := b.kv.Keys(ctx, kv.DataSection, kv.ListOptions{
-			StartKey: startKey,
-			EndKey:   endKey,
-			Limit:    int64(batchSize),
-			Sort:     kv.SortOrderAsc,
-		})
-
-		for dataKey, err := range it {
+		for dk, err := range b.dataStore.keyPage(ctx, key, after, batchSize) {
 			if err != nil {
 				return batches, fmt.Errorf("failed to list collection before delete: %s", err)
 			}
@@ -932,11 +920,6 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 			}
 			keysProcessed++
 
-			dk, err := ParseKey(dataKey)
-			if err != nil {
-				return batches, fmt.Errorf("failed to parse dataKey '%s': %s", dataKey, err)
-			}
-
 			objectKey := ListRequestKey{
 				Group:     dk.Group,
 				Resource:  dk.Resource,
@@ -944,8 +927,8 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 				Name:      dk.Name,
 			}
 
-			// advance the start key so the next batch resumes strictly after this key
-			startKey = PrefixRangeEnd(dataKey)
+			// the next batch resumes strictly after this key
+			after = dk
 
 			if objectKey != currentObject {
 				// The previous object's leftover buffer does not have a delete past its retention period.

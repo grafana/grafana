@@ -17,6 +17,11 @@ var ErrNotFound = errors.New("key not found")
 var ErrEmptyValue = errors.New("key must have a value")
 var ErrKeyAlreadyExists = errors.New("key already exists")
 
+// ErrMixedDataKeys reports an operation other than Batch whose keys or range
+// cover both the history keys of DataSection and the keys reserved by
+// DataLatestPrefix.
+var ErrMixedDataKeys = errors.New("operation mixes data history keys and latest keys")
+
 // ErrCompareAndSwapFailed reports that a BatchOpCompareAndSwap found a value
 // other than the expected one.
 var ErrCompareAndSwapFailed = errors.New("compare and swap failed: value does not match")
@@ -168,10 +173,11 @@ type KV interface {
 	//   - BatchOpCompareAndSwap: Fail with ErrNotFound if key doesn't exist, or
 	//     with ErrCompareAndSwapFailed if its value is not Expected
 	//
-	// SqlKV keeps DataSection history keys in a table whose key_path index is
-	// not unique, so Create and Put on one only hold against concurrent writers
-	// of the same key when the batch first writes a key reserved by
-	// DataLatestPrefix, which serializes them.
+	// Batch is the only operation that may mix DataSection history keys with
+	// the keys reserved by DataLatestPrefix. SqlKV keeps history keys in a table
+	// whose key_path index is not unique, so Create and Put on one only hold
+	// against concurrent writers of the same key when the batch first writes
+	// the object's latest key, which serializes them.
 	Batch(ctx context.Context, section string, ops []BatchOp) error
 }
 

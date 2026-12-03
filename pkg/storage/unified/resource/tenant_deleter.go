@@ -272,21 +272,11 @@ func (td *TenantDeleter) deleteTenant(ctx context.Context, tenantName string, gr
 			Namespace: tenantName,
 		}
 
-		prefix := listKey.Prefix()
 		var keys []DataKey
-		for k, err := range td.dataStore.kv.Keys(ctx, dataSection, ListOptions{
-			StartKey: prefix,
-			EndKey:   PrefixRangeEnd(prefix),
-		}) {
+		for dk, err := range td.dataStore.Keys(ctx, listKey, SortOrderAsc) {
 			if err != nil {
 				span.RecordError(err)
 				span.SetStatus(codes.Error, "listing resource keys failed")
-				return err
-			}
-			dk, err := ParseKey(k)
-			if err != nil {
-				span.RecordError(err)
-				span.SetStatus(codes.Error, "parsing resource key failed")
 				return err
 			}
 			keys = append(keys, dk)

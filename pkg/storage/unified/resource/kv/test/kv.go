@@ -308,8 +308,13 @@ func runTestKVAllSections(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 				require.Equal(t, value, got)
 			}
 
+			var listOpts kvpkg.ListOptions
+			if section == kvpkg.DataSection {
+				// History keys can't be listed together with the reserved latest keys.
+				listOpts.EndKey = kvpkg.DataHistoryEnd
+			}
 			var keys []string
-			for k, err := range kv.Keys(ctx, section, kvpkg.ListOptions{}) {
+			for k, err := range kv.Keys(ctx, section, listOpts) {
 				require.NoError(t, err)
 				keys = append(keys, k)
 			}
@@ -1694,24 +1699,19 @@ func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 }
 
 // runTestKVDataLatest checks the keys DataSection reserves with
-// DataLatestPrefix behave as part of the section, although SQL stores them in
-// their own table.
+// DataLatestPrefix, which SQL stores in their own table, and the batches that
+// write them together with history keys.
 func runTestKVDataLatest(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 	section := kvpkg.DataSection
-	// These history keys sort after every other test's, so a scan from them
-	// into the reserved keys only sees this test's keys.
-	historyPrefix := "zz-" + nsPrefix + "/"
+	historyPrefix := nsPrefix + "-data-latest/"
 	latestPrefix := kvpkg.DataLatestPrefix + historyPrefix
 	historyKeys := []string{historyPrefix + "a/1~created~", historyPrefix + "a/2~updated~", historyPrefix + "b/1~created~"}
-	latestKeys := []string{latestPrefix + "a", latestPrefix + "b"}
-	all := append(slices.Clone(historyKeys), latestKeys...)
-	for _, key := range all {
+	latestKeys := []string{latestPrefix + "a", latestPrefix + "b", latestPrefix + "c"}
+	for _, key := range append(slices.Clone(historyKeys), latestKeys...) {
 		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("value of "+key))
 	}
-	reversed := slices.Clone(all)
-	slices.Reverse(reversed)
 
 	listKeys := func(t *testing.T, opts kvpkg.ListOptions) []string {
 		t.Helper()
@@ -1730,37 +1730,22 @@ func runTestKVDataLatest(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 	}
 
 	t.Run("get", func(t *testing.T) {
-		for _, key := range all {
+		for _, key := range append(slices.Clone(historyKeys), latestKeys...) {
 			assert.Equal(t, "value of "+key, getKVValue(t, ctx, kv, section, key))
 		}
 	})
 
-	t.Run("keys span history and latest keys", func(t *testing.T) {
+	t.Run("keys", func(t *testing.T) {
 		end := kvpkg.PrefixRangeEnd(latestPrefix)
-		for _, tc := range []struct {
-			name  string
-			sort  kvpkg.SortOrder
-			limit int64
-			want  []string
-		}{
-			{name: "ascending", sort: kvpkg.SortOrderAsc, want: all},
-			{name: "descending", sort: kvpkg.SortOrderDesc, want: reversed},
-			{name: "ascending limit across the boundary", sort: kvpkg.SortOrderAsc, limit: 4, want: all[:4]},
-			{name: "descending limit across the boundary", sort: kvpkg.SortOrderDesc, limit: 3, want: reversed[:3]},
-			{name: "ascending limit before the boundary", sort: kvpkg.SortOrderAsc, limit: 2, want: all[:2]},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				got := listKeys(t, kvpkg.ListOptions{StartKey: historyPrefix, EndKey: end, Sort: tc.sort, Limit: tc.limit})
-				assert.Equal(t, tc.want, got)
-			})
-		}
-
 		assert.Equal(t, latestKeys, listKeys(t, kvpkg.ListOptions{StartKey: latestPrefix, EndKey: end}))
+		reversed := slices.Clone(latestKeys)
+		slices.Reverse(reversed)
+		assert.Equal(t, reversed[:2], listKeys(t, kvpkg.ListOptions{StartKey: latestPrefix, EndKey: end, Sort: kvpkg.SortOrderDesc, Limit: 2}))
 		assert.Equal(t, historyKeys, listKeys(t, kvpkg.ListOptions{StartKey: historyPrefix, EndKey: kvpkg.PrefixRangeEnd(historyPrefix)}))
 	})
 
-	t.Run("batch get keeps the requested order", func(t *testing.T) {
-		keys := []string{latestKeys[1], historyKeys[0], historyKeys[2], latestKeys[0]}
+	t.Run("batch get", func(t *testing.T) {
+		keys := []string{latestKeys[2], latestKeys[0]}
 		var got []string
 		for item, err := range kv.BatchGet(ctx, section, keys) {
 			require.NoError(t, err)
@@ -1773,16 +1758,11 @@ func runTestKVDataLatest(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 	})
 
 	t.Run("batch delete", func(t *testing.T) {
-		key, history := latestPrefix+"delete", historyPrefix+"delete/1~created~"
-		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v"))
-		saveKVHelper(t, kv, ctx, section, history, strings.NewReader("v"))
-
-		require.NoError(t, kv.BatchDelete(ctx, section, []string{history, key}))
-		for _, k := range []string{history, key} {
-			_, err := kv.Get(ctx, section, k)
-			require.ErrorIs(t, err, kvpkg.ErrNotFound)
-		}
+		require.NoError(t, kv.BatchDelete(ctx, section, []string{latestKeys[2]}))
+		_, err := kv.Get(ctx, section, latestKeys[2])
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
 		assert.Equal(t, "value of "+latestKeys[0], getKVValue(t, ctx, kv, section, latestKeys[0]))
+		assert.Equal(t, "value of "+historyKeys[0], getKVValue(t, ctx, kv, section, historyKeys[0]))
 	})
 
 	t.Run("batch writes history and latest keys together", func(t *testing.T) {

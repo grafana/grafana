@@ -129,6 +129,46 @@ func buildDataImportRows(count int) []DataImportRow {
 	return rows
 }
 
+func TestDataImportBatchStatementCount(t *testing.T) {
+	tests := []struct {
+		name     string
+		rowCount int
+		maxRows  int
+		expected int
+	}{
+		{
+			name:     "zero rows",
+			rowCount: 0,
+			maxRows:  dataImportBatchDefaultMaxRows,
+			expected: 0,
+		},
+		{
+			name:     "non positive max rows",
+			rowCount: 3,
+			maxRows:  0,
+			expected: 0,
+		},
+		{
+			name:     "single statement",
+			rowCount: 8,
+			maxRows:  8,
+			expected: 1,
+		},
+		{
+			name:     "multiple statements",
+			rowCount: 9,
+			maxRows:  8,
+			expected: 2,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, dataImportBatchStatementCount(tc.rowCount, tc.maxRows))
+		})
+	}
+}
+
 func TestDataImportBatchPayloadBytes(t *testing.T) {
 	rows := []DataImportRow{
 		{Value: []byte("abc")},
@@ -391,30 +431,28 @@ func TestSQLKV_RejectsReservedDataKeys(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestSQLKV_DataKeysSpanBothTables(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		sort   SortOrder
-		tables []string
-	}{
-		{name: "ascending", sort: SortOrderAsc, tables: []string{"resource_history", "resource_latest"}},
-		{name: "descending", sort: SortOrderDesc, tables: []string{"resource_latest", "resource_history"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
-			first := tc.tables[0] + "-key"
-			mock.ExpectQuery(`(?i)select .*key_path.* from .*` + tc.tables[0] + `.* limit 2`).
-				WillReturnRows(sqlmock.NewRows([]string{"key_path"}).AddRow("unified/data/" + first))
-			mock.ExpectQuery(`(?i)select .*key_path.* from .*` + tc.tables[1] + `.* limit 1`).
-				WillReturnRows(sqlmock.NewRows([]string{"key_path"}).AddRow("unified/data/" + tc.tables[1] + "-key"))
+// Only Batch may mix history keys with latest keys, which live in their own table.
+func TestSQLKV_RejectsMixedDataKeys(t *testing.T) {
+	sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
+	history, latest := "group/resource/ns/name/1~created~", DataLatestPrefix+"group/resource/ns/name"
 
-			var keys []string
-			for key, err := range sqlKV.Keys(t.Context(), DataSection, ListOptions{Sort: tc.sort, Limit: 2}) {
-				require.NoError(t, err)
-				keys = append(keys, key)
-			}
-			require.Equal(t, []string{first, tc.tables[1] + "-key"}, keys)
-			require.NoError(t, mock.ExpectationsWereMet())
-		})
+	for _, opts := range []ListOptions{
+		{},
+		{StartKey: "group/"},
+		{StartKey: "group/", EndKey: DataLatestPrefix + "group0"},
+	} {
+		for _, err := range sqlKV.Keys(t.Context(), DataSection, opts) {
+			require.ErrorIs(t, err, ErrMixedDataKeys, "range %+v", opts)
+		}
 	}
+	for _, err := range sqlKV.BatchGet(t.Context(), DataSection, []string{latest, history}) {
+		require.ErrorIs(t, err, ErrMixedDataKeys)
+	}
+	require.ErrorIs(t, sqlKV.BatchDelete(t.Context(), DataSection, []string{history, latest}), ErrMixedDataKeys)
+	require.ErrorIs(t, sqlKV.InsertDataImportBatch(t.Context(), []DataImportRow{
+		{KeyPath: DataSection + "/" + history, Value: []byte("v")},
+		{KeyPath: DataSection + "/" + latest, Value: []byte("v")},
+	}), ErrMixedDataKeys)
+	// Rejecting must short-circuit before touching the DB.
+	require.NoError(t, mock.ExpectationsWereMet())
 }

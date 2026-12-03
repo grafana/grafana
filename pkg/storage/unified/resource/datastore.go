@@ -205,6 +205,39 @@ func (d *dataStore) keys(ctx context.Context, key ListRequestKey, sort SortOrder
 	}
 }
 
+// keyPage returns up to limit history keys under key in ascending order,
+// starting after the key after, or at the start of the range when after is the
+// zero key. Unlike Keys it does not validate key, so callers can page through
+// whatever group/resource the store holds.
+func (d *dataStore) keyPage(ctx context.Context, key ListRequestKey, after DataKey, limit int) iter.Seq2[DataKey, error] {
+	prefix := key.Prefix()
+	start := prefix
+	if after != (DataKey{}) {
+		start = PrefixRangeEnd(after.String())
+	}
+	return func(yield func(DataKey, error) bool) {
+		for k, err := range d.kv.Keys(ctx, dataSection, ListOptions{
+			StartKey: start,
+			EndKey:   PrefixRangeEnd(prefix),
+			Limit:    int64(limit),
+			Sort:     SortOrderAsc,
+		}) {
+			if err != nil {
+				yield(DataKey{}, err)
+				return
+			}
+			dk, err := ParseKey(k)
+			if err != nil {
+				yield(DataKey{}, err)
+				return
+			}
+			if !yield(dk, nil) {
+				return
+			}
+		}
+	}
+}
+
 // GetLatestResourceKey retrieves the data key for the latest version of a resource.
 // Returns the key with the highest resource version that is not deleted.
 func (d *dataStore) GetLatestResourceKey(ctx context.Context, key GetRequestKey) (DataKey, error) {
