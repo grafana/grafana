@@ -858,6 +858,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /.nvmrc @grafana/grafana-frontend-platform
 /mise.toml @grafana/grafana-frontend-platform
 /.oxfmtrc.json @grafana/grafana-frontend-platform
+/.prettierrc.js @grafana/grafana-frontend-platform
 /pnpm-lock.yaml @grafana/grafana-frontend-platform
 /pnpm-workspace.yaml @grafana/grafana-frontend-platform
 /patches/ @grafana/grafana-frontend-platform
