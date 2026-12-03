@@ -3290,7 +3290,7 @@
           },
           "model": {
             "type": "object",
-            "additionalProperties": {}
+            "additionalProperties": true
           },
           "queryType": {
             "description": "The type of query if this is a query expression",
@@ -3701,7 +3701,7 @@
           },
           "model": {
             "type": "object",
-            "additionalProperties": {}
+            "additionalProperties": true
           },
           "queryType": {
             "description": "The type of query if this is a query expression",
