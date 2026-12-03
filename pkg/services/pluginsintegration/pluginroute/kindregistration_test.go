@@ -1,7 +1,6 @@
 package pluginroute
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -180,7 +179,7 @@ func TestUpdateAPIGroupInfo(t *testing.T) {
 		require.NoError(t, b.UpdateAPIGroupInfo(info, opts))
 		require.NotNil(t, b.getter)
 
-		_, err := b.getter(context.Background(), schema.GroupVersionResource{
+		_, err := b.getter(t.Context(), schema.GroupVersionResource{
 			Group: "example.ext.grafana.app", Version: "v1alpha1", Resource: "nope",
 		}, "x")
 		require.ErrorContains(t, err, "no storage registered for")

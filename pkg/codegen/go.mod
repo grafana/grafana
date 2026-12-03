@@ -9,7 +9,7 @@ require (
 	github.com/grafana/cog v0.2.4
 	github.com/grafana/cuetsy v0.1.11
 	github.com/matryer/is v1.4.1
-	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
+	golang.org/x/tools v0.53.0
 )
 
 require (

@@ -1,4 +1,4 @@
-import { css, cx, keyframes } from '@emotion/css';
+import { css, keyframes } from '@emotion/css';
 import {
   autoUpdate,
   flip,
@@ -38,6 +38,8 @@ export const WAIT_FOR_MOUSE_REST_DURATION_MS = 225;
 /** With `grafana.panelActionsPopover` on, every edit actions popover opens this soon, and without a fade. */
 export const PANEL_ACTIONS_POPOVER_REST_DURATION_MS = 150;
 const POINTER_EVENTS = ['pointermove', 'pointerdown'] as const;
+/** With `grafana.panelActionsPopover` on, every popover overlaps its element's top edge by 8px, 8px in from its side. */
+const PANEL_ACTIONS_POPOVER_OFFSET: OffsetOptions = { mainAxis: -8, alignmentAxis: 8 };
 
 interface EditActionsPopoverContextValue {
   closePopover: () => void;
@@ -92,8 +94,6 @@ type EditActionsPopoverProps = {
   openOnTap?: boolean;
   /** Exposes the actions as a labelled toolbar. */
   ariaLabel?: string;
-  /** Extra class for the actions container, e.g. to change its spacing. */
-  actionsClassName?: string;
 };
 
 /**
@@ -109,17 +109,16 @@ export function EditActionsPopover({
   zIndex,
   shiftPadding,
   showOutsideEditMode = false,
-  offset: offsetOptions = 0,
+  offset: offsetOptions,
   keepOpen = false,
   keyboardAccessible = false,
   openOnTap = false,
   ariaLabel,
-  actionsClassName,
 }: EditActionsPopoverProps) {
   const theme = useTheme2();
-  const styles = useStyles2(getPopoverStyles);
   // Read from the client on each render rather than with the hook, so a popover doesn't need an OpenFeatureProvider above it.
   const isActionsPopoverEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false);
+  const styles = useStyles2(getPopoverStyles, isActionsPopoverEnabled);
   const [isOpen, setIsOpen] = useState(false);
   const heldByContentRef = useRef(false);
   // Where the pointer last was while held open, as hover stops reporting once it is ignored.
@@ -146,7 +145,7 @@ export function EditActionsPopover({
     onOpenChange,
     placement,
     middleware: [
-      offset(offsetOptions),
+      offset(offsetOptions ?? (isActionsPopoverEnabled ? PANEL_ACTIONS_POPOVER_OFFSET : 0)),
       flip({
         mainAxis: false,
         fallbackPlacements: ['top-start', 'top-end'],
@@ -273,7 +272,7 @@ export function EditActionsPopover({
         {/* Stops pointerdown from all actions reaching ancestors, e.g. to prevent an element selection.
         It cannot live on the icon buttons because their wrapping Tooltip overrides their pointerdown handlers */}
         <div
-          className={cx(styles.actions, actionsClassName)}
+          className={styles.actions}
           onPointerDown={(e: React.PointerEvent) => e.stopPropagation()}
           role={ariaLabel ? 'toolbar' : undefined}
           aria-label={ariaLabel}
@@ -311,7 +310,7 @@ export function EditActionsPopover({
   );
 }
 
-const getPopoverStyles = (theme: GrafanaTheme2) => ({
+const getPopoverStyles = (theme: GrafanaTheme2, isActionsPopoverEnabled: boolean) => ({
   popover: css({
     [theme.transitions.handleMotion('no-preference')]: {
       animationName: keyframes({
@@ -330,13 +329,14 @@ const getPopoverStyles = (theme: GrafanaTheme2) => ({
     display: 'flex',
     justifyContent: 'space-evenly',
     alignItems: 'center',
-    gap: theme.spacing(0.75),
-    padding: theme.spacing(0.5, 1),
+    gap: theme.spacing(isActionsPopoverEnabled ? 1 : 0.75),
+    padding: theme.spacing(isActionsPopoverEnabled ? 1 : 0.5, 1),
     borderRadius: theme.shape.radius.default,
     backgroundColor: theme.components.dropdown.background,
     border: `1px solid ${theme.colors.border.weak}`,
     boxShadow: theme.shadows.z2,
     position: 'relative',
-    top: '2px',
+    // With `grafana.panelActionsPopover` on, the popover offset alone sets the overlap with the element's top edge.
+    top: isActionsPopoverEnabled ? 0 : '2px',
   }),
 });
