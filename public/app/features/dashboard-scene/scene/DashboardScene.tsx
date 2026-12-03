@@ -774,7 +774,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * to the live scene (e.g. after save) so a full page reload is not required.
    */
   public async refreshPredefinedVariables(): Promise<void> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return;
     }
 
@@ -1509,9 +1509,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const preview = getScenePendingChangePreview(this.state);
     return Boolean(
       this.state.isEditing &&
-        !this.state.meta.isEmbedded &&
-        preview?.previewing &&
-        (preview.pending.history || proposesNewDashboard(preview.pending))
+      !this.state.meta.isEmbedded &&
+      preview?.previewing &&
+      (preview.pending.history || proposesNewDashboard(preview.pending))
     );
   }
 
