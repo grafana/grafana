@@ -1,7 +1,6 @@
 package vector
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +13,7 @@ import (
 // aren't perturbed by leftovers from a prior run.
 func cleanQueryCache(t *testing.T, backend VectorBackend) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	b, ok := backend.(*pgvectorBackend)
 	require.True(t, ok, "expected *pgvectorBackend")
 

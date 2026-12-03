@@ -1,7 +1,6 @@
 package dualwrite
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -63,7 +62,7 @@ func TestRuntime_Create(t *testing.T) {
 			dw, err := m.NewStorage(kind, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Create(context.Background(), tt.input, createFn, &metav1.CreateOptions{})
+			obj, err := dw.Create(t.Context(), tt.input, createFn, &metav1.CreateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -99,7 +98,7 @@ func TestDualWriter_RuntimeModeSwitch(t *testing.T) {
 	ls.onGet(exampleObj, nil)
 	us.onGet(anotherObj, nil)
 
-	obj, err := dw.Get(context.Background(), "foo", &metav1.GetOptions{})
+	obj, err := dw.Get(t.Context(), "foo", &metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, exampleObj, obj, "DualWrite: result must come from legacy")
 
@@ -107,7 +106,7 @@ func TestDualWriter_RuntimeModeSwitch(t *testing.T) {
 	reader.setMode(unifiedmigrations.StorageModeUnified)
 
 	// Unified phase: Get returns the unified result.
-	obj, err = dw.Get(context.Background(), "foo", &metav1.GetOptions{})
+	obj, err = dw.Get(t.Context(), "foo", &metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, anotherObj, obj, "Unified: result must come from unified")
 }
@@ -135,7 +134,7 @@ func TestDualWriter_UnifiedModeSkipsLegacyMutations(t *testing.T) {
 
 	t.Run("Create routes only to unified", func(t *testing.T) {
 		us.onCreate(exampleObj, nil)
-		obj, err := dw.Create(context.Background(), exampleObj, createFn, &metav1.CreateOptions{})
+		obj, err := dw.Create(t.Context(), exampleObj, createFn, &metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, exampleObj, obj)
 		require.Empty(t, ls.createCalls, "legacy Create should not have been called")
@@ -143,7 +142,7 @@ func TestDualWriter_UnifiedModeSkipsLegacyMutations(t *testing.T) {
 
 	t.Run("Delete routes only to unified", func(t *testing.T) {
 		us.onDelete(exampleObj, nil)
-		obj, _, err := dw.Delete(context.Background(), "foo", nil, &metav1.DeleteOptions{})
+		obj, _, err := dw.Delete(t.Context(), "foo", nil, &metav1.DeleteOptions{})
 		require.NoError(t, err)
 		require.Equal(t, exampleObj, obj)
 		require.Empty(t, ls.deleteCalls, "legacy Delete should not have been called")
@@ -151,7 +150,7 @@ func TestDualWriter_UnifiedModeSkipsLegacyMutations(t *testing.T) {
 
 	t.Run("Update routes only to unified", func(t *testing.T) {
 		us.onUpdate(exampleObj, nil)
-		obj, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{}, createFn, nil, false, &metav1.UpdateOptions{})
+		obj, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{}, createFn, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, exampleObj, obj)
 		require.Empty(t, ls.updateCalls, "legacy Update should not have been called")
@@ -217,14 +216,14 @@ func TestRuntime_Get(t *testing.T) {
 			require.NoError(t, err)
 			dw, err := m.NewStorage(kind, ls, us)
 			require.NoError(t, err)
-			status, err := m.Status(context.Background(), kind)
+			status, err := m.Status(t.Context(), kind)
 			require.NoError(t, err)
 			status.Migrated = now.UnixMilli()
 			status.ReadUnified = true // Read from unified (like mode3)
-			_, err = m.Update(context.Background(), status)
+			_, err = m.Update(t.Context(), status)
 			require.NoError(t, err)
 
-			obj, err := dw.Get(context.Background(), name, &metav1.GetOptions{})
+			obj, err := dw.Get(t.Context(), name, &metav1.GetOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -260,11 +259,11 @@ func TestRuntime_CreateWhileMigrating(t *testing.T) {
 					s.onCreate(exampleObj, nil)
 				},
 				prepare: func(dual Service) (StorageStatus, error) {
-					status, err := dual.Status(context.Background(), kind)
+					status, err := dual.Status(t.Context(), kind)
 					require.NoError(t, err)
 					status.Migrating = 0
 					status.Migrated = 0
-					return dual.Update(context.Background(), status)
+					return dual.Update(t.Context(), status)
 				},
 			},
 			{
@@ -277,12 +276,12 @@ func TestRuntime_CreateWhileMigrating(t *testing.T) {
 					s.onCreate(exampleObj, nil)
 				},
 				prepare: func(dual Service) (StorageStatus, error) {
-					status, err := dual.Status(context.Background(), kind)
+					status, err := dual.Status(t.Context(), kind)
 					require.NoError(t, err)
 					status.Migrating = 0
 					status.Migrated = now.UnixMilli()
 					status.ReadUnified = true
-					return dual.Update(context.Background(), status)
+					return dual.Update(t.Context(), status)
 				},
 			},
 		}
@@ -312,7 +311,7 @@ func TestRuntime_CreateWhileMigrating(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			obj, err := dw.Create(context.Background(), tt.input, createFn, &metav1.CreateOptions{})
+			obj, err := dw.Create(t.Context(), tt.input, createFn, &metav1.CreateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)

@@ -14,9 +14,9 @@ func TestIntegrationSharedScopeIsImmutableAndRetryable(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	b := backend.(*pgvectorBackend)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_scope_articles_external`)
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_scope_race_external`)
-		_, _ = engine.DB().ExecContext(context.Background(), `DELETE FROM embedding_collections WHERE group_name = 'scope.example.com'`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_articles_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_race_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM embedding_collections WHERE group_name = 'scope.example.com'`)
 	})
 
 	// Old inserts omit scope and therefore retain tenant ownership.
@@ -63,9 +63,9 @@ func TestIntegrationDeleteNamespacePreservesSharedPartition(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	b := backend.(*pgvectorBackend)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.Background(), `DELETE FROM vector_promoted WHERE namespace = $1 AND resource = 'scope_cleanup_external'`, SharedNamespace)
-		_, _ = engine.DB().ExecContext(context.Background(), `DROP TABLE IF EXISTS embeddings_scope_cleanup_external`)
-		_, _ = engine.DB().ExecContext(context.Background(), `DELETE FROM embedding_collections WHERE group_name = 'scope-cleanup.example.com'`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM vector_promoted WHERE namespace = $1 AND resource = 'scope_cleanup_external'`, SharedNamespace)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_cleanup_external`)
+		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM embedding_collections WHERE group_name = 'scope-cleanup.example.com'`)
 	})
 	c, err := b.EnsureCollectionWithScope(ctx, "scope-cleanup.example.com", "scope-cleanup", true, ScopeShared)
 	require.NoError(t, err)

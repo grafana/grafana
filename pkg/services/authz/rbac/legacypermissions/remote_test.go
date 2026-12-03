@@ -31,7 +31,7 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		return &authzv1.LegacyGetUserPermissionsRequest{Namespace: "stacks-1", Identity: &authzv1.LegacyPermissionIdentity{Type: "user", Uid: "user-7", InternalId: &id}}
 	}
 	caller := func(ns string, grants ...string) context.Context {
-		return types.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: ns, Permissions: grants}}))
+		return types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: ns, Permissions: grants}}))
 	}
 	granted := caller("stacks-1", "authz.grafana.app/userpermissions:get")
 	for _, tc := range []struct {
@@ -40,7 +40,7 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 		change func(*authzv1.LegacyGetUserPermissionsRequest)
 		code   codes.Code
 	}{
-		{"missing caller", context.Background(), nil, codes.Unauthenticated},
+		{"missing caller", t.Context(), nil, codes.Unauthenticated},
 		{"missing grant", caller("stacks-1"), nil, codes.PermissionDenied},
 		{"old grant", caller("stacks-1", LegacyUserPermissionsGrant), nil, codes.PermissionDenied},
 		{"wrong tenant", caller("stacks-2", "authz.grafana.app/userpermissions:get"), nil, codes.PermissionDenied},
@@ -61,18 +61,18 @@ func TestRemoteRejectsBeforeLoading(t *testing.T) {
 }
 
 func TestRemoteCacheIsolationAndRefresh(t *testing.T) {
-	loader := &Loader{cache: localcache.New(0, 0)}
+	loader := &Loader{cache: localPermissionCache{cache: localcache.New(0, 0)}}
 	for _, key := range []string{"rbac-permissions-basic-role-1-viewer", "rbac-permissions-team-1-7", "rbac-permissions-direct-same", "rbac-zanzana-permissions-same"} {
 		for _, ns := range []string{"stacks-1", "stacks-2", "stacks-1"} {
-			ctx := context.WithValue(context.Background(), remoteNamespaceKey{}, ns)
+			ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, ns)
 			got, err := loader.cached(ctx, "test", key, ac.Options{}, func(context.Context) ([]ac.Permission, error) { return []ac.Permission{{Action: ns}}, nil })
 			require.NoError(t, err)
 			require.Equal(t, ns, got[0].Action)
 		}
-		ctx := context.WithValue(context.Background(), remoteNamespaceKey{}, "stacks-1")
+		ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-1")
 		_, err := loader.cached(ctx, "test", key, ac.Options{ReloadCache: true}, func(context.Context) ([]ac.Permission, error) { return []ac.Permission{{Action: "updated"}}, nil })
 		require.NoError(t, err)
-		ctx = context.WithValue(context.Background(), remoteNamespaceKey{}, "stacks-2")
+		ctx = context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-2")
 		got, err := loader.cached(ctx, "test", key, ac.Options{}, func(context.Context) ([]ac.Permission, error) { t.Fatal("unexpected miss"); return nil, nil })
 		require.NoError(t, err)
 		require.Equal(t, "stacks-2", got[0].Action)
@@ -96,4 +96,16 @@ func testIdentityCacheKey(t *testing.T, id *authzv1.LegacyPermissionIdentity, na
 	key, err := remoteIdentityCacheKey(id, namespace, orgID)
 	require.NoError(t, err)
 	return key
+}
+
+func TestTeamSetCacheKey(t *testing.T) {
+	require.Equal(t, teamSetCacheKey(1, []int64{1, 2}), teamSetCacheKey(1, []int64{1, 2}))
+	require.NotEqual(t, teamSetCacheKey(1, []int64{1, 2}), teamSetCacheKey(2, []int64{1, 2}), "org")
+	require.NotEqual(t, teamSetCacheKey(1, []int64{1, 2}), teamSetCacheKey(1, []int64{12}), "separator")
+	many := make([]int64, 1000)
+	for i := range many {
+		many[i] = int64(1_000_000 + i)
+	}
+	ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-1234567890")
+	require.Less(t, len(tenantCacheKey(ctx, teamSetCacheKey(1234567890, many))), 250)
 }
