@@ -167,3 +167,34 @@ func TestPersonalToken_RejectsKubernetesAPIs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, ident)
 }
+
+func TestPersonalToken_DeniedRouteLimiterAccounting(t *testing.T) {
+	tok, err := pattoken.New()
+	require.NoError(t, err)
+	stored := &patstore.Token{ID: 7, UID: "u", UserID: 3, OrgID: 1, TokenHash: tok.Hash, Scopes: `{"dashboards:read":[]}`}
+	st := &fakePATStore{tokens: map[string]*patstore.Token{tok.Hash: stored}, touched: make(chan int64, 1)}
+	us := &usertest.FakeUserService{ExpectedUser: &user.User{ID: 3}}
+	os := &orgtest.FakeOrgService{ExpectedUserOrgDTO: []*org.UserOrgDTO{{OrgID: 1}}}
+	c := ProvidePersonalToken(st, us, os, func(context.Context) bool { return true }, func(context.Context, int64) bool { return true }, func() bool { return false }, noop.NewTracerProvider().Tracer("t"))
+
+	call := func(secret, path string) error {
+		h := http.Header{}
+		h.Set("Authorization", "Bearer "+secret)
+		_, err := c.Authenticate(context.Background(), &authn.Request{HTTPRequest: &http.Request{Method: http.MethodGet, Header: h, URL: &url.URL{Path: path}}})
+		return err
+	}
+
+	// A valid token on a forbidden route never locks out its client.
+	for i := 0; i < maxFailuresPerWindow*2; i++ {
+		require.Error(t, call(tok.Secret, "/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards"))
+	}
+	require.NoError(t, call(tok.Secret, "/api/dashboards/home"))
+
+	// An unknown token probing a forbidden route is still counted.
+	unknown, err := pattoken.New()
+	require.NoError(t, err)
+	for i := 0; i < maxFailuresPerWindow; i++ {
+		require.Error(t, call(unknown.Secret, "/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards"))
+	}
+	require.ErrorContains(t, call(tok.Secret, "/api/dashboards/home"), "too many failed attempts")
+}

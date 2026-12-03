@@ -88,29 +88,35 @@ func (c *PersonalToken) Authenticate(ctx context.Context, r *authn.Request) (*au
 	}
 	id, err := c.authenticate(ctx, r)
 	if err != nil {
+		var nc *notCountedError
+		if errors.As(err, &nc) {
+			return nil, nc.err
+		}
 		c.failures.record(ip, c.now())
 	}
 	return id, err
 }
+
+// notCountedError marks rejections of an otherwise valid token (policy or route denial) that must
+// not feed the failed-auth limiter, so a valid token on a forbidden route cannot lock out its IP.
+type notCountedError struct{ err error }
+
+func (e *notCountedError) Error() string { return e.err.Error() }
+func (e *notCountedError) Unwrap() error { return e.err }
+
+func notCounted(err error) error { return &notCountedError{err: err} }
 
 func (c *PersonalToken) authenticate(ctx context.Context, r *authn.Request) (*authn.Identity, error) {
 	ctx, span := c.tracer.Start(ctx, "authn.personaltoken.Authenticate")
 	defer span.End()
 
 	if !c.enabled(ctx) {
-		return nil, errPersonalTokenInvalid.Errorf("personal access tokens are disabled")
+		return nil, notCounted(errPersonalTokenInvalid.Errorf("personal access tokens are disabled"))
 	}
 
 	hash, err := pattoken.Parse(getTokenFromRequest(r))
 	if err != nil {
 		return nil, errPersonalTokenInvalid.Errorf("malformed token")
-	}
-
-	if c.isDeniedKubernetes(r.HTTPRequest) {
-		return nil, errPersonalTokenInvalid.Errorf("request is not permitted for personal access tokens")
-	}
-	if !c.allowAdmin() && c.isDenied(r.HTTPRequest) {
-		return nil, errPersonalTokenInvalid.Errorf("request is not permitted for personal access tokens")
 	}
 
 	tok, err := c.store.GetByHash(ctx, hash)
@@ -124,12 +130,17 @@ func (c *PersonalToken) authenticate(ctx context.Context, r *authn.Request) (*au
 	if tok.IsRevoked() || tok.IsExpired(c.now()) {
 		return nil, errPersonalTokenInvalid.Errorf("token %s is revoked or expired", tok.UID)
 	}
+	// Route denial is evaluated only after the token is known to exist, so that probing denied
+	// routes with unknown tokens still counts as a failure while valid tokens do not.
+	if c.isDeniedKubernetes(r.HTTPRequest) || (!c.allowAdmin() && c.isDenied(r.HTTPRequest)) {
+		return nil, notCounted(errPersonalTokenInvalid.Errorf("request is not permitted for personal access tokens"))
+	}
 	// A token is bound to its org; requests for another org are rejected.
 	if r.OrgID != 0 && r.OrgID != tok.OrgID {
 		return nil, errPersonalTokenInvalid.Errorf("token %s used for another org", tok.UID)
 	}
 	if !c.orgEnabled(ctx, tok.OrgID) {
-		return nil, errPersonalTokenInvalid.Errorf("personal access tokens are disabled for org %d", tok.OrgID)
+		return nil, notCounted(errPersonalTokenInvalid.Errorf("personal access tokens are disabled for org %d", tok.OrgID))
 	}
 	r.OrgID = tok.OrgID
 
@@ -151,7 +162,7 @@ func (c *PersonalToken) authenticate(ctx context.Context, r *authn.Request) (*au
 	}
 
 	if c.allowAdmin() && c.isDenied(r.HTTPRequest) && !c.routeAllowedFor(r.HTTPRequest, scopes) {
-		return nil, errPersonalTokenInvalid.Errorf("request is not permitted for personal access tokens")
+		return nil, notCounted(errPersonalTokenInvalid.Errorf("request is not permitted for personal access tokens"))
 	}
 
 	if shouldTouchPersonalToken(tok, c.now()) {
