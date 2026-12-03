@@ -88,7 +88,7 @@ func recordedModes(t *testing.T, modes *changeSetAuthzModes) map[string]float64 
 	got := map[string]float64{}
 	for _, surface := range []changeSetAuthzSurface{changeSetAuthzFiles, changeSetAuthzJobs} {
 		for _, mode := range []changeSetAuthzMode{changeSetAuthzDisabled, changeSetAuthzShadow, changeSetAuthzEnabled} {
-			for _, reason := range []changeSetAuthzReason{changeSetAuthzReasonFlag, changeSetAuthzReasonFlagError, changeSetAuthzReasonUnexpectedValue, changeSetAuthzReasonNotAvailable} {
+			for _, reason := range []changeSetAuthzReason{changeSetAuthzReasonFlag, changeSetAuthzReasonFlagError, changeSetAuthzReasonUnexpectedValue, changeSetAuthzReasonNotAvailable, changeSetAuthzReasonMissingAccessClient} {
 				if n := testutil.ToFloat64(modes.requests.WithLabelValues(string(surface), string(mode), string(reason))); n > 0 {
 					got[fmt.Sprintf("%s/%s/%s", surface, mode, reason)] = n
 				}
@@ -187,7 +187,10 @@ func TestFilesAuthorizerProvider(t *testing.T) {
 
 			want := resources.NewFilesAuthorizer(cfg, readWriter, access, fallback, clients, folders)
 			assert.Equal(t, want, got)
-			assert.Equal(t, map[string]float64{wantModes(changeSetAuthzFiles)[name]: 1}, recordedModes(t, modes))
+			wantMode := wantModes(changeSetAuthzFiles)
+			// The provider has no change set authorizer, as without an access client.
+			wantMode["shadow"] = "files/disabled/missing_access_client"
+			assert.Equal(t, map[string]float64{wantMode[name]: 1}, recordedModes(t, modes))
 		})
 	}
 }

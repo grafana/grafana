@@ -126,6 +126,7 @@ type APIBuilder struct {
 	maxFileSize       int64
 	maxJobBodySize    int64
 	incrementalPolicy repository.IncrementalSyncPolicy
+	changeSets        *filesChangeSetShadow
 
 	// changeSetAuthzModes counts the mode of provisioning.changeSetAuthz that
 	// each files request and job admission runs in.
@@ -222,6 +223,10 @@ type APIServerDeps struct {
 	ResourceClient resource.ResourceClient
 	ConfigProvider apiserver.RestConfigProvider
 	Access         authlib.AccessChecker
+	// AccessClient is the access client behind Access. The change set authorizer
+	// needs it for BatchCheck; when it is nil, the shadow mode of
+	// provisioning.changeSetAuthz is skipped.
+	AccessClient authlib.AccessClient
 	// UseExclusivelyAccessCheckerForAuthz authorizes with the token access
 	// checker only, instead of falling back to the session's role.
 	UseExclusivelyAccessCheckerForAuthz bool
@@ -298,6 +303,7 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		maxFileSize:               deps.MaxFileSize,
 		maxJobBodySize:            deps.MaxJobBodySize,
 		loopbackReady:             make(chan struct{}),
+		changeSets:                newFilesChangeSetShadow(deps),
 	}
 	// Every registered version builds its own collectors on the shared registry.
 	b.changeSetAuthzModes = newChangeSetAuthzModes(prometheus.WrapRegistererWith(prometheus.Labels{"api_version": deps.GroupVersion.Version}, deps.Registry))
@@ -504,6 +510,7 @@ func RegisterAPIServer(
 			ResourceClient:            client,
 			ConfigProvider:            configProvider,
 			Access:                    access,
+			AccessClient:              access,
 			ExtraBuilders:             extraBuilders,
 			SupportedResourceProvider: supportedResourceProvider,
 			RepoValidatorOptions:      repoValidatorOpts,

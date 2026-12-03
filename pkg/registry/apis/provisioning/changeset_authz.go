@@ -39,6 +39,9 @@ const (
 	// changeSetAuthzReasonNotAvailable is disabled because the server does not run the mode that
 	// the flag selects for this kind of request yet.
 	changeSetAuthzReasonNotAvailable changeSetAuthzReason = "not_available"
+	// changeSetAuthzReasonMissingAccessClient is disabled because the server has no access
+	// client, which the change set authorizer needs.
+	changeSetAuthzReasonMissingAccessClient changeSetAuthzReason = "missing_access_client"
 )
 
 // changeSetAuthzModeFor evaluates the provisioning.changeSetAuthz flag for the request in ctx,
