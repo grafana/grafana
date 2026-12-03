@@ -1916,18 +1916,18 @@
     {
       "metadata": {
         "name": "dashboardUndoRedo",
-        "resourceVersion": "1794996543111",
+        "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-18 10:09:03.111749511 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables undo/redo in dynamic dashboards",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {

@@ -986,10 +986,6 @@
       "label-search-by-name-or-type": "Cerca per nome o tipo",
       "placeholder-search": "Cerca"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Punti di contatto",
-      "label-notification-templates": "Modelli di notifica"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "aggiungi punto di contatto",
       "aria-label-export-all": "esporta tutto",
@@ -1497,6 +1493,33 @@
         "view-instances": ""
       },
       "interval": "",
+      "legacy-groups": {
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "intro": "",
+        "list-label": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "plugin-managed": "",
+        "provisioned": "",
+        "recording-rule": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "",
         "to": ""
@@ -2500,6 +2523,7 @@
       "alert-rules": "Regole di avviso",
       "alerts": "Avvisi",
       "contact-points": "Punti di contatto",
+      "legacy-groups": "",
       "notification-policies": "Criteri di notifica",
       "recently-deleted": "Eliminati di recente",
       "recording-rules": "",
@@ -2623,10 +2647,6 @@
       "title-error-loading-alertmanager-config": "Errore durante il caricamento della configurazione di Alertmanager",
       "title-notification-policies-have-changed": "I criteri di notifica sono cambiati"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Criteri di Notifica",
-      "label-time-intervals": "Intervalli di tempo"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Visualizza la struttura dei criteri di notifica"
     },
@@ -2672,10 +2692,6 @@
       },
       "text-loading-notification-templates": "Caricamento dei modelli di notifica",
       "title-failed-to-fetch-notification-templates": "Impossibile recuperare i modelli di notifica"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Nuovo modello di notifica",
-      "create-notification-templates-customize-notifications": "Crea modelli di notifica per personalizzare le notifiche."
     },
     "notifications-list": {
       "error-fetching": "Errore durante il recupero delle notifiche",
@@ -4431,6 +4447,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Vai al contenuto principale",
     "st-loading": {
       "background-tooltip": "",
@@ -13749,12 +13776,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15541,9 +15562,16 @@
     },
     "migrate": {
       "all-resources": "Tutte le risorse",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana crea questo ramo e apre la richiesta di pull al posto tuo. Modifica il nome per utilizzare un ramo diverso.",
       "branch-label": "Ramo di destinazione",
       "branch-must-differ": "Scegli un ramo diverso dal ramo configurato ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Annulla",
       "drawer-description": "Tutte le risorse non ancora gestite da Git verranno migrate nel repository selezionato. Questa è un'operazione una tantum.",
       "drawer-title": "Esegui migrazione a GitOps",
@@ -15571,6 +15599,7 @@
       "migrate-button-selected": "Esegui la migrazione delle risorse selezionate",
       "migrate-everything": "Esegui la migrazione di tutto",
       "n-of-m-managed": "{{managed}} di {{total}} gestiti",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} non sono visualizzate qui sotto, quindi questo elenco è incompleto. Selezionando tutto qui, vengono migrate solo le risorse elencate; utilizza Esegui la migrazione di tutto per includere tutte le risorse non gestite o aggiorna per caricare l'elenco completo.",
       "partial-error-title": "Impossibile caricare alcuni tipi di risorse",
       "repo-description": "Il repository in cui verranno migrate le tue risorse.",
@@ -15601,6 +15630,8 @@
       "workflow-label": "Come devono essere applicate le modifiche?",
       "workflow-write-description": "Scrivi le risorse migrate direttamente nel ramo configurato del repository.",
       "workflow-write-title": "Esegui il commit al ramo configurato",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} risorsa selezionata (e la cartella che la contiene) verrà migrata nel repository selezionato. Questa è un'operazione una tantum.",
       "drawer-description-selective_other": "{{count}} risorse selezionate (e le cartelle che le contengono) verranno migrate nel repository selezionato. Questa è un'operazione una tantum.",
       "resources-folder-summary_one": "{{count}} risorsa",
@@ -15610,7 +15641,15 @@
       "resources-to-migrate-migrate-all_one": "Esegui la migrazione di tutto ({{count}})",
       "resources-to-migrate-migrate-all_other": "Esegui la migrazione di tutto ({{count}})",
       "resources-to-migrate-migrate-selected_one": "Esegui la migrazione della risorsa selezionata ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Esegui la migrazione delle risorse selezionate ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Esegui la migrazione delle risorse selezionate ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Non è stato possibile verificare se questa cartella contiene un file di metadati. Riprova più tardi.",
@@ -15882,6 +15921,7 @@
       "status-filter-warning": "Allarmi",
       "status-pending": "In sospeso",
       "status-synced": "Sincronizzato",
+      "type-file": "",
       "view": "Visualizza"
     },
     "resource-view": {
@@ -16784,6 +16824,7 @@
     },
     "actions": {
       "created-by-me": "Creato da me",
+      "drafts-only": "",
       "include-panels": "Includi pannelli",
       "remove-datasource-filter": "Origine dati: {{datasource}}",
       "sort-placeholder": "Ordina",
