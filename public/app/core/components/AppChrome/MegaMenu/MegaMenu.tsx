@@ -374,6 +374,18 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
     }),
     menuAction: css({
       flexShrink: 0,
+      // The divider above already leaves room, so the action's own vertical spacing, which suits the end of the
+      // navigation it used to follow, would double the gap.
+      '& > div > *': {
+        marginTop: 0,
+        marginBottom: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+      },
+      // Room below the action when it ends the menu. A footer divider below it brings its own.
+      '&:last-child > div': {
+        paddingBottom: theme.spacing(1),
+      },
       // Hidden with its divider while the plugin renders nothing, for example for a user it has nothing to offer.
       '&:has(> div:empty)': {
         display: 'none',
