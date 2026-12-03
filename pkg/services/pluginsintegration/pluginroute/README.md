@@ -53,6 +53,16 @@ requests, callers can release storage with `Handler.Destroy()`. The router's
 existing backend contract has no teardown hook, so handler retirement there
 still follows the router's current lifecycle.
 
+For manifest groups with kinds and app-plugin settings, OpenAPI v2 is generated
+once, on the first authorized request to `/openapi/v2` with a supported media
+type. Discovery (`/apis`), resource requests, and OpenAPI v3 do not trigger it.
+The first v2 request pays the generation cost; subsequent requests use the cached
+document. OpenAPI v3 and the structural schemas needed for resource validation
+and server-side apply are still built during handler construction. If v2
+generation fails, the upstream OpenAPI service logs the error and returns 503.
+The failure is cached because the routes and schemas are fixed for the handler's
+lifetime; replacing the handler allows generation to run again.
+
 ## Manifest resources
 
 Each manifest kind is stored as an unstructured resource in unified storage.

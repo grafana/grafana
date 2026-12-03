@@ -265,7 +265,12 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: setup config: %w", group, err)
 	}
-	server, err := config.Complete().New(group, genericapiserver.NewEmptyDelegate())
+	completed := config.Complete()
+	// Keep the completed v2 config, but defer its document until it is requested.
+	// V3 remains eager because resource installation needs its structural schemas.
+	openAPIV2Config := config.OpenAPIConfig
+	config.OpenAPIConfig = nil
+	server, err := completed.New(group, genericapiserver.NewEmptyDelegate())
 	if err != nil {
 		return nil, fmt.Errorf("%s: new server: %w", group, err)
 	}
@@ -304,7 +309,8 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: install custom routes: %w", group, err)
 	}
-	// OpenAPI is installed by PrepareRun, even though this server is never Run.
+	installLazyOpenAPIV2(server.Handler.GoRestfulContainer, server.Handler.NonGoRestfulMux, openAPIV2Config)
+	// OpenAPI v3 is installed by PrepareRun, even though this server is never Run.
 	server.PrepareRun()
 	installed = true
 	return &Handler{Handler: server.Handler, destroy: server.Destroy}, nil
