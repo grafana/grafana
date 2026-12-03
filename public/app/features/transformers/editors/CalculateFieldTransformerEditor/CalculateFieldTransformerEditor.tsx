@@ -276,20 +276,19 @@ export const CalculateFieldTransformerEditor = (props: CalculateFieldTransformer
   );
 };
 
-export const getCalculateFieldTransformRegistryItem: () => TransformerRegistryItem<CalculateFieldTransformerOptions> =
-  () => ({
-    id: DataTransformerID.calculateField,
-    editor: CalculateFieldTransformerEditor,
-    transformation: standardTransformersRegistry.get('calculateField').transformation,
-    name: t(
-      'transformers.get-calculate-field-transform-registry-item.name.add-field-from-calculation',
-      'Add field from calculation'
-    ),
-    description: t(
-      'transformers.get-calculate-field-transform-registry-item.description.values-calculate-field',
-      'Use the row values to calculate a new field.'
-    ),
-    categories: new Set([TransformerCategory.CalculateNewFields]),
-    imageDark: darkImage,
-    imageLight: lightImage,
-  });
+const getCalculateFieldTransformRegistryItem: () => TransformerRegistryItem<CalculateFieldTransformerOptions> = () => ({
+  id: DataTransformerID.calculateField,
+  editor: CalculateFieldTransformerEditor,
+  transformation: standardTransformersRegistry.get('calculateField').transformation,
+  name: t(
+    'transformers.get-calculate-field-transform-registry-item.name.add-field-from-calculation',
+    'Add field from calculation'
+  ),
+  description: t(
+    'transformers.get-calculate-field-transform-registry-item.description.values-calculate-field',
+    'Use the row values to calculate a new field.'
+  ),
+  categories: new Set([TransformerCategory.CalculateNewFields]),
+  imageDark: darkImage,
+  imageLight: lightImage,
+});

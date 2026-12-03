@@ -96,7 +96,7 @@ export function calculateBucketFactor(bucketValues: number[], defaultFactor = 1.
   return defaultFactor;
 }
 
-export function sortAscStrInf(aName?: string | null, bName?: string | null) {
+function sortAscStrInf(aName?: string | null, bName?: string | null) {
   return parseNumeric(aName) - parseNumeric(bName);
 }
 
@@ -325,7 +325,7 @@ export function rowsToCellsHeatmap(opts: RowsHeatmapOptions): DataFrame {
 
 // Sorts frames ASC by numeric bucket name and de-accumulates values in each frame's Value field [1]
 // similar to Prometheus result_transformer.ts -> transformToHistogramOverTime()
-export function prepBucketFrames(frames: DataFrame[]): DataFrame[] {
+function prepBucketFrames(frames: DataFrame[]): DataFrame[] {
   frames = frames.slice();
 
   // sort ASC by frame.name (Prometheus bucket bound)

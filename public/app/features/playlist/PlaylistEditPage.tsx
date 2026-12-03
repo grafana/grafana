@@ -23,7 +23,7 @@ import { type Playlist, useGetPlaylistQuery, useReplacePlaylistMutation } from '
 import { PlaylistForm } from './PlaylistForm';
 import { PLAYLISTS_URL } from './utils';
 
-export interface RouteParams {
+interface RouteParams {
   uid: string;
 }
 

@@ -41,7 +41,7 @@ import { useDeleteTeam, useGetTeams } from './hooks';
 
 type Cell<T extends keyof TeamWithRoles = keyof TeamWithRoles> = CellProps<TeamWithRoles, TeamWithRoles[T]>;
 
-export interface State {
+interface State {
   roleOptions: Role[];
 }
 

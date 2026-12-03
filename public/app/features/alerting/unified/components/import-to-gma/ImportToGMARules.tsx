@@ -57,7 +57,7 @@ export interface ImportFormValues {
   targetDatasourceUID?: string;
 }
 
-export const supportedImportTypes: string[] = [DataSourceType.Prometheus, DataSourceType.Loki];
+const supportedImportTypes: string[] = [DataSourceType.Prometheus, DataSourceType.Loki];
 
 const ImportToGMARules = () => {
   const formAPI = useForm<ImportFormValues>({

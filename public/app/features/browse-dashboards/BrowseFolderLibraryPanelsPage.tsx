@@ -13,9 +13,9 @@ import { type LibraryElementDTO } from '../library-panels/types';
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
 import { FolderPageTitle } from './components/FolderPageTitle';
 
-export interface OwnProps extends GrafanaRouteComponentProps<{ uid: string }> {}
+interface OwnProps extends GrafanaRouteComponentProps<{ uid: string }> {}
 
-export function BrowseFolderLibraryPanelsPage() {
+function BrowseFolderLibraryPanelsPage() {
   const { uid: folderUID = '' } = useParams();
   const { data: folderDTO } = useGetCombinedFolderQuery(folderUID);
   const [selected, setSelected] = useState<LibraryElementDTO | undefined>(undefined);
