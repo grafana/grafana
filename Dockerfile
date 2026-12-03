@@ -51,7 +51,7 @@ ENV NODE_ENV=${JS_NODE_ENV}
 RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" && \
   pnpm install ${JS_PNPM_INSTALL_FLAG}
 
-COPY tsconfig.json eslint.config.js .editorconfig .browserslistrc .oxfmtrc.json .prettierrc.js ./
+COPY tsconfig.json eslint.config.js .editorconfig .browserslistrc .oxfmtrc.json ./
 COPY scripts scripts
 COPY emails emails
 

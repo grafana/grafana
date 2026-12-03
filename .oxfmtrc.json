@@ -17,7 +17,6 @@
     "**/*.gen.ts",
     "**/*.gen.d.ts",
     "**/*_gen.ts",
-    "docs/**/*.md",
     "apps/*/definitions/*-manifest.json",
     "theme.light.generated.json",
     "theme.dark.generated.json",
