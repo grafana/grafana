@@ -8,9 +8,8 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
-// ErrLegacyDBNotConfigured means the factory deliberately excludes this namespace from
-// legacy cleanup. Never return it for authorization, routing, or database failures:
-// the controller can release a folder when its legacy contents are not listed.
+// ErrLegacyDBNotConfigured means the provider has no configured route for this namespace.
+// Unlike legacysql.ErrNamespaceDeleted, it does not establish that the tenant's rules are gone.
 var ErrLegacyDBNotConfigured = errors.New("folder controller legacy database not configured for namespace")
 
 // LegacyDBFactory opens the provider that resolves a stack's legacy database, and closes it; a nil
