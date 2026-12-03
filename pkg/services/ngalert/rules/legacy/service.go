@@ -433,7 +433,8 @@ func (service *legacyRuleService) CreateAlertRule(ctx context.Context, user iden
 		return models.AlertRule{}, fmt.Errorf("%w: rules must have a valid group", models.ErrAlertRuleFailedValidation)
 	}
 
-	if rule.UID == "" {
+	generatedUID := rule.UID == ""
+	if generatedUID {
 		rule.UID = util.GenerateShortUID()
 	} else if err := util.ValidateUID(rule.UID); err != nil {
 		return models.AlertRule{}, errors.Join(models.ErrAlertRuleFailedValidation, fmt.Errorf("cannot create rule with UID '%s': %w", rule.UID, err))
@@ -475,7 +476,12 @@ func (service *legacyRuleService) CreateAlertRule(ctx context.Context, user iden
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
+	gated := rule
+	if generatedUID {
+		// A rule being created has no UID to report.
+		gated.UID = ""
+	}
+	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&gated}, manager); err != nil {
 		return models.AlertRule{}, err
 	}
 	rule.Updated = time.Now()

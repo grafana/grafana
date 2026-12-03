@@ -593,6 +593,44 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 			require.Equal(t, 403, response.Status())
 		})
 
+		t.Run("are rejected by a rule mutation validator, POST returns 400 with the structured rejection", func(t *testing.T) {
+			rejection := &models.RuleRejection{
+				Message: "1 of 1 alert rules do not meet an alert rule quality policy",
+				Details: []models.RuleRejectionDetail{{
+					FolderUID:     "folder-uid",
+					Group:         "group",
+					Title:         "rule",
+					Policy:        models.RuleRejectionPolicy{Name: "team a", Team: "team-a"},
+					MissingFields: []string{"annotations.summary"},
+				}},
+			}
+			env := createTestEnv(t, testConfig)
+			validator := &recordingRuleValidator{err: rejection}
+			env.ruleValidator = validator
+			sut := createProvisioningSrvSutFromEnv(t, &env)
+			rc := createTestRequestCtx()
+
+			rule := createTestAlertRule("rule", 1)
+			rule.UID = ""
+
+			response := sut.RoutePostAlertRule(&rc, rule)
+
+			require.Equal(t, 400, response.Status())
+			require.JSONEq(t, `{
+				"message": "1 of 1 alert rules do not meet an alert rule quality policy",
+				"details": [{
+					"ruleUID": "",
+					"folderUID": "folder-uid",
+					"group": "group",
+					"title": "rule",
+					"policy": {"name": "team a", "team": "team-a"},
+					"missingFields": ["annotations.summary"]
+				}]
+			}`, string(response.Body()))
+			require.Len(t, validator.rules, 1)
+			require.Empty(t, validator.rules[0].UID, "a rule being created has no UID")
+		})
+
 		t.Run("with notification settings", func(t *testing.T) {
 			t.Run("POST returns 400 when receiver does not exist", func(t *testing.T) {
 				env := createTestEnv(t, testConfig)
@@ -2367,6 +2405,7 @@ type testEnvironment struct {
 	rulesAuthz       *fakes.FakeRuleService
 	features         featuremgmt.FeatureToggles
 	nsValidator      provisioning.NotificationSettingsValidatorProvider
+	ruleValidator    provisioning.RuleMutationValidator
 	settings         setting.UnifiedAlertingSettings
 }
 
@@ -2497,6 +2536,7 @@ func createTestEnv(t *testing.T, testConfig string) testEnvironment {
 		rulesAuthz:       ruleAuthz,
 		features:         features,
 		nsValidator:      &provisioning.NotificationSettingsValidatorProviderFake{},
+		ruleValidator:    provisioning.NoopRuleMutationValidator{},
 		settings:         settings,
 	}
 }
@@ -2570,7 +2610,7 @@ func createProvisioningSrvSutFromEnv(t *testing.T, env *testEnvironment) Provisi
 		contactPointService: provisioning.NewContactPointService(receiverAuthz, configStore, env.secrets, env.prov, env.xact, receiverSvc, env.log, env.ruleService, ngalertfakes.NewFakeReceiverPermissionsService(), nil, &notifier.NoopOrgEmailValidator{}),
 		templates:           provisioning.NewTemplateService(configStore, env.prov, env.xact, env.log, validation.ValidateProvenanceRelaxed),
 		muteTimings:         provisioning.NewMuteTimingService(configStore, env.prov, env.xact, env.log, env.ruleService, rs, validation.ValidateProvenanceRelaxed),
-		alertRules:          provisioning.NewAlertRuleService(env.ruleService, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, provisioning.NoopRuleMutationValidator{}),
+		alertRules:          provisioning.NewAlertRuleService(env.ruleService, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, env.ruleValidator),
 		folderSvc:           env.folderService,
 		featureManager:      env.features,
 	}
