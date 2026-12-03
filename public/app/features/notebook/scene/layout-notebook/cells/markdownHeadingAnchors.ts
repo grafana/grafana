@@ -6,6 +6,7 @@
  * lower case, punctuation dropped, spaces turned into hyphens ("Sun & Wind" -> "sun--wind-assessment").
  */
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+export const HEADING_ID_PREFIX = 'notebook-heading-';
 
 function notebookHeadingContainers(): HTMLElement[] {
   // `.markdown-html` is Grafana's generic markdown class (plugin help, panel descriptions, ...), so
@@ -25,31 +26,7 @@ function collectHeadingContainers(container: HTMLElement): HTMLElement[] {
   return [container];
 }
 
-export function reconcileHeadingIds(): void {
-  const containers = notebookHeadingContainers();
-  const headings = containers.flatMap((container) =>
-    Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
-  );
-  headings.forEach((heading) => {
-    heading.id = '';
-  });
-  const used = new Set<string>();
-  headings.forEach((heading) => {
-    const base = slugifyHeading(heading.textContent ?? '');
-    if (!base) {
-      return;
-    }
-    let id = base;
-    for (let suffix = 1; used.has(id); suffix++) {
-      id = `${base}-${suffix}`;
-    }
-    used.add(id);
-    heading.id = id;
-  });
-}
-
-export function addHeadingIds(container: HTMLElement): void {
-  const containers = collectHeadingContainers(container);
+function assignHeadingIds(containers: HTMLElement[]): void {
   const headings = containers.flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(HEADING_SELECTOR)));
 
   // Clear any ids these headings already had so a re-run (e.g. after an edit) does not keep
@@ -67,13 +44,26 @@ export function addHeadingIds(container: HTMLElement): void {
 
     // Repeated headings (within one cell or across cells) get the same `-1`, `-2` suffixes GitHub
     // gives them, so a link to the second one resolves to it.
-    let id = base;
-    for (let suffix = 1; used.has(id); suffix++) {
-      id = `${base}-${suffix}`;
+    let slug = base;
+    for (let suffix = 1; used.has(slug); suffix++) {
+      slug = `${base}-${suffix}`;
     }
-    used.add(id);
-    heading.id = id;
+    used.add(slug);
+    // Prefix DOM ids so user-authored headings cannot collide with Grafana's app-level element ids.
+    heading.id = `${HEADING_ID_PREFIX}${slug}`;
   });
+}
+
+export function reconcileHeadingIds(): void {
+  const scoped = Array.from(document.querySelectorAll<HTMLElement>('[data-notebook-cell-key] .markdown-html'));
+  if (scoped.length === 0) {
+    return;
+  }
+  assignHeadingIds(scoped);
+}
+
+export function addHeadingIds(container: HTMLElement): void {
+  assignHeadingIds(collectHeadingContainers(container));
 }
 
 export function slugifyHeading(text: string): string {
@@ -96,6 +86,8 @@ export function slugifyHeading(text: string): string {
  * cell's heading happens to share with one). Returns null when no such heading exists.
  */
 export function findMarkdownHeading(id: string, container?: HTMLElement | null): HTMLElement | null {
+  const prefixedId = `${HEADING_ID_PREFIX}${id}`;
+
   // Prefer a heading in the same cell, so an intra-cell anchor link (e.g. "Back to Top") lands on
   // that cell's own section instead of an earlier cell's. Match on the heading's base slug (its
   // slugified text) rather than on a numeric id suffix, so a heading legitimately titled "Section 1"
@@ -103,7 +95,7 @@ export function findMarkdownHeading(id: string, container?: HTMLElement | null):
   if (container) {
     const headings = container.querySelectorAll<HTMLElement>(HEADING_SELECTOR);
     for (const heading of headings) {
-      if (heading.id === id) {
+      if (heading.id === prefixedId) {
         return heading;
       }
       if (slugifyHeading(heading.textContent ?? '') === id) {
@@ -122,7 +114,7 @@ export function findMarkdownHeading(id: string, container?: HTMLElement | null):
           )
         );
   for (const heading of headings) {
-    if (heading.id === id) {
+    if (heading.id === prefixedId) {
       return heading;
     }
   }

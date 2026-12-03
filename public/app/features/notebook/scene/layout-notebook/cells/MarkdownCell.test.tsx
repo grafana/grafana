@@ -4,6 +4,7 @@ import { config, locationService } from '@grafana/runtime';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownCell, resetInitialHashRestorationForTests } from './MarkdownCell';
+import { HEADING_ID_PREFIX } from './markdownHeadingAnchors';
 
 jest.mock('@grafana/ui/internal', () => {
   const { useEffect, useRef } = require('react');
@@ -116,7 +117,7 @@ describe('MarkdownCell', () => {
     it('gives headings ids so a contents link has somewhere to go', async () => {
       const { rerender } = render(<MarkdownCell content={withContents} isEditing={false} onChange={jest.fn()} />);
 
-      expect(await screen.findByRole('heading', { name: 'Herbs' })).toHaveAttribute('id', 'herbs');
+      expect(await screen.findByRole('heading', { name: 'Herbs' })).toHaveAttribute('id', `${HEADING_ID_PREFIX}herbs`);
 
       const updated: CellContentKind = {
         kind: 'Markdown',
@@ -124,7 +125,7 @@ describe('MarkdownCell', () => {
       };
       rerender(<MarkdownCell content={updated} isEditing={false} onChange={jest.fn()} />);
 
-      expect(await screen.findByRole('heading', { name: 'Spices' })).toHaveAttribute('id', 'spices');
+      expect(await screen.findByRole('heading', { name: 'Spices' })).toHaveAttribute('id', `${HEADING_ID_PREFIX}spices`);
     });
 
     it('scrolls smoothly to the heading a contents link names', async () => {

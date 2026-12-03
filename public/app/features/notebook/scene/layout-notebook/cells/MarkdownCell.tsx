@@ -4,10 +4,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import { type GrafanaTheme2, renderTextPanelMarkdown } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
-import { LoadingPlaceholder, MarkdownHTML, useStyles2 } from '@grafana/ui';
+import { LoadingPlaceholder, useStyles2 } from '@grafana/ui';
 import { toComparablePath } from 'app/core/navigation/comparablePath';
 import { type CellContentKind } from 'app/features/notebook/types';
 
+import { MarkdownHTML } from './MarkdownHTML';
 import { useFocusExtension } from './focusExtension';
 import { addHeadingIds, findMarkdownHeading, headingIdFromHash, reconcileHeadingIds } from './markdownHeadingAnchors';
 import { headingBoldWeight, headingStyles } from './markdownHeadingStyles';
@@ -268,7 +269,7 @@ function handleAnchorClick(event: MouseEvent) {
     return;
   }
 
-  const container = anchor?.closest('.markdown-html') as HTMLElement | null;
+  const container = anchor?.closest<HTMLElement>('.markdown-html') ?? null;
   const destination = findMarkdownHeading(id, container);
   if (!destination) {
     return;
