@@ -2,7 +2,7 @@
 import { type AnyAction, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import * as React from 'react';
-import { useLocation, useParams } from 'react-router-dom-v5-compat';
+import { Navigate, useLocation, useParams } from 'react-router-dom-v5-compat';
 
 import {
   AppEvents,
@@ -17,7 +17,13 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { config, getPluginSettings, isFetchError, locationSearchToObject } from '@grafana/runtime';
+import {
+  config,
+  getPluginSettings,
+  isAppPluginInstalled,
+  isFetchError,
+  locationSearchToObject,
+} from '@grafana/runtime';
 import { refetchPluginSettings } from '@grafana/runtime/internal';
 import { getLogger } from '@grafana/runtime/unstable';
 import { Alert, ErrorWithStack, PageLoader } from '@grafana/ui';
@@ -41,7 +47,7 @@ import { buildPluginSectionNav } from '../utils';
 
 import { PluginErrorBoundary } from './PluginErrorBoundary';
 import { buildPluginPageContext, PluginPageContext } from './PluginPageContext';
-import { pluginNavFallbacks } from './pluginNavFallbacks';
+import { pluginNavFallbacks, retiredAppSuccessors } from './pluginNavFallbacks';
 import { RestrictedGrafanaApisProvider } from './restrictedGrafanaApis/RestrictedGrafanaApisProvider';
 
 interface Props {
@@ -59,6 +65,8 @@ interface State {
   plugin?: AppPlugin | null;
   // Used to display a tab navigation (used before the new Top Nav)
   pluginNav: NavModel | null;
+  // The installed app that replaced this one, when this one is retired and no longer installed.
+  successorId?: string;
 }
 
 const initialState: State = { loading: true, loadingError: false, pluginNav: null, plugin: null };
@@ -73,7 +81,7 @@ function AppRootPage({ pluginId, pluginNavSection }: Props) {
   const location = useLocation();
   const [state, dispatch] = useReducer(stateSlice.reducer, initialState);
   const currentUrl = config.appSubUrl + location.pathname + location.search;
-  const { plugin, loading, loadingError, errorStatus, pluginNav } = state;
+  const { plugin, loading, loadingError, errorStatus, pluginNav, successorId } = state;
   const navModel = buildPluginSectionNav(currentUrl, pluginNavSection);
   const queryParams = useMemo(() => locationSearchToObject(location.search), [location.search]);
   const context = useMemo(() => buildPluginPageContext(navModel, pluginId), [navModel, pluginId]);
@@ -93,6 +101,13 @@ function AppRootPage({ pluginId, pluginNavSection }: Props) {
     const currentLayout = grafanaContext.chrome.state.getValue().layout;
     const PluginNavFallback = pluginNavFallbacks[pluginId];
     const shouldRenderFallback = !loading && loadingError && errorStatus === 404 && PluginNavFallback;
+
+    // Only for the retired app's own route: the state isn't reset when the route moves on to the successor.
+    if (successorId && retiredAppSuccessors[pluginId] === successorId) {
+      // A retired app's page opens the same page in the app that replaced it, instead of App not found.
+      const to = location.pathname.replace(`/a/${pluginId}`, `/a/${successorId}`) + location.search + location.hash;
+      return <Navigate replace to={to} />;
+    }
 
     return loading ? (
       <PageLoader />
@@ -273,13 +288,20 @@ async function loadAppPlugin(pluginId: string, dispatch: React.Dispatch<AnyActio
     );
   } catch (err) {
     const cause = err instanceof Error && err.cause ? err.cause : err;
+    const errorStatus = isFetchError(cause) ? cause.status : undefined;
+    const successor = retiredAppSuccessors[pluginId];
+    const successorId =
+      errorStatus === 404 && successor && (await isAppPluginInstalled(successor).catch(() => false))
+        ? successor
+        : undefined;
     dispatch(
       stateSlice.actions.setState({
         plugin: null,
         loading: false,
         loadingError: true,
-        errorStatus: isFetchError(cause) ? cause.status : undefined,
+        errorStatus,
         pluginNav: process.env.NODE_ENV === 'development' ? getExceptionNav(err) : getNotFoundNav(),
+        successorId,
       })
     );
     const error = err instanceof Error ? err : new Error(getMessageFromError(err));
