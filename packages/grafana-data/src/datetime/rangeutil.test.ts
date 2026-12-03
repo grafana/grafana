@@ -8,7 +8,6 @@ import {
   describeTimeRange,
   intervalToMs,
   intervalToSeconds,
-  type describeTimeRange as DescribeTimeRange,
   isRelativeTimeRange,
   relativeToTimeRange,
   roundInterval,
