@@ -9,6 +9,12 @@ import (
 // resolve a path against.
 var ErrUnknownFolder = errors.New("destination folder does not exist")
 
+// ErrFolderConflict is returned when a directory's UID names a folder that is
+// not that directory's folder: it has another owner, another path or another
+// parent. A write to the directory would be refused on that folder or would
+// move it, and the change set has no change for either.
+var ErrFolderConflict = errors.New("folder does not match its directory")
+
 // MissingFolder is a directory on a path that has no folder yet. Writing a
 // file below it creates the folder.
 type MissingFolder struct {
@@ -35,6 +41,7 @@ type LocationResolver interface {
 	//
 	// A directory with a folder is ProvenanceObserved. A directory without one
 	// is given as the nearest folder above it, ProvenanceResolved with
-	// Ancestor set.
+	// Ancestor set. A directory whose UID names another folder is
+	// ErrFolderConflict.
 	ResolvePath(ctx context.Context, filePath string) (Location, []MissingFolder, error)
 }
