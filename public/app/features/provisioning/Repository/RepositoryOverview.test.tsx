@@ -97,8 +97,8 @@ describe('RepositoryOverview', () => {
 
     const links = await screen.findAllByRole('link', { name: 'View' });
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/admin/provisioning/test-repo?tab=resources&resource=dashboards',
-      '/admin/provisioning/test-repo?tab=resources&resource=widgets',
+      '/admin/provisioning/test-repo?tab=resources&resource=dashboard.grafana.app/dashboards',
+      '/admin/provisioning/test-repo?tab=resources&resource=example.grafana.app/widgets',
     ]);
   });
 

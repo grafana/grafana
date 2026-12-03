@@ -32,8 +32,7 @@ type Props = {
   eventBus: EventBus;
   annotations: DataFrame[];
   toggleLegendRef?:
-    | React.MutableRefObject<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>
-    | undefined;
+    React.MutableRefObject<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void> | undefined;
 };
 
 export function LogsVolumePanel(props: Props) {

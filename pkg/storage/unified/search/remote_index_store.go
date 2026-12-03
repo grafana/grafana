@@ -430,7 +430,7 @@ func DownloadIndexSnapshot(ctx context.Context, store RemoteIndexStore, nsResour
 	}
 
 	// Stage into a temp dir, then atomic-rename to destDir on success.
-	if err := os.MkdirAll(filepath.Dir(absDest), 0750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(absDest), 0o750); err != nil {
 		return nil, fmt.Errorf("creating parent dir: %w", err)
 	}
 	tmpDir, err := os.MkdirTemp(filepath.Dir(absDest), ".dl-*")
@@ -452,7 +452,7 @@ func DownloadIndexSnapshot(ctx context.Context, store RemoteIndexStore, nsResour
 	for relPath, expectedSize := range meta.Files {
 		relLocal := filepath.FromSlash(relPath)
 		if dir := filepath.Dir(relLocal); dir != "." {
-			if err := stagingRoot.MkdirAll(dir, 0750); err != nil {
+			if err := stagingRoot.MkdirAll(dir, 0o750); err != nil {
 				return nil, fmt.Errorf("creating directory for %s: %w", relPath, err)
 			}
 		}

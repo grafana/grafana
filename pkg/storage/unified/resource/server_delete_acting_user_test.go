@@ -33,16 +33,16 @@ func TestDeleteActingUser(t *testing.T) {
 		Claims: jwt.Claims{Subject: servicePolicy},
 		Rest:   authn.AccessTokenClaims{Namespace: "*"},
 	}
-	serviceCtx := authlib.WithAuthInfo(context.Background(), authn.NewAccessTokenAuthInfo(accessToken))
+	serviceCtx := authlib.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(accessToken))
 	// A user request carries an ID token, so the caller authenticates as the user even when the
 	// access token belongs to a service.
 	userInfo := authn.NewIDTokenAuthInfo(accessToken, &authn.Claims[authn.IDTokenClaims]{
 		Claims: jwt.Claims{Subject: "user:u123"},
 		Rest:   authn.IDTokenClaims{Type: authlib.TypeUser, Identifier: "u123", Namespace: namespace},
 	})
-	userCtx := authlib.WithAuthInfo(context.Background(), userInfo)
+	userCtx := authlib.WithAuthInfo(t.Context(), userInfo)
 	staticUser := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 123, UserUID: "u123", OrgRole: authlib.RoleAdmin, Namespace: namespace}
-	staticUserCtx := authlib.WithAuthInfo(context.Background(), staticUser)
+	staticUserCtx := authlib.WithAuthInfo(t.Context(), staticUser)
 
 	// deleteAs creates the object, deletes it as the caller in ctx with the given acting user, and
 	// returns the updatedBy recorded on the deletion marker.
@@ -60,7 +60,7 @@ func TestDeleteActingUser(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})

@@ -58,9 +58,6 @@ const (
 	ApplicationName  = "Grafana"
 )
 
-// zoneInfo names environment variable for setting the path to look for the timezone database in go
-const zoneInfo = "ZONEINFO"
-
 // Default renderer auth token from [rendering]renderer_token.
 const DefaultRendererAuthToken = "-"
 
@@ -202,13 +199,13 @@ type Cfg struct {
 	// ProvisioningResources is the configured set of provisionable resources, each as a
 	// "<group>/<Kind>[:cap...]" token (parsed by resources.ParseSupportedResources at startup).
 	ProvisioningResources []string
-	// ProvisioningResourceLister selects how provisioning answers "what does this repository
-	// manage": "search" (the unified-storage managed-object index) or "apis" (the provisioning
-	// API server's repository subresources). Empty means "search".
-	ProvisioningResourceLister string
-	// ProvisioningResourceListerPageSize is how many items the "apis" lister asks for per request
-	// when it reads a whole list. Non-positive (<=0) uses resources.DefaultListPageSize.
+	// ProvisioningResourceListerPageSize is how many items the operators' lister asks for per
+	// request when it reads a whole list. Non-positive (<=0) uses resources.DefaultListPageSize.
 	ProvisioningResourceListerPageSize int64
+	ProvisioningRouterClient           bool
+	// ProvisioningFolderCountsEnabled: use the folder /counts API in the migration tool.
+	// Not every environment serves that API yet.
+	ProvisioningFolderCountsEnabled bool
 	// ProvisioningBootstrapPath is the directory Grafana registers a local repository over
 	// at startup, so the mounted files can declare the instance's own provisioning config.
 	ProvisioningBootstrapPath                 string
@@ -761,6 +758,7 @@ type Cfg struct {
 	IndexRebuildInterval                       time.Duration
 	IndexCacheTTL                              time.Duration
 	IndexCacheTTLIdleOnly                      bool
+	ExternalSearchAdapterAddress               string
 	IndexMinUpdateInterval                     time.Duration // Don't update index if it was updated less than this interval ago.
 	IndexModificationCacheTTL                  time.Duration // TTL for dedup cache used in ListModifiedSince. 0 disables the cache.
 	GlobalSearchIndexEnabled                   bool          // Build one index per namespace covering several resource types, alongside the per-resource indexes.
@@ -1598,14 +1596,6 @@ func (cfg *Cfg) validateStaticRootPath() error {
 func (cfg *Cfg) Load(args CommandLineArgs) error {
 	cfg.setHomePath(args)
 
-	// Fix for missing IANA db on Windows or Alpine
-	_, zoneInfoSet := os.LookupEnv(zoneInfo)
-	if !zoneInfoSet {
-		if err := os.Setenv(zoneInfo, filepath.Join(cfg.HomePath, "tools", "zoneinfo.zip")); err != nil {
-			cfg.Logger.Error("Can't set ZONEINFO environment variable", "err", err)
-		}
-	}
-
 	iniFile, err := cfg.loadConfiguration(args)
 	if err != nil {
 		return err
@@ -2425,7 +2415,7 @@ func (cfg *Cfg) readServerSettings(iniFile *ini.File) error {
 	cfg.ServeOnSocket = server.Key("serve_on_socket").MustBool(false)
 	if cfg.ServeOnSocket && (protocolStr == "http" || protocolStr == "https" || protocolStr == "h2") {
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 	}
 
@@ -2443,12 +2433,12 @@ func (cfg *Cfg) readServerSettings(iniFile *ini.File) error {
 	case "socket":
 		cfg.Protocol = SocketScheme
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 	case "socket_h2":
 		cfg.Protocol = SocketHTTP2Scheme
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 		cfg.CertFile = server.Key("cert_file").String()
 		cfg.KeyFile = server.Key("cert_key").String()
@@ -2708,8 +2698,9 @@ func (cfg *Cfg) readProvisioningSettings(iniFile *ini.File) error {
 	if len(cfg.ProvisioningResources) == 0 {
 		cfg.ProvisioningResources = defaultProvisioningResources()
 	}
-	cfg.ProvisioningResourceLister = strings.TrimSpace(iniFile.Section("provisioning").Key("resource_lister").String())
 	cfg.ProvisioningResourceListerPageSize = iniFile.Section("provisioning").Key("resource_lister_page_size").MustInt64(0)
+	cfg.ProvisioningRouterClient = iniFile.Section("provisioning").Key("router_client").MustBool(false)
+	cfg.ProvisioningFolderCountsEnabled = iniFile.Section("provisioning").Key("folder_counts_enabled").MustBool(false)
 	cfg.ProvisioningBootstrapPath = strings.TrimSpace(valueAsString(iniFile.Section("provisioning"), "bootstrap_path", ""))
 	cfg.ProvisioningAllowImageRendering = iniFile.Section("provisioning").Key("allow_image_rendering").MustBool(true)
 	cfg.ProvisioningAllowInsecure = iniFile.Section("provisioning").Key("allow_insecure").MustBool(false)
