@@ -665,6 +665,8 @@ describe('TooltipPlugin2', () => {
 
     it('flips the tooltip at the edge of the window the chart is in', async () => {
       Object.defineProperty(otherWindow, 'innerWidth', { value: 300, configurable: true });
+      // the global ResizeObserver mock reports a 500px box on a timer, which would race the zero-size layout below
+      const observeSpy = jest.spyOn(ResizeObserver.prototype, 'observe').mockImplementation(() => {});
       const { view, setSeriesCallback, initCallback, mockUPlot, setLegendCallback, getHook } = setUpInOtherWindow();
       const setCursorHook = getHook('setCursor') as (u: uPlot) => void;
       mockUPlot.cursor.left = 280;
@@ -687,6 +689,27 @@ describe('TooltipPlugin2', () => {
         'translateX(270px) translateX(-100%) translateY(60px)'
       );
 
+      observeSpy.mockRestore();
+      view.unmount();
+    });
+
+    it("re-sends the last mouse move once the tooltip has a size, timing it by that window's clock", async () => {
+      const { view, setSeriesCallback, initCallback, mockUPlot } = setUpInOtherWindow();
+      const move = new otherWindow.MouseEvent('mousemove', { clientX: 100, clientY: 100 });
+      // that window's clock starts when it opens, later than this one's
+      Object.defineProperty(move, 'timeStamp', { value: performance.now() - 1000 });
+      const nowSpy = jest.spyOn(otherWindow.performance, 'now').mockReturnValue(move.timeStamp + 5);
+      mockUPlot.cursor.event = move;
+      const dispatchSpy = jest.spyOn(mockUPlot.over, 'dispatchEvent');
+
+      await act(async () => {
+        initCallback(mockUPlot);
+        setSeriesCallback(mockUPlot, 1);
+      });
+
+      expect(dispatchSpy).toHaveBeenCalledWith(move);
+
+      nowSpy.mockRestore();
       view.unmount();
     });
 
@@ -752,6 +775,55 @@ describe('TooltipPlugin2', () => {
       expect(mockUPlot.syncRect).toHaveBeenCalledWith(true);
 
       view.unmount();
+    });
+
+    it('dismisses a hovering tooltip when something the chart is in scrolls in that window', async () => {
+      const { view, setSeriesCallback, initCallback, mockUPlot, setLegendCallback } = setUpInOtherWindow();
+
+      await act(async () => {
+        initCallback(mockUPlot);
+        setSeriesCallback(mockUPlot, 1);
+        setLegendCallback(mockUPlot);
+      });
+      jest.mocked(mockUPlot.setCursor).mockClear();
+
+      await act(async () => {
+        otherWindow.document.body.dispatchEvent(new otherWindow.Event('scroll'));
+      });
+
+      expect(mockUPlot.setCursor).toHaveBeenCalledWith({ left: -10, top: -10 });
+
+      view.unmount();
+    });
+
+    it('stops listening for scrolls and resizes of this window once the plot is in another one', () => {
+      const { view, initCallback, mockUPlot } = setUpInOtherWindow();
+
+      initCallback(mockUPlot);
+      jest.mocked(mockUPlot.syncRect).mockClear();
+      window.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('scroll'));
+
+      expect(mockUPlot.syncRect).not.toHaveBeenCalled();
+
+      view.unmount();
+    });
+
+    it('stops listening for Escape in that window when it unmounts with the tooltip pinned', async () => {
+      const { view, setSeriesCallback, initCallback, mockUPlot, setLegendCallback } = setUpInOtherWindow();
+
+      await act(async () => {
+        initCallback(mockUPlot);
+        setSeriesCallback(mockUPlot, 1);
+        setLegendCallback(mockUPlot);
+      });
+      await pinTooltip(mockUPlot);
+      view.unmount();
+      jest.mocked(mockUPlot.setCursor).mockClear();
+
+      otherWindow.document.dispatchEvent(new otherWindow.KeyboardEvent('keydown', { key: 'Escape' }));
+
+      expect(mockUPlot.setCursor).not.toHaveBeenCalled();
     });
 
     it('ends the zoom drag on a mouse release in that window', () => {

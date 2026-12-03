@@ -773,7 +773,9 @@ export const TooltipPlugin2 = ({
         // this works around the fact that uPlot does not unset cursor.event (for perf reasons)
         // so if the last real mouse event was mouseleave and you manually trigger u.setCursor()
         // it would end up re-dispatching mouseleave
-        const isStaleEvent = isMobile ? false : performance.now() - event.timeStamp > 16;
+        // its timeStamp counts from when its own window opened, which for a chart in another window is not this one
+        const eventClock = (_plot?.root.ownerDocument.defaultView ?? window).performance;
+        const isStaleEvent = isMobile ? false : eventClock.now() - event.timeStamp > 16;
 
         !isStaleEvent && _plot?.over.dispatchEvent(event);
       } else {
