@@ -94,12 +94,12 @@ func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceInd
 func NewDefaultControllerWithOptions(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, opts []ControllerOption, extra ...KindHandler) *Controller {
 	clients := NewDynamicClients(dyn)
 	children := NewSearchChildLister(searcher)
-	handlers := []KindHandler{
-		{Kind: ChildFolder, Lister: children, Deleter: clients},
-		{Kind: ChildDashboard, Lister: children, Deleter: clients},
-	}
-	handlers = append(handlers, extra...)
-	r := &Reconciler{Handlers: handlers, Folders: clients}
+	handlers := make([]KindHandler, 0, 2+len(extra))
+	handlers = append(handlers,
+		KindHandler{Kind: ChildFolder, Lister: children, Deleter: clients},
+		KindHandler{Kind: ChildDashboard, Lister: children, Deleter: clients},
+	)
+	r := &Reconciler{Handlers: append(handlers, extra...), Folders: clients}
 	return NewController(clients, r, nil, opts...)
 }
 

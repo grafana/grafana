@@ -49,7 +49,18 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 		t.Helper()
 		now := time.Now()
 		require.NoError(t, db.WithDbSession(ctx, func(s *sqlstore.DBSession) error {
-			_, err := s.Table("library_element").Insert(&model.LibraryElement{OrgID: org, FolderUID: folder, FolderID: folderID, UID: uid, Name: uid, Kind: int64(model.PanelElement), Model: []byte("{}"), Version: 1, Created: now, Updated: now})
+			_, err := s.Table("library_element").Insert(&model.LibraryElement{
+				OrgID:     org,
+				FolderUID: folder,
+				FolderID:  folderID, //nolint:staticcheck // Exercise legacy rows with and without a numeric folder ID.
+				UID:       uid,
+				Name:      uid,
+				Kind:      int64(model.PanelElement),
+				Model:     []byte("{}"),
+				Version:   1,
+				Created:   now,
+				Updated:   now,
+			})
 			return err
 		}))
 	}
