@@ -289,6 +289,32 @@ func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
+// Contents of a root-level folder the same set creates are checked with the
+// root's create checks, as the folder itself is.
+func TestAuthorizerCreatesInARootFolderOfTheSameSet(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("")},
+		{ID: "subfolder", Action: ActionCreate, Resource: folderResource, Name: "child", To: ancestor("")},
+		{ID: "dashboard", Action: ActionCreate, Resource: dashboards, Name: "dash", To: ancestor("")},
+	}}
+
+	for _, canCreateDashboards := range []bool{true, false} {
+		client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
+			return c.Verb == utils.VerbCreate && c.Folder == "" && (c.Resource == folderResource.Resource || canCreateDashboards)
+		}}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"folder": true, "subfolder": true, "dashboard": canCreateDashboards}, decision.Allowed)
+		for _, batch := range client.batches {
+			for _, check := range batch.Checks {
+				require.Equal(t, utils.VerbCreate, check.Verb)
+				require.Empty(t, check.Folder)
+				require.Empty(t, check.Name)
+			}
+		}
+	}
+}
+
 // A dashboard moved from a folder into a folder the same set creates there
 // needs create in that folder as well as update.
 func TestAuthorizerMovesIntoAFolderOfTheSameSet(t *testing.T) {
