@@ -22,6 +22,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/authorization/union"
 	discoveryendpoint "k8s.io/apiserver/pkg/endpoints/discovery/aggregated"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	serverstorage "k8s.io/apiserver/pkg/server/storage"
@@ -217,6 +218,12 @@ func denyPluginAccess(context.Context, identity.Requester, string) (authorizer.D
 	return authorizer.DecisionDeny, "no plugin access checker is configured", nil
 }
 
+// longRunningRoutes is implemented by a builder whose routes can declare that
+// they are long-running.
+type longRunningRoutes interface {
+	withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck
+}
+
 // newServerHandler builds an API server for one group builder, backed by the
 // options' storage provider.
 func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Registerer, authz authorizer.Authorizer,
@@ -250,6 +257,9 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	config.AggregatedDiscoveryGroupManager = discoveryendpoint.NewResourceManager("apis")
 	config.Authorization.Authorizer = authz
 	config.Authentication.Authenticator = apiserverauthenticator.NewAuthenticator()
+	if routes, ok := b.(longRunningRoutes); ok {
+		config.LongRunningFunc = routes.withLongRunningRoutes(config.LongRunningFunc)
+	}
 	if err := builder.SetupConfig(scheme, config, builders, opts.BuildVersion,
 		chain, gvs,
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
