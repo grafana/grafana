@@ -1,6 +1,8 @@
 import { config } from '../config';
 
-export function getApiVersion(): string {
+import { isAPIVersion } from './apiDiscovery/versions';
+
+export async function getApiVersion(): Promise<string> {
   return 'v0alpha1';
 }
 
@@ -22,4 +24,23 @@ export function getLegacyCacheKey(pluginId: string, _showErrorAlert = false) {
 
 export function getCacheKey(pluginId: string, _showErrorAlert = false) {
   return `getAppPluginSettings-${pluginId}`;
+}
+
+const pluginIdFormatPattern = /^[a-zA-Z0-9_-]+$/;
+export function assertPluginIdFormat(pluginId = ''): void {
+  if (typeof pluginId !== 'string' || !pluginIdFormatPattern.test(pluginId)) {
+    throw new Error(`Invalid plugin ID "${pluginId}"`);
+  }
+}
+
+export function assertApiVersion(apiVersion = ''): void {
+  if (typeof apiVersion !== 'string' || !isAPIVersion(apiVersion)) {
+    throw new Error(`Invalid API version "${apiVersion}"`);
+  }
+}
+const uidPattern = /^[a-zA-Z0-9_-]{1,40}$/;
+export function assertUIDFormat(uid = ''): void {
+  if (typeof uid !== 'string' || !uidPattern.test(uid)) {
+    throw new Error(`Invalid UID "${uid}"`);
+  }
 }

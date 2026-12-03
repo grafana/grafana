@@ -2,6 +2,7 @@ package informer
 
 import (
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -228,7 +229,7 @@ func NewRelistProjectionMetrics(reg prometheus.Registerer) *RelistProjectionMetr
 	return &RelistProjectionMetrics{
 		projections: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_provisioning_informer_relist_projection_total",
-			Help: "Re-lists by what the server returned: keys is the keys-only projection (identities, no object bodies), objects is the full list. Reports whether keys_only_relist took effect, and shows the fallback when a server does not serve the projection.",
+			Help: "Re-lists by what the server returned: keys is the keys-only projection (identities, no object bodies), objects is the full list. Shows the fallback when a server does not serve the projection.",
 		}, []string{"group", "resource", "projection"}),
 	}
 }
@@ -261,4 +262,26 @@ func (r RelistRecorder) Projection(keysOnly bool) {
 	if counter != nil {
 		counter.Inc()
 	}
+}
+
+// ControllerMetrics are the relist and freshness metrics shared by every
+// controller's delta source in a process. They register on first Get, so a
+// process that runs no controller registers nothing.
+type ControllerMetrics struct {
+	reg       prometheus.Registerer
+	once      sync.Once
+	relist    *RelistProjectionMetrics
+	freshness *FreshnessMetrics
+}
+
+func NewControllerMetrics(reg prometheus.Registerer) *ControllerMetrics {
+	return &ControllerMetrics{reg: reg}
+}
+
+func (m *ControllerMetrics) Get() (*RelistProjectionMetrics, *FreshnessMetrics) {
+	m.once.Do(func() {
+		m.relist = NewRelistProjectionMetrics(m.reg)
+		m.freshness = NewFreshnessMetrics(m.reg)
+	})
+	return m.relist, m.freshness
 }

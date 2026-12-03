@@ -220,8 +220,8 @@ func TestOrgRoleMapper_MapOrgRoles(t *testing.T) {
 					{Name: "Third", ID: 3},
 				}
 			}
-			mappingCfg := mapper.ParseOrgMappingSettings(context.Background(), tc.orgMappingSettings, tc.strictRoleMapping)
-			actual := mapper.MapOrgRoles(context.Background(), mappingCfg, tc.externalOrgs, tc.directlyMappedRole)
+			mappingCfg := mapper.ParseOrgMappingSettings(t.Context(), tc.orgMappingSettings, tc.strictRoleMapping)
+			actual := mapper.MapOrgRoles(t.Context(), mappingCfg, tc.externalOrgs, tc.directlyMappedRole)
 
 			assert.EqualValues(t, tc.expected, actual)
 		})
@@ -236,7 +236,7 @@ func TestOrgRoleMapper_MapOrgRoles_ReturnsDefaultOnNilMapping(t *testing.T) {
 	cfg.AutoAssignOrgRole = string(org.RoleViewer)
 	mapper := mustProvideOrgRoleMapper(t, cfg, orgService)
 
-	actual := mapper.MapOrgRoles(context.Background(), NewMappingConfiguration(map[string]map[int64]org.RoleType{}, false), []string{"First"}, org.RoleNone)
+	actual := mapper.MapOrgRoles(t.Context(), NewMappingConfiguration(map[string]map[int64]org.RoleType{}, false), []string{"First"}, org.RoleNone)
 
 	assert.EqualValues(t, map[int64]org.RoleType{2: org.RoleNone}, actual)
 }
@@ -369,7 +369,7 @@ func TestOrgRoleMapper_ParseOrgMappingSettings(t *testing.T) {
 			}
 			mapper := mustProvideOrgRoleMapper(t, cfg, orgService)
 
-			actual := mapper.ParseOrgMappingSettings(context.Background(), tc.rawMapping, tc.roleStrict)
+			actual := mapper.ParseOrgMappingSettings(t.Context(), tc.rawMapping, tc.roleStrict)
 
 			assert.EqualValues(t, tc.expected, actual)
 		})

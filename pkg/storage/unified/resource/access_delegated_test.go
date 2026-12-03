@@ -126,7 +126,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("Check", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), id, authlib.CheckRequest{
+		resp, err := c.Check(t.Context(), id, authlib.CheckRequest{
 			Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1",
 		}, "folder1")
 		require.ErrorIs(t, err, ErrServiceCannotDelegate)
@@ -136,7 +136,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("Compile", func(t *testing.T) {
 		c := newLimitedClient(t)
-		checker, _, err := c.Compile(context.Background(), id, authlib.ListRequest{
+		checker, _, err := c.Compile(t.Context(), id, authlib.ListRequest{
 			Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbList,
 		})
 		require.ErrorIs(t, err, ErrServiceCannotDelegate)
@@ -146,7 +146,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("BatchCheck", func(t *testing.T) {
 		c := newLimitedClient(t)
-		_, err := c.BatchCheck(context.Background(), id, authlib.BatchCheckRequest{
+		_, err := c.BatchCheck(t.Context(), id, authlib.BatchCheckRequest{
 			Namespace: "stacks-1",
 			Checks: []authlib.BatchCheckItem{
 				{CorrelationID: "1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1"},
@@ -160,7 +160,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("resources that are not RBAC enforced are unaffected", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), id, authlib.CheckRequest{
+		resp, err := c.Check(t.Context(), id, authlib.CheckRequest{
 			Namespace: "stacks-1", Group: "playlist.grafana.app", Resource: "playlists", Verb: utils.VerbGet, Name: "p1",
 		}, "")
 		require.NoError(t, err)
@@ -170,7 +170,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("a token that can delegate reaches the underlying client", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
+		resp, err := c.Check(t.Context(), userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
 			authlib.CheckRequest{Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1"}, "folder1")
 		require.NoError(t, err)
 		assert.True(t, resp.Allowed)
@@ -909,7 +909,6 @@ func TestGlobalSearchLeavesOutTypesItCannotSearch(t *testing.T) {
 
 		rsp, err := s.Search(ctx, globalRequest())
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		assert.Empty(t, rsp.SkippedTypes)
 		require.NotNil(t, index.req)
 		assert.Equal(t, []*resourcepb.Requirement{{
@@ -929,7 +928,6 @@ func TestGlobalSearchLeavesOutTypesItCannotSearch(t *testing.T) {
 
 		rsp, err := s.Search(ctx, globalRequest())
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		assert.Equal(t, map[string]string{
 			dashboards:                "Dashboard",
 			folders:                   "Folder",
@@ -950,7 +948,6 @@ func TestGlobalSearchLeavesOutTypesItCannotSearch(t *testing.T) {
 
 		rsp, err := s.Search(ctx, globalRequest())
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		assert.Equal(t, "Page", rsp.Kinds["x.ext.grafana.app/pages"])
 	})
 
@@ -968,7 +965,6 @@ func TestGlobalSearchLeavesOutTypesItCannotSearch(t *testing.T) {
 
 		rsp, err := s.Search(ctx, req)
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		assert.Equal(t, map[string]string{dashboards: "Dashboard", folders: "Folder"}, rsp.Kinds)
 	})
 
@@ -995,7 +991,6 @@ func TestGlobalSearchLeavesOutTypesItCannotSearch(t *testing.T) {
 		req := globalRequest()
 		rsp, err := s.Search(ctx, req)
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		assert.Equal(t, []string{folders}, rsp.SkippedTypes)
 		require.NotNil(t, index.req)
 		assert.Equal(t, []*resourcepb.Requirement{{

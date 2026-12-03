@@ -7,41 +7,56 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sync"
 	"testing"
 
 	badger "github.com/dgraph-io/badger/v4"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/runtime/serializer"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
+	"github.com/grafana/authlib/authn"
 	authlib "github.com/grafana/authlib/types"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	legacyiamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	iamauthorizer "github.com/grafana/grafana/pkg/registry/apis/iam/authorizer"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/display"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/noopstorage"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
-	"github.com/grafana/grafana/pkg/registry/apis/iam/team"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/sso"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/user"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/userpermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver/appinstaller"
+	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences/dashboardpreferencestest"
+	settingsvc "github.com/grafana/grafana/pkg/services/setting"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type noopUserPermissionsClient struct{}
@@ -113,6 +128,111 @@ func TestNewAPIService_WiresLegacyTeamStore(t *testing.T) {
 	require.Equal(t, features, b.features)
 }
 
+func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
+	b := NewAPIService(nil, nil, legacysql.NewDatabaseProvider(nil),
+		ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
+		ProvideNoopGlobalRoleApiInstaller(), standaloneSubjectRuleInstaller{ProvideNoopTeamLBACApiInstaller()},
+		nil, prometheus.NewRegistry(), nil, nil, tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(), nil, Features{TeamLBACRulesAPI: true},
+	)
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+	codec := serializer.NewCodecFactory(scheme).LegacyCodec(iamv0.SchemeGroupVersion)
+	teamKey := &resourcepb.ResourceKey{Group: iamv0.GROUP, Resource: "teams", Namespace: "stacks-123", Name: "team-a"}
+	teamJSON, err := runtime.Encode(codec, &iamv0.Team{
+		ObjectMeta: metav1.ObjectMeta{Name: teamKey.Name, Namespace: teamKey.Namespace},
+		Spec:       iamv0.TeamSpec{Members: []iamv0.TeamTeamMember{{Name: "user-a"}}},
+	})
+	require.NoError(t, err)
+	group := &genericapiserver.APIGroupInfo{VersionedResourcesStorageMap: map[string]map[string]rest.Storage{}}
+	storageOptions := &options.StorageOptions{UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+		iamv0.TeamResourceInfo.GroupResource().String(): {DualWriterMode: grafanarest.Mode5},
+	}}
+	dw := dualwrite.ProvideServiceForTests(&setting.Cfg{UnifiedStorage: storageOptions.UnifiedStorageConfig})
+	index := resource.NewMockResourceClient(t)
+	index.On("Search", mock.Anything, mock.MatchedBy(func(req *resourcepb.ResourceSearchRequest) bool {
+		return req.GetOptions().GetKey().GetNamespace() == "stacks-123"
+	})).Return(&resourcepb.ResourceSearchResponse{
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Rows:         []*resourcepb.ResourceSearchRow{{Key: teamKey}},
+	}, nil).Once()
+	index.EXPECT().Read(mock.Anything, &resourcepb.ReadRequest{Key: teamKey}).Return(&resourcepb.ReadResponse{
+		ResourceVersion: 42,
+		Value:           teamJSON,
+	}, nil).Once()
+	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{Codec: codec}, nil, nil)
+	require.NoError(t, b.UpdateAPIGroupInfo(group, builder.APIGroupOptions{
+		Scheme: scheme, OptsGetter: getter,
+		DualWriteBuilder:    builder.NewDualWriteBuilder(scheme, storageOptions, dw, nil),
+		DualWriteService:    dw,
+		StorageOptsRegister: getter.RegisterOptions,
+	}))
+	storage := group.VersionedResourcesStorageMap[legacyiamv0.VERSION]
+	require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
+	endpoint, ok := storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")].(rest.Connecter)
+	require.True(t, ok)
+	responder := &standaloneSubjectResponder{t: t}
+	handler, err := endpoint.Connect(t.Context(), "prometheus.ds", nil, responder)
+	require.NoError(t, err)
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "stacks-123"})
+	ctx = k8srequest.WithRequestInfo(ctx, &k8srequest.RequestInfo{Parts: []string{"teamlbacrules", "prometheus.ds", "for-subject", "user", "user-a"}})
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
+	require.True(t, responder.responded)
+}
+
+type standaloneSubjectRuleInstaller struct{ TeamLBACApiInstaller }
+
+func (s standaloneSubjectRuleInstaller) GetRulesForSubjectGetter() rest.Getter { return s }
+
+func (standaloneSubjectRuleInstaller) Get(context.Context, string, *metav1.GetOptions) (runtime.Object, error) {
+	return &iamv0.TeamLBACRule{Spec: iamv0.TeamLBACRuleSpec{TeamFilters: map[string][]string{
+		"team-a": {`foo="bar"`}, "team-b": {`foo="other"`},
+	}}}, nil
+}
+
+type standaloneSubjectResponder struct {
+	t         *testing.T
+	responded bool
+}
+
+func (r *standaloneSubjectResponder) Object(status int, obj runtime.Object) {
+	require.Equal(r.t, http.StatusOK, status)
+	require.Equal(r.t, map[string][]string{"team-a": {`foo="bar"`}}, obj.(*iamv0.GetTeamLBACRulesForSubjectResponse).TeamFilters)
+	r.responded = true
+}
+
+func (r *standaloneSubjectResponder) Error(err error) { r.t.Fatal(err) }
+
+func TestNewAPIService_WiresResourcePermissionsSearch(t *testing.T) {
+	b := NewAPIService(
+		nil,
+		nil,
+		legacysql.NewDatabaseProvider(nil),
+		&NoopApiInstaller[*iamv0.RoleBinding]{ResourceInfo: iamv0.RoleBindingInfo},
+		&NoopApiInstaller[*iamv0.Role]{ResourceInfo: iamv0.RoleInfo},
+		&NoopApiInstaller[*iamv0.GlobalRole]{ResourceInfo: iamv0.GlobalRoleInfo},
+		&NoopApiInstaller[*iamv0.TeamLBACRule]{ResourceInfo: iamv0.TeamLBACRuleInfo},
+		nil,
+		prometheus.NewRegistry(),
+		nil,
+		nil,
+		tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(),
+		nil,
+		Features{ResourcePermissionsAPI: true},
+	)
+
+	routes := b.GetAPIRoutes(legacyiamv0.SchemeGroupVersion)
+	found := false
+	for _, route := range routes.Namespace {
+		if route.Path == "resourcepermissions/search" {
+			found = true
+			break
+		}
+	}
+	require.True(t, found)
+}
+
 func TestNewAPIService_WiresSSOStore(t *testing.T) {
 	b := NewAPIService(
 		nil,
@@ -182,13 +302,66 @@ func TestNewAPIService_AuthorizesWhoami(t *testing.T) {
 		{name: "namespaced", verb: "list", namespace: "default", want: authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			if !tc.noIdentity {
 				ctx = authlib.WithAuthInfo(ctx, newTestAuthInfo())
 			}
 			decision, _, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
 				ResourceRequest: true, Resource: "whoami", Verb: tc.verb,
 				Name: tc.resourceName, Subresource: tc.subresource, Namespace: tc.namespace,
+			})
+			if tc.noIdentity {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tc.want, decision)
+		})
+	}
+}
+
+func TestNewAPIService_AuthorizesDisplay(t *testing.T) {
+	b := NewAPIService(
+		nil,
+		nil,
+		legacysql.NewDatabaseProvider(nil),
+		&NoopApiInstaller[*iamv0.RoleBinding]{ResourceInfo: iamv0.RoleBindingInfo},
+		&NoopApiInstaller[*iamv0.Role]{ResourceInfo: iamv0.RoleInfo},
+		&NoopApiInstaller[*iamv0.GlobalRole]{ResourceInfo: iamv0.GlobalRoleInfo},
+		&NoopApiInstaller[*iamv0.TeamLBACRule]{ResourceInfo: iamv0.TeamLBACRuleInfo},
+		nil,
+		prometheus.NewRegistry(),
+		nil,
+		nil,
+		tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(),
+		nil,
+		Features{},
+	)
+
+	for _, tc := range []struct {
+		name       string
+		verb       string
+		noIdentity bool
+		anonymous  bool
+		want       authorizer.Decision
+	}{
+		{name: "list", verb: "list", want: authorizer.DecisionAllow},
+		{name: "get", verb: "get", want: authorizer.DecisionAllow},
+		{name: "create", verb: "create", want: authorizer.DecisionDeny},
+		{name: "delete", verb: "delete", want: authorizer.DecisionDeny},
+		{name: "missing identity", verb: "list", noIdentity: true, want: authorizer.DecisionDeny},
+		{name: "anonymous", verb: "list", anonymous: true, want: authorizer.DecisionDeny},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.anonymous {
+				ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: authlib.TypeAnonymous})
+			} else if !tc.noIdentity {
+				ctx = authlib.WithAuthInfo(ctx, newTestAuthInfo())
+			}
+			decision, _, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
+				ResourceRequest: true, Resource: "display", Verb: tc.verb, Namespace: "stacks-13",
 			})
 			if tc.noIdentity {
 				require.Error(t, err)
@@ -219,51 +392,106 @@ func TestNewAPIService_AuthorizesSSOSettings(t *testing.T) {
 		Features{},
 	)
 
-	// Standalone serves this kind read-only to service identities: reads are allowed
-	// only for access policies; other identity types and mutating verbs are denied.
-	readAttrs := authorizer.AttributesRecord{
-		Resource:        legacyiamv0.SSOSettingResourceInfo.GetName(),
-		ResourceRequest: true,
-		Verb:            "get",
-	}
-	writeAttrs := authorizer.AttributesRecord{
-		Resource:        legacyiamv0.SSOSettingResourceInfo.GetName(),
-		ResourceRequest: true,
-		Verb:            "create",
+	t.Run("denies provider access for every identity type and verb", func(t *testing.T) {
+		for _, typ := range []authlib.IdentityType{authlib.TypeAccessPolicy, authlib.TypeUser, authlib.TypeAnonymous, authlib.TypeUnauthenticated} {
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: typ})
+			for _, verb := range []string{"get", "list", "watch", "create", "update", "patch", "delete"} {
+				name := "github"
+				if verb == "list" || verb == "watch" || verb == "create" {
+					name = ""
+				}
+				decision, _, err := b.authorizer.Authorize(ctx, authorizer.AttributesRecord{
+					Resource:        legacyiamv0.SSOSettingResourceInfo.GetName(),
+					ResourceRequest: true,
+					Verb:            verb,
+					Name:            name,
+				})
+				require.NoError(t, err)
+				require.Equal(t, authorizer.DecisionDeny, decision, "%s %s", typ, verb)
+			}
+		}
+	})
+
+	loginConfigAttrs := func(verb string) authorizer.AttributesRecord {
+		return authorizer.AttributesRecord{
+			Resource:        legacyiamv0.SSOSettingResourceInfo.GetName(),
+			ResourceRequest: true,
+			Verb:            verb,
+			Name:            sso.LoginConfigName,
+		}
 	}
 
-	t.Run("allows reads from an access policy identity", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authlib.TypeAccessPolicy})
-		decision, _, err := b.authorizer.Authorize(ctx, readAttrs)
+	t.Run("allows an unauthenticated read of the login config", func(t *testing.T) {
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authlib.TypeUnauthenticated})
+		decision, _, err := b.authorizer.Authorize(ctx, loginConfigAttrs("get"))
 		require.NoError(t, err)
 		require.Equal(t, authorizer.DecisionAllow, decision)
 	})
 
-	t.Run("denies writes even from an access policy identity", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authlib.TypeAccessPolicy})
-		decision, _, err := b.authorizer.Authorize(ctx, writeAttrs)
-		require.NoError(t, err)
-		require.Equal(t, authorizer.DecisionDeny, decision)
+	t.Run("denies unauthenticated writes to the login config", func(t *testing.T) {
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authlib.TypeUnauthenticated})
+		for _, verb := range []string{"create", "update", "patch", "delete"} {
+			decision, _, err := b.authorizer.Authorize(ctx, loginConfigAttrs(verb))
+			require.NoError(t, err)
+			require.Equal(t, authorizer.DecisionDeny, decision, verb)
+		}
 	})
 
-	t.Run("denies non-access-policy identities", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authlib.TypeUser})
-		decision, _, err := b.authorizer.Authorize(ctx, readAttrs)
-		require.NoError(t, err)
+	t.Run("denies the login config without an identity", func(t *testing.T) {
+		decision, _, _ := b.authorizer.Authorize(t.Context(), loginConfigAttrs("get"))
 		require.Equal(t, authorizer.DecisionDeny, decision)
 	})
+}
 
-	t.Run("denies an anonymous identity", func(t *testing.T) {
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authlib.TypeAnonymous})
-		decision, _, err := b.authorizer.Authorize(ctx, readAttrs)
-		require.NoError(t, err)
-		require.Equal(t, authorizer.DecisionDeny, decision)
-	})
+func TestNewAPIService_LoginConfigGate(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		features Features
+		settings settingsvc.Service
+		want     bool
+	}{
+		{name: "absent when the SSO settings API is disabled", features: Features{}, settings: noopSettingService{}, want: false},
+		{name: "absent without a settings service", features: Features{SSOSettingsAPI: true}, settings: nil, want: false},
+		{name: "registered when enabled with a settings service", features: Features{SSOSettingsAPI: true}, settings: noopSettingService{}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := NewAPIService(
+				nil,
+				nil,
+				legacysql.NewDatabaseProvider(nil),
+				&NoopApiInstaller[*iamv0.RoleBinding]{ResourceInfo: iamv0.RoleBindingInfo},
+				&NoopApiInstaller[*iamv0.Role]{ResourceInfo: iamv0.RoleInfo},
+				&NoopApiInstaller[*iamv0.GlobalRole]{ResourceInfo: iamv0.GlobalRoleInfo},
+				&NoopApiInstaller[*iamv0.TeamLBACRule]{ResourceInfo: iamv0.TeamLBACRuleInfo},
+				nil,
+				prometheus.NewRegistry(),
+				nil,
+				nil,
+				tracing.InitializeTracerForTest(),
+				resourcepermission.NewMappersRegistry(),
+				tt.settings,
+				tt.features,
+			)
+
+			found := false
+			for _, route := range b.GetAPIRoutes(legacyiamv0.SchemeGroupVersion).Namespace {
+				if route.Path == "ssosettings/"+sso.LoginConfigName {
+					found = true
+				}
+			}
+			require.Equal(t, tt.want, found)
+		})
+	}
+}
+
+type noopSettingService struct {
+	settingsvc.Service
 }
 
 func TestUpdateTeamLBACRulesAPIGroupWithNoopInstaller(t *testing.T) {
 	b := &IdentityAccessManagementAPIBuilder{
 		teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
+		dual:                 dualwrite.ProvideTestService(),
 		tracing:              tracing.InitializeTracerForTest(),
 	}
 	defs := iamv0.GetOpenAPIDefinitions(func(string) spec.Ref { return spec.Ref{} })
@@ -277,14 +505,13 @@ func TestUpdateTeamLBACRulesAPIGroupWithNoopInstaller(t *testing.T) {
 	route.Handler(response, httptest.NewRequest(http.MethodGet, "/apis/iam.grafana.app/v0alpha1/namespaces/org-1/teamlbacusage", nil))
 	require.Equal(t, http.StatusForbidden, response.Code)
 	require.NotContains(t, response.Body.String(), "counts")
-	decision, _, err := b.teamLBACApiInstaller.GetTeamLBACUsageAuthorizer().Authorize(context.Background(), authorizer.AttributesRecord{
+	decision, _, err := b.teamLBACApiInstaller.GetTeamLBACUsageAuthorizer().Authorize(t.Context(), authorizer.AttributesRecord{
 		ResourceRequest: true, Resource: "teamlbacusage", Verb: "list", Namespace: "org-1",
 	})
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionDeny, decision)
-	storage := map[string]rest.Storage{
-		iamv0.TeamResourceInfo.StoragePath(): &noopstorage.NoopREST{ResourceInfo: iamv0.TeamResourceInfo},
-	}
+	b.teamStorage = &noopstorage.NoopREST{ResourceInfo: iamv0.TeamResourceInfo}
+	storage := map[string]rest.Storage{}
 
 	err = b.UpdateTeamLBACRulesAPIGroup(&genericapiserver.APIGroupInfo{}, builder.APIGroupOptions{}, storage)
 	require.NoError(t, err)
@@ -292,17 +519,28 @@ func TestUpdateTeamLBACRulesAPIGroupWithNoopInstaller(t *testing.T) {
 }
 
 func TestUpdateTeamLBACRulesAPIGroupWithoutTeamAPI(t *testing.T) {
-	tracer := tracing.InitializeTracerForTest()
-	b := &IdentityAccessManagementAPIBuilder{
-		teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
-		legacyTeamStore:      team.NewLegacyStore(nil, nil, tracer, nil),
-		tracing:              tracer,
+	for _, unified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unified=%t", unified), func(t *testing.T) {
+			scheme := runtime.NewScheme()
+			require.NoError(t, iamv0.AddToScheme(scheme))
+			b := &IdentityAccessManagementAPIBuilder{
+				teamLBACApiInstaller: ProvideNoopTeamLBACApiInstaller(),
+				dual:                 dualwrite.ProvideTestService(),
+				tracing:              tracing.InitializeTracerForTest(),
+			}
+			if unified {
+				b.unified = resource.NewMockResourceClient(t)
+			}
+			storage := map[string]rest.Storage{}
+			err := b.UpdateTeamLBACRulesAPIGroup(&genericapiserver.APIGroupInfo{}, builder.APIGroupOptions{
+				Scheme: scheme, OptsGetter: appinstaller.NewNoopRESTOptionsGetter(),
+			}, storage)
+			require.NoError(t, err)
+			require.NotNil(t, storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")])
+			require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
+			require.NotContains(t, storage, iamv0.UserResourceInfo.StoragePath())
+		})
 	}
-	storage := map[string]rest.Storage{}
-	err := b.UpdateTeamLBACRulesAPIGroup(&genericapiserver.APIGroupInfo{}, builder.APIGroupOptions{}, storage)
-	require.NoError(t, err)
-	require.NotNil(t, storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")])
-	require.NotContains(t, storage, iamv0.TeamResourceInfo.StoragePath())
 }
 
 func TestUpdateUsersAPIGroup_TeamsSubresourceRequiresTeamsAPI(t *testing.T) {
@@ -381,6 +619,119 @@ func TestUpdateUsersAPIGroup_ReadOnly(t *testing.T) {
 			require.True(t, hasTeams)
 		})
 	}
+}
+
+func TestNewUserDeleteCascade(t *testing.T) {
+	authInfos := struct {
+		rest.Storage
+		rest.Lister
+		rest.GracefulDeleter
+	}{}
+	notAuthInfos := struct{ rest.Storage }{}
+	userStore := &struct{ storewrapper.K8sStorage }{}
+
+	for _, tt := range []struct {
+		name            string
+		authInfoStorage rest.Storage
+		preferences     dashboardpreferences.UserCleaner
+		readOnly        bool
+		wantCascade     bool
+	}{
+		{name: "nothing to cascade to"},
+		{name: "auth infos only", authInfoStorage: authInfos, wantCascade: true},
+		{name: "preferences only", preferences: &dashboardpreferencestest.FakeUserCleaner{}, wantCascade: true},
+		{name: "a storage that can't list and delete auth infos, and no preferences", authInfoStorage: notAuthInfos},
+		{name: "read-only API", authInfoStorage: authInfos, preferences: &dashboardpreferencestest.FakeUserCleaner{}, readOnly: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := newUserDeleteCascade(userStore, tt.authInfoStorage, tt.preferences, tt.readOnly)
+
+			cascade, isCascade := got.(*user.CascadeDeleter)
+			require.Equal(t, tt.wantCascade, isCascade)
+			if isCascade {
+				require.Same(t, userStore, cascade.K8sStorage)
+			} else {
+				require.Same(t, userStore, got)
+			}
+		})
+	}
+}
+
+func TestNewAPIService_WiresUserPreferencesCleanup(t *testing.T) {
+	newService := func(dialConfigs map[schema.GroupResource]iamauthorizer.DialConfig) *IdentityAccessManagementAPIBuilder {
+		return NewAPIService(
+			nil,
+			nil,
+			legacysql.NewDatabaseProvider(nil),
+			&NoopApiInstaller[*iamv0.RoleBinding]{ResourceInfo: iamv0.RoleBindingInfo},
+			&NoopApiInstaller[*iamv0.Role]{ResourceInfo: iamv0.RoleInfo},
+			&NoopApiInstaller[*iamv0.GlobalRole]{ResourceInfo: iamv0.GlobalRoleInfo},
+			&NoopApiInstaller[*iamv0.TeamLBACRule]{ResourceInfo: iamv0.TeamLBACRuleInfo},
+			nil,
+			prometheus.NewRegistry(),
+			nil,
+			dialConfigs,
+			tracing.InitializeTracerForTest(),
+			resourcepermission.NewMappersRegistry(),
+			nil,
+			Features{UsersAPI: true},
+		)
+	}
+
+	t.Run("builds a cleaner from the dashboards dial config", func(t *testing.T) {
+		b := newService(map[schema.GroupResource]iamauthorizer.DialConfig{
+			{Group: "dashboard.grafana.app", Resource: "dashboards"}: {Host: "https://dashboards.invalid", Audience: "dashboard.grafana.app"},
+		})
+
+		require.NotNil(t, b.userPreferences)
+	})
+
+	t.Run("builds no cleaner without a dashboards dial config", func(t *testing.T) {
+		b := newService(nil)
+
+		require.Nil(t, b.userPreferences)
+	})
+}
+
+type recordingTokenExchanger struct {
+	mu       sync.Mutex
+	requests []authn.TokenExchangeRequest
+}
+
+func (e *recordingTokenExchanger) Exchange(_ context.Context, req authn.TokenExchangeRequest) (*authn.TokenExchangeResponse, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.requests = append(e.requests, req)
+	return &authn.TokenExchangeResponse{Token: "token-for-" + req.Namespace}, nil
+}
+
+func TestNewRemoteUserPreferencesCleaner_ExchangesATokenForEachNamespace(t *testing.T) {
+	var mu sync.Mutex
+	var received []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		received = append(received, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Access-Token"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"kind":"Status","apiVersion":"v1","status":"Success"}`)
+	}))
+	t.Cleanup(server.Close)
+	exchanger := &recordingTokenExchanger{}
+	cleaner := newRemoteUserPreferencesCleaner(map[schema.GroupResource]iamauthorizer.DialConfig{
+		{Group: "dashboard.grafana.app", Resource: "dashboards"}: {Host: server.URL, Audience: "dashboard.grafana.app"},
+	}, exchanger)
+
+	require.NoError(t, cleaner.DeleteUserPreferences(t.Context(), "stacks-1", "u1"))
+	require.NoError(t, cleaner.DeleteUserPreferences(t.Context(), "stacks-2", "u1"))
+
+	require.Equal(t, []authn.TokenExchangeRequest{
+		{Namespace: "stacks-1", Audiences: []string{"dashboard.grafana.app"}},
+		{Namespace: "stacks-2", Audiences: []string{"dashboard.grafana.app"}},
+	}, exchanger.requests)
+	require.Equal(t, []string{
+		"DELETE /apis/dashboard.grafana.app/v2beta1/namespaces/stacks-1/dashboardpreferences/user-u1 Bearer token-for-stacks-1",
+		"DELETE /apis/dashboard.grafana.app/v2beta1/namespaces/stacks-2/dashboardpreferences/user-u1 Bearer token-for-stacks-2",
+	}, received)
 }
 
 func TestInstallSchema_ResourcePermissionsGate(t *testing.T) {

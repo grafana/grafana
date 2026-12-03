@@ -21,7 +21,23 @@ func ProcessTypedResponse(ctx context.Context, rsp *backend.QueryDataResponse, w
 			}
 		}
 		if res.Error != nil {
-			if err = w.WriteError(ctx, refID, res.Status, res.Error); err != nil {
+			queryErr := res.Error
+			if res.ErrorSource.IsValid() {
+				queryErr = backend.NewErrorWithSource(queryErr, res.ErrorSource)
+			}
+			if err = w.WriteError(ctx, refID, res.Status, queryErr); err != nil {
+				return err
+			}
+		} else if res.Status.IsValid() && res.Status != backend.StatusOK {
+			if err = w.WriteError(ctx, refID, res.Status, nil); err != nil {
+				return err
+			}
+		} else if len(res.Frames) == 0 {
+			status := res.Status
+			if !status.IsValid() {
+				status = backend.StatusOK
+			}
+			if err = w.WriteError(ctx, refID, status, nil); err != nil {
 				return err
 			}
 		}

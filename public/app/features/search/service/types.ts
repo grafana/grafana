@@ -35,8 +35,11 @@ export interface SearchQuery {
   // Used for pagination. See also offset param.
   from?: number;
   starred?: boolean;
-  permission?: PermissionLevel;
+  // `create` means the user can create dashboards in the folder
+  permission?: PermissionLevel | 'create';
   deleted?: boolean;
+  // Dashboard lifecycle filter. 'draft' returns only drafts; unset uses the server default
+  lifecycle?: 'draft';
   // Same as from, but as we have 2 different searcher backends, one uses from and the other offset
   offset?: number;
 }
@@ -66,6 +69,12 @@ export interface DashboardQueryResult {
   // enterprise sends extra properties through for sorting (views, errors, etc)
   [key: string]: unknown;
 }
+
+/**
+ * The fields of a search row that an object of any kind has a value for. A row of the dashboard search is one as
+ * it stands.
+ */
+export type SearchRow = Pick<DashboardQueryResult, 'kind' | 'uid' | 'name' | 'url' | 'description' | 'location'>;
 
 export interface LocationInfo {
   kind: string;

@@ -154,9 +154,11 @@ func TestSQLAdapter_Get(t *testing.T) {
 		assert.True(t, errors.Is(err, ErrNotFound))
 	})
 
-	t.Run("returns error for invalid name format", func(t *testing.T) {
-		_, err := adapter.Get(ctx, "default", "invalid")
-		require.Error(t, err)
+	t.Run("returns not found for names that are not legacy IDs", func(t *testing.T) {
+		for _, name := range []string{"invalid", "a-", "a-abc"} {
+			_, err := adapter.Get(ctx, "default", name)
+			assert.ErrorIs(t, err, ErrNotFound, name)
+		}
 	})
 }
 
@@ -172,7 +174,7 @@ func TestSQLAdapter_ListPagination(t *testing.T) {
 
 	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 	})
 	namespace := "default"
@@ -262,6 +264,14 @@ func TestSQLAdapter_ListPagination(t *testing.T) {
 		assert.Empty(t, result3.Continue, "Expected no continuation token on last page")
 		assert.Equal(t, "a-5", result3.Items[0].Name)
 	})
+
+	t.Run("rejects bad continuation tokens as invalid input", func(t *testing.T) {
+		_, err := adapter.List(ctx, namespace, ListOptions{Limit: 2, Continue: "not-a-token"})
+		assert.ErrorIs(t, err, ErrInvalidInput)
+
+		_, err = adapter.List(ctx, namespace, ListOptions{Limit: 3, Continue: encodeContinueToken(2, 2)})
+		assert.ErrorIs(t, err, ErrInvalidInput)
+	})
 }
 
 func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
@@ -283,7 +293,7 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 	)
 	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 		Permissions: map[int64]map[string][]string{
 			1: {accesscontrol.ActionAnnotationsRead: []string{accesscontrol.ScopeAnnotationsAll}},
@@ -293,7 +303,7 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 	// Insert a user with a known UID into the DB
 	const targetUID = "test-user-uid-abc"
 	var targetUserID int64
-	err := sqlDB.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlDB.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		u := &user.User{
 			UID:     targetUID,
@@ -311,11 +321,11 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 
 	// Annotation created by the target user
 	ann1 := &annotations.Item{OrgID: 1, UserID: targetUserID, Text: "by target user", Epoch: 100}
-	require.NoError(t, repo.Save(context.Background(), ann1))
+	require.NoError(t, repo.Save(t.Context(), ann1))
 
 	// Annotation created by a different user
 	ann2 := &annotations.Item{OrgID: 1, UserID: 99999, Text: "by other user", Epoch: 200}
-	require.NoError(t, repo.Save(context.Background(), ann2))
+	require.NoError(t, repo.Save(t.Context(), ann2))
 
 	t.Run("returns only annotations by the given user UID", func(t *testing.T) {
 		result, err := adapter.List(ctx, "default", ListOptions{

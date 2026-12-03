@@ -9,6 +9,7 @@ import { compareArrayValues, compareDataFrameStructures } from '../dataframe/fra
 import { guessFieldTypeForField } from '../dataframe/guessFieldType';
 import { createDataFrame } from '../dataframe/processDataFrame';
 import { type PanelPlugin } from '../panel/PanelPlugin';
+import { isVarMappingProp, unwrapVarMappingPropId } from '../panel/getPanelOptionsWithDefaults';
 import { asHexString } from '../themes/colorManipulator';
 import { type GrafanaTheme2 } from '../themes/types';
 import { fieldMatchers } from '../transformations/matchers';
@@ -28,6 +29,7 @@ import {
   type DynamicConfigValue,
   type ApplyFieldOverrideOptions,
   type FieldOverrideContext,
+  type FieldConfigPropertyItem,
   type DataLinkPostProcessor,
   type FieldConfigSource,
 } from '../types/fieldOverrides';
@@ -40,6 +42,7 @@ import { locationUtil } from '../utils/location';
 
 import { type FieldConfigOptionsRegistry } from './FieldConfigOptionsRegistry';
 import { getDisplayProcessor, getRawDisplayProcessor } from './displayProcessor';
+import { getVarMappingKind, resolveVarMapping, resolveVarMappingString } from './overrides/processors';
 import { getMinMaxAndDelta } from './scale';
 import { standardFieldConfigEditorRegistry } from './standardFieldConfigEditorRegistry';
 
@@ -183,6 +186,8 @@ export function applyFieldOverrides(
         dataFrameIndex: index,
         replaceVariables: options.replaceVariables,
         fieldConfigRegistry: fieldConfigRegistry,
+        // Matching rules replace this with an edited copy, so the defaults and other fields keep theirs
+        varMappings: source.defaults?.varMappings,
       };
 
       // Anything in the field config that's not set by the datasource
@@ -193,7 +198,13 @@ export function applyFieldOverrides(
       const overriddenIds = new Set<string>();
       for (const rule of override) {
         if (rule.match(field, newFrame, data)) {
+          // Collected before the values are set, so a varMappings.<id> entry applies regardless of
+          // whether it comes before or after the property it maps
+          context.varMappings = applyRuleVarMappings(context.varMappings, rule.properties);
           for (const prop of rule.properties) {
+            if (isVarMappingProp(prop)) {
+              continue;
+            }
             // config.scopedVars is set already here
             setDynamicConfigValue(config, prop, context, overriddenIds);
           }
@@ -384,8 +395,75 @@ function cachingDisplayProcessor(disp: DisplayProcessor, maxCacheSize = 2500): D
   };
 }
 
+/**
+ * The mappings in effect after a matching rule. A property set by the rule only takes expressions
+ * from the same rule, so a plain value replaces earlier expressions. Returns `current` itself when
+ * the rule doesn't touch any mapping, so fields without mappings don't pay for a copy.
+ */
+function applyRuleVarMappings(
+  current: Record<string, string> | undefined,
+  properties: DynamicConfigValue[]
+): Record<string, string> | undefined {
+  const touchesMappings = properties.some(
+    (prop) => isVarMappingProp(prop) || (current !== undefined && prop.id in current)
+  );
+  if (!touchesMappings) {
+    return current;
+  }
+
+  const next = { ...current };
+  for (const prop of properties) {
+    if (!isVarMappingProp(prop)) {
+      delete next[prop.id];
+    }
+  }
+  for (const prop of properties) {
+    if (isVarMappingProp(prop) && typeof prop.value === 'string') {
+      next[unwrapVarMappingPropId(prop.id)] = prop.value;
+    }
+  }
+  return next;
+}
+
 export interface FieldOverrideEnv extends FieldOverrideContext {
   fieldConfigRegistry: FieldConfigOptionsRegistry;
+  /** Property id -> variable expression, from defaults and matching `varMappings.<id>` overrides */
+  varMappings?: Record<string, string>;
+}
+
+let isVarMappingsEnabled = () => false;
+
+/**
+ * Used by Grafana internals to decide whether `varMappings` are resolved. Grafana backs it with the
+ * grafana.panelOptionInterpolation flag. While it returns false every panel uses its stored values
+ * and the expressions stay in the saved JSON.
+ *
+ * @internal
+ */
+export function setVarMappingsEnabledResolver(resolver: () => boolean) {
+  isVarMappingsEnabled = resolver;
+}
+
+/**
+ * Returns the resolved expression for an eligible property when it resolves to a usable value of
+ * the property's kind, otherwise the stored value, so an unresolvable expression falls back
+ * instead of breaking.
+ */
+function resolveVarMappingInput(
+  item: FieldConfigPropertyItem,
+  varMappingId: string,
+  rawValue: unknown,
+  context: FieldOverrideEnv
+): unknown {
+  const kind = getVarMappingKind(item);
+  const expr = context.varMappings?.[varMappingId];
+  if (!kind || typeof expr !== 'string' || !isVarMappingsEnabled()) {
+    return rawValue;
+  }
+
+  const resolved =
+    kind === 'number' ? resolveVarMapping(expr, context, item.settings) : resolveVarMappingString(expr, context);
+  return resolved !== undefined ? resolved : rawValue;
 }
 
 export function setDynamicConfigValue(
@@ -401,7 +479,7 @@ export function setDynamicConfigValue(
     return;
   }
 
-  let val = item.process(value.value, context, item.settings);
+  let val = item.process(resolveVarMappingInput(item, value.id, value.value, context), context, item.settings);
 
   const remove = val === undefined || val === null;
 
@@ -481,7 +559,8 @@ export function setFieldConfigDefaults(config: FieldConfig, defaults: FieldConfi
       }
 
       if (item.shouldApply(context.field!)) {
-        const val = item.process(get(source, item.path), context, item.settings);
+        const rawValue = resolveVarMappingInput(item, item.id, get(source, item.path), context);
+        const val = item.process(rawValue, context, item.settings);
         if (val != null) {
           set(destination, item.path, val);
         }
@@ -572,8 +651,10 @@ export const getLinksSupplier =
       return [];
     }
 
+    const valueDataContext = getValueDataContext(frame, field, fieldScopedVars, config);
+
     const linkModels = field.config.links.map((link: DataLink) => {
-      const dataContext: DataContextScopedVar = getFieldDataContextClone(frame, field, fieldScopedVars);
+      const dataContext: DataContextScopedVar = { value: { ...valueDataContext.value } };
       const dataLinkScopedVars = {
         ...fieldScopedVars,
         __dataContext: dataContext,
@@ -581,13 +662,6 @@ export const getLinksSupplier =
 
       const boundReplaceVariables: InterpolateFunction = (value, scopedVars, format) =>
         replaceVariables(value, { ...dataLinkScopedVars, ...scopedVars }, format);
-
-      // We are not displaying reduction result
-      if (config.valueRowIndex !== undefined && !isNaN(config.valueRowIndex)) {
-        dataContext.value.rowIndex = config.valueRowIndex;
-      } else {
-        dataContext.value.calculatedValue = config.calculatedValue;
-      }
 
       let linkModel: LinkModel<Field>;
 
@@ -754,6 +828,55 @@ export function getFieldDataContextClone(frame: DataFrame, field: Field, fieldSc
   }
 
   return { value: { frame, field, data: [frame] } };
+}
+
+/**
+ * Builds the data context that a link or action interpolates against for one value.
+ *
+ * For a row value it points at a one-row copy of the frame. Some links and actions interpolate row macros
+ * like `${__data.fields.X}` only when clicked, which can be after a dashboard refresh. A refresh empties the
+ * previous result's `field.values` arrays in place to release memory, so reading the original frame then would
+ * resolve to an empty value instead of the row the menu was opened from.
+ *
+ * @internal
+ */
+export function getValueDataContext(
+  frame: DataFrame,
+  field: Field,
+  fieldScopedVars: ScopedVars,
+  config: ValueLinkConfig
+): DataContextScopedVar {
+  const dataContext: DataContextScopedVar = getFieldDataContextClone(frame, field, fieldScopedVars);
+  const rowIndex = config.valueRowIndex;
+
+  if (rowIndex === undefined || isNaN(rowIndex)) {
+    dataContext.value.calculatedValue = config.calculatedValue;
+    return dataContext;
+  }
+
+  const copyField = (f: Field): Field => {
+    const copy = { ...f, values: [f.values[rowIndex]] };
+    if (f.nanos) {
+      copy.nanos = [f.nanos[rowIndex]];
+    }
+    return copy;
+  };
+
+  const { frame: contextFrame, field: contextField } = dataContext.value;
+  if (!contextFrame) {
+    // Canvas can supply a row index even when there are no query results.
+    dataContext.value.rowIndex = undefined;
+    return dataContext;
+  }
+
+  const fields = contextFrame.fields.map(copyField);
+  const fieldIndex = contextFrame.fields.indexOf(contextField);
+
+  dataContext.value.frame = { ...contextFrame, fields, length: 1 };
+  dataContext.value.field = fieldIndex === -1 ? copyField(contextField) : fields[fieldIndex];
+  dataContext.value.rowIndex = 0;
+
+  return dataContext;
 }
 
 /**
