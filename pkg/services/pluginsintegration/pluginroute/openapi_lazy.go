@@ -12,6 +12,7 @@ import (
 
 // installLazyOpenAPIV2 must run after all routes have been installed and before
 // serving requests. The routes and config remain immutable for this handler's lifetime.
+// The router only exposes v3, so defer its unused v2 document until called directly.
 func installLazyOpenAPIV2(container *restful.Container, target common.PathHandler, config *common.Config) {
 	webServices := container.RegisteredWebServices()
 	// Generation is deterministic, so cache failures too. The upstream service
