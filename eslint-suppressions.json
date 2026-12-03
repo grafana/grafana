@@ -1847,16 +1847,6 @@
       "count": 4
     }
   },
-  "public/app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 8
-    }
-  },
-  "public/app/features/dashboard-scene/scene/layout-default/DashboardGridItemRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 11
-    }
-  },
   "public/app/features/dashboard-scene/scene/layout-default/SceneGridRowEditableElement.tsx": {
     "react-hooks/immutability": {
       "count": 2
