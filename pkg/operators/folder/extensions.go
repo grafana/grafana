@@ -13,7 +13,7 @@ import (
 var ErrLegacyDBNotConfigured = errors.New("folder controller legacy database not configured for namespace")
 
 // LegacyDBFactory opens the provider that resolves a stack's legacy database, and closes it; a nil
-// provider turns the feature off. The provider must resolve the stack from the context's request
+// provider prevents the operator from starting. The provider must resolve the stack from the context's request
 // namespace, which is what the cascade sets; the requester it carries is a service identity whose
 // namespace is "*".
 type LegacyDBFactory func(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error)
