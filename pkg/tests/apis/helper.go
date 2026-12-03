@@ -1467,7 +1467,8 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 }
 
 var (
-	unstructuredSchema = regexp.MustCompile(`((?:Unstructured|jsonData|valueListDefinition|properties)": \{\n(?:\s*"description": "[^\n]*",\n)?\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
+	emptyAdditionalProperties = regexp.MustCompile(`("model": \{\n\s*"type": "object",\n\s*)"additionalProperties": true,\n\s*"x-kubernetes-preserve-unknown-fields": true`)
+	unstructuredSchema        = regexp.MustCompile(`((?:Unstructured|jsonData|valueListDefinition|properties)": \{\n(?:\s*"description": "[^\n]*",\n)?\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
 	// preserveUnknownFieldsMiddle matches the extension followed by more keys.
 	preserveUnknownFieldsMiddle = regexp.MustCompile(`\n\s*"x-kubernetes-preserve-unknown-fields": true,`)
 	// preserveUnknownFieldsLast matches the extension as the final key, along with
@@ -1478,6 +1479,9 @@ var (
 // dropPreserveUnknownFields removes x-kubernetes-preserve-unknown-fields from an
 // indented OpenAPI document without reordering its keys.
 func dropPreserveUnknownFields(pretty string) string {
+	// app-sdk publishes "additionalProperties: {}" the same way as "true", so the
+	// alert rule expression model, which has always been the former, is put back.
+	pretty = emptyAdditionalProperties.ReplaceAllString(pretty, `${1}"additionalProperties": {}`)
 	// Hand-written schemas (Unstructured, datasource jsonData, queries valueListDefinition and properties) have always declared
 	// the extension themselves.
 	pretty = unstructuredSchema.ReplaceAllString(pretty, "${1}@@keep@@")
