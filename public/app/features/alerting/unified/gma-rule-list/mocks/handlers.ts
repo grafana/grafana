@@ -18,6 +18,12 @@ const FOLDERS_BASE = getAPIBaseURL('folder.grafana.app', 'v1beta1');
 export const FOLDER_SEARCH_URL = `${FOLDERS_BASE}/folders/search`;
 export const FOLDER_PARENTS_URL = `${FOLDERS_BASE}/folders/:name/parents`;
 export const FOLDER_COUNTS_URL = `${FOLDERS_BASE}/folders/:name/counts`;
+export const FOLDERS_URL = `${FOLDERS_BASE}/folders`;
+export const FOLDER_ACCESS_URL = `${FOLDERS_BASE}/folders/:name/access`;
+
+export function ruleUrl(kind: RuleKind) {
+  return `${RULES_BASE}/${kind === 'alert' ? 'alertrules' : 'recordingrules'}/:name`;
+}
 
 export function ruleSearchUrl(kind: RuleKind) {
   return `${RULES_BASE}/${kind === 'alert' ? 'searchAlertRules' : 'searchRecordingRules'}`;
