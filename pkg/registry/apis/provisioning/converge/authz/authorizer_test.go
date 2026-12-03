@@ -11,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -329,4 +330,42 @@ func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
 			require.Equal(t, "team", check.Folder)
 		}
 	}
+}
+
+// The access client's Check answers checks on the k6 folder, or in it, as not
+// allowed unless the requester is a service account; the authorizer answers
+// them the same way, without sending them.
+func TestAuthorizerK6Folder(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "k6", Action: ActionUpdate, Resource: folderResource, Name: k6FolderUID, From: observed(""), To: observed("")},
+		{ID: "inside", Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed(k6FolderUID), To: observed(k6FolderUID)},
+		{ID: "elsewhere", Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("team")},
+	}}
+	sentK6 := func(client *fakeAccessClient) bool {
+		for _, batch := range client.batches {
+			for _, check := range batch.Checks {
+				if check.Name == k6FolderUID || check.Folder == k6FolderUID {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	t.Run("user", func(t *testing.T) {
+		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"k6": false, "inside": false, "elsewhere": true}, decision.Allowed)
+		require.False(t, sentK6(client), "checks on the k6 folder are not sent")
+	})
+
+	t.Run("service account", func(t *testing.T) {
+		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
+		requester := &identity.StaticRequester{Type: authlib.TypeServiceAccount, UserUID: "sa"}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"k6": true, "inside": true, "elsewhere": true}, decision.Allowed)
+		require.True(t, sentK6(client), "checks on the k6 folder are sent")
+	})
 }
