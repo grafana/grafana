@@ -44,7 +44,7 @@ interface OwnProps {
   error?: UserAdminError;
 }
 
-export const UserAdminPage = ({
+const UserAdminPage = ({
   loadAdminUserPage,
   user,
   orgs,

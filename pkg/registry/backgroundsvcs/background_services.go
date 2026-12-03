@@ -11,8 +11,10 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	apiregistry "github.com/grafana/grafana/pkg/registry/apis"
 	iamsso "github.com/grafana/grafana/pkg/registry/apis/iam/sso"
+	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	secretsgarbagecollectionworker "github.com/grafana/grafana/pkg/registry/apis/secret/garbagecollectionworker"
 	appregistry "github.com/grafana/grafana/pkg/registry/apps"
+	"github.com/grafana/grafana/pkg/registry/operators"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/dualwrite"
@@ -96,6 +98,9 @@ func ProvideBackgroundServiceRegistry(
 	folderReconciler *folderreconcile.Reconciler,
 	folderUIDRepair *libraryelements.FolderUIDRepairService,
 	ssoSettingsBackfill *iamsso.SSOSettingsBackfill,
+	provisioningBootstrap *provisioningapis.BootstrapService,
+	provisioningUsageStats *provisioningapis.UsageStatsService,
+	inprocessOperators operators.Operators,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
@@ -104,7 +109,7 @@ func ProvideBackgroundServiceRegistry(
 	_ cloudmigration.Service, _ authnimpl.Registration, _ *ofrep.APIBuilder,
 	_ *tokenexchange.Service,
 ) *BackgroundServiceRegistry {
-	return NewBackgroundServiceRegistry(
+	r := NewBackgroundServiceRegistry(
 		httpServer,
 		ng,
 		cleanup,
@@ -156,7 +161,11 @@ func ProvideBackgroundServiceRegistry(
 		folderReconciler,
 		folderUIDRepair,
 		ssoSettingsBackfill,
+		provisioningBootstrap,
+		provisioningUsageStats,
 	)
+	r.Services = append(r.Services, inprocessOperators...)
+	return r
 }
 
 // BackgroundServiceRegistry provides background services.

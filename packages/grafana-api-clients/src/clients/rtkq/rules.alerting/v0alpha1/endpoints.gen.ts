@@ -619,7 +619,7 @@ const injectedRtkApi = api
           },
         }),
       }),
-      listAlertRuleSearchRulesV0Alpha1: build.mutation<
+      listAlertRuleSearchRulesV0Alpha1: build.query<
         ListAlertRuleSearchRulesV0Alpha1ApiResponse,
         ListAlertRuleSearchRulesV0Alpha1ApiArg
       >({
@@ -629,7 +629,7 @@ const injectedRtkApi = api
           body: queryArg.listAlertRuleSearchRulesV0Alpha1RequestBody,
         }),
       }),
-      listRecordingRuleSearchRulesV0Alpha1: build.mutation<
+      listRecordingRuleSearchRulesV0Alpha1: build.query<
         ListRecordingRuleSearchRulesV0Alpha1ApiResponse,
         ListRecordingRuleSearchRulesV0Alpha1ApiArg
       >({
@@ -670,10 +670,8 @@ export type ListAlertRuleApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateAlertRuleApiResponse = /** status 200 OK */
-  | AlertRule
-  | /** status 201 Created */ AlertRule
-  | /** status 202 Accepted */ AlertRule;
+export type CreateAlertRuleApiResponse =
+  /** status 200 OK */ AlertRule | /** status 201 Created */ AlertRule | /** status 202 Accepted */ AlertRule;
 export type CreateAlertRuleApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -875,10 +873,8 @@ export type ListConfigApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateConfigApiResponse = /** status 200 OK */
-  | Config
-  | /** status 201 Created */ Config
-  | /** status 202 Accepted */ Config;
+export type CreateConfigApiResponse =
+  /** status 200 OK */ Config | /** status 201 Created */ Config | /** status 202 Accepted */ Config;
 export type CreateConfigApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1080,8 +1076,8 @@ export type ListRecordingRuleApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateRecordingRuleApiResponse = /** status 200 OK */
-  | RecordingRule
+export type CreateRecordingRuleApiResponse =
+  | /** status 200 OK */ RecordingRule
   | /** status 201 Created */ RecordingRule
   | /** status 202 Accepted */ RecordingRule;
 export type CreateRecordingRuleApiArg = {
@@ -1176,9 +1172,8 @@ export type GetRecordingRuleApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceRecordingRuleApiResponse = /** status 200 OK */
-  | RecordingRule
-  | /** status 201 Created */ RecordingRule;
+export type ReplaceRecordingRuleApiResponse =
+  /** status 200 OK */ RecordingRule | /** status 201 Created */ RecordingRule;
 export type ReplaceRecordingRuleApiArg = {
   /** name of the RecordingRule */
   name: string;
@@ -1209,9 +1204,8 @@ export type DeleteRecordingRuleApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateRecordingRuleApiResponse = /** status 200 OK */
-  | RecordingRule
-  | /** status 201 Created */ RecordingRule;
+export type UpdateRecordingRuleApiResponse =
+  /** status 200 OK */ RecordingRule | /** status 201 Created */ RecordingRule;
 export type UpdateRecordingRuleApiArg = {
   /** name of the RecordingRule */
   name: string;
@@ -1234,9 +1228,8 @@ export type GetRecordingRuleStatusApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceRecordingRuleStatusApiResponse = /** status 200 OK */
-  | RecordingRule
-  | /** status 201 Created */ RecordingRule;
+export type ReplaceRecordingRuleStatusApiResponse =
+  /** status 200 OK */ RecordingRule | /** status 201 Created */ RecordingRule;
 export type ReplaceRecordingRuleStatusApiArg = {
   /** name of the RecordingRule */
   name: string;
@@ -1250,9 +1243,8 @@ export type ReplaceRecordingRuleStatusApiArg = {
   fieldValidation?: string;
   recordingRule: RecordingRule;
 };
-export type UpdateRecordingRuleStatusApiResponse = /** status 200 OK */
-  | RecordingRule
-  | /** status 201 Created */ RecordingRule;
+export type UpdateRecordingRuleStatusApiResponse =
+  /** status 200 OK */ RecordingRule | /** status 201 Created */ RecordingRule;
 export type UpdateRecordingRuleStatusApiArg = {
   /** name of the RecordingRule */
   name: string;
@@ -1293,10 +1285,8 @@ export type ListRuleSequenceApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateRuleSequenceApiResponse = /** status 200 OK */
-  | RuleSequence
-  | /** status 201 Created */ RuleSequence
-  | /** status 202 Accepted */ RuleSequence;
+export type CreateRuleSequenceApiResponse =
+  /** status 200 OK */ RuleSequence | /** status 201 Created */ RuleSequence | /** status 202 Accepted */ RuleSequence;
 export type CreateRuleSequenceApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1448,9 +1438,8 @@ export type GetRuleSequenceStatusApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceRuleSequenceStatusApiResponse = /** status 200 OK */
-  | RuleSequence
-  | /** status 201 Created */ RuleSequence;
+export type ReplaceRuleSequenceStatusApiResponse =
+  /** status 200 OK */ RuleSequence | /** status 201 Created */ RuleSequence;
 export type ReplaceRuleSequenceStatusApiArg = {
   /** name of the RuleSequence */
   name: string;
@@ -1464,9 +1453,8 @@ export type ReplaceRuleSequenceStatusApiArg = {
   fieldValidation?: string;
   ruleSequence: RuleSequence;
 };
-export type UpdateRuleSequenceStatusApiResponse = /** status 200 OK */
-  | RuleSequence
-  | /** status 201 Created */ RuleSequence;
+export type UpdateRuleSequenceStatusApiResponse =
+  /** status 200 OK */ RuleSequence | /** status 201 Created */ RuleSequence;
 export type UpdateRuleSequenceStatusApiArg = {
   /** name of the RuleSequence */
   name: string;
@@ -2104,8 +2092,13 @@ export type ExistsPredicate = {
 };
 export type FilterPredicate = {
   field: string;
-  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do. */
-  operator: string;
+  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do.
+    
+    Possible enum values:
+     - `"All"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.
+     - `"In"` keeps the resources whose field matches any of the values.
+     - `"NotIn"` keeps the resources whose field matches none of them. */
+  operator: 'All' | 'In' | 'NotIn';
   values: string[];
 };
 export type RangePredicate = {
@@ -2217,6 +2210,8 @@ export type ListAlertRuleSearchRulesV0Alpha1SearchExistsLeaf = {
 };
 export type ListAlertRuleSearchRulesV0Alpha1SearchFilterLeaf = {
   field: string;
+  /** "In" on every filterable field. "NotIn" on labels, state and health only;
+    the other fields reject it. "All" is rejected. */
   operator: 'In' | 'NotIn' | 'All';
   values: string[];
 };
@@ -2323,6 +2318,8 @@ export type ListRecordingRuleSearchRulesV0Alpha1SearchExistsLeaf = {
 };
 export type ListRecordingRuleSearchRulesV0Alpha1SearchFilterLeaf = {
   field: string;
+  /** "In" on every filterable field. "NotIn" on labels, state and health only;
+    the other fields reject it. "All" is rejected. */
   operator: 'In' | 'NotIn' | 'All';
   values: string[];
 };
@@ -2429,6 +2426,8 @@ export const {
   useUpdateRuleSequenceStatusMutation,
   useGetHybridSearchAlertRulesQuery,
   useLazyGetHybridSearchAlertRulesQuery,
-  useListAlertRuleSearchRulesV0Alpha1Mutation,
-  useListRecordingRuleSearchRulesV0Alpha1Mutation,
+  useListAlertRuleSearchRulesV0Alpha1Query,
+  useLazyListAlertRuleSearchRulesV0Alpha1Query,
+  useListRecordingRuleSearchRulesV0Alpha1Query,
+  useLazyListRecordingRuleSearchRulesV0Alpha1Query,
 } = injectedRtkApi;

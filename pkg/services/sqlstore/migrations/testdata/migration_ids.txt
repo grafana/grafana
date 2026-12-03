@@ -467,6 +467,7 @@
 "copy data_keys id column values into name"
 "rename data_keys name column to label"
 "rename data_keys id column back to name"
+"Update secrets value column to MediumText"
 "create kv_store table v1"
 "add index kv_store.org_id-namespace-key"
 "update dashboard_uid and panel_id from existing annotations"

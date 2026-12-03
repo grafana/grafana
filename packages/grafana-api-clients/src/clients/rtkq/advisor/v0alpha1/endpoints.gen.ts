@@ -342,10 +342,8 @@ export type ListCheckApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateCheckApiResponse = /** status 200 OK */
-  | Check
-  | /** status 201 Created */ Check
-  | /** status 202 Accepted */ Check;
+export type CreateCheckApiResponse =
+  /** status 200 OK */ Check | /** status 201 Created */ Check | /** status 202 Accepted */ Check;
 export type CreateCheckApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -547,10 +545,8 @@ export type ListCheckTypeApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateCheckTypeApiResponse = /** status 200 OK */
-  | CheckType
-  | /** status 201 Created */ CheckType
-  | /** status 202 Accepted */ CheckType;
+export type CreateCheckTypeApiResponse =
+  /** status 200 OK */ CheckType | /** status 201 Created */ CheckType | /** status 202 Accepted */ CheckType;
 export type CreateCheckTypeApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

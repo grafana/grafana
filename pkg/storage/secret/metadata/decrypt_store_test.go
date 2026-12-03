@@ -28,7 +28,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when no auth info is present, it returns an error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		sut := testutils.Setup(t)
@@ -41,7 +41,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when secure value cannot be found, it returns an error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		// Create auth context with proper permissions
@@ -71,7 +71,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when the context is cancelled, it returns an error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 
 		svcIdentity := "svc"
 
@@ -105,7 +105,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when happy path with valid auth and permissions, it returns decrypted value", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svcIdentity := "svc"
@@ -138,7 +138,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("with permissions for a specific secure value but trying to decrypt another one, it returns unauthorized error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svName := "sv-test"
@@ -171,7 +171,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when permission format is malformed (no verb), it returns unauthorized error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svcIdentity := "svc"
@@ -203,7 +203,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when permission verb is not 'decrypt', it returns unauthorized error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svName := "sv-test"
@@ -236,7 +236,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when permission has incorrect number of parts, it returns unauthorized error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svcIdentity := "svc"
@@ -268,7 +268,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("when permission has incorrect group or resource, it returns unauthorized error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svName := "sv-test"
@@ -301,7 +301,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("happy path with grpc metadata in request, also record the metadata as part of the service identity", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		tokenSvcIdentity := "svc"
@@ -364,7 +364,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("happy path, referencing a secret in a 3rd party store", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		tokenSvcIdentity := "svc"
@@ -424,7 +424,7 @@ func TestIntegrationDecrypt(t *testing.T) {
 	t.Run("happy path, inline secure value uses the system keeper and can be decrypted even when a 3rd party keeper is active", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		svcIdentity := "svc"

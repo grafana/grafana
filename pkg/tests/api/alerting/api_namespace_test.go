@@ -2,7 +2,6 @@ package alerting
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -183,9 +182,9 @@ func TestIntegration_NamespacingForRules(t *testing.T) {
 	t.Run("org separation", func(t *testing.T) {
 		cfgProvider, err := configprovider.ProvideService(cfg)
 		require.NoError(t, err)
-		orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider))
+		orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider))
 		require.NoError(t, err)
-		newOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "Test Org 2"})
+		newOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "Test Org 2"})
 		require.NoError(t, err)
 		createUser(t, store, cfg, user.CreateUserCommand{
 			DefaultOrgRole: string(org.RoleAdmin),
@@ -390,9 +389,9 @@ func TestIntegration_NamespacingForPrometheusRules(t *testing.T) {
 	t.Run("should maintain org separation for Prometheus rules", func(t *testing.T) {
 		cfgProvider, err := configprovider.ProvideService(cfg)
 		require.NoError(t, err)
-		orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider))
+		orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider))
 		require.NoError(t, err)
-		newOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "Prometheus Test Org 2"})
+		newOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "Prometheus Test Org 2"})
 		require.NoError(t, err)
 		createUser(t, store, cfg, user.CreateUserCommand{
 			DefaultOrgRole: string(org.RoleAdmin),
