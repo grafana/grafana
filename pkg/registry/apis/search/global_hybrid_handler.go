@@ -27,7 +27,7 @@ func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]s
 	maps.Copy(names, kinds)
 	gvr := GlobalSearchGVR()
 	kind := kindRef{group: gvr.Group, version: gvr.Version, resource: gvr.Resource, kinds: names}
-	return h.hybridSearchFor(kind, func(ctx context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
+	return h.hybridSearchFor(kind, false, func(ctx context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
 		if len(q.Resources) == 0 {
 			q.Resources = defaultResources
 		}

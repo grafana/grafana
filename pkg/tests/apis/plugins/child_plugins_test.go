@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	goruntime "runtime"
@@ -29,7 +28,7 @@ func TestIntegrationPluginChildren(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperWithChildPlugin(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvrPlugins,

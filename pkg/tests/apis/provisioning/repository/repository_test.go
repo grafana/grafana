@@ -114,7 +114,7 @@ func TestIntegrationProvisioning_CreatingAndGetting(t *testing.T) {
 				Namespace("default").
 				Resource("repositories").
 				Name(name).
-				Do(context.Background())
+				Do(t.Context())
 			require.NoError(t, rsp.Error(), "viewer should be able to read repository")
 			rsp.StatusCode(&statusCode)
 			require.Equal(t, http.StatusOK, statusCode)
@@ -134,7 +134,7 @@ func TestIntegrationProvisioning_CreatingAndGetting(t *testing.T) {
 				Resource("repositories").
 				Name(name).
 				Suffix("files/").
-				Do(context.Background())
+				Do(t.Context())
 			require.NoError(t, rsp.Error())
 
 			// Verify that we can list refs
@@ -143,7 +143,7 @@ func TestIntegrationProvisioning_CreatingAndGetting(t *testing.T) {
 				Resource("repositories").
 				Name(name).
 				Suffix("refs").
-				Do(context.Background())
+				Do(t.Context())
 
 			if expectedRepo.Spec.Type == provisioning.LocalRepositoryType {
 				require.ErrorContains(t, rsp.Error(), "does not support versioned operations")
@@ -176,7 +176,7 @@ func TestIntegrationProvisioning_CreatingAndGetting(t *testing.T) {
 			rsp := helper.ViewerREST.Get().
 				Namespace("default").
 				Suffix("settings").
-				Do(context.Background())
+				Do(t.Context())
 			if !assert.NoError(collect, rsp.Error()) {
 				return
 			}
@@ -228,7 +228,7 @@ func TestIntegrationProvisioning_CreatingAndGetting(t *testing.T) {
 			rsp := helper.ViewerREST.Get().
 				Namespace("default").
 				Resource("repositories").
-				Do(context.Background())
+				Do(t.Context())
 			if !assert.NoError(collect, rsp.Error(), "viewer should be able to list repositories") {
 				return
 			}
@@ -308,7 +308,7 @@ func TestIntegrationProvisioning_ViewerSettings_CustomRepositoryTypes(t *testing
 		rsp := helper.ViewerREST.Get().
 			Namespace("default").
 			Suffix("settings").
-			Do(context.Background())
+			Do(t.Context())
 		if !assert.NoError(collect, rsp.Error()) {
 			return
 		}

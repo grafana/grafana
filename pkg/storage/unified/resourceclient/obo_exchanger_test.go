@@ -122,14 +122,14 @@ func (e *recordingExchanger) Exchange(_ context.Context, req authnlib.TokenExcha
 func TestOnBehalfOfExchanger(t *testing.T) {
 	serviceReq := authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"resourceStore"}}
 	withInfo := func(r *identity.StaticRequester) context.Context {
-		return types.WithAuthInfo(context.Background(), r)
+		return types.WithAuthInfo(t.Context(), r)
 	}
 
 	t.Run("no auth info passes through untouched", func(t *testing.T) {
 		delegate := &recordingExchanger{}
 		e := &onBehalfOfExchanger{delegate: delegate}
 
-		_, err := e.Exchange(context.Background(), serviceReq)
+		_, err := e.Exchange(t.Context(), serviceReq)
 
 		require.NoError(t, err)
 		assert.Equal(t, serviceReq, delegate.req)
@@ -200,7 +200,7 @@ func TestOnBehalfOfExchanger(t *testing.T) {
 		delegate := &recordingExchanger{}
 		e := &onBehalfOfExchanger{delegate: delegate}
 
-		_, err := e.Exchange(identity.WithServiceIdentityContext(context.Background(), 0), serviceReq)
+		_, err := e.Exchange(identity.WithServiceIdentityContext(t.Context(), 0), serviceReq)
 
 		require.NoError(t, err)
 		assert.Equal(t, serviceReq, delegate.req)
@@ -220,7 +220,7 @@ func TestRemoteClientExchangesOnBehalfOfCaller(t *testing.T) {
 	}, ModeStandalone)
 	require.NoError(t, err)
 
-	ctx := types.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := types.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:        types.TypeUser,
 		Namespace:   "stacks-1",
 		AccessToken: token,

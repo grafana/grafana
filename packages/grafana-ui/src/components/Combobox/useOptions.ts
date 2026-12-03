@@ -11,8 +11,7 @@ import { type ComboboxOption } from './types';
 import { StaleResultError, useLatestAsyncCall } from './useLatestAsyncCall';
 
 type AsyncOptions<T extends string | number> =
-  | Array<ComboboxOption<T>>
-  | ((inputValue: string) => Promise<Array<ComboboxOption<T>>>);
+  Array<ComboboxOption<T>> | ((inputValue: string) => Promise<Array<ComboboxOption<T>>>);
 
 const asyncNoop = () => Promise.resolve([]);
 

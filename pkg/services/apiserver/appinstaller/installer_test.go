@@ -119,7 +119,7 @@ func TestRegisterAuthorizers(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			registrar := &mockAuthorizerRegistrar{}
 			if tt.expectedPanic {
 				defer func() {
@@ -528,7 +528,7 @@ func TestInstallAPIsInstallsWithTheRegisteredGetter(t *testing.T) {
 	reg := apistore.NewRESTOptionsGetterForClient(nil, nil, storagebackend.Config{}, nil, nil)
 
 	require.NoError(t, InstallAPIs(
-		context.Background(),
+		t.Context(),
 		[]appsdkapiserver.AppInstaller{installer},
 		nil, // GenericAPIServer, only reached once an installer installs a group
 		reg,
@@ -566,7 +566,7 @@ func TestInstallAPIsWithoutARESTOptionsGetter(t *testing.T) {
 	}
 
 	require.NoError(t, InstallAPIs(
-		context.Background(),
+		t.Context(),
 		[]appsdkapiserver.AppInstaller{installer},
 		nil, // GenericAPIServer
 		nil, // no RESTOptionsGetter

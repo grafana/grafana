@@ -30,7 +30,6 @@ policy:
             - Workflow .github/workflows/pr-bundle-size.yml succeeded or skipped
             - Workflow .github/workflows/pr-check-conventional-commits-title.yml succeeded or skipped
             - Workflow .github/workflows/pr-checks.yml succeeded or skipped
-            - Workflow .github/workflows/pr-commands.yml succeeded or skipped
             - Workflow .github/workflows/pr-e2e-tests.yml succeeded or skipped
             - Workflow .github/workflows/pr-endpoint-feature-toggle.yml succeeded or skipped
             - Workflow .github/workflows/pr-frontend-unit-tests.yml succeeded or skipped
@@ -462,19 +461,6 @@ approval_rules:
             - success
           workflows:
             - .github/workflows/pr-checks.yml
-  - name: Workflow .github/workflows/pr-commands.yml succeeded or skipped
-    if:
-      file_not_deleted:
-        paths:
-          - ^\.github\/workflows\/pr-commands\.yml$
-    requires:
-      conditions:
-        has_workflow_result:
-          conclusions:
-            - skipped
-            - success
-          workflows:
-            - .github/workflows/pr-commands.yml
   - name: Workflow .github/workflows/pr-e2e-tests.yml succeeded or skipped
     if:
       file_not_deleted:
@@ -673,8 +659,18 @@ approval_rules:
           - ^(?:(?:[^/]*(?:/|$))*)go\.sum$
           - ^(?:(?:[^/]*(?:/|$))*)go\.work$
           - ^(?:(?:[^/]*(?:/|$))*)go\.work\.sum$
+          - ^pkg\/storage\/unified\/resource\/embedding_config\.go$
+          - ^pkg\/storage\/unified\/resource\/hybrid_search_config\.go$
+          - ^pkg\/storage\/unified\/resource\/keys\.go$
+          - ^pkg\/storage\/unified\/resource\/search\.go$
+          - ^pkg\/storage\/unified\/resource\/search_field_manifest\.go$
+          - ^pkg\/storage\/unified\/resource\/search_hybrid(?:[^/]*)\.go$
+          - ^pkg\/storage\/unified\/resource\/server\.go$
+          - ^pkg\/storage\/unified\/resource\/storage_backend\.go$
           - ^pkg\/storage\/unified\/search\/vector\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/storage\/unified\/search\/embed\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/storage\/unified\/search\/options\.go$
+          - ^pkg\/storage\/unified\/testing\/cluster_embeddings_test\.go$
           - ^devenv\/docker\/blocks\/pgvector\/(?:(?:[^/]*(?:/|$))*)$
           - ^devenv\/\.env$
           - ^\.github\/actions\/setup-go\/(?:(?:[^/]*(?:/|$))*)$
