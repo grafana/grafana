@@ -152,6 +152,7 @@ describe('buildNavTree', () => {
         'dashboards/playlists',
         'dashboards/snapshots',
         'dashboards/library-panels',
+        'dashboards/variables',
         'dashboards/public',
         'dashboards/recently-deleted',
         'dashboards/new',

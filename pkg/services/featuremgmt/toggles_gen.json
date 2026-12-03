@@ -3264,17 +3264,17 @@
     {
       "metadata": {
         "name": "grafana.dashboardGlobalVariables",
-        "resourceVersion": "1793113326569",
+        "resourceVersion": "1796236520202",
         "creationTimestamp": "2026-08-05T08:40:28Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-27 15:02:06.569934 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 18:35:20.202272 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
