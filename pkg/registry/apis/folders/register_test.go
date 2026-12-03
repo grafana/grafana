@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/admission"
 	k8suser "k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
@@ -221,6 +223,127 @@ func TestFolderAPIBuilder_PendingDeletionStorage(t *testing.T) {
 	}
 }
 
+func TestPendingDeleteUIDNamesThroughStorage(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		uid   string
+		valid bool
+	}{
+		{"mixed case non-UUID", "CalculatedUID-AbC123", true},
+		{"slash", "unsupported/UID", false},
+		{"dot in composite name", ".", true},
+		{"percent", "unsupported%UID", false},
+		{"253 characters", strings.Repeat("x", 234), true},
+		{"unsupported Unicode", "é", false},
+		{"254 characters", strings.Repeat("x", 235), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uid := tc.uid
+			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
+			scheme := runtime.NewScheme()
+			require.NoError(t, b.InstallSchema(scheme))
+			codecs := serializer.NewCodecFactory(scheme)
+			opts, err := restoptions.NewRESTOptionsGetterMemory(storagebackend.Config{Codec: codecs.LegacyCodec(b.GetGroupVersions()...)}, nil)
+			require.NoError(t, err)
+			info := genericapiserver.NewDefaultAPIGroupInfo(folders.GROUP, scheme, metav1.ParameterCodec, codecs)
+			require.NoError(t, b.UpdateAPIGroupInfo(&info, apiserverbuilder.APIGroupOptions{Scheme: scheme, OptsGetter: opts}))
+			f := newFolder("legacy-folder-name")
+			f.UID = types.UID(uid)
+			store := &fakeFolderStorage{existing: map[string]*folders.Folder{f.Name: f}}
+			wrapped := newPendingDeleteStorage(store, b.pendingDeletionStore, func(context.Context) bool { return true }, &recordingAccessClient{})
+			ctx := ctxWithNamespace()
+			_, _, err = wrapped.Delete(ctx, f.Name, nil, &metav1.DeleteOptions{})
+			if !tc.valid {
+				require.Error(t, err)
+				require.Empty(t, store.deleted)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{f.Name}, store.deleted)
+			obj, err := b.pendingDeletionStore.Get(ctx, "legacy-folder-name-"+uid, &metav1.GetOptions{})
+			require.NoError(t, err)
+			entry := obj.(*pending.PendingFolderDeletion)
+			require.Equal(t, "legacy-folder-name-"+uid, entry.Name)
+			require.Equal(t, uid, entry.Spec.FolderUID)
+			require.Equal(t, "legacy-folder-name", entry.Spec.FolderName)
+		})
+	}
+}
+
+func TestFolderAPIBuilder_PendingDeletionWriterMatrix(t *testing.T) {
+	for _, resourceEnabled := range []bool{false, true} {
+		for _, writerEnabled := range []bool{false, true} {
+			for _, mode := range []string{"delete", "cascade", "collection", "dry-run", "cascade-dry-run", "collection-dry-run"} {
+				t.Run(fmt.Sprintf("resource=%t/writer=%t/%s", resourceEnabled, writerEnabled, mode), func(t *testing.T) {
+					cascade := mode == "cascade" || mode == "cascade-dry-run"
+					dryRun := mode == "dry-run" || mode == "cascade-dry-run" || mode == "collection-dry-run"
+					setOpenFeatureToggles(t, map[string]bool{
+						featuremgmt.FlagFolderPendingDeletionWrites:   writerEnabled,
+						featuremgmt.FlagKubernetesFolderCascadeDelete: cascade,
+					})
+					access := &recordingAccessClient{}
+					contents := &recordingContentsDeleter{}
+					b := NewAPIService(access, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, contents, WithPendingDeletionResourceEnabled(resourceEnabled))
+					b.searcher = &fakeCascadeSearcher{}
+					scheme := runtime.NewScheme()
+					require.NoError(t, b.InstallSchema(scheme))
+					codecs := serializer.NewCodecFactory(scheme)
+					opts, err := restoptions.NewRESTOptionsGetterMemory(storagebackend.Config{Codec: codecs.LegacyCodec(b.GetGroupVersions()...)}, nil)
+					require.NoError(t, err)
+					info := genericapiserver.NewDefaultAPIGroupInfo(folders.GROUP, scheme, metav1.ParameterCodec, codecs)
+					require.NoError(t, b.UpdateAPIGroupInfo(&info, apiserverbuilder.APIGroupOptions{Scheme: scheme, OptsGetter: opts}))
+					ctx := identity.WithRequester(request.WithNamespace(t.Context(), "default"), &identity.StaticRequester{UserUID: "user", OrgID: 1})
+					store := info.VersionedResourcesStorageMap["v1"]["folders"].(grafanarest.Storage)
+					obj, err := store.Create(ctx, &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "reports", Namespace: "default"}, Spec: folders.FolderSpec{Title: "Reports"}}, nil, &metav1.CreateOptions{})
+					require.NoError(t, err)
+					created := obj.(*folders.Folder)
+					options := &metav1.DeleteOptions{}
+					if cascade {
+						options = forceDelete()
+						options.Preconditions = &metav1.Preconditions{UID: &created.UID, ResourceVersion: &created.ResourceVersion}
+					}
+					if dryRun {
+						options.DryRun = []string{metav1.DryRunAll}
+					}
+					if mode == "collection" || mode == "collection-dry-run" {
+						_, err = store.(rest.CollectionDeleter).DeleteCollection(ctx, rest.ValidateAllObjectFunc, options, nil)
+					} else {
+						_, _, err = store.Delete(ctx, created.Name, rest.ValidateAllObjectFunc, options)
+					}
+					blocked := writerEnabled && !resourceEnabled && !dryRun
+					if blocked {
+						require.True(t, apierrors.IsServiceUnavailable(err), "expected unavailable, got %v", err)
+					} else {
+						require.NoError(t, err)
+					}
+					remaining, getErr := store.Get(ctx, created.Name, &metav1.GetOptions{})
+					if blocked || dryRun {
+						require.NoError(t, getErr)
+						require.Equal(t, created, remaining, "failed/dry-run delete must not even mark the folder")
+					} else {
+						require.True(t, apierrors.IsNotFound(getErr), "%v", getErr)
+					}
+					if cascade && !blocked && !dryRun {
+						require.Equal(t, []string{"reports"}, contents.folders)
+					} else {
+						require.Empty(t, contents.folders)
+					}
+					if resourceEnabled {
+						entry, err := b.pendingDeletionStore.Get(ctx, created.Name+"-"+string(created.UID), &metav1.GetOptions{})
+						if writerEnabled && !dryRun {
+							require.NoError(t, err)
+							require.Equal(t, created.Name+"-"+string(created.UID), entry.(*pending.PendingFolderDeletion).Name)
+							require.Equal(t, created.Name, entry.(*pending.PendingFolderDeletion).Spec.FolderName)
+						} else {
+							require.True(t, apierrors.IsNotFound(err), "%v", err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestFolderAPIBuilder_PendingDeletionAuthorization(t *testing.T) {
 	service := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Rest: authn.AccessTokenClaims{Permissions: []string{"folder.grafana.app/pendingfolderdeletions:create"}},
@@ -234,13 +357,13 @@ func TestFolderAPIBuilder_PendingDeletionAuthorization(t *testing.T) {
 		verb string
 		want authorizer.Decision
 	}{
-		{"no identity", context.Background(), "create", authorizer.DecisionDeny},
-		{"user", identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authtypes.TypeUser}), "create", authorizer.DecisionDeny},
-		{"user-created service account", identity.WithRequester(context.Background(), &identity.StaticRequester{Type: authtypes.TypeServiceAccount}), "create", authorizer.DecisionDeny},
-		{"embedded service", identity.WithServiceIdentityContext(context.Background(), 1), "create", authorizer.DecisionAllow},
-		{"direct service", authtypes.WithAuthInfo(context.Background(), service), "create", authorizer.DecisionAllow},
-		{"wrong verb permission", authtypes.WithAuthInfo(context.Background(), service), "delete", authorizer.DecisionDeny},
-		{"delegated user", authtypes.WithAuthInfo(context.Background(), delegated), "create", authorizer.DecisionDeny},
+		{"no identity", t.Context(), "create", authorizer.DecisionDeny},
+		{"user", identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeUser}), "create", authorizer.DecisionDeny},
+		{"user-created service account", identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeServiceAccount}), "create", authorizer.DecisionDeny},
+		{"embedded service", identity.WithServiceIdentityContext(t.Context(), 1), "create", authorizer.DecisionAllow},
+		{"direct service", authtypes.WithAuthInfo(t.Context(), service), "create", authorizer.DecisionAllow},
+		{"wrong verb permission", authtypes.WithAuthInfo(t.Context(), service), "delete", authorizer.DecisionDeny},
+		{"delegated user", authtypes.WithAuthInfo(t.Context(), delegated), "create", authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			decision, _, _ := (&FolderAPIBuilder{}).GetAuthorizer().Authorize(tc.ctx, authorizer.AttributesRecord{
@@ -291,8 +414,8 @@ func TestFolderAPIBuilder_PendingDeletionAdmission(t *testing.T) {
 			}
 			attrs := admission.NewAttributesRecord(obj, old, pending.SchemeGroupVersion.WithKind("PendingFolderDeletion"), "default", obj.Name,
 				pending.SchemeGroupVersion.WithResource("pendingfolderdeletions"), "", op, nil, false, nil)
-			require.NoError(t, builder.Mutate(context.Background(), attrs, nil))
-			err := builder.Validate(context.Background(), attrs, nil)
+			require.NoError(t, builder.Mutate(t.Context(), attrs, nil))
+			err := builder.Validate(t.Context(), attrs, nil)
 			if tc.wantField != "" {
 				require.True(t, apierrors.IsInvalid(err), "expected validation status, got %v", err)
 				var status *apierrors.StatusError
@@ -330,8 +453,8 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		_, meta := newFolder("root-uid", "")
 		id := &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}
-		require.NoError(t, b.setDefaultFolderPermissions(context.Background(), nil, id, meta))
-		rp, err := resourceClient.Namespace("org-7").Get(context.Background(), rpclient.Name(gr, "root-uid"), metav1.GetOptions{})
+		require.NoError(t, b.setDefaultFolderPermissions(t.Context(), nil, id, meta))
+		rp, err := resourceClient.Namespace("org-7").Get(t.Context(), rpclient.Name(gr, "root-uid"), metav1.GetOptions{})
 		require.NoError(t, err)
 		permissions, found, err := unstructured.NestedSlice(rp.Object, "spec", "permissions")
 		require.NoError(t, err)
@@ -348,17 +471,17 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		resourceClient := dyn.Resource(gvr)
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		_, meta := newFolder("nested-uid", "parent-uid")
-		require.NoError(t, b.setDefaultFolderPermissions(context.Background(), nil, &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}, meta))
+		require.NoError(t, b.setDefaultFolderPermissions(t.Context(), nil, &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "user-123"}, meta))
 		require.Empty(t, dyn.Actions())
 		_, rootMeta := newFolder("root-uid", "")
-		require.NoError(t, (&FolderAPIBuilder{}).setDefaultFolderPermissions(context.Background(), nil, &identity.StaticRequester{}, rootMeta))
+		require.NoError(t, (&FolderAPIBuilder{}).setDefaultFolderPermissions(t.Context(), nil, &identity.StaticRequester{}, rootMeta))
 		require.Empty(t, dyn.Actions())
 	})
 
 	t.Run("after delete removes the matching permission", func(t *testing.T) {
 		rpName := rpclient.Name(gr, "root-uid")
 		dyn := newClient()
-		_, err := dyn.Resource(gvr).Namespace("org-7").Create(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+		_, err := dyn.Resource(gvr).Namespace("org-7").Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": iamv0.ResourcePermissionInfo.GroupVersion().String(), "kind": "ResourcePermission",
 			"metadata": map[string]any{"name": rpName, "namespace": "org-7"},
 		}}, metav1.CreateOptions{})
@@ -367,7 +490,7 @@ func TestFolderDefaultResourcePermissionsUseRPClient(t *testing.T) {
 		b := &FolderAPIBuilder{resourcePermissions: rpclient.New(rpclient.Static(resourceClient), gr)}
 		obj, _ := newFolder("root-uid", "")
 		b.afterDelete(obj, &metav1.DeleteOptions{})
-		_, err = resourceClient.Namespace("org-7").Get(context.Background(), rpName, metav1.GetOptions{})
+		_, err = resourceClient.Namespace("org-7").Get(t.Context(), rpName, metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err))
 	})
 }
@@ -505,7 +628,7 @@ func TestFolderAPIBuilder_Validate_Create(t *testing.T) {
 				tt.setupFn(us)
 			}
 
-			err := b.Validate(request.WithNamespace(context.Background(), "stacks-123"), admission.NewAttributesRecord(
+			err := b.Validate(request.WithNamespace(t.Context(), "stacks-123"), admission.NewAttributesRecord(
 				tt.input.obj,
 				nil,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -564,7 +687,7 @@ func TestFolderAPIBuilder_Validate_CreateMissingParent(t *testing.T) {
 					},
 					Spec: folders.FolderSpec{Title: "child"},
 				}
-				err := b.Validate(request.WithNamespace(context.Background(), "default"), admission.NewAttributesRecord(
+				err := b.Validate(request.WithNamespace(t.Context(), "default"), admission.NewAttributesRecord(
 					obj, nil, folders.SchemeGroupVersion.WithKind("Folder"), "default", obj.Name,
 					folders.SchemeGroupVersion.WithResource("folders"), "", admission.Create,
 					nil, dryRun, &user.SignedInUser{},
@@ -720,7 +843,7 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 				searcher: sm,
 			}
 
-			err := b.Validate(context.Background(), admission.NewAttributesRecord(
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
 				nil,
 				obj,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -914,7 +1037,7 @@ func TestFolderAPIBuilder_Validate_Update(t *testing.T) {
 				parents:  newParentsGetter(us),
 			}
 
-			err := b.Validate(context.Background(), admission.NewAttributesRecord(
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
 				tt.updatedObj,
 				obj,
 				folders.SchemeGroupVersion.WithKind("folder"),
@@ -1020,14 +1143,14 @@ func TestFolderAPIBuilder_Mutate_Create(t *testing.T) {
 				&user.SignedInUser{},
 			)
 
-			err := b.Validate(context.Background(), admAttr, nil)
+			err := b.Validate(t.Context(), admAttr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
 
-			err = b.Mutate(context.Background(), admAttr, nil)
+			err = b.Mutate(t.Context(), admAttr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.input, tt.expected)
 		})
@@ -1126,14 +1249,14 @@ func TestFolderAPIBuilder_Mutate_Update(t *testing.T) {
 				&user.SignedInUser{},
 			)
 
-			err := b.Validate(context.Background(), admAttr, nil)
+			err := b.Validate(t.Context(), admAttr, nil)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
 
-			err = b.Mutate(context.Background(), admAttr, nil)
+			err = b.Mutate(t.Context(), admAttr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.input, tt.expected)
 		})
@@ -1167,19 +1290,19 @@ func TestFolderAPIBuilder_Mutate_CascadeDeleteFinalizer(t *testing.T) {
 	t.Run("create with flag on stamps", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
 		f := folderWithFinalizers()
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, nil, admission.Create), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, nil, admission.Create), nil))
 		require.Equal(t, []string{folders.CascadeDeleteFinalizer}, f.Finalizers)
 	})
 	t.Run("create with flag off strips", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 		f := folderWithFinalizers(folders.CascadeDeleteFinalizer)
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, nil, admission.Create), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, nil, admission.Create), nil))
 		require.Nil(t, f.Finalizers)
 	})
 	t.Run("update restores a dropped finalizer", func(t *testing.T) {
 		f := folderWithFinalizers()
 		old := folderWithFinalizers(folders.CascadeDeleteFinalizer)
-		require.NoError(t, newBuilder(t).Mutate(context.Background(), attrs(f, old, admission.Update), nil))
+		require.NoError(t, newBuilder(t).Mutate(t.Context(), attrs(f, old, admission.Update), nil))
 		require.Equal(t, []string{folders.CascadeDeleteFinalizer}, f.Finalizers)
 	})
 }

@@ -4336,6 +4336,10 @@
           "mode"
         ],
         "properties": {
+          "assignment": {
+            "description": "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
+            "type": "string"
+          },
           "fixedColor": {
             "description": "The fixed color value for fixed or shades color modes.",
             "type": "string"
@@ -4348,6 +4352,10 @@
             "description": "The main color scheme mode.",
             "type": "string",
             "default": ""
+          },
+          "reverse": {
+            "description": "Reverse the order of the colors in a by value color scheme.",
+            "type": "boolean"
           },
           "seriesBy": {
             "description": "Some visualizations need to know how to assign a series color from by value color schemes.",
@@ -5189,14 +5197,6 @@
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesDashboardDefaults": {
         "type": "object",
         "properties": {
-          "autoGrid": {
-            "description": "Applies only when the merged layout is AutoGridLayout.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1DashboardDefaultsAutoGrid"
-              }
-            ]
-          },
           "autoRefresh": {
             "description": "An empty string turns auto refresh off.",
             "type": "string"
@@ -5209,20 +5209,6 @@
           },
           "cursorSync": {
             "description": "Same values as the dashboard's cursorSync.",
-            "type": "string"
-          },
-          "fiscalYearStartMonth": {
-            "description": "0 is January.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "hideTimepicker": {
-            "type": "boolean"
-          },
-          "layout": {
-            "type": "string"
-          },
-          "nowDelay": {
             "type": "string"
           },
           "preload": {
@@ -5288,7 +5274,7 @@
             "type": "string"
           },
           "sources": {
-            "description": "Where each field came from, keyed by its path as in spec.reset, such as \"dashboard.autoGrid.columnWidth\". A field with no entry uses Grafana's built-in default.",
+            "description": "Where each field came from, keyed by its path as in spec.reset, such as \"panels.legend.placement\". A field with no entry uses Grafana's built-in default.",
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesMergedSource"
@@ -5343,22 +5329,8 @@
         "description": "Names and values follow Grafana's shared visualization options. Each value is written only into new built-in panels whose plugin has that option.",
         "type": "object",
         "properties": {
-          "axis": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsAxis"
-          },
           "field": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsField"
-          },
-          "frame": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsFrame"
-          },
-          "graph": {
-            "description": "Time series, trend and candlestick only.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsGraph"
-              }
-            ]
           },
           "legend": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsLegend"
@@ -5386,34 +5358,6 @@
           }
         }
       },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1DashboardDefaultsAutoGrid": {
-        "type": "object",
-        "properties": {
-          "columnWidth": {
-            "description": "Pixels; used when columnWidthMode is custom.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "columnWidthMode": {
-            "type": "string"
-          },
-          "fillScreen": {
-            "type": "boolean"
-          },
-          "maxColumnCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "rowHeight": {
-            "description": "Pixels; used when rowHeightMode is custom.",
-            "type": "integer",
-            "format": "int64"
-          },
-          "rowHeightMode": {
-            "type": "string"
-          }
-        }
-      },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1DashboardDefaultsTimeRange": {
         "type": "object",
         "required": [
@@ -5431,26 +5375,6 @@
           }
         }
       },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsAxis": {
-        "type": "object",
-        "properties": {
-          "axisBorderShow": {
-            "type": "boolean"
-          },
-          "axisCenteredZero": {
-            "type": "boolean"
-          },
-          "axisGridShow": {
-            "type": "boolean"
-          },
-          "axisPlacement": {
-            "type": "string"
-          },
-          "scale": {
-            "type": "string"
-          }
-        }
-      },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsField": {
         "type": "object",
         "properties": {
@@ -5458,40 +5382,6 @@
             "description": "Number of decimal places, 0 to 15.",
             "type": "integer",
             "format": "int64"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsFrame": {
-        "type": "object",
-        "properties": {
-          "transparent": {
-            "type": "boolean"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPreferencesV2beta1PanelDefaultsGraph": {
-        "type": "object",
-        "properties": {
-          "fillOpacity": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "gradientMode": {
-            "type": "string"
-          },
-          "lineInterpolation": {
-            "type": "string"
-          },
-          "lineWidth": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "pointSize": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "showPoints": {
-            "type": "string"
           }
         }
       },
@@ -5520,6 +5410,49 @@
           },
           "sort": {
             "type": "string"
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPrompt": {
+        "description": "A prompt viewers can run on a dashboard, row, or tab, offered by plugins in its controls.",
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "sources": {
+            "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptSource"
+            }
+          },
+          "text": {
+            "description": "The prompt that is run. Viewers see it on the dashboard unless it has a title.",
+            "type": "string",
+            "default": ""
+          },
+          "title": {
+            "description": "A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt.",
+            "type": "string"
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptSource": {
+        "description": "A panel that a prompt is answered from.",
+        "type": "object",
+        "required": [
+          "element"
+        ],
+        "properties": {
+          "element": {
+            "description": "The panel, by its name in dashboard.spec.elements.",
+            "default": {},
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardElementReference"
+              }
+            ]
           }
         }
       },
@@ -5926,6 +5859,13 @@
           "layout": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind"
           },
+          "prompts": {
+            "description": "Prompts viewers can run on the panels in this row, offered by plugins in the row's controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPrompt"
+            }
+          },
           "repeat": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardRowRepeatOptions"
           },
@@ -6012,6 +5952,13 @@
             "description": "When set to true, the dashboard will load all panels in the dashboard when it's loaded.",
             "type": "boolean",
             "default": false
+          },
+          "prompts": {
+            "description": "Prompts viewers can run on the dashboard, offered by plugins in the dashboard controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPrompt"
+            }
           },
           "revision": {
             "description": "Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated.",
@@ -6265,6 +6212,13 @@
           },
           "layout": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+          },
+          "prompts": {
+            "description": "Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPrompt"
+            }
           },
           "repeat": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardTabRepeatOptions"
@@ -6948,6 +6902,125 @@
           }
         }
       },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationEventFieldMapping": {
+        "description": "Annotation event field mapping. Defines how to map a data frame field to an annotation event field.",
+        "type": "object",
+        "properties": {
+          "regex": {
+            "description": "Regular expression to apply to the field value",
+            "type": "string"
+          },
+          "source": {
+            "description": "Source type for the field value",
+            "type": "string"
+          },
+          "value": {
+            "description": "Constant value to use when source is \"text\"",
+            "type": "string"
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationPanelFilter": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "exclude": {
+            "description": "Should the specified panels be included or excluded",
+            "type": "boolean"
+          },
+          "ids": {
+            "description": "Panel IDs that should be included or excluded",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationQueryKind": {
+        "type": "object",
+        "required": [
+          "kind",
+          "spec"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "default": ""
+          },
+          "spec": {
+            "default": {},
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationQuerySpec"
+              }
+            ]
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationQuerySpec": {
+        "type": "object",
+        "required": [
+          "query",
+          "enable",
+          "hide",
+          "iconColor",
+          "name"
+        ],
+        "properties": {
+          "builtIn": {
+            "type": "boolean"
+          },
+          "enable": {
+            "type": "boolean",
+            "default": false
+          },
+          "filter": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationPanelFilter"
+          },
+          "hide": {
+            "type": "boolean",
+            "default": false
+          },
+          "iconColor": {
+            "type": "string",
+            "default": ""
+          },
+          "legacyOptions": {
+            "description": "Catch-all field for datasource-specific properties. Should not be available in as code tooling.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "mappings": {
+            "description": "Mappings define how to convert data frame fields to annotation event fields.",
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationEventFieldMapping"
+            }
+          },
+          "name": {
+            "type": "string",
+            "default": ""
+          },
+          "placement": {
+            "description": "Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.",
+            "type": "string"
+          },
+          "query": {
+            "default": {},
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookDataQueryKind"
+              }
+            ]
+          }
+        }
+      },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookCellKind": {
         "description": "A cell holds non-panel narrative content (markdown text, code) in a notebook layout. Panel cells are not represented here — they reuse V2PanelKind.",
         "type": "object",
@@ -7185,6 +7258,10 @@
           "mode"
         ],
         "properties": {
+          "assignment": {
+            "description": "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
+            "type": "string"
+          },
           "fixedColor": {
             "description": "The fixed color value for fixed or shades color modes.",
             "type": "string"
@@ -7197,6 +7274,10 @@
             "description": "The main color scheme mode.",
             "type": "string",
             "default": ""
+          },
+          "reverse": {
+            "description": "Reverse the order of the colors in a by value color scheme.",
+            "type": "boolean"
           },
           "seriesBy": {
             "description": "Some visualizations need to know how to assign a series color from by value color schemes.",
@@ -8004,6 +8085,13 @@
           "vizConfig"
         ],
         "properties": {
+          "annotations": {
+            "description": "The annotations this panel showed when it was added from a dashboard, the only way a cell gets any. Each cell has its own, so they are kept with its panel.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.NotebookAnnotationQueryKind"
+            }
+          },
           "data": {
             "default": {},
             "allOf": [
@@ -8556,9 +8644,13 @@
             "default": ""
           },
           "operator": {
-            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.",
+            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.\n\nPossible enum values:\n - `\"All\"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.\n - `\"In\"` keeps the resources whose field matches any of the values.\n - `\"NotIn\"` keeps the resources whose field matches none of them.",
             "type": "string",
-            "default": ""
+            "enum": [
+              "All",
+              "In",
+              "NotIn"
+            ]
           },
           "values": {
             "type": "array",

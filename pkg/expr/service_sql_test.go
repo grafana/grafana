@@ -68,7 +68,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		inputFrame.RefID = "B"
@@ -88,7 +88,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return invalid sql error")
@@ -108,7 +108,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return sql error on parsing")
@@ -190,7 +190,7 @@ func TestSQLServiceErrors(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["tsMultiNoType"].Error, "should return conversion error on DS response")
@@ -336,7 +336,7 @@ func TestSQLServiceNullFromJSONFunction(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	require.NoError(t, res.Responses["B"].Error)
@@ -416,7 +416,7 @@ func TestSQLServiceDataSourcePanic(t *testing.T) {
 			pl, err := s.BuildPipeline(t.Context(), req)
 			require.NoError(t, err)
 
-			res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+			res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 			require.NoError(t, err)
 
 			require.ErrorIs(t, res.Responses["A"].Error, PanicError)

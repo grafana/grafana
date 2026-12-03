@@ -408,7 +408,7 @@ func TestStatusError_HTTPCode(t *testing.T) {
 					w := httptest.NewRecorder()
 					// An unspecified status code (0) would panic in WriteHeader without the fallback.
 					require.NotPanics(t, func() {
-						require.Equal(t, int(tc.want), errhttp.Write(context.Background(), got, w))
+						require.Equal(t, int(tc.want), errhttp.Write(t.Context(), got, w))
 					})
 					require.Equal(t, int(tc.want), w.Code)
 				})

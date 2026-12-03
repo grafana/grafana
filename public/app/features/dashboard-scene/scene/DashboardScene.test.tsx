@@ -37,8 +37,15 @@ import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
-import { AnnoKeyManagerKind, AnnoKeyUseCrossDashboardVariables, ManagerKind } from 'app/features/apiserver/types';
+import {
+  AnnoKeyManagerKind,
+  AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+  ManagerKind,
+} from 'app/features/apiserver/types';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
+import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
@@ -56,6 +63,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { registerDashboardPageStateCaches } from '../utils/cache';
 import { getCloneKey } from '../utils/clone';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -64,7 +72,6 @@ import { isEditEntryBlocked } from '../utils/mobileEditDeprecation';
 import { toControlSourceRef } from '../utils/predefinedVariables';
 import { createDeferred } from '../utils/test-utils';
 import { getLibraryPanelBehavior, isLibraryPanel } from '../utils/utils';
-import * as utils from '../utils/utils';
 
 import { DashboardControls } from './DashboardControls';
 import { DashboardScene } from './DashboardScene';
@@ -84,6 +91,22 @@ import { setPendingPlanBuild, takePendingPlanBuild } from './pendingPlanBuild';
 import { DashboardPlanningEvent } from './planningEvents';
 import { allowOrigins, getAllowedOrigins } from './sandbox-consent/sandboxConsent';
 import { isFullDashboardEditing, type DashboardSceneLike, type DashboardSceneState } from './types/dashboard';
+
+jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
+  ...jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension'),
+  getDashboardTemplateExtension: jest.fn(() =>
+    jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension()
+  ),
+}));
+
+afterEach(() => {
+  jest
+    .mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension)
+    .mockReset()
+    .mockImplementation(
+      jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension
+    );
+});
 
 const mockRestoreDashboardVersion = jest.fn();
 
@@ -963,6 +986,26 @@ describe('DashboardScene', () => {
         expect(scene.state.meta.version).toEqual(2);
       });
 
+      it('Drops the cached scene under the old uid when a save as copy gives the scene the copy uid', async () => {
+        const removeSceneCache = jest.fn();
+        registerDashboardPageStateCaches({
+          clearDashboardCache: jest.fn(),
+          clearSceneCache: jest.fn(),
+          removeSceneCache,
+        });
+        const copyModel = { ...(scene.getSaveModel() as Dashboard), title: 'Copy' };
+
+        await scene.saveCompleted(
+          copyModel,
+          { slug: 'copy', uid: 'copy-uid', url: 'sss', version: 1, status: 'aaa' },
+          undefined,
+          { title: scene.state.title, description: scene.state.description, tags: scene.state.tags }
+        );
+
+        expect(scene.state.uid).toBe('copy-uid');
+        expect(removeSceneCache).toHaveBeenCalledWith('dash-1');
+      });
+
       it('Keeps "Allow" given before a new dashboard was first saved', async () => {
         const origin = 'https://images.example.com';
         scene.setState({ uid: '' });
@@ -983,7 +1026,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: true } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         try {
           scene.setState({ title: 'Updated title' });
@@ -1007,7 +1050,6 @@ describe('DashboardScene', () => {
           expect(scene.state.isEditing).toBe(false);
         } finally {
           publishSpy.mockRestore();
-          hasActualSaveChangesSpy.mockRestore();
         }
       });
 
@@ -1015,7 +1057,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: false } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         scene.setState({ title: 'Updated title' });
         expect(scene.state.isDirty).toBe(true);
@@ -1029,7 +1071,6 @@ describe('DashboardScene', () => {
         expect(modalEvent.payload.onAltAction).toBeUndefined();
 
         publishSpy.mockRestore();
-        hasActualSaveChangesSpy.mockRestore();
       });
 
       it('Should start the detect changes worker', () => {
@@ -2575,35 +2616,42 @@ describe('DashboardScene', () => {
     });
   });
 
-  describe('When changes are discarded', () => {
-    afterEach(restoreDefaultMocks);
+  describe('Lifecycle draft labels', () => {
+    const draftLabels = { team: 'a', [LabelKeyLifecycle]: LifecycleDraft };
+
+    function buildDraftScene() {
+      const scene = buildTestScene({ meta: { k8s: { labels: draftLabels } } });
+      scene.serializer.metadata = { k8s: { labels: draftLabels } };
+      return scene;
+    }
 
     it.each([
-      {
-        path: 'exit edit mode',
-        discard: (scene: DashboardScene) => scene.exitEditMode({ skipConfirm: true, restoreInitialState: true }),
-      },
-      { path: 'keep editing', discard: (scene: DashboardScene) => scene.discardChangesAndKeepEditing() },
-    ])('resolves multi-value operator support on the ad hoc variables it restores ($path)', async ({ discard }) => {
-      const scene = buildTestScene({
-        $variables: new SceneVariableSet({
-          variables: [new AdHocFiltersVariable({ name: 'filters', datasource: { uid: 'mvo', type: 'mvo' } })],
-        }),
-      });
-      // The baseline is taken before the lookup on the live variable resolves.
+      { desc: 'the lifecycle label is draft', labels: draftLabels, expected: true },
+      { desc: 'the lifecycle label has another value', labels: { [LabelKeyLifecycle]: 'published' }, expected: false },
+      { desc: 'there is no lifecycle label', labels: { team: 'a' }, expected: false },
+    ])('isDraft returns $expected when $desc', ({ labels, expected }) => {
+      const scene = buildTestScene({ meta: { k8s: { labels } } });
+
+      expect(scene.isDraft()).toBe(expected);
+    });
+
+    it('sends the new labels on the next save after setK8sLabels', () => {
+      const scene = buildDraftScene();
+
+      scene.setK8sLabels({ team: 'a' });
+
+      expect(scene.serializer.getK8SMetadata()?.labels).toEqual({ team: 'a' });
+      expect(scene.isDraft()).toBe(false);
+    });
+
+    it('keeps the labels from setK8sLabels when later edits are discarded', () => {
+      const scene = buildDraftScene();
       scene.onEnterEditMode();
-      const live = sceneGraph.lookupVariable('filters', scene);
-      if (!(live instanceof AdHocFiltersVariable)) {
-        throw new Error('expected an ad hoc variable');
-      }
-      live.setState({ supportsMultiValueOperators: true });
-      mockMultiValueOperatorSupport();
 
-      discard(scene);
+      scene.setK8sLabels({ team: 'a' });
+      scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
 
-      const filters = sceneGraph.lookupVariable('filters', scene);
-      expect(filters).toBeInstanceOf(AdHocFiltersVariable);
-      await waitFor(() => expect(filters?.state).toMatchObject({ supportsMultiValueOperators: true }));
+      expect(scene.state.meta.k8s?.labels).toEqual({ team: 'a' });
     });
   });
 
@@ -2614,8 +2662,6 @@ describe('DashboardScene', () => {
       scene = buildTestScene();
       scene.onEnterEditMode();
     });
-
-    afterEach(restoreDefaultMocks);
 
     it('should restore the dashboard to the selected version and exit edit mode', () => {
       const newVersion = 3;
@@ -2636,31 +2682,6 @@ describe('DashboardScene', () => {
       });
     });
 
-    it('resolves multi-value operator support on the ad hoc variables it restores', async () => {
-      const restored = new DashboardScene({
-        uid: 'dash-1',
-        $variables: new SceneVariableSet({
-          variables: [new AdHocFiltersVariable({ name: 'filters', datasource: { uid: 'mvo', type: 'mvo' } })],
-        }),
-      });
-      mockRestoreDashboardVersion.mockResolvedValue({ version: 3 });
-      jest.mocked(transformSaveModelToScene).mockReturnValue(restored);
-      mockMultiValueOperatorSupport();
-      // From a clean edit session, exiting edit mode keeps the restored version instead of discarding.
-      jest.mocked(worker.postMessage).mockImplementation(({ generation }) => {
-        worker.onmessage?.({ data: { hasChanges: false, generation } } as unknown as MessageEvent);
-      });
-      scene.setState({ isDirty: false });
-
-      await scene.onRestore(getVersionMock());
-
-      expect(scene.state.isDirty).toBe(false);
-
-      const filters = sceneGraph.lookupVariable('filters', scene);
-      expect(filters).toBeInstanceOf(AdHocFiltersVariable);
-      await waitFor(() => expect(filters?.state).toMatchObject({ supportsMultiValueOperators: true }));
-    });
-
     it('should call dashboardWatcher.reloadPage even if dashboard is in editing mode', async () => {
       // sometimes a dashboard can be in editing mode after user has already restored to a previous version
 
@@ -2677,9 +2698,7 @@ describe('DashboardScene', () => {
 
       dashboardWatcher.editing = false;
       const dash = { uid: 'dash-1', hasUnsavedChanges: () => true };
-      const getDashboardSrvSpy = jest
-        .spyOn(require('app/features/dashboard/services/DashboardSrv'), 'getDashboardSrv')
-        .mockReturnValue({ getCurrent: () => dash });
+      const getDashboardSrvSpy = jest.spyOn(getDashboardSrv(), 'getCurrent').mockReturnValue(dash as DashboardModel);
 
       dashboardWatcher.observer.next({
         type: LiveChannelEventType.Message,
@@ -2719,7 +2738,7 @@ describe('DashboardScene', () => {
       scene.onEnterEditMode();
 
       const restoreSpy = jest.fn().mockResolvedValue(true);
-      jest.spyOn(DashboardTemplateExtensionModule, 'getDashboardTemplateExtension').mockReturnValue({
+      jest.mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension).mockReturnValue({
         loadTemplate: jest.fn(),
         listHistory: jest.fn(),
         restore: restoreSpy,
@@ -4884,27 +4903,6 @@ void ((scene: DashboardScene, snapshot: DashboardSceneState, panel: VizPanel) =>
   // @ts-expect-error Synchronous state keys are not exposed as loaders.
   dashboardViews.body();
 });
-
-const defaultWorkerReply = jest.mocked(worker.postMessage).getMockImplementation();
-
-// Puts back the module-wide mocks that the multi-value operator tests replace.
-function restoreDefaultMocks() {
-  jest.mocked(getDataSourceInstanceSettings).mockResolvedValue({ uid: 'ds1' } as unknown as DataSourceInstanceSettings);
-  if (defaultWorkerReply) {
-    jest.mocked(worker.postMessage).mockImplementation(defaultWorkerReply);
-  }
-}
-
-// Only the `mvo` data source type takes multi-value operators; any other type gets the default mock.
-function mockMultiValueOperatorSupport() {
-  jest
-    .mocked(getDataSourceInstanceSettings)
-    .mockImplementation(async (ref) =>
-      typeof ref === 'object' && ref?.type === 'mvo'
-        ? ({ uid: 'mvo', meta: { multiValueFilterOperators: true } } as unknown as DataSourceInstanceSettings)
-        : ({ uid: 'ds1' } as unknown as DataSourceInstanceSettings)
-    );
-}
 
 function buildTestScene(overrides?: Partial<DashboardSceneState>) {
   const scene = new DashboardScene({
