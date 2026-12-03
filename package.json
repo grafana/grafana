@@ -342,7 +342,7 @@
     "html-to-image": "1.11.13",
     "i18next": "^27.0.0",
     "idb": "^8.0.3",
-    "immer": "11.2.13",
+    "immer": "11.2.14",
     "immutable": "5.2.1",
     "infinite-viewer": "^0.29.1",
     "ix": "^7.0.0",
