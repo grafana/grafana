@@ -47,6 +47,7 @@ The page loads its bundle from `public/build-swagger`, which the normal frontend
 | `/swagger`    | The API navigator                            |
 | `/swagger-ui` | Deprecated, redirects to `/swagger`          |
 | `/public/*`   | The swagger bundle and the OpenAPI spec files |
+| `/apis/discovery/*`, `/openapi/v3`, `/openapi/v3/*` | The router's discovery documents and OpenAPI specs, proxied (standalone only, when `[swagger] router_url` is set) |
 | `/metrics`    | Prometheus metrics (standalone only)         |
 | `/-/health`   | Liveness check (standalone only)             |
 
@@ -59,3 +60,19 @@ The proxy is also expected to handle what the core server would. The standalone 
 - Serves plain HTTP only. `protocol`, `cert_file` and `cert_key` are ignored, so terminate TLS at the proxy.
 - Ignores `serve_from_sub_path`. The proxy has to strip the sub-path before forwarding.
 - Serves `/metrics` on `http_port` without authentication. `[metrics] enabled` and the `basic_auth_*` settings don't apply, so don't expose `/metrics` through the proxy.
+
+## Reading the router status without a Grafana login
+
+The router's status page (`swagger?router=status`) reads `/apis/discovery/v1alpha2/status`, which the router only serves to an authenticated requester. A standalone swagger server can make those reads itself, signed as an access policy, so a deployment inside a private network doesn't need a separate proxy that signs them. Set, in `[swagger]`:
+
+| Key                          | Meaning                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `router_url`                 | The router's address. The proxy is off when it is empty.                                      |
+| `router_token_exchange_url`  | The token exchange service.                                                                   |
+| `router_access_policy_token` | The access policy's token. The policy needs the router's status permission, `discovery/status:get`. |
+| `router_audience`            | The audience the router accepts.                                                              |
+| `router_token_namespace`     | The namespace to sign for. Default `*`.                                                       |
+
+The proxy serves only `GET` and `HEAD` for `/apis/discovery/...` and `/openapi/v3...`, on canonical paths. Everything else, such as another group's resources or `whoami`, is a 404 and never reaches the router, because the access policy's identity would be passed on to any group's backend. It drops the caller's `Cookie`, `Authorization` and `X-Access-Token`, and logs the `Tailscale-User-Login` header, if there is one, with each request.
+
+The standalone server has no login of its own. Put it where only the people who may read the router status can reach it, such as a private network, and keep `/metrics` off the path they use.
