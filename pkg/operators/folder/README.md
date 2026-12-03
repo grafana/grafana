@@ -16,7 +16,7 @@ In addition to the permission to delete the folder itself, the requester needs:
 
 - `alert.rules:delete` on the folder
 - `dashboards:delete` on the folder
-- `folders:write` on the folder's parent (General for a root folder)
+- `folders:write` on the folder, which covers its library panels
 - `variables:delete` on the folder, only when global variables are enabled
 
 Only the folder being deleted is checked. Folder permissions are inherited and only add up, so they cover its subfolders.
