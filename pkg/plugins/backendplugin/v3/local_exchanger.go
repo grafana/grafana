@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"os"
 	"sync"
 	"time"
@@ -16,8 +17,6 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
-
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 // localTokenTTL is the lifetime for the existing service and subject-token flows.
@@ -31,7 +30,7 @@ const LocalKeyID = "grafana-local"
 // signing keys in Grafana's environment, which go-plugin forwards to plugins.
 // Plugins then trust that signer, so Grafana must not sign tokens locally.
 func RealSigningKeysConfigured(jwksURL string) bool {
-	return jwksURL != "" || os.Getenv(plugin.EnvVarGrafanaJWKS) != "" || os.Getenv(plugin.EnvVarGrafanaJWKSURL) != ""
+	return jwksURL != "" || os.Getenv(sdkauth.EnvVarGrafanaJWKS) != "" || os.Getenv(sdkauth.EnvVarGrafanaJWKSURL) != ""
 }
 
 // LocalTokenExchanger returns a process-wide exchanger, for when neither a

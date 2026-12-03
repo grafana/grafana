@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,8 +19,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
-
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 func TestLocalTokenExchangerIsShared(t *testing.T) {
@@ -40,7 +39,7 @@ func TestLocalTokenExchangerIsShared(t *testing.T) {
 func TestRealSigningKeysConfigured(t *testing.T) {
 	require.False(t, RealSigningKeysConfigured(""))
 	require.True(t, RealSigningKeysConfigured("https://auth.example.com/v1/keys"))
-	for _, key := range []string{plugin.EnvVarGrafanaJWKS, plugin.EnvVarGrafanaJWKSURL} {
+	for _, key := range []string{sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL} {
 		t.Run(key, func(t *testing.T) {
 			t.Setenv(key, "from-host")
 			require.True(t, RealSigningKeysConfigured(""))

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +18,6 @@ import (
 	"github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 // LocalAccessPolicy is what a plugin started by this Grafana process may sign
@@ -100,7 +100,7 @@ func RevokeLocalAccessPolicyToken(token string) {
 // process environment, if Grafana set one.
 func LocalAccessPolicyTokenFromEnv(env []string) string {
 	for _, v := range env {
-		if token, ok := strings.CutPrefix(v, plugin.EnvVarAPIAccessCAPToken+"="); ok {
+		if token, ok := strings.CutPrefix(v, sdkauth.EnvVarAPIAccessCAPToken+"="); ok {
 			return token
 		}
 	}

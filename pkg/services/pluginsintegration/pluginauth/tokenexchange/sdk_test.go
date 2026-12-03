@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -34,8 +35,8 @@ import (
 func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
 	for _, name := range []string{
-		appplugin.EnvVarGrafanaJWKS, appplugin.EnvVarGrafanaJWKSURL,
-		appplugin.EnvVarAPIAccessBearerToken, appplugin.EnvVarAPIAccessCAFile, appplugin.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
+		sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL,
+		sdkauth.EnvVarAPIAccessBearerToken, sdkauth.EnvVarAPIAccessCAFile, sdkauth.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
 	} {
 		t.Setenv(name, "")
 	}
@@ -81,9 +82,9 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 				})
 			}))
 			defer api.Close()
-			t.Setenv(appplugin.EnvVarAPIAccessRouterURL, api.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessTokenExchangeURL, signer.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessCAPToken, capToken)
+			t.Setenv(sdkauth.EnvVarAPIAccessRouterURL, api.URL)
+			t.Setenv(sdkauth.EnvVarAPIAccessTokenExchangeURL, signer.URL)
+			t.Setenv(sdkauth.EnvVarAPIAccessCAPToken, capToken)
 			kubeConfig, err := appplugin.BuildKubeConfig(*testManifest)
 			require.NoError(t, err)
 			client, err := rest.HTTPClientFor(kubeConfig)

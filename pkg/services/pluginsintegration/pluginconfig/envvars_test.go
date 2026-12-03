@@ -3,6 +3,7 @@ package pluginconfig
 import (
 	"context"
 	"errors"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
 
-	appplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-azure-sdk-go/v2/azsettings"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
@@ -189,7 +189,7 @@ func TestPluginEnvVarsProvider_signingKeysEnvVars(t *testing.T) {
 	ctx := setOpenFeatureFlags(t, marketplaceLicensingOff)
 	jwks, err := v3.LocalSigningKeys()
 	require.NoError(t, err)
-	want := appplugin.EnvVarGrafanaJWKS + "=" + jwks
+	want := sdkauth.EnvVarGrafanaJWKS + "=" + jwks
 
 	envVars := func(localTokens bool) []string {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: localTokens, Features: featuremgmt.WithFeatures()}
@@ -228,8 +228,8 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 
 	t.Run("passed to app plugins when Grafana signs tokens itself", func(t *testing.T) {
 		env := envVars(true, app(false))
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=http://localhost:3000")
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=http://localhost:3000"+pluginauth.TokenExchangePath)
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=http://localhost:3000")
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=http://localhost:3000"+pluginauth.TokenExchangePath)
 		pluginID, _, ok := v3.LookupLocalAccessPolicyToken(capToken(env))
 		require.True(t, ok)
 		assert.Equal(t, "example-app", pluginID)
@@ -238,8 +238,8 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, LocalAPIURL: "http://127.0.0.1:3000", GrafanaAppURL: "https://grafana.example.com/", Features: featuremgmt.WithFeatures()}
 		provider := NewEnvVarsProvider(cfg, nil, &fakeSSOSettingsProvider{}, newTestMarketplaceLicensing(""))
 		env := provider.PluginEnvVars(ctx, app(false))
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=http://127.0.0.1:3000")
-		assert.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=http://127.0.0.1:3000"+pluginauth.TokenExchangePath)
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=http://127.0.0.1:3000")
+		assert.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=http://127.0.0.1:3000"+pluginauth.TokenExchangePath)
 	})
 	t.Run("does not fall back to the public URL", func(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, GrafanaAppURL: "https://load-balancer.example.com/", Features: featuremgmt.WithFeatures()}
@@ -250,8 +250,8 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		cfg := &PluginInstanceCfg{LocalPluginTokens: true, LocalAPIURL: "https://grafana.internal:8443/grafana/", Features: featuremgmt.WithFeatures()}
 		provider := NewEnvVarsProvider(cfg, nil, &fakeSSOSettingsProvider{}, newTestMarketplaceLicensing(""))
 		env := provider.PluginEnvVars(ctx, app(false))
-		require.Contains(t, env, appplugin.EnvVarAPIAccessRouterURL+"=https://grafana.internal:8443/grafana")
-		require.Contains(t, env, appplugin.EnvVarAPIAccessTokenExchangeURL+"=https://grafana.internal:8443/grafana"+pluginauth.TokenExchangePath)
+		require.Contains(t, env, sdkauth.EnvVarAPIAccessRouterURL+"=https://grafana.internal:8443/grafana")
+		require.Contains(t, env, sdkauth.EnvVarAPIAccessTokenExchangeURL+"=https://grafana.internal:8443/grafana"+pluginauth.TokenExchangePath)
 	})
 	t.Run("binds the started plugin's own manifest to its token", func(t *testing.T) {
 		pluginID, manifest, ok := v3.LookupLocalAccessPolicyToken(capToken(envVars(true, app(false))))
@@ -292,7 +292,7 @@ func TestPluginEnvVarsProvider_apiAccessEnvVars(t *testing.T) {
 		t.Setenv("API_ACCESS_PASSWORD", "admin")
 		assert.NotEmpty(t, capToken(envVars(true, app(false))))
 	})
-	for _, name := range []string{appplugin.EnvVarAPIAccessRouterURL, "API_ACCESS_ROUTER_URL"} {
+	for _, name := range []string{sdkauth.EnvVarAPIAccessRouterURL, "API_ACCESS_ROUTER_URL"} {
 		t.Run("host API access takes precedence: "+name, func(t *testing.T) {
 			t.Setenv(name, "https://grafana.example.com")
 			assert.False(t, hasAPIAccess(envVars(true, app(false))), "the host environment is forwarded")
