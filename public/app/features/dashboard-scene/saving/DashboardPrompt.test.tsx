@@ -373,6 +373,18 @@ describe('DashboardPrompt', () => {
 
       expect(unload()).toBe(false);
     });
+
+    it('lets a viewer who cannot save reload an ordinary panel edit without a warning', () => {
+      getTestContext().contextSrv.isEditor = false;
+      const dashboard = buildTestScene({ isEditing: true, meta: { canSave: false, version: 1 } });
+      dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
+      const editor = buildPanelEditScene(dashboard.state.body.getVizPanels()[0]);
+      dashboard.setState({ editPanel: editor });
+      editor.setState({ isDirty: true });
+      render(<DashboardPrompt dashboard={dashboard} />);
+
+      expect(unload()).toBe(false);
+    });
   });
 
   describe('ignoreChanges', () => {
