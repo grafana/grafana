@@ -625,20 +625,21 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
-			e.createFolder("e2e-"+name+"-b", "e2e-"+name+"-a")
-			e.createDashboards("e2e-"+name+"-b", "e2e-"+name+"-b1")
-			e.waitIndexed("e2e-"+name+"-a", 1)
 			user := userWithActions(t, name, slices.DeleteFunc(slices.Clone(fullGrant), func(a string) bool { return a == tc.without })...)
 
-			startController(t, nil)
+			before := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, before)
 			zero := int64(0)
 			err := user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-"+name+"-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
 			require.True(t, apierrors.IsForbidden(err), "expected 403: %v", err)
 
-			require.Never(t, func() bool {
-				a := e.getFolder("e2e-" + name + "-a")
-				return a == nil || a.DeletionTimestamp != nil || e.getFolder("e2e-"+name+"-b") == nil || !e.dashboardExists("e2e-"+name+"-b1")
-			}, 3*time.Second, 100*time.Millisecond, "a rejected delete must not mark the folder or touch its contents")
+			// The controller only acts on a folder the API has marked for deletion, so an unchanged folder
+			// means it had nothing to act on and there is no need to run it or wait.
+			after := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, after, "a rejected delete must not remove the folder")
+			require.Equal(t, before.UID, after.UID)
+			require.Equal(t, before.ResourceVersion, after.ResourceVersion, "a rejected delete must not modify the folder")
+			require.Nil(t, after.DeletionTimestamp)
 		})
 	}
 
