@@ -1,6 +1,6 @@
 ---
 name: find-resolved-issues
-description: Review the backlog around a shipping Grafana feature, starting from a PR, toggle, epic, or announcement. Return a broad, evidence-backed list of possible resolutions and explicit holds for the project lead; do not close or comment on issues.
+description: Review GitHub issues and community forum conversations around a shipping Grafana feature, starting from a PR, toggle, epic, or announcement. Return evidence-backed resolutions, related maybes and follow-ups for the feature lead; do not post or change issues or topics.
 ---
 
 # Find issues resolved by a shipping feature
@@ -52,7 +52,7 @@ If the main review list contains two or fewer unique open issues, including its 
 
 ## Output for the feature lead
 
-Make the human-readable list the primary deliverable; an evidence file is supplementary. Group by feature, then show promising closure reviews, pending PRs, and **Related issues / maybes — including not covered and holds**. List every related issue individually in these groups even when there are zero confident closure candidates. Include product-decision cases and any next-best-fit calibration entry. Do not silently truncate: use a linked continuation containing individual entries with an explicit count when necessary. Use one compact entry per issue: link/title, suggested disposition, why it is on the list, and the lead's next check or decision. Keep lower-confidence entries visible with their uncertainty. For each candidate include:
+Make the human-readable list the primary deliverable; an evidence file is supplementary. Group by feature, then show promising closure reviews, pending PRs, **Related issues / maybes — including not covered and holds**, and the separate community section described below. List every related issue individually in these groups even when there are zero confident closure candidates. Include product-decision cases and any next-best-fit calibration entry. Do not silently truncate: use a linked continuation containing individual entries with an explicit count when necessary. Use one compact entry per issue: link/title, suggested disposition, why it is on the list, and the lead's next check or decision. Keep lower-confidence entries visible with their uncertainty. For each candidate include:
 
 - Issue URL and exact request; current state and ownership/activity check.
 - Implementation/epic and evidence URLs; what is covered and what is missing.
@@ -60,8 +60,27 @@ Make the human-readable list the primary deliverable; an evidence file is supple
 - A ready-to-use repro link or precise retest steps and expected outcome.
 - A draft closing message only for **verified fixed** candidates, pointing to the release/implementation and tested scope.
 
-Record the run date, source announcement/doc/PR/epic and SHA where available, skill version (`0.4`), actual model ID if exposed (otherwise **unknown**), search coverage, and access/verification limits. Keep recommendations separate from the human verdict and later actual outcome. Count suggestions, actual closures, routed-away issues and unique delivered fixes separately. A human not-planned closure is not a delivered fix.
+## Community conversations worth following up
+
+Include a read-only search of public `community.grafana.com` conversations about the same feature and user goals, unless the caller limits the run to GitHub. Use current and older feature names, common how-to wording and linked forum discussions; forum categories/tags are discovery aids, not proof of team ownership. Keep this search bounded to the selected feature and disclose queries and coverage limits. Do not let forum work replace the GitHub review or fill its next-best-fit quota.
+
+Read the complete topic before recommending a reply: opening question, all pages/posts, accepted solution if exposed, reactions where relevant, and later corrections or contradictory reports. Check topic open/closed/solved status and latest activity when available. Search snippets, missing solution badges, old age and silence do not prove a question is unanswered. If topic reads are cached, incomplete, inaccessible or disagree with search results, identify the specific limit and use a hold pending a current full-topic read. A closed topic can still be worth a documentation update, but do not suggest reopening it or posting elsewhere as an automatic workaround.
+
+Return each meaningfully related topic individually under **Community conversations worth following up**, using these dispositions:
+
+- **Answer now available:** the exact question can be answered from verified shipped behavior and official documentation. State the minimum supported version, flags, edition/datasource conditions and any retest still needed. An answer valid for an older version may need an update for newer versions rather than a correction.
+- **Partial answer / needs clarification:** explain the part answered and the precise missing use case, affected version or verification. Include low-confidence possibilities rather than silently dropping them.
+- **Already addressed:** link the relevant reply or accepted solution and explain what it resolves. Later contradictory reports override this disposition. Do not propose a redundant reply just because there is no solved badge.
+- **Not covered / hold:** identify unsupported scope, missing access, incomplete/stale topic history or uncertain ownership. Leave the topic visible for the lead's decision.
+
+For each topic give its URL/title, the user's actual question, relevant reply/solution permalink, disposition and a concrete next step. For answer/update candidates, offer a short draft reply only when the answer's scope is supported, linking official docs or release/implementation evidence. Label code-based or preview-only evidence and remaining retests explicitly; do not present them as verified user reproduction. Keep drafts respectful of earlier answers and avoid promising a response time or roadmap. Link related GitHub issues/PRs without treating separate authors or use cases as duplicates automatically.
+
+The feature lead decides whether to reply. Do not post, mark a solution, close/reopen a topic, create a GitHub issue, or contact participants. Count forum suggestions, human-posted replies, contributor acknowledgments/reactions, and confirmed resolutions separately from GitHub closures and unique fixes; multiple conversations about one fix are not multiple delivered fixes.
+
+## Run record and boundaries
+
+Record the run date, source announcement/doc/PR/epic and SHA where available, skill version (`0.5`), actual model ID if exposed (otherwise **unknown**), search coverage, and access/verification limits. Keep recommendations separate from the human verdict and later actual outcome. Count suggestions, actual closures, routed-away issues and unique delivered fixes separately. A human not-planned closure is not a delivered fix.
 
 If the caller provides previous run state, reuse announcement identity/path (following renames), feature milestone and issue IDs to avoid repeated suggestions. Date/slug-only edits update timing rather than create a new shipment. A materially different scope or new release can justify reassessment. Store state only in a location the caller authorizes.
 
-Before returning the complete review list, check that every discovered related open issue has its own entry, that none was suppressed because it was not confidently closeable, and that the next-best-fit rule was applied when the main list contained two or fewer open issues. Do not post comments, close issues, change labels/projects, update shared logs, create reminders, or enable automation as part of running this skill.
+Before returning the complete review list, check that every discovered related open issue has its own entry, that none was suppressed because it was not confidently closeable, that the next-best-fit rule was applied when the main list contained two or fewer open issues, and that relevant forum topics are individually accounted for in their separate section. Do not post comments or forum replies, close issues/topics, mark solutions, change labels/projects, update shared logs, create reminders, or enable automation as part of running this skill.
