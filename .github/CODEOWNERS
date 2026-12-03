@@ -187,6 +187,8 @@
 /pkg/services/folder/ @grafana/grafana-search-and-storage
 /pkg/services/folderreconcile/ @grafana/grafana-search-and-storage
 /pkg/services/frontend/ @grafana/grafana-frontend-platform
+/pkg/api/webassets/worktree.go @grafana/grafana-frontend-platform
+/pkg/api/webassets/worktree_test.go @grafana/grafana-frontend-platform
 /pkg/services/apiserver @grafana/grafana-app-platform-squad
 /pkg/services/apiserver/auth/authorizer/storewrapper @grafana/access-squad
 /pkg/services/hooks/ @grafana/grafana-operator-experience-squad
@@ -376,6 +378,7 @@
 /devenv/local_cdn/ @grafana/grafana-frontend-platform
 /devenv/local-npm/ @grafana/grafana-frontend-platform
 /devenv/frontend-service/ @grafana/grafana-frontend-platform
+/devenv/worktrees/ @grafana/grafana-frontend-platform
 /devenv/setup.sh @grafana/grafana-backend-services-squad
 /devenv/plugins.yaml @grafana/grafana-catalog
 
