@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	annotationReg "github.com/grafana/grafana/pkg/registry/apps/annotation"
@@ -453,4 +454,113 @@ func TestIntegrationAnnotationGraphite(t *testing.T) {
 	require.Equal(t, int32(http.StatusBadRequest), status.Code)
 	require.Equal(t, metav1.StatusReasonBadRequest, status.Reason)
 	require.Contains(t, status.Message, "what field should not be empty")
+}
+
+func TestIntegrationAnnotationVersions(t *testing.T) {
+	helper, v0Client := setupTest(t)
+	ctx := t.Context()
+	v1Client := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin,
+		GVR:  annotationv1beta1.GroupVersion.WithResource("annotations"),
+	})
+	v1beta1APIVersion := annotationv1beta1.GroupVersion.String()
+	basePath := fmt.Sprintf("/apis/%s/namespaces/%s", v1beta1APIVersion, helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()))
+
+	t.Run("discovery serves both versions and prefers v1beta1", func(t *testing.T) {
+		rsp := apis.DoRequest(helper, apis.RequestParams{
+			User: helper.Org1.Admin,
+			Path: "/apis/" + annotationv1beta1.APIGroup,
+		}, &metav1.APIGroup{})
+		require.Equal(t, http.StatusOK, rsp.Response.StatusCode)
+		versions := make([]string, 0, len(rsp.Result.Versions))
+		for _, v := range rsp.Result.Versions {
+			versions = append(versions, v.Version)
+		}
+		require.ElementsMatch(t, []string{"v0alpha1", "v1beta1"}, versions)
+		require.Equal(t, "v1beta1", rsp.Result.PreferredVersion.Version)
+	})
+
+	t.Run("an annotation created in v0alpha1 is read and updated in v1beta1", func(t *testing.T) {
+		created, err := v0Client.Resource.Create(ctx, newAnnotation("created in v0alpha1", "versions"), metav1.CreateOptions{})
+		require.NoError(t, err)
+
+		fetched, err := v1Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, v1beta1APIVersion, fetched.GetAPIVersion())
+		tags, _, _ := unstructured.NestedStringSlice(fetched.Object, "spec", "tags")
+		require.Equal(t, []string{"versions"}, tags)
+
+		require.NoError(t, unstructured.SetNestedField(fetched.Object, "updated in v1beta1", "spec", "text"))
+		updated, err := v1Client.Resource.Update(ctx, fetched, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, v1beta1APIVersion, updated.GetAPIVersion())
+
+		refetched, err := v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "annotation.grafana.app/v0alpha1", refetched.GetAPIVersion())
+		text, _, _ := unstructured.NestedString(refetched.Object, "spec", "text")
+		require.Equal(t, "updated in v1beta1", text)
+	})
+
+	t.Run("an annotation created in v1beta1 is read in v0alpha1 and deleted in v1beta1", func(t *testing.T) {
+		anno := newAnnotation("created in v1beta1")
+		anno.SetAPIVersion(v1beta1APIVersion)
+		created, err := v1Client.Resource.Create(ctx, anno, metav1.CreateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, v1beta1APIVersion, created.GetAPIVersion())
+
+		fetched, err := v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		text, _, _ := unstructured.NestedString(fetched.Object, "spec", "text")
+		require.Equal(t, "created in v1beta1", text)
+
+		require.NoError(t, v1Client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+		_, err = v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.Error(t, err)
+	})
+
+	t.Run("lists in v1beta1 with a field selector", func(t *testing.T) {
+		created, err := v0Client.Resource.Create(ctx, newAnnotation("listed in v1beta1"), metav1.CreateOptions{})
+		require.NoError(t, err)
+		start, _, _ := unstructured.NestedInt64(created.Object, "spec", "time")
+
+		list, err := v1Client.Resource.List(ctx, metav1.ListOptions{FieldSelector: fmt.Sprintf("spec.time=%d", start)})
+		require.NoError(t, err)
+		require.Equal(t, v1beta1APIVersion, list.GetAPIVersion())
+		names := make([]string, 0, len(list.Items))
+		for _, item := range list.Items {
+			names = append(names, item.GetName())
+		}
+		require.Contains(t, names, created.GetName())
+	})
+
+	t.Run("serves the custom routes", func(t *testing.T) {
+		_, err := v0Client.Resource.Create(ctx, newAnnotation("for v1beta1 routes", "v1beta1-route"), metav1.CreateOptions{})
+		require.NoError(t, err)
+
+		search := apis.DoRequest(helper, apis.RequestParams{
+			User: helper.Org1.Admin,
+			Path: basePath + "/search?tag=v1beta1-route",
+		}, &annotationv1beta1.AnnotationList{})
+		require.Equal(t, http.StatusOK, search.Response.StatusCode)
+		require.Len(t, search.Result.Items, 1)
+		require.Equal(t, "for v1beta1 routes", search.Result.Items[0].Spec.Text)
+
+		tags := apis.DoRequest(helper, apis.RequestParams{
+			User: helper.Org1.Admin,
+			Path: basePath + "/tags?prefix=v1beta1-route",
+		}, &annotationReg.TagResponse{})
+		require.Equal(t, http.StatusOK, tags.Response.StatusCode)
+		require.Equal(t, []annotationReg.TagItem{{Tag: "v1beta1-route", Count: 1}}, tags.Result.Tags)
+
+		graphite := apis.DoRequest(helper, apis.RequestParams{
+			User:   helper.Org1.Admin,
+			Method: http.MethodPost,
+			Path:   basePath + "/graphite",
+			Body:   []byte(`{"what":"deployment","tags":["release"]}`),
+		}, &annotationv1beta1.Annotation{})
+		require.Equal(t, http.StatusOK, graphite.Response.StatusCode)
+		require.Equal(t, v1beta1APIVersion, graphite.Result.APIVersion)
+		require.Equal(t, "deployment", graphite.Result.Spec.Text)
+	})
 }
