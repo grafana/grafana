@@ -9,20 +9,24 @@ Component for displaying a validation error message under an element.
 
 ### Example usage
 
-An example usage of this is in out `FormField` component.
+Use the message's `id` to associate it with the input when validation fails.
 
 ```tsx
-export const CustomFormField = () => {
+import { useId } from 'react';
+import { FieldValidationMessage } from '@grafana/ui';
+
+export function EmailField({ error }: { error?: string }) {
+  const id = useId();
+  const errorId = `${id}-error`;
+
   return (
     <div>
-      Label
-      <div>
-        <input />
-        {error && <FormValidationMessage>Invalid input</FormValidationMessage>}
-      </div>
+      <label htmlFor={id}>Email</label>
+      <input id={id} type="email" aria-invalid={!!error} aria-describedby={error ? errorId : undefined} />
+      {error && <FieldValidationMessage id={errorId}>{error}</FieldValidationMessage>}
     </div>
   );
-};
+}
 ```
 
 <ArgTypes of={FieldValidationMessage} />

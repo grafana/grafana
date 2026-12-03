@@ -1,4 +1,4 @@
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { type LocalPlugin } from 'app/features/plugins/admin/types';
 
@@ -53,8 +53,8 @@ describe('pluginAvailability', () => {
 describe('setupGuideEnabled', () => {
   it('only reports an enabled setup-guide app as available', async () => {
     fetchInstalledPluginsMock
-      .mockResolvedValueOnce([plugin(SETUPGUIDE_PLUGIN_ID, true)])
-      .mockResolvedValueOnce([plugin(SETUPGUIDE_PLUGIN_ID, false)]);
+      .mockResolvedValueOnce([plugin(SETUPGUIDE_APP_ID, true)])
+      .mockResolvedValueOnce([plugin(SETUPGUIDE_APP_ID, false)]);
 
     await expect(setupGuideEnabled()).resolves.toBe(true);
     await expect(setupGuideEnabled()).resolves.toBe(false);

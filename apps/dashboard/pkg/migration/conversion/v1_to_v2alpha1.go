@@ -2671,6 +2671,20 @@ func extractFieldConfigDefaults(defaults map[string]interface{}) dashv2alpha1.Da
 		hasDefaults = true
 	}
 
+	// Extract varMappings
+	if varMappingsMap, ok := extractMapField(defaults, "varMappings"); ok {
+		varMappings := make(map[string]string, len(varMappingsMap))
+		for id, expr := range varMappingsMap {
+			if exprStr, ok := expr.(string); ok {
+				varMappings[id] = exprStr
+			}
+		}
+		if len(varMappings) > 0 {
+			fieldConfigDefaults.VarMappings = varMappings
+			hasDefaults = true
+		}
+	}
+
 	// Add frontend-style default custom field to match frontend behavior
 	if !hasDefaults {
 		fieldConfigDefaults.Custom = map[string]interface{}{}
@@ -2692,10 +2706,26 @@ func buildFieldColor(colorMap map[string]interface{}) *dashv2alpha1.DashboardFie
 		fieldColor.FixedColor = &fixedColor
 	}
 
+	// gradientColorTo (optional)
+	if gradientColorTo, ok := colorMap["gradientColorTo"].(string); ok {
+		fieldColor.GradientColorTo = &gradientColorTo
+	}
+
 	// seriesBy (optional)
 	if seriesBy, ok := colorMap["seriesBy"].(string); ok {
 		sb := dashv2alpha1.DashboardFieldColorSeriesByMode(seriesBy)
 		fieldColor.SeriesBy = &sb
+	}
+
+	// reverse (optional)
+	if reverse, ok := colorMap["reverse"].(bool); ok {
+		fieldColor.Reverse = &reverse
+	}
+
+	// assignment (optional)
+	if assignment, ok := colorMap["assignment"].(string); ok {
+		a := dashv2alpha1.DashboardFieldColorAssignment(assignment)
+		fieldColor.Assignment = &a
 	}
 
 	return &fieldColor

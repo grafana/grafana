@@ -1,12 +1,12 @@
 import { insertNewlineContinueMarkup, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { Prec, type Extension } from '@codemirror/state';
-import { keymap, placeholder as placeholderExtension, type KeyBinding, type EditorView } from '@codemirror/view';
+import { keymap, type KeyBinding, type EditorView } from '@codemirror/view';
 import { useMemo, useRef, useState } from 'react';
 
 import { t } from '@grafana/i18n';
 import { useTheme2 } from '@grafana/ui';
-import { CodeMirrorEditor } from '@grafana/ui/unstable';
+import { InternalCodeMirrorEditor } from '@grafana/ui/internal';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownFormatToolbar } from './MarkdownFormatToolbar';
@@ -71,10 +71,9 @@ export function MarkdownCellEditor({
     lastEmittedText.current = contentText;
   }
 
-  const placeholderExt = useMemo(() => (placeholder ? [placeholderExtension(placeholder)] : []), [placeholder]);
-
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
+  const hasOnSubmit = Boolean(onSubmit);
   const enterExt = useMemo(() => {
     const bindings: KeyBinding[] = [
       {
@@ -114,7 +113,7 @@ export function MarkdownCellEditor({
       },
     ];
 
-    if (onSubmit) {
+    if (hasOnSubmit) {
       bindings.push({
         key: 'Enter',
         run: (view) => {
@@ -148,20 +147,19 @@ export function MarkdownCellEditor({
     }
 
     return [Prec.highest(keymap.of(bindings))];
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref is always current; only whether onSubmit exists at all should rebuild this
-  }, [Boolean(onSubmit)]);
+  }, [hasOnSubmit]);
 
   // Same ref-backed pattern as onSubmitRef above: onNavigate's identity changes every render, but
   // whether this cell has the behavior at all doesn't.
   const onNavigateRef = useRef(onNavigate);
   onNavigateRef.current = onNavigate;
+  const hasOnNavigate = Boolean(onNavigate);
   const navigateExt = useMemo(() => {
-    if (!onNavigate) {
+    if (!hasOnNavigate) {
       return [];
     }
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the ref is always current; only whether onNavigate exists at all should rebuild this
-  }, [Boolean(onNavigate)]);
+  }, [hasOnNavigate]);
 
   if (content.kind !== 'Markdown') {
     return null;
@@ -169,7 +167,7 @@ export function MarkdownCellEditor({
 
   return (
     <div ref={editorContainerRef}>
-      <CodeMirrorEditor
+      <InternalCodeMirrorEditor
         value={text}
         height="auto"
         lineWrapping
@@ -177,15 +175,9 @@ export function MarkdownCellEditor({
         // Tab leaves the cell instead of indenting. CodeMirror binds Tab to indent by default,
         // which holds the keyboard inside the editor with no way out.
         indentWithTab={false}
+        placeholder={placeholder}
         theme={livePreview.theme}
-        extensions={[
-          livePreview.extensions,
-          scrollMargin,
-          ...placeholderExt,
-          ...enterExt,
-          ...navigateExt,
-          ...(focusExtension ?? []),
-        ]}
+        extensions={[livePreview.extensions, scrollMargin, ...enterExt, ...navigateExt, ...(focusExtension ?? [])]}
         aria-label={t('notebook.cell.markdown.aria-label-editor', 'Markdown')}
         onChange={(value) => {
           setText(value);

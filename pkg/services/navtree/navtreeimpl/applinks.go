@@ -20,7 +20,7 @@ import (
 const assertsServicesPath = "/a/grafana-asserts-app/services"
 const appObservabilityAppID = "grafana-app-observability-app"
 const assistantAppID = "grafana-assistant-app"
-const assistantOnboardingAppID = "grafana-assistant-onboarding-app"
+const assistantOnboardingAppID = "grafana-assistantonboarding-app"
 const assistantAppHomePath = "/a/" + assistantAppID
 
 var assistantOSSNavigationPaths = map[string]struct{}{
@@ -624,7 +624,7 @@ func (s *ServiceImpl) readNavigationSettings() {
 		"grafana-adaptiveprofiles-app":     {SectionID: navtree.NavIDAdaptiveTelemetry, SortWeight: 4},
 		"grafana-cmab-app":                 {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightCMAB, Icon: "cmab-logo"},
 		"grafana-easystart-app":            {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightApps + 1, Text: "Connections", Icon: "adjust-circle"},
-		"grafana-advisor-app":              {SectionID: navtree.NavIDCfg, Text: "Advisor", SubTitle: "Run checks and get suggestions to fix issues"},
+		"grafana-advisor-app":              {SectionID: navtree.NavIDCfg, Text: "Advisor", SubTitle: "Run checks and get suggestions to fix issues", Icon: "heart"},
 	}
 
 	s.navigationAppPathConfig = map[string]NavigationAppConfig{

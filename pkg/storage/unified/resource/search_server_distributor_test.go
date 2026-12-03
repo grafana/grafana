@@ -217,7 +217,7 @@ func TestDistributorVectorSearchForwardsIncomingMetadata(t *testing.T) {
 			return &resourcepb.VectorSearchResponse{}, nil
 		})
 	ds := newDistributorForwardingTestServer(t, mockClient)
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-access-token", "the-token"))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
 	_, err := ds.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 		Key:   &resourcepb.ResourceKey{Namespace: "stacks-11794"},
 		Query: "helloWorld",
@@ -272,6 +272,104 @@ func TestDistributorHybridSearchForwardsNamespaceAndCredentials(t *testing.T) {
 			response, err := ds.HybridSearch(ctx, test.request)
 			require.NoError(t, err)
 			require.Same(t, want, response)
+		})
+	}
+}
+
+func TestDistributorClusterHybridSearchFailover(t *testing.T) {
+	const group, resource = "catalog.example.test", "systemschemas"
+	_, preQuotaErr := (&searchServer{}).prepareHybridTargets(t.Context(), &resourcepb.HybridSearchRequest{},
+		[]*resourcepb.ResourceKey{{Group: group, Resource: resource}})
+	require.Equal(t, codes.Unavailable, status.Code(preQuotaErr))
+	ambiguousErr := status.Error(codes.Unavailable, status.Convert(preQuotaErr).Message())
+	for _, tc := range []struct {
+		name         string
+		request      *resourcepb.HybridSearchRequest
+		preQuota     bool
+		wantAttempts int
+	}{
+		{
+			name: "key selector with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Key: &resourcepb.ResourceKey{Group: group, Resource: resource}, Query: "database",
+			},
+		},
+		{
+			name: "resources selector with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
+			},
+		},
+		{
+			name: "resources selector with pre-quota failure", preQuota: true, wantAttempts: 2,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
+			},
+		},
+		{
+			name: "tenant attribution with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
+		{
+			name: "tenant attribution with pre-quota failure", preQuota: true, wantAttempts: 2,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{{Title: "Database"}}}
+			mockClient := NewMockResourceClient(t)
+			attempts := 0
+			mockClient.EXPECT().HybridSearch(mock.Anything, tc.request).RunAndReturn(
+				func(ctx context.Context, _ *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
+					namespace, err := userutils.ExtractOrgID(ctx)
+					require.NoError(t, err)
+					require.Empty(t, namespace)
+					md, _ := metadata.FromOutgoingContext(ctx)
+					require.Equal(t, []string{"the-token"}, md.Get("x-access-token"))
+					attempts++
+					if attempts == 1 {
+						if tc.preQuota {
+							return nil, preQuotaErr
+						}
+						return nil, ambiguousErr
+					}
+					return want, nil
+				}).Times(tc.wantAttempts)
+
+			// Tenant routing uses one owner at this replication factor. A
+			// cluster retry can reach both ACTIVE instances and skips JOINING.
+			testRing, _ := newSearchRingForTest(t, 1, ring.JOINING)
+			var instances []string
+			pool := ringclient.NewPool(RingName, ringclient.PoolConfig{}, nil,
+				ringclient.PoolInstFunc(func(inst ring.InstanceDesc) (ringclient.PoolClient, error) {
+					instances = append(instances, inst.Id)
+					return &RingClient{Client: mockClient}, nil
+				}), nil, gokitlog.NewNopLogger())
+			ds := &distributorServer{
+				ring:           testRing,
+				searchRingRead: newSearchRingReadOp(false),
+				clientPool:     pool,
+				tracing:        noop.NewTracerProvider().Tracer("test"),
+				log:            log.NewNopLogger(),
+			}
+			ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
+			ctx = userutils.InjectOrgID(ctx, "stacks-11794")
+			response, err := ds.HybridSearch(ctx, tc.request)
+			if tc.wantAttempts == 1 {
+				require.Equal(t, codes.Unavailable, status.Code(err))
+				require.Nil(t, response)
+				require.Len(t, instances, 1)
+				return
+			}
+			require.NoError(t, err)
+			require.Same(t, want, response)
+			require.ElementsMatch(t, []string{"instance-b", "instance-c"}, instances)
 		})
 	}
 }
