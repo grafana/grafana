@@ -8,7 +8,6 @@ import (
 	"io"
 	"iter"
 	"math/rand"
-	"regexp"
 	"time"
 
 	badger "github.com/dgraph-io/badger/v4"
@@ -18,6 +17,10 @@ var ErrNotFound = errors.New("key not found")
 var ErrEmptyValue = errors.New("key must have a value")
 var ErrKeyAlreadyExists = errors.New("key already exists")
 var ErrBatchNotSupportedOnDataSection = errors.New("batch operations are not supported on the data section")
+
+// ErrCompareAndSwapFailed reports that a BatchOpCompareAndSwap found a value
+// other than the expected one.
+var ErrCompareAndSwapFailed = errors.New("compare and swap failed: value does not match")
 
 // ErrRetryable marks a transient error that a caller iterating a KV stream
 // (Keys, Get, BatchGet) may retry by re-opening the call from a known
@@ -88,13 +91,18 @@ const (
 	BatchOpUpdate
 	// BatchOpDelete removes a key, idempotent (never fails on key state)
 	BatchOpDelete
+	// BatchOpCompareAndSwap replaces the value of an existing key only if it
+	// currently holds Expected. A swap to the same value followed by a
+	// BatchOpDelete of the key deletes it only if it holds Expected.
+	BatchOpCompareAndSwap
 )
 
 // BatchOp represents a single operation in an atomic batch
 type BatchOp struct {
-	Mode  BatchOpMode
-	Key   string
-	Value []byte // For Put/Create/Update operations, nil for Delete
+	Mode     BatchOpMode
+	Key      string
+	Value    []byte // For Put/Create/Update/CompareAndSwap operations, nil for Delete
+	Expected []byte // For CompareAndSwap operations, compared byte for byte
 }
 
 // Maximum limit for batch operations
@@ -141,20 +149,25 @@ type KV interface {
 	// Non-existent keys will be skipped silently without error.
 	BatchDelete(ctx context.Context, section string, keys []string) error
 
-	// UnixTimestamp returns the current time in seconds since Epoch.
+	// UnixTimestamp returns the store's current time in milliseconds since Epoch.
 	// This is used to ensure the server and client are not too far apart in time.
 	UnixTimestamp(ctx context.Context) (int64, error)
 
 	// Batch executes all operations atomically within a single transaction.
 	// If any operation fails, all operations are rolled back.
 	// Operations are executed in order; the batch stops on first failure.
-	// Put/Create/Update without a value will return an error.
+	// Put/Create/Update/CompareAndSwap without a value, and CompareAndSwap
+	// without Expected, fail with ErrEmptyValue. Operations are validated
+	// before any is executed, so such a batch fails without running any of its
+	// operations, even ones that would fail earlier in the batch.
 	//
 	// Operation semantics:
 	//   - BatchOpPut: Upsert (create or update), never fails on key state
 	//   - BatchOpCreate: Fail with ErrKeyAlreadyExists if key exists
 	//   - BatchOpUpdate: Fail with ErrNotFound if key doesn't exist
 	//   - BatchOpDelete: Idempotent, never fails on key state
+	//   - BatchOpCompareAndSwap: Fail with ErrNotFound if key doesn't exist, or
+	//     with ErrCompareAndSwapFailed if its value is not Expected
 	//
 	// Implementations MAY refuse specific sections (e.g. SqlKV rejects
 	// DataSection with ErrBatchNotSupportedOnDataSection).
@@ -169,7 +182,14 @@ type badgerKV struct {
 	db *badger.DB
 }
 
+// NewBadgerKV panics if db was opened without conflict detection, which
+// badger.DefaultOptions enables. Batch relies on it to make Create, Update and
+// CompareAndSwap atomic: without it, concurrent batches could all pass their
+// checks and commit.
 func NewBadgerKV(db *badger.DB) *badgerKV {
+	if !db.Opts().DetectConflicts {
+		panic("badger KV requires a database opened with conflict detection enabled")
+	}
 	return &badgerKV{
 		db: db,
 	}
@@ -444,7 +464,7 @@ func (k *badgerKV) Keys(ctx context.Context, section string, opt ListOptions) it
 }
 
 func (k *badgerKV) UnixTimestamp(ctx context.Context) (int64, error) {
-	return time.Now().Unix(), nil
+	return time.Now().UnixMilli(), nil
 }
 
 // PrefixRangeEnd returns the end key for the given prefix
@@ -462,18 +482,27 @@ func PrefixRangeEnd(prefix string) string {
 	return string(end)
 }
 
-var (
-	// validKeyRegex validates keys used in the unified storage
-	// Keys can contain alphanumeric characters (both upper and lowercase), ':', '-', '.', '/', and '~'
-	// Any combination of these characters is allowed as long as the key is not empty
-	validKeyRegex = regexp.MustCompile(`^[a-zA-Z0-9.:/~_-]+$`)
-)
+// validKeyChars marks the bytes allowed in unified storage keys: ASCII
+// letters, digits, '.', ':', '/', '~', '_' and '-'. A lookup table instead of
+// a regexp because KV clients run IsValidKey on every key a Keys() scan returns.
+var validKeyChars = func() (t [256]bool) {
+	for _, c := range []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:/~_-") {
+		t[c] = true
+	}
+	return t
+}()
 
+// IsValidKey reports whether key is non-empty and contains only validKeyChars.
 func IsValidKey(key string) bool {
 	if key == "" {
 		return false
 	}
-	return validKeyRegex.MatchString(key)
+	for i := 0; i < len(key); i++ {
+		if !validKeyChars[key[i]] {
+			return false
+		}
+	}
+	return true
 }
 
 func (k *badgerKV) BatchDelete(ctx context.Context, section string, keys []string) error {
@@ -520,6 +549,14 @@ func (k *badgerKV) Batch(ctx context.Context, section string, ops []BatchOp) err
 		return fmt.Errorf("too many operations: %d > %d", len(ops), MaxBatchOps)
 	}
 
+	// Reject invalid operations before running any, so a batch that is invalid
+	// fails the same way whatever its other operations would do.
+	for i, op := range ops {
+		if (op.Mode != BatchOpDelete && len(op.Value) == 0) || (op.Mode == BatchOpCompareAndSwap && len(op.Expected) == 0) {
+			return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
+		}
+	}
+
 	// Retry the batch operation up to `maxAttempts` times in case of conflict, with a
 	// random delay between retries to increase the chances of success. Badger will
 	// fail the `Commit()` call on the transaction if a conflict is detected internally,
@@ -559,9 +596,6 @@ func (k *badgerKV) batchOnce(ctx context.Context, section string, ops []BatchOp)
 
 		switch op.Mode {
 		case BatchOpCreate:
-			if len(op.Value) == 0 {
-				return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
-			}
 			// Check that key doesn't exist, then set
 			_, err := txn.Get([]byte(keyWithSection))
 			if err == nil {
@@ -575,9 +609,6 @@ func (k *badgerKV) batchOnce(ctx context.Context, section string, ops []BatchOp)
 			}
 
 		case BatchOpUpdate:
-			if len(op.Value) == 0 {
-				return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
-			}
 			// Check that key exists, then set
 			_, err := txn.Get([]byte(keyWithSection))
 			if errors.Is(err, badger.ErrKeyNotFound) {
@@ -591,9 +622,6 @@ func (k *badgerKV) batchOnce(ctx context.Context, section string, ops []BatchOp)
 			}
 
 		case BatchOpPut:
-			if len(op.Value) == 0 {
-				return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
-			}
 			// Upsert: create or update
 			if err := txn.Set([]byte(keyWithSection), op.Value); err != nil {
 				return &BatchError{Err: err, Index: i, Op: op}
@@ -605,12 +633,46 @@ func (k *badgerKV) batchOnce(ctx context.Context, section string, ops []BatchOp)
 				return &BatchError{Err: err, Index: i, Op: op}
 			}
 
+		case BatchOpCompareAndSwap:
+			if err := badgerCompare(txn, keyWithSection, op.Expected); err != nil {
+				return &BatchError{Err: err, Index: i, Op: op}
+			}
+			if err := txn.Set([]byte(keyWithSection), op.Value); err != nil {
+				return &BatchError{Err: err, Index: i, Op: op}
+			}
+
 		default:
 			return &BatchError{Err: fmt.Errorf("unknown operation mode: %d", op.Mode), Index: i, Op: op}
 		}
 	}
 
 	return txn.Commit()
+}
+
+// badgerCompare fails unless key holds expected. The read joins the
+// transaction's read set, so a concurrent change fails the commit with
+// badger.ErrConflict and Batch retries the comparison.
+func badgerCompare(txn *badger.Txn, key string, expected []byte) error {
+	item, err := txn.Get([]byte(key))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	// Compare in place: the value is only valid inside the callback, and
+	// copying it out would allocate on every comparison and retry.
+	var matches bool
+	if err := item.Value(func(current []byte) error {
+		matches = bytes.Equal(current, expected)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if !matches {
+		return ErrCompareAndSwapFailed
+	}
+	return nil
 }
 
 func sleepWithJitter(ctx context.Context, max time.Duration) error {

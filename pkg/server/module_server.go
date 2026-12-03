@@ -404,7 +404,7 @@ func (s *ModuleServer) initNATSModule() (services.Service, error) {
 	if s.cfg.NATS.Enabled && s.cfg.NATS.Embedded() {
 		return nil, fmt.Errorf("embedded NATS is not supported in module mode; configure [nats] mode=external")
 	}
-	natsServer, err := nats.ProvideServer(s.cfg, nil, s.registerer)
+	natsServer, err := nats.ProvideServer(s.cfg, nil, nil, nil, nil, s.registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -653,7 +653,7 @@ func (s *ModuleServer) writePIDFile() error {
 	}
 
 	// Ensure the required directory structure exists.
-	err := os.MkdirAll(filepath.Dir(s.pidFile), 0700)
+	err := os.MkdirAll(filepath.Dir(s.pidFile), 0o700)
 	if err != nil {
 		s.log.Error("Failed to verify pid directory", "error", err)
 		return fmt.Errorf("failed to verify pid directory: %s", err)
@@ -661,7 +661,7 @@ func (s *ModuleServer) writePIDFile() error {
 
 	// Retrieve the PID and write it to file.
 	pid := strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(s.pidFile, []byte(pid), 0644); err != nil {
+	if err := os.WriteFile(s.pidFile, []byte(pid), 0o644); err != nil {
 		s.log.Error("Failed to write pidfile", "error", err)
 		return fmt.Errorf("failed to write pidfile: %s", err)
 	}

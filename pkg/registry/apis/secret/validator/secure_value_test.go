@@ -29,6 +29,20 @@ func TestValidateSecureValue(t *testing.T) {
 			Status: secretv1beta1.SecureValueStatus{Keeper: keeper},
 		}
 
+		t.Run("name fits the permission identifier", func(t *testing.T) {
+			sv := validSecureValue.DeepCopy()
+			sv.Name = strings.Repeat("a", 40)
+			require.Empty(t, validator.Validate(sv, nil, admission.Create))
+			sv.Name += "a"
+			errs := validator.Validate(sv, nil, admission.Create)
+			require.Len(t, errs, 1)
+			require.Equal(t, "metadata.name", errs[0].Field)
+			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Update))
+			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Delete))
+			// A new version of an existing secure value is validated with the create checks but has an old version.
+			require.Empty(t, validator.Validate(sv, sv.DeepCopy(), admission.Create))
+		})
+
 		t.Run("the `description` must be present", func(t *testing.T) {
 			sv := validSecureValue.DeepCopy()
 			sv.Spec.Description = ""
@@ -308,15 +322,18 @@ func TestValidateSecureValue(t *testing.T) {
 		errs := validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 
 		sv.Namespace = "invalid/namespace-"
 		errs = validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 
 		sv.Namespace = strings.Repeat("a", 253+1)
 		errs = validator.Validate(sv, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, sv.Namespace, errs[0].BadValue)
 	})
 }

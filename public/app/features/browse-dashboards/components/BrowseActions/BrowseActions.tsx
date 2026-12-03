@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -14,11 +14,12 @@ import { ShowModalReactEvent } from 'app/types/events';
 import { type FolderDTO } from 'app/types/folders';
 import { useDispatch } from 'app/types/store';
 
+import { useMoveFolders } from '../../../../api/clients/folder/v1beta1/hooks';
 import {
-  useDeleteMultipleFoldersMutationFacade,
-  useMoveMultipleFoldersMutationFacade,
-} from '../../../../api/clients/folder/v1beta1/hooks';
-import { useDeleteDashboardsMutation, useMoveDashboardsMutation } from '../../api/browseDashboardsAPI';
+  useDeleteDashboardsMutation,
+  useDeleteFoldersMutation,
+  useMoveDashboardsMutation,
+} from '../../api/browseDashboardsAPI';
 import { useActionSelectionState, useHasSelection } from '../../state/hooks';
 import { setAllSelection } from '../../state/slice';
 import { type DashboardTreeSelection } from '../../types';
@@ -30,6 +31,8 @@ import { SelectedMixResourcesMsgModal } from './SelectedMixResourcesMsgModal';
 
 export interface Props {
   folderDTO?: FolderDTO;
+  /** Extra content shown inline after the action buttons while items are selected */
+  children?: ReactNode;
 }
 
 type BulkSelection = Omit<DashboardTreeSelection, 'panel' | '$all'>;
@@ -45,15 +48,15 @@ interface BulkAction {
   folderUid: string | undefined;
 }
 
-export function BrowseActions({ folderDTO }: Props) {
+export function BrowseActions({ folderDTO, children }: Props) {
   const [bulkAction, setBulkAction] = useState<BulkAction>();
 
   const dispatch = useDispatch();
   const hasSelection = useHasSelection();
   const selectedItems = useActionSelectionState();
   const [deleteDashboards] = useDeleteDashboardsMutation();
-  const deleteFolders = useDeleteMultipleFoldersMutationFacade();
-  const [moveFolders] = useMoveMultipleFoldersMutationFacade();
+  const [deleteFolders] = useDeleteFoldersMutation();
+  const [moveFolders] = useMoveFolders();
   const [moveDashboards] = useMoveDashboardsMutation();
   const [, stateManager] = useSearchStateManager();
   const provisioningEnabled = config.provisioningEnabled;
@@ -168,7 +171,7 @@ export function BrowseActions({ folderDTO }: Props) {
   return (
     <>
       {hasSelection && (
-        <Stack gap={1} data-testid="manage-actions">
+        <Stack gap={1} alignItems="center" data-testid="manage-actions">
           {moveButton}
 
           <Button
@@ -178,6 +181,7 @@ export function BrowseActions({ folderDTO }: Props) {
           >
             <Trans i18nKey="browse-dashboards.action.delete-button">Delete</Trans>
           </Button>
+          {children}
         </Stack>
       )}
       {/* The drawer outlives the selection: the job spends it, and the drawer stays open to show

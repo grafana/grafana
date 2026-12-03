@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -20,9 +21,11 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector/filter"
 )
 
-// maxWriteBatch caps inputs per upsert and uids per delete. The proto
-// documents the inputs cap; the uids cap is server-enforced symmetry.
+// maxWriteBatch caps ordinary upsert inputs and uids per delete.
 const maxWriteBatch = 500
+
+// maxSubresourceWriteBatch caps the complete desired chunk set for an entity.
+const maxSubresourceWriteBatch = 2000
 
 // maxMetadataBytes mirrors the proto contract (metadata ≤ 4 KiB JSON).
 const maxMetadataBytes = 4096
@@ -155,6 +158,9 @@ type writeTarget struct {
 // resolveWriteTarget checks the authenticated publisher and enrollment before
 // validation and storage. Its scope is never derived from request namespace spelling.
 func (s *VectorStoreServer) resolveWriteTarget(ctx context.Context, namespace, group, resource string) (writeTarget, error) {
+	if namespace == ClusterNamespace {
+		return writeTarget{}, status.Error(codes.PermissionDenied, "reserved search namespace")
+	}
 	if namespace == "" || group == "" || resource == "" {
 		return writeTarget{}, status.Error(codes.InvalidArgument, "namespace, group and resource are required")
 	}
@@ -274,12 +280,12 @@ func validateMetadataObject(raw []byte) error {
 // validateInputs enforces the per-input contract. When requireUID is
 // non-empty (UpsertSubresources), every input's uid must be empty or equal
 // to it.
-func validateInputs(inputs []*resourcepb.EmbeddingInput, requireUID string) error {
+func validateInputs(inputs []*resourcepb.EmbeddingInput, requireUID string, maxInputs int) error {
 	if len(inputs) == 0 {
 		return status.Error(codes.InvalidArgument, "inputs must not be empty")
 	}
-	if len(inputs) > maxWriteBatch {
-		return status.Errorf(codes.InvalidArgument, "too many inputs: %d > %d", len(inputs), maxWriteBatch)
+	if len(inputs) > maxInputs {
+		return status.Errorf(codes.InvalidArgument, "too many inputs: %d > %d", len(inputs), maxInputs)
 	}
 	for i, in := range inputs {
 		switch {
@@ -305,6 +311,27 @@ func validateInputs(inputs []*resourcepb.EmbeddingInput, requireUID string) erro
 			return status.Errorf(codes.InvalidArgument, "inputs[%d]: metadata exceeds %d bytes", i, maxMetadataBytes)
 		case len(in.Metadata) > 0 && validateMetadataObject(in.Metadata) != nil:
 			return status.Errorf(codes.InvalidArgument, "inputs[%d]: %v", i, validateMetadataObject(in.Metadata))
+		}
+	}
+	return nil
+}
+
+// stripContentNUL removes NUL bytes from every input's content in place.
+// Postgres text columns reject them. It runs before comparison with stored
+// content and embedding, so both see the same text as storage, and before the
+// required-content check, so all-NUL content is rejected as empty. The size
+// limit is checked on the original bytes first so a NUL can't be used to
+// exceed it.
+func stripContentNUL(inputs []*resourcepb.EmbeddingInput) error {
+	for i, in := range inputs {
+		if in == nil {
+			continue
+		}
+		if len(in.Content) > maxContentBytes {
+			return status.Errorf(codes.InvalidArgument, "inputs[%d]: content exceeds %d bytes", i, maxContentBytes)
+		}
+		if strings.Contains(in.Content, "\x00") {
+			in.Content = strings.ReplaceAll(in.Content, "\x00", "")
 		}
 	}
 	return nil
@@ -370,7 +397,10 @@ func (s *VectorStoreServer) Upsert(ctx context.Context, req *resourcepb.VectorUp
 		return nil, err
 	}
 
-	if err := validateInputs(req.Inputs, ""); err != nil {
+	if err := stripContentNUL(req.Inputs); err != nil {
+		return nil, err
+	}
+	if err := validateInputs(req.Inputs, "", maxWriteBatch); err != nil {
 		return nil, err
 	}
 
@@ -411,7 +441,10 @@ func (s *VectorStoreServer) UpsertSubresources(ctx context.Context, req *resourc
 	if utf8.RuneCountInString(req.Uid) > maxKeyFieldLen {
 		return nil, status.Errorf(codes.InvalidArgument, "uid exceeds %d chars", maxKeyFieldLen)
 	}
-	if err := validateInputs(req.Inputs, req.Uid); err != nil {
+	if err := stripContentNUL(req.Inputs); err != nil {
+		return nil, err
+	}
+	if err := validateInputs(req.Inputs, req.Uid, maxSubresourceWriteBatch); err != nil {
 		return nil, err
 	}
 	seen := make(map[string]struct{}, len(req.Inputs))

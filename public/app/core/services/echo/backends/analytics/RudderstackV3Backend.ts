@@ -31,11 +31,10 @@ interface Rudderstack {
       };
       queueOptions?: {
         maxAttempts?: number;
-      };
-      useBeacon?: boolean;
-      beaconQueueOptions?: {
-        maxItems?: number;
-        flushQueueInterval?: number;
+        batch?: {
+          enabled?: boolean;
+          flushInterval?: number;
+        };
       };
     }
   ) => void;
@@ -62,9 +61,10 @@ export interface RudderstackBackendOptions {
   batchInterval?: number;
 }
 
-export class RudderstackBackend
-  implements EchoBackend<PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent, RudderstackBackendOptions>
-{
+export class RudderstackBackend implements EchoBackend<
+  PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent,
+  RudderstackBackendOptions
+> {
   supportedEvents = [EchoEventType.Pageview, EchoEventType.Interaction, EchoEventType.ExperimentView];
 
   constructor(public options: RudderstackBackendOptions) {
@@ -118,16 +118,14 @@ export class RudderstackBackend
         },
         migrate: false,
       },
-      // reduce the maximum number of retries for failed requests to avoid network spam.
+      // reduce the maximum number of retries for failed requests to avoid network spam,
+      // and enable batching of the events we generate to further reduce network spam.
       queueOptions: {
         maxAttempts: 3,
-      },
-      // enable batching via beacon of the events we generate to reduce network spam.
-      // xhr queue defaults to 100 items, beacon queue defaults to 10 items, meet in the middle.
-      useBeacon: (options.batchInterval ?? 0) > 0,
-      beaconQueueOptions: {
-        maxItems: 50,
-        flushQueueInterval: options.batchInterval ?? 0,
+        batch: {
+          enabled: (options.batchInterval ?? 0) > 0,
+          flushInterval: options.batchInterval ?? 0,
+        },
       },
     });
 

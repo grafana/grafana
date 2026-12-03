@@ -82,7 +82,6 @@ describe('Can create a new grafana managed alert using simplified routing', () =
   beforeEach(() => {
     window.localStorage.clear();
     contextSrv.isEditor = true;
-    contextSrv.hasEditPermissionInFolders = true;
     grantUserPermissions([
       AccessControlAction.AlertingRuleRead,
       AccessControlAction.AlertingRuleUpdate,
@@ -91,6 +90,7 @@ describe('Can create a new grafana managed alert using simplified routing', () =
       AccessControlAction.DataSourcesRead,
       AccessControlAction.DataSourcesWrite,
       AccessControlAction.DataSourcesCreate,
+      AccessControlAction.FoldersCreate,
       AccessControlAction.FoldersWrite,
       AccessControlAction.FoldersRead,
       AccessControlAction.AlertingRuleExternalRead,
@@ -150,18 +150,6 @@ describe('Can create a new grafana managed alert using simplified routing', () =
 
     await selectContactPoint('lotsa-emails');
     expect(screen.getByDisplayValue('lotsa-emails')).toBeInTheDocument();
-  });
-
-  it('checks the selected contact point still exists by its title', async () => {
-    const capture = captureRequests((r) => r.method === 'GET' && r.url.includes('/receivers'));
-    renderRuleEditor();
-
-    await selectContactPoint('lotsa-emails');
-
-    await waitFor(async () => {
-      const selectors = (await capture).map((r) => new URL(r.url).searchParams.get('fieldSelector'));
-      expect(selectors).toContain('spec.title=lotsa-emails');
-    });
   });
 
   it('does not show contact points with canUse=false (imported) in the dropdown', async () => {

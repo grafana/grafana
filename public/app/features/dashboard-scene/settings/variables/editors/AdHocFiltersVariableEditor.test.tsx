@@ -16,7 +16,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { setRunRequest } from '@grafana/runtime';
 import { AdHocFiltersVariable, type AdHocFilterWithLabels } from '@grafana/scenes';
 import { mockBoundingClientRect } from '@grafana/test-utils';
-import { mockDataSource } from 'app/features/alerting/unified/mocks';
+import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyVariableQueryEditor';
 
@@ -27,8 +27,7 @@ import { AdHocFiltersVariableEditor, getAdHocFilterOptions } from './AdHocFilter
 
 let capturedOriginController: AdHocOriginFiltersController | undefined;
 let capturedDefaultGroupByProps:
-  | { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function }
-  | undefined;
+  { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function } | undefined;
 
 jest.mock('../components/AdHocOriginFiltersEditor', () => ({
   AdHocOriginFiltersEditor: ({ controller }: { controller: AdHocOriginFiltersController }) => {

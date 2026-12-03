@@ -29,7 +29,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
-	"gocloud.dev/blob/memblob"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -39,6 +38,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	authlib "github.com/grafana/authlib/types"
@@ -59,10 +59,10 @@ func TestSimpleServer(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true, // can do anything
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUserA)
+	ctx := authlib.WithAuthInfo(t.Context(), testUserA)
 
 	// Create in-memory BadgerDB for testing
 	db, err := badger.Open(badger.DefaultOptions("").
@@ -85,9 +85,44 @@ func TestSimpleServer(t *testing.T) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(ctx)
+	})
+
+	t.Run("create rejects scopes that could share a storage key prefix", func(t *testing.T) {
+		create := func(namespace, name string) (*resourcepb.CreateResponse, error) {
+			return server.Create(ctx, &resourcepb.CreateRequest{
+				Key:   &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: namespace, Name: name},
+				Value: fmt.Appendf(nil, `{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":%q,"namespace":%q}}`, name, namespace),
+			})
+		}
+
+		for _, tc := range []struct{ namespace, name, msg string }{
+			{"database", "widget", "namespace must be default, org-<id> or stacks-<id>"},
+			{"", "stacks-1", "cluster-scoped name may not be a namespace"},
+		} {
+			rsp, err := create(tc.namespace, tc.name)
+			result := rpcErrorResult(t, err)
+			require.Nil(t, rsp)
+			require.NotNil(t, result, "%q/%q", tc.namespace, tc.name)
+			require.Equal(t, int32(http.StatusBadRequest), result.Code)
+			require.Equal(t, tc.msg, result.Message)
+		}
+
+		rsp, err := create("", "database")
+		require.NoError(t, err)
+		require.Positive(t, rsp.ResourceVersion)
+
+		// Rows from before Grafana 11.3 use stack-<id> namespaces and stay stored, so a
+		// cluster-scoped object must not take that name either.
+		legacy := DataKey{Group: "playlist.grafana.app", Resource: "scopetest", Namespace: "stack-1", Name: "kept", ResourceVersion: 100, Action: DataActionCreated}
+		require.NoError(t, store.(*kvStorageBackend).dataStore.Save(ctx, legacy, strings.NewReader("{}")))
+		rsp, err = create("", "stack-1")
+		result := rpcErrorResult(t, err)
+		require.Nil(t, rsp)
+		require.NotNil(t, result)
+		require.Equal(t, "cluster-scoped name may not be a namespace", result.Message)
 	})
 
 	t.Run("playlist happy CRUD paths", func(t *testing.T) {
@@ -145,13 +180,11 @@ func TestSimpleServer(t *testing.T) {
 			Key:   key,
 		})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
 		require.True(t, created.ResourceVersion > 0)
 
 		// The key does not include resource version
 		found, err = server.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(t, err)
-		require.Nil(t, found.Error)
 		require.Equal(t, created.ResourceVersion, found.ResourceVersion)
 
 		// Now update the value
@@ -187,13 +220,11 @@ func TestSimpleServer(t *testing.T) {
 			Value:           raw,
 			ResourceVersion: created.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, updated.Error)
 		require.True(t, updated.ResourceVersion > created.ResourceVersion)
 
 		// We should still get the latest
 		found, err = server.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(t, err)
-		require.Nil(t, found.Error)
 		require.Equal(t, updated.ResourceVersion, found.ResourceVersion)
 
 		all, err = server.List(ctx, &resourcepb.ListRequest{Options: &resourcepb.ListOptions{
@@ -565,14 +596,12 @@ func TestSimpleServer(t *testing.T) {
 			Key:   key,
 		})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
 
 		rsp, err := server.Update(ctx, &resourcepb.UpdateRequest{
 			Key:             key,
 			Value:           raw,
 			ResourceVersion: created.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		require.Equal(t, created.ResourceVersion, rsp.ResourceVersion, "RV should not change when bytes are identical")
 
 		// The stored resource version should also be unchanged.
@@ -588,10 +617,10 @@ func TestListStoredResources(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil))
 	require.NoError(t, err)
@@ -603,7 +632,7 @@ func TestListStoredResources(t *testing.T) {
 	server, err := NewResourceServer(ResourceServerOptions{Backend: store})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = server.Stop(stopCtx)
 	})
@@ -625,19 +654,19 @@ func TestListStoredResources(t *testing.T) {
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, resp.Error)
+		require.NotNil(t, resp)
 	}
 
 	// Two objects of the same group/resource in ns1 must be reported once.
-	create("ns1", "item1")
-	create("ns1", "item2")
-	create("ns2", "item3")
+	create("stacks-1", "item1")
+	create("stacks-1", "item2")
+	create("stacks-2", "item3")
 
 	t.Run("discovers resources for a namespace", func(t *testing.T) {
-		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		resp, err := server.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.NoError(t, err)
 		require.Equal(t, []*resourcepb.ListStoredResourcesResponse_StoredResource{
-			{Namespace: "ns1", Group: "playlist.grafana.app", Resource: "playlists"},
+			{Namespace: "stacks-1", Group: "playlist.grafana.app", Resource: "playlists"},
 		}, resp.Items)
 	})
 
@@ -658,12 +687,12 @@ func TestListStoredResources(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = errServer.Stop(stopCtx)
 		})
 
-		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "ns1"})
+		_, err = errServer.ListStoredResources(ctx, &resourcepb.ListStoredResourcesRequest{Namespace: "stacks-1"})
 		require.Equal(t, codes.Internal, status.Code(err))
 	})
 }
@@ -678,7 +707,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err := s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed")
 	})
@@ -708,7 +737,7 @@ func TestRunInQueue(t *testing.T) {
 			executed <- true
 		}
 
-		err := s.runInQueue(context.Background(), "", "read", runnable)
+		err := s.runInQueue(t.Context(), "", "read", runnable)
 		require.NoError(t, err)
 		assert.True(t, <-executed, "runnable should have been executed with cluster-scoped tenantID")
 	})
@@ -721,12 +750,12 @@ func TestRunInQueue(t *testing.T) {
 		blockingRunnable := func() {
 			<-blocker
 		}
-		err := q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err := q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 		for q.Len() > 0 {
 			time.Sleep(100 * time.Millisecond)
 		}
-		err = q.Enqueue(context.Background(), testTenantID, blockingRunnable)
+		err = q.Enqueue(t.Context(), testTenantID, blockingRunnable)
 		require.NoError(t, err)
 
 		// Task 2: This runnable should never execute because the queue is full.
@@ -738,7 +767,7 @@ func TestRunInQueue(t *testing.T) {
 			executed = true
 		}
 
-		err = s.runInQueue(context.Background(), testTenantID, "read", runnable)
+		err = s.runInQueue(t.Context(), testTenantID, "read", runnable)
 		require.Error(t, err)
 		require.ErrorIs(t, err, scheduler.ErrTenantQueueFull)
 		require.False(t, executed, "runnable should not have been executed")
@@ -754,10 +783,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		Registerer:       prometheus.NewRegistry(),
 		Logger:           log.NewNopLogger(),
 	})
-	err := services.StartAndAwaitRunning(context.Background(), q)
+	err := services.StartAndAwaitRunning(t.Context(), q)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), q)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), q)
 		require.NoError(t, err)
 	})
 
@@ -767,10 +796,10 @@ func newTestServerWithQueue(t *testing.T, maxSizePerTenant int, numWorkers int) 
 		NumWorkers: numWorkers,
 	})
 	require.NoError(t, err)
-	err = services.StartAndAwaitRunning(context.Background(), worker)
+	err = services.StartAndAwaitRunning(t.Context(), worker)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		err := services.StopAndAwaitTerminated(context.Background(), worker)
+		err := services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), worker)
 		require.NoError(t, err)
 	})
 
@@ -864,7 +893,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -888,7 +917,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		resp, err := s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -899,7 +928,6 @@ func TestGetQuotaUsage(t *testing.T) {
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, resp.Error)
 		assert.Equal(t, int64(42), resp.Usage)
 		assert.Equal(t, int64(500), resp.Limit)
 	})
@@ -912,7 +940,7 @@ func TestGetQuotaUsage(t *testing.T) {
       dashboard.grafana.app/dashboards:
         limit: 500
 `
-		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+		require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 
 		overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tracing.NewNoopTracerService(), ReloadOptions{
 			FilePath: tmpFile,
@@ -929,7 +957,7 @@ func TestGetQuotaUsage(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = s.Stop(ctx)
+			_ = s.Stop(context.WithoutCancel(ctx))
 		})
 
 		_, err = s.GetQuotaUsage(ctx, &resourcepb.QuotaUsageRequest{
@@ -1032,7 +1060,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: %d
 `, tt.limit)
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1063,7 +1091,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			logger := &quotaLogRecorder{Logger: log.NewNopLogger()}
@@ -1098,7 +1126,7 @@ func TestCheckQuotas(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+			require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 			tcr := tracing.NewNoopTracerService()
 			overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1130,7 +1158,7 @@ func TestCheckQuotas(t *testing.T) {
 			})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = server.Stop(ctx)
+				_ = server.Stop(context.WithoutCancel(ctx))
 			})
 
 			require.NoError(t, server.checkQuota(ctx, nsr))
@@ -1243,7 +1271,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1
 `
-	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0644))
+	require.NoError(t, os.WriteFile(overridesFile, []byte(overrides), 0o644))
 
 	tcr := tracing.NewNoopTracerService()
 	overridesService, err := NewOverridesService(ctx, log.NewNopLogger(), prometheus.NewRegistry(), tcr.Tracer, ReloadOptions{
@@ -1267,7 +1295,7 @@ func TestNewResourceServer_RequiresStatsSourceWhenQuotasEnabled(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = server.Stop(ctx)
+			_ = server.Stop(context.WithoutCancel(ctx))
 		})
 	})
 }
@@ -1380,10 +1408,10 @@ func TestGracefulShutdown(t *testing.T) {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), testUser)
+	ctx := authlib.WithAuthInfo(t.Context(), testUser)
 
 	raw := []byte(`{
 		"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -1422,7 +1450,7 @@ func TestGracefulShutdown(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = srv.Stop(ctx)
 		})
@@ -1433,7 +1461,7 @@ func TestGracefulShutdown(t *testing.T) {
 		srv := newServer(t)
 
 		// Stop the server
-		err := srv.Stop(context.Background())
+		err := srv.Stop(t.Context())
 		require.NoError(t, err)
 
 		// Create should be rejected
@@ -1476,7 +1504,7 @@ func TestGracefulShutdown(t *testing.T) {
 		// Stop should block until the in-flight write completes
 		stopDone := make(chan struct{})
 		go func() {
-			_ = srv.Stop(context.Background())
+			_ = srv.Stop(t.Context())
 			close(stopDone)
 		}()
 
@@ -1512,7 +1540,7 @@ func TestGracefulShutdown(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 
 		// Stop with a short deadline — should not wait forever
-		stopCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		stopCtx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 		defer cancel()
 
 		stopDone := make(chan struct{})
@@ -1580,7 +1608,7 @@ func newWatchTestUser() *identity.StaticRequester {
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	}
 }
@@ -1632,7 +1660,7 @@ func newWatchTestServer(t *testing.T, opts watchTestServerOpts) *server {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -1666,14 +1694,8 @@ func createTestPlaylist(ctx context.Context, srv *server) error {
 		Namespace: watchTestNamespace,
 		Name:      name,
 	}
-	created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: value})
-	if err != nil {
-		return err
-	}
-	if created.Error != nil {
-		return fmt.Errorf("creating playlist %q: %v", name, created.Error)
-	}
-	return nil
+	_, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: value})
+	return err
 }
 
 func TestPeriodicBookmarks(t *testing.T) {
@@ -1844,7 +1866,7 @@ func startBookmarkWatch(t *testing.T, req *resourcepb.WatchRequest, configure fu
 	})
 	require.NoError(t, err)
 	srv.log = log.NewNopLogger()
-	srv.broadcaster = NewBroadcaster(ctx, events, newBroadcasterMetrics(prometheus.NewRegistry()), nil)
+	srv.setWatchState(newBroadcaster(ctx, events, newBroadcasterMetrics(prometheus.NewRegistry()), writtenEventIdentity), nil)
 	if configure != nil {
 		configure(srv, stream)
 	}
@@ -1905,31 +1927,6 @@ func advanceBookmarkClock() time.Time {
 	// synctest's clock starts before the Snowflake epoch.
 	time.Sleep(time.Until(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)))
 	return time.Now()
-}
-
-func TestWatchPreviousReadError(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		events, stream, done := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, _ *bookmarkWatchServer) {
-			srv.backend = &internalReadBackend{failure: &resourcepb.ErrorResult{
-				Code: http.StatusInternalServerError, Message: "previous version read failed",
-			}}
-		})
-		event := bookmarkWrittenEvent(200)
-		event.Type = resourcepb.WatchEvent_MODIFIED
-		event.PreviousRV = 150
-		events <- event
-
-		// Process the failed previous-version read before checking that the watch remains open.
-		synctest.Wait()
-
-		require.Empty(t, done, "watch should remain open after the previous version read fails")
-		require.Len(t, stream.events, 1)
-		got := <-stream.events
-		require.Equal(t, event.Type, got.Type)
-		require.Equal(t, event.ResourceVersion, got.Resource.Version)
-		require.Equal(t, event.Value, got.Resource.Value)
-		require.Nil(t, got.Previous)
-	})
 }
 
 func TestWatchDeleteRetainsPreviousJobRevisionAfterPruning(t *testing.T) {
@@ -2170,7 +2167,13 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				events, stream, _ := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, _ *bookmarkWatchServer) {
+				req, rv := bookmarkWatchRequest(), int64(101)
+				if tt.kv {
+					// KV resumes are snowflakes; old enough that the filtered-progress delay passes.
+					req.Since = snowflakeFromTime(advanceBookmarkClock().Add(-2 * time.Minute))
+					rv = req.Since + 1
+				}
+				events, stream, _ := startBookmarkWatch(t, req, func(srv *server, _ *bookmarkWatchServer) {
 					if tt.kv {
 						srv.backend = &kvStorageBackend{}
 					}
@@ -2178,7 +2181,7 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 						tt.configure(srv)
 					}
 				})
-				event := bookmarkWrittenEvent(101)
+				event := bookmarkWrittenEvent(rv)
 				if tt.filter != nil {
 					tt.filter(event)
 				}
@@ -2189,7 +2192,7 @@ func TestIncrementalBookmarksFilteredProgress(t *testing.T) {
 
 				require.Empty(t, stream.events, "filtered objects must not be sent")
 				time.Sleep(time.Second)
-				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, 101)
+				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, rv)
 				time.Sleep(2 * time.Second)
 
 				// Finish later bookmark ticks before checking that unchanged progress is not repeated.
@@ -2241,7 +2244,11 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				entered, release := make(chan struct{}), make(chan struct{})
 				sendErr := errors.New("send failed")
-				events, stream, done := startBookmarkWatch(t, bookmarkWatchRequest(), func(srv *server, stream *bookmarkWatchServer) {
+				req := bookmarkWatchRequest()
+				// KV resumes are snowflakes; old enough that the filtered-progress delay passes.
+				req.Since = snowflakeFromTime(advanceBookmarkClock().Add(-2 * time.Minute))
+				first, second := req.Since+1, req.Since+2
+				events, stream, done := startBookmarkWatch(t, req, func(srv *server, stream *bookmarkWatchServer) {
 					srv.backend = &kvStorageBackend{}
 					stream.beforeSend = func(event *resourcepb.WatchEvent) error {
 						if event.Type == resourcepb.WatchEvent_ADDED {
@@ -2258,7 +2265,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 						return nil
 					}
 				})
-				events <- bookmarkWrittenEvent(101)
+				events <- bookmarkWrittenEvent(first)
 
 				// Enter the blocked Send before supplying the next pending event.
 				synctest.Wait()
@@ -2268,7 +2275,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 				default:
 					t.Fatal("matching send was not reached")
 				}
-				pending := bookmarkWrittenEvent(102)
+				pending := bookmarkWrittenEvent(second)
 				pending.Key.Resource = "other"
 				events <- pending
 				time.Sleep(2 * time.Second)
@@ -2289,7 +2296,7 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 					return
 				}
 
-				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_ADDED, 101)
+				requireBookmarkEvent(t, stream, resourcepb.WatchEvent_ADDED, first)
 
 				// Finish the pending bookmark after the delivered object before reading it.
 				synctest.Wait()
@@ -2297,11 +2304,11 @@ func TestIncrementalBookmarksWaitForSuccessfulSend(t *testing.T) {
 				require.NotEmpty(t, stream.events)
 				bookmark := <-stream.events
 				require.Equal(t, resourcepb.WatchEvent_BOOKMARK, bookmark.Type)
-				if bookmark.Resource.Version == 101 {
+				if bookmark.Resource.Version == first {
 					time.Sleep(time.Second)
-					requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, 102)
+					requireBookmarkEvent(t, stream, resourcepb.WatchEvent_BOOKMARK, second)
 				} else {
-					require.Equal(t, int64(102), bookmark.Resource.Version)
+					require.Equal(t, second, bookmark.Resource.Version)
 				}
 			})
 		})
@@ -2837,7 +2844,7 @@ func TestWatchInitialEventsRespectsItemChecker(t *testing.T) {
 			Value: value,
 		})
 		require.NoError(t, err)
-		require.Nil(t, created.Error, "creating seed resource %q", item.name)
+		require.NotNil(t, created, "creating seed resource %q", item.name)
 	}
 
 	mock := newMockWatchServer(ctx)
@@ -2930,10 +2937,10 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		Login:     "testuser",
 		UserID:    123,
 		UserUID:   "u123",
-		OrgRole:   identity.RoleEditor,
+		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		group     = "playlist.grafana.app"
@@ -2975,7 +2982,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -2990,7 +2997,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		ac.fn = func(_ authlib.CheckRequest, _ string) (authlib.CheckResponse, error) { return allow() }
 		created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: value})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
+		require.Positive(t, created.ResourceVersion)
 		return srv
 	}
 
@@ -3026,7 +3033,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 			ResourceVersion: latest.ResourceVersion,
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 	})
 
 	t.Run("create is denied when user lacks create permission", func(t *testing.T) {
@@ -3105,7 +3112,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 			ResourceVersion: latest.ResourceVersion,
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 	})
 
 	t.Run("read is denied when user lacks get permission", func(t *testing.T) {
@@ -3128,7 +3135,6 @@ func TestNewEventPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		require.NotNil(t, rsp.Value)
 	})
 
@@ -3146,7 +3152,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.Equal(t, folderA, capturedFolder)
 	})
 
@@ -3187,7 +3193,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		require.NoError(t, err)
 		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: key, ResourceVersion: latest.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 	})
 
 	t.Run("delete passes the resource folder to the access check", func(t *testing.T) {
@@ -3206,7 +3212,7 @@ func TestNewEventPermissionChecks(t *testing.T) {
 		require.NoError(t, err)
 		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: key, ResourceVersion: latest.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.Equal(t, folderA, capturedFolder)
 	})
 }
@@ -3222,10 +3228,10 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		Login:     "testuser",
 		UserID:    123,
 		UserUID:   "u123",
-		OrgRole:   identity.RoleEditor,
+		OrgRole:   authlib.RoleEditor,
 		Namespace: "default",
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 
 	const (
 		folderGroup     = "folder.grafana.app"
@@ -3268,7 +3274,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			_ = srv.Stop(stopCtx)
 		})
@@ -3283,7 +3289,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		ac.fn = func(_ authlib.CheckRequest, _ string) (authlib.CheckResponse, error) { return allow() }
 		created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: folderKey, Value: value})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
+		require.Positive(t, created.ResourceVersion)
 		return srv
 	}
 
@@ -3311,7 +3317,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		require.NoError(t, err)
 		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: folderKey, ResourceVersion: latest.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 	})
 
 	t.Run("folder delete access check receives parent folder uid, not the folder being deleted", func(t *testing.T) {
@@ -3332,7 +3338,7 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		require.NoError(t, err)
 		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: folderKey, ResourceVersion: latest.ResourceVersion})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 
 		require.Equal(t, "delete", capturedReq.Verb)
 		require.Equal(t, folderGroup, capturedReq.Group)
@@ -3343,6 +3349,14 @@ func TestFolderDeletePermissionChecks(t *testing.T) {
 		require.Equal(t, parentFolderUID, capturedFolder)
 		require.NotEqual(t, folderName, capturedFolder)
 	})
+}
+
+func TestInitializeBlobStorageRejectsBucketURL(t *testing.T) {
+	_, err := initializeBlobStorage(ResourceServerOptions{Blob: BlobConfig{
+		URL:     "mem://",
+		Backend: NewKVBlobSupport(nil),
+	}})
+	require.ErrorContains(t, err, "blob_url is no longer supported")
 }
 
 // stubBlobSupport records whether PutResourceBlob was reached so tests can
@@ -3411,7 +3425,7 @@ func newBlobAuthzTestServer(t *testing.T, backendWrap func(StorageBackend) Stora
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -3445,12 +3459,12 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 		ac.fn = func(authlib.CheckRequest, string) (authlib.CheckResponse, error) { return allow() }
 		rsp, err := srv.Create(ctxWithUser, &resourcepb.CreateRequest{Key: key, Value: value})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 	}
 
 	t.Run("rejects when no user in context", func(t *testing.T) {
 		srv, _, blob := newBlobAuthzTestServer(t, nil)
-		_, err := srv.PutBlob(context.Background(), &resourcepb.PutBlobRequest{Resource: key})
+		_, err := srv.PutBlob(t.Context(), &resourcepb.PutBlobRequest{Resource: key})
 		rspErr := rpcErrorResult(t, err)
 		require.Equal(t, int32(http.StatusUnauthorized), rspErr.Code)
 		require.False(t, blob.putReached)
@@ -3468,7 +3482,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.PutBlob(ctxWithUser, &resourcepb.PutBlobRequest{Resource: key})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.True(t, blob.putReached)
 		require.Equal(t, utils.VerbCreate, capturedReq.Verb)
 		require.Empty(t, capturedReq.Name)
@@ -3490,7 +3504,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.PutBlob(ctxWithUser, &resourcepb.PutBlobRequest{Resource: key, Folder: "folder-x"})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.True(t, blob.putReached)
 	})
 
@@ -3516,7 +3530,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.PutBlob(ctxWithUser, &resourcepb.PutBlobRequest{Resource: key, Folder: "folder-x"})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.True(t, blob.putReached)
 		require.Equal(t, "", capturedFolder)
 	})
@@ -3568,7 +3582,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 		rsp, err := srv.PutBlob(ctxWithUser, &resourcepb.PutBlobRequest{Resource: key})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.NotNil(t, rsp)
 		require.True(t, blob.putReached)
 		require.Equal(t, utils.VerbUpdate, capturedReq.Verb)
 		require.Equal(t, group, capturedReq.Group)
@@ -3594,7 +3608,7 @@ func TestPutBlobPermissionChecks(t *testing.T) {
 
 func TestRequireUserNamespace(t *testing.T) {
 	userInNs := func(ns string, typ authlib.IdentityType) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: typ, Namespace: ns})
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: typ, Namespace: ns})
 	}
 	cases := []struct {
 		name      string
@@ -3602,7 +3616,7 @@ func TestRequireUserNamespace(t *testing.T) {
 		namespace string
 		wantCode  int32 // 0 means nil result
 	}{
-		{"no user in context", context.Background(), "default", http.StatusUnauthorized},
+		{"no user in context", t.Context(), "default", http.StatusUnauthorized},
 		{"matching namespace", userInNs("default", authlib.TypeUser), "default", 0},
 		{"cross-namespace", userInNs("org-1", authlib.TypeUser), "org-2", http.StatusForbidden},
 		{"wildcard user", userInNs("*", authlib.TypeAccessPolicy), "org-7", 0},
@@ -3656,7 +3670,7 @@ func TestDelegatedRPCsNamespaceGate(t *testing.T) {
 		reqNs    string
 		wantCode int32
 	}{
-		{"missing user", context.Background(), "org-1", http.StatusUnauthorized},
+		{"missing user", t.Context(), "org-1", http.StatusUnauthorized},
 		{"cross-namespace", ctxWithUserInNs("org-1"), "org-2", http.StatusForbidden},
 	}
 	for _, rpc := range rpcs {
@@ -3689,7 +3703,6 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		t.Helper()
 		rsp, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: playlist(blobs)})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		return rsp.ResourceVersion
 	}
 	type getBlobResult struct {
@@ -3723,12 +3736,9 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		require.True(t, blob.getReached)
 	})
 
-	t.Run("reads a referenced blob from object storage using its content type", func(t *testing.T) {
+	t.Run("reads a referenced blob from KV storage using its content type", func(t *testing.T) {
 		srv, _, _ := newBlobAuthzTestServer(t, nil)
-		bucket := memblob.OpenBucket(nil)
-		t.Cleanup(func() { require.NoError(t, bucket.Close()) })
-		blob, err := NewCDKBlobSupport(ctx, CDKBlobSupportOptions{Bucket: bucket})
-		require.NoError(t, err)
+		blob := NewKVBlobSupport(setupBadgerKV(t))
 		srv.blob = blob
 
 		value := []byte(`{"title":"test"}`)
@@ -3774,7 +3784,7 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		rv := create(t, srv, `,"blobs":{"dashboard":{"uid":"blob-a"}}`)
 		updated, err := srv.Update(ctx, &resourcepb.UpdateRequest{Key: key, Value: playlist(`,"blobs":{}`), ResourceVersion: rv})
 		require.NoError(t, err)
-		require.Nil(t, updated.Error)
+		require.Greater(t, updated.ResourceVersion, rv)
 
 		rsp := getBlob(t, srv, &resourcepb.GetBlobRequest{Resource: key, Uid: "blob-a"})
 		require.Equal(t, int32(http.StatusNotFound), rsp.Error.Code)
@@ -3790,7 +3800,7 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		rv := create(t, srv, `,"blobs":{"dashboard":{"uid":"blob-a"}}`)
 		updated, err := srv.Update(ctx, &resourcepb.UpdateRequest{Key: key, Value: playlist(`,"blobs":{"dashboard":{"uid":"blob-b"}}`), ResourceVersion: rv})
 		require.NoError(t, err)
-		require.Nil(t, updated.Error)
+		require.Greater(t, updated.ResourceVersion, rv)
 
 		rsp := getBlob(t, srv, &resourcepb.GetBlobRequest{Resource: key, Uid: "blob-a"})
 		require.Equal(t, int32(http.StatusNotFound), rsp.Error.Code)
@@ -3807,7 +3817,7 @@ func TestGetBlobReferenceChecks(t *testing.T) {
 		t.Helper()
 		rsp, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: withAnnotation(blobs)})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
+		require.Positive(t, rsp.ResourceVersion)
 	}
 
 	t.Run("returns the annotation blob by uid when the resource also has a blobs field", func(t *testing.T) {
@@ -3894,18 +3904,18 @@ func newKeysOnlyTestServerWithMaxPageBytes(t *testing.T, maxPageBytes int, autho
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(ctx)
 	})
 
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:           authlib.TypeUser,
 		Login:          "testuser",
 		UserID:         123,
 		UserUID:        "u123",
 		Namespace:      "*",
-		OrgRole:        identity.RoleAdmin,
+		OrgRole:        authlib.RoleAdmin,
 		IsGrafanaAdmin: true,
 	})
 
@@ -3937,7 +3947,6 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	tripsBefore, readsBefore := kvStore.stats()
 	disabledRsp, err := disabledSrv.List(ctx, appsCollectionRequest(false))
 	require.NoError(t, err)
-	require.Nil(t, disabledRsp.Error)
 	require.Len(t, disabledRsp.Items, 1)
 	tripsAfter, readsAfter := kvStore.stats()
 	require.Equal(t, 2, tripsAfter-tripsBefore)
@@ -3951,7 +3960,7 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
@@ -3959,7 +3968,6 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	tripsBefore, readsBefore = kvStore.stats()
 	rsp, err := srv.List(ctx, appsCollectionRequest(false))
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Len(t, rsp.Items, 1)
 	require.NotEmpty(t, rsp.NextPageToken)
 
@@ -3972,7 +3980,6 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	tripsBefore, readsBefore = kvStore.stats()
 	rsp, err = srv.List(ctx, limited)
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Len(t, rsp.Items, 1)
 	require.NotEmpty(t, rsp.NextPageToken)
 	tripsAfter, readsAfter = kvStore.stats()
@@ -3993,7 +4000,6 @@ func TestServerListKeysFetchesAtMostOneValueBatchAfterAuthorization(t *testing.T
 	tripsBefore, readsBefore = kvStore.stats()
 	rsp, err = deniedSrv.List(ctx, appsCollectionRequest(false))
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Empty(t, rsp.Items)
 	tripsAfter, readsAfter = kvStore.stats()
 	require.Equal(t, 0, tripsAfter-tripsBefore)
@@ -4020,7 +4026,6 @@ func TestServerListRecordsInstrumentationPath(t *testing.T) {
 
 	rsp, err := srv.List(ctx, appsCollectionRequest(false))
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Len(t, rsp.Items, 1)
 	require.Equal(t, listPathStoreAuthorizeFirst, state.listPath)
 }
@@ -4037,7 +4042,6 @@ func TestServerAuthorizeBeforeFetchKeysOnly(t *testing.T) {
 		KeysOnly: true,
 	})
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Len(t, rsp.Items, 2)
 	require.Equal(t, []string{"aaa", "bbb"}, []string{rsp.Items[0].Name, rsp.Items[1].Name})
 	for _, item := range rsp.Items {
@@ -4057,7 +4061,6 @@ func TestServerAuthorizeBeforeFetchValues(t *testing.T) {
 		}},
 	})
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	require.Len(t, rsp.Items, 2)
 
 	names := make([]string, 0, len(rsp.Items))
@@ -4069,6 +4072,100 @@ func TestServerAuthorizeBeforeFetchValues(t *testing.T) {
 		names = append(names, obj.GetName())
 	}
 	require.Equal(t, []string{"aaa", "bbb"}, names)
+}
+
+// With filtered results the next stored item may not be in the response, so the
+// token must point at the last item returned and paging must resume after it.
+func TestServerListContinueTokenPointsAtLastReturnedItem(t *testing.T) {
+	for _, authorizeBeforeFetch := range []bool{false, true} {
+		for _, keysOnly := range []bool{false, true} {
+			t.Run(fmt.Sprintf("authorizeBeforeFetch=%v/keysOnly=%v", authorizeBeforeFetch, keysOnly), func(t *testing.T) {
+				backend := setupTestStorageBackend(t)
+				ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+					Type:      authlib.TypeUser,
+					UserID:    123,
+					UserUID:   "u123",
+					Namespace: appsNamespace.Namespace,
+				})
+				for _, name := range []string{"aaa", "bbb", "ccc", "ddd"} {
+					seedResource(t, backend, ctx, name, "")
+				}
+
+				access := newNamespaceRecordingAccessClient()
+				access.denied["bbb"] = true
+				access.denied["ddd"] = true
+				srv, err := NewUninitializedResourceServer(ResourceServerOptions{
+					Backend:                     backend,
+					AccessClient:                access,
+					AuthorizeBeforeFetchEnabled: authorizeBeforeFetch,
+				})
+				require.NoError(t, err)
+				t.Cleanup(srv.cancel)
+
+				var names []string
+				token := ""
+				for range 5 {
+					req := appsCollectionRequest(keysOnly)
+					req.Limit = 1
+					req.NextPageToken = token
+					rsp, err := srv.List(ctx, req)
+					require.NoError(t, err)
+					for _, item := range rsp.Items {
+						if keysOnly {
+							names = append(names, item.Name)
+							continue
+						}
+						obj := &unstructured.Unstructured{}
+						require.NoError(t, obj.UnmarshalJSON(item.Value))
+						names = append(names, obj.GetName())
+					}
+					token = rsp.NextPageToken
+					if token == "" {
+						break
+					}
+
+					decoded, err := GetContinueToken(token)
+					require.NoError(t, err)
+					require.Equal(t, names[len(names)-1], decoded.Name, "the token must name the last returned item")
+				}
+				require.Empty(t, token)
+				require.Equal(t, []string{"aaa", "ccc"}, names)
+			})
+		}
+	}
+}
+
+// A token from a server that predates the exclusive cursor must reach clients
+// as 400, not 410: client-go pagers answer 410 with one unpaginated list, which
+// this server truncates to the default page size.
+func TestServerListRejectsPreExclusiveContinueTokenAsBadRequest(t *testing.T) {
+	for _, authorizeBeforeFetch := range []bool{false, true} {
+		t.Run(fmt.Sprintf("authorizeBeforeFetch=%v", authorizeBeforeFetch), func(t *testing.T) {
+			backend := setupTestStorageBackend(t)
+			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+				Type:      authlib.TypeUser,
+				UserID:    123,
+				UserUID:   "u123",
+				Namespace: appsNamespace.Namespace,
+			})
+			rv := seedResource(t, backend, ctx, "aaa", "")
+
+			srv, err := NewUninitializedResourceServer(ResourceServerOptions{
+				Backend:                     backend,
+				AuthorizeBeforeFetchEnabled: authorizeBeforeFetch,
+			})
+			require.NoError(t, err)
+			t.Cleanup(srv.cancel)
+
+			req := appsCollectionRequest(false)
+			req.NextPageToken = preExclusiveContinueToken(t, "aaa", rv, false)
+			rsp, err := srv.List(ctx, req)
+			require.Nil(t, rsp)
+			res := rpcErrorResult(t, err)
+			require.Equal(t, int32(http.StatusBadRequest), res.Code)
+			require.Equal(t, string(metav1.StatusReasonBadRequest), res.Reason)
+		})
+	}
 }
 
 func TestServerListKeysOnly(t *testing.T) {
@@ -4106,7 +4203,7 @@ func TestServerListKeysOnly(t *testing.T) {
 				Value: rawPlaylist(t, name, items[name]),
 			})
 			require.NoError(t, err)
-			require.Nil(t, created.Error)
+			require.NotNil(t, created)
 		}
 	}
 
@@ -4126,7 +4223,6 @@ func TestServerListKeysOnly(t *testing.T) {
 			KeysOnly: true,
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		require.Len(t, rsp.Items, 3)
 		require.Greater(t, rsp.ResourceVersion, int64(0))
 
@@ -4147,7 +4243,6 @@ func TestServerListKeysOnly(t *testing.T) {
 			Options: &resourcepb.ListOptions{Key: collectionKey},
 		})
 		require.NoError(t, err)
-		require.Nil(t, full.Error)
 		require.Len(t, full.Items, 3)
 		for _, item := range full.Items {
 			require.NotEmpty(t, item.Value)
@@ -4173,11 +4268,11 @@ func TestServerListKeysOnly(t *testing.T) {
 				Value: raw,
 			})
 			require.NoError(t, err)
-			require.Nil(t, created.Error)
+			require.NotNil(t, created)
 		}
-		seedIn("ns-one", "aaa")
-		seedIn("ns-two", "bbb")
-		seedIn("ns-two", "ccc")
+		seedIn("stacks-1", "aaa")
+		seedIn("stacks-2", "bbb")
+		seedIn("stacks-2", "ccc")
 
 		clusterKey := &resourcepb.ResourceKey{Group: group, Resource: resource}
 
@@ -4186,14 +4281,13 @@ func TestServerListKeysOnly(t *testing.T) {
 			KeysOnly: true,
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 
 		got := map[string]string{}
 		for _, item := range rsp.Items {
 			got[item.Name] = item.Namespace
 			require.Empty(t, item.Value)
 		}
-		require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-two", "ccc": "ns-two"}, got)
+		require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-2", "ccc": "stacks-2"}, got)
 
 		// Paged, the continue token has to carry the namespace or the second page
 		// restarts in the wrong one.
@@ -4207,7 +4301,6 @@ func TestServerListKeysOnly(t *testing.T) {
 				NextPageToken: token,
 			})
 			require.NoError(t, err)
-			require.Nil(t, page.Error)
 			require.Len(t, page.Items, 1)
 			paged[page.Items[0].Name] = page.Items[0].Namespace
 			token = page.NextPageToken
@@ -4235,7 +4328,6 @@ func TestServerListKeysOnly(t *testing.T) {
 				NextPageToken: token,
 			})
 			require.NoError(t, err)
-			require.Nil(t, rsp.Error)
 			require.LessOrEqual(t, len(rsp.Items), 2)
 
 			for _, item := range rsp.Items {
@@ -4268,7 +4360,6 @@ func TestServerListKeysOnly(t *testing.T) {
 			KeysOnly: true,
 		})
 		require.NoError(t, err)
-		require.Nil(t, initial.Error)
 		initialRVs := map[string]int64{}
 		for _, item := range initial.Items {
 			initialRVs[item.Name] = item.ResourceVersion
@@ -4280,7 +4371,6 @@ func TestServerListKeysOnly(t *testing.T) {
 			Limit:    2,
 		})
 		require.NoError(t, err)
-		require.Nil(t, first.Error)
 		require.Len(t, first.Items, 2)
 		require.Equal(t, []string{"aaa", "bbb"}, []string{first.Items[0].Name, first.Items[1].Name})
 		require.NotEmpty(t, first.NextPageToken)
@@ -4296,12 +4386,12 @@ func TestServerListKeysOnly(t *testing.T) {
 			Value:           rawPlaylist(t, "ccc", "folder-new"),
 		})
 		require.NoError(t, err)
-		require.Nil(t, updated.Error)
+		require.Greater(t, updated.ResourceVersion, initialRVs["ccc"])
 		deleted, err := srv.Delete(ctx, &resourcepb.DeleteRequest{
 			Key: newKey("eee"), ResourceVersion: initialRVs["eee"],
 		})
 		require.NoError(t, err)
-		require.Nil(t, deleted.Error)
+		require.Greater(t, deleted.ResourceVersion, initialRVs["eee"])
 		seed(t, srv, ctx, map[string]string{"ddd": ""})
 
 		second, err := srv.List(ctx, &resourcepb.ListRequest{
@@ -4311,7 +4401,6 @@ func TestServerListKeysOnly(t *testing.T) {
 			NextPageToken: first.NextPageToken,
 		})
 		require.NoError(t, err)
-		require.Nil(t, second.Error)
 		require.Len(t, second.Items, 2)
 		require.Equal(t, first.ResourceVersion, second.ResourceVersion)
 		require.Equal(t, []string{"ccc", "eee"}, []string{second.Items[0].Name, second.Items[1].Name})
@@ -4354,7 +4443,6 @@ func TestServerListKeysOnly(t *testing.T) {
 		}
 		rsp, err := srv.List(ctx, req)
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		require.Len(t, rsp.Items, 2)
 		require.Equal(t, int64(maxKeysPageSize), req.Limit, "the limit must be clamped, not honored")
 	})
@@ -4414,15 +4502,15 @@ func newRecordingTestServer(t *testing.T, ac authlib.AccessClient, identityNames
 	srv, err = NewResourceServer(ResourceServerOptions{Backend: store, AccessClient: ac, AuthorizeBeforeFetchEnabled: true})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = srv.Stop(stopCtx)
 	})
 
 	authCtx := func(ns string) context.Context {
-		return authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeAccessPolicy, Name: "svc", UserUID: "svc",
-			Namespace: ns, OrgRole: identity.RoleAdmin, IsGrafanaAdmin: true,
+			Namespace: ns, OrgRole: authlib.RoleAdmin, IsGrafanaAdmin: true,
 		})
 	}
 	return srv, authCtx(identityNamespace), authCtx("*")
@@ -4504,22 +4592,22 @@ func TestOnlyKeysListSubstitutesTheItemNamespace(t *testing.T) {
 	}{
 		"keys-only cross-namespace list batches per item namespace": {
 			keysOnly:    true,
-			wantBatches: []string{"ns-one", "ns-two"},
+			wantBatches: []string{"stacks-1", "stacks-2"},
 		},
 		"normal cross-namespace list still batches under the empty namespace": {
 			wantBatches: []string{""},
 		},
 		"normal namespaced list uses the request key": {
-			requestNamespace: "ns-one",
-			wantBatches:      []string{"ns-one"},
+			requestNamespace: "stacks-1",
+			wantBatches:      []string{"stacks-1"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := newNamespaceRecordingAccessClient()
 			ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
 			srv, ctx, seedCtx := newRecordingTestServer(t, ac, "*")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-			seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "bbb")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+			seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "bbb")
 
 			rsp, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4528,7 +4616,7 @@ func TestOnlyKeysListSubstitutesTheItemNamespace(t *testing.T) {
 				KeysOnly: tc.keysOnly,
 			})
 			require.NoError(t, err)
-			require.Nil(t, rsp.Error)
+			require.NotNil(t, rsp)
 
 			batches, _ := inner.seen()
 			assert.ElementsMatch(t, tc.wantBatches, slices.Compact(batches))
@@ -4555,7 +4643,7 @@ func seedPlaylistIn(t *testing.T, srv *server, ctx context.Context, group, resou
 		Value: raw,
 	})
 	require.NoError(t, err)
-	require.Nil(t, created.Error)
+	require.NotNil(t, created)
 }
 
 // Every selector is refused for keys_only, including the ones filterSelectors
@@ -4608,7 +4696,7 @@ func TestServerListKeysOnly_RefusesEverySelector(t *testing.T) {
 					`"metadata":{"name":"aaa","namespace":"` + ns + `"},"spec":{"title":"aaa"}}`),
 			})
 			require.NoError(t, err)
-			require.Nil(t, created.Error)
+			require.NotNil(t, created)
 
 			rsp, err := srv.List(ctx, &resourcepb.ListRequest{Options: opts, KeysOnly: true})
 			rspErr := rpcErrorResult(t, err)
@@ -4630,11 +4718,11 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	inner := newNamespaceRecordingAccessClient()
 	ac := NewAuthzLimitedClient(inner, AuthzOptions{Registry: prometheus.NewRegistry()})
-	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "ns-one")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-one", "bbb")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "aaa")
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "ccc")
+	srv, ctx, seedCtx := newRecordingTestServer(t, ac, "stacks-1")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-1", "bbb")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "aaa")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "ccc")
 
 	list := func(namespace string) *resourcepb.ListResponse {
 		t.Helper()
@@ -4648,25 +4736,24 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 		return rsp
 	}
 
-	rsp := list("ns-one")
-	require.Nil(t, rsp.Error)
+	rsp := list("stacks-1")
 	require.Len(t, rsp.Items, 2)
 	require.Equal(t, []string{"aaa", "bbb"}, []string{rsp.Items[0].Name, rsp.Items[1].Name})
 	for _, item := range rsp.Items {
-		require.Equal(t, "ns-one", item.Namespace)
+		require.Equal(t, "stacks-1", item.Namespace)
 		require.Empty(t, item.Value)
 	}
 	batches, items := inner.seen()
-	require.Equal(t, []string{"ns-one"}, slices.Compact(batches))
-	require.Equal(t, map[string]string{"aaa": "ns-one", "bbb": "ns-one"}, items)
+	require.Equal(t, []string{"stacks-1"}, slices.Compact(batches))
+	require.Equal(t, map[string]string{"aaa": "stacks-1", "bbb": "stacks-1"}, items)
 
 	_, err := srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
-			Namespace: "ns-two", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
+			Namespace: "stacks-2", KeysOnly: true, Name: "aaa", ResourceVersion: rsp.ResourceVersion,
 		}.String(),
 	})
 	wrongScopeErr := rpcErrorResult(t, err)
@@ -4676,7 +4763,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 
 	_, err = srv.List(ctx, &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
-			Group: group, Resource: resource, Namespace: "ns-one",
+			Group: group, Resource: resource, Namespace: "stacks-1",
 		}},
 		KeysOnly: true,
 		NextPageToken: ContinueToken{
@@ -4688,7 +4775,7 @@ func TestServerListKeysOnly_NamespacedRequest(t *testing.T) {
 	require.Equal(t, int32(http.StatusBadRequest), missingScopeErr.Code)
 	require.Contains(t, missingScopeErr.Message, "list scope does not match")
 
-	for _, namespace := range []string{"ns-empty", "ns-two"} {
+	for _, namespace := range []string{"org-2", "stacks-2"} {
 		t.Run("rejects unauthorized namespace "+namespace, func(t *testing.T) {
 			foreign, err := srv.List(ctx, &resourcepb.ListRequest{
 				Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4706,7 +4793,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	const (
 		group    = "dashboard.grafana.app"
 		resource = "dashboards"
-		ns       = "ns-one"
+		ns       = "stacks-1"
 	)
 
 	inner := newNamespaceRecordingAccessClient()
@@ -4717,7 +4804,7 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 	for _, name := range []string{"aaa", "bbb", "ccc", "ddd", "eee"} {
 		seedPlaylistIn(t, srv, seedCtx, group, resource, ns, name)
 	}
-	seedPlaylistIn(t, srv, seedCtx, group, resource, "ns-two", "foreign")
+	seedPlaylistIn(t, srv, seedCtx, group, resource, "stacks-2", "foreign")
 
 	var names []string
 	token := ""
@@ -4731,7 +4818,6 @@ func TestServerListKeysOnly_NamespacedAuthorizationAcrossPages(t *testing.T) {
 			NextPageToken: token,
 		})
 		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
 		for _, item := range rsp.Items {
 			names = append(names, item.Name)
 			require.Equal(t, ns, item.Namespace)
@@ -4767,7 +4853,7 @@ func TestServerListKeysOnly_BytesBudgetAppliesToIdentity(t *testing.T) {
 				`"metadata":{"name":"` + name + `","namespace":"` + ns + `"},"spec":{"title":"t"}}`),
 		})
 		require.NoError(t, err)
-		require.Nil(t, created.Error)
+		require.NotNil(t, created)
 	}
 
 	rsp, err := srv.List(ctx, &resourcepb.ListRequest{
@@ -4776,7 +4862,6 @@ func TestServerListKeysOnly_BytesBudgetAppliesToIdentity(t *testing.T) {
 		Limit:    50,
 	})
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 
 	size := proto.Size(rsp)
 	require.Less(t, size, 4096*2,
@@ -4786,32 +4871,26 @@ func TestServerListKeysOnly_BytesBudgetAppliesToIdentity(t *testing.T) {
 }
 
 func TestResourceServerQOSTenantIsolation(t *testing.T) {
-	access := &callbackAccessClient{fn: func(authlib.CheckRequest, string) (authlib.CheckResponse, error) {
-		return authlib.CheckResponse{Allowed: true}, nil
-	}}
-	srv := newWatchTestServer(t, watchTestServerOpts{AccessClient: access})
-	ctxFor := func(namespace string) context.Context {
-		return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
-			Type: authlib.TypeUser, UserID: 123, UserUID: "u123", OrgRole: identity.RoleEditor, Namespace: namespace,
-		})
-	}
-	keys := map[string]*resourcepb.ResourceKey{}
-	for _, namespace := range []string{"slow", "healthy"} {
-		key := &resourcepb.ResourceKey{Namespace: namespace, Group: "playlist.grafana.app", Resource: "playlists", Name: "test-playlist"}
-		value := []byte(fmt.Sprintf(`{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":"test-playlist","namespace":%q,"uid":"test-uid"},"spec":{"title":"test","interval":"5m","items":[]}}`, namespace))
-		rsp, err := srv.Create(ctxFor(namespace), &resourcepb.CreateRequest{Key: key, Value: value})
-		require.NoError(t, err)
-		require.Nil(t, rsp.Error)
-		keys[namespace] = key
-	}
 	synctest.Test(t, func(t *testing.T) {
 		q := scheduler.NewQueue(&scheduler.QueueOptions{MaxConcurrentPerTenant: 4})
 		startQOSTestService(t, q)
 		worker, err := scheduler.NewScheduler(q, &scheduler.Config{NumWorkers: 32})
 		require.NoError(t, err)
 		startQOSTestService(t, worker)
-		srv.queue = q
-		srv.queueConfig.Timeout = 5 * time.Second
+		access := &callbackAccessClient{}
+		// Badger's background goroutines cannot operate on channels created inside this bubble.
+		srv := &server{
+			backend:     &fakeBackend{},
+			access:      access,
+			log:         log.NewNopLogger(),
+			queue:       q,
+			queueConfig: QueueConfig{Timeout: 5 * time.Second},
+		}
+		ctxFor := func(namespace string) context.Context {
+			return authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+				Type: authlib.TypeUser, UserID: 123, UserUID: "u123", OrgRole: authlib.RoleEditor, Namespace: namespace,
+			})
+		}
 
 		started := make(chan struct{}, 5)
 		release := make(chan struct{})
@@ -4829,14 +4908,15 @@ func TestResourceServerQOSTenantIsolation(t *testing.T) {
 			err error
 		}
 		read := func(namespace string) result {
-			rsp, err := srv.Read(ctxFor(namespace), &resourcepb.ReadRequest{Key: keys[namespace]})
+			rsp, err := srv.Read(ctxFor(namespace), &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
+				Namespace: namespace, Group: "playlist.grafana.app", Resource: "playlists", Name: "test-playlist",
+			}})
 			return result{rsp: rsp, err: err}
 		}
 		assertRead := func(r result) {
 			t.Helper()
 			require.NoError(t, r.err)
 			require.NotNil(t, r.rsp)
-			require.Nil(t, r.rsp.Error)
 			require.NotEmpty(t, r.rsp.Value)
 		}
 		slowResults := make(chan result, 5)
@@ -4858,6 +4938,32 @@ func TestResourceServerQOSTenantIsolation(t *testing.T) {
 		for range 5 {
 			assertRead(awaitQOSTestResult(t, slowResults))
 		}
+	})
+}
+
+func TestResourceServerQOSClosedQueueStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := scheduler.NewQueue(&scheduler.QueueOptions{})
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
+		srv := &server{
+			queue:       q,
+			queueConfig: QueueConfig{Timeout: time.Second, MinBackoff: time.Second, MaxBackoff: time.Second, MaxRetries: 10},
+			log:         log.NewNopLogger(),
+		}
+		ctx := authlib.WithAuthInfo(t.Context(), newWatchTestUser())
+		key := &resourcepb.ResourceKey{Group: watchTestGroup, Resource: watchTestResource, Namespace: watchTestNamespace, Name: "closed-queue-test"}
+
+		start := time.Now()
+		rsp, err := srv.Delete(ctx, &resourcepb.DeleteRequest{Key: key})
+		require.Nil(t, rsp)
+		require.Equal(t, codes.Unavailable, status.Code(err), "%v", err)
+		require.Equal(t, start, time.Now(), "closed queue rejection must return without backoff")
+		requireRPCError(t, err, &resourcepb.ErrorResult{
+			Code:    http.StatusServiceUnavailable,
+			Reason:  string(metav1.StatusReasonServiceUnavailable),
+			Message: "request queue is closed",
+		})
 	})
 }
 
@@ -5061,7 +5167,9 @@ func TestResourceServerQOSQueueWaitSpan(t *testing.T) {
 func startQOSTestService(t *testing.T, service services.Service) {
 	t.Helper()
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), service))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), service)) })
+	t.Cleanup(func() {
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), service))
+	})
 }
 
 func awaitQOSTestResult[T any](t *testing.T, ch <-chan T) T {
@@ -5084,59 +5192,9 @@ func newQOSTestSpanRecorder(t *testing.T) *tracetest.SpanRecorder {
 	tracer = provider.Tracer("qos-test")
 	t.Cleanup(func() {
 		tracer = original
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
-}
-
-// requireRPCError asserts that err is the gRPC status a handler returns for
-// want: the mapped code and want attached as the ErrorResult detail.
-func requireRPCError(t testing.TB, err error, want *resourcepb.ErrorResult) {
-	t.Helper()
-	got := rpcErrorResult(t, err)
-	require.True(t, proto.Equal(want, got), "want %v, got %v", want, got)
-}
-
-// rpcErrorResult asserts that err is a gRPC status carrying an ErrorResult
-// detail and returns it.
-func rpcErrorResult(t testing.TB, err error) *resourcepb.ErrorResult {
-	t.Helper()
-	require.Error(t, err)
-	res := resourceutil.ErrorResultFromGRPCDetails(err)
-	require.NotNil(t, res, "expected an ErrorResult detail on %v", err)
-	require.Equal(t, grpcCodeFromErrorResult(res), status.Code(err))
-	return res
-}
-
-func TestRPCErrorFrom(t *testing.T) {
-	require.NoError(t, rpcErrorFrom(nil))
-
-	t.Run("gRPC status is returned unchanged", func(t *testing.T) {
-		plain := status.Error(codes.Unavailable, "down")
-		require.Same(t, plain, rpcErrorFrom(plain))
-
-		detailed := GRPCStatusError(NewNotFoundError(&resourcepb.ResourceKey{Resource: "dashboards", Name: "a"}))
-		require.Same(t, detailed, rpcErrorFrom(detailed))
-
-		wrapped := fmt.Errorf("context: %w", plain)
-		require.Same(t, wrapped, rpcErrorFrom(wrapped))
-	})
-
-	t.Run("API status keeps its details", func(t *testing.T) {
-		apiErr := NewConflictStatusError("g", "r", "n", "changed")
-		requireRPCError(t, rpcErrorFrom(apiErr), AsErrorResult(apiErr))
-	})
-
-	t.Run("plain errors map like an embedded error", func(t *testing.T) {
-		err := rpcErrorFrom(errors.New("boom"))
-		requireRPCError(t, err, &resourcepb.ErrorResult{Message: "boom", Code: http.StatusInternalServerError})
-		require.Equal(t, codes.Internal, status.Code(err))
-	})
-
-	t.Run("cancellation keeps the existing mapping", func(t *testing.T) {
-		err := rpcErrorFrom(context.Canceled)
-		requireRPCError(t, err, AsErrorResult(context.Canceled))
-	})
 }
 
 func TestQueueRPCError(t *testing.T) {
@@ -5144,13 +5202,21 @@ func TestQueueRPCError(t *testing.T) {
 	requireRPCError(t, err, NewTooManyRequestsError("tenant queue is full, please try again later"))
 	require.Equal(t, codes.ResourceExhausted, status.Code(err))
 
-	// Matches the error HandleQueueError embeds in the response.
 	other := errors.New("timeout")
-	legacy, legacyErr := HandleQueueError(other, func(e *resourcepb.ErrorResult) *resourcepb.ReadResponse {
-		return &resourcepb.ReadResponse{Error: e}
-	})
-	require.NoError(t, legacyErr)
-	requireRPCError(t, queueRPCError(other), legacy.Error)
+	requireRPCError(t, queueRPCError(other), &resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "timeout"})
+
+	for _, tc := range []struct {
+		err  error
+		want codes.Code
+	}{
+		{context.Canceled, codes.Canceled},
+		{context.DeadlineExceeded, codes.DeadlineExceeded},
+	} {
+		t.Run(tc.want.String(), func(t *testing.T) {
+			queueErr := fmt.Errorf("failed to enqueue for tenant stacks-13: %w", tc.err)
+			require.Equal(t, tc.want, status.Code(queueRPCError(queueErr)))
+		})
+	}
 }
 
 // Servers return native status errors without any conversion interceptor, both
@@ -5158,7 +5224,7 @@ func TestQueueRPCError(t *testing.T) {
 func TestServerReturnsStatusErrorsWithoutConversion(t *testing.T) {
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "example.grafana.app", Resource: "widgets", Name: "missing"}
 	want := &resourcepb.ErrorResult{Code: http.StatusNotFound, Message: "missing"}
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
@@ -5192,49 +5258,75 @@ func TestServerReturnsStatusErrorsWithoutConversion(t *testing.T) {
 	})
 }
 
-// bodyErrorBlob is a blob backend that still reports failure in the response.
-type bodyErrorBlob struct {
+// resultBlob is a blob backend that returns fixed results from both calls.
+type resultBlob struct {
 	stubBlobSupport
-	res *resourcepb.ErrorResult
+	putRsp *resourcepb.PutBlobResponse
+	getRsp *resourcepb.GetBlobResponse
+	err    error
 }
 
-func (b *bodyErrorBlob) PutResourceBlob(context.Context, *resourcepb.PutBlobRequest) (*resourcepb.PutBlobResponse, error) {
-	return &resourcepb.PutBlobResponse{Error: b.res}, nil
+func (b *resultBlob) PutResourceBlob(context.Context, *resourcepb.PutBlobRequest) (*resourcepb.PutBlobResponse, error) {
+	return b.putRsp, b.err
 }
 
-// Until every blob backend returns errors, a body failure from the backend is
-// still returned as the call's error rather than as a successful response.
-func TestPutBlobReturnsBackendBodyFailureAsError(t *testing.T) {
-	srv, _, _ := newBlobAuthzTestServer(t, nil)
-	want := &resourcepb.ErrorResult{Code: http.StatusBadRequest, Message: "empty content"}
-	srv.blob = &bodyErrorBlob{res: want}
-	key := &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "playlists", Namespace: "default", Name: "missing"}
-
-	rsp, err := srv.PutBlob(ctxWithUserInNs("default"), &resourcepb.PutBlobRequest{Resource: key})
-	require.Nil(t, rsp)
-	requireRPCError(t, err, want)
+func (b *resultBlob) GetResourceBlob(context.Context, *resourcepb.ResourceKey, *utils.BlobInfo, bool) (*resourcepb.GetBlobResponse, error) {
+	return b.getRsp, b.err
 }
 
-type bodyErrorStatsBackend struct {
-	missingReadBackend
-	result *resourcepb.ResourceStatsResponse
-}
+func TestBlobRPCsReturnBackendFailures(t *testing.T) {
+	const namespace = "default"
+	ctx := ctxWithUserInNs(namespace)
+	missing := &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "playlists", Namespace: namespace, Name: "missing"}
+	existing := &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "playlists", Namespace: namespace, Name: "existing"}
+	newServer := func(t *testing.T, blob BlobSupport) *server {
+		t.Helper()
+		srv, _, _ := newBlobAuthzTestServer(t, nil)
+		// GetBlob only reaches the backend for an existing resource.
+		created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: existing, Value: []byte(`{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":"existing","namespace":"default"},"spec":{"title":"t","interval":"5m","items":[]}}`)})
+		require.NoError(t, err)
+		require.NotNil(t, created)
+		srv.blob = blob
+		return srv
+	}
+	noResponse := &resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "blob backend returned no response"}
+	statusFailure := &resourcepb.ErrorResult{Code: http.StatusBadRequest, Message: "empty content"}
 
-func (b *bodyErrorStatsBackend) GetStats(context.Context, *resourcepb.ResourceStatsRequest) (*resourcepb.ResourceStatsResponse, error) {
-	return b.result, nil
-}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want *resourcepb.ErrorResult
+	}{
+		{"status error keeps code and details", GRPCStatusError(statusFailure), statusFailure},
+		{"plain error becomes internal", errors.New("disk failed"), &resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "disk failed"}},
+		{"nil response becomes internal", nil, noResponse},
+	} {
+		t.Run("PutBlob/"+tc.name, func(t *testing.T) {
+			srv := newServer(t, &resultBlob{err: tc.err})
+			rsp, err := srv.PutBlob(ctx, &resourcepb.PutBlobRequest{Resource: missing})
+			require.Nil(t, rsp)
+			requireRPCError(t, err, tc.want)
+		})
+		t.Run("GetBlob/"+tc.name, func(t *testing.T) {
+			srv := newServer(t, &resultBlob{err: tc.err})
+			rsp, err := srv.GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: existing, Uid: "blob-a"})
+			require.Nil(t, rsp)
+			requireRPCError(t, err, tc.want)
+		})
+	}
 
-func TestGetStatsReturnsBackendBodyFailureAsError(t *testing.T) {
-	want := &resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "stats failed"}
-	backend := &bodyErrorStatsBackend{result: &resourcepb.ResourceStatsResponse{Error: want}}
-	srv, err := NewResourceServer(ResourceServerOptions{Backend: backend})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
-	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
-
-	rsp, err := srv.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: "default"})
-	require.Nil(t, rsp)
-	requireRPCError(t, err, want)
+	t.Run("PutBlob/returns the backend response", func(t *testing.T) {
+		want := &resourcepb.PutBlobResponse{Uid: "blob-a", Size: 2, MimeType: "application/json"}
+		rsp, err := newServer(t, &resultBlob{putRsp: want}).PutBlob(ctx, &resourcepb.PutBlobRequest{Resource: missing})
+		require.NoError(t, err)
+		require.True(t, proto.Equal(want, rsp))
+	})
+	t.Run("GetBlob/returns the backend response", func(t *testing.T) {
+		want := &resourcepb.GetBlobResponse{Value: []byte("{}"), ContentType: "application/json"}
+		rsp, err := newServer(t, &resultBlob{getRsp: want}).GetBlob(ctx, &resourcepb.GetBlobRequest{Resource: existing, Uid: "blob-a"})
+		require.NoError(t, err)
+		require.True(t, proto.Equal(want, rsp))
+	})
 }
 
 func TestGetStatsPassesThroughClientResult(t *testing.T) {
@@ -5243,7 +5335,7 @@ func TestGetStatsPassesThroughClientResult(t *testing.T) {
 	stats.statsError = GRPCStatusError(want)
 	srv, err := NewResourceServer(ResourceServerOptions{Backend: &missingReadBackend{}, SearchClient: stats})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, srv.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, srv.Stop(context.WithoutCancel(t.Context()))) })
 	ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 
 	rsp, err := srv.GetStats(ctx, &resourcepb.ResourceStatsRequest{Namespace: "default"})

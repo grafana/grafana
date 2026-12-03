@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/fullstorydev/grpchan"
 	"github.com/grafana/dskit/backoff"
 	"github.com/grafana/dskit/ring"
 	ringclient "github.com/grafana/dskit/ring/client"
@@ -20,6 +19,7 @@ import (
 	userutils "github.com/grafana/dskit/user"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -54,7 +54,7 @@ func ProvideSearchDistributorServer(tracer trace.Tracer, cfg *setting.Cfg, ring 
 		&resourcepb.ResourceIndex_ServiceDesc,
 		&resourcepb.ManagedObjectIndex_ServiceDesc,
 	} {
-		srv.RegisterService(grpchan.InterceptServer(desc, UnaryErrorResultInterceptor(), nil), s)
+		srv.RegisterService(desc, s)
 	}
 	_, _ = grpcserver.ProvideReflectionService(cfg, provider)
 	s.BasicService = services.NewBasicService(nil, func(ctx context.Context) error {
@@ -153,26 +153,29 @@ func (ds *distributorServer) VectorSearch(ctx context.Context, r *resourcepb.Vec
 	ctx, span := ds.tracing.Start(ctx, "distributor.VectorSearch")
 	defer span.End()
 
+	return distributeVectorQuery(ctx, ds, r.GetKey().GetNamespace(), "VectorSearch", r, true, ResourceClient.VectorSearch)
+}
+
+func distributeVectorQuery[Req, Resp any](ctx context.Context, ds *distributorServer, namespace, method string, r Req, retryUnavailable bool,
+	call func(ResourceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
+) (Resp, error) {
+	var zero Resp
 	// No per-namespace locality — every search pod hits the same pgvector
 	// backend — so pick any healthy instance.
 	rs, err := ds.ring.GetAllHealthy(ds.searchRingRead)
 	if err != nil || len(rs.Instances) == 0 {
-		return nil, fmt.Errorf("no healthy search instances available: %w", err)
-	}
-	var ns string
-	if r.Key != nil {
-		ns = r.Key.Namespace
+		return zero, fmt.Errorf("no healthy search instances available: %w", err)
 	}
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
 		md = make(metadata.MD)
 	}
-	ctx = userutils.InjectOrgID(metadata.NewOutgoingContext(ctx, md), ns)
-	logger := ds.log.New("method", "VectorSearch", "namespace", ns)
+	ctx = userutils.InjectOrgID(metadata.NewOutgoingContext(ctx, md), namespace)
+	logger := ds.log.New("method", method, "namespace", namespace)
 	// Any instance can answer, so a few of them are enough for failover.
 	instances := shuffled(rs.Instances)
 	instances = instances[:min(minDistributeAttempts, len(instances))]
-	resp, _, err := callWithRetries(ctx, logger, ds.clientPool, instances, r, ResourceClient.VectorSearch)
+	resp, _, err := callWithRetries(ctx, logger, ds.clientPool, instances, r, retryUnavailable, call)
 	return resp, err
 }
 
@@ -187,6 +190,10 @@ func (ds *distributorServer) HybridSearch(ctx context.Context, r *resourcepb.Hyb
 	//nolint:staticcheck // Continue routing requests from older clients.
 	if r.GetKey() != nil {
 		ns = r.GetKey().GetNamespace()
+	}
+	if ns == "" {
+		// All cluster queries can charge service quota, including calls without tenant attribution.
+		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, false, ResourceClient.HybridSearch)
 	}
 	return distributeWithFailover(ctx, ds, ns, "HybridSearch", r, ResourceClient.HybridSearch)
 }
@@ -229,8 +236,11 @@ func (ds *distributorServer) RebuildIndexes(ctx context.Context, r *resourcepb.R
 	for _, inst := range rs.Instances {
 		wg.Go(func() {
 			// Every instance must be contacted, so retry the same one instead of failing over.
-			rsp, _, err := callWithRetries(rCtx, logger, ds.clientPool, []ring.InstanceDesc{inst}, r, ResourceClient.RebuildIndexes)
-			if err := ErrorFromResponse(rsp.GetError(), err); err != nil {
+			rsp, _, err := callWithRetries(rCtx, logger, ds.clientPool, []ring.InstanceDesc{inst}, r, true, ResourceClient.RebuildIndexes)
+			if err == nil && rsp == nil {
+				err = status.Error(codes.Internal, "rebuild index request returned no response")
+			}
+			if err != nil {
 				errorCh <- fmt.Errorf("instance %s: rebuild index request returned the error %w", inst.Id, err)
 				return
 			}
@@ -287,7 +297,7 @@ func (ds *distributorServer) RebuildIndexes(ctx context.Context, r *resourcepb.R
 	// Determine if all instances were contacted
 	contactedAllInstances := contactedInstances == expectedInstances && expectedInstances > 0
 
-	// Partial results are not returned with the error, as with the conversion interceptor.
+	// Partial results are not returned with the error; callers must handle err without reading the response.
 	if len(errs) > 0 {
 		return nil, GRPCStatusError(AsErrorResult(errors.Join(errs...)))
 	}
@@ -344,10 +354,20 @@ func distributeWithFailover[Req, Resp any](
 	if !ok {
 		md = make(metadata.MD)
 	}
+	if methodName == "HybridSearch" {
+		md = md.Copy()
+		if _, present := md[hybridSearchCallerIDKey]; !present {
+			if outgoing, ok := metadata.FromOutgoingContext(ctx); ok {
+				if values, present := outgoing[hybridSearchCallerIDKey]; present {
+					md[hybridSearchCallerIDKey] = slices.Clone(values)
+				}
+			}
+		}
+	}
 	outCtx := userutils.InjectOrgID(metadata.NewOutgoingContext(ctx, md), namespace)
 
 	logger := ds.log.New("method", methodName, "namespace", namespace)
-	resp, instID, err := callWithRetries(outCtx, logger, ds.clientPool, shuffled(rs.Instances), req, call)
+	resp, instID, err := callWithRetries(outCtx, logger, ds.clientPool, shuffled(rs.Instances), req, true, call)
 
 	// Set once, after all attempts, because grpc.SetHeader appends values.
 	if err := grpc.SetHeader(ctx, metadata.Pairs("proxied-instance-id", instID)); err != nil {
@@ -367,6 +387,7 @@ func callWithRetries[Req, Resp any](
 	pool *ringclient.Pool,
 	instances []ring.InstanceDesc,
 	req Req,
+	retryUnavailable bool,
 	call func(ResourceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 ) (Resp, string, error) {
 	var (
@@ -398,33 +419,18 @@ func callWithRetries[Req, Resp any](
 			resp, err = call(client.(*RingClient).Client, ctx, req)
 		}
 
-		code, failure := callFailure(resp, err)
+		result := AsErrorResult(err)
 		// A client pool error means we could not connect to the instance.
 		// 429 is not retried: search rate limits are shared by all replicas, and
 		// each retry would use up more of the tenant's limit.
-		retryable := clientErr != nil || code == http.StatusServiceUnavailable
+		retryable := clientErr != nil || (result.GetCode() == http.StatusServiceUnavailable &&
+			(retryUnavailable || result.GetReason() == clusterHybridBeforeQuotaReason))
 		if !retryable || attempt == maxAttempts-1 {
 			break
 		}
-		logger.Warn("search instance failed, retrying", "err", failure, "searchApiInstanceId", inst.Id, "attempt", attempt+1)
+		logger.Warn("search instance failed, retrying", "err", err, "searchApiInstanceId", inst.Id, "attempt", attempt+1)
 	}
 	return resp, instID, err
-}
-
-// callFailure returns the HTTP code and error of a failed call, or 0 and nil
-// on success. Search servers can report errors as a gRPC status or inside the
-// response, depending on their version.
-func callFailure(resp any, err error) (int32, error) {
-	if err != nil {
-		return AsErrorResult(err).GetCode(), err
-	}
-	r, ok := resp.(interface {
-		GetError() *resourcepb.ErrorResult
-	})
-	if !ok || r.GetError() == nil {
-		return 0, nil
-	}
-	return r.GetError().GetCode(), StatusError(r.GetError())
 }
 
 // shuffled returns the instances in random order, which spreads the load

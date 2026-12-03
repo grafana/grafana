@@ -21,6 +21,12 @@ export type InterpolateFunction = (value: string, scopedVars?: ScopedVars, forma
 export interface PanelPluginMeta extends PluginMeta {
   /** Indicates that panel does not issue queries */
   skipDataQuery?: boolean;
+  /**
+   * Start without an automatic query. Users can still add queries explicitly.
+   * Unlike skipDataQuery, this does not disable querying or discard configured queries.
+   * @alpha
+   */
+  skipDefaultQuery?: boolean;
   /** Indicates that the panel implements suggestions */
   suggestions?: boolean;
   /** Indicates that panel should not be available in visualisation picker */
@@ -194,11 +200,20 @@ export type PanelOptionEditorsRegistry = Registry<PanelOptionsEditorItem>;
 
 export interface PanelOptionsEditorProps<TValue> extends StandardEditorProps<TValue> {}
 
-export interface PanelOptionsEditorItem<TOptions = any, TValue = any, TSettings = any>
-  extends OptionsEditorItem<TOptions, TSettings, PanelOptionsEditorProps<TValue>, TValue, TOptions> {}
+export interface PanelOptionsEditorItem<TOptions = any, TValue = any, TSettings = any> extends OptionsEditorItem<
+  TOptions,
+  TSettings,
+  PanelOptionsEditorProps<TValue>,
+  TValue,
+  TOptions
+> {}
 
-export interface PanelOptionsEditorConfig<TOptions, TSettings = any, TValue = any>
-  extends OptionEditorConfig<TOptions, TSettings, TValue, TOptions> {}
+export interface PanelOptionsEditorConfig<TOptions, TSettings = any, TValue = any> extends OptionEditorConfig<
+  TOptions,
+  TSettings,
+  TValue,
+  TOptions
+> {}
 
 /**
  * @internal
