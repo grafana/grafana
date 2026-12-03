@@ -1,13 +1,13 @@
 package v3
 
 import (
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"strings"
 	"testing"
 	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"

@@ -3,7 +3,6 @@ package pluginconfig
 import (
 	"context"
 	"errors"
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +17,7 @@ import (
 	"gopkg.in/ini.v1"
 
 	"github.com/grafana/grafana-azure-sdk-go/v2/azsettings"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"

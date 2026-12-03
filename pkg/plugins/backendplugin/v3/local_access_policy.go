@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 
 	"github.com/grafana/grafana-app-sdk/app"
 )

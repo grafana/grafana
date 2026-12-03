@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"os"
 	"sync"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 )
 
 // localTokenTTL is the lifetime for the existing service and subject-token flows.

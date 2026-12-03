@@ -2,10 +2,10 @@ package pluginauth
 
 import (
 	"errors"
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"

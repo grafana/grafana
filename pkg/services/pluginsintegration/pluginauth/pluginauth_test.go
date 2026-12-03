@@ -1,12 +1,12 @@
 package pluginauth
 
 import (
-	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
 
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
