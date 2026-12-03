@@ -98,7 +98,7 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
-	s.middleware = middlewareEnabled(cfg, features)
+	s.middleware = MiddlewareEnabled(cfg, features)
 	if lifecycle, ok := loader.(services.Service); ok {
 		s.loaderLifecycle = lifecycle
 		s.loaderFailures = services.NewFailureWatcher()
@@ -118,6 +118,12 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 // router's first reconcile.
 func (s *Service) SetUpstream(handler http.Handler) {
 	s.upstream.set(handler)
+}
+
+// MiddlewareEnabled reports whether the router serves API groups ahead of the
+// embedded API server, as MiddlewareEnabled decided at startup.
+func (s *Service) MiddlewareEnabled() bool {
+	return s.middleware
 }
 
 // RegisterTargetRoutes enables the service and mounts it on the dskit module server.

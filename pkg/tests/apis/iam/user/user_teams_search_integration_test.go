@@ -1,7 +1,6 @@
 package user
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -66,7 +65,7 @@ func TestIntegrationUserTeams(t *testing.T) {
 }
 
 func doUserTeamsTests(t *testing.T, helper *apis.K8sTestHelper) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgNS := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 
 	userClient := helper.GetResourceClient(apis.ResourceClientArgs{

@@ -105,46 +105,54 @@ test.describe('Dashboard panels cross-tab drag and drop', { tag: ['@dashboards']
     });
 
     // Today Escape does not cancel a panel drag: the release still commits the move
-    test.fixme(
-      'keeps the panel in place when the drag is cancelled with Escape',
-      async ({ page, request, selectors, controls, tabs, panels }) => {
-        await openDashboard(page, request, selectors);
-        await controls.enterEditMode();
-        const boxesBefore = await getTab1PanelBoxes(panels);
+    test.fixme('keeps the panel in place when the drag is cancelled with Escape', async ({
+      page,
+      request,
+      selectors,
+      controls,
+      tabs,
+      panels,
+    }) => {
+      await openDashboard(page, request, selectors);
+      await controls.enterEditMode();
+      const boxesBefore = await getTab1PanelBoxes(panels);
 
-        await test.step('Drag P1 over P3, press Escape, then release', async () => {
-          const drag = await startPointerDrag(page, 'panel "P1"', panels.getHeader('P1'));
-          await drag.moveTo(panels.getHeader('P3'));
-          await drag.pressEscape();
-          await drag.drop();
-        });
+      await test.step('Drag P1 over P3, press Escape, then release', async () => {
+        const drag = await startPointerDrag(page, 'panel "P1"', panels.getHeader('P1'));
+        await drag.moveTo(panels.getHeader('P3'));
+        await drag.pressEscape();
+        await drag.drop();
+      });
 
-        await expectTab1Unchanged({ tabs, panels }, boxesBefore);
-        await expect(controls.getUndoButton()).toBeDisabled();
-      }
-    );
+      await expectTab1Unchanged({ tabs, panels }, boxesBefore);
+      await expect(controls.getUndoButton()).toBeDisabled();
+    });
 
     // Today a release outside the viewport never ends the drag: the panel is left floating off-screen
-    test.fixme(
-      'keeps the panel in place when it is dropped outside the browser viewport',
-      async ({ page, request, selectors, controls, tabs, panels }) => {
-        await openDashboard(page, request, selectors);
-        await controls.enterEditMode();
-        const boxesBefore = await getTab1PanelBoxes(panels);
+    test.fixme('keeps the panel in place when it is dropped outside the browser viewport', async ({
+      page,
+      request,
+      selectors,
+      controls,
+      tabs,
+      panels,
+    }) => {
+      await openDashboard(page, request, selectors);
+      await controls.enterEditMode();
+      const boxesBefore = await getTab1PanelBoxes(panels);
 
-        // straight to the left, so the pointer leaves the viewport without crossing other panels
-        await dragAndDrop(
-          page,
-          'panel "P1"',
-          panels.getHeader('P1'),
-          'a point past the left edge of the viewport',
-          async () => ({ x: -50, y: boxesBefore[0].y + 10 })
-        );
+      // straight to the left, so the pointer leaves the viewport without crossing other panels
+      await dragAndDrop(
+        page,
+        'panel "P1"',
+        panels.getHeader('P1'),
+        'a point past the left edge of the viewport',
+        async () => ({ x: -50, y: boxesBefore[0].y + 10 })
+      );
 
-        await expectTab1Unchanged({ tabs, panels }, boxesBefore);
-        await expect(controls.getUndoButton()).toBeDisabled();
-      }
-    );
+      await expectTab1Unchanged({ tabs, panels }, boxesBefore);
+      await expect(controls.getUndoButton()).toBeDisabled();
+    });
   });
 
   test('opens a hovered tab after the activation delay and drops the panel into it', async ({

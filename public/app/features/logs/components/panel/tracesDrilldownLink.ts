@@ -7,10 +7,9 @@ import {
   textUtil,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { HOSTED_TRACES_APP_ID } from 'app/core/appPluginIds';
 
 import { getTraceIdFromTempoQuery } from './links';
-
-const TRACES_DRILLDOWN_APP_ID = 'grafana-exploretraces-app';
 
 export function isExploreTempoTraceLink(link: LinkModel): boolean {
   const query = link.interpolatedParams?.query;
@@ -51,7 +50,7 @@ export function resolveTracesDrilldownLinks<T extends LinkModel>(
   links: readonly T[],
   extensionLinks: PluginExtensionLink[]
 ): readonly T[] {
-  const extension = extensionLinks.find((item) => item.pluginId === TRACES_DRILLDOWN_APP_ID && item.path);
+  const extension = extensionLinks.find((item) => item.pluginId === HOSTED_TRACES_APP_ID && item.path);
   const path = extension?.path;
   if (!extension || !path) {
     return links;

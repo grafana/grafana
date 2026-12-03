@@ -5,7 +5,13 @@ import { sharedWithMeFolder, wellFormedDashboard, wellFormedFolder } from '../fi
 import { fullyLoadedViewItemCollection } from '../fixtures/state.fixtures';
 import { type BrowseDashboardsState } from '../types';
 
-import { fetchNextChildrenPageFulfilled, setAllSelection, setFolderOpenState, setItemSelectionState } from './reducers';
+import {
+  fetchNextChildrenPageFulfilled,
+  setAllSelection,
+  setFolderOpenState,
+  setItemSelectionState,
+  setItemsSelectionState,
+} from './reducers';
 
 function createInitialState(): BrowseDashboardsState {
   return {
@@ -193,6 +199,26 @@ describe('browse-dashboards reducers', () => {
       setFolderOpenState(state, { type: 'setFolderOpenState', payload: { folderUID, isOpen: true } });
 
       expect(state.openFolders).toEqual({ [folderUID]: true });
+    });
+  });
+
+  describe('setItemsSelectionState', () => {
+    it('selects several items and updates the select-all flag once', () => {
+      const dashboards = [wellFormedDashboard(1).item, wellFormedDashboard(2).item];
+      const state = createInitialState();
+      state.rootItems = fullyLoadedViewItemCollection(dashboards);
+
+      setItemsSelectionState(state, {
+        type: 'setItemsSelectionState',
+        payload: { items: dashboards, isSelected: true },
+      });
+
+      expect(state.selectedItems).toEqual({
+        $all: true,
+        dashboard: { [dashboards[0].uid]: true, [dashboards[1].uid]: true },
+        folder: {},
+        panel: {},
+      });
     });
   });
 

@@ -392,8 +392,11 @@ func TestLexicalHitsFromResponseRejectsMalformedFieldValues(t *testing.T) {
 
 func TestValidateHybridSearchRequest(t *testing.T) {
 	validate := func(req *resourcepb.HybridSearchRequest) error {
-		_, err := parseHybridSearchRequest(req)
-		return err
+		keys, err := hybridSearchKeys(req)
+		if err != nil {
+			return err
+		}
+		return validateHybridSearchQuery(req, len(keys))
 	}
 	valid := func() *resourcepb.HybridSearchRequest {
 		return &resourcepb.HybridSearchRequest{Key: hybridKey(), Query: "q"}
@@ -892,8 +895,8 @@ func TestHybridSearch_LexicalOnlyErrors(t *testing.T) {
 		{name: "empty query", ctx: authedCtx(), want: codes.InvalidArgument},
 		{name: "unsupported filter", ctx: authedCtx(), query: "q",
 			filters: []*resourcepb.Requirement{{Key: "tags", Values: []string{"x"}}}, want: codes.InvalidArgument},
-		{name: "unauthenticated", ctx: context.Background(), query: "q", want: codes.Unauthenticated},
-		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(context.Background(),
+		{name: "unauthenticated", ctx: t.Context(), query: "q", want: codes.Unauthenticated},
+		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other-tenant", Type: authlib.TypeUser}),
 			query: "q", want: codes.PermissionDenied},
 		{name: "lexical failure", ctx: authedCtx(), query: "q", lexErr: errors.New("index unavailable"), want: codes.Internal},
