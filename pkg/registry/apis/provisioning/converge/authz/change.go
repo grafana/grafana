@@ -22,8 +22,9 @@ const (
 	// ProvenanceObserved is a location read from Grafana storage.
 	ProvenanceObserved Provenance = "observed"
 	// ProvenanceResolved is a destination resolved from another trusted source. A
-	// destination the same change set creates is given as its nearest existing
-	// ancestor, because the access client only knows stored folders.
+	// destination in a folder the same change set creates is given as that
+	// folder's nearest existing ancestor, with Location.Ancestor set, because the
+	// access client only knows stored folders.
 	ProvenanceResolved Provenance = "resolved"
 )
 
@@ -37,10 +38,15 @@ type Location struct {
 	// not folder-scoped.
 	Folder     string
 	Provenance Provenance
+	// Ancestor marks a destination in a folder the same change set creates:
+	// Folder is then that folder's nearest existing ancestor, and an update
+	// with this destination is a move even when Folder is its current folder.
+	// It needs ProvenanceResolved.
+	Ancestor bool
 }
 
 // Change is one change to one resource. A move is an update whose From and To
-// folders differ.
+// folders differ, or whose To is an Ancestor.
 type Change struct {
 	// ID identifies the change within its ChangeSet; decisions are keyed by it.
 	ID string
@@ -62,7 +68,7 @@ type Change struct {
 
 // isMove must only be called on a valid change.
 func (c Change) isMove() bool {
-	return c.Action == ActionUpdate && c.From.Folder != c.To.Folder
+	return c.Action == ActionUpdate && (c.To.Ancestor || c.From.Folder != c.To.Folder)
 }
 
 // clone copies the locations and references, so that the copy does not share

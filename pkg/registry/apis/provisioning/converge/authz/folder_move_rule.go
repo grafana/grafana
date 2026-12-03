@@ -69,10 +69,11 @@ func (FolderMoveRule) Allowed(_ authlib.AuthInfo, c Change, results map[string]b
 }
 
 // isFolderMove follows the folder API, which treats both root forms as the
-// same parent; storage, and the probes, keep the folders as written.
+// same parent; storage, and the probes, keep the folders as written. A folder
+// the same change set creates is always a new parent.
 func isFolderMove(c Change) bool {
 	return c.Resource == folderResource && c.Action == ActionUpdate &&
-		folder.ToLegacyFolderUID(c.From.Folder) != folder.ToLegacyFolderUID(c.To.Folder)
+		(c.To.Ancestor || folder.ToLegacyFolderUID(c.From.Folder) != folder.ToLegacyFolderUID(c.To.Folder))
 }
 
 // tier is the Viewer, Editor or Admin level a requester holds on a folder.

@@ -275,7 +275,7 @@ func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	}}
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
-		{ID: "dashboard", Action: ActionCreate, Resource: dashboards, Name: "dash", To: resolved("team")},
+		{ID: "dashboard", Action: ActionCreate, Resource: dashboards, Name: "dash", To: ancestor("team")},
 	}}
 
 	authorized, err := NewAuthorizer(client, nil).Authorize(t.Context(), alice, cs)
@@ -283,6 +283,49 @@ func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	require.Len(t, authorized.Changes(), 2)
 	for _, batch := range client.batches {
 		for _, check := range batch.Checks {
+			require.Equal(t, "team", check.Folder)
+		}
+	}
+}
+
+// A dashboard moved from a folder into a folder the same set creates there
+// needs create in that folder as well as update.
+func TestAuthorizerMovesIntoAFolderOfTheSameSet(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
+		{ID: "dashboard", Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: ancestor("team")},
+	}}
+
+	for _, canCreate := range []bool{true, false} {
+		client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
+			return c.Resource == folderResource.Resource || c.Verb == utils.VerbUpdate || canCreate
+		}}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"folder": true, "dashboard": canCreate}, decision.Allowed)
+	}
+}
+
+// A folder moved from a folder into a folder the same set creates there gets
+// the destination checks of both default rules, in that folder.
+func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "new", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
+		{ID: "child", Action: ActionUpdate, Resource: folderResource, Name: "child", From: observed("team"), To: ancestor("team")},
+	}}
+
+	for _, canCreateChild := range []bool{true, false} {
+		client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
+			return c.Verb != utils.VerbCreate || c.Name != "child" || canCreateChild
+		}}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"new": true, "child": canCreateChild}, decision.Allowed)
+
+		require.Len(t, client.batches, 1)
+		checks := client.batches[0].Checks
+		require.Len(t, checks, 1+2+1+2*len(tierVerbs), "create of new, storage move checks, folder move checks")
+		for _, check := range checks {
 			require.Equal(t, "team", check.Folder)
 		}
 	}

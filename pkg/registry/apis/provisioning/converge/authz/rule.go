@@ -187,11 +187,14 @@ func validate(c Change) error {
 
 	// The current location is the stored folder, as storage checks it; only a
 	// destination may come from another trusted source.
-	if c.From != nil && c.From.Provenance != ProvenanceObserved {
+	if c.From != nil && (c.From.Provenance != ProvenanceObserved || c.From.Ancestor) {
 		return fmt.Errorf("%w: current location is not read from storage", ErrInvalidChange)
 	}
 	if c.To != nil && !c.To.Provenance.trusted() {
 		return fmt.Errorf("%w: destination is not trusted", ErrInvalidChange)
+	}
+	if c.To != nil && c.To.Ancestor && c.To.Provenance != ProvenanceResolved {
+		return fmt.Errorf("%w: ancestor destination is not resolved", ErrInvalidChange)
 	}
 	return nil
 }
