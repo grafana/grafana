@@ -41,10 +41,6 @@ import { useDeleteTeam, useGetTeams } from './hooks';
 
 type Cell<T extends keyof TeamWithRoles = keyof TeamWithRoles> = CellProps<TeamWithRoles, TeamWithRoles[T]>;
 
-interface State {
-  roleOptions: Role[];
-}
-
 // this is dummy data to pass to the table while the real data is loading
 const skeletonData: TeamWithRoles[] = new Array(3).fill(null).map((_, index) => ({
   id: index,

@@ -23,10 +23,6 @@ import { type Playlist, useGetPlaylistQuery, useReplacePlaylistMutation } from '
 import { PlaylistForm } from './PlaylistForm';
 import { PLAYLISTS_URL } from './utils';
 
-interface RouteParams {
-  uid: string;
-}
-
 export const PlaylistEditPage = () => {
   const { uid = '' } = useParams();
   const { data, isLoading, isError, error } = useGetPlaylistQuery({ name: uid });

@@ -30,7 +30,6 @@ import { ProvisioningAwareFolderPicker } from 'app/features/provisioning/compone
 import { useRulesSourcesWithRuler } from '../../hooks/useRuleSourcesWithRuler';
 import { getAlertRulesNavId } from '../../navigation/useAlertRulesNav';
 import { type Folder } from '../../types/rule-form';
-import { DataSourceType } from '../../utils/datasource';
 import { DOCS_URL_ALERTING_MIGRATION } from '../../utils/docs';
 import { stringifyErrorLike } from '../../utils/misc';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
@@ -56,8 +55,6 @@ export interface ImportFormValues {
   ruleGroup?: string;
   targetDatasourceUID?: string;
 }
-
-const supportedImportTypes: string[] = [DataSourceType.Prometheus, DataSourceType.Loki];
 
 const ImportToGMARules = () => {
   const formAPI = useForm<ImportFormValues>({

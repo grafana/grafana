@@ -5,15 +5,12 @@ import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks'
 import { Page } from 'app/core/components/Page/Page';
 import { useNavModel } from 'app/features/browse-dashboards/hooks/useNavModel';
 
-import { type GrafanaRouteComponentProps } from '../../core/navigation/types';
 import { LibraryPanelsSearch } from '../library-panels/components/LibraryPanelsSearch/LibraryPanelsSearch';
 import { OpenLibraryPanelModal } from '../library-panels/components/OpenLibraryPanelModal/OpenLibraryPanelModal';
 import { type LibraryElementDTO } from '../library-panels/types';
 
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
 import { FolderPageTitle } from './components/FolderPageTitle';
-
-interface OwnProps extends GrafanaRouteComponentProps<{ uid: string }> {}
 
 function BrowseFolderLibraryPanelsPage() {
   const { uid: folderUID = '' } = useParams();

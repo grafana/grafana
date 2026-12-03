@@ -5,15 +5,12 @@ import { map, mergeMap } from 'rxjs/operators';
 
 import {
   type DataFrame,
-  DataTransformerID,
   FieldType,
   getFieldDisplayName,
   type KeyValue,
   type SelectableValue,
   standardTransformersRegistry,
-  type TransformerRegistryItem,
   type TransformerUIProps,
-  TransformerCategory,
   FieldMatcherID,
 } from '@grafana/data';
 import {
@@ -25,9 +22,6 @@ import {
 import { t } from '@grafana/i18n';
 import { getTemplateSrv } from '@grafana/runtime';
 import { InlineField, InlineSwitch, Input, Select } from '@grafana/ui';
-
-import darkImage from '../../images/dark/calculateField.svg';
-import lightImage from '../../images/light/calculateField.svg';
 
 import { BinaryOperationOptionsEditor } from './BinaryOperationOptionsEditor';
 import { CumulativeOptionsEditor } from './CumulativeOptionsEditor';
@@ -275,20 +269,3 @@ export const CalculateFieldTransformerEditor = (props: CalculateFieldTransformer
     </>
   );
 };
-
-const getCalculateFieldTransformRegistryItem: () => TransformerRegistryItem<CalculateFieldTransformerOptions> = () => ({
-  id: DataTransformerID.calculateField,
-  editor: CalculateFieldTransformerEditor,
-  transformation: standardTransformersRegistry.get('calculateField').transformation,
-  name: t(
-    'transformers.get-calculate-field-transform-registry-item.name.add-field-from-calculation',
-    'Add field from calculation'
-  ),
-  description: t(
-    'transformers.get-calculate-field-transform-registry-item.description.values-calculate-field',
-    'Use the row values to calculate a new field.'
-  ),
-  categories: new Set([TransformerCategory.CalculateNewFields]),
-  imageDark: darkImage,
-  imageLight: lightImage,
-});
