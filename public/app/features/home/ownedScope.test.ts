@@ -68,19 +68,19 @@ describe('ownedNamespaces', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0].uid).toBe('grafanacloud-knowledgegraph');
     expect(requests[0].query).toBe(
-      'MATCH (u:User {email: "jo@example.com"})<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "jo@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
     );
     expect(requests[0].end - requests[0].start).toBe(3_600_000);
   });
 
-  it('splices the email into the query as an escaped string literal', async () => {
-    jest.replaceProperty(contextSrv.user, 'email', 'o"brien\\@example.com');
+  it('splices the email into the query as an escaped, lower-cased string literal', async () => {
+    jest.replaceProperty(contextSrv.user, 'email', 'O"Brien\\@Example.com');
     const requests = mockOwnedNamespaces([]);
 
     await ownedNamespaces();
 
     expect(requests[0].query).toBe(
-      'MATCH (u:User {email: "o\\"brien\\\\@example.com"})<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "o\\"brien\\\\@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
     );
   });
 
@@ -91,7 +91,7 @@ describe('ownedNamespaces', () => {
     await ownedNamespaces();
 
     expect(requests[0].query).toBe(
-      'MATCH (u:User {email: "owner@example.com"})<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "owner@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
     );
   });
 

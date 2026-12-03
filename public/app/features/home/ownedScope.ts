@@ -18,10 +18,10 @@ const KNOWLEDGE_GRAPH_DATASOURCE_TYPE = 'grafana-knowledgegraph-datasource';
 // The Cypher endpoint gives up after 2s, and the alerts list waits on this lookup.
 const OWNED_SCOPE_TIMEOUT_MS = 2000;
 
-// The largest LIMIT the Cypher endpoint accepts.
+// The endpoint rejects a LIMIT above the stack's row cap, which is 300 unless the stack raises it.
 const MAX_OWNED_NAMESPACES = 300;
 
-// The endpoint requires a time window; the last hour is the Knowledge Graph's own default.
+// The endpoint requires a time window and has no default; the last hour is what Knowledge Graph tooling defaults to.
 const GRAPH_WINDOW_MS = 60 * 60 * 1000;
 
 /**
@@ -51,10 +51,12 @@ async function resolveOwnedNamespaces(): Promise<string[]> {
     }
 
     // Namespaces owned by any team or group the user belongs to. Each identity source syncs its own
-    // user node to the graph, and the email is the one property they share. The endpoint takes no
-    // parameters, so the email goes in as a JSON-escaped, double-quoted literal.
+    // user node to the graph, and the email is the one property they share, in whatever casing the
+    // source keeps: both sides are lower-cased. The endpoint takes no parameters, so the email goes
+    // in as a JSON-escaped, double-quoted literal.
     const query =
-      `MATCH (u:User {email: ${JSON.stringify(email)}})<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) ` +
+      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) ' +
+      `WHERE toLower(u.email) = ${JSON.stringify(email.toLowerCase())} ` +
       `RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT ${MAX_OWNED_NAMESPACES}`;
 
     const response = await withDeadline(OWNED_SCOPE_TIMEOUT_MS, undefined, (signal) =>
