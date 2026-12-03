@@ -177,6 +177,8 @@ export interface Props {
   getRowContextQuery?: GetRowContextQueryFn;
   isCustomGrammar?: boolean;
   isLabelFilterActive?: (key: string, value: string, refId?: string) => Promise<boolean>;
+  /** When set, loading more is disabled and this replaces the "Scroll to load more" message. */
+  loadMoreDisabledMessage?: ReactNode;
   logs: LogRowModel[];
   logLineMenuCustomItems?: LogLineMenuCustomItem[];
   logsMeta?: LogsMetaItem[];
@@ -226,6 +228,7 @@ export const LogListContextProvider = ({
   isCustomGrammar,
   isLabelFilterActive,
   getRowContextQuery,
+  loadMoreDisabledMessage,
   logs,
   logLineMenuCustomItems,
   logsMeta,
@@ -648,6 +651,7 @@ export const LogListContextProvider = ({
         isCustomGrammar,
         isLabelFilterActive,
         getRowContextQuery,
+        loadMoreDisabledMessage,
         logSupportsContext,
         logLineMenuCustomItems,
         logOptionsStorageKey,

@@ -1,5 +1,5 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, firstValueFrom, interval, Observable, of, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, interval, Observable, of, Subject, throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
@@ -21,7 +21,7 @@ import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import config from 'app/core/config';
 import { dataFrameToLogsModel, queryLogsSample, queryLogsVolume } from 'app/features/logs/logsModel';
 import { LokiQueryDirection, SupportingQueryType } from 'app/features/loki-helpers/types';
-import { type ExploreItemState } from 'app/types/explore';
+import { type ExploreItemState, type ExplorePanelData } from 'app/types/explore';
 import { type StoreState, type ThunkDispatch } from 'app/types/store';
 
 import { reducerTester } from '../../../../test/core/redux/reducerTester';
@@ -32,6 +32,7 @@ import { makeLogs } from '../mocks/makeLogs';
 import { supplementaryQueryTypes } from '../utils/supplementaryQueries';
 
 import { saveCorrelationsAction } from './explorePane';
+import { splitClose } from './main';
 import {
   addQueryRowAction,
   addResultsToCache,
@@ -56,7 +57,7 @@ import {
 } from './query';
 import { createDefaultInitialState } from './testHelpers';
 import * as queryStateUtils from './utils';
-import { makeExplorePaneState } from './utils';
+import { createCacheKey, makeExplorePaneState } from './utils';
 
 jest.mock('app/features/logs/logsModel');
 
@@ -425,8 +426,9 @@ describe('runLoadMoreLogsQueries', () => {
     expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
   });
 
+  const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' as const } };
+
   it('merges a real Done response into the existing series', async () => {
-    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' } };
     const { dispatch, getState, query } = setup();
     query.mockReturnValue(of({ data: [newFrame], state: LoadingState.Done }));
 
@@ -437,6 +439,56 @@ describe('runLoadMoreLogsQueries', () => {
     expect(getState().explore.panes.left!.queryResponse.series).toEqual([newFrame]);
     expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
     expect(getState().explore.panes.left!.logsResultChangeSource).toBe('loadMore');
+  });
+
+  it('marks the pane loading before awaiting correlations data', async () => {
+    const { dispatch, getState } = setup();
+
+    const loadMore = dispatch(
+      runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } })
+    );
+
+    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+    await loadMore;
+  });
+
+  it('keeps logs that land while it is in flight, merging its page onto them', async () => {
+    const { dispatch, getState, query } = setup();
+    const response = new Subject<DataQueryResponse>();
+    query.mockReturnValue(response);
+    const seriesRefIds = () => getState().explore.panes.left!.queryResponse.series.map((frame) => frame.refId);
+
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+    dispatch(
+      queryStreamUpdatedAction({
+        exploreId: 'left',
+        response: { ...getState().explore.panes.left!.queryResponse, series: [{ ...newFrame, refId: 'X' }] },
+      })
+    );
+
+    response.next({ data: [], state: LoadingState.Loading });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seriesRefIds()).toEqual(['X']);
+
+    response.next({ data: [newFrame], state: LoadingState.Done });
+    response.complete();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seriesRefIds()).toEqual(['X', 'A']);
+  });
+
+  it('ends without a notification when its pane closes before the response arrives', async () => {
+    const { dispatch, getState, query } = setup();
+    const response = new Subject<DataQueryResponse>();
+    query.mockReturnValue(response);
+
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+    dispatch(splitClose('left'));
+    response.next({ data: [newFrame], state: LoadingState.Done });
+    response.complete();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getState().explore.panes.left).toBeUndefined();
+    expect(Object.values(getState().appNotifications.byId)).toEqual([]);
   });
 });
 
@@ -471,7 +523,7 @@ describe('includeAdditionalLogs', () => {
   const mockRow = (rowId: string): LogRowModel => ({ dataFrame: { refId: 'A' }, rowId }) as unknown as LogRowModel;
   const baselineRows = [mockRow('baseline-0'), mockRow('baseline-1')];
 
-  function setupWithBaseline() {
+  function setupWithBaseline(loadingState = LoadingState.Done) {
     // Shared by reference between the pane's top-level field and queryResponse, matching a real dispatch.
     const logsResult = {
       hasUniqueLabels: false,
@@ -490,7 +542,7 @@ describe('includeAdditionalLogs', () => {
             includedAdditionalLogsCount: 0,
             logsResult,
             queryResponse: {
-              state: LoadingState.Done,
+              state: loadingState,
               request: { intervalMs: 1000 },
               series: [stubLogsFrame],
               logsFrames: [{ refId: 'A' }],
@@ -710,6 +762,106 @@ describe('includeAdditionalLogs', () => {
 
     expect(teardownFrames).toHaveBeenCalledTimes(1);
   });
+
+  it('completes without subscribing to frames$ while the pane is loading', () => {
+    const { dispatch } = setupWithBaseline(LoadingState.Loading);
+    const subscribeToFrames = jest.fn();
+    const observer = { next: jest.fn(), complete: jest.fn() };
+
+    dispatch(
+      includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(subscribeToFrames) })
+    ).subscribe(observer);
+
+    expect(observer.complete).toHaveBeenCalledTimes(1);
+    expect(observer.next).not.toHaveBeenCalled();
+    expect(subscribeToFrames).not.toHaveBeenCalled();
+  });
+
+  it('is cancelled by cancelQueries for its pane, unsubscribing frames$', () => {
+    const { dispatch } = setupWithBaseline();
+    const teardownFrames = jest.fn();
+    const observer = { next: jest.fn(), complete: jest.fn() };
+
+    dispatch(
+      includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(() => teardownFrames) })
+    ).subscribe(observer);
+    dispatch(cancelQueries('left'));
+
+    expect(observer.complete).toHaveBeenCalledTimes(1);
+    expect(observer.next).not.toHaveBeenCalled();
+    expect(teardownFrames).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not cancelled by cancelQueries for another pane', () => {
+    const { dispatch } = configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: { ...defaultInitialState.explore.panes.left, correlations: [] },
+          right: { ...defaultInitialState.explore.panes.left, correlations: [] },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+    const teardownFrames = jest.fn();
+
+    const subscription = dispatch(
+      includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(() => teardownFrames) })
+    ).subscribe();
+    dispatch(cancelQueries('right'));
+
+    expect(subscription.closed).toBe(false);
+    expect(teardownFrames).not.toHaveBeenCalled();
+    subscription.unsubscribe();
+  });
+
+  it.each([
+    { path: 'network', preserveCache: false },
+    { path: 'cache', preserveCache: true },
+  ])(
+    "is cancelled when a new query's $path results land, if it started after that query's cancelQueries",
+    async ({ preserveCache }) => {
+      const { dispatch, getState } = setupWithBaseline();
+      const graphFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'graph' as const } };
+      jest
+        .mocked(getState().explore.panes.left!.datasourceInstance!.query)
+        .mockReturnValueOnce(of({ data: [graphFrame] }));
+      // Only read when preserveCache is set; otherwise runQueries clears it.
+      getState().explore.panes.left!.cache = [
+        {
+          key: createCacheKey({ from: testRange.from.valueOf(), to: testRange.to.valueOf() }),
+          value: { series: [graphFrame], state: LoadingState.Done } as unknown as ExplorePanelData,
+        },
+      ];
+      // Holds runQueries between its cancelQueries and its results.
+      let releaseCorrelations!: () => void;
+      jest.mocked(queryStateUtils.getCorrelationsData).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseCorrelations = () =>
+              resolve({
+                defaultCorrelationEditorDatasource: undefined,
+                scopedVars: {},
+                showCorrelationEditorLinks: false,
+              });
+          })
+      );
+      const run = dispatch(runQueries({ exploreId: 'left', preserveCache }));
+
+      const teardownFrames = jest.fn();
+      const observer = { next: jest.fn(), complete: jest.fn() };
+      dispatch(
+        includeAdditionalLogs({ exploreId: 'left', frames$: new Observable<DataFrame[]>(() => teardownFrames) })
+      ).subscribe(observer);
+      expect(observer.complete).not.toHaveBeenCalled();
+      releaseCorrelations();
+      await run;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(observer.complete).toHaveBeenCalledTimes(1);
+      expect(observer.next).not.toHaveBeenCalled();
+      expect(teardownFrames).toHaveBeenCalledTimes(1);
+    }
+  );
 });
 
 describe('includeAdditionalLogs / queryStreamUpdatedAction reducer', () => {

@@ -25,7 +25,7 @@ import { t } from '@grafana/i18n';
 import { getDataSourceInstance } from '@grafana/runtime';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
-import { PanelChrome } from '@grafana/ui';
+import { PanelChrome, Spinner } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type ExploreItemState } from 'app/types/explore';
@@ -180,6 +180,7 @@ const LogsContainer = memo(function LogsContainer({
   );
 
   const includeInFlightRef = useRef(false);
+  const [includingAdditionalLogs, setIncludingAdditionalLogs] = useState(false);
   const unmount$ = useMemo(() => new Subject<void>(), []);
   useEffect(() => () => unmount$.next(), [unmount$]);
 
@@ -192,11 +193,13 @@ const LogsContainer = memo(function LogsContainer({
           return EMPTY;
         }
         includeInFlightRef.current = true;
+        setIncludingAdditionalLogs(true);
         return includeAdditionalLogs({ exploreId, frames$ }).pipe(
           // Closing the pane cancels the include, aborting the fetch.
           takeUntil(unmount$),
           finalize(() => {
             includeInFlightRef.current = false;
+            setIncludingAdditionalLogs(false);
           })
         );
       }).pipe(
@@ -205,6 +208,16 @@ const LogsContainer = memo(function LogsContainer({
       ),
     [exploreId, includeAdditionalLogs, unmount$]
   ) satisfies IncludeAdditionalLogs;
+
+  const loadMoreDisabledMessage = useMemo(
+    () =>
+      includingAdditionalLogs ? (
+        <>
+          {t('explore.logs-container.including-additional-logs', 'Including additional logs...')} <Spinner inline />
+        </>
+      ) : undefined,
+    [includingAdditionalLogs]
+  );
 
   const getLogRowContext = useCallback(
     async (row: LogRowModel, origRow: LogRowModel, options: LogRowContextOptions): Promise<DataQueryResponse> => {
@@ -355,7 +368,10 @@ const LogsContainer = memo(function LogsContainer({
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
           loadMoreLogs={handleLoadMoreLogs}
-          includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
+          loadMoreDisabledMessage={loadMoreDisabledMessage}
+          includeAdditionalLogs={
+            timeMachineEnabled && !loading && !includingAdditionalLogs ? handleIncludeAdditionalLogs : undefined
+          }
           logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
           onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
