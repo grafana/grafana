@@ -65,11 +65,11 @@ func tlsStatus(t *testing.T, srv *httptest.Server, keys map[string]string) (int,
 	}
 	cfg, err := readRouterProxyConfig(cfgWithSwagger(t, conf))
 	require.NoError(t, err)
-	base, err := newRouterTransport(cfg)
+	base, err := newRouterTransport(cfg, "", log.NewNopLogger())
 	if err != nil {
 		return 0, err
 	}
-	p := newRouterProxyWithExchanger(cfg, &fakeExchanger{}, base, nil, log.NewNopLogger())
+	p := newRouterProxyWithExchanger(cfg, &fakeExchanger{}, base, base, nil, log.NewNopLogger())
 
 	rec := httptest.NewRecorder()
 	p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, routerStatusPath, nil))
@@ -142,9 +142,11 @@ func TestRouterPodsTLSServerName(t *testing.T) {
 		}
 		cfg, err := readRouterProxyConfig(cfgWithSwagger(t, keys))
 		require.NoError(t, err)
-		base, err := newRouterTransport(cfg)
+		base, err := newRouterTransport(cfg, "", log.NewNopLogger())
 		require.NoError(t, err)
-		p := newRouterProxyWithExchanger(cfg, &fakeExchanger{}, base, &fakeResolver{addrs: []string{"127.0.0.1"}}, log.NewNopLogger())
+		podBase, err := newRouterTransport(cfg, cfg.PodsTLSServerName, log.NewNopLogger())
+		require.NoError(t, err)
+		p := newRouterProxyWithExchanger(cfg, &fakeExchanger{}, base, podBase, &fakeResolver{addrs: []string{"127.0.0.1"}}, log.NewNopLogger())
 
 		rec := httptest.NewRecorder()
 		p.withPods(http.HandlerFunc(p.ServeHTTP)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pods/127.0.0.1"+routerStatusPath, nil))
@@ -154,4 +156,68 @@ func TestRouterPodsTLSServerName(t *testing.T) {
 	require.Equal(t, http.StatusOK, pod(""), "the certificate is for the IP")
 	require.Equal(t, http.StatusOK, pod("example.com"), "a name the certificate is for")
 	require.Equal(t, http.StatusBadGateway, pod("other.example"), "a name it isn't for")
+}
+
+// cert-manager rotates the certificate by updating the mounted file, so the CA
+// is followed without a restart.
+func TestRouterTransportFollowsCAFile(t *testing.T) {
+	router := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("from router"))
+	}))
+	t.Cleanup(router.Close)
+
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	set := func(src string) {
+		data, err := os.ReadFile(src)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(caFile, data, 0o600))
+	}
+	set(writeUnrelatedCert(t))
+
+	cfg, err := readRouterProxyConfig(cfgWithSwagger(t, map[string]string{
+		"router_url":                 router.URL,
+		"router_token_exchange_url":  "http://exchange.invalid",
+		"router_access_policy_token": "policy",
+		"router_audience":            "router-audience",
+		"router_ca_file":             caFile,
+	}))
+	require.NoError(t, err)
+	base, err := newRouterTransport(cfg, "", log.NewNopLogger())
+	require.NoError(t, err)
+	base.(*reloadingTransport).interval = 0 // check on every request, with no waiting
+	p := newRouterProxyWithExchanger(cfg, &fakeExchanger{}, base, base, nil, log.NewNopLogger())
+	status := func() int {
+		rec := httptest.NewRecorder()
+		p.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, routerStatusPath, nil))
+		return rec.Code
+	}
+
+	require.Equal(t, http.StatusBadGateway, status(), "the old CA didn't sign it")
+
+	set(writeCert(t, router))
+	require.Equal(t, http.StatusOK, status(), "the rotated CA did")
+	require.Equal(t, http.StatusOK, status(), "and a connection kept alive is still good")
+
+	require.NoError(t, os.WriteFile(caFile, []byte("half written"), 0o600))
+	require.Equal(t, http.StatusOK, status(), "a file that can't be parsed keeps the last CA")
+
+	require.NoError(t, os.Remove(caFile))
+	require.Equal(t, http.StatusOK, status(), "so does a file that is briefly gone, as in a symlink swap")
+
+	set(writeUnrelatedCert(t))
+	require.Equal(t, http.StatusBadGateway, status(), "a CA that no longer signs it is refused, kept-alive connections included")
+}
+
+func TestRouterTransportChecksOncePerInterval(t *testing.T) {
+	router := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	t.Cleanup(router.Close)
+	cfg := &routerProxyConfig{CAFile: writeCert(t, router)}
+	rt, err := newRouterTransport(cfg, "", log.NewNopLogger())
+	require.NoError(t, err)
+	tr := rt.(*reloadingTransport)
+
+	first, _ := tr.refresh(false)
+	require.NoError(t, os.WriteFile(cfg.CAFile, []byte("changed"), 0o600))
+	second, _ := tr.refresh(false)
+	require.Same(t, first, second, "not re-read inside the interval")
 }

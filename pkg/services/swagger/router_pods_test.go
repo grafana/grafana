@@ -141,7 +141,7 @@ func newTestPodProxy(t *testing.T, port string, resolved ...string) *routerProxy
 		"router_pods_dns":            "router-headless.invalid",
 	}))
 	require.NoError(t, err)
-	return newRouterProxyWithExchanger(cfg, &fakeExchanger{}, http.DefaultTransport, &fakeResolver{addrs: resolved}, log.NewNopLogger())
+	return newRouterProxyWithExchanger(cfg, &fakeExchanger{}, http.DefaultTransport, http.DefaultTransport, &fakeResolver{addrs: resolved}, log.NewNopLogger())
 }
 
 func TestRouterPods(t *testing.T) {

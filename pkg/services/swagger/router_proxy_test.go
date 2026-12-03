@@ -46,7 +46,7 @@ func newTestRouterProxy(t *testing.T) (*routerProxy, *fakeExchanger, *[]*http.Re
 	require.NotNil(t, cfg)
 
 	ex := &fakeExchanger{}
-	return newRouterProxyWithExchanger(cfg, ex, http.DefaultTransport, nil, log.NewNopLogger()), ex, &seen
+	return newRouterProxyWithExchanger(cfg, ex, http.DefaultTransport, http.DefaultTransport, nil, log.NewNopLogger()), ex, &seen
 }
 
 func cfgWithSwagger(t *testing.T, keys map[string]string) *setting.Cfg {

@@ -1,14 +1,11 @@
 package swagger
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"os"
 	"path"
 	"strings"
 
@@ -107,59 +104,25 @@ func newRouterProxy(c *routerProxyConfig, logger log.Logger) (*routerProxy, erro
 	if err != nil {
 		return nil, fmt.Errorf("router token exchange client: %w", err)
 	}
-	base, err := newRouterTransport(c)
+	base, err := newRouterTransport(c, "", logger)
 	if err != nil {
 		return nil, err
 	}
-	if c.Insecure {
-		logger.Warn("router_insecure is set: the router's certificate is not verified, and the exchanged token can be intercepted")
+	// A pod is reached by IP, so its certificate is checked against this name.
+	podBase := base
+	if c.PodsDNS != "" {
+		if podBase, err = newRouterTransport(c, c.PodsTLSServerName, logger); err != nil {
+			return nil, err
+		}
 	}
-	return newRouterProxyWithExchanger(c, exchanger, base, net.DefaultResolver, logger), nil
+	return newRouterProxyWithExchanger(c, exchanger, base, podBase, net.DefaultResolver, logger), nil
 }
 
-// newRouterTransport is the transport to the router, with the TLS settings
-// from router_ca_file and router_insecure.
-func newRouterTransport(c *routerProxyConfig) (*http.Transport, error) {
-	// nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification
-	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	switch {
-	case c.Insecure:
-		// Operator-gated, for troubleshooting: it disables both CA and
-		// hostname verification, so anything between the proxy and the router
-		// can read the token it sends.
-		tlsCfg.InsecureSkipVerify = true // #nosec G402 -- operator-gated
-	case c.CAFile != "":
-		caData, err := os.ReadFile(c.CAFile) // #nosec G304 -- operator-supplied config path, not user input
-		if err != nil {
-			return nil, fmt.Errorf("reading router_ca_file %q: %w", c.CAFile, err)
-		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(caData) {
-			return nil, fmt.Errorf("invalid CA PEM data in router_ca_file %q", c.CAFile)
-		}
-		tlsCfg.RootCAs = pool
-	}
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.TLSClientConfig = tlsCfg
-	return t, nil
-}
-
-func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenExchanger, base http.RoundTripper, resolver hostResolver, logger log.Logger) *routerProxy {
+func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenExchanger, base, podBase http.RoundTripper, resolver hostResolver, logger log.Logger) *routerProxy {
 	sign := clientauth.NewStaticTokenExchangeTransportWrapper(exchanger, c.Audience, c.Namespace)
 	p := &routerProxy{log: logger, proxy: newReverseProxy(logger, sign(base), func(*http.Request) *url.URL { return c.URL })}
 
 	if c.PodsDNS != "" {
-		podBase := base
-		if t, ok := base.(*http.Transport); ok && c.PodsTLSServerName != "" {
-			t = t.Clone()
-			if t.TLSClientConfig == nil {
-				t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-			} else {
-				t.TLSClientConfig = t.TLSClientConfig.Clone()
-			}
-			t.TLSClientConfig.ServerName = c.PodsTLSServerName
-			podBase = t
-		}
 		signed := sign(podBase)
 		p.pods = &podSet{resolver: resolver, host: c.PodsDNS}
 		p.podProxy = newReverseProxy(logger, signed, func(r *http.Request) *url.URL { return podTargetFrom(r.Context()) })
