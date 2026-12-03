@@ -1672,7 +1672,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 			"Legacy":  models.ProvenanceToManagerProperties(models.ProvenanceFile),
 		}, nil)
 
-		result, err := sut.GetMuteTimings(context.Background(), orgID)
+		result, err := sut.GetMuteTimings(t.Context(), orgID)
 		require.NoError(t, err)
 		require.Len(t, result, 3)
 		byTitle := make(map[string]v1.TimeInterval, len(result))
@@ -1687,7 +1687,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 		assert.Equal(t, utils.ManagerProperties{}, byTitle["None"].Manager)
 		assert.Equal(t, models.ProvenanceNone, byTitle["None"].Provenance())
 
-		single, err := sut.GetMuteTimingByUID(context.Background(), v1.TimeIntervalUID("Managed"), orgID)
+		single, err := sut.GetMuteTimingByUID(t.Context(), v1.TimeIntervalUID("Managed"), orgID)
 		require.NoError(t, err)
 		assert.Equal(t, terraform, single.Manager)
 	})
@@ -1701,7 +1701,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 
 		mt := v1.NewTimeInterval(v1.TimeIntervalUID("New"), "New", nil, models.ProvenanceNone)
 		mt.Manager = terraform
-		result, err := sut.CreateMuteTiming(context.Background(), mt, orgID)
+		result, err := sut.CreateMuteTiming(t.Context(), mt, orgID)
 		require.NoError(t, err)
 
 		assert.Equal(t, terraform, result.Manager)
@@ -1720,7 +1720,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 
 		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Legacy"), "Legacy", []timeinterval.TimeInterval{{}}, models.ProvenanceFile)
 		mt.Version = ""
-		result, err := sut.UpdateMuteTiming(context.Background(), mt, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
 		require.NoError(t, err)
 
 		assert.Equal(t, fileManager, result.Manager)
@@ -1738,7 +1738,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 
 		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Managed"), "Managed", []timeinterval.TimeInterval{{}}, models.ProvenanceAPI)
 		mt.Version = ""
-		result, err := sut.UpdateMuteTiming(context.Background(), mt, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
 		require.NoError(t, err)
 
 		assert.Equal(t, terraform, result.Manager)
@@ -1756,7 +1756,7 @@ func TestMuteTimingManagerProperties(t *testing.T) {
 
 		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Managed"), "Managed", []timeinterval.TimeInterval{{}}, models.ProvenanceFile)
 		mt.Version = ""
-		result, err := sut.UpdateMuteTiming(context.Background(), mt, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
 		require.NoError(t, err)
 
 		assert.Equal(t, fileManager, result.Manager)

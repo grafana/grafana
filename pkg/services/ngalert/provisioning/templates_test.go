@@ -1972,7 +1972,7 @@ func TestTemplateManagerProperties(t *testing.T) {
 		}, nil)
 		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(terraform, nil)
 
-		result, err := sut.GetTemplates(context.Background(), orgID)
+		result, err := sut.GetTemplates(t.Context(), orgID)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 		byTitle := make(map[string]v1.TemplateGroup, len(result))
@@ -1984,7 +1984,7 @@ func TestTemplateManagerProperties(t *testing.T) {
 		assert.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), byTitle["legacy"].Manager)
 		assert.Equal(t, models.ProvenanceFile, byTitle["legacy"].Provenance())
 
-		single, err := sut.GetTemplate(context.Background(), orgID, "managed")
+		single, err := sut.GetTemplate(t.Context(), orgID, "managed")
 		require.NoError(t, err)
 		assert.Equal(t, terraform, single.Manager)
 		assert.Equal(t, models.ProvenanceAPI, single.Provenance())
@@ -1999,7 +1999,7 @@ func TestTemplateManagerProperties(t *testing.T) {
 
 		tmpl := v1.NewTemplateGroup("", "new", "{{ define \"new\" }}new{{ end }}", v1.TemplateKindGrafana, models.ProvenanceNone)
 		tmpl.Manager = terraform
-		result, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 		require.NoError(t, err)
 
 		assert.Equal(t, terraform, result.Manager)
@@ -2017,7 +2017,7 @@ func TestTemplateManagerProperties(t *testing.T) {
 
 		tmpl := v1.NewTemplateGroup("", "managed", "{{ define \"managed\" }}updated{{ end }}", v1.TemplateKindGrafana, models.ProvenanceAPI)
 		tmpl.Version = ""
-		result, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 		require.NoError(t, err)
 
 		assert.Equal(t, terraform, result.Manager)
@@ -2035,7 +2035,7 @@ func TestTemplateManagerProperties(t *testing.T) {
 
 		tmpl := v1.NewTemplateGroup("", "managed", "{{ define \"managed\" }}updated{{ end }}", v1.TemplateKindGrafana, models.ProvenanceFile)
 		tmpl.Version = ""
-		result, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 		require.NoError(t, err)
 
 		assert.Equal(t, fileManager, result.Manager)

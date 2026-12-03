@@ -2160,19 +2160,19 @@ func TestReceiverService_Manager(t *testing.T) {
 	receiver := models.ReceiverGen(models.ReceiverMuts.WithName("managed"), models.ReceiverMuts.WithIntegrations(slack, email))()
 	receiver.Manager = terraform
 
-	created, err := sut.CreateReceiver(context.Background(), &receiver, writer.GetOrgID(), writer)
+	created, err := sut.CreateReceiver(t.Context(), &receiver, writer.GetOrgID(), writer)
 	require.NoError(t, err)
 	assert.Equal(t, terraform, created.Manager)
 	assert.Equal(t, models.ProvenanceAPI, created.Provenance())
 	// The manager is persisted on every integration.
 	assert.Equal(t, map[string]utils.ManagerProperties{slack.UID: terraform, email.UID: terraform}, stored)
 
-	got, err := sut.GetReceiver(context.Background(), created.UID, false, writer)
+	got, err := sut.GetReceiver(t.Context(), created.UID, false, writer)
 	require.NoError(t, err)
 	assert.Equal(t, terraform, got.Manager)
 	assert.Equal(t, models.ProvenanceAPI, got.Provenance())
 
-	list, err := sut.GetReceivers(context.Background(), models.GetReceiversQuery{OrgID: writer.GetOrgID(), Names: []string{"managed"}}, writer)
+	list, err := sut.GetReceivers(t.Context(), models.GetReceiversQuery{OrgID: writer.GetOrgID(), Names: []string{"managed"}}, writer)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, terraform, list[0].Manager)
