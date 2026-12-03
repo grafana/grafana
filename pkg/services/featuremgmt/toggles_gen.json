@@ -2239,6 +2239,19 @@
     },
     {
       "metadata": {
+        "name": "datasources.queryDataJsonFormat",
+        "resourceVersion": "1796289205766",
+        "creationTimestamp": "2026-12-03T09:13:25Z"
+      },
+      "spec": {
+        "description": "Ask plugins to return JSON data frames instead of arrow from the datasource API server query endpoint",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "datasources.queryGateway",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-08-14T16:00:15Z"

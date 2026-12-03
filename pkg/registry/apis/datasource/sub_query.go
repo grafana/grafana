@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	"go.opentelemetry.io/otel/attribute"
 	grpccodes "google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
@@ -24,6 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/web"
 )
 
@@ -184,6 +186,7 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 			Queries:       queries,
 			PluginContext: pluginCtx,
 			Headers:       map[string]string{},
+			Format:        queryDataFrameFormat(queryCtx),
 		})
 		querySpan.End()
 
@@ -214,6 +217,15 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 			&dsV0.QueryDataResponse{QueryDataResponse: *rsp},
 		)
 	}), nil
+}
+
+// queryDataFrameFormat returns the frame encoding to request from the plugin. Arrow is the
+// zero value and the default; the flag is evaluated per request so it can be rolled out per namespace.
+func queryDataFrameFormat(ctx context.Context) backend.DataFrameFormat {
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesQueryDataJsonFormat, false, openfeature.TransactionContext(ctx)) {
+		return backend.DataFrameFormat_JSON
+	}
+	return backend.DataFrameFormat_ARROW
 }
 
 func downstreamDataResponse(err error) (backend.DataResponse, bool) {
