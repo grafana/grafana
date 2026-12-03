@@ -14,6 +14,7 @@ import { clearLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
 import { ThemeSelectorDrawer } from '../../ThemeSelector/ThemeSelectorDrawer';
+import { MegaMenuFooterRow } from '../MegaMenu/MegaMenuFooterRow';
 import { enrichWithInteractionTracking } from '../MegaMenu/utils';
 import { NewsContainer } from '../News/NewsDrawer';
 import { useOrganizations } from '../OrganizationSwitcher/useOrganizations';
@@ -24,9 +25,11 @@ export interface Props {
   profileNode: NavModelItem;
   onToggleKioskMode: () => void;
   placement?: TooltipPlacement;
+  /** Renders the trigger as a labelled row, for the mega menu footer, in place of the toolbar button. */
+  rowLabel?: string;
 }
 
-export function ProfileButton({ profileNode, onToggleKioskMode, placement = 'bottom-end' }: Props) {
+export function ProfileButton({ profileNode, onToggleKioskMode, placement = 'bottom-end', rowLabel }: Props) {
   const styles = useStyles2(getStyles);
   const node = enrichWithInteractionTracking(cloneDeep(profileNode), false);
   const [showNewsDrawer, onToggleShowNewsDrawer] = useToggle(false);
@@ -102,19 +105,23 @@ export function ProfileButton({ profileNode, onToggleKioskMode, placement = 'bot
   return (
     <>
       <Dropdown overlay={renderMenu} placement={placement}>
-        <ToolbarButton
-          className={styles.profileButton}
-          imgSrc={contextSrv.user.gravatarUrl}
-          imgAlt="User avatar"
-          aria-label={t('navigation.profile.aria-label', 'Profile')}
-          tooltip={
-            moveTopNavToMegaMenu
-              ? t('navigation.profile.tooltip', 'Profile: {{name}}', {
-                  name: contextSrv.user.name || contextSrv.user.login,
-                })
-              : undefined
-          }
-        />
+        {rowLabel ? (
+          <MegaMenuFooterRow imgSrc={contextSrv.user.gravatarUrl} label={rowLabel} />
+        ) : (
+          <ToolbarButton
+            className={styles.profileButton}
+            imgSrc={contextSrv.user.gravatarUrl}
+            imgAlt="User avatar"
+            aria-label={t('navigation.profile.aria-label', 'Profile')}
+            tooltip={
+              moveTopNavToMegaMenu
+                ? t('navigation.profile.tooltip', 'Profile: {{name}}', {
+                    name: contextSrv.user.name || contextSrv.user.login,
+                  })
+                : undefined
+            }
+          />
+        )}
       </Dropdown>
       {showNewsDrawer && <NewsContainer onClose={onToggleShowNewsDrawer} />}
       {showThemeDrawer && <ThemeSelectorDrawer onClose={onToggleThemeDrawer} />}

@@ -13876,7 +13876,7 @@
       "tv-alert": "Press ESC to exit kiosk mode"
     },
     "megamenu": {
-      "administration": "Administration",
+      "admin": "Admin",
       "click-to-dock": "Click to dock",
       "close": "Close menu",
       "customise": "Customise navigation",
@@ -13886,11 +13886,17 @@
       "customise-saving": "Saving…",
       "dialog-label": "Navigation",
       "dock": "Dock menu",
+      "feature-control": "Feature control",
       "header-title": "Navigation",
+      "interactive-learning": "Interactive Learning",
+      "knowledge-base": "Knowledge Base",
+      "learn": "Learn",
       "list-label": "Navigation",
+      "my-learning": "My Learning",
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "profile": "Profile",
       "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },

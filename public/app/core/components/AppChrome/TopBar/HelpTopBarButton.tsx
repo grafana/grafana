@@ -3,7 +3,6 @@ import { memo } from 'react';
 import { t } from '@grafana/i18n';
 import { getAppEvents } from '@grafana/runtime';
 import { Dropdown, ToolbarButton } from '@grafana/ui';
-import { type TooltipPlacement } from '@grafana/ui/internal';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import {
@@ -17,10 +16,9 @@ import { useHelpNode } from './useHelpNode';
 
 interface Props {
   isSmallScreen: boolean;
-  placement?: TooltipPlacement;
 }
 
-export const HelpTopBarButton = memo(function HelpTopBarButton({ isSmallScreen, placement = 'bottom-end' }: Props) {
+export const HelpTopBarButton = memo(function HelpTopBarButton({ isSmallScreen }: Props) {
   const enrichedHelpNode = useHelpNode();
   const { setDockedComponentId, dockedComponentId, availableComponents } = useExtensionSidebarContext();
 
@@ -32,7 +30,7 @@ export const HelpTopBarButton = memo(function HelpTopBarButton({ isSmallScreen, 
 
   if (isSmallScreen || !enrichedHelpNode.hideFromTabs || interactiveLearningPluginId === undefined) {
     return (
-      <Dropdown overlay={() => <TopNavBarMenu node={enrichedHelpNode} />} placement={placement}>
+      <Dropdown overlay={() => <TopNavBarMenu node={enrichedHelpNode} />} placement="bottom-end">
         <ToolbarButton
           iconOnly
           icon="question-circle"

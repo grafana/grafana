@@ -5,6 +5,7 @@ import { usePrevious } from 'react-use';
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
+import { KNOWLEDGEBASE_APP_ID } from 'app/core/appPluginIds';
 import { MEGA_MENU_TOGGLE_ID } from 'app/core/constants';
 import { DASHBOARDS_TAB_NAV_IDS, isStarredNavItem, NavID } from 'app/core/navtree/constants';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
@@ -268,6 +269,9 @@ const PROTECTED_NAV_IDS = new Set(['home', 'bookmarks', 'starred']);
  * Items the mega menu never lists directly (surfaced elsewhere in the chrome). Home is reached via
  * the logo, so it isn't repeated as a menu item.
  */
+/** The Knowledge Base shows in the footer's Learn menu, not the navigation, when the footer is on. */
+export const KNOWLEDGEBASE_NAV_ID = `plugin-page-${KNOWLEDGEBASE_APP_ID}`;
+
 export const NON_MENU_NAV_IDS = new Set(['profile', 'help', HOME_NAV_ID]);
 
 /**

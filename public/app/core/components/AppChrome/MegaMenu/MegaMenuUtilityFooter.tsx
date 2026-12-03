@@ -3,38 +3,52 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { ToolbarButton, useStyles2 } from '@grafana/ui';
+import { useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getPreviewAssetsFolder } from 'app/core/utils/previewAssets';
 import { useSelector } from 'app/types/store';
 
-import { LazyFeatureControlButton } from '../FeatureControl/LazyFeatureControl';
-import { HelpTopBarButton } from '../TopBar/HelpTopBarButton';
+import { useFeatureControlContext } from '../FeatureControl/FeatureControlProvider';
 import { ProfileButton } from '../TopBar/ProfileButton';
+
+import { MegaMenuFooterRow } from './MegaMenuFooterRow';
+import { MegaMenuLearnMenu } from './MegaMenuLearnMenu';
 
 export function MegaMenuUtilityFooter() {
   const styles = useStyles2(getStyles);
   const { chrome } = useGrafana();
   const adminNode = useSelector((state) => state.navIndex['cfg']);
   const profileNode = useSelector((state) => state.navIndex['profile']);
+  const { isAccessible, isOpen, setIsOpen, overrides } = useFeatureControlContext();
+  const featureControlActive = overrides.length > 0 || Boolean(getPreviewAssetsFolder());
 
   return (
     <div className={styles.container}>
       {adminNode && (
-        <ToolbarButton
-          iconOnly
+        <MegaMenuFooterRow
           icon="cog"
-          aria-label={t('navigation.megamenu.administration', 'Administration')}
-          tooltip={t('navigation.megamenu.administration', 'Administration')}
+          label={t('navigation.megamenu.admin', 'Admin')}
           onClick={() => locationService.push(locationUtil.stripBaseFromUrl(adminNode.url ?? '/admin'))}
         />
       )}
-      <HelpTopBarButton isSmallScreen placement="top-start" />
-      <LazyFeatureControlButton />
+      <MegaMenuLearnMenu />
+      {isAccessible && (
+        <MegaMenuFooterRow
+          icon={featureControlActive ? 'flask-bubbling' : 'flask'}
+          label={t('navigation.megamenu.feature-control', 'Feature control')}
+          highlighted={featureControlActive}
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+        />
+      )}
       {contextSrv.isSignedIn && profileNode && (
-        <div className={styles.profile}>
-          <ProfileButton profileNode={profileNode} onToggleKioskMode={chrome.onToggleKioskMode} placement="top-end" />
-        </div>
+        <ProfileButton
+          profileNode={profileNode}
+          onToggleKioskMode={chrome.onToggleKioskMode}
+          placement="top-start"
+          rowLabel={t('navigation.megamenu.profile', 'Profile')}
+        />
       )}
     </div>
   );
@@ -42,12 +56,9 @@ export function MegaMenuUtilityFooter() {
 
 const getStyles = (theme: GrafanaTheme2) => ({
   container: css({
-    alignItems: 'center',
     display: 'flex',
-    gap: theme.spacing(0.5),
+    flexDirection: 'column',
+    gap: theme.spacing(0.25),
     width: '100%',
-  }),
-  profile: css({
-    marginLeft: 'auto',
   }),
 });

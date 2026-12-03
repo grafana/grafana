@@ -33,6 +33,7 @@ import {
   hiddenKey,
   hideItem,
   isHideable,
+  KNOWLEDGEBASE_NAV_ID,
   moveItem,
   NON_MENU_NAV_IDS,
   orderTopLevelSections,
@@ -338,7 +339,8 @@ export const useNavCustomization = () => {
       ...NON_MENU_NAV_IDS,
       ...(navigationInfoArchRefresh ? HIDDEN_NAV_ITEMS : []),
       // Administration moves to the footer
-      ...(moveTopNavToMegaMenu ? ['cfg'] : []),
+      // and the Knowledge Base joins the Learn menu
+      ...(moveTopNavToMegaMenu ? ['cfg', KNOWLEDGEBASE_NAV_ID] : []),
     ].map((key) =>
       // If the key starts with a slash, it means it is a URL so we add the subUrl to it
       key.startsWith('/') ? `${config.appSubUrl}${key}` : key
