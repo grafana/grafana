@@ -28,14 +28,6 @@ export function trackJsonOpened(kind: RuleKind) {
   reportInteraction('grafana_alerting_gma_recently_deleted_json_opened', { kind });
 }
 
-export function trackRestoreAttempt(kind: RuleKind) {
-  reportInteraction('grafana_alerting_gma_recently_deleted_restore_attempt', { kind });
-}
-
-export function trackRestoreSuccess(kind: RuleKind) {
-  reportInteraction('grafana_alerting_gma_recently_deleted_restore_success', { kind });
-}
-
-export function trackRestoreFailure(kind: RuleKind, reason: 'conflict' | 'error') {
-  reportInteraction('grafana_alerting_gma_recently_deleted_restore_failure', { kind, reason });
+export function trackClone(kind: RuleKind) {
+  reportInteraction('grafana_alerting_gma_recently_deleted_clone', { kind });
 }
