@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"go.opentelemetry.io/otel/attribute"
@@ -20,7 +21,6 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/datasources"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/web"
 )
 
@@ -155,7 +155,7 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 			Queries:       queries,
 			PluginContext: pluginCtx,
 			Headers:       map[string]string{},
-			Format:        queryDataFrameFormat(queryCtx),
+			Format:        queryDataFrameFormat(queryCtx, r.builder.pluginJSON.ID, namespace),
 		})
 		querySpan.End()
 
@@ -194,10 +194,26 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 	}), nil
 }
 
+// queryJSONTypesFlag is the plugin ID allowlist for requesting JSON frames from the plugin.
+const queryJSONTypesFlag = "datasources.apiserver.query-json-types"
+
 // queryDataFrameFormat returns the frame encoding to request from the plugin. Arrow is the
-// zero value and the default; the flag is evaluated per request so it can be rolled out per namespace.
-func queryDataFrameFormat(ctx context.Context) backend.DataFrameFormat {
-	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesQueryDataJsonFormat, false, openfeature.TransactionContext(ctx)) {
+// zero value and the default; JSON is only requested for plugin IDs listed in the flag. The
+// namespace is added to the evaluation context so the rollout can also be targeted per stack.
+func queryDataFrameFormat(ctx context.Context, pluginID, namespace string) backend.DataFrameFormat {
+	if namespace != "" {
+		ctx = openfeature.MergeTransactionContext(ctx, openfeature.NewEvaluationContext(namespace, map[string]any{"namespace": namespace}))
+	}
+	value := openfeature.NewDefaultClient().Object(ctx, queryJSONTypesFlag, map[string]any{"types": []any{}}, openfeature.TransactionContext(ctx))
+	object, ok := value.(map[string]any)
+	if !ok {
+		return backend.DataFrameFormat_ARROW
+	}
+	types, ok := object["types"].([]any)
+	if !ok {
+		return backend.DataFrameFormat_ARROW
+	}
+	if slices.Contains(types, any(pluginID)) {
 		return backend.DataFrameFormat_JSON
 	}
 	return backend.DataFrameFormat_ARROW

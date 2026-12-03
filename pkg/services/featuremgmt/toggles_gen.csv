@@ -60,7 +60,6 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-04-13,datasources.loadOpenAPI,experimental,@grafana/grafana-app-platform-squad,false,true,false
 2026-04-13,datasources.chunkedQueryStreaming,experimental,@grafana/grafana-datasources-core-services,false,false,false
 2026-12-01,datasources.chunkedQueries,experimental,@grafana/grafana-datasources-core-services,false,false,false
-2026-12-03,datasources.queryDataJsonFormat,experimental,@grafana/grafana-datasources-core-services,false,false,false
 2026-03-12,datasourceLegacyIdApi,experimental,@grafana/grafana-datasources-core-services,false,true,false
 2024-04-19,queryService,experimental,@grafana/grafana-datasources-core-services,false,true,false
 2025-08-28,queryServiceWithConnections,experimental,@grafana/grafana-datasources-core-services,false,true,false
