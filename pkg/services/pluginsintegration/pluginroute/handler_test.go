@@ -176,7 +176,7 @@ func TestHandlerSharesOneMetricsRegistry(t *testing.T) {
 
 func loadHandler(t *testing.T, plugin definition.PluginDefinition, opts Options) http.Handler {
 	t.Helper()
-	handler, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+	handler, err := testManifestHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
 	require.NoError(t, err)
 	t.Cleanup(handler.Destroy)
 	return handler
@@ -328,7 +328,7 @@ func TestNewHandlerInvalidConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			plugin, opts := testPlugin(), testOptions()
 			tc.change(&plugin, &opts)
-			handler, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+			handler, err := testManifestHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
 			require.ErrorContains(t, err, tc.want)
 			require.Nil(t, handler)
 		})
@@ -362,7 +362,7 @@ func TestNewHandlerRejectsDuplicateVersions(t *testing.T) {
 	require.ErrorContains(t, ValidateManifest(plugin.JSONData.ID, manifest), "version v1alpha1 is declared more than once")
 
 	require.NotPanics(t, func() {
-		handler, err := NewHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
+		handler, err := testManifestHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
 		require.ErrorContains(t, err, "declared more than once")
 		require.Nil(t, handler)
 	})
@@ -380,7 +380,7 @@ func TestNewHandlerRejectsInvalidVersionNames(t *testing.T) {
 			manifest.PreferredVersion = name
 			require.ErrorContains(t, ValidateManifest(plugin.JSONData.ID, manifest), "invalid version name")
 			require.NotPanics(t, func() {
-				_, err := NewHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
+				_, err := testManifestHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
 				require.ErrorContains(t, err, "invalid version name")
 			})
 		})
@@ -406,7 +406,7 @@ func TestAPIGroupMatchesHandlerWithoutSettings(t *testing.T) {
 }
 
 func TestHandlerWithoutManifest(t *testing.T) {
-	_, err := NewHandler("example-app", nil, testOptions())
+	_, err := testManifestHandler("example-app", nil, testOptions())
 	require.ErrorContains(t, err, "missing manifest")
 }
 
@@ -542,7 +542,7 @@ func TestHandlerRejectsManifestWithoutServedVersions(t *testing.T) {
 		plugin.Manifests[0].Versions[i].Served = false
 	}
 	require.Empty(t, APIGroup(plugin.Manifests[0]).Versions)
-	_, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], testOptions())
+	_, err := testManifestHandler(plugin.JSONData.ID, plugin.Manifests[0], testOptions())
 	require.ErrorContains(t, err, "no served versions")
 }
 

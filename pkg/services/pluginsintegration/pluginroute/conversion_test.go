@@ -139,6 +139,6 @@ func TestHandlerConversionNeedsAPluginClient(t *testing.T) {
 	plugin := conversionPlugin()
 	opts := testOptions()
 	opts.ClientV3 = nil
-	_, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+	_, err := testManifestHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
 	require.ErrorContains(t, err, "declares conversion but has no plugin client")
 }
