@@ -29,7 +29,7 @@ import {
   getDataSourceInstanceSettings,
 } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { Badge, ErrorBoundaryAlert, List } from '@grafana/ui';
+import { Badge, ErrorBoundaryAlert, List, Tooltip } from '@grafana/ui';
 import { OperationRowHelp } from 'app/core/components/QueryOperationRow/OperationRowHelp';
 import {
   QueryOperationAction,
@@ -404,17 +404,22 @@ function QueryEditorRowComponent<TQuery extends DataQuery>(props: Props<TQuery>)
     const listItems = uniqueWarnings.map((warning) => warning.text);
 
     return (
-      <Badge
+      <Tooltip
         key={'query-' + type + 's'}
-        color={type === 'warning' ? 'orange' : 'blue'}
-        icon={type === 'warning' ? 'exclamation-triangle' : 'file-landscape-alt'}
-        text={
-          <>
-            {uniqueWarnings.length} {pluralize(type, uniqueWarnings.length)}
-          </>
-        }
-        tooltip={<List items={listItems} renderItem={(item) => <>{item}</>} />}
-      />
+        content={<List items={listItems} renderItem={(item) => <>{item}</>} />}
+        placement="auto"
+        interactive
+      >
+        <Badge
+          color={type === 'warning' ? 'orange' : 'blue'}
+          icon={type === 'warning' ? 'exclamation-triangle' : 'file-landscape-alt'}
+          text={
+            <>
+              {uniqueWarnings.length} {pluralize(type, uniqueWarnings.length)}
+            </>
+          }
+        />
+      </Tooltip>
     );
   };
 
