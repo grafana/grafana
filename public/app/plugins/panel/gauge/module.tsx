@@ -10,6 +10,7 @@ import { GaugePanel } from './GaugePanel';
 import { gaugePanelChangedHandler, gaugePanelMigrationHandler, shouldMigrateGauge } from './migrations';
 import { defaultGaugePanelEffects, defaultOptions, type Options } from './panelcfg.gen';
 import { gaugePresetsSupplier } from './presets';
+import { getGaugeQuickEdits } from './quickEdits';
 import { gaugeSuggestionsSupplier } from './suggestions';
 
 export const plugin = new PanelPlugin<Options>(GaugePanel)
@@ -207,5 +208,6 @@ export const plugin = new PanelPlugin<Options>(GaugePanel)
   })
   .setSuggestionsSupplier(gaugeSuggestionsSupplier)
   .setPresetsSupplier(gaugePresetsSupplier)
+  .setQuickEdits(getGaugeQuickEdits)
   .setMigrationHandler(gaugePanelMigrationHandler, shouldMigrateGauge)
   .setPanelChangeHandler(gaugePanelChangedHandler);
