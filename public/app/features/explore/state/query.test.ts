@@ -52,7 +52,8 @@ import {
   changeQueries,
 } from './query';
 import { createDefaultInitialState } from './testHelpers';
-import { makeExplorePaneState } from './utils';
+import * as queryStateUtils from './utils';
+import { createEmptyQueryResponse, makeExplorePaneState } from './utils';
 
 jest.mock('app/features/logs/logsModel');
 
@@ -60,6 +61,13 @@ jest.mock('../../../core/utils/richHistory', () => {
   const actual = jest.requireActual('../../../core/utils/richHistory');
   return jest.requireActual('test/helpers/partialMock').partialMock(actual, {
     addToRichHistory: jest.fn((...args) => actual.addToRichHistory(...args)),
+  });
+});
+
+jest.mock('./utils', () => {
+  const actual = jest.requireActual('./utils');
+  return jest.requireActual('test/helpers/partialMock').partialMock(actual, {
+    getCorrelationsData: jest.fn((...args) => actual.getCorrelationsData(...args)),
   });
 });
 
@@ -189,10 +197,14 @@ async function setupStore(queries: DataQuery[], datasourceInstance: Partial<Data
 }
 
 describe('runQueries', () => {
-  const setupTests = () => {
+  const setupTests = (pane: Partial<ExploreItemState> = {}) => {
     setTimeSrv({ init() {} } as unknown as TimeSrv);
     return configureStore({
       ...defaultInitialState,
+      explore: {
+        ...defaultInitialState.explore,
+        panes: { left: { ...defaultInitialState.explore.panes.left, ...pane } },
+      },
     } as unknown as Partial<StoreState>);
   };
 
@@ -233,7 +245,8 @@ describe('runQueries', () => {
 
   it('should set state to done if query completes without emitting', async () => {
     jest.useFakeTimers();
-    const { dispatch, getState } = setupTests();
+    // Real panes always have one; runQueries uses it as the previous response.
+    const { dispatch, getState } = setupTests({ queryResponse: createEmptyQueryResponse() });
     const leftDatasourceInstance = assertIsDefined(getState().explore.panes.left!.datasourceInstance);
     jest.mocked(leftDatasourceInstance.query).mockReturnValueOnce(EMPTY);
     await dispatch(saveCorrelationsAction({ exploreId: 'left', correlations: [] }));
@@ -367,6 +380,72 @@ describe('runQueries', () => {
     await dispatch(runQueries({ exploreId: 'left' }));
     expect(query).toHaveBeenCalledTimes(1);
     expect(richHistory.addToRichHistory).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while setting up', () => {
+    function setupWithQuery(pane: Partial<ExploreItemState> = {}) {
+      const query = jest.fn().mockReturnValue(of({ data: [] }));
+      const store = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              correlations: [],
+              datasourceInstance: { ...defaultInitialState.explore.panes.left.datasourceInstance, query },
+              queryResponse: createEmptyQueryResponse(),
+              ...pane,
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+      return { ...store, query };
+    }
+
+    it('marks the pane loading before awaiting correlations data', async () => {
+      const { dispatch, getState } = setupWithQuery();
+
+      const run = dispatch(runQueries({ exploreId: 'left' }));
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+      await run;
+    });
+
+    it('ends in the Error state with a notification, without querying, when correlations data fails to load', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const { dispatch, getState, query } = setupWithQuery();
+      jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
+
+      await dispatch(runQueries({ exploreId: 'left' }));
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Error);
+      expect(Object.values(getState().appNotifications.byId).map(({ text }) => text)).toEqual([
+        'correlations setup failed',
+      ]);
+      expect(query).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it('reports no setup failure once cancelled', async () => {
+      const { dispatch, getState } = setupWithQuery();
+      jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
+
+      const run = dispatch(runQueries({ exploreId: 'left' }));
+      dispatch(cancelQueries('left'));
+      await run;
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
+      expect(Object.values(getState().appNotifications.byId)).toEqual([]);
+    });
+
+    it('returns to its previous state when there is no query to run', async () => {
+      const { dispatch, getState, query } = setupWithQuery({ queries: [] });
+
+      await dispatch(runQueries({ exploreId: 'left' }));
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
+      expect(query).not.toHaveBeenCalled();
+    });
   });
 });
 

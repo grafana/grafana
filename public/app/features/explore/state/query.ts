@@ -543,15 +543,27 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
     // After the cancel, which would otherwise clear this run's own entry.
     latestRunQueries.set(exploreId, requestId);
 
-    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
-      getState(),
-      exploreId
-    );
+    const onError = (error: Error) => {
+      dispatch(notifyApp(createErrorNotification('Query processing error', error)));
+      dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Error }));
+      console.error(error);
+    };
+
+    // Before the await, so the pane reads as busy while this run sets up.
+    const stateBeforeRun = getState().explore.panes[exploreId]?.queryResponse?.state;
+    dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
+
+    const setup = await getCorrelationsData(getState(), exploreId).catch((error: Error) => ({ error }));
     // Cancelled, or a newer run started, during the await.
     if (latestRunQueries.get(exploreId) !== requestId) {
       return;
     }
     latestRunQueries.delete(exploreId);
+    if ('error' in setup) {
+      onError(setup.error);
+      return;
+    }
+    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = setup;
     const correlations$ = getCorrelations(exploreId);
 
     dispatch(updateTime({ exploreId }));
@@ -614,6 +626,9 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       // If we don't have results saved in cache, run new queries
     } else {
       if (!hasNonEmptyQuery(queries) || !datasourceInstance) {
+        if (stateBeforeRun) {
+          dispatch(changeLoadingStateAction({ exploreId, loadingState: stateBeforeRun }));
+        }
         return;
       }
 
@@ -653,8 +668,6 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
         scopedVars
       );
 
-      dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
-
       newQuerySource = combineLatest([
         runRequest(datasourceInstance, transaction.request)
           // Simple throttle for live tailing, in case of > 1000 rows per interval we spend about 200ms on processing and
@@ -693,11 +706,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
             }
           }
         },
-        error(error) {
-          dispatch(notifyApp(createErrorNotification('Query processing error', error)));
-          dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Error }));
-          console.error(error);
-        },
+        error: onError,
         complete() {
           // In case we don't get any response at all but the observable completed, make sure we stop loading state.
           // This is for cases when some queries are noop like running first query after load but we don't have any
