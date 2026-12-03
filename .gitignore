@@ -86,6 +86,7 @@ CLAUDE.local.md
 !.claude/skills/add-e2e-selectors/
 !.claude/skills/frontend-testing-strategy/
 !.claude/skills/panel-testing-strategy/
+!.claude/skills/find-resolved-issues/
 
 .eslintcache
 .stylelintcache
