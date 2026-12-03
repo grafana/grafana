@@ -14,11 +14,13 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
 	"gopkg.in/ini.v1"
 	"k8s.io/client-go/rest"
 
+	"github.com/grafana/grafana-app-sdk/app"
 	appplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -34,8 +36,8 @@ import (
 func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
 	for _, name := range []string{
-		appplugin.EnvVarGrafanaJWKS, appplugin.EnvVarGrafanaJWKSURL,
-		appplugin.EnvVarAPIAccessBearerToken, appplugin.EnvVarAPIAccessCAFile, appplugin.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
+		sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL,
+		sdkauth.EnvVarAPIAccessBearerToken, sdkauth.EnvVarAPIAccessCAFile, sdkauth.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
 	} {
 		t.Setenv(name, "")
 	}
@@ -44,10 +46,6 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	grafana := clients.ProvideExtendedJWTWithPluginAuth(cfg, tracing.InitializeTracerForTest(), localAuth)
 	signer := newTestServer(t)
-	capToken, err := v3.IssueLocalAccessPolicyToken("example-app", testManifest)
-	require.NoError(t, err)
-	t.Cleanup(func() { v3.RevokeLocalAccessPolicyToken(capToken) })
-
 	keys, err := v3.LocalKeyRetriever()
 	require.NoError(t, err)
 	pluginAuth := authnlib.NewAccessTokenAuthenticator(authnlib.NewAccessTokenVerifier(
@@ -55,73 +53,97 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	exchanger, err := v3.LocalTokenExchanger()
 	require.NoError(t, err)
 
-	for _, tc := range []struct {
-		name      string
-		namespace string
-		orgID     int64
-		obo       bool
+	delegatedManifest := &app.ManifestData{
+		Group: "example.ext.grafana.app",
+		ExtraPermissions: &app.Permissions{DelegatedAccessKinds: []app.KindPermission{
+			{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"get", "list"}},
+		}},
+	}
+	for _, m := range []struct {
+		name     string
+		manifest *app.ManifestData
+		// ownAccess is whether the plugin's own tokens may list dashboards.
+		ownAccess bool
 	}{
-		{name: "background request", namespace: "default", orgID: 1},
-		{name: "background request in org 2", namespace: "org-2", orgID: 2},
-		{name: "on behalf of caller", namespace: "default", orgID: 1, obo: true},
-		{name: "on behalf of caller in org 2", namespace: "org-2", orgID: 2, obo: true},
+		{name: "access kinds", manifest: testManifest, ownAccess: true},
+		{name: "delegated access kinds", manifest: delegatedManifest},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				id, err := grafana.Authenticate(r.Context(), &authn.Request{HTTPRequest: r, OrgID: tc.orgID})
-				if err != nil {
-					http.Error(w, err.Error(), http.StatusUnauthorized)
-					return
-				}
-				_ = json.NewEncoder(w).Encode(sdkTestIdentity{
-					OrgID: id.OrgID, Type: id.Type, ID: id.ID, UID: id.UID, Namespace: id.Namespace,
-					K8s:                  id.ClientParams.FetchPermissionsParams.K8s,
-					K8sRestrictedActions: id.ClientParams.FetchPermissionsParams.K8sRestrictedActions,
-					Permissions:          id.AccessTokenClaims.Rest.Permissions,
-				})
-			}))
-			defer api.Close()
-			t.Setenv(appplugin.EnvVarAPIAccessRouterURL, api.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessTokenExchangeURL, signer.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessCAPToken, capToken)
-			kubeConfig, err := appplugin.BuildKubeConfig(*testManifest)
-			require.NoError(t, err)
-			client, err := rest.HTTPClientFor(kubeConfig)
-			require.NoError(t, err)
+		capToken, err := v3.IssueLocalAccessPolicyToken("example-app", m.manifest)
+		require.NoError(t, err)
+		t.Cleanup(func() { v3.RevokeLocalAccessPolicyToken(capToken) })
 
-			ctx := t.Context()
-			if tc.obo {
-				inbound, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
-					Namespace: tc.namespace, Audiences: []string{"example-app"},
-					SubjectToken: sdkTestIDToken(t, tc.namespace),
-				})
+		for _, tc := range []struct {
+			name      string
+			namespace string
+			orgID     int64
+			obo       bool
+		}{
+			{name: "background request", namespace: "default", orgID: 1},
+			{name: "background request in org 2", namespace: "org-2", orgID: 2},
+			{name: "on behalf of caller", namespace: "default", orgID: 1, obo: true},
+			{name: "on behalf of caller in org 2", namespace: "org-2", orgID: 2, obo: true},
+		} {
+			t.Run(m.name+"/"+tc.name, func(t *testing.T) {
+				api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					id, err := grafana.Authenticate(r.Context(), &authn.Request{HTTPRequest: r, OrgID: tc.orgID})
+					if err != nil {
+						http.Error(w, err.Error(), http.StatusUnauthorized)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(sdkTestIdentity{
+						OrgID: id.OrgID, Type: id.Type, ID: id.ID, UID: id.UID, Namespace: id.Namespace,
+						K8s:                  id.ClientParams.FetchPermissionsParams.K8s,
+						K8sRestrictedActions: id.ClientParams.FetchPermissionsParams.K8sRestrictedActions,
+						Permissions:          id.AccessTokenClaims.Rest.Permissions,
+					})
+				}))
+				defer api.Close()
+				t.Setenv(sdkauth.EnvVarAPIAccessRouterURL, api.URL)
+				t.Setenv(sdkauth.EnvVarAPIAccessTokenExchangeURL, signer.URL)
+				t.Setenv(sdkauth.EnvVarAPIAccessCAPToken, capToken)
+				kubeConfig, err := appplugin.BuildKubeConfig(*m.manifest)
 				require.NoError(t, err)
-				caller, err := pluginAuth.Authenticate(ctx, authnlib.NewGRPCTokenProvider(metadata.Pairs("x-access-token", inbound.Token)))
+				client, err := rest.HTTPClientFor(kubeConfig)
 				require.NoError(t, err)
-				ctx = types.WithAuthInfo(ctx, caller)
-			}
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, api.URL+"/apis/dashboard.grafana.app/v1/namespaces/"+tc.namespace+"/dashboards", nil)
-			require.NoError(t, err)
-			rsp, err := client.Do(req)
-			require.NoError(t, err)
-			defer func() { _ = rsp.Body.Close() }()
-			require.Equal(t, http.StatusOK, rsp.StatusCode)
-			var id sdkTestIdentity
-			require.NoError(t, json.NewDecoder(rsp.Body).Decode(&id))
-			require.Equal(t, tc.orgID, id.OrgID)
-			if tc.obo {
-				require.Equal(t, types.TypeUser, id.Type)
-				require.Equal(t, "42", id.ID)
-				require.Equal(t, "u42", id.UID)
-				require.Equal(t, tc.namespace, id.Namespace)
-				require.Contains(t, id.K8sRestrictedActions, "dashboard.grafana.app/dashboards:list")
-				require.Empty(t, id.Permissions)
-			} else {
-				require.Equal(t, types.TypeAccessPolicy, id.Type)
-				require.Equal(t, "example-app", id.ID)
-				require.Contains(t, id.K8s, "dashboard.grafana.app/dashboards:list")
-			}
-		})
+
+				ctx := t.Context()
+				if tc.obo {
+					inbound, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
+						Namespace: tc.namespace, Audiences: []string{"example-app"},
+						SubjectToken: sdkTestIDToken(t, tc.namespace),
+					})
+					require.NoError(t, err)
+					caller, err := pluginAuth.Authenticate(ctx, authnlib.NewGRPCTokenProvider(metadata.Pairs("x-access-token", inbound.Token)))
+					require.NoError(t, err)
+					ctx = types.WithAuthInfo(ctx, caller)
+				}
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, api.URL+"/apis/dashboard.grafana.app/v1/namespaces/"+tc.namespace+"/dashboards", nil)
+				require.NoError(t, err)
+				rsp, err := client.Do(req)
+				require.NoError(t, err)
+				defer func() { _ = rsp.Body.Close() }()
+				require.Equal(t, http.StatusOK, rsp.StatusCode)
+				var id sdkTestIdentity
+				require.NoError(t, json.NewDecoder(rsp.Body).Decode(&id))
+				require.Equal(t, tc.orgID, id.OrgID)
+				if tc.obo {
+					require.Equal(t, types.TypeUser, id.Type)
+					require.Equal(t, "42", id.ID)
+					require.Equal(t, "u42", id.UID)
+					require.Equal(t, tc.namespace, id.Namespace)
+					require.Contains(t, id.K8sRestrictedActions, "dashboard.grafana.app/dashboards:list")
+					require.Empty(t, id.Permissions)
+				} else {
+					require.Equal(t, types.TypeAccessPolicy, id.Type)
+					require.Equal(t, "example-app", id.ID)
+					if m.ownAccess {
+						require.Contains(t, id.K8s, "dashboard.grafana.app/dashboards:list")
+					} else {
+						require.NotContains(t, id.K8s, "dashboard.grafana.app/dashboards:list", "delegated kinds are not granted to the plugin's own tokens")
+					}
+				}
+			})
+		}
 	}
 }
 
