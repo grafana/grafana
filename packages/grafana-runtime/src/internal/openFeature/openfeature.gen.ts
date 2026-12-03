@@ -1097,10 +1097,10 @@ export const useFlagDashboardTemplatesAssistantButton = (options?: ReactFlagEval
  *
  * **Details:**
  * - flag key: `dashboardUndoRedo`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagDashboardUndoRedo = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboardUndoRedo", false, options).value;
+  return useFlag("dashboardUndoRedo", true, options).value;
 };
 
 /**
