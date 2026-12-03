@@ -8,7 +8,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
 
+	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/setting"
@@ -131,6 +135,33 @@ func TestLegacyHandlers_UnconfiguredNamespaceDoesNotBlockOtherKinds(t *testing.T
 			require.Zero(t, total)
 		})
 	}
+}
+
+func TestCascadeHandlers_UnconfiguredPanelNamespaceKeepsFinalizer(t *testing.T) {
+	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+		return func(context.Context) (*legacysql.LegacyDatabaseHelper, error) { return nil, ErrLegacyDBNotConfigured }, nil, nil
+	})
+	now := metav1.Now()
+	folder := &foldersv1.Folder{ObjectMeta: metav1.ObjectMeta{
+		Namespace: "stacks-123", Name: "folder", DeletionTimestamp: &now,
+		Finalizers: []string{foldersv1.CascadeDeleteFinalizer},
+	}}
+	scheme := runtime.NewScheme()
+	scheme.AddKnownTypes(folderGVR.GroupVersion(), &foldersv1.Folder{})
+	clients := cascadedelete.NewDynamicClients(dynamicfake.NewSimpleDynamicClient(scheme, folder))
+	handlers, closeDB, err := cascadeHandlers(t.Context(), testRuntime(time.Hour), nil, clients)
+	require.NoError(t, err)
+	defer closeDB()
+
+	r := cascadedelete.Reconciler{Handlers: handlers, Folders: clients}
+	_, err = r.Reconcile(t.Context(), folder)
+	require.ErrorIs(t, err, ErrLegacyDBNotConfigured)
+	got, err := clients.Get(t.Context(), folder.Namespace, folder.Name)
+	require.NoError(t, err)
+	require.Contains(t, got.Finalizers, foldersv1.CascadeDeleteFinalizer)
+	require.NotNil(t, got.Status.CascadeDelete)
+	require.Equal(t, foldersv1.FolderCascadeDeleteStatusStateFailed, got.Status.CascadeDelete.State)
+	require.Contains(t, got.Status.CascadeDelete.Errors, "list librarypanels: "+ErrLegacyDBNotConfigured.Error())
 }
 
 // A factory that opens nothing to close must not panic the operator at shutdown.
