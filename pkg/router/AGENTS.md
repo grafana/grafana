@@ -147,7 +147,11 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
     gets the requester's ID token exchanged on behalf of the requester, for the group's audience
     and the request's namespace. A cluster-scoped request uses the stack's namespace and may only
     read. A service identity may only use the stack's namespace. Anything else gets the stack's
-    discovery token. Only `Authorization` carries the result. A request the signer refuses or can't
+    discovery token. Only `Authorization` carries the result, except for an entry whose `router`
+    block names the MT router: the group goes there instead of `host`, and only `X-Access-Token`
+    carries the token, the header the MT router reads. Its discovery polls do the same, for
+    `remote_services_router_audience`. The kube-aggregator parses the same file but doesn't know
+    the block, so it keeps using `host`. A request the signer refuses or can't
     sign is a `localProxyError`: it answers with its own status (503 with `Retry-After` when the
     exchange fails) and never reaches the backend. The breaker excludes it (`errNotSent`) rather
     than counting it as a success. Remote requests also carry `Grafana-Upstream-Traceparent`, since
@@ -261,7 +265,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 | `/apis/discovery/v1alpha2` | Synthesized `APIResourceList`: the cluster-scoped `manifests` resource, kind `apps.grafana.app/v1alpha2` `AppManifest`, verbs `get` and `list`. |
 | `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`ManifestProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
 | `/apis/discovery/v1alpha2/manifests/{group}` | One group's `AppManifest`; 404 for a group without a manifest. |
-| `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`loaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
+| `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus access policies whose signed token carries the `discovery/status:get` permission (`statusReadPermission`; delegated permissions don't count), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`loaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
 | `/apis/discovery/v1alpha2/AGENTS.md` | Synthesized markdown index of every served group, for agents. |
 | `/openapi/v3/apis/discovery/v1alpha2` | Synthesized OpenAPI v3 document for the discovery group. |
 | `/apis/discovery/v1alpha2/AGENTS` | The same index rendered as a static HTML page for browsers, with a CSP that allows no scripts. Not in the OpenAPI document. |

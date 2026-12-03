@@ -65,7 +65,10 @@ export function ModalBase({
   // It locks this window's page, which isn't the one behind a modal in another window.
   usePreventScroll({ isDisabled: !isOpen || otherWindowPortal != null });
 
-  const { context, refs } = useFloating({
+  const {
+    context,
+    refs: { floating, setFloating },
+  } = useFloating({
     open: isOpen,
     onOpenChange: (open) => {
       if (!open) {
@@ -129,7 +132,7 @@ export function ModalBase({
               getInsideElements={() => (otherWindowPortal && nestedPortals ? [nestedPortals] : [getPortalContainer()])}
             >
               <CSSTransition
-                nodeRef={refs.floating}
+                nodeRef={floating}
                 in={true}
                 appear={true}
                 timeout={theme.transitions.duration.shortest}
@@ -138,7 +141,7 @@ export function ModalBase({
                 <div
                   {...dataAttributes}
                   className={cx(styles.modal, className)}
-                  ref={refs.setFloating}
+                  ref={setFloating}
                   aria-label={ariaLabel}
                   aria-labelledby={ariaLabelledBy}
                   {...getFloatingProps()}

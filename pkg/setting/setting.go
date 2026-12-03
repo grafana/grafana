@@ -58,9 +58,6 @@ const (
 	ApplicationName  = "Grafana"
 )
 
-// zoneInfo names environment variable for setting the path to look for the timezone database in go
-const zoneInfo = "ZONEINFO"
-
 // Default renderer auth token from [rendering]renderer_token.
 const DefaultRendererAuthToken = "-"
 
@@ -1599,14 +1596,6 @@ func (cfg *Cfg) validateStaticRootPath() error {
 func (cfg *Cfg) Load(args CommandLineArgs) error {
 	cfg.setHomePath(args)
 
-	// Fix for missing IANA db on Windows or Alpine
-	_, zoneInfoSet := os.LookupEnv(zoneInfo)
-	if !zoneInfoSet {
-		if err := os.Setenv(zoneInfo, filepath.Join(cfg.HomePath, "tools", "zoneinfo.zip")); err != nil {
-			cfg.Logger.Error("Can't set ZONEINFO environment variable", "err", err)
-		}
-	}
-
 	iniFile, err := cfg.loadConfiguration(args)
 	if err != nil {
 		return err
@@ -2426,7 +2415,7 @@ func (cfg *Cfg) readServerSettings(iniFile *ini.File) error {
 	cfg.ServeOnSocket = server.Key("serve_on_socket").MustBool(false)
 	if cfg.ServeOnSocket && (protocolStr == "http" || protocolStr == "https" || protocolStr == "h2") {
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 	}
 
@@ -2444,12 +2433,12 @@ func (cfg *Cfg) readServerSettings(iniFile *ini.File) error {
 	case "socket":
 		cfg.Protocol = SocketScheme
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 	case "socket_h2":
 		cfg.Protocol = SocketHTTP2Scheme
 		cfg.SocketGid = server.Key("socket_gid").MustInt(-1)
-		cfg.SocketMode = server.Key("socket_mode").MustInt(0660)
+		cfg.SocketMode = server.Key("socket_mode").MustInt(0o660)
 		cfg.SocketPath = server.Key("socket").String()
 		cfg.CertFile = server.Key("cert_file").String()
 		cfg.KeyFile = server.Key("cert_key").String()
