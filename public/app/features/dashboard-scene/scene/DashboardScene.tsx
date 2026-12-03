@@ -1509,9 +1509,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const preview = getScenePendingChangePreview(this.state);
     return Boolean(
       this.state.isEditing &&
-        !this.state.meta.isEmbedded &&
-        preview?.previewing &&
-        (preview.pending.history || proposesNewDashboard(preview.pending))
+      !this.state.meta.isEmbedded &&
+      preview?.previewing &&
+      (preview.pending.history || proposesNewDashboard(preview.pending))
     );
   }
 

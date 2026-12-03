@@ -182,10 +182,8 @@ export type ListFolderApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateFolderApiResponse = /** status 200 OK */
-  | Folder
-  | /** status 201 Created */ Folder
-  | /** status 202 Accepted */ Folder;
+export type CreateFolderApiResponse =
+  /** status 200 OK */ Folder | /** status 201 Created */ Folder | /** status 202 Accepted */ Folder;
 export type CreateFolderApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
