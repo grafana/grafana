@@ -408,7 +408,7 @@ The **Min interval** corresponds to the min step in Prometheus. Changing the Pro
 Sets a time span that you can use when aggregating or grouping data points by time.
 
 Grafana automatically calculates an appropriate interval that you can use as a variable in templated queries.
-The variable is measured in either seconds (`$__interval`) or milliseconds (`$__interval_ms`).
+The `$__interval` variable returns a formatted duration string, such as `2m` or `1d`. The `$__interval_ms` variable returns the interval in milliseconds.
 
 Intervals are typically used in aggregation functions like sum or average.
 For example, this is a Prometheus query that uses the interval variable: `rate(http_requests_total[$__interval])`.
