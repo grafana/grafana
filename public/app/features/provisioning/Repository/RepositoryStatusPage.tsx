@@ -58,7 +58,7 @@ export default function RepositoryStatusPage() {
     <Page
       navId="provisioning"
       pageNav={{
-        text: data?.spec?.title ?? t('provisioning.repository-status-page.title', 'Repository Status'),
+        text: data?.spec?.title ?? t('provisioning.repository-status-page.title', 'Repository status'),
         subTitle: data?.spec?.description,
       }}
       renderTitle={(title) => (

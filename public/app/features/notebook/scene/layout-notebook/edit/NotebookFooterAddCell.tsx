@@ -7,7 +7,7 @@ import { getNotebookBlockTypeOptions, type NotebookBlockType } from './NotebookB
 
 interface Props {
   onAdd: (type: NotebookBlockType) => void;
-  /** "New from Saved Queries": adds a chevron menu to the Visualization button when saved queries are available. */
+  /** "New from saved queries": adds a chevron menu to the Visualization button when saved queries are available. */
   onAddSavedQuery?: () => void;
 }
 
@@ -49,7 +49,7 @@ export function NotebookFooterAddCell({ onAdd, onAddSavedQuery }: Props) {
                   <Menu>
                     <Menu.Item
                       icon="book-open"
-                      label={t('notebook.add-block.new-from-saved-queries', 'New from Saved Queries')}
+                      label={t('notebook.add-block.new-from-saved-queries', 'New from saved queries')}
                       onClick={onAddSavedQuery}
                     />
                   </Menu>
