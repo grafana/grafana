@@ -110,22 +110,22 @@ func TestChangeSetAuthzModeFor_TargetsNamespace(t *testing.T) {
 	})
 }
 
-func TestFilesConnector_NewFilesAuthorizer(t *testing.T) {
+func TestFilesAuthorizerProvider(t *testing.T) {
 	cfg := newTestRepo("my-repo", "default")
 
 	for name, value := range changeSetAuthzFlagValues {
 		t.Run(name+" uses the existing files authorizer", func(t *testing.T) {
 			withChangeSetAuthzFlag(t, value)
 			access := auth.NewMockAccessChecker(t)
-			strictAccess := auth.NewMockAccessChecker(t)
+			fallback := auth.NewMockAccessChecker(t)
 			readWriter := repository.NewMockReaderWriter(t)
 			clients := resources.NewMockResourceClients(t)
 			folders := resources.NewFolderManager(readWriter, &mockDynamic{}, resources.NewEmptyFolderTree(), resources.FolderKind)
-			c := &filesConnector{access: access, strictAccess: strictAccess}
+			p := &filesAuthorizerProvider{access: access, fallback: fallback}
 
-			got := c.newFilesAuthorizer(t.Context(), cfg, readWriter, clients, folders)
+			got := p.FilesAuthorizer(t.Context(), cfg, readWriter, clients, folders)
 
-			want := resources.NewFilesAuthorizer(cfg, readWriter, strictAccess, access, clients, folders)
+			want := resources.NewFilesAuthorizer(cfg, readWriter, access, fallback, clients, folders)
 			assert.Equal(t, want, got)
 		})
 	}
