@@ -4,20 +4,17 @@
 // The backend always runs from the main checkout (`backend`). Every worktree builds its own frontend into its own
 // `public/build` (`frontend` watches, `build` builds once; any other build works too), and the worktree server
 // (`serve`) serves each worktree's `public/` folder under its own `grafana-<name>.localhost` origin. State lives in
-// ~/.grafana-worktrees: a registry entry per worktree and one Traefik file.
+// ~/.grafana-worktrees: one Traefik file. Worktrees are the ones `git worktree list` reports.
 package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
 )
-
-type options struct{ name string }
 
 // exitCode is returned by commands that run another program, so its exit code becomes ours.
 type exitCode int
@@ -28,14 +25,7 @@ func main() {
 	if len(os.Args) < 2 {
 		fail(usage())
 	}
-	cmd, args := os.Args[1], os.Args[2:]
-
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	var opts options
-	fs.StringVar(&opts.name, "name", "", "worktree name (default: derived from the directory)")
-	if err := fs.Parse(args); err != nil {
-		os.Exit(2)
-	}
+	cmd := os.Args[1]
 
 	root, err := repoRoot()
 	if err != nil {
@@ -43,11 +33,10 @@ func main() {
 	}
 
 	commands := map[string]func() error{
-		"frontend":     func() error { return buildFrontend(root, opts, true) },
-		"build":        func() error { return buildFrontend(root, opts, false) },
-		"backend":      func() error { return runBackend(root, opts) },
-		"down":         func() error { return down(root, opts) },
-		"serve":        func() error { return serve(root) },
+		"frontend":     func() error { return buildFrontend(root, true) },
+		"build":        func() error { return buildFrontend(root, false) },
+		"backend":      func() error { return runBackend(root) },
+		"serve":        serve,
 		"traefik-down": func() error { return traefikDown(root) },
 	}
 	run, ok := commands[cmd]
@@ -64,7 +53,7 @@ func main() {
 }
 
 func usage() error {
-	return errors.New("usage: worktree <frontend|build|backend|down|serve|traefik-down> [--name NAME]")
+	return errors.New("usage: worktree <frontend|build|backend|serve|traefik-down>")
 }
 
 func fail(err error) {
@@ -80,26 +69,17 @@ func repoRoot() (string, error) {
 	return root, nil
 }
 
-func currentName(root string, opts options) (string, error) {
-	raw := opts.name
-	if raw == "" {
-		raw = deriveName(root)
-	}
-	name, ok := sanitizeName(raw)
+// currentName names the worktree after its directory, the same way the worktree server finds it.
+func currentName(root string) (string, error) {
+	name, ok := sanitizeName(deriveName(root))
 	if !ok {
-		return "", fmt.Errorf("cannot use %q as a worktree name (empty or reserved); pass --name <dns-label>", raw)
+		return "", fmt.Errorf("cannot use the directory name of %q as a worktree name (empty or reserved)", root)
 	}
 	return name, nil
 }
 
-// register records the worktree and makes sure Traefik is up.
-func register(root, name string) error {
-	if err := writeRoutes(); err != nil {
-		return err
-	}
-	if err := writeEntry(entry{Name: name, Path: root}); err != nil {
-		return err
-	}
+// start makes sure Traefik is up and says where the worktree is served.
+func start(root, name string) error {
 	if err := traefikUp(root); err != nil {
 		return err
 	}
@@ -135,12 +115,12 @@ func runChild(dir string, env []string, name string, args ...string) error {
 
 // buildFrontend runs the development build without HMR, the one `pnpm start:noHmr` runs (minus the nx wrapper, which
 // only adds a project graph computation per worktree). It writes public/build, which the worktree server serves.
-func buildFrontend(root string, opts options, watch bool) error {
-	name, err := currentName(root, opts)
+func buildFrontend(root string, watch bool) error {
+	name, err := currentName(root)
 	if err != nil {
 		return err
 	}
-	if err := register(root, name); err != nil {
+	if err := start(root, name); err != nil {
 		return err
 	}
 	if err := ensureServe(root); err != nil {
@@ -161,15 +141,15 @@ func buildFrontend(root string, opts options, watch bool) error {
 
 // runBackend is a plain `make run` with the hostname settings added, so it keeps the main checkout's data/ and
 // conf/custom.ini.
-func runBackend(root string, opts options) error {
-	name, err := currentName(root, opts)
+func runBackend(root string) error {
+	name, err := currentName(root)
 	if err != nil {
 		return err
 	}
 	if name != mainName {
 		return fmt.Errorf("the backend runs from the main checkout (directory \"grafana\"), not from %q", name)
 	}
-	if err := register(root, name); err != nil {
+	if err := start(root, name); err != nil {
 		return err
 	}
 	return runChild(root, []string{
@@ -179,16 +159,6 @@ func runBackend(root string, opts options) error {
 		"GF_SECURITY_CSRF_TRUSTED_ORIGINS=*.localhost",
 		"GF_LIVE_ALLOWED_ORIGINS=*",
 	}, "make", "run")
-}
-
-func down(root string, opts options) error {
-	name, err := currentName(root, opts)
-	if err != nil {
-		return err
-	}
-	removeRegistration(name)
-	fmt.Printf("Removed routes for %q.\n", name)
-	return nil
 }
 
 func traefikDown(root string) error {

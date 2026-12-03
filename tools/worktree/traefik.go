@@ -66,7 +66,7 @@ const routesFile = "_traefik.yml"
 // writeRoutes writes the Traefik configuration and removes the per-worktree files older versions left behind, which
 // would shadow the shared routes. An unchanged file is left alone so Traefik does not reload on every run.
 func writeRoutes() error {
-	if err := os.MkdirAll(registryDir(), 0o750); err != nil {
+	if err := os.MkdirAll(homeDir(), 0o750); err != nil {
 		return err
 	}
 	// #nosec G301 -- the Traefik container reads this folder through a bind mount.

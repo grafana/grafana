@@ -61,9 +61,9 @@ func serveCDN(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "No worktree selected: the host must be grafana-<name>.localhost.", http.StatusNotFound)
 		return
 	}
-	e, ok := findEntry(name)
+	e, ok := findWorktree(name)
 	if !ok {
-		http.Error(w, fmt.Sprintf("No worktree %q is registered. Run `mise run worktree:frontend` in it.", name), http.StatusNotFound)
+		http.Error(w, fmt.Sprintf("No worktree %q exists in this repository.", name), http.StatusNotFound)
 		return
 	}
 	rel, ok := strings.CutPrefix(r.URL.Path, "/public/")

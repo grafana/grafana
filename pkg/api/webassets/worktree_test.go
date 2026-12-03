@@ -23,7 +23,7 @@ func TestWorktreeAssets(t *testing.T) {
 	t.Cleanup(fake.Close)
 	// Each frontend is a path on the fake server instead of a `grafana-<name>.localhost` host.
 	t.Cleanup(func(old string) func() { return func() { worktreeOriginFormat = old } }(worktreeOriginFormat))
-	worktreeOriginFormat = fake.URL + "/%s"
+	worktreeOriginFormat = fake.URL + "/%s/"
 
 	request := func(host string) *http.Request {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)

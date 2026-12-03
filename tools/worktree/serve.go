@@ -19,7 +19,7 @@ func pidFile() string { return filepath.Join(homeDir(), "serve.pid") }
 func logFile() string { return filepath.Join(homeDir(), "serve.log") }
 
 // serve runs the frontend CDN in the foreground.
-func serve(root string) error {
+func serve() error {
 	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(servePort)))
 	if err != nil {
 		if errors.Is(err, syscall.EADDRINUSE) {
@@ -34,10 +34,6 @@ func serve(root string) error {
 		return err
 	}
 	defer func() { _ = os.Remove(pidFile()) }()
-	// Already running when another command started this server, so this only matters for `worktree:serve` by hand.
-	if err := traefikUp(root); err != nil {
-		return err
-	}
 
 	srv := &http.Server{Handler: http.HandlerFunc(serveCDN), ReadHeaderTimeout: 10 * time.Second}
 	stop := make(chan os.Signal, 1)
@@ -47,7 +43,7 @@ func serve(root string) error {
 		_ = srv.Close()
 	}()
 
-	fmt.Printf("Frontend CDN: serving each registered worktree's public/ folder on 127.0.0.1:%d\n", servePort)
+	fmt.Printf("Frontend CDN: serving each worktree's public/ folder on 127.0.0.1:%d\n", servePort)
 	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

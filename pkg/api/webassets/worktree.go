@@ -15,7 +15,7 @@ import (
 
 // worktreeOriginFormat is where a worktree's frontend is served from. It is a variable only so
 // tests can point it at a fake.
-var worktreeOriginFormat = "http://grafana-%s.localhost"
+var worktreeOriginFormat = "http://grafana-%s.localhost/"
 
 // frontendName is a single DNS label such as "my-branch".
 var frontendName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -43,7 +43,7 @@ func WorktreeAssets(ctx context.Context, req *http.Request, cfg *setting.Cfg) *d
 		return nil
 	}
 
-	baseURL := strings.TrimSuffix(fmt.Sprintf(worktreeOriginFormat, name), "/") + "/"
+	baseURL := fmt.Sprintf(worktreeOriginFormat, name)
 
 	ctx, cancel := context.WithTimeout(ctx, devServerManifestTimeout)
 	defer cancel()

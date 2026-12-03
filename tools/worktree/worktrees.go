@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -56,13 +56,10 @@ func nameFromHost(host string) (string, bool) {
 	return name, ok && frontendName.MatchString(name)
 }
 
-// entry is one registered worktree.
-type entry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-}
+// entry is one worktree of this repository.
+type entry struct{ Name, Path string }
 
-// homeDir holds the registry and the Traefik configuration.
+// homeDir holds the Traefik configuration, the server's pid file and its log.
 func homeDir() string {
 	if dir := os.Getenv("GRAFANA_WORKTREES_HOME"); dir != "" {
 		return dir
@@ -71,51 +68,57 @@ func homeDir() string {
 	return filepath.Join(home, ".grafana-worktrees")
 }
 
-func registryDir() string { return filepath.Join(homeDir(), "registry") }
-func routesDir() string   { return filepath.Join(homeDir(), "traefik", "dynamic") }
+func routesDir() string { return filepath.Join(homeDir(), "traefik", "dynamic") }
 
-func readEntry(file string) (entry, error) {
-	var e entry
-	// #nosec G304 -- file is an entry of the registry folder.
-	data, err := os.ReadFile(file)
-	if err == nil {
-		err = json.Unmarshal(data, &e)
-	}
-	return e, err
-}
-
-// readRegistry returns the registered worktrees by name. Unreadable entries are skipped.
-func readRegistry() []entry {
-	files, _ := filepath.Glob(filepath.Join(registryDir(), "*.json"))
+// parseWorktrees reads `git worktree list --porcelain`. A worktree is named after its directory, and one whose
+// directory is gone, or whose name cannot be a host name, is skipped.
+func parseWorktrees(porcelain string) []entry {
 	var entries []entry
-	for _, file := range files {
-		if e, err := readEntry(file); err == nil && e.Name != "" {
-			entries = append(entries, e)
+	for _, block := range strings.Split(porcelain, "\n\n") {
+		path, ok := "", false
+		for _, line := range strings.Split(block, "\n") {
+			if rest, found := strings.CutPrefix(line, "worktree "); found {
+				path, ok = rest, true
+			}
+			if line == "prunable" || strings.HasPrefix(line, "prunable ") {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		if name, valid := sanitizeName(deriveName(path)); valid && !slices.ContainsFunc(entries, func(e entry) bool { return e.Name == name }) {
+			entries = append(entries, entry{Name: name, Path: path})
 		}
 	}
-	slices.SortFunc(entries, func(a, b entry) int { return strings.Compare(a.Name, b.Name) })
 	return entries
 }
 
-func findEntry(name string) (entry, bool) {
-	for _, e := range readRegistry() {
+var worktreeCache struct {
+	sync.Mutex
+	at      time.Time
+	entries []entry
+}
+
+// listWorktrees is a variable so tests can supply worktrees without a git repository.
+var listWorktrees = func() []entry {
+	worktreeCache.Lock()
+	defer worktreeCache.Unlock()
+	if time.Since(worktreeCache.at) > 2*time.Second {
+		out, _ := git(".", "worktree", "list", "--porcelain")
+		worktreeCache.entries, worktreeCache.at = parseWorktrees(out), time.Now()
+	}
+	return worktreeCache.entries
+}
+
+func findWorktree(name string) (entry, bool) {
+	for _, e := range listWorktrees() {
 		if e.Name == name {
 			return e, true
 		}
 	}
 	return entry{}, false
-}
-
-func writeEntry(e entry) error {
-	data, err := json.MarshalIndent(e, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(registryDir(), e.Name+".json"), append(data, '\n'), 0o644)
-}
-
-func removeRegistration(name string) {
-	_ = os.Remove(filepath.Join(registryDir(), name+".json"))
 }
 
 // isBuilt says whether a worktree has a build the CDN can serve.

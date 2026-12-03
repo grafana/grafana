@@ -11,14 +11,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// useHome points the registry at a temporary folder.
+// useHome points the tool's state at a temporary folder and starts each test with no worktrees.
 func useHome(t *testing.T) {
 	t.Helper()
 	t.Setenv("GRAFANA_WORKTREES_HOME", filepath.Join(t.TempDir(), "home"))
-	require.NoError(t, os.MkdirAll(registryDir(), 0o750))
+	old := listWorktrees
+	testWorktrees = nil
+	listWorktrees = func() []entry { return testWorktrees }
+	t.Cleanup(func() { listWorktrees = old })
 }
 
-// newWorktree registers a worktree whose public/ folder holds the given files and returns its root.
+var testWorktrees []entry
+
+// newWorktree adds a worktree whose public/ folder holds the given files and returns its root.
 func newWorktree(t *testing.T, name string, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -27,7 +32,7 @@ func newWorktree(t *testing.T, name string, files map[string]string) string {
 		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o750))
 		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
 	}
-	require.NoError(t, writeEntry(entry{Name: name, Path: root}))
+	testWorktrees = append(testWorktrees, entry{Name: name, Path: root})
 	return root
 }
 
@@ -79,7 +84,7 @@ func TestCDN(t *testing.T) {
 		require.Empty(t, rec.Body.String())
 	})
 
-	t.Run("refuses a host that names no registered worktree", func(t *testing.T) {
+	t.Run("refuses a host that names no worktree", func(t *testing.T) {
 		for _, host := range []string{"example.com", "localhost", "a.localhost", "other-a.localhost", "grafana-A.localhost", "grafana-a.b.localhost", "grafana-nope.localhost", "grafana-a.example.com"} {
 			require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/public/build/app.js", host).Code, host)
 		}
@@ -139,6 +144,17 @@ func TestWriteRoutes(t *testing.T) {
 	require.NoError(t, writeRoutes())
 	after, _ := os.Stat(path)
 	require.Equal(t, before.ModTime(), after.ModTime())
+}
+
+func TestParseWorktrees(t *testing.T) {
+	porcelain := "worktree /code/grafana\nHEAD abc\nbranch refs/heads/main\n\n" +
+		"worktree /code/grafana/.claude/worktrees/fix-x\nHEAD def\nbranch refs/heads/fix-x\n\n" +
+		"worktree /code/grafana-old\nHEAD 123\ndetached\nprunable gitdir file points to non-existent location\n\n" +
+		"worktree /code/grafana-traefik\nHEAD 456\ndetached\n\n"
+	require.Equal(t, []entry{
+		{Name: "main", Path: "/code/grafana"},
+		{Name: "fix-x", Path: "/code/grafana/.claude/worktrees/fix-x"},
+	}, parseWorktrees(porcelain), "a prunable worktree and a reserved name are skipped")
 }
 
 func TestNames(t *testing.T) {
