@@ -44,6 +44,22 @@ func (srv *HistorySrv) RouteQueryStateHistory(c *contextmodel.ReqContext) respon
 
 const labelQueryPrefix = "labels_"
 
+// labelQueryParamToMatcher parses a labels_* query value into a Prometheus-style label matcher.
+// A value starting with =, !=, =~, or !~ is read as an operator plus operand, so
+// labels_severity=~"crit.*" filters by a regex match. Any other value keeps the
+// old behavior and is read as an equality match.
+func labelQueryParamToMatcher(labelName, rawValue string) (*labels.Matcher, error) {
+	if labelName == "" {
+		return nil, fmt.Errorf("empty label name")
+	}
+	for _, op := range []string{"!=", "!~", "=~", "="} {
+		if strings.HasPrefix(rawValue, op) {
+			return labels.ParseMatcher(labelName + rawValue)
+		}
+	}
+	return labels.ParseMatcher(labelName + "=" + rawValue)
+}
+
 // ParseHistoryQuery parses a HistoryQuery from request parameters.
 func ParseHistoryQuery(orgID int64, user identity.Requester, query url.Values) (models.HistoryQuery, error) {
 	from, _ := strconv.ParseInt(query.Get("from"), 10, 64)
@@ -72,7 +88,11 @@ func ParseHistoryQuery(orgID int64, user identity.Requester, query url.Values) (
 	var matchers labels.Matchers
 	for k, v := range query {
 		if strings.HasPrefix(k, labelQueryPrefix) {
-			m, err := labels.ParseMatcher(k[len(labelQueryPrefix):] + "=" + v[0])
+			if len(v) == 0 {
+				return models.HistoryQuery{}, fmt.Errorf("missing value for label filter %q", k)
+			}
+			labelName := k[len(labelQueryPrefix):]
+			m, err := labelQueryParamToMatcher(labelName, v[0])
 			if err != nil {
 				return models.HistoryQuery{}, fmt.Errorf("invalid label filter %q: %w", k, err)
 			}
