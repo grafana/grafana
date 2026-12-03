@@ -1,4 +1,4 @@
-import { type PluginMeta } from '@grafana/data';
+import { type KeyValue, type PluginMeta } from '@grafana/data';
 
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
@@ -67,9 +67,17 @@ export function getAppPluginSettings(
  * Get the settings for a plugin, returning a cached promise when available.
  * @param pluginId - The id of the plugin.
  * @param showErrorAlert - Whether to show a UI error alert if the request fails.
- * @returns The plugin's `PluginMeta`.
+ * @returns The plugin's `PluginMeta`. `T` types its `jsonData`; it is not checked at runtime.
  */
-export async function getPluginSettings(pluginId: string, showErrorAlert = false): Promise<PluginMeta> {
+export async function getPluginSettings<T extends KeyValue = {}>(
+  pluginId: string,
+  showErrorAlert = false
+): Promise<PluginMeta<T>> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+  return getUntypedPluginSettings(pluginId, showErrorAlert) as Promise<PluginMeta<T>>;
+}
+
+async function getUntypedPluginSettings(pluginId: string, showErrorAlert: boolean): Promise<PluginMeta> {
   assertPluginIdFormat(pluginId);
 
   if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPluginSettings, false)) {
