@@ -29,7 +29,7 @@ func TestUnaryDefaultTimeout(t *testing.T) {
 	}
 
 	t.Run("adds deadline and per-attempt timeout when context has none", func(t *testing.T) {
-		deadline, ok, retryOpts := invoke(context.Background())
+		deadline, ok, retryOpts := invoke(t.Context())
 		require.True(t, ok)
 		require.WithinDuration(t, time.Now().Add(callTimeout), deadline, 5*time.Second)
 		require.Equal(t, 1, retryOpts)
@@ -38,7 +38,7 @@ func TestUnaryDefaultTimeout(t *testing.T) {
 	// Longer than the default deadline, so wrongly applying the default would tighten it
 	// and fail the assertion; a shorter one would survive by winning the earlier-deadline rule.
 	t.Run("keeps existing longer deadline and adds no per-attempt timeout", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 		defer cancel()
 
 		deadline, ok, retryOpts := invoke(ctx)

@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -87,7 +88,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	health := server.NewHealthNotifier()
 	done := make(chan error, 1)
 	go func() {
-		done <- Operator.Run(ctx, server.OperatorDependencies{
+		done <- standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}()
@@ -157,14 +158,14 @@ func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		cancelOperator <- cancel
-		return Operator.Run(ctx, server.OperatorDependencies{
+		return standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}, nil)
 	owner := modules.New(log.NewNopLogger(), []string{"operator"}).WithDependencies(map[string][]string{})
 	owner.RegisterModule("operator", func() (services.Service, error) { return operator, nil })
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = services.StopAndAwaitTerminated(ctx, owner)
 	})

@@ -401,7 +401,7 @@ func TestMigrationDefinition_GetMigratorFunc(t *testing.T) {
 		result := def.GetMigratorFunc(gr)
 
 		require.NotNil(t, result)
-		err := result(context.Background(), 1, MigrateOptions{}, nil)
+		err := result(t.Context(), 1, MigrateOptions{}, nil)
 		require.NoError(t, err)
 		require.True(t, called)
 	})

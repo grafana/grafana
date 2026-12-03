@@ -1,15 +1,48 @@
+import { useSyncExternalStore } from 'react';
+
 import { API_GROUP as DASHBOARD_API_GROUP } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { API_GROUP as FOLDER_API_GROUP } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { API_GROUP as PLAYLIST_API_GROUP } from '@grafana/api-clients/rtkq/playlist/v1';
 import { API_GROUP as PROVISIONING_API_GROUP } from '@grafana/api-clients/rtkq/provisioning/v0alpha1';
+import { type WithAccessControlMetadata } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { type CoreKindKey, type KindInfo, kindLabel, type KindRegistry } from '@grafana/runtime/unstable';
-import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
+import { config } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import {
+  type CoreKindKey,
+  type KindCreateRouteOptions,
+  type KindInfo,
+  kindLabel,
+  type KindRegistry,
+} from '@grafana/runtime/unstable';
+import { playlistsWriteAccess } from 'app/core/navtree/pageAccess';
+import { contextSrv } from 'app/core/services/context_srv';
+import { checkFolderPermission } from 'app/features/browse-dashboards/permissions';
+import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
+import { canCreateNotebooks } from 'app/features/notebook/permissions';
+import { NOTEBOOKS_BASE_URL, notebookNewEditUrl } from 'app/features/notebook/urls';
 import { CONNECTIONS_URL, PROVISIONING_URL } from 'app/features/provisioning/constants';
+import { AccessControlAction } from 'app/types/accessControl';
 
 // Every page path is built here, so the object name is encoded in one place
 function page(base: string, suffix = '') {
   return (name: string) => `${base}/${encodeURIComponent(name)}${suffix}`;
+}
+
+// Every create path is built here, so only a user who can create gets one and the folder is encoded in one
+// place. `folderParam` names the query parameter the page reads its folder from; without it the page takes none.
+// `canCreate` gets the access info of the caller's folder, for a kind that is created in it.
+function createPage(
+  path: string,
+  canCreate: (folderAccess?: WithAccessControlMetadata) => boolean,
+  folderParam?: string
+) {
+  return ({ folderUid, folderAccess }: KindCreateRouteOptions = {}) => {
+    if (!canCreate(folderAccess)) {
+      return undefined;
+    }
+    return folderParam && folderUid ? `${path}?${folderParam}=${encodeURIComponent(folderUid)}` : path;
+  };
 }
 
 /**
@@ -24,9 +57,10 @@ interface CoreKindInfo extends KindInfo {
 /**
  * Kinds Grafana serves itself, each described once: what it is called, which icon it gets and where
  * its pages are, so that every list of mixed kinds shows a kind the same way. A feature that needs to
- * know more about a kind, such as how to list it, spreads the kind's row into an entry of its own.
+ * know more about a kind, such as how to list it, keeps that by the kind's row.
  */
 export const CORE_KINDS = {
+  // No `getCreateRoute`: a folder is created in a drawer, with no page of its own
   folder: {
     group: FOLDER_API_GROUP,
     kind: 'Folder',
@@ -50,6 +84,11 @@ export const CORE_KINDS = {
     icon: 'apps',
     iconColor: 'semi-dark-orange',
     getRoute: page('/d'),
+    getCreateRoute: createPage(
+      '/dashboard/new',
+      (folderAccess) => checkFolderPermission(AccessControlAction.DashboardsCreate, folderAccess),
+      'folderUid'
+    ),
   },
   notebook: {
     // Also served from the dashboards group, under its own plural
@@ -64,6 +103,11 @@ export const CORE_KINDS = {
     icon: 'gf-notebook',
     iconColor: 'semi-dark-purple',
     getRoute: page(NOTEBOOKS_BASE_URL),
+    // The page is not-found while the flag is off, even for a user with the permission
+    getCreateRoute: createPage(
+      notebookNewEditUrl(),
+      () => getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) && canCreateNotebooks()
+    ),
   },
   playlist: {
     group: PLAYLIST_API_GROUP,
@@ -76,8 +120,11 @@ export const CORE_KINDS = {
     iconColor: 'semi-dark-yellow',
     // The edit page, not /playlists/play, which starts the fullscreen slideshow at once
     getRoute: page('/playlists/edit'),
+    getCreateRoute: createPage('/playlists/new', () =>
+      playlistsWriteAccess(getFeatureFlagClient().getBooleanValue(FlagKeys.PlaylistsRBAC, false))
+    ),
   },
-  // No `getRoute`: a library panel has no page of its own, only its row on the collection page
+  // No `getRoute` or `getCreateRoute`: a library panel has no page of its own, only its row on the collection page
   librarypanel: {
     // Served from the dashboards group, under its own plural
     group: DASHBOARD_API_GROUP,
@@ -89,6 +136,7 @@ export const CORE_KINDS = {
     getPluralLabel: kindLabel(() => t('core-kinds.librarypanel.label-plural', 'library panels')),
     icon: 'library-panel',
   },
+  // No `getCreateRoute`: the page that creates a repository depends on the repository's type
   repository: {
     group: PROVISIONING_API_GROUP,
     kind: 'Repository',
@@ -108,6 +156,11 @@ export const CORE_KINDS = {
     getPluralLabel: kindLabel(() => t('core-kinds.connection.label-plural', 'connections')),
     icon: 'plug',
     getRoute: page(CONNECTIONS_URL, '/edit'),
+    // No page is registered while provisioning is off, even for a user with the permission
+    getCreateRoute: createPage(
+      `${CONNECTIONS_URL}/new`,
+      () => config.provisioningEnabled && contextSrv.hasPermission(AccessControlAction.ProvisioningConnectionsCreate)
+    ),
   },
   datasource: {
     // No API serves this group. Each plugin has its own, like `prometheus.datasource.grafana.app`.
@@ -122,12 +175,16 @@ export const CORE_KINDS = {
     getPluralLabel: kindLabel(() => t('core-kinds.datasource.label-plural', 'data sources')),
     icon: 'database',
     getRoute: page('/connections/datasources/edit'),
+    getCreateRoute: createPage(CONNECTIONS_ROUTES.DataSourcesNew, () =>
+      contextSrv.hasPermission(AccessControlAction.DataSourcesCreate)
+    ),
   },
 } as const satisfies Record<CoreKindKey, CoreKindInfo>;
 
 const kinds: CoreKindInfo[] = Object.values(CORE_KINDS);
 const appKinds = new Map<string, KindInfo>();
 const appKindListeners = new Set<() => void>();
+let allKinds: readonly KindInfo[] = kinds;
 
 /**
  * Whether `group` names this kind: its own group, or for a collection kind a group served inside the
@@ -137,9 +194,42 @@ export function coversGroup(kind: KindInfo, group: string): boolean {
   return kind.group === group || (kind.collectionGroup === true && group.endsWith(`.${kind.group}`));
 }
 
-/** The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds. */
-export function findKind(group: string, kind: string): KindInfo | undefined {
-  return [...kinds, ...appKinds.values()].find((row) => row.kind === kind && coversGroup(row, group));
+/**
+ * Every kind: the ones Grafana serves itself, then the ones app plugins add. The same list until a plugin adds
+ * kinds, so a view can memoize on it.
+ */
+export function getKinds(): readonly KindInfo[] {
+  return allKinds;
+}
+
+/**
+ * The kind an object of this API group and Kubernetes kind belongs to, among `rows`: every core and app kind
+ * unless given. Undefined when the group or the kind is missing.
+ */
+export function findKind(group?: string, kind?: string, rows: readonly KindInfo[] = getKinds()): KindInfo | undefined {
+  if (!group || !kind) {
+    return undefined;
+  }
+  return rows.find((row) => row.kind === kind && coversGroup(row, group));
+}
+
+/**
+ * The kind an object of this API group and plural resource name belongs to, among `rows`: every core and app
+ * kind unless given. Undefined when the group or the resource is missing.
+ */
+export function findKindByResource(
+  group?: string,
+  resource?: string,
+  rows: readonly KindInfo[] = getKinds()
+): KindInfo | undefined {
+  if (!group || !resource) {
+    return undefined;
+  }
+  return rows.find((row) => row.resource === resource && coversGroup(row, group));
+}
+
+export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
+  return a.group === b.group && a.kind === b.kind;
 }
 
 /** The kinds that app plugins add. */
@@ -157,6 +247,7 @@ export function addKinds(added: KindInfo[]) {
     }
   }
   if (changed) {
+    allKinds = [...kinds, ...appKinds.values()];
     appKindListeners.forEach((listener) => listener());
   }
 }
@@ -170,6 +261,14 @@ export function subscribeToAppKinds(listener: () => void): () => void {
   return () => {
     appKindListeners.delete(listener);
   };
+}
+
+/**
+ * Every kind, for a view to render from: the same list as `getKinds`, and the view renders again when a plugin
+ * adds kinds.
+ */
+export function useKinds(): readonly KindInfo[] {
+  return useSyncExternalStore(subscribeToAppKinds, getKinds);
 }
 
 /** The kind behind a dashboard search row's kind string; undefined for rows such as panels. */

@@ -69,6 +69,7 @@ type fakeStorage struct {
 	// honours req.Limit to simulate pagination + peek-for-more.
 	listItems []listItem
 	listErr   error
+	latestRV  int64
 	// rejectedTokens are refused the way the storage backend refuses a token
 	// it no longer accepts.
 	rejectedTokens map[string]bool
@@ -200,6 +201,10 @@ func (f *fakeStorage) ListIterator(_ context.Context, req *resourcepb.ListReques
 	}
 	iter := &fakeListIterator{full: f.listItems, pageStart: start, pageEnd: end}
 	return 1, cb(iter)
+}
+
+func (f *fakeStorage) FetchLatestRV(context.Context, string, string) (int64, error) {
+	return f.latestRV, nil
 }
 
 func (f *fakeStorage) ListHistory(context.Context, *resourcepb.ListRequest, func(resource.ListIterator) error) (int64, error) {
@@ -546,6 +551,17 @@ func (f *fakeVector) ReopenStaleBackfillJobs(_ context.Context, model, res strin
 		reopened = true
 	}
 	return reopened, nil
+}
+
+func (f *fakeVector) BackfillContentVersion(_ context.Context, model, resource string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, job := range f.jobs {
+		if job.Model == model && job.Resource == resource {
+			return job.ContentVersion, nil
+		}
+	}
+	return 0, nil
 }
 
 // ListIncompleteBackfillJobs mirrors the real SQL's `is_complete = FALSE`
