@@ -153,16 +153,7 @@ func TestRedactingStore_ListEmptyWhenNoProviderAllowed(t *testing.T) {
 }
 
 func TestRedactingStore_ListCompileErrorPropagates(t *testing.T) {
-	store, err := NewRedactingStore(&fakeInner{listed: &iamv0.SSOSettingList{}}, &fakeAccessClient{compileErr: errors.New("boom")})
-	require.NoError(t, err)
-
-	_, err = store.(rest.Lister).List(listCtx(), nil)
-	require.Error(t, err)
-}
-
-func TestRedactingStore_ListCompileErrorIsSanitized(t *testing.T) {
-	list := &iamv0.SSOSettingList{Items: []iamv0.SSOSetting{*ssoObj("github", map[string]any{"client_secret": "x"})}}
-	store, err := NewRedactingStore(&fakeInner{listed: list}, &fakeAccessClient{compileErr: errors.New(backendDiagnostic)})
+	store, err := NewRedactingStore(&fakeInner{listed: &iamv0.SSOSettingList{}}, &fakeAccessClient{compileErr: errors.New(backendDiagnostic)})
 	require.NoError(t, err)
 
 	_, err = store.(rest.Lister).List(listCtx(), nil)
