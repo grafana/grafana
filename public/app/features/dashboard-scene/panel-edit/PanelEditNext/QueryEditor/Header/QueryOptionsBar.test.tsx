@@ -74,12 +74,12 @@ describe('QueryOptionsBar', () => {
       });
     }
 
-    it('opens the sidebar without a focused field from the "Query options" button', async () => {
+    it('opens the sidebar focused on its first field from the "Query options" button', async () => {
       const { user } = renderBar(false);
 
       await user.click(screen.getByRole('button', { name: 'Query options' }));
 
-      expect(openSidebar).toHaveBeenCalledWith();
+      expect(openSidebar).toHaveBeenCalledWith(QueryOptionField.maxDataPoints);
       expect(closeSidebar).not.toHaveBeenCalled();
       expect(trackQueryOptionsToggle).toHaveBeenCalledWith(true);
     });
@@ -154,21 +154,29 @@ describe('QueryOptionsBar', () => {
       const sidebar = screen.getByRole('region', { name: 'Query options' });
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
       expect(toggle).toHaveAttribute('aria-controls', sidebar.id);
+      expect(screen.getByLabelText('Max data points')).toHaveFocus();
 
+      toggle.focus();
       await user.keyboard(key);
 
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await waitForElementToBeRemoved(sidebar);
     });
 
-    it('opens the sidebar with Enter on the read-only Interval option and keeps it open on a repeat press', async () => {
+    it('opens the sidebar with Enter on the read-only Interval option, focuses the sidebar and keeps it open on a repeat press', async () => {
       const { user, toggle } = renderWithSidebar();
-      screen.getByRole('button', { name: 'Edit Interval' }).focus();
+      const interval = screen.getByRole('button', { name: 'Edit Interval' });
+      interval.focus();
 
       await user.keyboard('{Enter}');
+
+      const sidebar = screen.getByRole('region', { name: 'Query options' });
+      expect(sidebar).toHaveFocus();
+
+      interval.focus();
       await user.keyboard('{Enter}');
 
-      expect(screen.getByRole('region', { name: 'Query options' })).toBeInTheDocument();
+      expect(sidebar).toBeInTheDocument();
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
     });
 
@@ -176,6 +184,7 @@ describe('QueryOptionsBar', () => {
       const { user, toggle } = renderWithSidebar();
       toggle.focus();
       await user.keyboard('{Enter}');
+      toggle.focus();
 
       await user.tab();
 
@@ -187,7 +196,7 @@ describe('QueryOptionsBar', () => {
       const { user, toggle } = renderWithSidebar();
       toggle.focus();
       await user.keyboard('{Enter}');
-      await user.click(screen.getByLabelText('Max data points'));
+      expect(screen.getByLabelText('Max data points')).toHaveFocus();
       document.addEventListener('keydown', onDocumentKeyDown);
 
       await user.keyboard('{Escape}');
@@ -222,6 +231,7 @@ describe('QueryOptionsBar', () => {
       const { user, toggle } = renderWithSidebar();
       toggle.focus();
       await user.keyboard('{Enter}');
+      toggle.focus();
       document.addEventListener('keydown', onDocumentKeyDown);
 
       await user.keyboard('{Escape}');

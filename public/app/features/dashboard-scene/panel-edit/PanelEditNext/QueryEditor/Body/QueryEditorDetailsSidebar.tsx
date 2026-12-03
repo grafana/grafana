@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type FocusEvent, type KeyboardEvent, useCallback, useRef } from 'react';
+import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useRef } from 'react';
 
 import { type GrafanaTheme2, rangeUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -31,9 +31,17 @@ export function QueryEditorDetailsSidebar() {
   const { data } = useQueryRunnerContext();
   const { queryOptions } = useQueryEditorUIContext();
   const { onQueryOptionsChange } = useActionsContext();
-  const { options, closeSidebar, focusedField } = queryOptions;
+  const { options, closeSidebar, focusedField, isQueryOptionsOpen } = queryOptions;
 
   const sidebarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Without a field to focus (the read-only Interval option), focus would stay behind in the header.
+    // Closing also clears the field, so skip it then: the sidebar stays mounted for its exit transition.
+    if (isQueryOptionsOpen && !focusedField) {
+      sidebarRef.current?.focus();
+    }
+  }, [isQueryOptionsOpen, focusedField]);
 
   const realMaxDataPoints = data?.request?.maxDataPoints;
   const realInterval = data?.request?.interval;
@@ -131,6 +139,7 @@ export function QueryEditorDetailsSidebar() {
         ref={sidebarRef}
         id={QUERY_OPTIONS_SIDEBAR_ID}
         role="region"
+        tabIndex={-1}
         aria-label={t('query-editor-next.details-sidebar.region-label', 'Query options')}
         className={styles.container}
         onKeyDown={handleKeyDown}

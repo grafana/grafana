@@ -126,13 +126,17 @@ export function QueryOptionsBar() {
     event.stopPropagation();
     lastTriggerRef.current = event.currentTarget;
 
-    // Don't focus interval since it's read-only
-    if (fieldId && fieldId !== QueryOptionField.interval) {
-      trackQueryOptionsToggle(true);
-      openSidebar(fieldId);
-    } else if (fieldId || !isQueryOptionsOpen) {
+    if (fieldId === QueryOptionField.interval) {
+      // Interval is read-only, so there is no field to focus; the sidebar takes focus itself.
       trackQueryOptionsToggle(true);
       openSidebar();
+    } else if (fieldId) {
+      trackQueryOptionsToggle(true);
+      openSidebar(fieldId);
+    } else if (!isQueryOptionsOpen) {
+      trackQueryOptionsToggle(true);
+      // The sidebar is several Tab stops away from this button, so start keyboard users in its first field.
+      openSidebar(QueryOptionField.maxDataPoints);
     } else {
       trackQueryOptionsToggle(false);
       closeSidebar();
