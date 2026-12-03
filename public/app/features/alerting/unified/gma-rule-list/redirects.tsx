@@ -24,8 +24,8 @@ import { tokenize } from './rule-search/tokenizer';
  *   - `view` is dropped silently (the new page has its own list/folders toggle).
  */
 export function RedirectOldListPage() {
-  const { search } = useLocation();
-  return <Navigate replace to={buildListRedirectUrl(search)} />;
+  const { search, hash } = useLocation();
+  return <Navigate replace to={`${buildListRedirectUrl(search)}${hash}`} />;
 }
 
 /**
