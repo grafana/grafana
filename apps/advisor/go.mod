@@ -35,6 +35,7 @@ replace (
 	github.com/grafana/grafana/apps/annotation => ../annotation
 	github.com/grafana/grafana/apps/collections => ../collections
 	github.com/grafana/grafana/apps/correlations => ../correlations
+	github.com/grafana/grafana/apps/custom => ../custom
 	github.com/grafana/grafana/apps/dashboard => ../dashboard
 	github.com/grafana/grafana/apps/dashvalidator => ../dashvalidator
 	github.com/grafana/grafana/apps/example => ../example

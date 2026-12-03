@@ -116,6 +116,7 @@
 /apps/sdk.mk @grafana/grafana-app-platform-squad
 /apps/correlations @grafana/dataviz-squad
 /apps/example/ @grafana/grafana-app-platform-squad
+/apps/custom/ @grafana/grafana-app-platform-squad
 /apps/logsdrilldown/ @grafana/observability-logs
 /apps/annotation/ @grafana/grafana-backend-services-squad
 /apps/dashvalidator/ @grafana/sharing-squad
