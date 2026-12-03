@@ -22,6 +22,7 @@ export function transformV1ToV2AnnotationQuery(
     hide,
     iconColor,
     name,
+    description,
     builtIn,
     filter,
     mappings,
@@ -60,6 +61,10 @@ export function transformV1ToV2AnnotationQuery(
     };
   }
 
+  if (annotation.description) {
+    result.spec.description = annotation.description;
+  }
+
   // Add placement if it exists
   if (annotation.placement) {
     result.spec.placement = annotation.placement;
@@ -96,6 +101,10 @@ export function transformV2ToV1AnnotationQuery(annotation: AnnotationQueryKind):
   // Add mappings if they exist
   if (annotation.spec.mappings && Object.keys(annotation.spec.mappings).length > 0) {
     annoQuerySpec.mappings = annotation.spec.mappings;
+  }
+
+  if (annotation.spec.description) {
+    annoQuerySpec.description = annotation.spec.description;
   }
 
   // Add placement if it exists

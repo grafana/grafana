@@ -134,6 +134,10 @@ export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate
     );
   };
 
+  const onDescriptionChange = (ev: React.FormEvent<HTMLInputElement>) => {
+    onUpdate({ ...annotation, description: ev.currentTarget.value || undefined }, editIndex);
+  };
+
   const onDataSourceChange = (ds: DataSourceInstanceSettings) => {
     const dsRef = getDataSourceRef(ds);
 
@@ -256,6 +260,23 @@ export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate
               autoFocus={isNewAnnotation}
               value={annotation.name}
               onChange={onNameChange}
+            />
+          </Field>
+
+          {/* Description */}
+          <Field
+            noMargin
+            label={t('dashboard-scene.annotation-settings-edit.label-description', 'Description')}
+            description={t(
+              'dashboard-scene.annotation-settings-edit.description-description',
+              'Shown as a tooltip on the annotation toggle'
+            )}
+          >
+            <Input
+              name="description"
+              id="description"
+              value={annotation.description ?? ''}
+              onChange={onDescriptionChange}
             />
           </Field>
 
