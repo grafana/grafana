@@ -199,10 +199,10 @@ describe('GMA-only Alert rules route', () => {
 
     expect(routesOff.map((route) => route.path)).not.toContain('/alerting/rules/alert');
     expect(routesOff.map((route) => route.path)).not.toContain('/alerting/rules/recording');
+    // The flag toggles the component at /alerting/list and /alerting/recently-deleted/ in place
+    // (so the legacy route doesn't shadow the redirect), and adds the two new GMA routes.
     expect(routesOn.map((route) => route.path)).toEqual([
       ...routesOff.map((route) => route.path),
-      '/alerting/list',
-      '/alerting/recently-deleted/',
       '/alerting/rules/alert',
       '/alerting/rules/alert/deleted',
       '/alerting/rules/recording',

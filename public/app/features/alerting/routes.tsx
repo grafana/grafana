@@ -48,9 +48,15 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     {
       path: '/alerting/list',
       roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
-      component: importAlertingComponent(
-        () => import(/* webpackChunkName: "AlertRuleListIndex" */ 'app/features/alerting/unified/RuleList')
-      ),
+      component: shouldUseGmaOnlyListView()
+        ? importAlertingComponent(() =>
+            import(
+              /* webpackChunkName: "GmaRedirectOldListPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+            ).then((m) => ({ default: m.RedirectOldListPage }))
+          )
+        : importAlertingComponent(
+            () => import(/* webpackChunkName: "AlertRuleListIndex" */ 'app/features/alerting/unified/RuleList')
+          ),
     },
     proxied({
       path: '/alerting/routes',
@@ -312,12 +318,18 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     {
       path: '/alerting/recently-deleted/',
       roles: () => ['Admin'],
-      component: importAlertingComponent(
-        () =>
-          import(
-            /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
+      component: shouldUseGmaOnlyListView()
+        ? importAlertingComponent(() =>
+            import(
+              /* webpackChunkName: "GmaRedirectOldRecentlyDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+            ).then((m) => ({ default: m.RedirectOldRecentlyDeletedPage }))
           )
-      ),
+        : importAlertingComponent(
+            () =>
+              import(
+                /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
+              )
+          ),
     },
     {
       path: '/alerting/import-datasource-managed-rules',
@@ -455,24 +467,6 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
   }
 
   if (shouldUseGmaOnlyListView()) {
-    routes.push({
-      path: '/alerting/list',
-      roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
-      component: importAlertingComponent(() =>
-        import(
-          /* webpackChunkName: "GmaRedirectOldListPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
-        ).then((m) => ({ default: m.RedirectOldListPage }))
-      ),
-    });
-    routes.push({
-      path: '/alerting/recently-deleted/',
-      roles: () => ['Admin'],
-      component: importAlertingComponent(() =>
-        import(
-          /* webpackChunkName: "GmaRedirectOldRecentlyDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
-        ).then((m) => ({ default: m.RedirectOldRecentlyDeletedPage }))
-      ),
-    });
     // The GMA-only Alert rules page requires Grafana-managed read only, not the legacy GMA-or-DMA combo.
     const gmaAlertRulesPage = importAlertingComponent(
       () =>
