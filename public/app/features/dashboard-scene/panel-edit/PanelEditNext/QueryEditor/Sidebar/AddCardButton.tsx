@@ -95,7 +95,8 @@ function getStyles(theme: GrafanaTheme2) {
       // Hidden by default; revealed by SidebarCard hover.
       position: 'absolute',
       top: `calc(100% + ${theme.spacing(0.25)})`,
-      left: theme.spacing(-2.5),
+      // Centred 12px from the card so the 20px target meets the WCAG 2.5.8 spacing exception.
+      left: theme.spacing(-2.75),
       zIndex: 1,
       opacity: 0,
       pointerEvents: 'none',
@@ -112,7 +113,8 @@ function getStyles(theme: GrafanaTheme2) {
         // Intentionally not theme.colors.secondary.border — that token is a faint decorative
         // border for the solid fill and is nearly invisible as a focus ring against it.
         outline: `2px solid ${theme.colors.primary.border}`,
-        outlineOffset: '2px',
+        // The scroll container clips anything past the 24px gutter.
+        outlineOffset: 0,
         opacity: 1,
         pointerEvents: 'auto',
       },
