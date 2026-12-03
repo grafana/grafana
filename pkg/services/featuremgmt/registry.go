@@ -533,6 +533,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "datasources.chunkedQueries",
+			Description: "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+			Stage:       FeatureStageExperimental,
+			Expression:  "false",
+			Owner:       grafanaDatasourcesCoreServicesSquad,
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "datasourceLegacyIdApi",
 			Description:     "Register legacy datasource apis that use the numeric id",
 			Stage:           FeatureStageExperimental,
@@ -780,10 +788,10 @@ var (
 		{
 			Name:        "dashboardUndoRedo",
 			Description: "Enables undo/redo in dynamic dashboards",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "perPanelNonApplicableDrilldowns",
@@ -2282,10 +2290,10 @@ var (
 		{
 			Name:        "grafana.dashboardGlobalVariables",
 			Description: "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "grafana.dashboardVariablesMigration",

@@ -19,10 +19,9 @@ export interface RouteWithID extends Route {
  * these lets callers pass their own route types, for example routes from a Prometheus Alertmanager
  * config, whose matchers are strings.
  */
-export interface InheritableRoute
-  extends Partial<
-    Pick<RoutingTreeRoute, 'receiver' | 'group_by' | 'group_wait' | 'group_interval' | 'repeat_interval'>
-  > {
+export interface InheritableRoute extends Partial<
+  Pick<RoutingTreeRoute, 'receiver' | 'group_by' | 'group_wait' | 'group_interval' | 'repeat_interval'>
+> {
   routes?: InheritableRoute[];
 }
 
