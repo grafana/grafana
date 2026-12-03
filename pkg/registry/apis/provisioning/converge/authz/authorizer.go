@@ -83,6 +83,8 @@ func (a *Authorizer) Decide(ctx context.Context, requester authlib.AuthInfo, cs 
 	}
 
 	evaluations := make([]*Evaluation, len(cs.Changes))
+	keptFromK6 := make([]bool, len(cs.Changes))
+	exempt := k6Exempt(requester)
 	seen := make(map[string]bool, len(cs.Changes))
 	var checks []authlib.BatchCheckItem
 	for i, c := range cs.Changes {
@@ -96,6 +98,10 @@ func (a *Authorizer) Decide(ctx context.Context, requester authlib.AuthInfo, cs 
 			return Decision{}, err
 		}
 		evaluations[i] = e
+		if !exempt && createsK6Folder(c) {
+			keptFromK6[i] = true
+			continue
+		}
 		for _, check := range e.Checks() {
 			check.CorrelationID = batchCheckID(i, check.CorrelationID)
 			checks = append(checks, check)
@@ -112,13 +118,16 @@ func (a *Authorizer) Decide(ctx context.Context, requester authlib.AuthInfo, cs 
 		Reasons: make(map[string]string),
 	}
 	for i, c := range cs.Changes {
-		own := make(map[string]authlib.BatchCheckResult)
-		for _, check := range evaluations[i].Checks() {
-			own[check.CorrelationID] = results[batchCheckID(i, check.CorrelationID)]
-		}
-		allowed, err := evaluations[i].Allowed(own)
-		if err != nil {
-			return Decision{}, err
+		allowed := false
+		if !keptFromK6[i] {
+			own := make(map[string]authlib.BatchCheckResult)
+			for _, check := range evaluations[i].Checks() {
+				own[check.CorrelationID] = results[batchCheckID(i, check.CorrelationID)]
+			}
+			allowed, err = evaluations[i].Allowed(own)
+			if err != nil {
+				return Decision{}, err
+			}
 		}
 		decision.Allowed[c.ID] = allowed
 		if !allowed {
@@ -165,6 +174,20 @@ func batchCheckID(change int, id string) string {
 // their token permissions before it gets to that rule.
 const k6FolderUID = "k6-app"
 
+// k6Exempt reports whether the client's Check lets requester reach the k6
+// folder: service accounts through its k6 rule, access policies because it
+// answers them from their token permissions first.
+func k6Exempt(requester authlib.AuthInfo) bool {
+	return authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeAccessPolicy, authlib.TypeServiceAccount)
+}
+
+// createsK6Folder reports whether c creates the k6 folder. The create check
+// carries no name, and what the set puts inside the new folder is checked at
+// its nearest existing ancestor, so no check of the set names the k6 folder.
+func createsK6Folder(c Change) bool {
+	return c.Action == ActionCreate && c.Resource == folderResource && c.Name == k6FolderUID
+}
+
 type checkKind struct {
 	group, resource, subresource string
 }
@@ -173,16 +196,16 @@ type checkKind struct {
 // authlib.MaxBatchCheckItems, in order, and stops at the first failure. A batch
 // holds a single kind so that a routing client sends it where a Check for that
 // kind would go. Checks on the k6 folder are answered here, as the client's
-// Check answers them, and are not sent.
+// Check answers them, and are not sent; Decide answers a change that creates
+// that folder the same way.
 func (a *Authorizer) batchCheck(ctx context.Context, requester authlib.AuthInfo, namespace string, checks []authlib.BatchCheckItem) (map[string]authlib.BatchCheckResult, error) {
 	results := make(map[string]authlib.BatchCheckResult, len(checks))
-	serviceCall := authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeAccessPolicy)
-	isServiceAccount := authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeServiceAccount)
+	exempt := k6Exempt(requester)
 
 	var kinds []checkKind
 	byKind := make(map[checkKind][]authlib.BatchCheckItem)
 	for _, check := range checks {
-		if !serviceCall && !isServiceAccount && (check.Name == k6FolderUID || check.Folder == k6FolderUID) {
+		if !exempt && (check.Name == k6FolderUID || check.Folder == k6FolderUID) {
 			results[check.CorrelationID] = authlib.BatchCheckResult{Allowed: false}
 			continue
 		}

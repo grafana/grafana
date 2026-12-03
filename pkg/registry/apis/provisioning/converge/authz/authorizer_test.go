@@ -401,3 +401,47 @@ func TestAuthorizerK6Folder(t *testing.T) {
 		})
 	}
 }
+
+// A set that creates the k6 folder names it in no check: the create has no
+// name, and what goes inside is checked at the folder's nearest existing
+// ancestor. The authorizer answers the create itself as the client's Check
+// answers what the set would put inside, so the set is not allowed.
+func TestAuthorizerK6FolderCreate(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "k6", Action: ActionCreate, Resource: folderResource, Name: k6FolderUID, To: observed("")},
+		{ID: "subfolder", Action: ActionCreate, Resource: folderResource, Name: "child", To: ancestor("")},
+		{ID: "dashboard", Action: ActionCreate, Resource: dashboards, Name: "dash", To: ancestor("")},
+	}}
+	sentChecks := func(client *fakeAccessClient) int {
+		n := 0
+		for _, batch := range client.batches {
+			n += len(batch.Checks)
+		}
+		return n
+	}
+
+	t.Run("user", func(t *testing.T) {
+		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"k6": false, "subfolder": true, "dashboard": true}, decision.Allowed)
+		require.Equal(t, 2, sentChecks(client), "the create of the k6 folder is not sent")
+
+		_, err = NewAuthorizer(client, nil).Authorize(t.Context(), alice, cs)
+		require.True(t, apierrors.IsForbidden(err))
+	})
+
+	for name, typ := range map[string]authlib.IdentityType{
+		"service account": authlib.TypeServiceAccount,
+		"access policy":   authlib.TypeAccessPolicy,
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
+			requester := &identity.StaticRequester{Type: typ, UserUID: "caller"}
+			decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
+			require.NoError(t, err)
+			require.Equal(t, map[string]bool{"k6": true, "subfolder": true, "dashboard": true}, decision.Allowed)
+			require.Equal(t, 3, sentChecks(client))
+		})
+	}
+}
