@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	annotationv0alpha1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 )
 
 func New(cfg app.Config) (app.App, error) {
@@ -24,9 +25,9 @@ func New(cfg app.Config) (app.App, error) {
 				},
 			},
 		},
-		ManagedKinds: []simple.AppManagedKind{{
-			Kind: annotationv0alpha1.AnnotationKind(),
-		},
+		ManagedKinds: []simple.AppManagedKind{
+			{Kind: annotationv0alpha1.AnnotationKind()},
+			{Kind: annotationv1beta1.AnnotationKind()},
 		},
 	}
 
@@ -63,7 +64,8 @@ func New(cfg app.Config) (app.App, error) {
 
 			if len(routes) > 0 {
 				simpleConfig.VersionedCustomRoutes = map[string]simple.AppVersionRouteHandlers{
-					"v0alpha1": routes,
+					annotationv0alpha1.APIVersion: routes,
+					annotationv1beta1.APIVersion:  routes,
 				}
 			}
 		}
@@ -83,11 +85,8 @@ func New(cfg app.Config) (app.App, error) {
 }
 
 func GetKinds() map[schema.GroupVersion][]resource.Kind {
-	gv := schema.GroupVersion{
-		Group:   annotationv0alpha1.AnnotationKind().Group(),
-		Version: annotationv0alpha1.AnnotationKind().Version(),
-	}
 	return map[schema.GroupVersion][]resource.Kind{
-		gv: {annotationv0alpha1.AnnotationKind()},
+		annotationv0alpha1.GroupVersion: {annotationv0alpha1.AnnotationKind()},
+		annotationv1beta1.GroupVersion:  {annotationv1beta1.AnnotationKind()},
 	}
 }

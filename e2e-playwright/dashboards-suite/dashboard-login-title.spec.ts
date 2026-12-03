@@ -68,7 +68,10 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     }
 
     // Exercise a chrome refresh after the renderer has captured the dashboard name.
-    await page.getByTestId(selectors.components.NavToolbar.markAsFavorite).click();
+    const favorite = page.getByTestId(selectors.components.NavToolbar.markAsFavorite);
+    await favorite.click();
+    // An in-flight star request that gets a 401 makes the app reload the tab itself, which aborts the test's reload.
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
     await context.clearCookies({ name: 'grafana_session' });
     for (const [index, tab] of tabs.entries()) {
       await tab.reload();

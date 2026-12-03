@@ -2,7 +2,6 @@ package apis
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -58,7 +57,7 @@ func AwaitZanzanaReconcileNext(t *testing.T, helper *K8sTestHelper) {
 
 	enabled := false
 	if helper != nil {
-		enabled = helper.GetEnv().FeatureToggles.GetEnabled(context.Background())[featuremgmt.FlagZanzana]
+		enabled = helper.GetEnv().FeatureToggles.GetEnabled(t.Context())[featuremgmt.FlagZanzana]
 	}
 	if helper == nil || !enabled {
 		return

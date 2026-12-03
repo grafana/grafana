@@ -59,27 +59,7 @@ func (s *Service) QueryData(ctx context.Context, req *backend.QueryDataRequest) 
 
 	resp, err := p.QueryData(ctx, req)
 	if err != nil {
-		for _, e := range passthroughErrors {
-			if errors.Is(err, e) {
-				return nil, err
-			}
-		}
-
-		// If the error is a plugin grpc connection unavailable error, return it directly
-		// This error is created dynamically based on the context, so we need to check for it here
-		if errors.Is(err, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx)) {
-			return nil, err
-		}
-
-		if errors.Is(err, context.Canceled) {
-			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query data request canceled: %w", err)
-		}
-
-		if s, ok := grpcstatus.FromError(err); ok && s.Code() == grpccodes.Canceled {
-			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query data request canceled: %w", err)
-		}
-
-		return nil, plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query data: %w", err)
+		return nil, handleQueryError(ctx, err, "client: query data request canceled", "client: failed to query data")
 	}
 
 	for refID, res := range resp.Responses {
@@ -108,7 +88,34 @@ func (s *Service) QueryChunkedData(ctx context.Context, req *backend.QueryChunke
 		return plugins.ErrPluginNotRegistered
 	}
 
-	return p.QueryChunkedData(ctx, req, w)
+	if err := p.QueryChunkedData(ctx, req, w); err != nil {
+		return handleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
+	}
+	return nil
+}
+
+func handleQueryError(ctx context.Context, err error, canceledMsg, failureMsg string) error {
+	for _, e := range passthroughErrors {
+		if errors.Is(err, e) {
+			return err
+		}
+	}
+
+	// If the error is a plugin grpc connection unavailable error, return it directly
+	// This error is created dynamically based on the context, so we need to check for it here
+	if errors.Is(err, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx)) {
+		return err
+	}
+
+	if errors.Is(err, context.Canceled) {
+		return plugins.ErrPluginRequestCanceledErrorBase.Errorf("%s: %w", canceledMsg, err)
+	}
+
+	if s, ok := grpcstatus.FromError(err); ok && s.Code() == grpccodes.Canceled {
+		return plugins.ErrPluginRequestCanceledErrorBase.Errorf("%s: %w", canceledMsg, err)
+	}
+
+	return plugins.ErrPluginRequestFailureErrorBase.Errorf("%s: %w", failureMsg, err)
 }
 
 func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
