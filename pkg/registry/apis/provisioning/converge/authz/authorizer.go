@@ -159,6 +159,11 @@ func batchCheckID(change int, id string) string {
 	return fmt.Sprintf("%d-%s", change, id)
 }
 
+// k6FolderUID is the folder the access client keeps to service accounts: its
+// Check answers any check on that folder, or in it, as not allowed for other
+// requesters, and its BatchCheck does not.
+const k6FolderUID = "k6-app"
+
 type checkKind struct {
 	group, resource, subresource string
 }
@@ -166,11 +171,19 @@ type checkKind struct {
 // batchCheck sends one request per kind and per chunk of at most
 // authlib.MaxBatchCheckItems, in order, and stops at the first failure. A batch
 // holds a single kind so that a routing client sends it where a Check for that
-// kind would go.
+// kind would go. Checks on the k6 folder are answered here, as the client's
+// Check answers them, and are not sent.
 func (a *Authorizer) batchCheck(ctx context.Context, requester authlib.AuthInfo, namespace string, checks []authlib.BatchCheckItem) (map[string]authlib.BatchCheckResult, error) {
+	results := make(map[string]authlib.BatchCheckResult, len(checks))
+	isServiceAccount := authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeServiceAccount)
+
 	var kinds []checkKind
 	byKind := make(map[checkKind][]authlib.BatchCheckItem)
 	for _, check := range checks {
+		if !isServiceAccount && (check.Name == k6FolderUID || check.Folder == k6FolderUID) {
+			results[check.CorrelationID] = authlib.BatchCheckResult{Allowed: false}
+			continue
+		}
 		kind := checkKind{group: check.Group, resource: check.Resource, subresource: check.Subresource}
 		if _, ok := byKind[kind]; !ok {
 			kinds = append(kinds, kind)
@@ -178,7 +191,6 @@ func (a *Authorizer) batchCheck(ctx context.Context, requester authlib.AuthInfo,
 		byKind[kind] = append(byKind[kind], check)
 	}
 
-	results := make(map[string]authlib.BatchCheckResult, len(checks))
 	for _, kind := range kinds {
 		items := byKind[kind]
 		for start := 0; start < len(items); start += authlib.MaxBatchCheckItems {
