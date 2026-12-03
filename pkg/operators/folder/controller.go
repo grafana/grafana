@@ -2,7 +2,6 @@ package folder
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -143,22 +142,10 @@ func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.Ki
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
 	handler := cascadedelete.NewAlertRuleHandler(
-		configuredRuleLister{store},
+		store,
 		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
 	)
 	return []cascadedelete.KindHandler{handler}, closeDB, nil
-}
-
-type configuredRuleLister struct {
-	inner cascadedelete.RuleUIDLister
-}
-
-func (l configuredRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
-	uids, err := l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
-	if errors.Is(err, ErrLegacyDBNotConfigured) {
-		return nil, nil
-	}
-	return uids, err
 }
 
 type boundedContentsDeleter struct {

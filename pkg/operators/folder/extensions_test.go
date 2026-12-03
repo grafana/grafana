@@ -102,14 +102,15 @@ func TestLegacyHandlers_FactoryErrorStopsStartup(t *testing.T) {
 	closeDB()
 }
 
-func TestLegacyHandlers_UnconfiguredNamespaceDoesNotBlockOtherKinds(t *testing.T) {
+func TestLegacyHandlers_AlertRuleListingRequiresTenantRoute(t *testing.T) {
 	unavailable := errors.New("database unavailable")
 	for _, tc := range []struct {
 		name                 string
 		providerErr, wantErr error
 	}{
-		{"not configured", ErrLegacyDBNotConfigured, nil},
+		{"not configured", ErrLegacyDBNotConfigured, ErrLegacyDBNotConfigured},
 		{"temporarily unavailable", unavailable, unavailable},
+		{"permanently deleted", legacysql.ErrNamespaceDeleted, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
