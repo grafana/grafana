@@ -893,7 +893,8 @@
       "label-disabled": "Источник данных",
       "message": {
         "please-select-a-data-source": "Выберите источник данных"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Период, в течение которого должно быть выполнено пороговое условие для активации оповещения. Если выбрать «Нет», оповещение активируется сразу после выполнения условия.",
@@ -1957,7 +1958,8 @@
           "title": "Источник данных"
         },
         "label": "Источник данных",
-        "required-message": "Выберите источник данных"
+        "required-message": "Выберите источник данных",
+        "rules-sources-error": ""
       },
       "error": "Не удалось импортировать правила оповещения: {{error}}",
       "group": {
@@ -2016,7 +2018,6 @@
         "preview-config-aria": "Предварительный просмотр конфигурации",
         "preview-rules-aria": "Предварительный просмотр правил оповещения",
         "routing": "Маршрутизация уведомлений",
-        "routing-none": "Дерево политик не выбрано",
         "routing-tree": "Дерево политик: {{name}}",
         "rules-error": "",
         "rules-skipped": "Правила оповещений импортированы не будут.",
@@ -3237,6 +3238,7 @@
         },
         "group-name": "Имя группы оценки",
         "group-text": "Все правила в выбранной группе оцениваются каждые {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Интервал оценки",
         "new-group": "Новая группа оценки",
         "pause": {
@@ -3244,8 +3246,7 @@
           "recording": "Включите, чтобы приостановить оценку для этого правила записи."
         },
         "select-folder-first-tooltip": "Сначала выберите папку",
-        "ungroup-warning": "Действие необратимо. После сохранения не получится снова добавить правило в группу.",
-        "ungroup-warning-title": "Действие приведет к удалению правила оповещения из группы"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3340,6 +3341,8 @@
         "action": "Просмотр правил в Prometheus Alerting",
         "body": "Их правила оповещения и записи больше здесь не отображаются.",
         "inline-action": "Просмотр",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} источник данных управляется плагином Prometheus Alerting",
         "inline_few": "{{count}} источника данных управляются плагином Prometheus Alerting",
         "inline_many": "{{count}} источников данных управляются плагином Prometheus Alerting",
@@ -3393,6 +3396,10 @@
       "return-button": {
         "title": "Правила оповещения"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Использовать новый интерфейс",
         "view-previous-experience-deprecated": "К прежней версии (устарела)"
@@ -3409,6 +3416,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Ошибки при загрузке правил",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Не удалось загрузить конфигурацию правил Grafana:",
       "failed-to-load-grafana-rules-state": "Не удалось загрузить состояние правил Grafana:",
       "failed-to-load-rules-config": "Не удалось загрузить конфигурацию правил из <2>{{dataSource}}</2>",
@@ -4420,7 +4428,8 @@
     },
     "unified-alert-list": {
       "clear": "Очистить",
-      "text-loading": "Загрузка…"
+      "text-loading": "Загрузка…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "К сожалению, у вас нет необходимых разрешений для чтения правил оповещения.",
@@ -5060,6 +5069,10 @@
       "cancel-label": "Отмена",
       "create-label": "Создать",
       "name-label": "Имя папки"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Создание",
@@ -11871,14 +11884,12 @@
       "remove-button": "Удалить {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Выбраны все ряды",
       "clear-filters": "Очистить все",
       "color-picker": "Изменить цвет для {{seriesName}}",
       "faceted-by-labels": "По меткам",
       "faceted-by-name": "По имени",
       "faceted-deselect-all": "Отменить все",
       "faceted-select-all": "Выбрать все",
-      "only-this-series-selected": "Выбрана только {{label}}",
       "pin-filter": "Закрепить на боковой панели",
       "right-axis-indicator": "(правая ось y)",
       "series-visibility": "Видимость рядов",
@@ -12987,6 +12998,8 @@
       "has-error": "Содержит ошибки",
       "has-error-fields": "С полями ошибок",
       "has-stacktrace": "С трассировкой стека",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Подвергается выборке",
       "show-less": "меньше",
       "show-more": "больше",
@@ -14288,6 +14301,8 @@
       "error-conflict": "Пока вы добавляли данные в этот блокнот, он был изменен. Попробуйте еще раз добавить панель в последнюю версию.",
       "error-generic": "Не удалось добавить панель в блокнот",
       "error-open-conflict": "Блокнот был изменен с момента открытия. Перезагрузите его и повторите попытку.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Не удалось загрузить блокноты",
       "list-error-body": "Ошибка при загрузке блокнотов. Создайте новый или повторите попытку.",
       "list-label": "Блокноты",
@@ -14328,7 +14343,8 @@
       "conflict-confirm": "Сохранить и заменить",
       "conflict-text": "Всё равно сохранить блокнот?",
       "conflict-title": "Блокнот обновлен другим пользователем",
-      "error-conflict": "Кто-то другой сохранил этот блокнот раньше."
+      "error-conflict": "Кто-то другой сохранил этот блокнот раньше.",
+      "error-title": ""
     },
     "delete": {
       "body": "Удалить «{{title}}»?",
@@ -14483,6 +14499,13 @@
       "swatch-placeholder-aria-label": "Выбрать цвет, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Цветовые ряды по",
       "reverse-label": ""
     },
@@ -14771,7 +14794,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Элемент плейлиста, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Найдено несколько элементов: {{items}}",
       "no-dashboards-found": "Дашборды не найдены",
       "not-found": "{{items}} не найдены"
@@ -14807,6 +14834,7 @@
       "add-title-label": "Добавить по названию",
       "cancel": "Отмена",
       "heading": "Добавление дашбордов",
+      "interval-invalid": "",
       "interval-label": "Интервал",
       "interval-placeholder": "5 м",
       "interval-required": "Укажите интервал",
@@ -15729,6 +15757,7 @@
       "actions": "",
       "classic-file-provisioning": "Управляется через подготовку файлов",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Управляется Kubectl",
       "manage-repository": "Управление репозиторием",
       "plugin": "Управляется плагином {{id}}",
@@ -18452,6 +18481,7 @@
           "binary-operation": "Бинарная операция",
           "reduce-row": "Уменьшить строку",
           "row-index": "Индекс строки",
+          "template": "",
           "unary-operation": "Унарная операция"
         }
       },
@@ -19154,6 +19184,18 @@
         "prepare-spatial-field": "Подготовить пространственное поле",
         "transform": "Преобразовать"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

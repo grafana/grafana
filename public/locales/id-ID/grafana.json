@@ -878,7 +878,8 @@
       "label-disabled": "Sumber data",
       "message": {
         "please-select-a-data-source": "Pilih sumber data"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Periode ketika syarat ambang batas harus dipenuhi untuk memicu peringatan. Memilih \"Tidak Ada\" akan segera memicu peringatan setelah syarat terpenuhi.",
@@ -1927,7 +1928,8 @@
           "title": "Sumber data"
         },
         "label": "Sumber data",
-        "required-message": "Pilih sumber data"
+        "required-message": "Pilih sumber data",
+        "rules-sources-error": ""
       },
       "error": "Gagal mengimpor aturan peringatan: {{error}}",
       "group": {
@@ -1986,7 +1988,6 @@
         "preview-config-aria": "Pratinjau konfigurasi",
         "preview-rules-aria": "Pratinjau aturan peringatan",
         "routing": "Perutean notifikasi",
-        "routing-none": "Tidak ada pohon kebijakan yang dipilih",
         "routing-tree": "Pohon kebijakan: {{name}}",
         "rules-error": "",
         "rules-skipped": "Aturan peringatan tidak akan diimpor.",
@@ -3165,6 +3166,7 @@
         },
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval evaluasi",
         "new-group": "Grup evaluasi baru",
         "pause": {
@@ -3172,8 +3174,7 @@
           "recording": "Aktifkan untuk menjeda evaluasi untuk aturan pencatatan ini."
         },
         "select-folder-first-tooltip": "Pilih folder terlebih dahulu",
-        "ungroup-warning": "Tindakan ini tidak dapat dibatalkan. Setelah Anda menyimpan, Anda tidak akan dapat menambahkannya kembali ke grup.",
-        "ungroup-warning-title": "Ini akan menghapus aturan peringatan dari grupnya"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3268,6 +3269,8 @@
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3315,6 +3318,10 @@
       "return-button": {
         "title": "Aturan peringatan"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
         "view-previous-experience-deprecated": "Kembali ke pengalaman sebelumnya (tidak digunakan lagi)"
@@ -3325,6 +3332,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Kesalahan saat memuat aturan",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Gagal memuat konfigurasi aturan Grafana:",
       "failed-to-load-grafana-rules-state": "Gagal memuat status aturan Grafana:",
       "failed-to-load-rules-config": "Gagal memuat konfigurasi aturan dari <2>{{dataSource}}</2>",
@@ -4303,7 +4311,8 @@
     },
     "unified-alert-list": {
       "clear": "Hapus",
-      "text-loading": "Memuat..."
+      "text-loading": "Memuat...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Maaf, Anda tidak memiliki izin yang diperlukan untuk membaca aturan peringatan.",
@@ -4922,6 +4931,10 @@
       "cancel-label": "Batalkan",
       "create-label": "Buat",
       "name-label": "Nama folder"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Buat",
@@ -11610,14 +11623,12 @@
       "remove-button": "Hapus {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Semua seri dipilih",
       "clear-filters": "Hapus semua",
       "color-picker": "Edit warna untuk {{seriesName}}",
       "faceted-by-labels": "Berdasarkan label",
       "faceted-by-name": "Berdasarkan nama",
       "faceted-deselect-all": "Batalkan pilihan semua",
       "faceted-select-all": "Pilih semua",
-      "only-this-series-selected": "Hanya {{label}} dipilih",
       "pin-filter": "Sematkan ke bilah sisi",
       "right-axis-indicator": "(sumbu y kanan)",
       "series-visibility": "Visibilitas seri",
@@ -12660,6 +12671,8 @@
       "has-error": "Memiliki kesalahan",
       "has-error-fields": "Memiliki bidang kesalahan",
       "has-stacktrace": "Memiliki jejak stack (stack trace)",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Diambil sampelnya",
       "show-less": "tampilkan lebih sedikit",
       "show-more": "tampilkan lebih banyak",
@@ -13946,6 +13959,8 @@
       "error-conflict": "Notebook ini berubah saat Anda menambahkan isinya. Coba lagi untuk menambahkan panel ke versi terbaru.",
       "error-generic": "Gagal menambahkan panel ke notebook",
       "error-open-conflict": "Notebook ini berubah sejak dibuka. Muat ulang dan coba lagi.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Gagal memuat notebook",
       "list-error-body": "Terjadi kesalahan saat memuat notebook Anda. Coba lagi, atau buat yang baru.",
       "list-label": "Notebook",
@@ -13986,7 +14001,8 @@
       "conflict-confirm": "Simpan dan timpa",
       "conflict-text": "Ingin tetap menyimpan buku catatan ini?",
       "conflict-title": "Orang lain telah memperbarui notebook ini",
-      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu."
+      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu.",
+      "error-title": ""
     },
     "delete": {
       "body": "Yakin ingin menghapus '{{title}}'?",
@@ -14138,6 +14154,13 @@
       "swatch-placeholder-aria-label": "Pilih warna, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Seri warna berdasarkan",
       "reverse-label": ""
     },
@@ -14426,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Item daftar putar, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Beberapa item ditemukan: {{items}}",
       "no-dashboards-found": "Tidak ada dasbor yang ditemukan",
       "not-found": "Tidak ditemukan: {{items}}"
@@ -14462,6 +14489,7 @@
       "add-title-label": "Tambahkan dengan judul",
       "cancel": "Batalkan",
       "heading": "Tambahkan dasbor",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval wajib diisi",
@@ -15369,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",
@@ -18014,6 +18043,7 @@
           "binary-operation": "Operasi biner",
           "reduce-row": "Kurangi baris",
           "row-index": "Indeks baris",
+          "template": "",
           "unary-operation": "Operasi unary"
         }
       },
@@ -18716,6 +18746,18 @@
         "prepare-spatial-field": "Siapkan bidang spasial",
         "transform": "Ubah"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

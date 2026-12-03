@@ -20,7 +20,7 @@ func TestIntegrationServerLock_LockAndExecute(t *testing.T) {
 	counter := 0
 	fn := func(context.Context) { counter++ }
 	atInterval := time.Hour
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// this time `fn` should be executed
 	require.Nil(t, sl.LockAndExecute(ctx, "test-operation", atInterval, fn))
@@ -48,7 +48,7 @@ func TestIntegrationServerLock_LockExecuteAndRelease(t *testing.T) {
 		counter := 0
 		fn := func(context.Context) { counter++ }
 		atInterval := time.Hour
-		ctx := context.Background()
+		ctx := t.Context()
 
 		err := sl.LockExecuteAndRelease(ctx, "test-operation", atInterval, fn)
 		require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestIntegrationServerLock_LockExecuteAndRelease(t *testing.T) {
 		sl, store := createTestableServerLock(t)
 		operationUID := "test-operation-context-cancel"
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		err := sl.LockExecuteAndRelease(ctx, operationUID, time.Hour, func(ctx context.Context) {
@@ -77,7 +77,7 @@ func TestIntegrationServerLock_LockExecuteAndRelease(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			lockRows := []*serverLock{}
 			err := sess.Where("operation_uid = ?", operationUID).Find(&lockRows)
 			require.NoError(t, err)
@@ -105,7 +105,7 @@ func TestIntegrationServerLock_LockExecuteAndReleaseWithRetries(t *testing.T) {
 			MinWait:     0 * time.Millisecond,
 			MaxWait:     1 * time.Millisecond,
 		}
-		ctx := context.Background()
+		ctx := t.Context()
 		actionName := "test-operation"
 
 		// Acquire lock so that when `LockExecuteAndReleaseWithRetries` runs, it is forced
@@ -154,7 +154,7 @@ func TestIntegrationServerLock_LockExecuteAndReleaseWithRetries(t *testing.T) {
 		sl, store := createTestableServerLock(t)
 		operationUID := "test-operation-context-cancel-retries"
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		lockTimeConfig := LockTimeConfig{
@@ -168,7 +168,7 @@ func TestIntegrationServerLock_LockExecuteAndReleaseWithRetries(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 			lockRows := []*serverLock{}
 			err := sess.Where("operation_uid = ?", operationUID).Find(&lockRows)
 			require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestIntegrationServerLock_ConcurrentLockAndExecuteSameAction(t *testing.T) 
 
 	// every goroutine shares this context, mirroring the background services that all run off the same
 	// root context. Each acquisition must still get its own session and transaction.
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// the window between the select and the insert is narrow, so a single round only provokes the race
 	// about half the time. Repeat over fresh action names to make this a reliable regression guard.
@@ -246,7 +246,7 @@ func TestIntegrationServerLock_ConcurrentDistinctActionNames(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			errs[i] = sl.LockExecuteAndRelease(context.Background(), fmt.Sprintf("concurrent-operation-%d", i),
+			errs[i] = sl.LockExecuteAndRelease(t.Context(), fmt.Sprintf("concurrent-operation-%d", i),
 				time.Hour, func(context.Context) { executed[i]++ })
 		}(i)
 	}
@@ -254,7 +254,7 @@ func TestIntegrationServerLock_ConcurrentDistinctActionNames(t *testing.T) {
 	wg.Wait()
 
 	for i, err := range errs {
-		require.False(t, sl.isDeadlock(context.Background(), err),
+		require.False(t, sl.isDeadlock(t.Context(), err),
 			"deadlock escaped acquireForRelease for action %d: %v", i, err)
 		require.NoError(t, err)
 		require.Equal(t, 1, executed[i], "action %d should have executed exactly once", i)

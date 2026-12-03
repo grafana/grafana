@@ -105,7 +105,7 @@ func TestValidateQueries_SingleQuerySingleMetric_AllFound(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify
 	require.NoError(t, err)
@@ -161,7 +161,7 @@ func TestValidateQueries_MultipleQueriesMultipleMetrics_AllFound(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify
 	require.NoError(t, err)
@@ -208,7 +208,7 @@ func TestValidateQueries_DuplicateMetricsAcrossQueries_Deduplication(t *testing.
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - should deduplicate "up" metric
 	require.NoError(t, err)
@@ -250,7 +250,7 @@ func TestValidateQueries_SingleQuery_HalfMetricsMissing(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - 50% compatibility
 	require.NoError(t, err)
@@ -300,7 +300,7 @@ func TestValidateQueries_MultipleQueries_VaryingCompatibility(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify overall results
 	require.NoError(t, err)
@@ -360,7 +360,7 @@ func TestValidateQueries_ComplexPromQL_SomeMissing(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - 50% compatibility
 	require.NoError(t, err)
@@ -400,7 +400,7 @@ func TestValidateQueries_SingleQuery_AllMetricsMissing(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - 0% compatibility
 	require.NoError(t, err)
@@ -446,7 +446,7 @@ func TestValidateQueries_MultipleQueries_NoMetricsFound(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - 0% compatibility
 	require.NoError(t, err)
@@ -487,7 +487,7 @@ func TestValidateQueries_EmptyQueryList(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - no queries, score defaults to 1.0
 	require.NoError(t, err)
@@ -525,7 +525,7 @@ func TestValidateQueries_QueryWithNoMetrics_TimeFunction(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - no metrics = perfect compatibility (by design)
 	require.NoError(t, err)
@@ -569,7 +569,7 @@ func TestValidateQueries_QueryWithNoMetrics_MathExpression(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - no metrics = perfect compatibility
 	require.NoError(t, err)
@@ -608,7 +608,7 @@ func TestValidateQueries_AllQueriesFailToParse(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - no queries checked, score is 0% (not 1.0!)
 	require.NoError(t, err) // Parser errors don't fail validation
@@ -666,7 +666,7 @@ func TestValidateQueries_SomeQueriesParse_SomeFail(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - only successful query counted for metrics, but both in breakdown
 	require.NoError(t, err)
@@ -730,7 +730,7 @@ func TestValidateQueries_ProviderError_NetworkFailure(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - provider error causes validation to fail
 	require.Error(t, err)
@@ -764,7 +764,7 @@ func TestValidateQueries_ProviderError_AuthFailure(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify - auth error causes validation to fail
 	require.Error(t, err)
@@ -797,7 +797,7 @@ func TestValidateQueries_ContextCancellation(t *testing.T) {
 	}
 
 	// Create cancelled context
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // Cancel immediately
 
 	// Execute
@@ -838,7 +838,7 @@ func TestValidateQueries_FoundMetricsCalculation(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify calculation
 	require.NoError(t, err)
@@ -879,7 +879,7 @@ func TestValidateQueries_MissingMetricsList(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify missing metrics list
 	require.NoError(t, err)
@@ -917,7 +917,7 @@ func TestValidateQueries_QueryBreakdownStructure(t *testing.T) {
 	}
 
 	// Execute
-	result, err := v.ValidateQueries(context.Background(), queries, datasource)
+	result, err := v.ValidateQueries(t.Context(), queries, datasource)
 
 	// Verify QueryBreakdown structure
 	require.NoError(t, err)
@@ -973,12 +973,12 @@ func TestValidateQueries_CacheHit_NoProviderCallOnSecondValidation(t *testing.T)
 	}
 
 	// First validation - cache miss
-	_, err := v.ValidateQueries(context.Background(), queries, datasource)
+	_, err := v.ValidateQueries(t.Context(), queries, datasource)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), mockProv.callCount.Load()) // Provider called once
 
 	// Second validation - cache hit
-	_, err = v.ValidateQueries(context.Background(), queries, datasource)
+	_, err = v.ValidateQueries(t.Context(), queries, datasource)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), mockProv.callCount.Load()) // Provider NOT called again
 }
