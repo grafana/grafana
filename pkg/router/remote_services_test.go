@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/setting"
@@ -170,4 +172,65 @@ func TestRemoteServicesLoaderOnlyForCloudStacks(t *testing.T) {
 	got, err := newRemoteServicesLoader(t.Context(), setting.NewCfg(), base)
 	require.NoError(t, err)
 	require.Equal(t, RoutesLoader(base), got, "no file, nothing mounted")
+}
+
+// An ST pod's router reports the remote services' polls as its own, so they
+// show in grafana_router_source_* and on the status page.
+func TestOverlayLoaderReportsRemoteSources(t *testing.T) {
+	const name = "remote_apiserver.example:443"
+	target := testAggregateTarget(name)
+	storeBackends(&target.polledSource, priorityBackend("folder.grafana.app", "1"))
+	target.status.recordSuccess(time.Now())
+	target.status.recordFailure()
+	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	require.NoError(t, err)
+	l := newOverlayLoader(fakeBackendLoader{}, remote)
+
+	statuses := l.sourceStatuses()
+	require.Len(t, statuses, 1)
+	require.Equal(t, aggregateSource(name), statuses[0].Source)
+	require.Equal(t, uint64(1), statuses[0].Successes)
+	require.Equal(t, uint64(1), statuses[0].Failures)
+
+	reg := prometheus.NewRegistry()
+	svc := newService(NewGrafanaRouter(l, nil), reg)
+	require.NoError(t, svc.router.reconcile(t.Context()))
+	families, err := reg.Gather()
+	require.NoError(t, err)
+	polls := map[string]float64{}
+	for _, family := range families {
+		if family.GetName() != "grafana_router_source_polls_total" {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, lp := range m.GetLabel() {
+				labels[lp.GetName()] = lp.GetValue()
+			}
+			require.Equal(t, aggregateSource(name), labels["source"])
+			polls[labels["result"]] = m.GetCounter().GetValue()
+		}
+	}
+	require.Equal(t, map[string]float64{"success": 1, "failure": 1}, polls)
+}
+
+// A base group the remote services also serve is taken over by them, and
+// reported as shadowed, as the cloud loader reports a group two sources offer.
+func TestOverlayLoaderReportsBaseGroupsItTakesOver(t *testing.T) {
+	target := testAggregateTarget("remote")
+	storeBackends(&target.polledSource, priorityBackend("pathfinder.ext.grafana.app", "remote"), priorityBackend("folder.grafana.app", "remote"))
+	target.status.recordSuccess(time.Now())
+	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	require.NoError(t, err)
+	base := fakeBackendLoader{backends: []Backend{
+		priorityBackend("pathfinder.ext.grafana.app", "local"),
+		priorityBackend("dashboard.grafana.app", "local"),
+	}}
+	l := newOverlayLoader(base, remote)
+
+	require.Empty(t, l.shadowedGroups(), "nothing is shadowed before a load")
+	got, err := l.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+	require.Equal(t, []shadowedGroup{{Group: "pathfinder.ext.grafana.app", Source: "test", By: "test"}}, l.shadowedGroups())
 }
