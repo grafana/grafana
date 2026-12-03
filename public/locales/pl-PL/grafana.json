@@ -1000,10 +1000,6 @@
       "label-search-by-name-or-type": "Szukaj według nazwy lub typu",
       "placeholder-search": "Szukaj"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Punkty kontaktu",
-      "label-notification-templates": "Szablony powiadomień"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "dodaj punkt kontaktu",
       "aria-label-export-all": "eksportuj wszystkie",
@@ -1511,6 +1507,43 @@
         "view-instances": ""
       },
       "interval": "Oceniane co {{interval}}",
+      "legacy-groups": {
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "intro": "",
+        "list-label": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "plugin-managed": "",
+        "provisioned": "",
+        "recording-rule": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "alert-count_one": "",
+        "alert-count_few": "",
+        "alert-count_many": "",
+        "alert-count_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_few": "",
+        "folder-group-count_many": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_few": "",
+        "recording-count_many": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_few": "",
+        "some-plugin-managed_many": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_few": "",
+        "some-provisioned_many": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Rejestruje",
         "to": "do"
@@ -2532,6 +2565,7 @@
       "alert-rules": "Reguły alertu",
       "alerts": "Alerty",
       "contact-points": "Punkty kontaktowe",
+      "legacy-groups": "",
       "notification-policies": "Zasady powiadamiania",
       "recently-deleted": "Niedawno usunięte",
       "recording-rules": "",
@@ -2661,10 +2695,6 @@
       "title-error-loading-alertmanager-config": "Błąd podczas wczytywania konfiguracji menedżera alertów",
       "title-notification-policies-have-changed": "Zasady dotyczące powiadomień uległy zmianie"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Zasady dotyczące powiadomień",
-      "label-time-intervals": "Odstępy czasu"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Wyświetl drzewo zasad dotyczących powiadomień"
     },
@@ -2710,10 +2740,6 @@
       },
       "text-loading-notification-templates": "Wczytywanie szablonów powiadomień",
       "title-failed-to-fetch-notification-templates": "Nie udało się pobrać szablonów powiadomień"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Nowy szablon powiadomienia",
-      "create-notification-templates-customize-notifications": "Utwórz szablony powiadomień, aby dostosować wysyłane powiadomienia."
     },
     "notifications-list": {
       "error-fetching": "Błąd podczas pobierania powiadomień",
@@ -3238,6 +3264,7 @@
         },
         "group-name": "Nazwa grupy oceny",
         "group-text": "Wszystkie reguły w wybranej grupie są oceniane co {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Odstęp czasu oceny",
         "new-group": "Nowa grupa oceny",
         "pause": {
@@ -3245,8 +3272,7 @@
           "recording": "Włącz, aby wstrzymać ocenę tej reguły rejestracji."
         },
         "select-folder-first-tooltip": "Najpierw wybierz folder",
-        "ungroup-warning": "To działanie jest nieodwracalne. Po zapisaniu nie będzie można dodać reguły z powrotem do grupy.",
-        "ungroup-warning-title": "To działanie spowoduje usunięcie reguły alertu z jej grupy"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -4509,6 +4535,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Przejdź do głównej treści",
     "st-loading": {
       "background-tooltip": "Przygotowywanie: {{itemName}}",
@@ -5069,6 +5106,10 @@
       "cancel-label": "Anuluj",
       "create-label": "Utwórz",
       "name-label": "Nazwa folderu"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Utwórz",
@@ -11880,14 +11921,12 @@
       "remove-button": "Usuń podrzędne: {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Wybrano wszystkie szeregi",
       "clear-filters": "Wyczyść wszystko",
       "color-picker": "Edytuj kolor dla szeregu {{seriesName}}",
       "faceted-by-labels": "Według etykiet",
       "faceted-by-name": "Według nazwy",
       "faceted-deselect-all": "Odznacz wszystkie",
       "faceted-select-all": "Zaznacz wszystkie",
-      "only-this-series-selected": "Wybrano tylko etykietę {{label}}",
       "pin-filter": "Przypnij do paska bocznego",
       "right-axis-indicator": "(prawa półoś OY)",
       "series-visibility": "Widoczność szeregu",
@@ -12996,6 +13035,8 @@
       "has-error": "Zawiera błędy",
       "has-error-fields": "Zawiera pola błędów",
       "has-stacktrace": "Zawiera ślad stosu",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Jest próbką",
       "show-less": "pokaż mniej",
       "show-more": "pokaż więcej",
@@ -13963,12 +14004,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -14297,6 +14332,8 @@
       "error-conflict": "Ten notatnik został w trakcie dodawania do niego treści. Spróbuj ponownie dodać panel do najnowszej wersji.",
       "error-generic": "Nie udało się dodać panelu do notatnika",
       "error-open-conflict": "Ten notatnik uległ zmianie od momentu jego otwarcia. Odśwież go i spróbuj ponownie.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Nie udało się wczytać notatników",
       "list-error-body": "Podczas ładowania notatników wystąpił problem. Spróbuj ponownie lub utwórz nowy notatnik.",
       "list-label": "Notatniki",
@@ -14337,7 +14374,8 @@
       "conflict-confirm": "Zapisz i zastąp",
       "conflict-text": "Czy nadal chcesz zapisać ten notatnik?",
       "conflict-title": "Ktoś inny zaktualizował ten notatnik",
-      "error-conflict": "Ktoś inny wcześniej zapisał ten notatnik."
+      "error-conflict": "Ktoś inny wcześniej zapisał ten notatnik.",
+      "error-title": ""
     },
     "delete": {
       "body": "Na pewno chcesz usunąć notatnik „{{title}}”?",
@@ -14492,6 +14530,13 @@
       "swatch-placeholder-aria-label": "Wybierz kolor, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Kolory serii wg",
       "reverse-label": ""
     },
@@ -14780,7 +14825,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Element listy odtwarzania, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Znaleziono wiele elementów: {{items}}",
       "no-dashboards-found": "Nie znaleziono pulpitów",
       "not-found": "Nie znaleziono: {{items}}"
@@ -14816,6 +14865,7 @@
       "add-title-label": "Dodaj według tytułu",
       "cancel": "Anuluj",
       "heading": "Dodaj pulpity",
+      "interval-invalid": "",
       "interval-label": "Interwał",
       "interval-placeholder": "5 m",
       "interval-required": "Wymagany interwał",
@@ -15762,9 +15812,16 @@
     },
     "migrate": {
       "all-resources": "Wszystkie zasoby",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana tworzy tę gałąź i otwiera dla Ciebie żądanie pull. Edytuj nazwę, aby użyć innej gałęzi.",
       "branch-label": "Gałąź docelowa",
       "branch-must-differ": "Wybierz gałąź inną niż skonfigurowana ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Anuluj",
       "drawer-description": "Wszystkie zasoby, które nie są jeszcze objęte zarządzaniem przez usługę Git, zostaną przeniesione do wybranego repozytorium. Jest to operacja jednorazowa.",
       "drawer-title": "Migracja do GitOps",
@@ -15792,6 +15849,7 @@
       "migrate-button-selected": "Przenieś wybrane",
       "migrate-everything": "Przenieś wszystkie",
       "n-of-m-managed": "{{managed}} z {{total}} zarządzanych",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} nie są wyświetlane poniżej, więc ta lista jest niekompletna. Wybranie wszystkich elementów w tym miejscu spowoduje przeniesienie tylko wymienionych zasobów. Użyj opcji „Przenieś wszystkie”, aby uwzględnić wszystkie niezarządzane zasoby, lub odśwież, aby wczytać pełną listę.",
       "partial-error-title": "Nie udało się wczytać niektórych typów zasobów",
       "repo-description": "Repozytorium, do którego zostaną przeniesione Twoje zasoby.",
@@ -15812,7 +15870,7 @@
       "resources-to-migrate-empty": "Brak folderów lub zasobów pasujących do bieżącego wyszukiwania.",
       "resources-to-migrate-heading": "Zasoby do przeniesienia",
       "resources-to-migrate-search": "Szukaj folderów i zasobów",
-      "resources-to-migrate-subtitle": "Wybierz całe foldery lub poszczególne zawarte w nich zasoby. Wybranie folderu spowoduje również wybranie wszystkich elementów w jego podfolderach.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Zachowaj przeniesione zasoby w tej instancji, gdy żądanie pull jest otwarte, aby pozostały aktywne do momentu scalenia gałęzi. Te zasoby muszą zostać ręcznie usunięte przed scaleniem żądania pull. W przeciwnym razie podczas synchronizacji wystąpią błędy z powodu zasobów powodujących konflikt.",
       "retain-resources-label": "Zachowaj istniejące zasoby podczas przeglądu",
       "retain-resources-warning-body": "Przed scaleniem żądania pull musisz samodzielnie usunąć przeniesione zasoby. Jeśli nadal będą istnieć po scaleniu gałęzi, będą w konflikcie z przychodzącymi zasobami zarządzanymi i nie zostaną uzgodnione.",
@@ -15822,6 +15880,10 @@
       "workflow-label": "Jak należy zastosować zmiany?",
       "workflow-write-description": "Zapisz przeniesione zasoby bezpośrednio do skonfigurowanej gałęzi repozytorium.",
       "workflow-write-title": "Wykonaj operację commit do skonfigurowanej gałęzi",
+      "counts-error-more_one": "",
+      "counts-error-more_few": "",
+      "counts-error-more_many": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} wybrany zasób (i folder, który go zawiera) zostanie przeniesiony do wybranego repozytorium. Jest to operacja jednorazowa.",
       "drawer-description-selective_few": "{{count}} wybrane zasoby (i foldery, które je zawierają) zostaną przeniesione do wybranego repozytorium. Jest to operacja jednorazowa.",
       "drawer-description-selective_many": "{{count}} wybranych zasobów (i foldery, które je zawierają) zostanie przeniesionych do wybranego repozytorium. Jest to operacja jednorazowa.",
@@ -15841,7 +15903,23 @@
       "resources-to-migrate-migrate-selected_one": "Przenieś wybrane ({{count}})",
       "resources-to-migrate-migrate-selected_few": "Przenieś wybrane ({{count}})",
       "resources-to-migrate-migrate-selected_many": "Przenieś wybrane ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Przenieś wybrane ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Przenieś wybrane ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_few": "",
+      "unsupported-alert-rules_many": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_few": "",
+      "unsupported-library-panels_many": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_few": "",
+      "unsupported-recording-rules_many": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_few": "",
+      "unsupported-variables_many": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Nie udało się zweryfikować, czy ten folder zawiera plik metadanych. Spróbuj ponownie później.",
@@ -16129,6 +16207,7 @@
       "status-filter-warning": "Ostrzeżenia",
       "status-pending": "Oczekuje",
       "status-synced": "Zsynchronizowano",
+      "type-file": "",
       "view": "Wyświetl"
     },
     "resource-view": {
@@ -17051,6 +17130,7 @@
     },
     "actions": {
       "created-by-me": "Utworzone przeze mnie",
+      "drafts-only": "",
       "include-panels": "Uwzględnij panele",
       "remove-datasource-filter": "Źródło danych: {{datasource}}",
       "sort-placeholder": "Sortuj",

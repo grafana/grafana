@@ -313,6 +313,7 @@ async function initBootDataFromMT() {
       uid: display.identity?.name ?? '',
       name: display.displayName,
       email: display.email ?? '',
+      login: display.username ?? '',
       authenticatedBy: display.authenticatedBy ?? '',
       orgId: 1,
       gravatarUrl: display.avatarURL ?? '',

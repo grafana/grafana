@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/instrument"
 	"github.com/grafana/dskit/middleware"
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	grpcAuth "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
@@ -65,7 +68,7 @@ func ProvideServiceWithComponent(cfg *setting.Cfg, authenticator interceptors.Au
 // component labels the server's own metrics, so that servers sharing a
 // registerer, such as core Grafana and a dskit gRPC server in one process,
 // report separately.
-func provideService(cfg *setting.Cfg, authenticator interceptors.Authenticator, tracer trace.Tracer, registerer prometheus.Registerer, component string, separateShutdown bool, listener net.Listener) (*gPRCServerService, error) {
+func provideService(cfg *setting.Cfg, authenticator interceptors.Authenticator, tracer trace.Tracer, registerer prometheus.Registerer, component string, separateShutdown bool, listener net.Listener, options ...grpc.ServerOption) (*gPRCServerService, error) {
 	s := &gPRCServerService{
 		cfg:              cfg.GRPCServer,
 		logger:           log.New("grpc-server"),
@@ -169,7 +172,7 @@ func provideService(cfg *setting.Cfg, authenticator interceptors.Authenticator, 
 		opts = append(opts, grpc.KeepaliveEnforcementPolicy(keepalivePolicy))
 	}
 
-	s.server = grpc.NewServer(opts...)
+	s.server = grpc.NewServer(append(opts, options...)...)
 	return s, nil
 }
 
@@ -294,7 +297,7 @@ func ProvideDSKitServiceWithListener(
 	passthrough := interceptors.AuthenticatorFunc(func(ctx context.Context) (context.Context, error) {
 		return ctx, nil
 	})
-	grpcService, err := provideService(cfg, passthrough, tracer, registerer, serviceName, true, listener)
+	grpcService, err := provideService(cfg, passthrough, tracer, registerer, serviceName, true, listener, coreAppsGRPCOptions(cfg)...)
 	if err != nil {
 		return nil, err
 	}
@@ -319,4 +322,29 @@ func ProvideDSKitServiceWithListener(
 		return nil
 	}).WithName(serviceName)
 	return svc, nil
+}
+
+func coreAppsGRPCOptions(cfg *setting.Cfg) []grpc.ServerOption {
+	if !slices.Contains(cfg.Target, modules.CloudCoreAppsServer) {
+		return nil
+	}
+	section := cfg.SectionWithEnvOverrides("cloud_core_apps_server")
+	if !section.Key("operators").MustBool(true) {
+		return nil
+	}
+
+	settings := auth.Settings{
+		InsecureSkipAuthentication: cfg.Env == setting.Dev && section.Key("insecure_skip_authentication").MustBool(false),
+	}
+	if !settings.InsecureSkipAuthentication && cfg.ExtJWTAuth.JWKSUrl != "" {
+		keys := authn.NewKeyRetriever(authn.KeyRetrieverConfig{SigningKeysURL: cfg.ExtJWTAuth.JWKSUrl})
+		// The App SDK checks the verified audience and namespace against each
+		// RPC. The shared server only needs the signing keys.
+		settings.Authenticator = authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{}, keys))
+	}
+	authenticator := auth.NewRequestAuthenticator(settings)
+	return []grpc.ServerOption{
+		grpc.ChainUnaryInterceptor(authenticator.UnaryServerInterceptor()),
+		grpc.ChainStreamInterceptor(authenticator.StreamServerInterceptor()),
+	}
 }

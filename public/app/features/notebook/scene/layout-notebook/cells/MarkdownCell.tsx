@@ -73,6 +73,8 @@ export interface MarkdownCellProps {
   onNavigate?: (direction: 'up' | 'down') => void;
   /** Height of the sticky area above the document — the outline's scroll offset. Reused as the headings' scrollMarginTop so they clear it when scrolled to. */
   stickyTop?: number;
+  /** Backspace while this cell's document is empty — the layout removes the cell and moves the caret. */
+  onBackspace?: () => void;
 }
 
 export function MarkdownCell({
@@ -87,6 +89,7 @@ export function MarkdownCell({
   onSubmit,
   onNavigate,
   stickyTop,
+  onBackspace,
 }: MarkdownCellProps) {
   const styles = useStyles2(getStyles, stickyTop);
   const focusExtension = useFocusExtension({
@@ -203,6 +206,7 @@ export function MarkdownCell({
         placeholder={placeholder}
         onSubmit={onSubmit}
         onNavigate={onNavigate}
+        onBackspace={onBackspace}
         focusExtension={focusExtension}
       />
     </Suspense>

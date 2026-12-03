@@ -2,16 +2,27 @@ package folder
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	"github.com/grafana/grafana/pkg/services/folder/cleaner"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var folderGVR = schema.GroupVersionResource{
@@ -41,11 +52,11 @@ var Operator = runner.Operator{
 }
 
 func build(rt *runner.Runtime) (*runner.Parts, error) {
-	restClient, err := rt.Clients.RESTClient("folders_server_url", folderGVR.Group)
+	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
 	if err != nil {
 		return nil, err
 	}
-	dashboardClient, err := rt.Clients.RESTClient("dashboards_server_url", dashboardGVR.Group)
+	dashboardClient, err := runner.RESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
 	if err != nil {
 		return nil, err
 	}
@@ -65,10 +76,16 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 			return err
 		}
 		defer closeSearchClient()
-		controller := cascadedelete.NewDefaultControllerWithOptions(groupRouter{
+		router := groupRouter{
 			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
 			fallback: folders,
-		}, searchClient, controllerOptions)
+		}
+		handlers, closeHandlers, err := cascadeHandlers(ctx, rt, searchClient, cascadedelete.NewDynamicClients(router))
+		if err != nil {
+			return err
+		}
+		defer closeHandlers()
+		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
 		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
 		defer controller.ShutDown()
 		handler := controller.Handler()
@@ -94,4 +111,70 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 			controller.Run(ctx, cascadedelete.DefaultWorkers)
 		}, reg.HasSynced)
 	}}, nil
+}
+
+func openLegacyDB(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	if legacyDBFactory == nil {
+		return nil, func() {}, errors.New("folder controller requires a registered tenant database provider")
+	}
+	provider, closeDB, err := legacyDBFactory(ctx, rt)
+	if closeDB == nil {
+		// Callers defer the returned closer unconditionally.
+		closeDB = func() {}
+	}
+	if err == nil && provider == nil {
+		err = errors.New("no tenant database provider configured")
+	}
+	if err != nil {
+		// build returns before it defers the closer, so whatever the factory opened is closed here.
+		closeDB()
+		return nil, func() {}, fmt.Errorf("open legacy database: %w", err)
+	}
+	return provider, closeDB, nil
+}
+
+func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
+	provider, closeDB, err := openLegacyDB(ctx, rt)
+	if err != nil {
+		return nil, closeDB, err
+	}
+	list, del := legacyDBTimeouts(rt.Cfg)
+	panels := cascadedelete.NewLibraryPanelHandler(provider, rt.Cfg, searcher, clients, list, del)
+	store := newRuleStore(rt, provider, list)
+	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
+	// alone rather than the wired ContentsCleaner, which also deletes library elements.
+	alertRules := cascadedelete.NewAlertRuleHandler(
+		store,
+		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
+	)
+	// A full batch of referenced panels must not starve rule cleanup on every retry.
+	return []cascadedelete.KindHandler{alertRules, panels}, closeDB, nil
+}
+
+type boundedContentsDeleter struct {
+	inner   cascadedelete.FolderContentsDeleter
+	timeout time.Duration
+}
+
+func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, d.timeout)
+		defer cancel()
+	}
+	return d.inner.DeleteInFolder(ctx, namespace, folderUID, user)
+}
+
+// newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
+// the delete path, so the rest are left unset.
+func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider, listTimeout time.Duration) *rules.RuleStore {
+	// DeletedRuleRetention is this operator's, and applies to every stack it serves; 0 deletes
+	// rules permanently, as it does anywhere else. See the README.
+	return &rules.RuleStore{
+		Cfg:                    setting.UnifiedAlertingSettings{DeletedRuleRetention: rt.Cfg.UnifiedAlerting.DeletedRuleRetention},
+		FeatureToggles:         featuremgmt.WithFeatures(),
+		Logger:                 log.New("ngalert.rulestore"),
+		LegacyDatabaseProvider: provider,
+		FolderRuleListTimeout:  listTimeout,
+	}
 }

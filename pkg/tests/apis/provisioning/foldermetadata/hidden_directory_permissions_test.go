@@ -21,7 +21,7 @@ func TestIntegrationProvisioning_HiddenPaths_UnreadableLocalDirectory(t *testing
 
 	hidden := filepath.Join(helper.ProvisioningPath, ".git")
 	restorePermissions := func() {
-		require.NoError(t, os.Chmod(hidden, 0700)) //nolint:gosec // Inspection and cleanup need directory traversal permission.
+		require.NoError(t, os.Chmod(hidden, 0o700)) //nolint:gosec // Inspection and cleanup need directory traversal permission.
 	}
 	t.Cleanup(restorePermissions)
 	require.NoError(t, os.Chmod(hidden, 0))
