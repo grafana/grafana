@@ -290,7 +290,7 @@ export async function getDatasourceAPIUidAsync(dataSourceName: string): Promise<
     return GRAFANA_RULES_SOURCE_NAME;
   }
 
-  const dataSources = await getDataSourceInstanceList();
+  const dataSources = await getDataSourceInstanceList({ all: true });
   const dataSource = dataSources.find((item) => item.name === dataSourceName);
   if (!dataSource) {
     throw new Error(`Datasource "${dataSourceName}" not found`);
