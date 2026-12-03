@@ -199,7 +199,7 @@ func TestEvaluateLegacyCheckSkippedForPersonalTokens(t *testing.T) {
 	channel := &inprocgrpc.Channel{}
 	authzextv1.RegisterLegacyAuthzServiceServer(channel, backend)
 	ac := ProvideAccessControlTest()
-	ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), false, types.OrgNamespaceFormatter)
+	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), types.OrgNamespaceFormatter, nil))
 
 	// The token only holds datasources:read; the owner-based legacy check would allow dashboards:read.
 	token := &user.SignedInUser{

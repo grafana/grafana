@@ -2,9 +2,10 @@ package personalaccesstokens
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -45,7 +46,7 @@ func (m *Maintenance) RevalidateIdP(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(time.Duration(rand.Int64N(int64(revalidateJitterMax)))):
+			case <-time.After(revalidateJitter()):
 			}
 			m.revalidateOwner(ctx, id)
 			return nil
@@ -73,4 +74,12 @@ func (m *Maintenance) revalidateOwner(ctx context.Context, userID int64) {
 		return
 	}
 	m.log.Warn("Revoked personal access tokens: IdP session expired", "audit", true, "action", "idp_revalidate", "user_id", userID, "auth_module", info.AuthModule)
+}
+
+func revalidateJitter() time.Duration {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0
+	}
+	return time.Duration(binary.BigEndian.Uint64(b[:]) % uint64(revalidateJitterMax))
 }
