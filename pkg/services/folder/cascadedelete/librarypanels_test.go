@@ -133,6 +133,17 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	require.False(t, exists(1, "p2"))
 	require.Equal(t, []string{string(ChildLibraryPanel)}, calls)
 
+	m.userDelete("b")
+	terminating := unstructuredPanel("p1", true, "test-finalizer")
+	terminating.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "b"})
+	h.unified = NewDynamicClients(newFake(terminating))
+	res, err = reconcileOnce(t, r, m, "b")
+	require.NoError(t, err)
+	require.False(t, res.Requeue, "an already-terminating mirror must wait for resync")
+	require.False(t, res.Released)
+	require.True(t, exists(1, "p1"))
+	h.unified = tagDeleter{&calls}
+
 	// Migration completes between listing a legacy panel and attempting its delete.
 	page, total = list("b", 0, 1)
 	require.EqualValues(t, 1, total)

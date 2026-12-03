@@ -35,30 +35,27 @@ func testRuntime(retention time.Duration) *runner.Runtime {
 	return rt
 }
 
-func TestCascadeHandlers_NoFactoryBlocksPanelCleanup(t *testing.T) {
+func TestCascadeHandlers_NoFactoryStopsStartup(t *testing.T) {
 	withFactory(t, nil)
 
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
-	require.NoError(t, err)
-	require.Len(t, handlers, 1)
-	_, _, err = handlers[0].Lister.ListChildren(t.Context(), "stacks-3", "folder", cascadedelete.ChildLibraryPanel, 0, 10)
-	require.ErrorContains(t, err, "tenant legacy database required")
+	require.ErrorContains(t, err, "tenant database provider")
+	require.Empty(t, handlers)
 	require.NotNil(t, closeDB, "callers defer this unconditionally")
 	closeDB()
 }
 
-func TestCascadeHandlers_NoProviderStillChecksPanels(t *testing.T) {
+func TestCascadeHandlers_NoProviderStopsStartup(t *testing.T) {
 	closed := false
 	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
 		return nil, func() { closed = true }, nil
 	})
 
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
-	require.NoError(t, err)
-	require.Len(t, handlers, 1)
-	require.Equal(t, cascadedelete.ChildLibraryPanel, handlers[0].Kind)
+	require.ErrorContains(t, err, "tenant database provider")
+	require.Empty(t, handlers)
+	require.True(t, closed, "startup failure must close the factory's resources")
 	closeDB()
-	require.True(t, closed, "the factory's closer still runs")
 }
 
 func TestLegacyHandlers_AlertRuleHandlerWhenAProviderIsOpen(t *testing.T) {

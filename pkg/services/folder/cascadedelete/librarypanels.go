@@ -179,7 +179,7 @@ func (h *libraryPanels) Delete(ctx context.Context, ns, folder string, child Chi
 			return 0, err
 		}
 		if outcome == DeleteOutcomePending || outcome == DeleteOutcomeTerminating {
-			return DeleteOutcomePending, nil
+			return outcome, nil
 		}
 	}
 	var deleted int64

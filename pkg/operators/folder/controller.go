@@ -115,12 +115,15 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 
 func openLegacyDB(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
 	if legacyDBFactory == nil {
-		return nil, func() {}, nil
+		return nil, func() {}, errors.New("folder controller requires a registered tenant database provider")
 	}
 	provider, closeDB, err := legacyDBFactory(ctx, rt)
 	if closeDB == nil {
 		// Callers defer the returned closer unconditionally.
 		closeDB = func() {}
+	}
+	if err == nil && provider == nil {
+		err = errors.New("no tenant database provider configured")
 	}
 	if err != nil {
 		// build returns before it defers the closer, so whatever the factory opened is closed here.
@@ -137,10 +140,6 @@ func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcep
 	}
 	list, del := legacyDBTimeouts(rt.Cfg)
 	panels := cascadedelete.NewLibraryPanelHandler(provider, rt.Cfg, searcher, clients, list, del)
-	if provider == nil {
-		rt.Logger.Warn("No tenant database provider configured: library panel storage cannot be resolved and folder deletion cannot finish")
-		return []cascadedelete.KindHandler{panels}, closeDB, nil
-	}
 	store := newRuleStore(rt, provider, list)
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
