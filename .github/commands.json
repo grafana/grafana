@@ -405,14 +405,6 @@
   },
   {
     "type": "label",
-    "name": "type/accessibility",
-    "action": "addToProject",
-    "addToProject": {
-      "url": "https://github.com/orgs/grafana/projects/78"
-    }
-  },
-  {
-    "type": "label",
     "name": "area/transformations",
     "action": "addToProject",
     "addToProject": {
