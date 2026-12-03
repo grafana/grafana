@@ -213,9 +213,9 @@ describe('TracePageHeader test', () => {
       [undefined, 'Pruned', /collapsed into summary spans to make this trace smaller/],
       ['PRUNED_ON_READ', 'Pruned', /collapsed into summary spans to make this trace smaller/],
       ['PRUNED_ON_WRITE', 'Pruned on write', /original spans are not stored and cannot be retrieved/],
-    ])('for status %s shows "%s" next to the span count with its own tooltip', async (pruneStatus, label, tooltip) => {
+    ])('for status %s shows "%s" after the spans item with its own tooltip', async (pruneStatus, label, tooltip) => {
       setup(undefined, false, undefined, prunedTrace, { data: frameWith(pruneStatus) });
-      expect(screen.getByText('Spans').nextElementSibling).toHaveTextContent(label);
+      expect(screen.getByText('Spans').parentElement?.nextElementSibling).toHaveTextContent(label);
 
       await userEvent.hover(screen.getByText(label, { exact: true }));
       expect(await screen.findByText(tooltip)).toBeInTheDocument();
