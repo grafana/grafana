@@ -144,7 +144,7 @@ func TestConverter_Convert_NumFrameFields(t *testing.T) {
 	frameJSON, err := json.MarshalIndent(frame, "", "  ")
 	require.NoError(t, err)
 	if *update {
-		if err := os.WriteFile(goldenFile, frameJSON, 0600); err != nil {
+		if err := os.WriteFile(goldenFile, frameJSON, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +224,7 @@ func TestConverter_Convert_NumFrameFields_LabelsColumn(t *testing.T) {
 	frameJSON, err := json.MarshalIndent(frame, "", "  ")
 	require.NoError(t, err)
 	if *update {
-		if err := os.WriteFile(goldenFile, frameJSON, 0600); err != nil {
+		if err := os.WriteFile(goldenFile, frameJSON, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -97,7 +97,7 @@
     "@types/react-dom": "19.2.4",
     "@types/tinycolor2": "^1",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "i18next-cli": "^1.48.0",
+    "i18next-cli": "^1.58.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-redux": "^9.3.0",

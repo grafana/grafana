@@ -20,7 +20,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { checkFolderPermission } from 'app/features/browse-dashboards/permissions';
 import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
 import { canCreateNotebooks } from 'app/features/notebook/permissions';
-import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
+import { NOTEBOOKS_BASE_URL, notebookNewEditUrl } from 'app/features/notebook/urls';
 import { CONNECTIONS_URL, PROVISIONING_URL } from 'app/features/provisioning/constants';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -57,7 +57,7 @@ interface CoreKindInfo extends KindInfo {
 /**
  * Kinds Grafana serves itself, each described once: what it is called, which icon it gets and where
  * its pages are, so that every list of mixed kinds shows a kind the same way. A feature that needs to
- * know more about a kind, such as how to list it, spreads the kind's row into an entry of its own.
+ * know more about a kind, such as how to list it, keeps that by the kind's row.
  */
 export const CORE_KINDS = {
   // No `getCreateRoute`: a folder is created in a drawer, with no page of its own
@@ -105,7 +105,7 @@ export const CORE_KINDS = {
     getRoute: page(NOTEBOOKS_BASE_URL),
     // The page is not-found while the flag is off, even for a user with the permission
     getCreateRoute: createPage(
-      `${NOTEBOOKS_BASE_URL}/new`,
+      notebookNewEditUrl(),
       () => getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) && canCreateNotebooks()
     ),
   },
