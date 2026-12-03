@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
@@ -62,7 +61,7 @@ var (
 	ErrLeaseLost = errors.New("lease lost")
 )
 
-type Lease struct {
+type v1Lease struct {
 	key      atomic.Pointer[leaseKey]
 	holder   string
 	lostCh   chan struct{}
@@ -77,11 +76,11 @@ type Lease struct {
 // auto-renewal fails because another holder has acquired the lease.
 // Calling Lost multiple times returns the same channel; the channel is
 // closed at most once. Safe to call from any goroutine.
-func (l *Lease) Lost() <-chan struct{} {
+func (l *v1Lease) Lost() <-chan struct{} {
 	return l.lostCh
 }
 
-func (l *Lease) notifyLoss() {
+func (l *v1Lease) notifyLoss() {
 	l.lostOnce.Do(func() {
 		close(l.lostCh)
 	})
@@ -127,8 +126,9 @@ func parseLeaseKey(key string) (leaseKey, error) {
 	return newLeaseKey(name, gen), nil
 }
 
-// Manager acquires and releases leases backed by a KV store.
-type Manager struct {
+// v1Manager implements leases as a chain of generation keys whose expiry is
+// a wall-clock timestamp, so it relies on hosts' clocks agreeing.
+type v1Manager struct {
 	store            kv.KV
 	holder           string
 	minTTL           time.Duration
@@ -139,67 +139,21 @@ type Manager struct {
 	metrics          *Metrics
 }
 
-// NewManager returns a Manager that uses store for persistence and identifies
-// itself as holder.
-func NewManager(store kv.KV, holder string, component string, reg prometheus.Registerer, opts ...ManagerOption) *Manager {
-	m := &Manager{
+func newV1Manager(store kv.KV, holder string, log logging.Logger, metrics *Metrics, cfg managerConfig) *v1Manager {
+	m := &v1Manager{
 		store:        store,
 		holder:       holder,
-		minTTL:       defaultMinTTL,
-		maxClockSkew: defaultMaxClockSkew,
-		log:          logging.DefaultLogger.With("logger", "lease-manager"),
-		now:          time.Now,
-		metrics:      NewMetrics(reg, component),
+		minTTL:       cfg.minTTL,
+		maxClockSkew: cfg.maxClockSkew,
+		log:          log,
+		now:          cfg.now,
+		metrics:      metrics,
 	}
-	m.garbageCollector = newGarbageCollector(store, m.log, m.now, m.metrics)
-	for _, opt := range opts {
-		opt(m)
-	}
-
-	if m.garbageCollector != nil {
+	if !cfg.gcDisabled {
+		m.garbageCollector = newGarbageCollector(store, m.log, m.now, m.metrics)
 		m.garbageCollector.Start()
 	}
 	return m
-}
-
-// Metrics returns the Manager's metrics handle. Exposed primarily for tests
-// that want to inspect specific collectors after exercising the Manager.
-func (m *Manager) Metrics() *Metrics {
-	return m.metrics
-}
-
-// ManagerOption configures a lease Manager.
-type ManagerOption func(*Manager)
-
-// WithInternalMinTTL overrides the minimum TTL accepted by a Manager and
-// disables clock-skew compensation. This is intended only for tests that need
-// short lease durations.
-func WithInternalMinTTL(d time.Duration) ManagerOption {
-	return func(m *Manager) {
-		m.minTTL = d
-		m.maxClockSkew = 0
-	}
-}
-
-// WithInternalNowFunc overrides the clock used by a Manager. This is intended
-// only for tests that to control lease timestamps.
-func WithInternalNowFunc(now func() time.Time) ManagerOption {
-	return func(m *Manager) {
-		if now == nil {
-			now = time.Now
-		}
-		m.now = now
-		if m.garbageCollector != nil {
-			m.garbageCollector.now = now
-		}
-	}
-}
-
-// WithGarbageCollectionDisabled allows the caller to opt-out of the automated
-// garbage collection of leases that were released or expired longer than a
-// grace period.
-func WithGarbageCollectionDisabled(m *Manager) {
-	m.garbageCollector = nil
 }
 
 // AcquireOption configures a single Acquire call.
@@ -216,21 +170,37 @@ func WithTTL(d time.Duration) AcquireOption {
 }
 
 // WithAutoRenew enables automatic lease renewal. A background goroutine
-// extends the lease every ttl/3 by creating the next generation.
-// Lost() is notified only when a renewal fails with ErrLeaseLost.
+// extends the lease every ttl/3. Lost() is notified when a renewal finds the
+// lease taken by another holder or the lease expires before a renewal
+// succeeds.
 func WithAutoRenew() AcquireOption {
 	return func(o *acquireOptions) {
 		o.autoRenew = true
 	}
 }
 
+// resolveAcquireOptions applies opts and validates the resulting TTL.
+func resolveAcquireOptions(minTTL time.Duration, opts []AcquireOption) (acquireOptions, error) {
+	cfg := acquireOptions{ttl: defaultTTL}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	if cfg.ttl < minTTL {
+		return acquireOptions{}, fmt.Errorf("invalid TTL: %s < %s", cfg.ttl, minTTL)
+	}
+	if cfg.ttl > maxTTL {
+		return acquireOptions{}, fmt.Errorf("invalid TTL: %s > %s", cfg.ttl, maxTTL)
+	}
+	return cfg, nil
+}
+
 // Acquire grabs the lease for `name` on behalf of the manager's holder. On
-// success it returns a *Lease handle that must be passed to Release.
+// success it returns a handle that must be passed to Release.
 //
 // On failure, Acquire returns an error. ErrLeaseAlreadyHeld indicates that
 // an unexpired lease for name is currently owned by some holder (including
 // possibly the caller).
-func (m *Manager) Acquire(ctx context.Context, name string, opts ...AcquireOption) (lease *Lease, retErr error) {
+func (m *v1Manager) Acquire(ctx context.Context, name string, opts ...AcquireOption) (lease *v1Lease, retErr error) {
 	start := time.Now()
 	ctx, span := tracer.Start(ctx, "lease.Manager.Acquire", trace.WithAttributes(
 		attribute.String("lease.name", name),
@@ -249,17 +219,9 @@ func (m *Manager) Acquire(ctx context.Context, name string, opts ...AcquireOptio
 		return nil, err
 	}
 
-	cfg := acquireOptions{ttl: defaultTTL}
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-
-	if cfg.ttl < m.minTTL {
-		return nil, fmt.Errorf("invalid TTL: %s < %s", cfg.ttl, m.minTTL)
-	}
-
-	if cfg.ttl > maxTTL {
-		return nil, fmt.Errorf("invalid TTL: %s > %s", cfg.ttl, maxTTL)
+	cfg, err := resolveAcquireOptions(m.minTTL, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	for ; ; attempts++ {
@@ -333,7 +295,7 @@ func (m *Manager) Acquire(ctx context.Context, name string, opts ...AcquireOptio
 			return nil, fmt.Errorf("acquiring %s: %w", name, err)
 		}
 
-		l := &Lease{
+		l := &v1Lease{
 			holder: m.holder,
 			lostCh: make(chan struct{}),
 			stop:   make(chan struct{}),
@@ -353,7 +315,7 @@ func (m *Manager) Acquire(ctx context.Context, name string, opts ...AcquireOptio
 
 // Release releases lease. It is not idempotent: releasing a lease that has
 // already been released — or one that has expired — returns ErrLeaseLost.
-func (m *Manager) Release(ctx context.Context, lease *Lease) (retErr error) {
+func (m *v1Manager) Release(ctx context.Context, lease *v1Lease) (retErr error) {
 	start := time.Now()
 	key := lease.key.Load()
 	ctx, span := tracer.Start(ctx, "lease.Manager.Release", trace.WithAttributes(
@@ -404,7 +366,7 @@ func (m *Manager) Release(ctx context.Context, lease *Lease) (retErr error) {
 
 // Stop stops the garbage collection goroutine. Blocks until garbage collection
 // stops running.
-func (m *Manager) Stop() {
+func (m *v1Manager) Stop() {
 	if m.garbageCollector != nil {
 		m.garbageCollector.Stop()
 	}
@@ -412,11 +374,11 @@ func (m *Manager) Stop() {
 
 // RunGarbageCollection runs one garbage collection attempt synchronously.
 // Used for testing.
-func (m *Manager) RunGarbageCollection(ctx context.Context) (int, error) {
+func (m *v1Manager) RunGarbageCollection(ctx context.Context) (int, error) {
 	return newGarbageCollector(m.store, m.log, m.now, m.metrics).runOnce(ctx)
 }
 
-func (m *Manager) extendGeneration(ctx context.Context, lease *Lease, ttl time.Duration) (time.Time, error) {
+func (m *v1Manager) extendGeneration(ctx context.Context, lease *v1Lease, ttl time.Duration) (time.Time, error) {
 	key := lease.key.Load()
 	meta, err := m.read(ctx, *key)
 	if err != nil {
@@ -462,7 +424,7 @@ func (m *Manager) extendGeneration(ctx context.Context, lease *Lease, ttl time.D
 	return expires, nil
 }
 
-func (m *Manager) expiryLoop(lease *Lease, remaining time.Duration) {
+func (m *v1Manager) expiryLoop(lease *v1Lease, remaining time.Duration) {
 	defer close(lease.done)
 	timer := time.NewTimer(remaining)
 	defer timer.Stop()
@@ -475,7 +437,7 @@ func (m *Manager) expiryLoop(lease *Lease, remaining time.Duration) {
 	}
 }
 
-func (m *Manager) autoRenewLoop(lease *Lease, expiry time.Time, ttl, renewInterval time.Duration) {
+func (m *v1Manager) autoRenewLoop(lease *v1Lease, expiry time.Time, ttl, renewInterval time.Duration) {
 	defer close(lease.done)
 	ticker := time.NewTicker(renewInterval)
 	defer ticker.Stop()
@@ -511,13 +473,13 @@ func (m *Manager) autoRenewLoop(lease *Lease, expiry time.Time, ttl, renewInterv
 	}
 }
 
-func (m *Manager) renewOnce(lease *Lease, ttl, renewInterval time.Duration) (time.Time, error) {
+func (m *v1Manager) renewOnce(lease *v1Lease, ttl, renewInterval time.Duration) (time.Time, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), renewInterval*3/4)
 	defer cancel()
 	return m.extendGeneration(ctx, lease, ttl)
 }
 
-func (m *Manager) latest(ctx context.Context, name string) (key leaseKey, retError error) {
+func (m *v1Manager) latest(ctx context.Context, name string) (key leaseKey, retError error) {
 	ctx, span := tracer.Start(ctx, "lease.Manager.latest", trace.WithAttributes(
 		attribute.String("lease.name", name),
 	))
@@ -544,7 +506,7 @@ func (m *Manager) latest(ctx context.Context, name string) (key leaseKey, retErr
 	return leaseKey{}, nil
 }
 
-func (m *Manager) read(ctx context.Context, key leaseKey) (state leaseMetadata, retError error) {
+func (m *v1Manager) read(ctx context.Context, key leaseKey) (state leaseMetadata, retError error) {
 	ctx, span := tracer.Start(ctx, "lease.Manager.read", trace.WithAttributes(
 		attribute.String("lease.key", key.String()),
 	))
@@ -568,7 +530,7 @@ func (m *Manager) read(ctx context.Context, key leaseKey) (state leaseMetadata, 
 	return state, nil
 }
 
-func (m *Manager) save(ctx context.Context, key leaseKey, state leaseMetadata) (retError error) {
+func (m *v1Manager) save(ctx context.Context, key leaseKey, state leaseMetadata) (retError error) {
 	ctx, span := tracer.Start(ctx, "lease.Manager.save", trace.WithAttributes(
 		attribute.String("lease.key", key.String()),
 	))

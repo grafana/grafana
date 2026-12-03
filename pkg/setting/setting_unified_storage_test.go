@@ -290,6 +290,33 @@ func TestKVLeaseTTLBounds(t *testing.T) {
 	}
 }
 
+func TestKVLeaseMode(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		configured string
+		expected   string
+	}{
+		{name: "default", expected: "v1"},
+		{name: "dual", configured: "dual", expected: "dual"},
+		{name: "v2", configured: "v2", expected: "v2"},
+		// The storage backend rejects invalid modes rather than falling back.
+		{name: "invalid is kept", configured: "v3", expected: "v3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := NewCfg()
+			err := cfg.Load(CommandLineArgs{HomePath: "../../", Config: "../../conf/defaults.ini"})
+			assert.NoError(t, err)
+			if tc.configured != "" {
+				cfg.Raw.Section("unified_storage").Key("kv_lease_mode").SetValue(tc.configured)
+			}
+
+			cfg.setUnifiedStorageConfig()
+
+			assert.Equal(t, tc.expected, cfg.KVLeaseMode)
+		})
+	}
+}
+
 func TestSeededWatchesEnabled(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

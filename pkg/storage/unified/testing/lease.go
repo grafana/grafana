@@ -23,34 +23,61 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource/lease"
 )
 
+// leaseModes lists every lease implementation the suite runs against.
+var leaseModes = []lease.Mode{lease.ModeV1, lease.ModeDual, lease.ModeV2}
+
 // RunLeaseTest runs the lease contract suite against a single shared kv.KV. The
-// suite is shared between in-memory map, Badger, and SQLKV tests, and isolates
-// cases from one another via lease names.
+// suite is shared between in-memory map, Badger, and SQLKV tests. It runs once
+// per lease mode, each under its own key prefix, and isolates cases from one
+// another via lease names.
 func RunLeaseTest(t *testing.T, store kv.KV) {
 	t.Helper()
 
-	t.Cleanup(func() { validateLeaseStore(t, store) })
-
-	t.Run("happy path", func(t *testing.T) { runLeaseHappyPath(t, store) })
-	t.Run("contention", func(t *testing.T) { runLeaseContention(t, store) })
-	t.Run("concurrency", func(t *testing.T) { runLeaseConcurrency(t, store) })
-	t.Run("expiration", func(t *testing.T) { runLeaseExpiration(t, store) })
-	t.Run("release semantics", func(t *testing.T) { runLeaseReleaseSemantics(t, store) })
-	t.Run("auto-renew", func(t *testing.T) { runLeaseAutoRenew(t, store) })
-	t.Run("notifying loss", func(t *testing.T) { runLeaseLoss(t, store) })
-	t.Run("kv errors", func(t *testing.T) { runLeaseKVErrors(t, &leaseFailingKV{KV: store}) })
-	t.Run("garbage collection", func(t *testing.T) { runLeaseGarbageCollection(t, store) })
-	t.Run("property-based testing", func(t *testing.T) { runLeasePBT(t, store) })
+	for _, mode := range leaseModes {
+		t.Run(string(mode), func(t *testing.T) {
+			runLeaseSuite(t, newPrefixedKV(store, string(mode)+"/"), mode)
+		})
+	}
+	t.Run("mode compatibility", func(t *testing.T) {
+		runLeaseModeCompatibility(t, newPrefixedKV(store, "compatibility/"))
+	})
 }
 
-func newLeaseManagerNoGC(store kv.KV, holder string, opts ...lease.ManagerOption) *lease.Manager {
-	opts = append(opts, lease.WithGarbageCollectionDisabled)
+func runLeaseSuite(t *testing.T, store kv.KV, mode lease.Mode) {
+	t.Cleanup(func() {
+		if mode != lease.ModeV2 {
+			validateLeaseStore(t, store)
+		}
+		if mode != lease.ModeV1 {
+			validateLeaseV2Store(t, store)
+		}
+	})
+
+	t.Run("happy path", func(t *testing.T) { runLeaseHappyPath(t, store, mode) })
+	t.Run("contention", func(t *testing.T) { runLeaseContention(t, store, mode) })
+	t.Run("concurrency", func(t *testing.T) { runLeaseConcurrency(t, store, mode) })
+	t.Run("expiration", func(t *testing.T) { runLeaseExpiration(t, store, mode) })
+	t.Run("release semantics", func(t *testing.T) { runLeaseReleaseSemantics(t, store, mode) })
+	t.Run("auto-renew", func(t *testing.T) { runLeaseAutoRenew(t, store, mode) })
+	t.Run("notifying loss", func(t *testing.T) { runLeaseLoss(t, store, mode) })
+	t.Run("kv errors", func(t *testing.T) { runLeaseKVErrors(t, &leaseFailingKV{KV: store}, mode) })
+	if mode == lease.ModeV1 {
+		// Only v1 has a garbage collector.
+		t.Run("garbage collection", func(t *testing.T) { runLeaseGarbageCollection(t, store) })
+	}
+	t.Run("property-based testing", func(t *testing.T) {
+		runLeasePBT(t, store, func(int) lease.Mode { return mode })
+	})
+}
+
+func newLeaseManagerNoGC(store kv.KV, mode lease.Mode, holder string, opts ...lease.ManagerOption) *lease.Manager {
+	opts = append(opts, lease.WithGarbageCollectionDisabled, lease.WithMode(mode))
 	return lease.NewManager(store, holder, "test", nil, opts...)
 }
 
-func runLeaseHappyPath(t *testing.T, store kv.KV) {
+func runLeaseHappyPath(t *testing.T, store kv.KV, mode lease.Mode) {
 	ctx := t.Context()
-	m := newLeaseManagerNoGC(store, "holder-happy")
+	m := newLeaseManagerNoGC(store, mode, "holder-happy")
 
 	t.Run("acquire then release", func(t *testing.T) {
 		l, err := m.Acquire(ctx, "happy/basic")
@@ -72,12 +99,12 @@ func runLeaseHappyPath(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseContention(t *testing.T, store kv.KV) {
+func runLeaseContention(t *testing.T, store kv.KV, mode lease.Mode) {
 	ctx := t.Context()
 
 	t.Run("different holders", func(t *testing.T) {
-		a := newLeaseManagerNoGC(store, "holder-a")
-		b := newLeaseManagerNoGC(store, "holder-b")
+		a := newLeaseManagerNoGC(store, mode, "holder-a")
+		b := newLeaseManagerNoGC(store, mode, "holder-b")
 
 		l, err := a.Acquire(ctx, "contention/different-holders")
 		require.NoError(t, err)
@@ -89,7 +116,7 @@ func runLeaseContention(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("same holder twice", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-same")
+		m := newLeaseManagerNoGC(store, mode, "holder-same")
 
 		l, err := m.Acquire(ctx, "contention/same-holder")
 		require.NoError(t, err)
@@ -101,7 +128,7 @@ func runLeaseContention(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("different names do not interfere", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-multi")
+		m := newLeaseManagerNoGC(store, mode, "holder-multi")
 
 		leaseA, err := m.Acquire(ctx, "contention/name-a")
 		require.NoError(t, err)
@@ -117,7 +144,7 @@ func runLeaseContention(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("names sharing a prefix do not interfere", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-shared-prefix")
+		m := newLeaseManagerNoGC(store, mode, "holder-shared-prefix")
 		shortName := "contention/shared-prefix/a/b"
 		longName := "contention/shared-prefix/a/b/c"
 
@@ -137,7 +164,7 @@ func runLeaseContention(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseConcurrency(t *testing.T, store kv.KV) {
+func runLeaseConcurrency(t *testing.T, store kv.KV, mode lease.Mode) {
 	const goroutines = 5
 	ctx := t.Context()
 
@@ -156,7 +183,7 @@ func runLeaseConcurrency(t *testing.T, store kv.KV) {
 
 		for i := range goroutines {
 			holder := fmt.Sprintf("holder-race-%d", i)
-			m := newLeaseManagerNoGC(store, holder)
+			m := newLeaseManagerNoGC(store, mode, holder)
 			wg.Go(func() {
 				<-start
 				l, err := m.Acquire(ctx, name)
@@ -199,7 +226,7 @@ func runLeaseConcurrency(t *testing.T, store kv.KV) {
 		)
 
 		for i := range goroutines {
-			m := newLeaseManagerNoGC(store, fmt.Sprintf("holder-distinct-%d", i))
+			m := newLeaseManagerNoGC(store, mode, fmt.Sprintf("holder-distinct-%d", i))
 			name := fmt.Sprintf("concurrency/distinct-%d", i)
 			wg.Go(func() {
 				<-start
@@ -227,19 +254,28 @@ func runLeaseConcurrency(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseExpiration(t *testing.T, store kv.KV) {
+func runLeaseExpiration(t *testing.T, store kv.KV, mode lease.Mode) {
 	const ttl = 50 * time.Millisecond
 	ctx := t.Context()
 
 	t.Run("different holder can acquire after TTL", func(t *testing.T) {
-		a := newLeaseManagerNoGC(store, "holder-expire-a", lease.WithInternalMinTTL(ttl))
-		b := newLeaseManagerNoGC(store, "holder-expire-b", lease.WithInternalMinTTL(ttl))
+		// Long enough for b's first attempt to reliably run before a's lease
+		// expires, even against a slow database.
+		const handoffTTL = 500 * time.Millisecond
+		a := newLeaseManagerNoGC(store, mode, "holder-expire-a", lease.WithInternalMinTTL(handoffTTL))
+		b := newLeaseManagerNoGC(store, mode, "holder-expire-b", lease.WithInternalMinTTL(handoffTTL))
 
-		_, err := a.Acquire(ctx, "expiration/handoff", lease.WithTTL(ttl))
+		_, err := a.Acquire(ctx, "expiration/handoff", lease.WithTTL(handoffTTL))
 		require.NoError(t, err)
 
-		// Wait past TTL with a small buffer for timer slack.
-		time.Sleep(ttl + 50*time.Millisecond)
+		// v2 only takes a lease over once it has seen the record stay
+		// unchanged for longer than its TTL, so b has to see it first.
+		_, err = b.Acquire(ctx, "expiration/handoff", lease.WithTTL(handoffTTL))
+		require.ErrorIs(t, err, lease.ErrLeaseAlreadyHeld)
+
+		// Wait past TTL, plus v2's observation slack, with a buffer for timer
+		// slack.
+		time.Sleep(handoffTTL + handoffTTL/10 + 100*time.Millisecond)
 
 		// Acquire with a generous TTL for the second holder. The test only
 		// verifies that b can take over once a's short-lived lease expires.
@@ -252,7 +288,7 @@ func runLeaseExpiration(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("original release after TTL returns ErrLeaseLost", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-expire-self", lease.WithInternalMinTTL(ttl))
+		m := newLeaseManagerNoGC(store, mode, "holder-expire-self", lease.WithInternalMinTTL(ttl))
 
 		l, err := m.Acquire(ctx, "expiration/self-release", lease.WithTTL(ttl))
 		require.NoError(t, err)
@@ -264,11 +300,11 @@ func runLeaseExpiration(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseReleaseSemantics(t *testing.T, store kv.KV) {
+func runLeaseReleaseSemantics(t *testing.T, store kv.KV, mode lease.Mode) {
 	ctx := t.Context()
 
 	t.Run("double release returns ErrLeaseLost", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-double-release")
+		m := newLeaseManagerNoGC(store, mode, "holder-double-release")
 
 		l, err := m.Acquire(ctx, "release/double")
 		require.NoError(t, err)
@@ -280,7 +316,7 @@ func runLeaseReleaseSemantics(t *testing.T, store kv.KV) {
 
 	t.Run("release after expiry returns ErrLeaseLost", func(t *testing.T) {
 		const ttl = 50 * time.Millisecond
-		m := newLeaseManagerNoGC(store, "holder-release-expired", lease.WithInternalMinTTL(ttl))
+		m := newLeaseManagerNoGC(store, mode, "holder-release-expired", lease.WithInternalMinTTL(ttl))
 
 		l, err := m.Acquire(ctx, "release/expired", lease.WithTTL(ttl))
 		require.NoError(t, err)
@@ -292,7 +328,7 @@ func runLeaseReleaseSemantics(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseAutoRenew(t *testing.T, store kv.KV) {
+func runLeaseAutoRenew(t *testing.T, store kv.KV, mode lease.Mode) {
 	// A generous TTL keeps the renewal loop's per-attempt budget (ttl/3 * 3/4)
 	// and expiry window wide enough to absorb scheduling jitter and slow DB ops
 	// on loaded CI runners, where a shorter TTL flakes.
@@ -300,8 +336,8 @@ func runLeaseAutoRenew(t *testing.T, store kv.KV) {
 	ctx := t.Context()
 
 	t.Run("keeps lease alive past TTL", func(t *testing.T) {
-		a := newLeaseManagerNoGC(store, "holder-renew-a", lease.WithInternalMinTTL(ttl))
-		b := newLeaseManagerNoGC(store, "holder-renew-b", lease.WithInternalMinTTL(ttl))
+		a := newLeaseManagerNoGC(store, mode, "holder-renew-a", lease.WithInternalMinTTL(ttl))
+		b := newLeaseManagerNoGC(store, mode, "holder-renew-b", lease.WithInternalMinTTL(ttl))
 
 		l, err := a.Acquire(ctx, "renew/alive", lease.WithTTL(ttl), lease.WithAutoRenew())
 		require.NoError(t, err)
@@ -322,7 +358,7 @@ func runLeaseAutoRenew(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("Lost fires on Release", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-renew-release", lease.WithInternalMinTTL(ttl))
+		m := newLeaseManagerNoGC(store, mode, "holder-renew-release", lease.WithInternalMinTTL(ttl))
 
 		l, err := m.Acquire(ctx, "renew/release", lease.WithTTL(ttl), lease.WithAutoRenew())
 		require.NoError(t, err)
@@ -337,10 +373,10 @@ func runLeaseAutoRenew(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseLoss(t *testing.T, store kv.KV) {
+func runLeaseLoss(t *testing.T, store kv.KV, mode lease.Mode) {
 	t.Run("Lost() closes when TTL elapses", func(t *testing.T) {
 		const ttl = 50 * time.Millisecond
-		m := newLeaseManagerNoGC(store, "holder-lost-ttl", lease.WithInternalMinTTL(ttl))
+		m := newLeaseManagerNoGC(store, mode, "holder-lost-ttl", lease.WithInternalMinTTL(ttl))
 
 		l, err := m.Acquire(t.Context(), "ctx/lost-on-ttl", lease.WithTTL(ttl))
 		require.NoError(t, err)
@@ -355,7 +391,7 @@ func runLeaseLoss(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("Lost() closes after successful Release", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-lost-on-release")
+		m := newLeaseManagerNoGC(store, mode, "holder-lost-on-release")
 
 		l, err := m.Acquire(t.Context(), "ctx/lost-on-release")
 		require.NoError(t, err)
@@ -370,7 +406,7 @@ func runLeaseLoss(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("Acquire with cancelled context returns error", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-ctx-acquire-cancelled")
+		m := newLeaseManagerNoGC(store, mode, "holder-ctx-acquire-cancelled")
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
@@ -380,7 +416,7 @@ func runLeaseLoss(t *testing.T, store kv.KV) {
 	})
 
 	t.Run("Release with cancelled context returns error", func(t *testing.T) {
-		m := newLeaseManagerNoGC(store, "holder-ctx-release-cancelled")
+		m := newLeaseManagerNoGC(store, mode, "holder-ctx-release-cancelled")
 		l, err := m.Acquire(t.Context(), "ctx/release-cancelled")
 		require.NoError(t, err)
 
@@ -395,7 +431,7 @@ func runLeaseLoss(t *testing.T, store kv.KV) {
 	})
 }
 
-func runLeaseKVErrors(t *testing.T, failing *leaseFailingKV) {
+func runLeaseKVErrors(t *testing.T, failing *leaseFailingKV, mode lease.Mode) {
 	ctx := t.Context()
 
 	t.Run("Batch failure surfaces from Acquire", func(t *testing.T) {
@@ -403,7 +439,7 @@ func runLeaseKVErrors(t *testing.T, failing *leaseFailingKV) {
 		failing.injectedError = injected
 		t.Cleanup(failing.Reset)
 
-		m := newLeaseManagerNoGC(failing, "holder-kv-acquire")
+		m := newLeaseManagerNoGC(failing, mode, "holder-kv-acquire")
 		_, err := m.Acquire(ctx, "kv-errors/acquire")
 		require.Error(t, err)
 		require.ErrorIs(t, err, injected)
@@ -411,7 +447,7 @@ func runLeaseKVErrors(t *testing.T, failing *leaseFailingKV) {
 
 	t.Run("Batch failure surfaces from Release", func(t *testing.T) {
 		// Acquire cleanly first, then inject failure for the Release call.
-		m := newLeaseManagerNoGC(failing, "holder-kv-release")
+		m := newLeaseManagerNoGC(failing, mode, "holder-kv-release")
 		l, err := m.Acquire(ctx, "kv-errors/release")
 		require.NoError(t, err)
 
@@ -437,7 +473,7 @@ func runLeaseGarbageCollection(t *testing.T, store kv.KV) {
 		now := base
 		nowFunc := func() time.Time { return now }
 
-		m := newLeaseManagerNoGC(store, "holder-gc", lease.WithInternalMinTTL(shortTTL), lease.WithInternalNowFunc(nowFunc))
+		m := newLeaseManagerNoGC(store, lease.ModeV1, "holder-gc", lease.WithInternalMinTTL(shortTTL), lease.WithInternalNowFunc(nowFunc))
 
 		acquire := func(name string, opts ...lease.AcquireOption) *lease.Lease {
 			t.Helper()
@@ -526,7 +562,7 @@ func runLeaseGarbageCollection(t *testing.T, store kv.KV) {
 
 		now := time.Now().Add(-10 * time.Minute)
 		nowFunc := func() time.Time { return now }
-		m := newLeaseManagerNoGC(store, "holder-gc-concurrent", lease.WithInternalNowFunc(nowFunc))
+		m := newLeaseManagerNoGC(store, lease.ModeV1, "holder-gc-concurrent", lease.WithInternalNowFunc(nowFunc))
 
 		for i := range numLeases {
 			l, err := m.Acquire(ctx, fmt.Sprintf("gc/concurrent/%03d", i))
@@ -578,7 +614,7 @@ func runLeaseGarbageCollection(t *testing.T, store kv.KV) {
 		present := time.Now()
 		now := present.Add(-20 * time.Minute)
 		nowFunc := func() time.Time { return now }
-		m := newLeaseManagerNoGC(store, "holder-gc-stale-internal-key", lease.WithInternalNowFunc(nowFunc))
+		m := newLeaseManagerNoGC(store, lease.ModeV1, "holder-gc-stale-internal-key", lease.WithInternalNowFunc(nowFunc))
 
 		// Create leases far enough in the past that the second GC run should
 		// delete them once the stale internal key is cleared.
@@ -778,14 +814,14 @@ type leasePBT struct {
 	m         *model
 }
 
-func newLeasePBT(t *testing.T, store kv.KV, rng *rand.Rand) *leasePBT {
+func newLeasePBT(t *testing.T, store kv.KV, rng *rand.Rand, modeFor func(server int) lease.Mode) *leasePBT {
 	numServers := numBetween(rng, 3, 10)
 	numLeases := numBetween(rng, 1, 10)
 	t.Logf("servers: %d, leases: %d", numServers, numLeases)
 
 	managers := make([]*lease.Manager, numServers)
 	for i := range numServers {
-		managers[i] = newLeaseManagerNoGC(store, fmt.Sprintf("server-%d", i))
+		managers[i] = newLeaseManagerNoGC(store, modeFor(i), fmt.Sprintf("server-%d", i))
 	}
 	return &leasePBT{
 		t:          t,
@@ -951,10 +987,12 @@ func (p *leasePBT) runOp(serverIdx int, op operation) (violation bool) {
 	return false
 }
 
-func runLeasePBT(t *testing.T, store kv.KV) {
+// runLeasePBT runs a randomized workload against managers whose modes are
+// chosen by modeFor.
+func runLeasePBT(t *testing.T, store kv.KV, modeFor func(server int) lease.Mode) {
 	t.Run("randomized workload", func(t *testing.T) {
 		rng := newRNG(t)
-		pbt := newLeasePBT(t, store, rng)
+		pbt := newLeasePBT(t, store, rng, modeFor)
 
 		require.NoError(t, quick.Check(
 			pbt.RunWorkload, &quick.Config{

@@ -367,6 +367,9 @@ type KVBackendOptions struct {
 	// package default (10s).
 	LeaseTTL time.Duration
 
+	// LeaseMode selects the lease implementation. Empty uses lease.ModeV1.
+	LeaseMode lease.Mode
+
 	// ResourceVersionMaxWait bounds write latency from recoverable RV drift.
 	// Zero uses the default (1s); a negative value disables waiting.
 	ResourceVersionMaxWait time.Duration
@@ -381,6 +384,7 @@ func NewKVBackendOptions(cfg *setting.Cfg) KVBackendOptions {
 	return KVBackendOptions{
 		Holder:                    newLeaseHolder(cfg.InstanceID),
 		LeaseTTL:                  cfg.KVLeaseTTL,
+		LeaseMode:                 lease.Mode(cfg.KVLeaseMode),
 		ResourceVersionMaxWait:    cfg.ResourceVersionMaxWait,
 		LastImportTimeMaxAge:      cfg.MaxFileIndexAge,
 		EventRetentionPeriod:      cfg.EventRetentionPeriod,
@@ -420,6 +424,13 @@ func newLeaseHolder(instanceID string) string {
 }
 
 func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
+	// A mistyped mode must not fall back to v1: a v1 instance sharing the store
+	// with v2 instances would not see their leases.
+	leaseMode, err := lease.ParseMode(string(opts.LeaseMode))
+	if err != nil {
+		return nil, err
+	}
+
 	kv := opts.KvStore
 	pds := newPendingDeleteStore(kv)
 
@@ -462,7 +473,8 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 	if holder == "" {
 		holder = newLeaseHolder("")
 	}
-	leaseManager := lease.NewManager(kv, holder, "storage", opts.Reg)
+	leaseManager := lease.NewManager(kv, holder, "storage", opts.Reg, lease.WithMode(leaseMode))
+	logger.Info("using lease mode", "mode", leaseMode)
 
 	dataStore := newDataStore(kv)
 
@@ -504,7 +516,7 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 		cancel:                    cancel,
 		metrics:                   metrics,
 	}
-	err := backend.initPruner(ctx, opts.Reg)
+	err = backend.initPruner(ctx, opts.Reg)
 	if err != nil {
 		leaseManager.Stop()
 		cancel()

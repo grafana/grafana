@@ -35,6 +35,7 @@ import (
 	unified "github.com/grafana/grafana/pkg/storage/unified"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	grpcUtils "github.com/grafana/grafana/pkg/storage/unified/resource/grpc"
+	"github.com/grafana/grafana/pkg/storage/unified/resource/lease"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search"
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
@@ -42,6 +43,10 @@ import (
 )
 
 func setupBadgerKV(t *testing.T) resource.StorageBackend {
+	return setupBadgerKVWithLeaseMode(t, lease.ModeV1)
+}
+
+func setupBadgerKVWithLeaseMode(t *testing.T, leaseMode lease.Mode) resource.StorageBackend {
 	opts := badger.DefaultOptions("").WithInMemory(true).WithLogger(nil)
 	db, err := badger.Open(opts)
 	require.NoError(t, err)
@@ -53,6 +58,7 @@ func setupBadgerKV(t *testing.T) resource.StorageBackend {
 		// keep it low in tests as most of them don't exercise concurrent writes
 		WatchOptions: resource.WatchOptions{SettleDelay: time.Millisecond},
 		Holder:       fmt.Sprintf("badger-holder-%s", uuid.NewV4().String()),
+		LeaseMode:    leaseMode,
 	}
 	backend, err := resource.NewKVStorageBackend(kvOpts)
 	require.NoError(t, err)
@@ -60,15 +66,19 @@ func setupBadgerKV(t *testing.T) resource.StorageBackend {
 }
 
 func TestBadgerKVStorageBackend(t *testing.T) {
-	RunStorageBackendTest(t, func(_ context.Context) resource.StorageBackend {
-		return setupBadgerKV(t)
-	}, &TestOptions{
-		NSPrefix: "badgerkvstorage-test",
-		SkipTests: map[string]bool{
-			// TODO: fix these tests and remove this skip
-			TestBlobSupport: true,
-		},
-	})
+	for _, mode := range []lease.Mode{lease.ModeV1, lease.ModeDual, lease.ModeV2} {
+		t.Run("lease mode "+string(mode), func(t *testing.T) {
+			RunStorageBackendTest(t, func(_ context.Context) resource.StorageBackend {
+				return setupBadgerKVWithLeaseMode(t, mode)
+			}, &TestOptions{
+				NSPrefix: "badgerkvstorage-test",
+				SkipTests: map[string]bool{
+					// TODO: fix these tests and remove this skip
+					TestBlobSupport: true,
+				},
+			})
+		})
+	}
 }
 
 type folderTreeSearchBuilders struct{}
@@ -425,9 +435,13 @@ func runConcurrentCreateClientConflicts(t *testing.T, client resource.ResourceCl
 }
 
 func TestConcurrentWritesWithLeasesBadger(t *testing.T) {
-	runConcurrentWritesWithLeases(t, func() resource.StorageBackend {
-		return setupBadgerKV(t)
-	}, "badgerkv-leases")
+	for _, mode := range []lease.Mode{lease.ModeV1, lease.ModeDual, lease.ModeV2} {
+		t.Run("lease mode "+string(mode), func(t *testing.T) {
+			runConcurrentWritesWithLeases(t, func() resource.StorageBackend {
+				return setupBadgerKVWithLeaseMode(t, mode)
+			}, "badgerkv-leases")
+		})
+	}
 }
 
 func TestIntegrationConcurrentWritesWithLeasesSqlKV(t *testing.T) {

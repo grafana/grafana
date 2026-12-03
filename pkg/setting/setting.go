@@ -886,6 +886,7 @@ type Cfg struct {
 	EnableSQLKVBackend                bool
 	KeyPathReconciliationEnabled      bool
 	KVLeaseTTL                        time.Duration
+	KVLeaseMode                       string
 	ResourceVersionMaxWait            time.Duration
 	EnableGarbageCollection           bool
 	GarbageCollectionDryRun           bool
