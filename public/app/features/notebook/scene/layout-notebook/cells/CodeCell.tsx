@@ -14,8 +14,7 @@ import {
   normalizeLanguage,
   toCodeMirrorLanguage,
 } from './codeLanguages';
-import { handleEmptyCellBackspace } from './emptyCellBackspace';
-import { navigationKeymap, scrollMarginExtension, useFocusExtension } from './focusExtension';
+import { backspaceKeymap, navigationKeymap, scrollMarginExtension, useFocusExtension } from './focusExtension';
 
 // Reading a notebook should look like reading a document, so everything that makes CodeMirror feel
 // like an IDE is off. The gutter goes in both modes: the design has no line numbers.
@@ -123,6 +122,16 @@ export function CodeCell({
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
 
+  const onBackspaceRef = useRef(onBackspace);
+  onBackspaceRef.current = onBackspace;
+  const hasOnBackspace = isEditing && Boolean(onBackspace);
+  const backspaceExt = useMemo(() => {
+    if (!hasOnBackspace) {
+      return [];
+    }
+    return backspaceKeymap(() => onBackspaceRef.current?.());
+  }, [hasOnBackspace]);
+
   if (content.kind !== 'Code') {
     return null;
   }
@@ -170,30 +179,25 @@ export function CodeCell({
 
       <Box borderStyle="solid" borderColor="weak" borderRadius="default" padding={1}>
         {/* On the editor alone, so Backspace in the language picker above is not a cell deletion. */}
-        <div
-          role="presentation"
-          onKeyDown={(event) => isEditing && handleEmptyCellBackspace(event, code === '', onBackspace)}
-        >
-          <InternalCodeMirrorEditor
-            value={code}
-            language={toCodeMirrorLanguage(language)}
-            // Grows with its content: a notebook is a document, so a cell that scrolls internally
-            // inside a page that already scrolls is worse than a tall cell.
-            height="auto"
-            readOnly={!isEditing}
-            lineWrapping
-            // Tab leaves the cell instead of indenting, so the language picker above and the rest
-            // of the document stay reachable from the keyboard.
-            indentWithTab={false}
-            basicSetup={isEditing ? EDIT_SETUP : VIEW_SETUP}
-            extensions={[scrollMargin, ...navigateExt, ...(focusExtension ?? [])]}
-            aria-label={t('notebook.cell.code.aria-label-editor', 'Code')}
-            // The editor is a lazily loaded chunk; without this the cell is a blank gap mid-document
-            // until it arrives.
-            loadingFallback={<pre className={styles.loadingFallback}>{code}</pre>}
-            onChange={(value) => changeSpec({ code: value })}
-          />
-        </div>
+        <InternalCodeMirrorEditor
+          value={code}
+          language={toCodeMirrorLanguage(language)}
+          // Grows with its content: a notebook is a document, so a cell that scrolls internally
+          // inside a page that already scrolls is worse than a tall cell.
+          height="auto"
+          readOnly={!isEditing}
+          lineWrapping
+          // Tab leaves the cell instead of indenting, so the language picker above and the rest
+          // of the document stay reachable from the keyboard.
+          indentWithTab={false}
+          basicSetup={isEditing ? EDIT_SETUP : VIEW_SETUP}
+          extensions={[scrollMargin, ...navigateExt, ...backspaceExt, ...(focusExtension ?? [])]}
+          aria-label={t('notebook.cell.code.aria-label-editor', 'Code')}
+          // The editor is a lazily loaded chunk; without this the cell is a blank gap mid-document
+          // until it arrives.
+          loadingFallback={<pre className={styles.loadingFallback}>{code}</pre>}
+          onChange={(value) => changeSpec({ code: value })}
+        />
       </Box>
     </Stack>
   );

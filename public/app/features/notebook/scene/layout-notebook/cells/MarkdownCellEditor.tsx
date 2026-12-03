@@ -10,8 +10,7 @@ import { InternalCodeMirrorEditor } from '@grafana/ui/internal';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownFormatToolbar } from './MarkdownFormatToolbar';
-import { handleEmptyCellBackspace } from './emptyCellBackspace';
-import { navigationKeymap, scrollMarginExtension } from './focusExtension';
+import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focusExtension';
 import {
   enclosingListKind,
   markdownLivePreview,
@@ -165,6 +164,16 @@ export function MarkdownCellEditor({
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
 
+  const onBackspaceRef = useRef(onBackspace);
+  onBackspaceRef.current = onBackspace;
+  const hasOnBackspace = Boolean(onBackspace);
+  const backspaceExt = useMemo(() => {
+    if (!hasOnBackspace) {
+      return [];
+    }
+    return backspaceKeymap(() => onBackspaceRef.current?.());
+  }, [hasOnBackspace]);
+
   if (content.kind !== 'Markdown') {
     return null;
   }
@@ -173,26 +182,31 @@ export function MarkdownCellEditor({
     <div ref={editorContainerRef}>
       {/* Kept on the editor alone: the format toolbar below is a separate set of tab stops, and
           Backspace there must never be read as "delete the cell". */}
-      <div role="presentation" onKeyDown={(event) => handleEmptyCellBackspace(event, text === '', onBackspace)}>
-        <InternalCodeMirrorEditor
-          value={text}
-          height="auto"
-          lineWrapping
-          basicSetup={EDIT_SETUP}
-          // Tab leaves the cell instead of indenting. CodeMirror binds Tab to indent by default,
-          // which holds the keyboard inside the editor with no way out.
-          indentWithTab={false}
-          placeholder={placeholder}
-          theme={livePreview.theme}
-          extensions={[livePreview.extensions, scrollMargin, ...enterExt, ...navigateExt, ...(focusExtension ?? [])]}
-          aria-label={t('notebook.cell.markdown.aria-label-editor', 'Markdown')}
-          onChange={(value) => {
-            setText(value);
-            lastEmittedText.current = value;
-            onChange({ kind: 'Markdown', spec: { ...content.spec, text: value } });
-          }}
-        />
-      </div>
+      <InternalCodeMirrorEditor
+        value={text}
+        height="auto"
+        lineWrapping
+        basicSetup={EDIT_SETUP}
+        // Tab leaves the cell instead of indenting. CodeMirror binds Tab to indent by default,
+        // which holds the keyboard inside the editor with no way out.
+        indentWithTab={false}
+        placeholder={placeholder}
+        theme={livePreview.theme}
+        extensions={[
+          livePreview.extensions,
+          scrollMargin,
+          ...enterExt,
+          ...navigateExt,
+          ...backspaceExt,
+          ...(focusExtension ?? []),
+        ]}
+        aria-label={t('notebook.cell.markdown.aria-label-editor', 'Markdown')}
+        onChange={(value) => {
+          setText(value);
+          lastEmittedText.current = value;
+          onChange({ kind: 'Markdown', spec: { ...content.spec, text: value } });
+        }}
+      />
       <MarkdownFormatToolbar editorContainerRef={editorContainerRef} />
     </div>
   );

@@ -93,9 +93,9 @@ jest.mock('@grafana/ui/internal', () => {
       const ref = useRef(null);
       const stableExtensions = useStableExtensions(extensions);
       // One more than each cell's baseline: markdown cells pass live preview, scroll margin, and the
-      // Enter and arrow-key keymaps (their placeholder is a prop); code cells pass scroll margin and
-      // the arrow-key keymap. The extra entry is the focus request.
-      const focusThreshold = ariaLabel === 'Markdown' ? 5 : 3;
+      // Enter, arrow-key, and backspace keymaps (their placeholder is a prop); code cells pass scroll
+      // margin and the arrow-key and backspace keymaps. The extra entry is the focus request.
+      const focusThreshold = ariaLabel === 'Markdown' ? 6 : 4;
 
       useEffect(() => {
         if (!stableExtensions || stableExtensions.length < focusThreshold) {
@@ -116,6 +116,28 @@ jest.mock('@grafana/ui/internal', () => {
           value={value}
           readOnly={readOnly}
           onChange={(event) => onChange?.(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Backspace' &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey &&
+              extensions
+            ) {
+              const { EditorState } = require('@codemirror/state');
+              const { keymap } = require('@codemirror/view');
+              const state = EditorState.create({ doc: value, extensions });
+              for (const bindings of state.facet(keymap)) {
+                for (const binding of bindings) {
+                  if (binding.key === 'Backspace' && binding.run?.({ state })) {
+                    event.preventDefault();
+                    return;
+                  }
+                }
+              }
+            }
+          }}
         />
       );
     },
@@ -2829,6 +2851,20 @@ describe('NotebookLayoutManager', () => {
 
       expect(cellNames(manager)).toEqual(['paragraph-1']);
       expect(editor).toHaveFocus();
+    });
+
+    it('moves focus up from the trailing empty slot without deleting or recording undo history', async () => {
+      const manager = buildManager(buildNarrativeCells(['a']), true);
+      const history = attachHistory(manager);
+      const { user } = renderManager(manager);
+
+      const editors = await screen.findAllByLabelText('Markdown');
+      await user.click(editors[1]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      expect(history.state.canUndo).toBe(false);
+      await waitFor(() => expect(editors[0]).toHaveFocus());
     });
   });
 });

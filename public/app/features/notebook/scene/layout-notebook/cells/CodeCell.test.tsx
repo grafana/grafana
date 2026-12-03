@@ -17,6 +17,8 @@ import { CodeCell } from './CodeCell';
 jest.mock('@grafana/ui/internal', () => {
   // Required inside the factory, which jest hoists above the imports.
   const { useEffect, useRef } = require('react');
+  const { EditorState } = require('@codemirror/state');
+  const { keymap } = require('@codemirror/view');
 
   return {
     ...jest.requireActual('@grafana/ui/internal'),
@@ -54,6 +56,19 @@ jest.mock('@grafana/ui/internal', () => {
           readOnly={readOnly}
           data-native-history={basicSetup?.history === false ? 'disabled' : 'enabled'}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && extensions) {
+              const state = EditorState.create({ doc: value, extensions });
+              for (const bindings of state.facet(keymap)) {
+                for (const binding of bindings) {
+                  if (binding.key === 'Backspace' && binding.run?.({ state })) {
+                    e.preventDefault();
+                    return;
+                  }
+                }
+              }
+            }
+          }}
         />
       );
     },
