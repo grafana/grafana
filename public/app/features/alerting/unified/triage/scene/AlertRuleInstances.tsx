@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
-import { type DataFrame, type Labels, LoadingState, findCommonLabels } from '@grafana/data';
+import { type DataFrame, type Labels, findCommonLabels } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { useQueryRunner } from '@grafana/scenes-react';
 import { Box } from '@grafana/ui';
@@ -62,26 +62,23 @@ export function AlertRuleInstancesLoader({ ruleKey, ruleUID, groupLabels, onChan
   const queryRunner = useQueryRunner({ queries: [alertRuleInstancesQuery(ruleUID, queryFilter, groupLabels)] });
 
   const isLoading = !queryRunner.isDataReadyToDisplay();
-  const { data } = queryRunner.useState();
+  const series = queryRunner.useState().data?.series;
+
+  // A refresh re-emits the previous series array while loading, so this only rebuilds on new data.
+  const ruleInstances = useMemo(() => (isLoading ? undefined : toRuleInstances(series)), [isLoading, series]);
 
   useEffect(() => {
-    if (isLoading) {
-      onChange(ruleKey, undefined);
-      return;
-    }
-    // A refresh first sets the previous series to Loading; rebuilding the same instances then is wasted work.
-    if (data?.state === LoadingState.Loading) {
-      return;
-    }
-    const instances = extractInstancesFromData(data?.series);
-    const allSeriesLabels: Labels[] = instances.map((instance) => instance.labels);
-    const commonLabels = allSeriesLabels.length === 1 ? {} : findCommonLabels(allSeriesLabels);
-    onChange(ruleKey, { instances, commonLabels });
-  }, [ruleKey, isLoading, data, onChange]);
-
-  useEffect(() => () => onChange(ruleKey, undefined), [ruleKey, onChange]);
+    onChange(ruleKey, ruleInstances);
+    return () => onChange(ruleKey, undefined);
+  }, [ruleKey, ruleInstances, onChange]);
 
   return null;
+}
+
+function toRuleInstances(series: DataFrame[] | undefined): RuleInstances {
+  const instances = extractInstancesFromData(series);
+  const commonLabels = instances.length === 1 ? {} : findCommonLabels(instances.map((instance) => instance.labels));
+  return { instances, commonLabels };
 }
 
 export function NoInstancesRow({ width, ruleUID, depth }: { width: number; ruleUID: string; depth: number }) {
