@@ -83,7 +83,7 @@ describe('getCreateRoute', () => {
     contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
 
     expect(CORE_KINDS.notebook.getCreateRoute({ folderUid: 'f1', folderAccess: { accessControl: {} } })).toBe(
-      '/notebooks/new'
+      '/notebooks/new?edit=true'
     );
   });
 
