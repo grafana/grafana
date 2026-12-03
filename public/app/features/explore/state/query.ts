@@ -1,26 +1,8 @@
 import { type AnyAction, createAction, type PayloadAction } from '@reduxjs/toolkit';
 import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
-import {
-  combineLatest,
-  from,
-  identity,
-  type Observable,
-  of,
-  type SubscriptionLike,
-  throwError,
-  type Unsubscribable,
-} from 'rxjs';
-import {
-  catchError,
-  defaultIfEmpty,
-  map as rxjsMap,
-  mergeMap,
-  switchMap,
-  take,
-  tap,
-  throttleTime,
-} from 'rxjs/operators';
+import { combineLatest, from, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
+import { defaultIfEmpty, map as rxjsMap, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -792,7 +774,7 @@ function buildIncludedLogsResponse(
   };
 }
 
-const INCLUDE_CANCELLED: IncludeAdditionalLogsResult = { status: 'cancelled' };
+export const INCLUDE_CANCELLED: IncludeAdditionalLogsResult = { status: 'cancelled' };
 
 export const includeAdditionalLogs = (
   options: IncludeAdditionalLogsOptions
@@ -800,15 +782,10 @@ export const includeAdditionalLogs = (
   return (dispatch, getState) => {
     const { exploreId, frames$ } = options;
 
-    const mergeFrames = (frames: DataFrame[]): Observable<IncludeAdditionalLogsResult> => {
-      // The pane may have closed during the fetch.
-      if (!getState().explore.panes[exploreId]) {
-        return of(INCLUDE_CANCELLED);
-      }
-      return from(getCorrelationsData(getState(), exploreId)).pipe(
+    const mergeFrames = (frames: DataFrame[]): Observable<IncludeAdditionalLogsResult> =>
+      from(getCorrelationsData(getState(), exploreId)).pipe(
         switchMap(({ defaultCorrelationEditorDatasource, showCorrelationEditorLinks }) =>
           getCorrelations(exploreId).pipe(
-            take(1),
             switchMap((correlations) => {
               const {
                 queryResponse,
@@ -851,17 +828,8 @@ export const includeAdditionalLogs = (
               );
             })
           )
-        ),
-        // Merge failures only; `frames$` errors are the caller's to report.
-        catchError((error) => {
-          dispatch(
-            notifyApp(createErrorNotification('Query processing error', error instanceof Error ? error : undefined))
-          );
-          console.error(error);
-          return throwError(() => error);
-        })
+        )
       );
-    };
 
     return frames$.pipe(take(1), switchMap(mergeFrames), defaultIfEmpty(INCLUDE_CANCELLED));
   };

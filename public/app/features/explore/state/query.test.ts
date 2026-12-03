@@ -1,5 +1,5 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, firstValueFrom, interval, Observable, of, Subject, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, interval, Observable, of, throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
@@ -21,7 +21,6 @@ import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import config from 'app/core/config';
 import { dataFrameToLogsModel, queryLogsSample, queryLogsVolume } from 'app/features/logs/logsModel';
 import { LokiQueryDirection, SupportingQueryType } from 'app/features/loki-helpers/types';
-import { AppNotificationSeverity } from 'app/types/appNotifications';
 import { type ExploreItemState } from 'app/types/explore';
 import { type StoreState, type ThunkDispatch } from 'app/types/store';
 
@@ -33,7 +32,6 @@ import { makeLogs } from '../mocks/makeLogs';
 import { supplementaryQueryTypes } from '../utils/supplementaryQueries';
 
 import { saveCorrelationsAction } from './explorePane';
-import { splitClose } from './main';
 import {
   addQueryRowAction,
   addResultsToCache,
@@ -670,50 +668,36 @@ describe('includeAdditionalLogs', () => {
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBeFalsy();
   });
 
-  it('notifies the user and rejects when getCorrelationsData fails before the merge pipeline even starts', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
-    try {
-      const { dispatch, getState } = setupWithBaseline();
-
-      await expect(
-        firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })))
-      ).rejects.toThrow('correlations setup failed');
-
-      const notifications = Object.values(getState().appNotifications.byId);
-      expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
-    } finally {
-      consoleErrorSpy.mockRestore();
-    }
-  });
-
-  it('notifies the user and rejects when the merge pipeline throws', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const { dispatch, getState } = setupWithBaseline();
-      jest.mocked(dataFrameToLogsModel).mockImplementationOnce(() => {
-        throw new Error('boom');
-      });
-
-      await expect(
-        firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })))
-      ).rejects.toThrow('boom');
-
-      const notifications = Object.values(getState().appNotifications.byId);
-      expect(notifications.some((n) => n.severity === AppNotificationSeverity.Error)).toBe(true);
-    } finally {
-      consoleErrorSpy.mockRestore();
-    }
-  });
-
-  it('passes an error from frames$ straight through, without notifying', async () => {
+  it.each([
+    {
+      name: 'frames$ errors',
+      message: 'fetch failed',
+      arrangeFrames$: () => throwError(() => new Error('fetch failed')),
+    },
+    {
+      name: 'getCorrelationsData rejects',
+      message: 'correlations setup failed',
+      arrangeFrames$: () => {
+        jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
+        return of([stubLogsFrame]);
+      },
+    },
+    {
+      name: 'the merge throws',
+      message: 'boom',
+      arrangeFrames$: () => {
+        jest.mocked(dataFrameToLogsModel).mockImplementationOnce(() => {
+          throw new Error('boom');
+        });
+        return of([stubLogsFrame]);
+      },
+    },
+  ])('passes the error to the caller, without notifying, when $name', async ({ message, arrangeFrames$ }) => {
     const { dispatch, getState } = setupWithBaseline();
 
     await expect(
-      firstValueFrom(
-        dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: throwError(() => new Error('fetch failed')) }))
-      )
-    ).rejects.toThrow('fetch failed');
+      firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: arrangeFrames$() })))
+    ).rejects.toThrow(message);
 
     expect(Object.values(getState().appNotifications.byId)).toEqual([]);
   });
@@ -750,18 +734,6 @@ describe('includeAdditionalLogs', () => {
     const result = await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: EMPTY })));
 
     expect(result).toEqual({ status: 'cancelled' });
-  });
-
-  it('is cancelled without a notification when its pane closes before frames$ emits', async () => {
-    const { dispatch, getState } = setupWithBaseline();
-    const frames$ = new Subject<DataFrame[]>();
-
-    const result = firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$ })));
-    dispatch(splitClose('left'));
-    frames$.next([stubLogsFrame]);
-
-    expect(await result).toEqual({ status: 'cancelled' });
-    expect(Object.values(getState().appNotifications.byId)).toEqual([]);
   });
 });
 

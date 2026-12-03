@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
-import { defer, finalize, type Observable, of } from 'rxjs';
+import { defaultIfEmpty, defer, finalize, type Observable, of, Subject, takeUntil } from 'rxjs';
 
 import {
   type AbsoluteTimeRange,
@@ -33,6 +33,7 @@ import { type StoreState } from 'app/types/store';
 
 import { getTimeZone } from '../../profile/state/selectors';
 import {
+  INCLUDE_CANCELLED,
   includeAdditionalLogs,
   loadSupplementaryQueryData,
   selectIsWaitingForData,
@@ -42,7 +43,7 @@ import { updateTimeRange, loadMoreLogs } from '../state/time';
 import { LiveTailControls } from '../useLiveTailControls';
 import { getFieldLinksForExplore } from '../utils/links';
 
-import { type IncludeAdditionalLogs, type IncludeAdditionalLogsResult } from './AdaptiveLogsIncludeDroppedLogs';
+import { type IncludeAdditionalLogs } from './AdaptiveLogsIncludeDroppedLogs';
 import { LiveLogs } from './LiveLogs';
 import { Logs } from './Logs';
 import { LogsCrossFadeTransition } from './utils/LogsCrossFadeTransition';
@@ -181,6 +182,8 @@ const LogsContainer = memo(function LogsContainer({
   );
 
   const includeInFlightRef = useRef(false);
+  const unmount$ = useMemo(() => new Subject<void>(), []);
+  useEffect(() => () => unmount$.next(), [unmount$]);
 
   const handleIncludeAdditionalLogs = useCallback(
     (frames$: Observable<DataFrame[]>) =>
@@ -188,16 +191,19 @@ const LogsContainer = memo(function LogsContainer({
         // A ref so callbacks captured on earlier renders see it.
         if (includeInFlightRef.current) {
           // Don't allow more than one call at a time
-          return of<IncludeAdditionalLogsResult>({ status: 'cancelled' });
+          return of(INCLUDE_CANCELLED);
         }
         includeInFlightRef.current = true;
         return includeAdditionalLogs({ exploreId, frames$ }).pipe(
+          // Closing the pane cancels the include, aborting the fetch.
+          takeUntil(unmount$),
+          defaultIfEmpty(INCLUDE_CANCELLED),
           finalize(() => {
             includeInFlightRef.current = false;
           })
         );
       }),
-    [exploreId, includeAdditionalLogs]
+    [exploreId, includeAdditionalLogs, unmount$]
   ) satisfies IncludeAdditionalLogs;
 
   const getLogRowContext = useCallback(
