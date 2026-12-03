@@ -1,7 +1,21 @@
 name: Feature toggles CI
 
 on:
+  push:
+    branches: ['yaelle/feature-backlog-review-detection']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number to inspect for Dashboards preview or GA promotions
+        required: true
+        type: string
+      send_message:
+        description: Post or update the reminder comment (requires the skill on main)
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -10,9 +24,38 @@ concurrency:
 permissions: {}
 
 jobs:
+  backlog-review-detection:
+    name: Remind about Dashboards feature backlog review
+    continue-on-error: true
+    if: github.repository == 'grafana/grafana' && github.event_name == 'push'
+    runs-on: ubuntu-arm64-small
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Test detection rules
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await exec.exec(process.execPath, ['--test', '.github/workflows/scripts/feature-backlog-review.test.cjs']);
+
+      - name: Detect feature shipments and send the reminder
+        uses: actions/github-script@v8
+        env:
+          REVIEW_PR_NUMBER: '139532'
+          SEND_REVIEW_MESSAGE: 'false'
+        with:
+          script: |
+            const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
+            await run({ github, context, core });
+
   detect-changes:
     # Run on `grafana/grafana` main branch, or on pull requests to prevent double-running on mirrors
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))
+    if: github.event_name == 'pull_request'
     name: Detect whether code changed
     runs-on: ubuntu-arm64-small
     permissions:
