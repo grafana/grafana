@@ -636,7 +636,6 @@ import (
 	_ "github.com/mattermost/xml-roundtrip-validator"
 	_ "github.com/mostynb/go-grpc-compression/nonclobbering/snappy"
 	_ "github.com/open-feature/go-sdk/openfeature"
-	_ "github.com/open-feature/go-sdk/openfeature/memprovider"
 	_ "github.com/openfga/api/proto/openfga/v1"
 	_ "github.com/openfga/openfga/pkg/storage"
 	_ "github.com/openfga/openfga/pkg/storage/memory"
