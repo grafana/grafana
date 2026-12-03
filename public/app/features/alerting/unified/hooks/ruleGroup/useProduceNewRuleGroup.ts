@@ -8,7 +8,7 @@ import { featureDiscoveryApi } from '../../api/featureDiscoveryApi';
 import { notFoundToNullOrThrow } from '../../api/util';
 import { addRuleAction, ruleGroupReducer } from '../../reducers/ruler/ruleGroups';
 import { DEFAULT_GROUP_EVALUATION_INTERVAL } from '../../rule-editor/formDefaults';
-import { getDatasourceAPIUid } from '../../utils/datasource';
+import { getDatasourceAPIUidAsync } from '../../utils/datasource';
 
 const PREFER_CACHE_VALUE = true;
 
@@ -45,7 +45,8 @@ export function useProduceNewRuleGroup() {
   const produceNewRuleGroup = async (ruleGroup: RuleGroupIdentifier, actions: Action[]) => {
     const { dataSourceName, groupName, namespaceName } = ruleGroup;
 
-    const ruleSourceUid = dataSourceName === 'grafana' ? GrafanaRulesSourceSymbol : getDatasourceAPIUid(dataSourceName);
+    const ruleSourceUid =
+      dataSourceName === 'grafana' ? GrafanaRulesSourceSymbol : await getDatasourceAPIUidAsync(dataSourceName);
     const { rulerConfig } = await discoverDataSourceFeatures({ uid: ruleSourceUid }, PREFER_CACHE_VALUE).unwrap();
     if (!rulerConfig) {
       throw RulerNotSupportedError(dataSourceName);
