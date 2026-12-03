@@ -100,9 +100,12 @@ func (DashboardHit) OpenAPIModelName() string {
 	return OpenAPIPrefix + "DashboardHit"
 }
 
+// +k8s:deepcopy-gen=true
 type ManagedBy struct {
 	Kind utils.ManagerKind `json:"kind"`
 	ID   string            `json:"id,omitempty"`
+	// Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it
+	AllowEdits *bool `json:"allowEdits,omitempty"`
 }
 
 func (ManagedBy) OpenAPIModelName() string {
