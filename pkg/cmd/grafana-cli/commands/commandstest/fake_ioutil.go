@@ -40,7 +40,7 @@ func (ffi FakeFileInfo) Size() int64 {
 }
 
 func (ffi FakeFileInfo) Mode() os.FileMode {
-	return 0777
+	return 0o777
 }
 
 func (ffi FakeFileInfo) Name() string {

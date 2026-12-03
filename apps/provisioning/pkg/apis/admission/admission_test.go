@@ -151,7 +151,7 @@ func TestHandler_Mutate(t *testing.T) {
 			}
 
 			attr := newTestAttributes(tt.obj, tt.resource, tt.operation)
-			err := h.Mutate(context.Background(), attr, nil)
+			err := h.Mutate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -241,7 +241,7 @@ func TestHandler_Validate(t *testing.T) {
 			}
 
 			attr := newTestAttributes(tt.obj, tt.resource, tt.operation)
-			err := h.Validate(context.Background(), attr, nil)
+			err := h.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -268,7 +268,7 @@ func TestHandler_MultipleResources(t *testing.T) {
 
 	// Test repository mutation
 	repoAttr := newTestAttributes(&provisioning.Repository{}, "repositories", admission.Create)
-	err := h.Mutate(context.Background(), repoAttr, nil)
+	err := h.Mutate(t.Context(), repoAttr, nil)
 	assert.NoError(t, err)
 	assert.True(t, repoMutator.called)
 	assert.False(t, connMutator.called)
@@ -278,7 +278,7 @@ func TestHandler_MultipleResources(t *testing.T) {
 
 	// Test connection mutation
 	connAttr := newTestAttributes(&provisioning.Connection{}, "connections", admission.Create)
-	err = h.Mutate(context.Background(), connAttr, nil)
+	err = h.Mutate(t.Context(), connAttr, nil)
 	assert.NoError(t, err)
 	assert.False(t, repoMutator.called)
 	assert.True(t, connMutator.called)
