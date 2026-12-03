@@ -21,11 +21,21 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
+func unusedLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	return func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return nil, errors.New("unexpected tenant database access")
+	}, nil, nil
+}
+
 func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
+	withFactory(t, unusedLegacyDB)
 	for _, tc := range []struct {
 		name               string
 		recovery, resource bool
@@ -87,7 +97,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	health := server.NewHealthNotifier()
 	done := make(chan error, 1)
 	go func() {
-		done <- RunFolderController(ctx, server.OperatorDependencies{
+		done <- standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}()
@@ -121,6 +131,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 }
 
 func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
+	withFactory(t, unusedLegacyDB)
 	srv := natstest.RunServer(&natsserver.Options{Host: "127.0.0.1", Port: -1})
 	t.Cleanup(func() { srv.Shutdown(); srv.WaitForShutdown() })
 	listing := make(chan struct{}, 1)
@@ -157,14 +168,14 @@ func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		cancelOperator <- cancel
-		return RunFolderController(ctx, server.OperatorDependencies{
+		return standalone.Run(ctx, Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}, nil)
 	owner := modules.New(log.NewNopLogger(), []string{"operator"}).WithDependencies(map[string][]string{})
 	owner.RegisterModule("operator", func() (services.Service, error) { return operator, nil })
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		_ = services.StopAndAwaitTerminated(ctx, owner)
 	})

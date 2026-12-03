@@ -1,7 +1,6 @@
 package testutil
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,7 +8,7 @@ import (
 )
 
 func TestConfigurableDataSourceProvider(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("standard test config", func(t *testing.T) {
 		provider := NewDataSourceProvider(StandardTestConfig)
@@ -91,7 +90,7 @@ func TestModernUsageExample(t *testing.T) {
 		provider := NewDataSourceProvider(StandardTestConfig)
 
 		// Use in migration initialization (example)
-		dataSources := provider.GetDataSourceInfo(context.Background())
+		dataSources := provider.GetDataSourceInfo(t.Context())
 
 		// Verify we got the expected configuration
 		require.NotEmpty(t, dataSources)
@@ -102,7 +101,7 @@ func TestModernUsageExample(t *testing.T) {
 		// For dev dashboard tests
 		provider := NewDataSourceProvider(DevDashboardConfig)
 
-		dataSources := provider.GetDataSourceInfo(context.Background())
+		dataSources := provider.GetDataSourceInfo(t.Context())
 
 		// Verify we got the dev dashboard configuration
 		require.NotEmpty(t, dataSources)

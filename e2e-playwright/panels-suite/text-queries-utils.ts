@@ -2,7 +2,7 @@ import { type Page } from '@playwright/test';
 
 import { expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-export const TEXT_FLAGS = { 'grafana.newTextPanel': true, 'text.newFeatures': true };
+export const TEXT_FLAGS = { 'grafana.newTextPanel': true };
 
 export async function expectNewTextReloadsAfterFirstQuery(
   dashboard: DashboardPage,

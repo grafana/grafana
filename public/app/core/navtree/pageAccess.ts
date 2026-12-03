@@ -12,6 +12,10 @@ export const dashboardVariablesAccess = () =>
   hasAny(AccessControlAction.DashboardsCreate, AccessControlAction.DashboardsWrite);
 export const snapshotsAccess = () => contextSrv.hasPermission(AccessControlAction.SnapshotsRead);
 export const playlistsAccess = () => contextSrv.hasPermission(AccessControlAction.PlaylistsRead);
+// Editors write playlists until the PlaylistsRBAC flag hands that to permissions. The flag is a
+// parameter so that a caller can read it reactively.
+export const playlistsWriteAccess = (rbacEnabled: boolean) =>
+  rbacEnabled ? contextSrv.hasPermission(AccessControlAction.PlaylistsWrite) : contextSrv.isEditor;
 
 export const dataSourcesExploreAccess = () => contextSrv.hasPermission(AccessControlAction.DataSourcesExplore);
 

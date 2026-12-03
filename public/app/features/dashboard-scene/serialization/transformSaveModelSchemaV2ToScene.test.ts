@@ -310,6 +310,26 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     });
   });
 
+  it('loads a dashboard whose v2 save stored links as null', () => {
+    // A dashboard saved at v2 with the list left out of the body is stored with null (#136859)
+    const dashboard = cloneDeep(defaultDashboard);
+    Object.assign(dashboard.spec, { links: null });
+
+    const scene = transformSaveModelSchemaV2ToScene(dashboard);
+
+    expect(scene.state.links).toEqual([]);
+  });
+
+  it('loads the questions saved on the dashboard', () => {
+    const prompts = [{ text: 'What stands out on this dashboard?' }];
+    const scene = transformSaveModelSchemaV2ToScene({
+      ...defaultDashboard,
+      spec: { ...defaultDashboard.spec, prompts },
+    });
+
+    expect(scene.state.questions).toEqual(prompts);
+  });
+
   it('should set panel ds if it is mixed DS', () => {
     const dashboard = cloneDeep(defaultDashboard);
     getPanelElement(dashboard.spec, 'panel-1')?.spec.data.spec.queries.push({
@@ -807,7 +827,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
       });
     });
 
-    describe('Editable false dashboard', () => {
+    describe.each([false, undefined])('Read-only dashboard with editable=%s', (editable) => {
       let dashboard: DashboardWithAccessInfo<DashboardV2Spec>;
 
       beforeEach(() => {
@@ -815,7 +835,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
           ...cloneDeep(defaultDashboard),
           spec: {
             ...defaultDashboard.spec,
-            editable: false,
+            editable,
           },
         };
       });

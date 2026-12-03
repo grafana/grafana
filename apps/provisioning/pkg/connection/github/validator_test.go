@@ -1,7 +1,6 @@
 package github_test
 
 import (
-	"context"
 	"encoding/base64"
 	"testing"
 
@@ -10,8 +9,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestValidate(t *testing.T) {
@@ -84,7 +83,7 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
+					PrivateKey: resource.InlineSecureValue{
 						Create: "invalid",
 					},
 				},
@@ -106,8 +105,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(invalidBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(invalidBase64),
 					},
 				},
 			},
@@ -128,8 +127,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(privateKeyBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(privateKeyBase64),
 					},
 				},
 			},
@@ -149,14 +148,14 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-key"),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-key"),
 					},
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
-					ClientSecret: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-secret"),
+					ClientSecret: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-secret"),
 					},
 				},
 			},
@@ -176,11 +175,11 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-key"),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-key"),
 					},
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -200,11 +199,11 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-key"),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-key"),
 					},
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -225,8 +224,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(privateKeyBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(privateKeyBase64),
 					},
 				},
 			},
@@ -247,8 +246,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(privateKeyBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(privateKeyBase64),
 					},
 				},
 			},
@@ -269,8 +268,8 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(privateKeyBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(privateKeyBase64),
 					},
 				},
 			},
@@ -291,11 +290,11 @@ func TestValidate(t *testing.T) {
 					},
 				},
 				Secure: provisioning.ConnectionSecure{
-					PrivateKey: common.InlineSecureValue{
-						Create: common.NewSecretValue(privateKeyBase64),
+					PrivateKey: resource.InlineSecureValue{
+						Create: resource.NewSecretValue(privateKeyBase64),
 					},
-					Token: common.InlineSecureValue{
-						Create: common.NewSecretValue("test-token"),
+					Token: resource.InlineSecureValue{
+						Create: resource.NewSecretValue("test-token"),
 					},
 				},
 			},
@@ -304,7 +303,7 @@ func TestValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list := github.Validate(context.Background(), tt.obj)
+			list := github.Validate(t.Context(), tt.obj)
 			if tt.expectedError {
 				assert.NotEmpty(t, list)
 				if len(tt.errorContains) > 0 {

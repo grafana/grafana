@@ -90,11 +90,11 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 			}
 			return work(ctx)
 		})
-		service := &LegacyRuleService{
+		service := &legacyRuleService{
 			ruleStore: store, provenanceStore: fakes.NewFakeProvisioningStore(),
 			xact: xact, authz: fakeUpdateAuthz{},
 		}
-		_, err := service.UpdateAlertRule(context.Background(), requester, *updated, utils.ManagerProperties{}, false)
+		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false)
 		require.NoError(t, err)
 		require.Equal(t, updated.Title, persisted.Title)
 		require.Equal(t, baselineVersion, stored.Version)
@@ -115,8 +115,8 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 			t.Fatal("failed rule persistence must not change manager properties")
 			return nil
 		}
-		service := &LegacyRuleService{ruleStore: store, provenanceStore: provenance, xact: store, authz: fakeUpdateAuthz{}}
-		_, err := service.UpdateAlertRule(context.Background(), requester, *updated, utils.ManagerProperties{}, false)
+		service := &legacyRuleService{ruleStore: store, provenanceStore: provenance, xact: store, authz: fakeUpdateAuthz{}}
+		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false)
 		require.ErrorIs(t, err, rulestore.ErrOptimisticLock)
 	})
 }
@@ -137,7 +137,7 @@ func TestListAlertRules(t *testing.T) {
 	fs.AddFolder(&folder.Folder{OrgID: orgID, UID: groupKey1.NamespaceUID, Title: "folder1"})
 	fs.AddFolder(&folder.Folder{OrgID: orgID, UID: groupKey2.NamespaceUID, Title: "folder2"})
 
-	initServiceWithData := func(t *testing.T) (*LegacyRuleService, *fakes.RuleStore, *fakeListAuthz) {
+	initServiceWithData := func(t *testing.T) (*legacyRuleService, *fakes.RuleStore, *fakeListAuthz) {
 		ruleStore := fakes.NewRuleStore(t)
 		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: allRules}
 		ac := &fakeListAuthz{
@@ -145,7 +145,7 @@ func TestListAlertRules(t *testing.T) {
 				return true, nil
 			},
 		}
-		service := &LegacyRuleService{
+		service := &legacyRuleService{
 			folderService:   fs,
 			ruleStore:       ruleStore,
 			provenanceStore: fakes.NewFakeProvisioningStore(),
@@ -162,7 +162,7 @@ func TestListAlertRules(t *testing.T) {
 				return true, nil
 			}
 
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{})
+			rules, _, token, err := service.ListAlertRules(t.Context(), u, ListAlertRulesOptions{})
 			require.NoError(t, err)
 			require.Len(t, rules, len(allRules))
 			require.Empty(t, token)
@@ -179,7 +179,7 @@ func TestListAlertRules(t *testing.T) {
 				return folder.GetNamespaceUID() == groupKey2.NamespaceUID, nil
 			}
 
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{})
+			rules, _, token, err := service.ListAlertRules(t.Context(), u, ListAlertRulesOptions{})
 			require.NoError(t, err)
 			require.Len(t, rules, len(rules2))
 			for _, r := range rules {
@@ -197,7 +197,7 @@ func TestListAlertRules(t *testing.T) {
 				return false, nil
 			}
 
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{})
+			rules, _, token, err := service.ListAlertRules(t.Context(), u, ListAlertRulesOptions{})
 			require.NoError(t, err)
 			require.Empty(t, rules)
 			require.Empty(t, token)
@@ -213,7 +213,7 @@ func TestListAlertRules(t *testing.T) {
 				return folder.GetNamespaceUID() == groupKey2.NamespaceUID, nil
 			}
 
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
+			rules, _, token, err := service.ListAlertRules(t.Context(), u, ListAlertRulesOptions{
 				FolderFilter: ListRuleStringFilter{Include: []string{"inaccessible-folder"}},
 			})
 			require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestDeleteAlertRules(t *testing.T) {
 	gen := models.RuleGen
 
 	type env struct {
-		service    *LegacyRuleService
+		service    *legacyRuleService
 		ruleStore  *fakes.RuleStore
 		provenance *fakes.FakeProvisioningStore
 		authz      *fakeDeleteAuthz
@@ -275,7 +275,7 @@ func TestDeleteAlertRules(t *testing.T) {
 			rules:      gen.With(gen.WithGroupKey(groupKey), gen.WithUniqueGroupIndex()).GenerateManyRef(3),
 		}
 		e.ruleStore.Rules = map[int64][]*models.AlertRule{orgID: slices.Clone(e.rules)}
-		e.service = &LegacyRuleService{
+		e.service = &legacyRuleService{
 			ruleStore:       e.ruleStore,
 			provenanceStore: e.provenance,
 			log:             log.New("testing"),
@@ -297,7 +297,7 @@ func TestDeleteAlertRules(t *testing.T) {
 	t.Run("deletes all rules and their provenance in a single transaction", func(t *testing.T) {
 		e := setup(t)
 
-		require.NoError(t, e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, false))
+		require.NoError(t, e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, false))
 
 		require.Empty(t, e.ruleStore.Rules[orgID])
 		require.Equal(t, 1, e.xact.calls)
@@ -307,7 +307,7 @@ func TestDeleteAlertRules(t *testing.T) {
 	t.Run("dry-run checks every rule but deletes nothing", func(t *testing.T) {
 		e := setup(t)
 
-		require.NoError(t, e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, true))
+		require.NoError(t, e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, true))
 
 		require.Len(t, e.ruleStore.Rules[orgID], len(e.rules))
 		require.Zero(t, e.xact.calls)
@@ -315,14 +315,14 @@ func TestDeleteAlertRules(t *testing.T) {
 
 		e.authz.canWriteAll = false
 		forbidden := errors.New("forbidden")
-		e.authz.authorizeFunc = func(*rulestore.GroupDelta) error { return forbidden }
-		require.ErrorIs(t, e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, true), forbidden)
+		e.authz.authorizeFunc = func(*ngrulesvc.GroupDelta) error { return forbidden }
+		require.ErrorIs(t, e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, true), forbidden)
 	})
 
 	t.Run("is a no-op for an empty set", func(t *testing.T) {
 		e := setup(t)
 
-		require.NoError(t, e.service.DeleteAlertRules(context.Background(), u, nil, nil, false))
+		require.NoError(t, e.service.DeleteAlertRules(t.Context(), u, nil, nil, false))
 
 		require.Len(t, e.ruleStore.Rules[orgID], len(e.rules))
 		require.Zero(t, e.xact.calls)
@@ -338,7 +338,7 @@ func TestDeleteAlertRules(t *testing.T) {
 			return utils.ManagerProperties{}, nil
 		}
 
-		err := e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, false)
+		err := e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, false)
 
 		var utilErr errutil.Error
 		require.ErrorAs(t, err, &utilErr)
@@ -359,7 +359,7 @@ func TestDeleteAlertRules(t *testing.T) {
 				return nil
 			}
 
-			err := e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, false)
+			err := e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, false)
 
 			require.ErrorIs(t, err, forbidden)
 			require.Len(t, e.ruleStore.Rules[orgID], len(e.rules))
@@ -372,7 +372,7 @@ func TestDeleteAlertRules(t *testing.T) {
 			gone := e.rules[0]
 			e.ruleStore.Rules[orgID] = e.rules[1:]
 
-			require.NoError(t, e.service.DeleteAlertRules(context.Background(), u, e.rules, nil, false))
+			require.NoError(t, e.service.DeleteAlertRules(t.Context(), u, e.rules, nil, false))
 
 			require.Empty(t, e.ruleStore.Rules[orgID])
 			require.Equal(t, 1, e.xact.calls)
@@ -395,7 +395,7 @@ func TestDeleteAlertRule_SingleTransaction(t *testing.T) {
 	ruleStore := fakes.NewRuleStore(t)
 	ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {rule}}
 	xact := &countingTransactionManager{}
-	service := &LegacyRuleService{
+	service := &legacyRuleService{
 		ruleStore:       ruleStore,
 		provenanceStore: fakes.NewFakeProvisioningStore(),
 		log:             log.New("testing"),
@@ -403,7 +403,7 @@ func TestDeleteAlertRule_SingleTransaction(t *testing.T) {
 		xact:            xact,
 	}
 
-	require.NoError(t, service.DeleteAlertRule(context.Background(), u, rule.UID, utils.ManagerProperties{}, false))
+	require.NoError(t, service.DeleteAlertRule(t.Context(), u, rule.UID, utils.ManagerProperties{}, false))
 
 	require.Empty(t, ruleStore.Rules[orgID])
 	require.Equal(t, 1, xact.calls)

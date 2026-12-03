@@ -16,8 +16,10 @@ const TemplateCodeMirror = lazy(async () => {
   };
 });
 
-interface TemplateEditorProps
-  extends Pick<InternalCodeMirrorEditorProps, 'value' | 'onBlur' | 'readOnly' | 'height' | 'aria-label'> {
+interface TemplateEditorProps extends Pick<
+  InternalCodeMirrorEditorProps,
+  'value' | 'onBlur' | 'readOnly' | 'height' | 'aria-label'
+> {
   width?: number;
   showLineNumbers?: boolean;
 }

@@ -1,9 +1,16 @@
+import { GrafanaAlertStateDecision as Decision } from 'app/types/unified-alerting-dto';
+
 import { mockDataQuery, mockReduceExpression, mockResampleExpression, mockThresholdExpression } from '../../../mocks';
 import { getDefaultFormValues } from '../../../rule-editor/formDefaults';
 import { RuleFormType, type RuleFormValues } from '../../../types/rule-form';
 import { NAMED_ROOT_LABEL_NAME } from '../../notification-policies/useNotificationPolicyRoute';
 
-import { buildAlertRuleResource, getNotificationSettings, toExpression } from './formValuesToAppPlatform';
+import {
+  toApiNotificationSettings as getNotificationSettings,
+  toApiExecErrState,
+  toApiNoDataState,
+} from './apiConverters';
+import { buildAlertRuleResource, buildRecordingRuleResource, toExpression } from './formValuesToAppPlatform';
 
 describe('getNotificationSettings', () => {
   const baseValues: RuleFormValues = {
@@ -216,5 +223,42 @@ describe('buildAlertRuleResource label stripping', () => {
 
     expect(result.spec.notificationSettings).toEqual({ type: 'NamedRoutingTree', routingTree: 'OtherPolicy' });
     expect(result.spec.labels).not.toHaveProperty(NAMED_ROOT_LABEL_NAME);
+  });
+});
+
+describe('rule labels stay out of the resource metadata', () => {
+  const values = (type: RuleFormType): RuleFormValues => ({
+    ...getDefaultFormValues(),
+    condition: 'A',
+    type,
+    folder: { title: 'Test folder', uid: 'test-folder-uid' },
+    queries: [mockDataQuery()],
+    labels: [
+      { key: 'team', value: 'alerting' },
+      { key: 'grafana.com/group', value: 'not-a-group' },
+    ],
+  });
+
+  it.each([
+    ['alert', () => buildAlertRuleResource(values(RuleFormType.grafana))],
+    ['recording', () => buildRecordingRuleResource(values(RuleFormType.grafanaRecording))],
+  ])('sends %s rule labels in the spec and only the folder in metadata labels', (_, build) => {
+    const result = build();
+
+    expect(result.spec.labels).toEqual({ team: 'alerting', 'grafana.com/group': 'not-a-group' });
+    expect(result.metadata.labels).toEqual({ 'grafana.app/folder': 'test-folder-uid' });
+  });
+});
+
+describe('form state → API state', () => {
+  it.each([
+    [Decision.OK, 'Ok', 'Ok'],
+    [Decision.Alerting, 'Alerting', 'Alerting'],
+    [Decision.KeepLast, 'KeepLast', 'KeepLast'],
+    [Decision.NoData, 'NoData', 'Error'],
+    [Decision.Error, 'NoData', 'Error'],
+  ])('%s → noDataState %s, execErrState %s', (decision, noData, execErr) => {
+    expect(toApiNoDataState(decision)).toBe(noData);
+    expect(toApiExecErrState(decision)).toBe(execErr);
   });
 });
