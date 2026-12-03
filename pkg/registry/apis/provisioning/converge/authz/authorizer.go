@@ -161,7 +161,8 @@ func batchCheckID(change int, id string) string {
 
 // k6FolderUID is the folder the access client keeps to service accounts: its
 // Check answers any check on that folder, or in it, as not allowed for other
-// requesters, and its BatchCheck does not.
+// requesters, and its BatchCheck does not. Check answers access policies from
+// their token permissions before it gets to that rule.
 const k6FolderUID = "k6-app"
 
 type checkKind struct {
@@ -175,12 +176,13 @@ type checkKind struct {
 // Check answers them, and are not sent.
 func (a *Authorizer) batchCheck(ctx context.Context, requester authlib.AuthInfo, namespace string, checks []authlib.BatchCheckItem) (map[string]authlib.BatchCheckResult, error) {
 	results := make(map[string]authlib.BatchCheckResult, len(checks))
+	serviceCall := authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeAccessPolicy)
 	isServiceAccount := authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeServiceAccount)
 
 	var kinds []checkKind
 	byKind := make(map[checkKind][]authlib.BatchCheckItem)
 	for _, check := range checks {
-		if !isServiceAccount && (check.Name == k6FolderUID || check.Folder == k6FolderUID) {
+		if !serviceCall && !isServiceAccount && (check.Name == k6FolderUID || check.Folder == k6FolderUID) {
 			results[check.CorrelationID] = authlib.BatchCheckResult{Allowed: false}
 			continue
 		}

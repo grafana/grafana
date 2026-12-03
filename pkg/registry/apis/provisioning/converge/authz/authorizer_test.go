@@ -333,8 +333,9 @@ func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
 }
 
 // The access client's Check answers checks on the k6 folder, or in it, as not
-// allowed unless the requester is a service account; the authorizer answers
-// them the same way, without sending them.
+// allowed unless the requester is a service account, and answers access
+// policies from their token before that; the authorizer answers them the same
+// way, without sending the checks it denies.
 func TestAuthorizerK6Folder(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "k6", Action: ActionUpdate, Resource: folderResource, Name: k6FolderUID, From: observed(""), To: observed("")},
@@ -360,12 +361,17 @@ func TestAuthorizerK6Folder(t *testing.T) {
 		require.False(t, sentK6(client), "checks on the k6 folder are not sent")
 	})
 
-	t.Run("service account", func(t *testing.T) {
-		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
-		requester := &identity.StaticRequester{Type: authlib.TypeServiceAccount, UserUID: "sa"}
-		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
-		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"k6": true, "inside": true, "elsewhere": true}, decision.Allowed)
-		require.True(t, sentK6(client), "checks on the k6 folder are sent")
-	})
+	for name, typ := range map[string]authlib.IdentityType{
+		"service account": authlib.TypeServiceAccount,
+		"access policy":   authlib.TypeAccessPolicy,
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
+			requester := &identity.StaticRequester{Type: typ, UserUID: "caller"}
+			decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
+			require.NoError(t, err)
+			require.Equal(t, map[string]bool{"k6": true, "inside": true, "elsewhere": true}, decision.Allowed)
+			require.True(t, sentK6(client), "checks on the k6 folder are sent")
+		})
+	}
 }
