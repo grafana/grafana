@@ -19,6 +19,7 @@ import { TickSpacingEditor } from './TickSpacingEditor';
 import { changeToBarChartPanelMigrationHandler } from './migrations';
 import { type FieldConfig, type Options, defaultFieldConfig, defaultOptions } from './panelcfg.gen';
 import { barchartPresetsSupplier } from './presets';
+import { getBarChartQuickEdits } from './quickEdits';
 import { barchartSuggestionsSupplier } from './suggestions';
 
 export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
@@ -259,7 +260,8 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
     commonOptionsBuilder.addTextSizeOptions(builder, { withValue: true });
   })
   .setSuggestionsSupplier(barchartSuggestionsSupplier)
-  .setPresetsSupplier(barchartPresetsSupplier);
+  .setPresetsSupplier(barchartPresetsSupplier)
+  .setQuickEdits(getBarChartQuickEdits);
 
 function countNumberFields(data?: DataFrame[]): number {
   let count = 0;
