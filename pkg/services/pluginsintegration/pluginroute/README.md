@@ -144,6 +144,15 @@ declares GET but not HEAD is sent to the plugin as the GET it declared, with the
 response body dropped. A route that declares a check is refused when no access
 client is configured.
 
+The API server ends a request after 60 seconds unless it is long-running, which
+by default only a watch is. A route operation that sets the boolean extension
+`x-grafana-long-running: true` is long-running too, with or without an API
+server, so a route that streams its response or waits on the plugin is not cut
+off. A HEAD request served by a GET operation is long-running when that GET is.
+A proxy in front of the handler may still bound how long it waits for response
+headers, so such a route should send its headers as soon as it starts, as a
+watch does.
+
 ## Local plugin authentication
 
 Without an external token signer, Grafana signs v3 requests with an in-memory
