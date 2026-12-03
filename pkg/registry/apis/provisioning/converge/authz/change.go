@@ -41,7 +41,10 @@ type Location struct {
 	// Ancestor marks a destination in a folder the same change set creates:
 	// Folder is then that folder's nearest existing ancestor, and an update
 	// with this destination is a move even when Folder is its current folder.
-	// It needs ProvenanceResolved.
+	// It needs ProvenanceResolved. At the root, Folder is "" and the checks are
+	// the root's: a new root-level folder takes Grafana's default root folder
+	// permissions instead of inheriting, and whoever creates one directly is
+	// its admin.
 	Ancestor bool
 }
 
