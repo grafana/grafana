@@ -86,7 +86,7 @@ func NewController(folders FolderGetter, r *Reconciler, limiter workqueue.TypedR
 }
 
 // NewDefaultController assembles the controller every entry point runs, so they cannot drift. It
-// deletes subfolders and dashboards, then whatever the extra handlers cover.
+// deletes subfolders and dashboards, then runs the supplied handlers in order.
 func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, extra ...KindHandler) *Controller {
 	return NewDefaultControllerWithOptions(dyn, searcher, nil, extra...)
 }
