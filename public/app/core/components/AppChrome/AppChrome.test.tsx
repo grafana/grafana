@@ -1583,6 +1583,11 @@ describe('AppChrome', () => {
       expect(document.getElementById('pageContent')).not.toHaveAttribute('inert');
       expect(windowScrollPaddingTop()).toBe('');
 
+      // A pane tab covers the page, so nothing on it can take focus under the top bar either.
+      act(() => mockPageCanvasPlugin.setCanvas!(canvasModel('report')));
+      await waitFor(() => expect(document.getElementById('pageContent')).toHaveAttribute('inert'));
+      expect(windowScrollPaddingTop()).toBe('');
+
       act(() => mockPageCanvasPlugin.setCanvas!(null));
       await waitFor(() => expect(windowScrollPaddingTop()).toBe(oneLevel));
     });
