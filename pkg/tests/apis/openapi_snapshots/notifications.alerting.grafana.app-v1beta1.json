@@ -5709,8 +5709,7 @@
           },
           "settings": {
             "type": "object",
-            "additionalProperties": true,
-            "x-kubernetes-preserve-unknown-fields": true
+            "additionalProperties": true
           },
           "type": {
             "type": "string"
