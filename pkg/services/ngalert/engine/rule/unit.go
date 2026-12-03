@@ -50,8 +50,7 @@ func ImportedGroupSequenceUID(orgID int64, folderUID, group string) string {
 // stableUUID is the UUIDv5 of data in the OID namespace, the scheme imported rule UIDs use.
 func stableUUID(data string) uuid.UUID {
 	namespace := uuid.MustParse("6ba7b812-9dad-11d1-80b4-00c04fd430c8")
-	// #nosec G401 nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
-	hash := sha1.New()
+	hash := sha1.New() // #nosec G401 nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	hash.Write(namespace[:])
 	hash.Write([]byte(data))
 	var id uuid.UUID
