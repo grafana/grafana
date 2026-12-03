@@ -135,9 +135,9 @@ func TestValidUpdate(t *testing.T) {
 // between its read and its update.
 func conditionalUpdateOnDeletedReturnsConflict(ctx context.Context, t *testing.T, store storage.Interface) {
 	t.Helper()
-	key := storagetesting.KeyFunc("test-ns", "gone")
+	key := storagetesting.KeyFunc("stacks-1039", "gone")
 	tryUpdate := func(_ runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
-		return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "gone", Namespace: "test-ns", ResourceVersion: "12345"}}, nil, nil
+		return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "gone", Namespace: "stacks-1039", ResourceVersion: "12345"}}, nil, nil
 	}
 
 	err := store.GuaranteedUpdate(ctx, key, &example.Pod{}, true /* ignoreNotFound */, nil, tryUpdate, nil)
@@ -150,9 +150,9 @@ func conditionalUpdateOnDeletedReturnsConflict(ctx context.Context, t *testing.T
 // for conditional updates.
 func unconditionalUpsertOnMissingCreates(ctx context.Context, t *testing.T, store storage.Interface) {
 	t.Helper()
-	key := storagetesting.KeyFunc("test-ns", "fresh")
+	key := storagetesting.KeyFunc("stacks-1039", "fresh")
 	tryUpdate := func(_ runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
-		return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "fresh", Namespace: "test-ns"}}, nil, nil
+		return &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "fresh", Namespace: "stacks-1039"}}, nil, nil
 	}
 
 	out := &example.Pod{}
@@ -216,8 +216,8 @@ func TestGuaranteedUpdateFailsFastOnNonRetryableError(t *testing.T) {
 	defer destroyFunc()
 	require.NoError(t, err)
 
-	key := storagetesting.KeyFunc("test-ns", "foo")
-	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, &example.Pod{}, 0))
+	key := storagetesting.KeyFunc("stacks-1039", "foo")
+	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, &example.Pod{}, 0))
 
 	attempts := 0
 	tryUpdate := func(_ runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
@@ -236,8 +236,8 @@ func TestGuaranteedUpdateFailsFastOnTryUpdateConflict(t *testing.T) {
 	defer destroyFunc()
 	require.NoError(t, err)
 
-	key := storagetesting.KeyFunc("test-ns", "foo")
-	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, &example.Pod{}, 0))
+	key := storagetesting.KeyFunc("stacks-1039", "foo")
+	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, &example.Pod{}, 0))
 
 	attempts := 0
 	tryUpdate := func(_ runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
@@ -256,8 +256,8 @@ func TestGuaranteedUpdateRetriesOnStorageConflict(t *testing.T) {
 	defer destroyFunc()
 	require.NoError(t, err)
 
-	key := storagetesting.KeyFunc("test-ns", "foo")
-	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, &example.Pod{}, 0))
+	key := storagetesting.KeyFunc("stacks-1039", "foo")
+	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, &example.Pod{}, 0))
 
 	attempts := 0
 	tryUpdate := func(input runtime.Object, _ storage.ResponseMeta) (runtime.Object, *uint64, error) {
@@ -288,8 +288,8 @@ func TestGuaranteedUpdateStopsOnCanceledContext(t *testing.T) {
 	defer destroyFunc()
 	require.NoError(t, err)
 
-	key := storagetesting.KeyFunc("test-ns", "foo")
-	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, &example.Pod{}, 0))
+	key := storagetesting.KeyFunc("stacks-1039", "foo")
+	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, &example.Pod{}, 0))
 
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
@@ -310,8 +310,8 @@ func TestGuaranteedUpdatePreconditionFailureStaysInvalidObj(t *testing.T) {
 	defer destroyFunc()
 	require.NoError(t, err)
 
-	key := storagetesting.KeyFunc("test-ns", "foo")
-	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "test-ns"}}, &example.Pod{}, 0))
+	key := storagetesting.KeyFunc("stacks-1039", "foo")
+	require.NoError(t, store.Create(ctx, key, &example.Pod{ObjectMeta: metav1.ObjectMeta{Name: "foo", Namespace: "stacks-1039"}}, &example.Pod{}, 0))
 
 	wrongUID := types.UID("not-the-stored-uid")
 	attempts := 0
@@ -399,7 +399,7 @@ func TestGRPCtoHTTPStatusMapping(t *testing.T) {
 			apistore.StorageOptions{})
 		require.NoError(t, err)
 
-		err = s.GetList(context.Background(), "/group/resource.grafana.app/resource/resources/namespace/default", storage.ListOptions{}, nil)
+		err = s.GetList(t.Context(), "/group/resource.grafana.app/resource/resources/namespace/default", storage.ListOptions{}, nil)
 		require.Error(t, err)
 
 		var statusError *apierrors.StatusError

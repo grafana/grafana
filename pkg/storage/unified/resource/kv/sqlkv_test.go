@@ -202,7 +202,7 @@ func TestSQLKVInsertDataImportBatchTransactionSelection(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			sqlKV, db, mock := setupSQLKVMock(t, "sqlite")
-			ctx := context.Background()
+			ctx := t.Context()
 
 			var tx *sql.Tx
 			var err error
@@ -269,7 +269,7 @@ func TestSQLKVInsertDataImportBatchChunking(t *testing.T) {
 			}
 			mock.ExpectCommit()
 
-			err := sqlKV.InsertDataImportBatch(context.Background(), buildDataImportRows(tc.rowCount))
+			err := sqlKV.InsertDataImportBatch(t.Context(), buildDataImportRows(tc.rowCount))
 			require.NoError(t, err)
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
@@ -285,7 +285,7 @@ func TestSQLKVInsertDataImportBatchRollsBackOnExecError(t *testing.T) {
 		WillReturnError(expectedErr)
 	mock.ExpectRollback()
 
-	err := sqlKV.InsertDataImportBatch(context.Background(), buildDataImportRows(2))
+	err := sqlKV.InsertDataImportBatch(t.Context(), buildDataImportRows(2))
 	require.ErrorIs(t, err, expectedErr)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -301,7 +301,7 @@ func TestSQLKVWithStatementTimeout(t *testing.T) {
 		mock.ExpectExec(setTimeout).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectCommit()
 
-		err := sqlKV.WithStatementTimeout(context.Background(), time.Minute, func(ctx context.Context) error {
+		err := sqlKV.WithStatementTimeout(t.Context(), time.Minute, func(ctx context.Context) error {
 			_, ok := dbtxFromCtx(ctx)
 			require.True(t, ok, "fn gets the transaction")
 			return nil
@@ -316,7 +316,7 @@ func TestSQLKVWithStatementTimeout(t *testing.T) {
 		mock.ExpectExec(setTimeout).WillReturnError(setErr)
 		mock.ExpectRollback()
 
-		err := sqlKV.WithStatementTimeout(context.Background(), time.Minute, func(context.Context) error {
+		err := sqlKV.WithStatementTimeout(t.Context(), time.Minute, func(context.Context) error {
 			t.Fatal("fn must not run")
 			return nil
 		})
@@ -330,7 +330,7 @@ func TestSQLKVWithStatementTimeout(t *testing.T) {
 		mock.ExpectExec(setTimeout).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectRollback()
 
-		err := sqlKV.WithStatementTimeout(context.Background(), time.Minute, func(context.Context) error { return fnErr })
+		err := sqlKV.WithStatementTimeout(t.Context(), time.Minute, func(context.Context) error { return fnErr })
 		require.ErrorIs(t, err, fnErr)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -348,7 +348,7 @@ func TestSQLKVWithStatementTimeout(t *testing.T) {
 	} {
 		t.Run("runs fn as is with "+tc.name, func(t *testing.T) {
 			sqlKV, db, mock := setupSQLKVMock(t, tc.driverName)
-			ctx := context.Background()
+			ctx := t.Context()
 			if tc.externalTx {
 				mock.ExpectBegin()
 				tx, err := db.Begin()
@@ -381,7 +381,7 @@ func TestSQLKVInsertDataImportBatchUsesPlaceholderFields(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	err := sqlKV.InsertDataImportBatch(context.Background(), rows)
+	err := sqlKV.InsertDataImportBatch(t.Context(), rows)
 	require.NoError(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -395,14 +395,14 @@ func TestSQLKV_BatchDelete_RejectsOversizedBatch(t *testing.T) {
 	}
 
 	// A batch at or above the max is rejected before any DELETE runs.
-	require.Error(t, sqlKV.BatchDelete(context.Background(), DataSection, keys))
+	require.Error(t, sqlKV.BatchDelete(t.Context(), DataSection, keys))
 
 	// One below the max runs as a single DELETE with that many key_path args.
 	allowed := keys[:maxBatchDeleteKeys-1]
 	mock.ExpectExec(`(?i)delete from .*resource_history.* where .*key_path.* in \(`).
 		WithArgs(anyArgs(len(allowed))...).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	require.NoError(t, sqlKV.BatchDelete(context.Background(), DataSection, allowed))
+	require.NoError(t, sqlKV.BatchDelete(t.Context(), DataSection, allowed))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -418,7 +418,7 @@ func anyArgs(n int) []driver.Value {
 func TestSQLKV_Batch_RejectsDataSection(t *testing.T) {
 	sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
 
-	err := sqlKV.Batch(context.Background(), DataSection, []BatchOp{
+	err := sqlKV.Batch(t.Context(), DataSection, []BatchOp{
 		{Mode: BatchOpPut, Key: "k", Value: []byte("v")},
 	})
 	require.ErrorIs(t, err, ErrBatchNotSupportedOnDataSection)

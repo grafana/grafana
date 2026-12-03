@@ -246,6 +246,7 @@ func TestSubresourceGoldenJSON(t *testing.T) {
 		"RepositoryViewList": `{
 			"allowedTargets": ["instance", "folder"],
 			"allowImageRendering": true,
+			"folderCountsEnabled": true,
 			"maxRepositories": 10,
 			"availableRepositoryTypes": ["github", "git"],
 			"availableConnectionTypes": ["github"],

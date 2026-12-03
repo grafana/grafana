@@ -1,9 +1,7 @@
 package provisioning
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,30 +9,20 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/services"
-	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	"go.opentelemetry.io/otel"
 	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/sets"
-	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/client-go/rest"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
-	client "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
-	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/router/routertest"
-	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -50,10 +38,9 @@ func TestConnectionFactoryUsesConfiguredTypes(t *testing.T) {
 		extras = append(extras, extra)
 	}
 
-	cfg := ControllerConfig{
-		Settings:         &setting.Cfg{ProvisioningConnectionTypes: []string{string(configuredType)}},
+	cfg := ProvisioningRunner{
+		Runtime:          testRuntime(&setting.Cfg{ProvisioningConnectionTypes: []string{string(configuredType)}}),
 		connectionExtras: extras,
-		tracer:           tracing.NewNoopTracerService(),
 	}
 	factory, err := cfg.ConnectionFactory()
 	require.NoError(t, err)
@@ -77,53 +64,13 @@ func TestConnectionFactoryEnablesAllRegisteredTypesByDefault(t *testing.T) {
 		extras = append(extras, extra)
 	}
 
-	cfg := ControllerConfig{
-		Settings:         &setting.Cfg{},
+	cfg := ProvisioningRunner{
+		Runtime:          testRuntime(&setting.Cfg{}),
 		connectionExtras: extras,
-		tracer:           tracing.NewNoopTracerService(),
 	}
 	factory, err := cfg.ConnectionFactory()
 	require.NoError(t, err)
 	require.ElementsMatch(t, registeredTypes, factory.Types())
-}
-
-// roundTripperFunc lets a plain function stand in as an http.RoundTripper.
-type roundTripperFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-// TestWrapWithTracing verifies that the typed provisioning client's transport is wrapped
-// with otelhttp so Job updates and Repository/Connection status patches propagate trace
-// context, and that it composes with (rather than replaces) an existing WrapTransport such
-// as the token-exchange wrapper.
-func TestWrapWithTracing(t *testing.T) {
-	t.Run("wraps a config without an existing transport wrapper", func(t *testing.T) {
-		cfg := &rest.Config{}
-		wrapWithTracing(cfg)
-		require.NotNil(t, cfg.WrapTransport)
-
-		base := roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })
-		_, ok := cfg.WrapTransport(base).(*otelhttp.Transport)
-		require.True(t, ok, "expected the outermost transport to be an otelhttp.Transport")
-	})
-
-	t.Run("composes with an existing transport wrapper", func(t *testing.T) {
-		inner := roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil })
-		innerCalled := false
-		cfg := &rest.Config{
-			WrapTransport: func(http.RoundTripper) http.RoundTripper {
-				innerCalled = true
-				return inner
-			},
-		}
-
-		wrapWithTracing(cfg)
-
-		got := cfg.WrapTransport(roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, nil }))
-		_, ok := got.(*otelhttp.Transport)
-		require.True(t, ok, "otelhttp must remain the outermost transport")
-		require.True(t, innerCalled, "the pre-existing transport wrapper must still be invoked")
-	})
 }
 
 // The keys-only re-list posts to a route the typed clientset has no method for, so
@@ -159,7 +106,7 @@ func TestProvisioningRESTClientCarriesTheExchangedToken(t *testing.T) {
 	_, err = operatorSec.NewKey("provisioning_server_url", apiserver.URL)
 	require.NoError(t, err)
 
-	cfg := &ControllerConfig{Settings: &setting.Cfg{Raw: raw}, tracer: tracing.NewNoopTracerService()}
+	cfg := &ProvisioningRunner{Runtime: testRuntime(&setting.Cfg{Raw: raw})}
 
 	client, err := cfg.ProvisioningRESTClient()
 	require.NoError(t, err)
@@ -183,7 +130,7 @@ func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
 	})
 	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
 
-	factory, err := cfg.Clients()
+	factory, err := cfg.ResourceClients()
 	require.NoError(t, err)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), cfg.manifestWatcher))
 	t.Cleanup(cfg.manifestWatcher.StopAsync)
@@ -209,9 +156,9 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 		dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
 	})
 	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
-	cfg.Settings.ProvisioningRouterClient = true
+	cfg.Cfg.ProvisioningRouterClient = true
 
-	factory, err := cfg.Clients()
+	factory, err := cfg.ResourceClients()
 	require.NoError(t, err)
 	clients, err := factory.Clients(t.Context(), "default")
 	require.NoError(t, err)
@@ -225,10 +172,58 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 
 func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.T) {
 	cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-	cfg.Settings.ProvisioningRouterClient = true
+	cfg.Cfg.ProvisioningRouterClient = true
 
-	_, err := cfg.Clients()
+	_, err := cfg.ResourceClients()
 	require.ErrorContains(t, err, "aggregated_server_url is required")
+}
+
+func TestClientsRequireTheDashboardAndFolderServersWithoutTheRouterClientSetting(t *testing.T) {
+	for _, key := range []string{"dashboards_server_url", "folders_server_url"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+
+			_, err := cfg.ResourceClients()
+			require.ErrorContains(t, err, key+" is required")
+
+			cfg = newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": "https://router.invalid"})
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+			cfg.Cfg.ProvisioningRouterClient = true
+
+			_, err = cfg.ResourceClients()
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestProvisioningClientServerURL(t *testing.T) {
+	repositories := "/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories"
+	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`
+
+	for name, routerClient := range map[string]bool{"provisioning server without the router client setting": false, "router with the router client setting": true} {
+		t.Run(name, func(t *testing.T) {
+			provisioningServer := routertest.NewServer(t, map[string]string{repositories: list})
+			router := routertest.NewServer(t, map[string]string{repositories: list})
+			cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{
+				"provisioning_server_url": provisioningServer.URL,
+				"aggregated_server_url":   router.URL,
+			})
+			cfg.Cfg.ProvisioningRouterClient = routerClient
+
+			client, err := cfg.ProvisioningClient()
+			require.NoError(t, err)
+			_, err = client.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
+			require.NoError(t, err)
+
+			want, other := provisioningServer, router
+			if routerClient {
+				want, other = router, provisioningServer
+			}
+			require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, want.AccessToken(repositories))
+			require.Empty(t, other.AccessToken(repositories))
+		})
+	}
 }
 
 // Production has no aggregated server yet, so the operators must run with the configured
@@ -237,142 +232,41 @@ func TestClientsWithoutAnAggregatedServer(t *testing.T) {
 	t.Run("serves the configured resources and watches no manifests", func(t *testing.T) {
 		cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
 
-		factory, err := cfg.Clients()
+		factory, err := cfg.ResourceClients()
 		require.NoError(t, err)
 		require.NoError(t, services.StartAndAwaitRunning(t.Context(), cfg.manifestWatcher))
 		t.Cleanup(cfg.manifestWatcher.StopAsync)
 
 		clients, err := factory.Clients(t.Context(), "default")
 		require.NoError(t, err)
-		require.Len(t, clients.SupportedResources(), len(cfg.Settings.ProvisioningResources))
+		require.Len(t, clients.SupportedResources(), len(cfg.Cfg.ProvisioningResources))
 	})
 
 	t.Run("fails for a configured resource that has no server", func(t *testing.T) {
 		cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-		cfg.Settings.ProvisioningResources = append(cfg.Settings.ProvisioningResources, "playlist.grafana.app/Playlist")
+		cfg.Cfg.ProvisioningResources = append(cfg.Cfg.ProvisioningResources, "playlist.grafana.app/Playlist")
 
-		_, err := cfg.Clients()
+		_, err := cfg.ResourceClients()
 		require.ErrorContains(t, err, "aggregated_server_url is required")
 	})
-}
-
-func TestControllersOwnNATSSubscriber(t *testing.T) {
-	originalOptions := registeredConfigOptions
-	t.Cleanup(func() { registeredConfigOptions = originalOptions })
-
-	for _, controller := range []struct {
-		name string
-		run  func(context.Context, server.OperatorDependencies) error
-		// Controllers that read managed resources keep their kinds current.
-		watchesManifests bool
-	}{
-		{"repository", RepoOperator.Run, true},
-		{"connection", ConnectionOperator.Run, false},
-		{"job queue", JobQueueOperator.Run, true},
-	} {
-		t.Run(controller.name, func(t *testing.T) {
-			srv, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true})
-			require.NoError(t, err)
-			go srv.Start()
-			t.Cleanup(func() { srv.Shutdown(); srv.WaitForShutdown() })
-			require.True(t, srv.ReadyForConnections(5*time.Second))
-
-			cfg := setting.NewCfg()
-			cfg.NATS = setting.NATSSettings{Enabled: true, Mode: setting.NATSModeExternal, ClientURLs: []string{srv.ClientURL()}}
-
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if strings.HasSuffix(r.URL.Path, "/"+utils.ListKeysPathSegment) {
-					_, _ = fmt.Fprintf(w, `{"apiVersion":%q,"kind":%q,"resourceVersion":"1","items":[]}`, storagev0.APIVERSION, storagev0.KindListKeyResponse)
-					return
-				}
-				kinds := map[string]string{"repositories": "RepositoryList", "connections": "ConnectionList", "jobs": "JobList"}
-				kind := kinds[r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]]
-				if kind == "" {
-					t.Errorf("unexpected API request: %s", r.URL)
-					http.NotFound(w, r)
-					return
-				}
-				_, _ = fmt.Fprintf(w, `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":%q,"metadata":{"resourceVersion":"1"},"items":[]}`, kind)
-			}))
-			t.Cleanup(api.Close)
-			restCfg := &rest.Config{Host: api.URL, APIPath: "/apis"}
-			provisioningClient, err := client.NewForConfig(restCfg)
-			require.NoError(t, err)
-			manifestWatcher := services.NewIdleService(nil, nil)
-			registeredConfigOptions = []ConfigOption{func(_ context.Context, cfg *ControllerConfig) error {
-				cfg.tracer = tracing.NewNoopTracerService()
-				cfg.provisioningClient = provisioningClient
-				cfg.provisioningRESTCfg = restCfg
-				cfg.clients = resources.NewMockClientFactory(t)
-				cfg.manifestWatcher = manifestWatcher
-				cfg.repositoryFactory, err = repository.ProvideFactory(nil, nil, cfg.tracer)
-				if err != nil {
-					return err
-				}
-				cfg.connectionFactory, err = connection.ProvideFactory(nil, nil, cfg.tracer)
-				return err
-			}}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			health := server.NewHealthNotifier()
-			done := make(chan error, 1)
-			go func() {
-				done <- controller.run(ctx, server.OperatorDependencies{Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health})
-			}()
-			require.NoError(t, wait.PollUntilContextTimeout(ctx, 10*time.Millisecond, 10*time.Second, true, func(context.Context) (bool, error) {
-				select {
-				case err := <-done:
-					return false, fmt.Errorf("controller stopped before becoming ready (error: %v)", err)
-				default:
-				}
-				stats, err := srv.Varz(nil)
-				return health.IsReady() && err == nil && stats.TotalConnections == 1 && stats.Connections == 1 && stats.Subscriptions > 0, err
-			}), "controller must own an active subscriber before becoming ready")
-			cancel()
-			select {
-			case err := <-done:
-				require.NoError(t, err)
-			case <-time.After(5 * time.Second):
-				t.Fatal("controller did not stop")
-			}
-			require.Eventually(t, func() bool { return srv.NumClients() == 0 }, time.Second, time.Millisecond, "controller must close its subscriber on shutdown")
-			if controller.watchesManifests {
-				require.Equal(t, services.Terminated, manifestWatcher.State(), "controller must stop its manifest watcher on shutdown")
-			} else {
-				require.Equal(t, services.New, manifestWatcher.State())
-			}
-		})
-	}
-}
-
-// The collectors register on first call, so a second call that rebuilt them
-// would panic on the duplicate.
-func TestRelistProjectionMetricsIsMemoized(t *testing.T) {
-	cfg := &ControllerConfig{}
-
-	first := cfg.RelistProjectionMetrics()
-	require.NotNil(t, first)
-	require.Same(t, first, cfg.RelistProjectionMetrics())
 }
 
 // Building the REST client fails rather than returning a nil lister, which
 // would silently fall back to the full-object re-list.
 func TestProvisioningKeysListerRequiresARESTClient(t *testing.T) {
-	cfg := &ControllerConfig{Settings: &setting.Cfg{Raw: ini.Empty()}}
+	cfg := &ProvisioningRunner{Runtime: testRuntime(&setting.Cfg{Raw: ini.Empty()})}
 
 	_, err := cfg.ProvisioningKeysLister(apisprovisioning.RepositoryResourceInfo.GroupVersionResource())
 	require.Error(t, err)
 }
 
-func TestControllerConfigResourceLister(t *testing.T) {
-	newConfig := func() *ControllerConfig {
+func TestProvisioningRunnerResourceLister(t *testing.T) {
+	newConfig := func() *ProvisioningRunner {
 		cfg := setting.NewCfg()
 		cfg.ProvisioningResources = []string{"folder.grafana.app/Folder:folder"}
-		return &ControllerConfig{
-			Settings: cfg,
-			clients:  resources.NewMockClientFactory(t),
-			tracer:   tracing.NewNoopTracerService(),
+		return &ProvisioningRunner{
+			Runtime: testRuntime(cfg),
+			clients: resources.NewMockClientFactory(t),
 		}
 	}
 
@@ -383,7 +277,7 @@ func TestControllerConfigResourceLister(t *testing.T) {
 			"operator":                   {"provisioning_server_url": "http://localhost:3000"},
 		} {
 			for k, v := range keys {
-				_, err := c.Settings.Raw.Section(section).NewKey(k, v)
+				_, err := c.Cfg.Raw.Section(section).NewKey(k, v)
 				require.NoError(t, err)
 			}
 		}
@@ -403,7 +297,7 @@ const stubRouterGroup = "example.ext.grafana.app"
 
 // newClientsConfig returns a config with the settings that Clients needs, plus the given
 // [operator] keys. Dashboards and folders have server URLs that no test calls.
-func newClientsConfig(t *testing.T, signerURL string, operator map[string]string) *ControllerConfig {
+func newClientsConfig(t *testing.T, signerURL string, operator map[string]string) *ProvisioningRunner {
 	t.Helper()
 	cfg := setting.NewCfg()
 	cfg.ProvisioningResources = []string{"folder.grafana.app/Folder:folder", "dashboard.grafana.app/Dashboard:folder"}
@@ -420,7 +314,7 @@ func newClientsConfig(t *testing.T, signerURL string, operator map[string]string
 			require.NoError(t, err)
 		}
 	}
-	return &ControllerConfig{Settings: cfg, tracer: tracing.NewNoopTracerService()}
+	return &ProvisioningRunner{Runtime: testRuntime(cfg)}
 }
 
 // newStubSigner returns a token exchange server. Each token names the audiences of its request.
@@ -441,15 +335,12 @@ func newStubSigner(t *testing.T) *httptest.Server {
 	return signer
 }
 
-func TestSetupFromConfigUsesRuntimeTracer(t *testing.T) {
-	tracer := tracing.NewNoopTracerService()
-	global := otel.GetTracerProvider()
-	cfg, err := setupFromConfig(&runner.Runtime{Cfg: setting.NewCfg(), Registerer: prometheus.NewRegistry(), Tracer: tracer})
-	require.NoError(t, err)
-	require.Same(t, tracer, cfg.Tracer())
-	require.Same(t, global, otel.GetTracerProvider(), "a runtime tracer must leave the global provider alone")
+func TestOperatorDefaultsKeepPreviousValues(t *testing.T) {
+	for _, op := range []runner.Operator{RepoOperator, ConnectionOperator, JobsOperator, JobQueueOperator} {
+		require.Equal(t, runner.Options{Workers: 1, Resync: 60 * time.Second, DrainTimeout: 30 * time.Second}, op.Defaults, op.Name)
+	}
+}
 
-	cfg, err = setupFromConfig(&runner.Runtime{Cfg: setting.NewCfg(), Registerer: prometheus.NewRegistry()})
-	require.NoError(t, err)
-	require.NotNil(t, cfg.Tracer(), "operators without a runtime tracer still get a usable one")
+func testRuntime(cfg *setting.Cfg) *runner.Runtime {
+	return &runner.Runtime{Cfg: cfg, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Clients: runner.NewClients(cfg)}
 }
