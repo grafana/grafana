@@ -229,6 +229,30 @@ describe('XAxisInteractionAreaPlugin', () => {
 
       iframe.remove();
     });
+
+    it('removes the drag listeners from that window when it unmounts mid-drag', () => {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const otherWindow = iframe.contentDocument?.defaultView;
+      if (otherWindow == null) {
+        throw new Error('jsdom gave the iframe no window');
+      }
+      const mockQueryZoom = jest.fn();
+      const xAxisElement = createMockXAxis();
+      const mockUPlot = createMockUPlot(xAxisElement);
+      otherWindow.document.body.appendChild(mockUPlot.root);
+      const cleanup = setupXAxisPan(asUPlot(mockUPlot), asConfigBuilder(createMockConfigBuilder()), mockQueryZoom);
+
+      xAxisElement.dispatchEvent(new otherWindow.MouseEvent('mousedown', { clientX: 400, bubbles: true }));
+      cleanup();
+      otherWindow.document.dispatchEvent(new otherWindow.MouseEvent('mousemove', { clientX: 350, bubbles: true }));
+      otherWindow.document.dispatchEvent(new otherWindow.MouseEvent('mouseup', { clientX: 350, bubbles: true }));
+
+      expect(mockUPlot.setScale).not.toHaveBeenCalled();
+      expect(mockQueryZoom).not.toHaveBeenCalled();
+
+      iframe.remove();
+    });
   });
 
   describe('event listeners', () => {
