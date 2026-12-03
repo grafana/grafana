@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -93,6 +94,32 @@ func (k *SqlKV) getQueryBuilder(section string) (*queryBuilder, error) {
 	}, nil
 }
 
+// dataLatestTable holds the keys DataSection reserves with DataLatestPrefix.
+// resource_history's key_path index is not unique, so they are kept apart,
+// where a primary key enforces creates and serializes swaps on them.
+const dataLatestTable = "resource_latest"
+
+func (k *SqlKV) latestQueryBuilder() *queryBuilder {
+	return &queryBuilder{dialect: k.dialect, tableName: dataLatestTable}
+}
+
+// queryBuilderForKey returns the builder for the table that stores key.
+func (k *SqlKV) queryBuilderForKey(section, key string) (*queryBuilder, error) {
+	if section == DataSection && !isHistoryKey(section, key) {
+		if !IsDataLatestKey(key) {
+			return nil, fmt.Errorf("invalid data key %q: keys starting with %q are reserved", key, dataHistoryEnd)
+		}
+		return k.latestQueryBuilder(), nil
+	}
+	return k.getQueryBuilder(section)
+}
+
+// isHistoryKey reports whether key is stored in resource_history, whose rows
+// need their legacy columns filled on insert.
+func isHistoryKey(section, key string) bool {
+	return section == DataSection && key < dataHistoryEnd
+}
+
 // getKeyPath constructs a full key path from section and key
 func getKeyPath(section, key string) string {
 	return section + "/" + key
@@ -117,14 +144,6 @@ func dataImportBatchRowLimit(dialectName string) int {
 	}
 
 	return dataImportBatchDefaultMaxRows
-}
-
-func dataImportBatchStatementCount(rowCount, maxRows int) int {
-	if rowCount == 0 || maxRows <= 0 {
-		return 0
-	}
-
-	return (rowCount + maxRows - 1) / maxRows
 }
 
 func dataImportBatchPayloadBytes(rows []DataImportRow) int {
@@ -200,16 +219,43 @@ func (k *SqlKV) InsertDataImportBatch(ctx context.Context, rows []DataImportRow)
 		usingContextTx = true
 	}
 
-	maxRows := dataImportBatchRowLimit(k.dialect.Name())
-	statementCount := dataImportBatchStatementCount(len(rows), maxRows)
-	payloadBytes := dataImportBatchPayloadBytes(rows)
-	for start := 0; start < len(rows); start += maxRows {
-		end := min(start+maxRows, len(rows))
+	// Latest keys go to their own table, after the history rows they point at.
+	historyRows := make([]DataImportRow, 0, len(rows))
+	var latestRows []DataImportRow
+	for _, row := range rows {
+		key := strings.TrimPrefix(row.KeyPath, DataSection+"/")
+		if isHistoryKey(DataSection, key) {
+			historyRows = append(historyRows, row)
+			continue
+		}
+		if !IsDataLatestKey(key) {
+			return fmt.Errorf("invalid data import key %q: keys starting with %q are reserved", key, dataHistoryEnd)
+		}
+		latestRows = append(latestRows, row)
+	}
 
-		query, args, err := qb.buildInsertDatastoreBatchQuery(rows[start:end])
+	maxRows := dataImportBatchRowLimit(k.dialect.Name())
+	type statement struct {
+		query string
+		args  []interface{}
+	}
+	var statements []statement
+	for chunk := range slices.Chunk(historyRows, maxRows) {
+		query, args, err := qb.buildInsertDatastoreBatchQuery(chunk)
 		if err != nil {
 			return fmt.Errorf("failed to build data import batch query: %w", err)
 		}
+		statements = append(statements, statement{query: query, args: args})
+	}
+	for chunk := range slices.Chunk(latestRows, maxRows) {
+		query, args := k.latestQueryBuilder().buildInsertBatchQuery(chunk)
+		statements = append(statements, statement{query: query, args: args})
+	}
+
+	statementCount := len(statements)
+	payloadBytes := dataImportBatchPayloadBytes(rows)
+	for _, stmt := range statements {
+		query, args := stmt.query, stmt.args
 		if _, err = conn.ExecContext(ctx, query, args...); err != nil {
 			k.log.Error("sqlkv bulk import insert failed",
 				"error", err,
@@ -266,48 +312,113 @@ func (k *SqlKV) Keys(ctx context.Context, section string, opt ListOptions) iter.
 			k.blobKeys(ctx, opt, yield)
 			return
 		}
+		if section == DataSection {
+			k.dataKeys(ctx, opt, yield)
+			return
+		}
 
 		qb, err := k.getQueryBuilder(section)
 		if err != nil {
 			yield("", err)
 			return
 		}
+		k.scanKeys(ctx, qb, section, opt.StartKey, opt.EndKey, opt.Sort != SortOrderDesc, opt.Limit, yield)
+	}
+}
 
-		startKey := section + "/" + opt.StartKey
-		endKey := opt.EndKey
-		if endKey == "" {
-			endKey = PrefixRangeEnd(section + "/")
-		} else {
-			endKey = section + "/" + endKey
+// dataKeys lists DataSection as a single key space although its reserved keys
+// live in their own table. History keys all sort before the reserved ones, so a
+// range spanning both reads one table after the other and carries the limit over.
+func (k *SqlKV) dataKeys(ctx context.Context, opt ListOptions, yield func(string, error) bool) {
+	history, err := k.getQueryBuilder(DataSection)
+	if err != nil {
+		yield("", err)
+		return
+	}
+
+	type keyRange struct {
+		qb         *queryBuilder
+		start, end string
+	}
+	var ranges []keyRange
+	if opt.StartKey < dataHistoryEnd {
+		end := opt.EndKey
+		if end == "" || end > dataHistoryEnd {
+			end = dataHistoryEnd
 		}
-
-		sortAsc := opt.Sort != SortOrderDesc
-
-		query, args := qb.buildKeysQuery(startKey, endKey, sortAsc, opt.Limit)
-		rows, err := k.conn(ctx).QueryContext(ctx, query, args...)
-		if err != nil {
-			yield("", err)
-			return
-		}
-		shouldYield := true
-		defer func() { closeRows(rows, yield, shouldYield) }()
-
-		for rows.Next() {
-			var key string
-			if err := rows.Scan(&key); err != nil {
-				shouldYield = yield("", fmt.Errorf("error reading row: %w", err))
-				return
-			}
-
-			if shouldYield = yield(strings.TrimPrefix(key, section+"/"), nil); !shouldYield {
-				return
-			}
-		}
-
-		if err := rows.Err(); err != nil {
-			shouldYield = yield("", fmt.Errorf("failed to read rows: %w", err))
+		if opt.StartKey < end {
+			ranges = append(ranges, keyRange{qb: history, start: opt.StartKey, end: end})
 		}
 	}
+	if opt.EndKey == "" || opt.EndKey > dataHistoryEnd {
+		start := max(opt.StartKey, dataHistoryEnd)
+		if opt.EndKey == "" || start < opt.EndKey {
+			ranges = append(ranges, keyRange{qb: k.latestQueryBuilder(), start: start, end: opt.EndKey})
+		}
+	}
+
+	sortAsc := opt.Sort != SortOrderDesc
+	if !sortAsc {
+		slices.Reverse(ranges)
+	}
+	remaining := opt.Limit
+	for _, r := range ranges {
+		n, ok := k.scanKeys(ctx, r.qb, DataSection, r.start, r.end, sortAsc, remaining, yield)
+		if !ok {
+			return
+		}
+		if opt.Limit > 0 {
+			remaining -= n
+			if remaining <= 0 {
+				return
+			}
+		}
+	}
+}
+
+// scanKeys yields the keys of qb's table in [start, end), relative to section;
+// an empty end means the end of the section. It returns how many keys it
+// yielded and whether the caller should keep going.
+func (k *SqlKV) scanKeys(ctx context.Context, qb *queryBuilder, section, start, end string, sortAsc bool, limit int64, yield func(string, error) bool) (int64, bool) {
+	startKey := section + "/" + start
+	endKey := PrefixRangeEnd(section + "/")
+	if end != "" {
+		endKey = section + "/" + end
+	}
+
+	query, args := qb.buildKeysQuery(startKey, endKey, sortAsc, limit)
+	rows, err := k.conn(ctx).QueryContext(ctx, query, args...)
+	if err != nil {
+		yield("", err)
+		return 0, false
+	}
+
+	var n int64
+	shouldYield := true
+	for shouldYield && rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			shouldYield = yield("", fmt.Errorf("error reading row: %w", err))
+			closeRows(rows, yield, false)
+			return n, false
+		}
+		n++
+		shouldYield = yield(strings.TrimPrefix(key, section+"/"), nil)
+	}
+	if !shouldYield {
+		closeRows(rows, yield, false)
+		return n, false
+	}
+	if err := rows.Err(); err != nil {
+		closeRows(rows, yield, false)
+		yield("", fmt.Errorf("failed to read rows: %w", err))
+		return n, false
+	}
+	if err := rows.Close(); err != nil {
+		yield("", fmt.Errorf("error closing rows: %w", err))
+		return n, false
+	}
+	return n, true
 }
 
 func (k *SqlKV) Get(ctx context.Context, section string, key string) (io.ReadCloser, error) {
@@ -318,7 +429,7 @@ func (k *SqlKV) Get(ctx context.Context, section string, key string) (io.ReadClo
 		return k.getBlob(ctx, key)
 	}
 
-	qb, err := k.getQueryBuilder(section)
+	qb, err := k.queryBuilderForKey(section, key)
 	if err != nil {
 		return nil, err
 	}
@@ -340,47 +451,66 @@ func (k *SqlKV) Get(ctx context.Context, section string, key string) (io.ReadClo
 
 func (k *SqlKV) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[KeyValue, error] {
 	return func(yield func(KeyValue, error) bool) {
-		if len(keys) == 0 {
-			return
-		}
-
-		qb, err := k.getQueryBuilder(section)
-		if err != nil {
-			yield(KeyValue{}, err)
-			return
-		}
-
-		keyPaths := getKeyPaths(section, keys)
-		query, args := qb.buildBatchGetQuery(keyPaths)
-		rows, err := k.conn(ctx).QueryContext(ctx, query, args...)
-		if err != nil {
-			yield(KeyValue{}, err)
-			return
-		}
-		shouldYield := true
-		defer func() { closeRows(rows, yield, shouldYield) }()
-
-		for rows.Next() {
-			var key string
-			var value []byte
-			if err := rows.Scan(&key, &value); err != nil {
-				shouldYield = yield(KeyValue{}, fmt.Errorf("error reading row: %w", err))
+		// Keys stored in different tables are read in runs, which keeps the
+		// results in the requested order.
+		for len(keys) > 0 {
+			qb, err := k.queryBuilderForKey(section, keys[0])
+			if err != nil {
+				yield(KeyValue{}, err)
 				return
 			}
-
-			kv := KeyValue{
-				Key:   strings.TrimPrefix(key, section+"/"),
-				Value: NewBytesValue(value),
+			run := 1
+			for run < len(keys) && isHistoryKey(section, keys[run]) == isHistoryKey(section, keys[0]) {
+				run++
 			}
-			if shouldYield = yield(kv, nil); !shouldYield {
+			if !k.batchGet(ctx, qb, section, keys[:run], yield) {
 				return
 			}
-		}
-
-		if err := rows.Err(); err != nil {
-			shouldYield = yield(KeyValue{}, fmt.Errorf("failed to read rows: %w", err))
+			keys = keys[run:]
 		}
 	}
+}
+
+// batchGet yields the values of keys, all stored in qb's table, and reports
+// whether the caller should keep going.
+func (k *SqlKV) batchGet(ctx context.Context, qb *queryBuilder, section string, keys []string, yield func(KeyValue, error) bool) bool {
+	keyPaths := getKeyPaths(section, keys)
+	query, args := qb.buildBatchGetQuery(keyPaths)
+	rows, err := k.conn(ctx).QueryContext(ctx, query, args...)
+	if err != nil {
+		yield(KeyValue{}, err)
+		return false
+	}
+
+	shouldYield := true
+	for shouldYield && rows.Next() {
+		var key string
+		var value []byte
+		if err := rows.Scan(&key, &value); err != nil {
+			yield(KeyValue{}, fmt.Errorf("error reading row: %w", err))
+			closeRows(rows, yield, false)
+			return false
+		}
+
+		shouldYield = yield(KeyValue{
+			Key:   strings.TrimPrefix(key, section+"/"),
+			Value: NewBytesValue(value),
+		}, nil)
+	}
+	if !shouldYield {
+		closeRows(rows, yield, false)
+		return false
+	}
+	if err := rows.Err(); err != nil {
+		closeRows(rows, yield, false)
+		yield(KeyValue{}, fmt.Errorf("failed to read rows: %w", err))
+		return false
+	}
+	if err := rows.Close(); err != nil {
+		yield(KeyValue{}, fmt.Errorf("error closing rows: %w", err))
+		return false
+	}
+	return true
 }
 
 func (k *SqlKV) Save(ctx context.Context, section string, key string) (io.WriteCloser, error) {
@@ -439,17 +569,17 @@ func (w *sqlWriteCloser) Close() error {
 		return w.kv.saveBlob(w.ctx, w.key, value)
 	}
 
-	qb, err := w.kv.getQueryBuilder(w.section)
+	qb, err := w.kv.queryBuilderForKey(w.section, w.key)
 	if err != nil {
 		return err
 	}
 
 	keyPath := getKeyPath(w.section, w.key)
 
-	// Do regular kv save for sections that map to dedicated key-value tables.
-	// DataSection still goes through the resource_history-specific path below
-	// until the legacy columns are dropped.
-	if w.section != DataSection {
+	// Do regular kv save for keys that map to dedicated key-value tables.
+	// resource_history still goes through its own path until the legacy
+	// columns are dropped.
+	if !isHistoryKey(w.section, w.key) {
 		query, args := qb.buildUpsertQuery(keyPath, value)
 		_, err := w.kv.conn(w.ctx).ExecContext(w.ctx, query, args...)
 		if err != nil {
@@ -458,27 +588,58 @@ func (w *sqlWriteCloser) Close() error {
 		return nil
 	}
 
-	_, err = w.kv.Get(w.ctx, w.section, w.key)
-	if errors.Is(err, ErrNotFound) {
+	return w.kv.putHistory(w.ctx, w.kv.conn(w.ctx), qb, keyPath, value)
+}
+
+// putHistory upserts a resource_history row. Its key_path index is not unique,
+// so the existence check only holds against concurrent writers of the same key
+// when the caller serializes them, as a batch that also swaps the object's
+// latest key does.
+func (k *SqlKV) putHistory(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, value []byte) error {
+	exists, err := k.historyExists(ctx, conn, qb, keyPath)
+	if err != nil {
+		return fmt.Errorf("failed to get for save: %w", err)
+	}
+	if !exists {
 		query, args := qb.buildInsertDatastoreQuery(keyPath, value, uuid.NewV4().String())
-		_, err := w.kv.conn(w.ctx).ExecContext(w.ctx, query, args...)
-		if err != nil {
+		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("failed to insert to datastore: %w", err)
 		}
 		return nil
 	}
 
-	if err != nil {
-		return fmt.Errorf("failed to get for save: %w", err)
-	}
-
 	query, args := qb.buildUpdateDatastoreQuery(keyPath, value)
-	_, err = w.kv.conn(w.ctx).ExecContext(w.ctx, query, args...)
-	if err != nil {
+	if _, err := conn.ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("failed to update to datastore: %w", err)
 	}
-
 	return nil
+}
+
+// createHistory inserts a resource_history row, failing with
+// ErrKeyAlreadyExists if one exists. See putHistory for when that is atomic.
+func (k *SqlKV) createHistory(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, value []byte) error {
+	exists, err := k.historyExists(ctx, conn, qb, keyPath)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return ErrKeyAlreadyExists
+	}
+	query, args := qb.buildInsertDatastoreQuery(keyPath, value, uuid.NewV4().String())
+	_, err = conn.ExecContext(ctx, query, args...)
+	return err
+}
+
+func (k *SqlKV) historyExists(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string) (bool, error) {
+	query, args := qb.buildExistsQuery(keyPath)
+	var exists int
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func (k *SqlKV) Delete(ctx context.Context, section string, key string) error {
@@ -493,7 +654,7 @@ func (k *SqlKV) Delete(ctx context.Context, section string, key string) error {
 		return k.deleteBlob(ctx, key)
 	}
 
-	qb, err := k.getQueryBuilder(section)
+	qb, err := k.queryBuilderForKey(section, key)
 	if err != nil {
 		return err
 	}
@@ -519,17 +680,39 @@ func (k *SqlKV) BatchDelete(ctx context.Context, section string, keys []string) 
 		return fmt.Errorf("batch delete of %d keys exceeds max %d; caller must chunk", len(keys), maxBatchDeleteKeys-1)
 	}
 
-	qb, err := k.getQueryBuilder(section)
-	if err != nil {
-		return err
+	// Keys stored in different tables are deleted with one statement per table.
+	var tableKeys, latestKeys []string
+	for _, key := range keys {
+		if section == DataSection && !isHistoryKey(section, key) {
+			if _, err := k.queryBuilderForKey(section, key); err != nil {
+				return err
+			}
+			latestKeys = append(latestKeys, key)
+			continue
+		}
+		tableKeys = append(tableKeys, key)
 	}
 
-	keyPaths := getKeyPaths(section, keys)
-	query, args := qb.buildBatchDeleteQuery(keyPaths)
+	if len(tableKeys) > 0 {
+		qb, err := k.getQueryBuilder(section)
+		if err != nil {
+			return err
+		}
+		if err := k.batchDeleteFrom(ctx, qb, section, tableKeys); err != nil {
+			return err
+		}
+	}
+	if len(latestKeys) > 0 {
+		return k.batchDeleteFrom(ctx, k.latestQueryBuilder(), section, latestKeys)
+	}
+	return nil
+}
+
+func (k *SqlKV) batchDeleteFrom(ctx context.Context, qb *queryBuilder, section string, keys []string) error {
+	query, args := qb.buildBatchDeleteQuery(getKeyPaths(section, keys))
 	if _, err := k.conn(ctx).ExecContext(ctx, query, args...); err != nil {
 		return fmt.Errorf("failed to batch delete keys: %w", err)
 	}
-
 	return nil
 }
 
@@ -537,13 +720,6 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 	if section == "" {
 		return fmt.Errorf("section is required")
 	}
-	// DataSection maps to resource_history, which has only a non-unique index
-	// on key_path, so Create/Update semantics can't be enforced atomically here.
-	// This may be lifted once key_path becomes unique on resource_history.
-	if section == DataSection {
-		return ErrBatchNotSupportedOnDataSection
-	}
-
 	if len(ops) == 0 {
 		return nil
 	}
@@ -558,9 +734,13 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 		}
 	}
 
-	qb, err := k.getQueryBuilder(section)
-	if err != nil {
-		return err
+	builders := make([]*queryBuilder, len(ops))
+	for i, op := range ops {
+		qb, err := k.queryBuilderForKey(section, op.Key)
+		if err != nil {
+			return &BatchError{Err: err, Index: i, Op: op}
+		}
+		builders[i] = qb
 	}
 
 	tx, txErr := k.db.BeginTx(ctx, nil)
@@ -573,15 +753,25 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 
 	for i, op := range ops {
 		keyPath := getKeyPath(section, op.Key)
+		qb := builders[i]
+		history := isHistoryKey(section, op.Key)
 
 		var opErr error
 		switch op.Mode {
 		case BatchOpCreate:
-			opErr = k.batchInsert(ctx, tx, qb, keyPath, op.Value)
+			if history {
+				opErr = k.createHistory(ctx, tx, qb, keyPath, op.Value)
+			} else {
+				opErr = k.batchInsert(ctx, tx, qb, keyPath, op.Value)
+			}
 		case BatchOpUpdate:
 			opErr = k.batchUpdate(ctx, tx, qb, keyPath, op.Value)
 		case BatchOpPut:
-			opErr = k.batchPut(ctx, tx, qb, keyPath, op.Value)
+			if history {
+				opErr = k.putHistory(ctx, tx, qb, keyPath, op.Value)
+			} else {
+				opErr = k.batchPut(ctx, tx, qb, keyPath, op.Value)
+			}
 		case BatchOpDelete:
 			opErr = k.batchDeleteOp(ctx, tx, qb, keyPath)
 		case BatchOpCompareAndSwap:

@@ -129,46 +129,6 @@ func buildDataImportRows(count int) []DataImportRow {
 	return rows
 }
 
-func TestDataImportBatchStatementCount(t *testing.T) {
-	tests := []struct {
-		name     string
-		rowCount int
-		maxRows  int
-		expected int
-	}{
-		{
-			name:     "zero rows",
-			rowCount: 0,
-			maxRows:  dataImportBatchDefaultMaxRows,
-			expected: 0,
-		},
-		{
-			name:     "non positive max rows",
-			rowCount: 3,
-			maxRows:  0,
-			expected: 0,
-		},
-		{
-			name:     "single statement",
-			rowCount: 8,
-			maxRows:  8,
-			expected: 1,
-		},
-		{
-			name:     "multiple statements",
-			rowCount: 9,
-			maxRows:  8,
-			expected: 2,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.expected, dataImportBatchStatementCount(tc.rowCount, tc.maxRows))
-		})
-	}
-}
-
 func TestDataImportBatchPayloadBytes(t *testing.T) {
 	rows := []DataImportRow{
 		{Value: []byte("abc")},
@@ -415,13 +375,46 @@ func anyArgs(n int) []driver.Value {
 	return args
 }
 
-func TestSQLKV_Batch_RejectsDataSection(t *testing.T) {
+func TestSQLKV_RejectsReservedDataKeys(t *testing.T) {
 	sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
+	const key = "~other/group/resource/ns/name"
 
 	err := sqlKV.Batch(t.Context(), DataSection, []BatchOp{
-		{Mode: BatchOpPut, Key: "k", Value: []byte("v")},
+		{Mode: BatchOpPut, Key: key, Value: []byte("v")},
 	})
-	require.ErrorIs(t, err, ErrBatchNotSupportedOnDataSection)
-	// Reject must short-circuit before touching the DB.
+	require.ErrorContains(t, err, "reserved")
+	_, err = sqlKV.Get(t.Context(), DataSection, key)
+	require.ErrorContains(t, err, "reserved")
+	require.ErrorContains(t, sqlKV.Delete(t.Context(), DataSection, key), "reserved")
+	require.ErrorContains(t, sqlKV.BatchDelete(t.Context(), DataSection, []string{key}), "reserved")
+	// Rejecting must short-circuit before touching the DB.
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestSQLKV_DataKeysSpanBothTables(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sort   SortOrder
+		tables []string
+	}{
+		{name: "ascending", sort: SortOrderAsc, tables: []string{"resource_history", "resource_latest"}},
+		{name: "descending", sort: SortOrderDesc, tables: []string{"resource_latest", "resource_history"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
+			first := tc.tables[0] + "-key"
+			mock.ExpectQuery(`(?i)select .*key_path.* from .*` + tc.tables[0] + `.* limit 2`).
+				WillReturnRows(sqlmock.NewRows([]string{"key_path"}).AddRow("unified/data/" + first))
+			mock.ExpectQuery(`(?i)select .*key_path.* from .*` + tc.tables[1] + `.* limit 1`).
+				WillReturnRows(sqlmock.NewRows([]string{"key_path"}).AddRow("unified/data/" + tc.tables[1] + "-key"))
+
+			var keys []string
+			for key, err := range sqlKV.Keys(t.Context(), DataSection, ListOptions{Sort: tc.sort, Limit: 2}) {
+				require.NoError(t, err)
+				keys = append(keys, key)
+			}
+			require.Equal(t, []string{first, tc.tables[1] + "-key"}, keys)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

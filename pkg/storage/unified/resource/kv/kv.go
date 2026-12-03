@@ -16,7 +16,6 @@ import (
 var ErrNotFound = errors.New("key not found")
 var ErrEmptyValue = errors.New("key must have a value")
 var ErrKeyAlreadyExists = errors.New("key already exists")
-var ErrBatchNotSupportedOnDataSection = errors.New("batch operations are not supported on the data section")
 
 // ErrCompareAndSwapFailed reports that a BatchOpCompareAndSwap found a value
 // other than the expected one.
@@ -169,8 +168,10 @@ type KV interface {
 	//   - BatchOpCompareAndSwap: Fail with ErrNotFound if key doesn't exist, or
 	//     with ErrCompareAndSwapFailed if its value is not Expected
 	//
-	// Implementations MAY refuse specific sections (e.g. SqlKV rejects
-	// DataSection with ErrBatchNotSupportedOnDataSection).
+	// SqlKV keeps DataSection history keys in a table whose key_path index is
+	// not unique, so Create and Put on one only hold against concurrent writers
+	// of the same key when the batch first writes a key reserved by
+	// DataLatestPrefix, which serializes them.
 	Batch(ctx context.Context, section string, ops []BatchOp) error
 }
 

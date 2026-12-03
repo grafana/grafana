@@ -33,6 +33,7 @@ const (
 	TestKVBatchDelete    = "batch delete operations"
 	TestKVBatch          = "batch operations"
 	TestKVBatchCAS       = "batch compare and swap"
+	TestKVDataLatest     = "data section latest keys"
 	TestKVProperties     = "property-based test"
 
 	// Use `eventsSection` as the section for the tests, as the sqlkv implementation
@@ -87,6 +88,7 @@ func RunKVTest(t *testing.T, kv kvpkg.KV, opts *KVTestOptions) {
 		{TestKVBatchDelete, runTestKVBatchDelete},
 		{TestKVBatch, runTestKVBatch},
 		{TestKVBatchCAS, runTestKVBatchCompareAndSwap},
+		{TestKVDataLatest, runTestKVDataLatest},
 		{TestKVProperties, runTestKVProperties},
 	}
 
@@ -1688,5 +1690,175 @@ func runTestKVBatchCompareAndSwap(t *testing.T, kv kvpkg.KV, nsPrefix string) {
 	t.Run("guarded delete fails for non-existent key", func(t *testing.T) {
 		err := kv.Batch(ctx, section, guardedDelete(nk("guarded-delete-missing"), "v1"))
 		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+	})
+}
+
+// runTestKVDataLatest checks the keys DataSection reserves with
+// DataLatestPrefix behave as part of the section, although SQL stores them in
+// their own table.
+func runTestKVDataLatest(t *testing.T, kv kvpkg.KV, nsPrefix string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(cancel)
+	section := kvpkg.DataSection
+	// These history keys sort after every other test's, so a scan from them
+	// into the reserved keys only sees this test's keys.
+	historyPrefix := "zz-" + nsPrefix + "/"
+	latestPrefix := kvpkg.DataLatestPrefix + historyPrefix
+	historyKeys := []string{historyPrefix + "a/1~created~", historyPrefix + "a/2~updated~", historyPrefix + "b/1~created~"}
+	latestKeys := []string{latestPrefix + "a", latestPrefix + "b"}
+	all := append(slices.Clone(historyKeys), latestKeys...)
+	for _, key := range all {
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("value of "+key))
+	}
+	reversed := slices.Clone(all)
+	slices.Reverse(reversed)
+
+	listKeys := func(t *testing.T, opts kvpkg.ListOptions) []string {
+		t.Helper()
+		var keys []string
+		for key, err := range kv.Keys(ctx, section, opts) {
+			require.NoError(t, err)
+			keys = append(keys, key)
+		}
+		return keys
+	}
+	create := func(key, value string) kvpkg.BatchOp {
+		return kvpkg.BatchOp{Mode: kvpkg.BatchOpCreate, Key: key, Value: []byte(value)}
+	}
+	cas := func(key, expected, value string) kvpkg.BatchOp {
+		return kvpkg.BatchOp{Mode: kvpkg.BatchOpCompareAndSwap, Key: key, Expected: []byte(expected), Value: []byte(value)}
+	}
+
+	t.Run("get", func(t *testing.T) {
+		for _, key := range all {
+			assert.Equal(t, "value of "+key, getKVValue(t, ctx, kv, section, key))
+		}
+	})
+
+	t.Run("keys span history and latest keys", func(t *testing.T) {
+		end := kvpkg.PrefixRangeEnd(latestPrefix)
+		for _, tc := range []struct {
+			name  string
+			sort  kvpkg.SortOrder
+			limit int64
+			want  []string
+		}{
+			{name: "ascending", sort: kvpkg.SortOrderAsc, want: all},
+			{name: "descending", sort: kvpkg.SortOrderDesc, want: reversed},
+			{name: "ascending limit across the boundary", sort: kvpkg.SortOrderAsc, limit: 4, want: all[:4]},
+			{name: "descending limit across the boundary", sort: kvpkg.SortOrderDesc, limit: 3, want: reversed[:3]},
+			{name: "ascending limit before the boundary", sort: kvpkg.SortOrderAsc, limit: 2, want: all[:2]},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got := listKeys(t, kvpkg.ListOptions{StartKey: historyPrefix, EndKey: end, Sort: tc.sort, Limit: tc.limit})
+				assert.Equal(t, tc.want, got)
+			})
+		}
+
+		assert.Equal(t, latestKeys, listKeys(t, kvpkg.ListOptions{StartKey: latestPrefix, EndKey: end}))
+		assert.Equal(t, historyKeys, listKeys(t, kvpkg.ListOptions{StartKey: historyPrefix, EndKey: kvpkg.PrefixRangeEnd(historyPrefix)}))
+	})
+
+	t.Run("batch get keeps the requested order", func(t *testing.T) {
+		keys := []string{latestKeys[1], historyKeys[0], historyKeys[2], latestKeys[0]}
+		var got []string
+		for item, err := range kv.BatchGet(ctx, section, keys) {
+			require.NoError(t, err)
+			value, err := kvpkg.ReadAllAndClose(item.Value)
+			require.NoError(t, err)
+			assert.Equal(t, "value of "+item.Key, string(value))
+			got = append(got, item.Key)
+		}
+		assert.Equal(t, keys, got)
+	})
+
+	t.Run("batch delete", func(t *testing.T) {
+		key, history := latestPrefix+"delete", historyPrefix+"delete/1~created~"
+		saveKVHelper(t, kv, ctx, section, key, strings.NewReader("v"))
+		saveKVHelper(t, kv, ctx, section, history, strings.NewReader("v"))
+
+		require.NoError(t, kv.BatchDelete(ctx, section, []string{history, key}))
+		for _, k := range []string{history, key} {
+			_, err := kv.Get(ctx, section, k)
+			require.ErrorIs(t, err, kvpkg.ErrNotFound)
+		}
+		assert.Equal(t, "value of "+latestKeys[0], getKVValue(t, ctx, kv, section, latestKeys[0]))
+	})
+
+	t.Run("batch writes history and latest keys together", func(t *testing.T) {
+		key := latestPrefix + "batch"
+		v1, v2, v3 := historyPrefix+"batch/1~created~", historyPrefix+"batch/2~updated~", historyPrefix+"batch/3~updated~"
+
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{create(key, "1"), create(v1, "body 1")}))
+		assert.Equal(t, "body 1", getKVValue(t, ctx, kv, section, v1))
+
+		err := kv.Batch(ctx, section, []kvpkg.BatchOp{create(key, "2"), create(v2, "body 2")})
+		require.ErrorIs(t, err, kvpkg.ErrKeyAlreadyExists)
+		_, err = kv.Get(ctx, section, v2)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound, "a rejected batch must not write its history key")
+
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "1", "2"), create(v2, "body 2")}))
+		err = kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "1", "3"), create(v3, "body 3")})
+		require.ErrorIs(t, err, kvpkg.ErrCompareAndSwapFailed)
+		_, err = kv.Get(ctx, section, v3)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+
+		err = kv.Batch(ctx, section, []kvpkg.BatchOp{cas(key, "2", "3"), create(v2, "again")})
+		require.ErrorIs(t, err, kvpkg.ErrKeyAlreadyExists)
+		assert.Equal(t, "2", getKVValue(t, ctx, kv, section, key))
+		assert.Equal(t, "body 2", getKVValue(t, ctx, kv, section, v2))
+
+		require.NoError(t, kv.Batch(ctx, section, []kvpkg.BatchOp{
+			{Mode: kvpkg.BatchOpPut, Key: v2, Value: []byte("put")},
+			cas(key, "2", "2"),
+			{Mode: kvpkg.BatchOpDelete, Key: key},
+		}))
+		assert.Equal(t, "put", getKVValue(t, ctx, kv, section, v2))
+		_, err = kv.Get(ctx, section, key)
+		require.ErrorIs(t, err, kvpkg.ErrNotFound)
+	})
+
+	t.Run("concurrent writers of one latest key - only one succeeds", func(t *testing.T) {
+		const writers = 4
+		run := func(t *testing.T, name string, ops func(i int, history string) []kvpkg.BatchOp, wantErr error) {
+			var wg sync.WaitGroup
+			errs := make([]error, writers)
+			start := make(chan struct{})
+			for i := range writers {
+				wg.Go(func() {
+					<-start
+					errs[i] = kv.Batch(ctx, section, ops(i, fmt.Sprintf("%s%s/%d~updated~", historyPrefix, name, i+2)))
+				})
+			}
+			close(start)
+			wg.Wait()
+
+			winners := 0
+			for _, err := range errs {
+				if err == nil {
+					winners++
+					continue
+				}
+				require.ErrorIs(t, err, wantErr)
+			}
+			require.Equal(t, 1, winners)
+			written := listKeys(t, kvpkg.ListOptions{StartKey: historyPrefix + name + "/", EndKey: kvpkg.PrefixRangeEnd(historyPrefix + name + "/")})
+			require.Len(t, written, 1, "only the winner may write its history key")
+		}
+
+		t.Run("creates", func(t *testing.T) {
+			key := latestPrefix + "concurrent-create"
+			run(t, "concurrent-create", func(i int, history string) []kvpkg.BatchOp {
+				return []kvpkg.BatchOp{create(key, fmt.Sprint(i)), create(history, "body")}
+			}, kvpkg.ErrKeyAlreadyExists)
+		})
+
+		t.Run("swaps", func(t *testing.T) {
+			key := latestPrefix + "concurrent-swap"
+			saveKVHelper(t, kv, ctx, section, key, strings.NewReader("0"))
+			run(t, "concurrent-swap", func(i int, history string) []kvpkg.BatchOp {
+				return []kvpkg.BatchOp{cas(key, "0", fmt.Sprint(i+1)), create(history, "body")}
+			}, kvpkg.ErrCompareAndSwapFailed)
+		})
 	})
 }
