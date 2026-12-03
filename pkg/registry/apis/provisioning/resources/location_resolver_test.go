@@ -352,6 +352,22 @@ func TestResolvePathErrors(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 	})
 
+	for name, err := range map[string]error{
+		"configured branch missing":          repository.ErrRefNotFound,
+		"configured branch missing, wrapped": fmt.Errorf("ref not found: main: %w", repository.ErrRefNotFound),
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt := newResolverTest(t, provisioning.SyncTargetTypeInstance)
+			tt.repo.errs["team/"] = err
+
+			loc, missing, resolveErr := tt.resolve(t, "team/dash.json")
+			require.ErrorIs(t, resolveErr, repository.ErrRefNotFound)
+			require.NotErrorIs(t, resolveErr, authz.ErrUnknownFolder)
+			require.Equal(t, authz.Location{}, loc)
+			require.Empty(t, missing)
+		})
+	}
+
 	t.Run("metadata read", func(t *testing.T) {
 		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/")
 		tt.repo.errs["team/_folder.json"] = failure

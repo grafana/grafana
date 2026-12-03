@@ -143,13 +143,18 @@ func (s *SetResolver) folder(ctx context.Context, dir string) (dirFolder, error)
 
 func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, error) {
 	_, err := s.reader.Read(ctx, dir, "")
-	if errors.Is(err, repository.ErrFileNotFound) || apierrors.IsNotFound(err) {
+	switch {
+	case err == nil:
+		return true, nil
+	// ErrRefNotFound is a NotFound status as well, but the branch is gone, not
+	// the directory.
+	case errors.Is(err, repository.ErrRefNotFound):
+		return false, fmt.Errorf("check directory %q: %w", dir, err)
+	case errors.Is(err, repository.ErrFileNotFound) || apierrors.IsNotFound(err):
 		return false, nil
-	}
-	if err != nil {
+	default:
 		return false, fmt.Errorf("check directory %q: %w", dir, err)
 	}
-	return true, nil
 }
 
 // repositoryFolderExists accepts the folder as FindExistingAncestor accepts
