@@ -1,0 +1,78 @@
+name: Dashboards feature backlog review reminder
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] Only main code runs; PR registries are API data, with no artifacts consumed.
+    workflows: ['Feature toggles CI']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number to inspect for Dashboards preview or GA promotions
+        required: true
+        type: string
+      send_message:
+        description: Post or update the reminder comment
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Validate the reminder target
+    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-arm64-small
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.target.outputs.pr_number }}
+      head_sha: ${{ steps.target.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Resolve the current PR from trusted event metadata
+        id: target
+        uses: actions/github-script@v8
+        env:
+          REVIEW_PR_NUMBER: ${{ inputs.pr_number }}
+        with:
+          script: |
+            const { resolvePullRequest } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
+            const target = await resolvePullRequest({ github, context });
+            if (target) {
+              core.setOutput('pr_number', target.number);
+              core.setOutput('head_sha', target.headSha);
+            }
+
+  deliver:
+    name: Deliver the feature backlog review reminder
+    needs: resolve
+    if: needs.resolve.outputs.pr_number != ''
+    continue-on-error: true
+    concurrency:
+      group: dashboards-feature-backlog-review-${{ needs.resolve.outputs.pr_number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-arm64-small
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Detect feature shipments and send the reminder
+        uses: actions/github-script@v8
+        env:
+          REVIEW_PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          SEND_REVIEW_MESSAGE: ${{ github.event_name == 'workflow_run' || inputs.send_message }}
+        with:
+          script: |
+            const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
+            await run({ github, context, core, expectedHeadSha: process.env.EXPECTED_HEAD_SHA });

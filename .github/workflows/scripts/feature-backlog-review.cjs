@@ -124,12 +124,77 @@ async function deliverReminder({ github, context, pr, matches, summary }) {
   }
 }
 
+async function resolvePullRequest({ github, context, prNumber = process.env.REVIEW_PR_NUMBER }) {
+  const { owner, repo } = context.repo;
+  const fullName = `${owner}/${repo}`;
+  if (context.ref !== 'refs/heads/main') {
+    return;
+  }
+  let number;
+  let expectedHead;
+  if (context.eventName === 'workflow_dispatch') {
+    number = Number(prNumber);
+    if (!Number.isSafeInteger(number) || number <= 0) {
+      throw new Error('A positive PR number is required');
+    }
+  } else if (context.eventName === 'workflow_run') {
+    const runId = context.payload.workflow_run?.id;
+    if (!Number.isSafeInteger(runId) || runId <= 0) {
+      throw new Error('A valid source workflow run is required');
+    }
+    const { data: source } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: runId });
+    if (
+      source.event !== 'pull_request' ||
+      source.status !== 'completed' ||
+      source.conclusion !== 'success' ||
+      source.path !== '.github/workflows/feature-toggles-ci.yml' ||
+      source.repository?.full_name !== fullName ||
+      source.head_repository?.full_name !== fullName
+    ) {
+      return;
+    }
+    expectedHead = source.head_sha;
+    let candidates = source.pull_requests ?? [];
+    if (!candidates.length) {
+      candidates = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+        owner,
+        repo,
+        commit_sha: expectedHead,
+        per_page: 100,
+      });
+    }
+    const matching = candidates.filter((pr) => pr.head?.sha === expectedHead && pr.base?.ref === 'main');
+    if (matching.length !== 1) {
+      return;
+    }
+    number = matching[0].number;
+  } else {
+    return;
+  }
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw new Error('A valid source PR number is required');
+  }
+  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+  if (
+    pr.state !== 'open' ||
+    pr.draft ||
+    pr.user.type === 'Bot' ||
+    pr.base.ref !== 'main' ||
+    pr.head.repo?.full_name !== fullName ||
+    (expectedHead && pr.head.sha !== expectedHead)
+  ) {
+    return;
+  }
+  return { number, headSha: pr.head.sha };
+}
+
 async function run({
   github,
   context,
   core,
   prNumber = process.env.REVIEW_PR_NUMBER,
   sendMessage = process.env.SEND_REVIEW_MESSAGE === 'true',
+  expectedHeadSha,
 }) {
   const number = context.eventName === 'pull_request' ? context.payload.pull_request?.number : Number(prNumber);
   if (!Number.isSafeInteger(number) || number <= 0) {
@@ -138,6 +203,10 @@ async function run({
   const { owner, repo } = context.repo;
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   const summary = core.summary.addHeading('Dashboards feature backlog review');
+  if (expectedHeadSha && pr.head.sha !== expectedHeadSha) {
+    await summary.addRaw('Skipped: the PR changed while this delivery was waiting.\n').write();
+    return [];
+  }
   summary.addRaw(
     `${sendMessage ? 'Reminder delivery requested.' : 'Preview only: no comments or notifications are sent.'} This detects a release-stage change, not proof that related issues are fixed.\n\n`
   );
@@ -189,4 +258,4 @@ async function run({
   return matches;
 }
 
-module.exports = { detectPromotions, run, reminderBody, deliverReminder };
+module.exports = { detectPromotions, run, reminderBody, deliverReminder, resolvePullRequest };

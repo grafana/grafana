@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { detectPromotions, run, reminderBody } = require('./feature-backlog-review.cjs');
+const { detectPromotions, run, reminderBody, resolvePullRequest } = require('./feature-backlog-review.cjs');
 
 const legacyOwner = '@grafana/dashboards-squad';
 const editOwner = '@grafana/grafana-dashboards-edit';
@@ -277,4 +277,94 @@ test('surfaces delivery failures rather than silently treating them as sent', as
   };
   await assert.rejects(run({ ...h, sendMessage: true }), /Forbidden/);
   assert.doesNotMatch(h.report(), /Posted the reminder/);
+});
+
+function resolutionHarness() {
+  const h = harness();
+  h.pr.head.repo = { full_name: 'grafana/grafana', owner: { login: 'grafana' }, name: 'grafana' };
+  h.context.eventName = 'workflow_run';
+  h.context.ref = 'refs/heads/main';
+  h.context.payload = { workflow_run: { id: 123 } };
+  const source = {
+    event: 'pull_request',
+    status: 'completed',
+    conclusion: 'success',
+    path: '.github/workflows/feature-toggles-ci.yml',
+    repository: { full_name: 'grafana/grafana' },
+    head_repository: { full_name: 'grafana/grafana' },
+    head_sha: 'head',
+    pull_requests: [{ number: 42, head: { sha: 'head' }, base: { ref: 'main' } }],
+  };
+  h.github.rest.actions = { getWorkflowRun: async () => ({ data: source }) };
+  h.github.rest.repos.listPullRequestsAssociatedWithCommit = () => {};
+  return { ...h, source };
+}
+
+test('automatic and manual delivery resolve the same PR number and current head', async () => {
+  const h = resolutionHarness();
+  const automatic = await resolvePullRequest(h);
+  h.context.eventName = 'workflow_dispatch';
+  const manual = await resolvePullRequest({ ...h, prNumber: '42' });
+  assert.deepEqual(automatic, { number: 42, headSha: 'head' });
+  assert.deepEqual(manual, automatic);
+});
+
+test('rejects unexpected, failed, forked or stale workflow runs', async () => {
+  for (const change of [
+    { event: 'push' },
+    { status: 'in_progress' },
+    { conclusion: 'failure' },
+    { path: '.github/workflows/other.yml' },
+    { repository: { full_name: 'other/repo' } },
+    { head_repository: { full_name: 'contributor/fork' } },
+  ]) {
+    const h = resolutionHarness();
+    Object.assign(h.source, change);
+    assert.equal(await resolvePullRequest(h), undefined);
+    assert.deepEqual(h.writes, []);
+  }
+  const h = resolutionHarness();
+  h.pr.head.sha = 'newer-head';
+  assert.equal(await resolvePullRequest(h), undefined);
+});
+
+test('does not execute or consume PR artifacts when the workflow association is missing', async () => {
+  const h = resolutionHarness();
+  h.source.pull_requests = [];
+  const association = [{ number: 42, head: { sha: 'head' }, base: { ref: 'main' } }];
+  h.github.paginate = async (method, args) => {
+    assert.equal(method, h.github.rest.repos.listPullRequestsAssociatedWithCommit);
+    assert.equal(args.commit_sha, 'head');
+    return association;
+  };
+  assert.deepEqual(await resolvePullRequest(h), { number: 42, headSha: 'head' });
+  association.push({ ...association[0], number: 43 });
+  assert.equal(await resolvePullRequest(h), undefined);
+});
+
+test('manual delivery requires main and an eligible same-repository PR', async () => {
+  for (const change of [
+    { draft: true },
+    { state: 'closed' },
+    { user: { login: 'bot', type: 'Bot' } },
+    { base: { ref: 'release-13.3' } },
+    { head: { sha: 'head', repo: { full_name: 'contributor/fork' } } },
+  ]) {
+    const h = resolutionHarness();
+    h.context.eventName = 'workflow_dispatch';
+    Object.assign(h.pr, change);
+    assert.equal(await resolvePullRequest({ ...h, prNumber: '42' }), undefined);
+  }
+  const h = resolutionHarness();
+  h.context.eventName = 'workflow_dispatch';
+  h.context.ref = 'refs/heads/unreviewed';
+  assert.equal(await resolvePullRequest({ ...h, prNumber: '42' }), undefined);
+});
+
+test('a PR push while delivery is queued causes a skip without comment writes', async () => {
+  const h = harness();
+  await run({ ...h, sendMessage: true, expectedHeadSha: 'older-head' });
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.reads, []);
+  assert.match(h.report(), /changed while this delivery was waiting/);
 });

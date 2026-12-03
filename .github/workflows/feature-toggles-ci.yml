@@ -3,17 +3,6 @@ name: Feature toggles CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
-    inputs:
-      pr_number:
-        description: PR number to inspect for Dashboards preview or GA promotions
-        required: true
-        type: string
-      send_message:
-        description: Post or update the reminder comment (requires the skill on main)
-        required: true
-        default: false
-        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,13 +12,12 @@ permissions: {}
 
 jobs:
   backlog-review-detection:
-    name: Remind about Dashboards feature backlog review
-    continue-on-error: true
-    if: github.repository == 'grafana/grafana' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    name: Test Dashboards feature backlog review
+    if: github.repository == 'grafana/grafana'
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,15 +29,12 @@ jobs:
           script: |
             await exec.exec(process.execPath, ['--test', '.github/workflows/scripts/feature-backlog-review.test.cjs']);
 
-      - name: Detect feature shipments and send the reminder
+      - name: Preview feature backlog review detection
         uses: actions/github-script@v8
-        env:
-          REVIEW_PR_NUMBER: ${{ inputs.pr_number }}
-          SEND_REVIEW_MESSAGE: ${{ github.event_name == 'pull_request' || inputs.send_message }}
         with:
           script: |
             const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
-            await run({ github, context, core });
+            await run({ github, context, core, sendMessage: false });
 
   detect-changes:
     # Run on `grafana/grafana` main branch, or on pull requests to prevent double-running on mirrors

@@ -1,8 +1,9 @@
 # Dashboards feature backlog review reminder
 
-This non-blocking job in `feature-toggles-ci.yml` detects Dashboards flags entering
-public preview or GA and posts one reminder comment on the PR. It tags the author
-and asks them to run `/find-resolved-issues` for related GitHub issues and community
+The read-only job in `feature-toggles-ci.yml` tests the PR's detector code and
+previews matches. The separate `feature-backlog-review.yml` workflow runs trusted
+code from `main` and posts one reminder comment on the PR. It tags the author and
+asks them to run `/find-resolved-issues` for related GitHub issues and community
 conversations. It does not run the skill or close issues.
 
 ## Detection
@@ -25,31 +26,41 @@ responsible for checking that it matches the Go source.
 
 ## Delivery
 
-Automatic reminders run for same-repository PRs on open, push, reopen and
-ready-for-review events. Drafts, closed PRs and bot-authored PRs receive no message.
-Delivery waits until the skill file exists on `main`, so the pending skill PR
-cannot produce a broken reminder link.
+After a successful `Feature toggles CI` PR run, the delivery workflow validates the
+source run via the GitHub API: workflow path, event, result, repository and PR
+association must match. It then verifies the PR's current head and eligibility.
+Drafts, closed PRs, forks, bot-authored PRs and backports receive no message.
+If the PR changes while delivery waits, that run is skipped.
+
+Both jobs in the delivery workflow explicitly check out `main`. PR contents are
+read only as registry JSON through the API. No PR scripts, tests, dependencies or
+workflow artifacts are executed or consumed by the privileged workflow. Its first
+job resolves the target with read-only permissions. Only the delivery job has
+`contents: read` and `pull-requests: write` permissions.
+
+Automatic and manual deliveries share a job-level concurrency group keyed by the
+validated PR number. `cancel-in-progress: false` lets an active delivery finish
+before the next one lists or writes comments. There is no workflow-level
+cancellation in the delivery workflow.
 
 The job updates its existing `github-actions[bot]` comment when the flags change.
 Unchanged reruns leave it alone. Reverting the qualifying changes withdraws the
 reminder in that same comment. A matching marker in a human comment is ignored.
-The token has only `contents: read` and `pull-requests: write` permissions.
-The automatic job skips fork PRs; manual inspection reads their registry as data,
-without checking out or executing the inspected fork's code.
+Delivery also waits until the skill file exists on `main`.
 
 ## Run
 
-Local rule and API-adapter tests (no credentials or network needed):
+Local tests (no credentials or network needed):
 
 ```sh
 node --test .github/workflows/scripts/feature-backlog-review.test.cjs
 ```
 
-Once the workflow is merged, PR events automatically produce a summary and reminder.
-For an existing PR, open **Actions → Feature toggles CI → Run workflow**, select
-the default branch, and enter its PR number. Message delivery defaults to off;
-enable `send_message` to post or update the reminder. In manual mode the existing
-Go documentation-sync job is skipped.
+Once the delivery workflow is merged, open **Actions → Dashboards feature backlog
+review reminder → Run workflow**, select `main`, and enter an eligible PR number.
+Message delivery defaults to off; enable `send_message` to post or update the
+reminder. Manual runs from other branches are rejected. Manual replay does not run
+the Go documentation-sync check.
 
 The initial replay target is PR #139532. Snapshots at branch point
 `c7ac34f1aeaba62759aafa63d1da34a92a5efa54` and head
@@ -60,13 +71,14 @@ This local replay verifies detection, not a notification delivery.
 
 ## Validation
 
-[Runner test 47140158197](https://github.com/grafana/grafana/actions/runs/47140158197)
-passed on Grafana's `ubuntu-arm64-small` runner: checkout, all 17 tests under the
-bundled Node 24 runtime, and the detector step succeeded. The summary showed
-`grafana.dashboardGlobalVariables`, `preview` → `GA`, with intended recipient
-`@harisrozajac`. The temporary branch-only probe had read-only permissions and
-message delivery disabled. Its push trigger is not part of this workflow.
+The 23 Node 24 tests cover detection, comment creation/update/withdrawal, unchanged
+reruns, source-run validation, manual/automatic target resolution, fork/draft/bot
+rejection, stale-head checks and API errors. Workflow configuration checks verify
+read-only PR jobs, main-only checkout in the delivery workflow, and the shared
+non-cancelling PR-number lock.
 
-Comment creation, updates, reruns, withdrawal and delivery gates are covered by
-mocked API tests. Posting a real reminder remains an end-to-end check after the
-skill is merged.
+The earlier [runner probe](https://github.com/grafana/grafana/actions/runs/47140158197)
+passed on Grafana's `ubuntu-arm64-small` runner with delivery disabled. It verified
+the runtime and detection against #139532, not the new trusted delivery workflow
+or a live comment write. Those remain end-to-end checks after this workflow is
+merged.
