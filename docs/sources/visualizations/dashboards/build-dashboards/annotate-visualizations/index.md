@@ -157,10 +157,10 @@ To add an annotation query to a dashboard, follow these steps:
 
 If your dashboard groups panels into rows or tabs, you can add an annotation query to a row or tab instead of to the whole dashboard.
 The annotation query applies only to the panels in that grouping, and it can use the grouping's section-level variables.
-Its toggle appears at the top of the row or tab, after the section-level variables.
+The annotation toggle appears at the top of the row or tab, after the section-level variables.
 
 To add an annotation query to a row or tab, select the row or tab before you add the query.
-In the **Show annotation controls in** drop-down list, the options are **Top of row** or **Top of tab**, and **Hidden**.
+You'll know you're adding it to a row or tab because in the **Show annotation controls in** drop-down list, the options are **Top of row** or **Top of tab**, and **Hidden**.
 
 For more information, refer to [Section-level annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-groupings/#section-level-annotations).
 
