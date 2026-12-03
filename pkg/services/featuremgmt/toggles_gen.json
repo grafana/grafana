@@ -1064,11 +1064,14 @@
     {
       "metadata": {
         "name": "appPlatform.sdkNatsInformers",
-        "resourceVersion": "1796038572999",
-        "creationTimestamp": "2026-11-30T11:36:12Z"
+        "resourceVersion": "1796045929345",
+        "creationTimestamp": "2026-11-30T11:36:12Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-11-30 13:38:49.345605 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+        "description": "Use Grafana App SDK informers for supported controllers",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-app-platform-squad",
         "requiresRestart": true,
@@ -1752,6 +1755,20 @@
     },
     {
       "metadata": {
+        "name": "dashboard.notebookAnnotations",
+        "resourceVersion": "1795731714546",
+        "creationTimestamp": "2026-11-26T22:21:54Z"
+      },
+      "spec": {
+        "description": "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dashboard.notebookComments",
         "resourceVersion": "1793648427125",
         "creationTimestamp": "2026-11-02T19:40:27Z"
@@ -1899,18 +1916,18 @@
     {
       "metadata": {
         "name": "dashboardUndoRedo",
-        "resourceVersion": "1794996543111",
+        "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-18 10:09:03.111749511 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables undo/redo in dynamic dashboards",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -2093,6 +2110,19 @@
         "stage": "preview",
         "codeowner": "@grafana/data-sources-plugins",
         "expression": "true"
+      }
+    },
+    {
+      "metadata": {
+        "name": "datasources.chunkedQueries",
+        "resourceVersion": "1796141290040",
+        "creationTimestamp": "2026-12-01T16:08:10Z"
+      },
+      "spec": {
+        "description": "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "expression": "false"
       }
     },
     {
@@ -2414,6 +2444,20 @@
     },
     {
       "metadata": {
+        "name": "dataviz.colorByValue",
+        "resourceVersion": "1795334308936",
+        "creationTimestamp": "2026-11-22T07:58:28Z"
+      },
+      "spec": {
+        "description": "Enable the option to color categorical palettes by value",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dataviz.experimentalColorSchemes",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-06-23T19:36:20Z"
@@ -2478,6 +2522,7 @@
         "name": "datetime.useLuxon",
         "resourceVersion": "1791915821598",
         "creationTimestamp": "2026-08-05T19:17:22Z",
+        "deletionTimestamp": "2026-12-01T22:56:08Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-10-13 18:23:41.598138 +0000 UTC"
         }
@@ -3032,6 +3077,20 @@
         "frontend": true,
         "hideFromDocs": true,
         "expression": "true"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.assistantPageCanvas",
+        "resourceVersion": "1794819031546",
+        "creationTimestamp": "2026-11-16T08:50:31Z"
+      },
+      "spec": {
+        "description": "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
       }
     },
     {

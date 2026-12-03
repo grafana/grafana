@@ -105,13 +105,18 @@ func Dir(t *testing.T) string {
 // with the same storage setup, so every compat package uses this one config.
 func NewHelper(t *testing.T) *apis.K8sTestHelper {
 	t.Helper()
+	return NewHelperWithOpts(t, testinfra.GrafanaOpts{})
+}
+
+// NewHelperWithOpts starts Grafana with additional suite-specific options on the shared database.
+func NewHelperWithOpts(t *testing.T, opts testinfra.GrafanaOpts) *apis.K8sTestHelper {
+	t.Helper()
 	Dir(t)
+	opts.DisableAnonymous = true
+	opts.EnableSQLKVBackend = true
+	opts.DisableDBCleanup = true
 	h := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
-		GrafanaOpts: testinfra.GrafanaOpts{
-			DisableAnonymous:   true,
-			EnableSQLKVBackend: true,
-			DisableDBCleanup:   true,
-		},
+		GrafanaOpts:        opts,
 		ReuseExistingUsers: true,
 		CustomHTTPClient:   apis.NewIsolatedHTTPClient(t),
 	})
