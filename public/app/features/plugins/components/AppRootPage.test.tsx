@@ -1,12 +1,12 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { Component, useEffect } from 'react';
-import { Routes, Route, Link } from 'react-router-dom-v5-compat';
+import { Routes, Route, Link, useLocation } from 'react-router-dom-v5-compat';
 import { render } from 'test/test-utils';
 
 import { AppPlugin, PluginType, type AppRootProps, type NavModelItem, PluginIncludeType, OrgRole } from '@grafana/data';
 import { getMockPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
-import { getPluginSettings, setEchoSrv } from '@grafana/runtime';
+import { getPluginSettings, isAppPluginInstalled, setEchoSrv } from '@grafana/runtime';
 import { refetchPluginSettings } from '@grafana/runtime/internal';
 import { GrafanaRouteWrapper } from 'app/core/navigation/GrafanaRoute';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -32,11 +32,15 @@ jest.mock('./pluginNavFallbacks', () => ({
   pluginNavFallbacks: {
     'my-awesome-plugin': () => <div>Assistant onboarding fallback</div>,
   },
+  retiredAppSuccessors: {
+    'retired-plugin': 'successor-plugin',
+  },
 }));
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getPluginSettings: jest.fn(),
+  isAppPluginInstalled: jest.fn(),
   config: {
     featureToggles: {},
     apps: {},
@@ -79,6 +83,12 @@ class RootComponent extends Component<AppRootProps> {
     return <p>my great component</p>;
   }
 }
+
+// Where the router is, so a test can see a redirect.
+const CurrentLocation = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="current-location">{pathname + search}</div>;
+};
 
 function renderUnderRouter(page = '', pluginId = 'my-awesome-plugin') {
   const appPluginNavItem: NavModelItem = {
@@ -129,6 +139,7 @@ function renderUnderRouter(page = '', pluginId = 'my-awesome-plugin') {
           element={
             <>
               <GrafanaRouteWrapper route={route} />
+              <CurrentLocation />
               {/* Add Link to trigger navigation instead of using locationService */}
               <Link to={'/foo'}>Navigate</Link>
             </>
@@ -202,6 +213,34 @@ describe('AppRootPage', () => {
 
     expect(await screen.findByText('Assistant onboarding fallback')).toBeVisible();
     expect(screen.queryByText('App not found')).not.toBeInTheDocument();
+  });
+
+  it('opens a retired app’s page in the app that replaced it, keeping the path and query', async () => {
+    jest.spyOn(console, 'error').mockImplementation();
+    getPluginSettingsMock.mockRejectedValue(
+      new Error('Unknown Plugin', { cause: { status: 404, data: { message: 'Plugin not found' } } })
+    );
+    jest.mocked(isAppPluginInstalled).mockResolvedValue(true);
+
+    renderUnderRouter('conversations?open=1', 'retired-plugin');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('current-location')).toHaveTextContent('/a/successor-plugin/conversations?open=1')
+    );
+    expect(isAppPluginInstalled).toHaveBeenCalledWith('successor-plugin');
+  });
+
+  it('shows App not found for a retired app when the app that replaced it is not installed either', async () => {
+    jest.spyOn(console, 'error').mockImplementation();
+    getPluginSettingsMock.mockRejectedValue(
+      new Error('Unknown Plugin', { cause: { status: 404, data: { message: 'Plugin not found' } } })
+    );
+    jest.mocked(isAppPluginInstalled).mockResolvedValue(false);
+
+    renderUnderRouter('conversations', 'retired-plugin');
+
+    expect(await screen.findByText('App not found')).toBeVisible();
+    expect(screen.getByTestId('current-location')).toHaveTextContent('/a/retired-plugin/conversations');
   });
 
   it('does not render a fallback for an unregistered plugin', async () => {
