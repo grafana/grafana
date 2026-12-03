@@ -47,6 +47,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -371,7 +372,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
 				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
-				{Kind: cascadedelete.ChildLibraryPanel, Lister: children, Deleter: deleter},
+				cascadedelete.NewLibraryPanelHandler(legacysql.NewDatabaseProvider(helper.GetEnv().SQLStore), helper.GetEnv().Cfg, helper.GetEnv().ResourceClient, clients, 0, 0),
 			},
 			Folders:   writer,
 			BatchSize: 2,

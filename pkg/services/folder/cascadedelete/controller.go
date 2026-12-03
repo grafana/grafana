@@ -86,7 +86,7 @@ func NewController(folders FolderGetter, r *Reconciler, limiter workqueue.TypedR
 }
 
 // NewDefaultController assembles the controller every entry point runs, so they cannot drift. It
-// deletes subfolders and dashboards, runs the extra handlers, then deletes migrated library panels.
+// deletes subfolders and dashboards, then runs the supplied handlers in order.
 func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, extra ...KindHandler) *Controller {
 	return NewDefaultControllerWithOptions(dyn, searcher, nil, extra...)
 }
@@ -99,9 +99,6 @@ func NewDefaultControllerWithOptions(dyn dynamic.Interface, searcher resourcepb.
 		{Kind: ChildDashboard, Lister: children, Deleter: clients},
 	}
 	handlers = append(handlers, extra...)
-	// Referenced panels can exhaust the delete budget on every retry. Run them last
-	// so a folder's rules can still be cleaned up while panel deletion is blocked.
-	handlers = append(handlers, KindHandler{Kind: ChildLibraryPanel, Lister: children, Deleter: clients})
 	r := &Reconciler{Handlers: handlers, Folders: clients}
 	return NewController(clients, r, nil, opts...)
 }

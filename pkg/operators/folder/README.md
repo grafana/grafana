@@ -4,7 +4,13 @@ Watches `Folder` objects and, for each terminating folder carrying the `folder.g
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
 
-Migrate library panels to unified storage before enabling async deletion for a tenant (including tenants already opted in when upgrading the controller). The controller discovers panels in unified search and deletes them through the dashboard API. A panel referenced by a surviving dashboard blocks folder deletion until that reference is removed.
+Library panels do not need to be migrated first. Before listing or deleting panels, the controller reads their storage mode through a session on the folder namespace’s legacy database. A successful `librarypanels migration` selects unified storage. Otherwise the session reader uses the operator’s `librarypanels.dashboard.grafana.app` `dualWriterMode` setting (legacy by default); it does not fetch config from the stack.
+
+- **Legacy:** list panels in the folder’s `library_element` rows and delete unreferenced panels there.
+- **Dual-write:** discover panels in legacy and delete the unified copy before deleting the legacy row, so failures can be retried.
+- **Unified:** discover panels in unified search and delete through the dashboard API. Stale SQL rows are ignored.
+
+A panel referenced by a surviving dashboard blocks completion until the reference is removed. A failed storage lookup also keeps the finalizer in place; an empty unified search is not proof that a legacy folder is empty.
 
 ## Permissions
 
@@ -31,7 +37,7 @@ The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.g
 
 ### The stack's legacy database
 
-Alert rules do not live in unified storage, so the controller deletes them by writing to each stack's own database instead of through an apiserver. This needs `[legacy_databases] servers` in the operator's config, including the hgapi `default` connection that maps a namespace to its server and schema, and an enterprise build that registers a provider for it. Without either the cascade covers unified storage alone and leaves alert rules behind; the kinds it does cover are named in a log line at startup. A provider that cannot be opened aborts startup rather than quietly skipping rules.
+Alert rules do not live in unified storage, so the controller deletes them by writing to each stack's own database instead of through an apiserver. This needs `[legacy_databases] servers` in the operator's config, including the hgapi `default` connection that maps a namespace to its server and schema, and an enterprise build that registers a provider for it. The same tenant database provider is required to resolve the library-panel mode, even for migrated tenants. Without a provider or a route to the tenant, folder deletion cannot finish. If using a database proxy, allow the controller to read `unifiedstorage_migration_log` and read and delete `library_element` rows. A provider that cannot be opened aborts startup.
 
 `[operator] legacy_db_list_timeout` (10s) bounds how long a listing call may run, so a shard that accepts queries but never answers cannot hold a cascade worker; `legacy_db_delete_timeout` does the same for the delete and is `0`, unbounded, because a folder's rules are deleted in one transaction.
 

@@ -154,15 +154,10 @@ func TestNewDefaultController_BlockedPanelBatchDoesNotStarveRules(t *testing.T) 
 		m.failDelete[names[i]] = blocked
 	}
 	search := &pagedSearcher{byResource: map[string][]string{libraryPanelGVR.Resource: names}}
-	c := NewDefaultController(nil, search, KindHandler{ChildAlertRule, m, m})
+	c := NewDefaultController(nil, search, KindHandler{ChildAlertRule, m, m}, KindHandler{ChildLibraryPanel, NewSearchChildLister(search), m})
 	t.Cleanup(c.ShutDown)
 	r := c.reconciler
 	r.Folders = m
-	for i := range r.Handlers {
-		if r.Handlers[i].Kind == ChildLibraryPanel {
-			r.Handlers[i].Deleter = m
-		}
-	}
 	res, err := reconcileOnce(t, r, m, "a")
 	require.ErrorIs(t, err, blocked)
 	require.Empty(t, m.rules, "a full batch of blocked panels must not starve rule cleanup")
@@ -170,7 +165,7 @@ func TestNewDefaultController_BlockedPanelBatchDoesNotStarveRules(t *testing.T) 
 	require.Contains(t, m.get("a").Finalizers, foldersv1.CascadeDeleteFinalizer)
 }
 
-func TestNewDefaultController_RunsExtraHandlersBeforeLibraryPanels(t *testing.T) {
+func TestNewDefaultController_AppendsExtraHandlersAfterTheDefaults(t *testing.T) {
 	kinds := func(c *Controller) (ks []ChildKind) {
 		for _, h := range c.reconciler.Handlers {
 			ks = append(ks, h.Kind)
@@ -179,10 +174,10 @@ func TestNewDefaultController_RunsExtraHandlersBeforeLibraryPanels(t *testing.T)
 	}
 	defaults := NewDefaultController(nil, nil)
 	t.Cleanup(defaults.ShutDown)
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, ChildLibraryPanel}, kinds(defaults))
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard}, kinds(defaults))
 	extended := NewDefaultController(nil, nil, KindHandler{Kind: kindTagged})
 	t.Cleanup(extended.ShutDown)
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged, ChildLibraryPanel}, kinds(extended))
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged}, kinds(extended))
 }
 
 func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *testing.T) {
@@ -203,7 +198,7 @@ func TestNewDefaultControllerWithOptions_PreservesHandlersRecoveryAndMetrics(t *
 	for _, h := range c.reconciler.Handlers {
 		kinds = append(kinds, h.Kind)
 	}
-	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged, ChildLibraryPanel}, kinds)
+	require.Equal(t, []ChildKind{ChildFolder, ChildDashboard, kindTagged}, kinds)
 }
 
 func TestReconcile_NoHandlersKeepsTheFolder(t *testing.T) {

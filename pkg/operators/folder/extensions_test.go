@@ -15,6 +15,10 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
+func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.KindHandler, func(), error) {
+	return cascadeHandlers(ctx, rt, nil, nil)
+}
+
 // withFactory sets the package-level factory for one test.
 func withFactory(t *testing.T, f LegacyDBFactory) {
 	t.Helper()
@@ -26,20 +30,24 @@ func withFactory(t *testing.T, f LegacyDBFactory) {
 func testRuntime(retention time.Duration) *runner.Runtime {
 	cfg := setting.NewCfg()
 	cfg.UnifiedAlerting.DeletedRuleRetention = retention
-	return &runner.Runtime{Cfg: cfg}
+	rt := &runner.Runtime{Cfg: cfg}
+	rt.SetDefaults("folder-controller-test")
+	return rt
 }
 
-func TestLegacyHandlers_NoneWithoutAFactory(t *testing.T) {
+func TestCascadeHandlers_NoFactoryBlocksPanelCleanup(t *testing.T) {
 	withFactory(t, nil)
 
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
-	require.Empty(t, handlers, "the cascade covers unified storage only")
+	require.Len(t, handlers, 1)
+	_, _, err = handlers[0].Lister.ListChildren(t.Context(), "stacks-3", "folder", cascadedelete.ChildLibraryPanel, 0, 10)
+	require.ErrorContains(t, err, "tenant legacy database required")
 	require.NotNil(t, closeDB, "callers defer this unconditionally")
 	closeDB()
 }
 
-func TestLegacyHandlers_NoneWhenTheFactoryReturnsNoProvider(t *testing.T) {
+func TestCascadeHandlers_NoProviderStillChecksPanels(t *testing.T) {
 	closed := false
 	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
 		return nil, func() { closed = true }, nil
@@ -47,7 +55,8 @@ func TestLegacyHandlers_NoneWhenTheFactoryReturnsNoProvider(t *testing.T) {
 
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
-	require.Empty(t, handlers, "an unconfigured legacy database turns the feature off")
+	require.Len(t, handlers, 1)
+	require.Equal(t, cascadedelete.ChildLibraryPanel, handlers[0].Kind)
 	closeDB()
 	require.True(t, closed, "the factory's closer still runs")
 }
@@ -60,7 +69,8 @@ func TestLegacyHandlers_AlertRuleHandlerWhenAProviderIsOpen(t *testing.T) {
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
 	defer closeDB()
-	require.Len(t, handlers, 1)
+	require.Len(t, handlers, 2)
+	require.Equal(t, cascadedelete.ChildLibraryPanel, handlers[1].Kind, "blocked panels must not starve rule cleanup")
 	require.Equal(t, cascadedelete.ChildAlertRule, handlers[0].Kind)
 	require.NotNil(t, handlers[0].Lister)
 	require.NotNil(t, handlers[0].Deleter)
@@ -134,7 +144,7 @@ func TestLegacyHandlers_NilCloserIsReplaced(t *testing.T) {
 
 	handlers, closeDB, err := legacyHandlers(t.Context(), testRuntime(time.Hour))
 	require.NoError(t, err)
-	require.Len(t, handlers, 1)
+	require.Len(t, handlers, 2)
 	require.NotNil(t, closeDB, "callers defer this unconditionally")
 	closeDB()
 }
