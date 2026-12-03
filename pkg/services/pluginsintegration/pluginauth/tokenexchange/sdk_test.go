@@ -14,6 +14,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/metadata"
 	"gopkg.in/ini.v1"
@@ -34,8 +35,8 @@ import (
 func TestSDKLocalTokenRoundTrip(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
 	for _, name := range []string{
-		appplugin.EnvVarGrafanaJWKS, appplugin.EnvVarGrafanaJWKSURL,
-		appplugin.EnvVarAPIAccessBearerToken, appplugin.EnvVarAPIAccessCAFile, appplugin.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
+		sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL,
+		sdkauth.EnvVarAPIAccessBearerToken, sdkauth.EnvVarAPIAccessCAFile, sdkauth.EnvVarAPIAccessInsecureTLS, //nolint:gosec,staticcheck // SA1019: includes a deprecated variable name; names, not credentials
 	} {
 		t.Setenv(name, "")
 	}
@@ -81,9 +82,9 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 				})
 			}))
 			defer api.Close()
-			t.Setenv(appplugin.EnvVarAPIAccessRouterURL, api.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessTokenExchangeURL, signer.URL)
-			t.Setenv(appplugin.EnvVarAPIAccessCAPToken, capToken)
+			t.Setenv(sdkauth.EnvVarAPIAccessRouterURL, api.URL)
+			t.Setenv(sdkauth.EnvVarAPIAccessTokenExchangeURL, signer.URL)
+			t.Setenv(sdkauth.EnvVarAPIAccessCAPToken, capToken)
 			kubeConfig, err := appplugin.BuildKubeConfig(*testManifest)
 			require.NoError(t, err)
 			client, err := rest.HTTPClientFor(kubeConfig)
