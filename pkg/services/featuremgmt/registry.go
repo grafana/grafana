@@ -290,6 +290,14 @@ var (
 			Generate:        Generate{LegacyGo: true, React: true},
 		},
 		{
+			Name:        "provisioning.changeSetAuthz",
+			Description: `Selects how provisioning authorizes the resource changes of files API requests and of move and delete jobs. One of "disabled", "shadow" or "enabled"; any other value means "disabled"`,
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaAppPlatformSquad,
+			Expression:  "disabled",
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "appPlatform.sdkNatsInformers",
 			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,

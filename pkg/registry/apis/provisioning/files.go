@@ -182,8 +182,21 @@ func (c *filesConnector) createDualReadWriter(ctx context.Context, repo reposito
 	}
 
 	folders := resources.NewFolderManager(readWriter, folderClient, resources.NewEmptyFolderTree(), folderGVK)
-	authorizer := resources.NewFilesAuthorizer(repo.Config(), readWriter, c.strictAccess, c.access, clients, folders)
+	authorizer := c.newFilesAuthorizer(ctx, repo.Config(), readWriter, clients, folders)
 	return resources.NewDualReadWriter(readWriter, parser, folders, authorizer, c.maxFileSize), authorizer, nil
+}
+
+// newFilesAuthorizer returns the authorizer of a files request for the mode of the
+// provisioning.changeSetAuthz feature flag.
+func (c *filesConnector) newFilesAuthorizer(ctx context.Context, cfg *provisioning.Repository, readWriter repository.ReaderWriter, clients resources.ResourceClients, folders resources.FolderAncestorFinder) resources.Authorizer {
+	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
+	case changeSetAuthzShadow, changeSetAuthzEnabled:
+		// The change set authorizer is not wired in yet, so these modes use the existing
+		// authorizer, as disabled does.
+		fallthrough
+	default:
+		return resources.NewFilesAuthorizer(cfg, readWriter, c.strictAccess, c.access, clients, folders)
+	}
 }
 
 // parseRequestOptions extracts options from the HTTP request.
