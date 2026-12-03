@@ -33,7 +33,7 @@ export interface FiltersOverviewState {
   defaultValuesByKey: Record<string, string>;
 }
 
-export interface FiltersOverviewActions {
+interface FiltersOverviewActions {
   toggleGroup: (group: string, isOpen: boolean) => void;
   setOperator: (key: string, operator: string) => void;
   setSingleValue: (key: string, value: string) => void;

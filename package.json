@@ -213,7 +213,7 @@
     "jest-watch-typeahead": "^2.2.2",
     "jimp": "^1.6.0",
     "json-schema-to-typescript": "15.0.4",
-    "knip": "^6.14.2",
+    "knip": "^6.49.0",
     "madge": "^8.0.0",
     "memfs": "^3.5.3",
     "monocart-coverage-reports": "2.12.6",

@@ -69,10 +69,6 @@ export const getHeatmapTransformer: () => SynchronousDataTransformerInfo<Heatmap
   },
 });
 
-function parseNumeric(v?: string | null) {
-  return v === '+Inf' ? Infinity : v === '-Inf' ? -Infinity : +(v ?? 0);
-}
-
 /**
  * Calculate the expansion factor from adjacent bucket values.
  * This is used to estimate the size/bound of the next bucket based on the spacing of existing buckets.
@@ -94,10 +90,6 @@ export function calculateBucketFactor(bucketValues: number[], defaultFactor = 1.
   }
 
   return defaultFactor;
-}
-
-export function sortAscStrInf(aName?: string | null, bName?: string | null) {
-  return parseNumeric(aName) - parseNumeric(bName);
 }
 
 export interface HeatmapRowsCustomMeta {
@@ -321,41 +313,6 @@ export function rowsToCellsHeatmap(opts: RowsHeatmapOptions): DataFrame {
     },
     fields,
   };
-}
-
-// Sorts frames ASC by numeric bucket name and de-accumulates values in each frame's Value field [1]
-// similar to Prometheus result_transformer.ts -> transformToHistogramOverTime()
-export function prepBucketFrames(frames: DataFrame[]): DataFrame[] {
-  frames = frames.slice();
-
-  // sort ASC by frame.name (Prometheus bucket bound)
-  // or use frame.fields[1].config.displayNameFromDS ?
-  frames.sort((a, b) => sortAscStrInf(a.name, b.name));
-
-  // cumulative counts
-  const counts = frames.map((frame) => frame.fields[1].values.slice());
-
-  // de-accumulate
-  counts.reverse();
-  counts.forEach((bucketCounts, bi) => {
-    if (bi < counts.length - 1) {
-      for (let i = 0; i < bucketCounts.length; i++) {
-        bucketCounts[i] -= counts[bi + 1][i];
-      }
-    }
-  });
-  counts.reverse();
-
-  return frames.map((frame, i) => ({
-    ...frame,
-    fields: [
-      frame.fields[0],
-      {
-        ...frame.fields[1],
-        values: counts[i],
-      },
-    ],
-  }));
 }
 
 interface HeatmapCalculationOptionsWithTimeRange extends HeatmapCalculationOptions {
