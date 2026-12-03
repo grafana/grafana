@@ -316,6 +316,21 @@ func TestCascadeDelete_FailedDeleteKeepsTheStatusThatWasAlreadyThere(t *testing.
 	require.Equal(t, &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"dashboards/d1: boom"}}, store.existing["root"].Status.CascadeDelete)
 }
 
+func TestCascadeDelete_FailedDeleteClearsTheRequesterAfterTheFolderIsEdited(t *testing.T) {
+	setRequesterToggles(t, true)
+	store, _, s := newRequesterStore()
+	store.deleteErr = errors.New("boom")
+	store.afterDelete = func() {
+		edited := store.existing["root"].DeepCopy()
+		edited.ResourceVersion = "99"
+		store.existing["root"] = edited
+	}
+
+	_, _, err := s.Delete(requesterCtx(requesterUser), "root", nil, forceDelete())
+	require.Error(t, err)
+	require.Nil(t, store.existing["root"].Status.CascadeDelete, "an edit since the stamp does not keep the requester")
+}
+
 func TestCascadeDelete_ClearRunsAfterTheRequestIsCancelledButIsBounded(t *testing.T) {
 	setRequesterToggles(t, true)
 	store, status, s := newRequesterStore()

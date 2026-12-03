@@ -32,7 +32,7 @@ func cascadeDeleteRequesterOf(user identity.Requester) *foldersv1.FolderCascadeD
 // recordCascadeDeleteRequester writes the requester (nil clears it) through the status subresource,
 // pinned to f's version. ctx must carry the service identity.
 func (s *cascadeDeleteStorage) recordCascadeDeleteRequester(ctx context.Context, f *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) (*foldersv1.Folder, error) {
-	res, err := s.updateCascadeDeleteRequester(ctx, f, func(obj *foldersv1.Folder) {
+	res, err := s.updateCascadeDeleteRequester(ctx, f, true, func(obj *foldersv1.Folder) {
 		if obj.Status.CascadeDelete == nil {
 			obj.Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{}
 		}
@@ -48,9 +48,10 @@ func (s *cascadeDeleteStorage) recordCascadeDeleteRequester(ctx context.Context,
 	return stamped, nil
 }
 
-// clearCascadeDeleteRequester undoes a stamp after a failed delete.
+// clearCascadeDeleteRequester undoes a stamp after a failed delete. It is not pinned to the version, so an edit
+// made since the stamp does not leave the requester on a live folder.
 func (s *cascadeDeleteStorage) clearCascadeDeleteRequester(ctx context.Context, stamped *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) error {
-	_, err := s.updateCascadeDeleteRequester(ctx, stamped, func(obj *foldersv1.Folder) {
+	_, err := s.updateCascadeDeleteRequester(ctx, stamped, false, func(obj *foldersv1.Folder) {
 		if obj.Status.CascadeDelete != nil && obj.Status.CascadeDelete.Requester != nil && *obj.Status.CascadeDelete.Requester == *requester {
 			obj.Status.CascadeDelete.Requester = nil
 		}
@@ -58,10 +59,10 @@ func (s *cascadeDeleteStorage) clearCascadeDeleteRequester(ctx context.Context, 
 	return err
 }
 
-func (s *cascadeDeleteStorage) updateCascadeDeleteRequester(ctx context.Context, f *foldersv1.Folder, mutate func(*foldersv1.Folder)) (runtime.Object, error) {
+func (s *cascadeDeleteStorage) updateCascadeDeleteRequester(ctx context.Context, f *foldersv1.Folder, pinVersion bool, mutate func(*foldersv1.Folder)) (runtime.Object, error) {
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, _, oldObj runtime.Object) (runtime.Object, error) {
 		cur, ok := oldObj.(*foldersv1.Folder)
-		if !ok || cur.UID != f.UID || cur.ResourceVersion != f.ResourceVersion {
+		if !ok || cur.UID != f.UID || (pinVersion && cur.ResourceVersion != f.ResourceVersion) {
 			return nil, apierrors.NewConflict(foldersv1.FolderResourceInfo.GroupResource(), f.Name, errors.New("the folder changed"))
 		}
 		obj := cur.DeepCopy()
