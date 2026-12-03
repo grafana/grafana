@@ -76,6 +76,21 @@ func TestRBACSync_SyncPermission(t *testing.T) {
 	}
 }
 
+func TestRBACSync_SyncPermissionsWithoutOrgStoresGlobalPermissions(t *testing.T) {
+	s := setupTestEnv(t)
+	ident := &authn.Identity{
+		ID: "2", Type: claims.TypeUser, OrgID: accesscontrol.NoOrgID,
+		ClientParams: authn.ClientParams{SyncPermissions: true},
+	}
+
+	err := s.SyncPermissionsHook(t.Context(), ident, &authn.Request{})
+	require.NoError(t, err)
+
+	require.Contains(t, ident.Permissions, int64(accesscontrol.GlobalOrgID))
+	require.NotContains(t, ident.Permissions, int64(accesscontrol.NoOrgID))
+	require.Contains(t, ident.Permissions[int64(accesscontrol.GlobalOrgID)], accesscontrol.ActionUsersRead)
+}
+
 func TestRBACSync_FetchPermissions(t *testing.T) {
 	type testCase struct {
 		name                string
