@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
-import { standardEditorsRegistry, standardFieldConfigEditorRegistry, ThresholdsMode } from '@grafana/data';
+import { identityOverrideProcessor, standardEditorsRegistry, standardFieldConfigEditorRegistry, ThresholdsMode } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { VizPanel } from '@grafana/scenes';
@@ -76,6 +76,9 @@ const plugin = getPanelPlugin({
         keywords: ['Hide value'],
         category: ['Cell options'],
         editor: () => null,
+        override: () => null,
+        process: identityOverrideProcessor,
+        shouldApply: () => true,
       });
   },
 });
