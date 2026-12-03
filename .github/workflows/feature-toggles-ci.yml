@@ -1,8 +1,6 @@
 name: Feature toggles CI
 
 on:
-  push:
-    branches: ['yaelle/feature-backlog-review-detection']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
@@ -27,11 +25,11 @@ jobs:
   backlog-review-detection:
     name: Remind about Dashboards feature backlog review
     continue-on-error: true
-    if: github.repository == 'grafana/grafana' && github.event_name == 'push'
+    if: github.repository == 'grafana/grafana' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -46,8 +44,8 @@ jobs:
       - name: Detect feature shipments and send the reminder
         uses: actions/github-script@v8
         env:
-          REVIEW_PR_NUMBER: '139532'
-          SEND_REVIEW_MESSAGE: 'false'
+          REVIEW_PR_NUMBER: ${{ inputs.pr_number }}
+          SEND_REVIEW_MESSAGE: ${{ github.event_name == 'pull_request' || inputs.send_message }}
         with:
           script: |
             const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
@@ -55,7 +53,7 @@ jobs:
 
   detect-changes:
     # Run on `grafana/grafana` main branch, or on pull requests to prevent double-running on mirrors
-    if: github.event_name == 'pull_request'
+    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))
     name: Detect whether code changed
     runs-on: ubuntu-arm64-small
     permissions:
