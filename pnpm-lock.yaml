@@ -2440,9 +2440,6 @@ importers:
       '@tanstack/react-virtual':
         specifier: ^3.5.1
         version: 3.14.29(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@types/jquery':
-        specifier: ^3.5.33
-        version: 3.5.33
       '@types/lodash':
         specifier: ^4.17.25
         version: 4.17.28
@@ -2473,9 +2470,6 @@ importers:
       is-hotkey:
         specifier: ^0.2.0
         version: 0.2.1
-      jquery:
-        specifier: ^3.7.1
-        version: 3.7.1
       lodash:
         specifier: ^4.17.23
         version: 4.18.1
@@ -2612,6 +2606,9 @@ importers:
       '@types/jest':
         specifier: 29.5.14
         version: 29.5.14
+      '@types/jquery':
+        specifier: ^3.5.33
+        version: 3.5.33
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -2660,6 +2657,9 @@ importers:
       fs-extra:
         specifier: ^11.4.0
         version: 11.4.1
+      jquery:
+        specifier: ^3.7.1
+        version: 3.7.1
       msw:
         specifier: ^2.10.2
         version: 2.10.4(@types/node@26.6.11)(@typescript/typescript6@6.0.2)
