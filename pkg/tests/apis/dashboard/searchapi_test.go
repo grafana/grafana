@@ -46,7 +46,7 @@ func TestIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
 // or without the restatement. That rule is covered by unit tests on the chain.
 func testIntegrationSearchAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,

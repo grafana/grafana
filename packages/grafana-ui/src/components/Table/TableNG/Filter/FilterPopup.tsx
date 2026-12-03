@@ -9,6 +9,7 @@ import { DateRangeFilter } from './DateRangeFilter';
 import { FilterPopupLayout } from './FilterPopupLayout';
 import { NumericRangeFilter } from './NumericRangeFilter';
 import { StringMatchingFilter } from './StringMatchingFilter';
+import { hasNonNumericMappedText } from './utils';
 
 export interface FilterPopupProps {
   stateKey?: string;
@@ -99,6 +100,9 @@ const FilterPopupEditor = memo((props: FilterPopupProps) => {
           </FilterPopupLayout>
         );
       case FieldType.number:
+        if (hasNonNumericMappedText(field)) {
+          break;
+        }
         return (
           <FilterPopupLayout containerRef={containerRef} onKeyDown={handleKeyDown}>
             <NumericRangeFilter {...rangeProps} />

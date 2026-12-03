@@ -24,7 +24,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	authtypes "github.com/grafana/authlib/types"
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -32,7 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/util"
 )
 
-var annotationGR = annotationV0.AnnotationKind().GroupVersionResource().GroupResource()
+var annotationGR = annotationv1beta1.AnnotationKind().GroupVersionResource().GroupResource()
 
 // maxSafeJSInt is 2^52 - 1. IDs are masked to this range so they remain
 // lossless when serialised to JSON and consumed by JavaScript.
@@ -43,10 +43,14 @@ const maxSafeJSInt = (1 << 52) - 1
 // TODO: determine appropriate future bound and maybe make configurable.
 const maxFutureWindow = 7 * 24 * time.Hour
 
-var errInternal = errutil.Internal("annotation.internal", errutil.WithPublicMessage("an internal error occurred"))
+var (
+	errInternal = errutil.Internal("annotation.internal", errutil.WithPublicMessage("an internal error occurred"))
+	errCanceled = errutil.ClientClosedRequest("annotation.canceled", errutil.WithPublicMessage("request canceled"))
+)
 
 // toAPIError returns a client-safe version of err. Wrapped status errors are
-// not trusted, because their status describes a dependency call.
+// not trusted, because their status describes a dependency call. A cancellation
+// becomes 499, so an abandoned request is not counted as a server error.
 func toAPIError(err error, name string) error {
 	if err == nil {
 		return nil
@@ -61,6 +65,8 @@ func toAPIError(err error, name string) error {
 		}
 	}
 	switch {
+	case isCanceledErr(err):
+		return errCanceled.Errorf("%w", err)
 	case errors.Is(err, ErrNotFound):
 		return apierrors.NewNotFound(annotationGR, name)
 	case errors.Is(err, ErrAlreadyExists):
@@ -125,7 +131,7 @@ type k8sRESTAdapter struct {
 }
 
 func (s *k8sRESTAdapter) New() runtime.Object {
-	return annotationV0.AnnotationKind().ZeroValue()
+	return annotationv1beta1.AnnotationKind().ZeroValue()
 }
 
 func (s *k8sRESTAdapter) Destroy() {
@@ -153,7 +159,7 @@ func (s *k8sRESTAdapter) GetSingularName() string {
 }
 
 func (s *k8sRESTAdapter) NewList() runtime.Object {
-	return annotationV0.AnnotationKind().ZeroListValue()
+	return annotationv1beta1.AnnotationKind().ZeroListValue()
 }
 
 func (s *k8sRESTAdapter) ConvertToTable(ctx context.Context, object runtime.Object, tableOptions runtime.Object) (*metav1.Table, error) {
@@ -211,14 +217,14 @@ func (s *k8sRESTAdapter) List(ctx context.Context, options *internalversion.List
 	if err != nil {
 		return nil, err
 	}
-	filtered := make([]annotationV0.Annotation, 0, len(result.Items))
+	filtered := make([]annotationv1beta1.Annotation, 0, len(result.Items))
 	for i, anno := range result.Items {
 		if allowed[i] {
 			filtered = append(filtered, anno)
 		}
 	}
 
-	return &annotationV0.AnnotationList{
+	return &annotationv1beta1.AnnotationList{
 		Items:    filtered,
 		ListMeta: metav1.ListMeta{Continue: result.Continue},
 	}, nil
@@ -279,7 +285,7 @@ func (s *k8sRESTAdapter) Create(ctx context.Context,
 		return nil, apierrors.NewBadRequest("annotations do not support dry-run")
 	}
 
-	annotation, ok := obj.(*annotationV0.Annotation)
+	annotation, ok := obj.(*annotationv1beta1.Annotation)
 	if !ok {
 		return nil, apierrors.NewInternalError(fmt.Errorf("expected *Annotation, got %T", obj))
 	}
@@ -360,7 +366,7 @@ func (s *k8sRESTAdapter) Update(ctx context.Context,
 		return nil, false, err
 	}
 
-	resource, ok := obj.(*annotationV0.Annotation)
+	resource, ok := obj.(*annotationv1beta1.Annotation)
 	if !ok {
 		return nil, false, apierrors.NewInternalError(fmt.Errorf("expected *Annotation, got %T", obj))
 	}
@@ -550,7 +556,7 @@ func parseLabelSelector(ls labels.Selector) (labelFilters, error) {
 	return f, nil
 }
 
-func (s *k8sRESTAdapter) validateAnnotation(anno *annotationV0.Annotation) error {
+func (s *k8sRESTAdapter) validateAnnotation(anno *annotationv1beta1.Annotation) error {
 	if err := s.validateScopeCount(anno); err != nil {
 		return err
 	}
@@ -567,7 +573,7 @@ func (s *k8sRESTAdapter) validateAnnotation(anno *annotationV0.Annotation) error
 	return validateMetadata(anno)
 }
 
-func (s *k8sRESTAdapter) validateScopeCount(a *annotationV0.Annotation) error {
+func (s *k8sRESTAdapter) validateScopeCount(a *annotationv1beta1.Annotation) error {
 	if len(a.Spec.Scopes) > s.maxScopeCount {
 		return apierrors.NewBadRequest(fmt.Sprintf(
 			"too many scopes: %d (max allowed %d)", len(a.Spec.Scopes), s.maxScopeCount))
@@ -576,7 +582,7 @@ func (s *k8sRESTAdapter) validateScopeCount(a *annotationV0.Annotation) error {
 }
 
 // validateUpdate rejects updates that attempt to modify immutable fields
-func validateUpdate(existing, updated *annotationV0.Annotation) error {
+func validateUpdate(existing, updated *annotationv1beta1.Annotation) error {
 	if existing.Spec.Time != updated.Spec.Time {
 		return apierrors.NewBadRequest(fmt.Sprintf("%v: time is immutable", ErrInvalidInput))
 	}
@@ -592,7 +598,7 @@ func validateUpdate(existing, updated *annotationV0.Annotation) error {
 	return nil
 }
 
-func (s *k8sRESTAdapter) validateTimes(anno *annotationV0.Annotation) error {
+func (s *k8sRESTAdapter) validateTimes(anno *annotationv1beta1.Annotation) error {
 	if anno.Spec.Time <= 0 {
 		return apierrors.NewBadRequest(fmt.Sprintf("%v: time is required and must be positive", ErrInvalidInput))
 	}
@@ -624,7 +630,7 @@ func (s *k8sRESTAdapter) validateTimes(anno *annotationV0.Annotation) error {
 	return nil
 }
 
-func validateMetadata(anno *annotationV0.Annotation) error {
+func validateMetadata(anno *annotationv1beta1.Annotation) error {
 	if anno.Name == "" && anno.GenerateName == "" {
 		return apierrors.NewBadRequest("metadata.name or metadata.generateName is required")
 	}

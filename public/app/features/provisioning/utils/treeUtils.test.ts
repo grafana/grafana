@@ -1,14 +1,16 @@
 import { type ResourceListItem } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { type TreeItem } from '../types';
 
 import {
   buildTree,
-  filterByStatusCategories,
+  filterByStatusAndResources,
   filterTree,
   flattenTree,
   getIconName,
-  getItemType,
+  getTreeItemKind,
+  getTypeLabel,
   getStatus,
   getStatusCategory,
   mergeFilesAndResources,
@@ -128,6 +130,25 @@ describe('mergeFilesAndResources', () => {
     expect(result[0].path).toBe('dashboards/my-dashboard.json');
   });
 
+  it('should merge a folder resource whose path has a trailing slash into the folder inferred from files', () => {
+    const files = [{ path: 'dashboards/_folder.json', hash: 'meta' }];
+    const folder = { ...mockFolderResource, path: 'dashboards/' };
+
+    const result = mergeFilesAndResources(files, [folder]);
+
+    expect(result.map((r) => r.path).sort()).toEqual(['dashboards', 'dashboards/_folder.json']);
+    expect(result.find((r) => r.path === 'dashboards')?.resource).toBe(folder);
+  });
+
+  it('should keep the root folder resource with empty path', () => {
+    const rootFolder = { ...mockFolderResource, path: '' };
+
+    const result = mergeFilesAndResources([], [rootFolder, mockResource]);
+
+    expect(result).toHaveLength(2);
+    expect(result.find((r) => r.path === '')?.resource).toBe(rootFolder);
+  });
+
   it('should handle folder in resources but not in files', () => {
     const files = [
       {
@@ -171,61 +192,68 @@ describe('mergeFilesAndResources', () => {
   });
 });
 
-describe('getItemType', () => {
-  it('should return Dashboard for dashboard resources', () => {
-    const result = getItemType('dashboards/test.json', mockResource);
+describe('getTreeItemKind', () => {
+  it('should return the dashboard kind for dashboard resources', () => {
+    const result = getTreeItemKind('dashboards/test.json', mockResource);
 
-    expect(result).toBe('Dashboard');
+    expect(result).toBe(CORE_KINDS.dashboard);
   });
 
-  it('should return Folder for folder resources', () => {
-    const result = getItemType('dashboards', mockFolderResource);
+  it('should return the folder kind for folder resources', () => {
+    const result = getTreeItemKind('dashboards', mockFolderResource);
 
-    expect(result).toBe('Folder');
+    expect(result).toBe(CORE_KINDS.folder);
   });
 
-  it('should return Playlist for playlist resources', () => {
-    const result = getItemType('my-playlist.json', mockPlaylistResource);
+  it('should return the playlist kind for playlist resources', () => {
+    const result = getTreeItemKind('my-playlist.json', mockPlaylistResource);
 
-    expect(result).toBe('Playlist');
+    expect(result).toBe(CORE_KINDS.playlist);
   });
 
-  it('should return File for unsynced files regardless of extension', () => {
-    const result = getItemType('some/path/file.json', undefined);
-
-    expect(result).toBe('File');
+  it('should return the folder kind for a path without an extension or resource', () => {
+    expect(getTreeItemKind('some/path', undefined)).toBe(CORE_KINDS.folder);
   });
 
-  it('should return File for non-JSON paths without resource', () => {
-    const result = getItemType('some/path/file.txt', undefined);
-
-    expect(result).toBe('File');
+  it('should return no kind for unsynced files regardless of extension', () => {
+    expect(getTreeItemKind('some/path/file.json', undefined)).toBeUndefined();
+    expect(getTreeItemKind('some/path/file.txt', undefined)).toBeUndefined();
   });
 
-  it('should return File when resource type is unknown', () => {
+  it('should return no kind when resource type is unknown', () => {
     const unknownResource = {
       ...mockResource,
       resource: 'unknown-type',
     };
 
-    const result = getItemType('some/path', unknownResource);
+    const result = getTreeItemKind('some/path', unknownResource);
 
-    expect(result).toBe('File');
+    expect(result).toBeUndefined();
+  });
+
+  it('should return no kind when the resource name belongs to another group', () => {
+    const otherGroup = { ...mockResource, group: 'dashboardv2.example.app' };
+
+    expect(getTreeItemKind('dashboards/test.json', otherGroup)).toBeUndefined();
   });
 });
 
 describe('getIconName', () => {
-  it('should return the icon for a known resource-backed item type', () => {
-    expect(getIconName('Dashboard')).toBe('apps');
-    expect(getIconName('Folder')).toBe('folder');
+  it('should return the icon of the item kind', () => {
+    expect(getIconName({ kind: CORE_KINDS.dashboard })).toBe('apps');
+    expect(getIconName({ kind: CORE_KINDS.folder })).toBe('folder');
+    expect(getIconName({ kind: CORE_KINDS.playlist })).toBe('presentation-play');
   });
 
-  it('should return the icon for a playlist item type', () => {
-    expect(getIconName('Playlist')).toBe('presentation-play');
+  it('should fall back to the file icon for an item without a kind', () => {
+    expect(getIconName({})).toBe('file-alt');
   });
+});
 
-  it('should fall back to the file icon for the non-resource File type', () => {
-    expect(getIconName('File')).toBe('file-alt');
+describe('getTypeLabel', () => {
+  it('should return the label of the kind, or File for an item without a kind', () => {
+    expect(getTypeLabel({ kind: CORE_KINDS.librarypanel })).toBe('Library panel');
+    expect(getTypeLabel({})).toBe('File');
   });
 });
 
@@ -261,6 +289,23 @@ describe('getStatus', () => {
 });
 
 describe('buildTree', () => {
+  it('should key the resources of a collection kind by its collection group', () => {
+    const mergedItems = ['prometheus', 'loki'].map((plugin) => ({
+      path: `${plugin}.json`,
+      resource: {
+        ...mockResource,
+        path: `${plugin}.json`,
+        group: `${plugin}.datasource.grafana.app`,
+        resource: 'datasources',
+      },
+    }));
+
+    expect(buildTree(mergedItems).map((item) => item.resourceKey)).toEqual([
+      'datasource.grafana.app/datasources',
+      'datasource.grafana.app/datasources',
+    ]);
+  });
+
   it('should build tree with folder hierarchy', () => {
     const mergedItems = [
       { path: 'folder', file: { path: 'folder', hash: '' } },
@@ -271,10 +316,10 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].path).toBe('folder');
     expect(result[0].children).toHaveLength(1);
-    expect(result[0].children[0].type).toBe('Folder');
+    expect(result[0].children[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].children[0].path).toBe('folder/subfolder');
   });
 
@@ -290,7 +335,7 @@ describe('buildTree', () => {
     expect(result[0].path).toBe('folder');
     expect(result[0].children).toHaveLength(1);
     expect(result[0].children[0].path).toBe('folder/file.txt');
-    expect(result[0].children[0].type).toBe('File');
+    expect(result[0].children[0].kind).toBeUndefined();
   });
 
   it('should sort folders before files', () => {
@@ -303,9 +348,9 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     expect(result).toHaveLength(2);
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].title).toBe('folder');
-    expect(result[1].type).toBe('File');
+    expect(result[1].kind).toBeUndefined();
     expect(result[1].title).toBe('file.txt');
   });
 
@@ -322,6 +367,14 @@ describe('buildTree', () => {
     expect(result[0].title).toBe('apple.json');
     expect(result[1].title).toBe('mango.json');
     expect(result[2].title).toBe('zebra.json');
+  });
+
+  it('should type a directory inferred from file paths as a folder even with a dot in its name', () => {
+    const merged = mergeFilesAndResources([{ path: 'team.v2/dash.json', hash: 'h1' }], []);
+
+    const result = buildTree(merged);
+
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
   });
 
   it('should treat a nested item as a root when its parent folder is absent', () => {
@@ -345,7 +398,33 @@ describe('buildTree', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].path).toBe('root-file.txt');
-    expect(result[0].type).toBe('File');
+    expect(result[0].kind).toBeUndefined();
+  });
+
+  describe('root folder', () => {
+    const root = { path: '', resource: { ...mockFolderResource, path: '' } };
+
+    it('should nest a top-level item under the root folder', () => {
+      const result = buildTree([root, { path: 'a.json', file: { path: 'a.json', hash: 'h1' } }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].children.map((child) => child.path)).toEqual(['a.json']);
+    });
+
+    it('should nest an item with an absent parent under the root folder', () => {
+      const result = buildTree([root, { path: 'orphan/a.json', file: { path: 'orphan/a.json', hash: 'h1' } }]);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].children.map((child) => child.path)).toEqual(['orphan/a.json']);
+    });
+
+    it('should mark the root folder synced without a file', () => {
+      expect(buildTree([root])[0].status).toBe('synced');
+    });
+
+    it('should not flag the root folder for missing folder metadata', () => {
+      expect(buildTree([root])[0].missingFolderMetadata).toBeUndefined();
+    });
   });
 
   it('should handle deeply nested paths', () => {
@@ -368,7 +447,7 @@ describe('buildTree', () => {
     const expectedPaths = ['a', 'a/b', 'a/b/c', 'a/b/c/d', 'a/b/c/d/e'];
     for (let i = 0; i < expectedPaths.length; i++) {
       expect(current.path).toBe(expectedPaths[i]);
-      expect(current.type).toBe('Folder');
+      expect(current.kind).toBe(CORE_KINDS.folder);
       if (i < expectedPaths.length - 1) {
         current = current.children[0];
       }
@@ -378,7 +457,7 @@ describe('buildTree', () => {
     const lastFolder = current;
     expect(lastFolder.children).toHaveLength(1);
     expect(lastFolder.children[0].path).toBe('a/b/c/d/e/file.txt');
-    expect(lastFolder.children[0].type).toBe('File');
+    expect(lastFolder.children[0].kind).toBeUndefined();
   });
 
   it('should handle empty input', () => {
@@ -441,7 +520,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('File');
+    expect(result[0].kind).toBeUndefined();
     expect(result[0].status).toBe('pending');
   });
 
@@ -464,7 +543,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Playlist');
+    expect(result[0].kind).toBe(CORE_KINDS.playlist);
     expect(result[0].status).toBe('synced');
   });
 
@@ -479,7 +558,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Playlist');
+    expect(result[0].kind).toBe(CORE_KINDS.playlist);
     expect(result[0].status).toBe('pending');
   });
 
@@ -505,7 +584,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].resourceName).toBe('folder-uid');
     expect(result[0].status).toBe('synced');
   });
@@ -528,7 +607,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].resourceName).toBe('folder-uid');
     expect(result[0].status).toBe('pending');
   });
@@ -587,7 +666,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].status).toBe('pending');
   });
 
@@ -600,7 +679,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].resourceName).toBe('folder-uid');
     expect(result[0].status).toBe('pending');
   });
@@ -624,7 +703,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].resourceName).toBe('folder-uid');
     expect(result[0].status).toBe('synced');
   });
@@ -641,7 +720,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].missingFolderMetadata).toBe(true);
   });
 
@@ -658,11 +737,23 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].missingFolderMetadata).toBe(false);
   });
 
-  it('should mark _folder.json synced when its hash matches the parent folder resource hash', () => {
+  it('should hide _folder.json and point its folder at it', () => {
+    const mergedItems = [
+      { path: 'dashboards', file: { path: 'dashboards', hash: '' }, resource: mockFolderResource },
+      { path: 'dashboards/_folder.json', file: { path: 'dashboards/_folder.json', size: '200', hash: 'meta123' } },
+    ];
+
+    const result = buildTree(mergedItems);
+
+    expect(result[0].children).toHaveLength(0);
+    expect(result[0].metadataPath).toBe('dashboards/_folder.json');
+  });
+
+  it('should mark the folder synced when its hash matches the parent folder resource hash', () => {
     // The folder resource hash IS the synced metadata hash, so _folder.json is compared
     // against its parent folder's resource hash (not its own resource — it has none).
     const syncedDashboard = { ...mockResource, hash: 'matching-hash' };
@@ -681,15 +772,13 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].status).toBe('synced');
-    const metadataNode = result[0].children.find((c) => c.path === 'dashboards/_folder.json');
-    expect(metadataNode?.status).toBe('synced');
   });
 
-  it('should mark _folder.json and parent folder pending when _folder.json was updated remotely', () => {
+  it('should mark parent folder pending when _folder.json was updated remotely', () => {
     // File hash differs from the folder resource hash → metadata file was updated in the
-    // remote repo but not yet synced. Both the file row and the parent folder must reflect this.
+    // remote repo but not yet synced. The parent folder must reflect this.
     const syncedDashboard = { ...mockResource, hash: 'matching-hash' };
     const mergedItems = [
       { path: 'dashboards', file: { path: 'dashboards', hash: '' }, resource: mockFolderResource },
@@ -707,11 +796,9 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     expect(result[0].status).toBe('pending');
-    const metadataNode = result[0].children.find((c) => c.path === 'dashboards/_folder.json');
-    expect(metadataNode?.status).toBe('pending');
   });
 
-  it('should mark _folder.json and parent folder pending when _folder.json was added but folder has no metadata hash yet', () => {
+  it('should mark parent folder pending when _folder.json was added but folder has no metadata hash yet', () => {
     // File present in repo but parent folder resource has empty hash → freshly added,
     // not yet reflected on the resource.
     const folderWithoutMetadataHash = { ...mockFolderResource, hash: '' };
@@ -732,8 +819,6 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     expect(result[0].status).toBe('pending');
-    const metadataNode = result[0].children.find((c) => c.path === 'dashboards/_folder.json');
-    expect(metadataNode?.status).toBe('pending');
   });
 
   it('should mark parent folder pending when _folder.json was removed remotely but folder resource still has metadata hash', () => {
@@ -751,7 +836,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].missingFolderMetadata).toBe(true);
     expect(result[0].status).toBe('pending');
   });
@@ -772,15 +857,14 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].missingFolderMetadata).toBe(true);
     expect(result[0].status).toBe('synced');
   });
 
-  it('should mark _folder.json and inferred parent folder pending when parent has no resource', () => {
+  it('should mark inferred parent folder pending when parent has no resource', () => {
     // Matrix row 6: parent folder is inferred from file paths but not yet provisioned
-    // (no resource), so getFolderMetadataResourceHash returns undefined → pending row,
-    // pending folder via child propagation.
+    // (no resource), so getFolderMetadataResourceHash returns undefined → pending folder.
     const syncedDashboard = { ...mockResource, hash: 'matching-hash' };
     const mergedItems = [
       // Inferred folder (no resource) — same shape mergeFilesAndResources produces.
@@ -799,11 +883,9 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     const folder = result.find((n) => n.path === 'dashboards');
-    expect(folder?.type).toBe('Folder');
+    expect(folder?.kind).toBe(CORE_KINDS.folder);
     expect(folder?.resourceName).toBeUndefined();
     expect(folder?.status).toBe('pending');
-    const metadataNode = folder?.children.find((c) => c.path === 'dashboards/_folder.json');
-    expect(metadataNode?.status).toBe('pending');
   });
 
   it('should mark folder pending when _folder.json is synced but a sibling dashboard is pending', () => {
@@ -826,8 +908,6 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     expect(result[0].status).toBe('pending');
-    const metadataNode = result[0].children.find((c) => c.path === 'dashboards/_folder.json');
-    expect(metadataNode?.status).toBe('synced');
     const dashboardNode = result[0].children.find((c) => c.path === 'dashboards/my-dashboard.json');
     expect(dashboardNode?.status).toBe('pending');
   });
@@ -882,35 +962,10 @@ describe('buildTree', () => {
     expect(folderB?.status).toBe('synced');
   });
 
-  it('should compare root-level _folder.json against repository state (no parent resource)', () => {
-    // Root-level _folder.json has no parent folder resource, so we cannot determine a
-    // matching resource hash — it falls back to pending until the backend reports otherwise.
-    const rootFolderResource: ResourceListItem = {
-      ...mockFolderResource,
-      path: 'dashboards',
-      hash: 'meta-dashboards',
-    };
-    const syncedResource = { ...mockResource, hash: 'matching-hash' };
-    const mergedItems = [
-      { path: '_folder.json', file: { path: '_folder.json', size: '200', hash: 'meta-root' } },
-      { path: 'dashboards', file: { path: 'dashboards', hash: '' }, resource: rootFolderResource },
-      {
-        path: 'dashboards/_folder.json',
-        file: { path: 'dashboards/_folder.json', size: '200', hash: rootFolderResource.hash },
-      },
-      {
-        path: 'dashboards/my-dashboard.json',
-        file: { path: 'dashboards/my-dashboard.json', size: '100', hash: 'matching-hash' },
-        resource: syncedResource,
-      },
-    ];
+  it('should ignore root-level _folder.json (no parent resource)', () => {
+    const mergedItems = [{ path: '_folder.json', file: { path: '_folder.json', size: '200', hash: 'meta-root' } }];
 
-    const result = buildTree(mergedItems);
-
-    const rootMetadata = result.find((n) => n.path === '_folder.json');
-    expect(rootMetadata?.status).toBe('pending');
-    const folder = result.find((n) => n.path === 'dashboards');
-    expect(folder?.status).toBe('synced');
+    expect(buildTree(mergedItems)).toEqual([]);
   });
 
   it('should not set missingFolderMetadata for inferred folders without a resource', () => {
@@ -925,7 +980,7 @@ describe('buildTree', () => {
 
     const result = buildTree(mergedItems);
 
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].missingFolderMetadata).toBeUndefined();
   });
 
@@ -942,7 +997,7 @@ describe('buildTree', () => {
     const result = buildTree(mergedItems);
 
     const folder = result.find((n) => n.path === 'root-folder');
-    expect(folder?.type).toBe('Folder');
+    expect(folder?.kind).toBe(CORE_KINDS.folder);
     expect(folder?.missingFolderMetadata).toBe(true);
   });
 
@@ -987,13 +1042,12 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         children: [
           {
             path: 'folder/file.json',
             title: 'file.json',
-            type: 'File',
             level: 0,
             children: [],
           },
@@ -1013,19 +1067,18 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         children: [
           {
             path: 'folder/subfolder',
             title: 'Subfolder',
-            type: 'Folder',
+            kind: CORE_KINDS.folder,
             level: 0,
             children: [
               {
                 path: 'folder/subfolder/file.json',
                 title: 'file.json',
-                type: 'File',
                 level: 0,
                 children: [],
               },
@@ -1048,12 +1101,12 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         children: [
-          { path: 'folder/a.json', title: 'a.json', type: 'File', level: 0, children: [] },
-          { path: 'folder/b.json', title: 'b.json', type: 'File', level: 0, children: [] },
-          { path: 'folder/c.json', title: 'c.json', type: 'File', level: 0, children: [] },
+          { path: 'folder/a.json', title: 'a.json', level: 0, children: [] },
+          { path: 'folder/b.json', title: 'b.json', level: 0, children: [] },
+          { path: 'folder/c.json', title: 'c.json', level: 0, children: [] },
         ],
       },
     ];
@@ -1074,9 +1127,9 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
-        children: [{ path: 'folder/file.json', title: 'file.json', type: 'File', level: 0, children: [] }],
+        children: [{ path: 'folder/file.json', title: 'file.json', level: 0, children: [] }],
       },
     ];
 
@@ -1094,9 +1147,9 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
-        children: [{ path: 'folder/file.json', title: 'file.json', type: 'File', level: 0, children: [] }],
+        children: [{ path: 'folder/file.json', title: 'file.json', level: 0, children: [] }],
       },
     ];
 
@@ -1113,17 +1166,15 @@ describe('flattenTree', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         children: [
           {
             path: 'folder/subfolder',
             title: 'Subfolder',
-            type: 'Folder',
+            kind: CORE_KINDS.folder,
             level: 0,
-            children: [
-              { path: 'folder/subfolder/file.json', title: 'file.json', type: 'File', level: 0, children: [] },
-            ],
+            children: [{ path: 'folder/subfolder/file.json', title: 'file.json', level: 0, children: [] }],
           },
         ],
       },
@@ -1145,20 +1196,20 @@ describe('filterTree', () => {
     {
       path: 'dashboards',
       title: 'Dashboards',
-      type: 'Folder',
+      kind: CORE_KINDS.folder,
       level: 0,
       children: [
         {
           path: 'dashboards/monitoring.json',
           title: 'System Monitoring',
-          type: 'Dashboard',
+          kind: CORE_KINDS.dashboard,
           level: 0,
           children: [],
         },
         {
           path: 'dashboards/sales.json',
           title: 'Sales Report',
-          type: 'Dashboard',
+          kind: CORE_KINDS.dashboard,
           level: 0,
           children: [],
         },
@@ -1167,7 +1218,6 @@ describe('filterTree', () => {
     {
       path: 'config.json',
       title: 'config.json',
-      type: 'File',
       level: 0,
       children: [],
     },
@@ -1201,7 +1251,7 @@ describe('filterTree', () => {
     const result = filterTree(sampleTree, 'monitoring');
 
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe('Folder');
+    expect(result[0].kind).toBe(CORE_KINDS.folder);
     expect(result[0].path).toBe('dashboards');
     expect(result[0].children).toHaveLength(1);
   });
@@ -1233,7 +1283,7 @@ describe('getStatusCategory', () => {
   const item = (overrides: Partial<TreeItem>): TreeItem => ({
     path: 'a.json',
     title: 'a',
-    type: 'Dashboard',
+    kind: CORE_KINDS.dashboard,
     level: 0,
     children: [],
     ...overrides,
@@ -1253,19 +1303,19 @@ describe('getStatusCategory', () => {
   });
 });
 
-describe('filterByStatusCategories', () => {
+describe('filterByStatusAndResources by status', () => {
   const sampleTree: TreeItem[] = [
     {
       path: 'dashboards',
       title: 'Dashboards',
-      type: 'Folder',
+      kind: CORE_KINDS.folder,
       level: 0,
       status: 'pending',
       children: [
         {
           path: 'dashboards/monitoring.json',
           title: 'System Monitoring',
-          type: 'Dashboard',
+          kind: CORE_KINDS.dashboard,
           level: 0,
           status: 'synced',
           children: [],
@@ -1273,7 +1323,7 @@ describe('filterByStatusCategories', () => {
         {
           path: 'dashboards/sales.json',
           title: 'Sales Report',
-          type: 'Dashboard',
+          kind: CORE_KINDS.dashboard,
           level: 0,
           status: 'pending',
           children: [],
@@ -1283,14 +1333,14 @@ describe('filterByStatusCategories', () => {
     {
       path: 'reports',
       title: 'Reports',
-      type: 'Folder',
+      kind: CORE_KINDS.folder,
       level: 0,
       status: 'synced',
       children: [
         {
           path: 'reports/weekly.json',
           title: 'Weekly',
-          type: 'Dashboard',
+          kind: CORE_KINDS.dashboard,
           level: 0,
           status: 'synced',
           children: [],
@@ -1299,12 +1349,12 @@ describe('filterByStatusCategories', () => {
     },
   ];
 
-  it('should return all items when no categories are selected', () => {
-    expect(filterByStatusCategories(sampleTree, [])).toEqual(sampleTree);
+  it('should return all items when no filter is selected', () => {
+    expect(filterByStatusAndResources(sampleTree, [], [])).toEqual(sampleTree);
   });
 
   it('should keep only pending items and their ancestor folders', () => {
-    const result = filterByStatusCategories(sampleTree, ['pending']);
+    const result = filterByStatusAndResources(sampleTree, ['pending'], []);
 
     expect(result).toHaveLength(1);
     expect(result[0].path).toBe('dashboards');
@@ -1313,7 +1363,7 @@ describe('filterByStatusCategories', () => {
   });
 
   it('should keep only synced items and their ancestor folders', () => {
-    const result = filterByStatusCategories(sampleTree, ['synced']);
+    const result = filterByStatusAndResources(sampleTree, ['synced'], []);
 
     // Both folders have a synced descendant, and the synced 'reports' folder matches itself too.
     expect(result).toHaveLength(2);
@@ -1324,7 +1374,7 @@ describe('filterByStatusCategories', () => {
   });
 
   it('should combine multiple categories', () => {
-    const result = filterByStatusCategories(sampleTree, ['synced', 'pending']);
+    const result = filterByStatusAndResources(sampleTree, ['synced', 'pending'], []);
 
     expect(result).toHaveLength(2);
     expect(result[0].children).toHaveLength(2);
@@ -1335,14 +1385,16 @@ describe('filterByStatusCategories', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         status: 'pending',
-        children: [{ path: 'folder/a.json', title: 'a', type: 'Dashboard', level: 0, status: 'synced', children: [] }],
+        children: [
+          { path: 'folder/a.json', title: 'a', kind: CORE_KINDS.dashboard, level: 0, status: 'synced', children: [] },
+        ],
       },
     ];
 
-    const result = filterByStatusCategories(tree, ['pending']);
+    const result = filterByStatusAndResources(tree, ['pending'], []);
 
     expect(result).toHaveLength(1);
     expect(result[0].path).toBe('folder');
@@ -1354,7 +1406,7 @@ describe('filterByStatusCategories', () => {
       {
         path: 'folder',
         title: 'Folder',
-        type: 'Folder',
+        kind: CORE_KINDS.folder,
         level: 0,
         status: 'pending',
         missingFolderMetadata: true,
@@ -1362,6 +1414,93 @@ describe('filterByStatusCategories', () => {
       },
     ];
 
-    expect(filterByStatusCategories(tree, ['warning'])).toHaveLength(1);
+    expect(filterByStatusAndResources(tree, ['warning'], [])).toHaveLength(1);
+  });
+});
+
+describe('filterByStatusAndResources by resource', () => {
+  const tree: TreeItem[] = [
+    {
+      path: 'folder',
+      title: 'Folder',
+      kind: CORE_KINDS.folder,
+      resourceKey: 'folder.grafana.app/folders',
+      level: 0,
+      children: [
+        {
+          path: 'folder/a.json',
+          title: 'a',
+          kind: CORE_KINDS.dashboard,
+          resourceKey: 'dashboard.grafana.app/dashboards',
+          level: 0,
+          children: [],
+        },
+        { path: 'folder/b.json', title: 'b', resourceKey: 'example.grafana.app/widgets', level: 0, children: [] },
+        {
+          path: 'folder/d.json',
+          title: 'd',
+          resourceKey: 'example.ext.grafana.app/dashboards',
+          level: 0,
+          children: [],
+        },
+      ],
+    },
+    { path: 'c.json', title: 'c', level: 0, children: [] },
+  ];
+
+  it('should keep matching items and their ancestor folders, including kinds outside the registry', () => {
+    const result = filterByStatusAndResources(tree, [], ['example.grafana.app/widgets']);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe('folder');
+    expect(result[0].children.map((child) => child.path)).toEqual(['folder/b.json']);
+  });
+
+  it('should keep a folder that matches itself without its non-matching children', () => {
+    const result = filterByStatusAndResources(tree, [], ['folder.grafana.app/folders']);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].children).toHaveLength(0);
+  });
+
+  it('should tell apart kinds that share a plural in different groups', () => {
+    const result = filterByStatusAndResources(tree, [], ['example.ext.grafana.app/dashboards']);
+
+    expect(result[0].children.map((child) => child.path)).toEqual(['folder/d.json']);
+  });
+});
+
+describe('filterByStatusAndResources by status and resource', () => {
+  const tree: TreeItem[] = [
+    {
+      path: 'folder',
+      title: 'Folder',
+      kind: CORE_KINDS.folder,
+      resourceKey: 'folder.grafana.app/folders',
+      status: 'pending',
+      level: 0,
+      children: [
+        {
+          path: 'folder/a.json',
+          title: 'a',
+          kind: CORE_KINDS.dashboard,
+          resourceKey: 'dashboard.grafana.app/dashboards',
+          status: 'synced',
+          level: 0,
+          children: [],
+        },
+      ],
+    },
+  ];
+
+  it('should drop an ancestor folder when no item matches both filters', () => {
+    expect(filterByStatusAndResources(tree, ['synced'], ['folder.grafana.app/folders'])).toEqual([]);
+  });
+
+  it('should keep an ancestor folder for a descendant that matches both filters', () => {
+    const result = filterByStatusAndResources(tree, ['synced'], ['dashboard.grafana.app/dashboards']);
+
+    expect(result).toHaveLength(1);
+    expect(result[0].children.map((child) => child.path)).toEqual(['folder/a.json']);
   });
 });

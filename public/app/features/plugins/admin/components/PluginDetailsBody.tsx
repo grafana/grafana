@@ -7,9 +7,9 @@ import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { type PageInfoItem, useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
-import { ASSISTANT_PLUGIN_ID } from '../components/AssistantOverview/constants';
 import { Changelog } from '../components/Changelog';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
@@ -64,7 +64,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
       />
     );
 
-    if (plugin.id === ASSISTANT_PLUGIN_ID) {
+    if (plugin.id === ASSISTANT_APP_ID) {
       return (
         <AssistantOverview
           plugin={plugin}

@@ -43,6 +43,19 @@ const injectedRtkApi = api
         }),
         invalidatesTags: ['DashboardPreferences'],
       }),
+      getMergedDashboardPreferences: build.query<
+        GetMergedDashboardPreferencesApiResponse,
+        GetMergedDashboardPreferencesApiArg
+      >({
+        query: (queryArg) => ({
+          url: `/dashboardpreferences/merged`,
+          params: {
+            folder: queryArg.folder,
+            includeUser: queryArg.includeUser,
+          },
+        }),
+        providesTags: ['DashboardPreferences'],
+      }),
       getDashboardPreferences: build.query<GetDashboardPreferencesApiResponse, GetDashboardPreferencesApiArg>({
         query: (queryArg) => ({
           url: `/dashboardpreferences/${queryArg.name}`,
@@ -437,8 +450,8 @@ export type ListDashboardPreferencesApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
+export type CreateDashboardPreferencesApiResponse =
+  | /** status 200 OK */ DashboardPreferences
   | /** status 201 Created */ DashboardPreferences
   | /** status 202 Accepted */ DashboardPreferences;
 export type CreateDashboardPreferencesApiArg = {
@@ -452,6 +465,14 @@ export type CreateDashboardPreferencesApiArg = {
   fieldValidation?: string;
   dashboardPreferences: DashboardPreferences;
 };
+export type GetMergedDashboardPreferencesApiResponse =
+  /** status 200 The merged preferences */ DashboardPreferencesMerged;
+export type GetMergedDashboardPreferencesApiArg = {
+  /** UID of the folder the dashboard is created in. Omit it, or use general, for the top level. */
+  folder?: string;
+  /** Whether the caller's own preferences apply. Defaults to true. False leaves them out, giving what any dashboard created in the folder starts from, the folder's own preferences included. To see what a folder inherits, pass its parent as folder. */
+  includeUser?: boolean;
+};
 export type GetDashboardPreferencesApiResponse = /** status 200 OK */ DashboardPreferences;
 export type GetDashboardPreferencesApiArg = {
   /** name of the DashboardPreferences */
@@ -459,9 +480,8 @@ export type GetDashboardPreferencesApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
-  | /** status 201 Created */ DashboardPreferences;
+export type ReplaceDashboardPreferencesApiResponse =
+  /** status 200 OK */ DashboardPreferences | /** status 201 Created */ DashboardPreferences;
 export type ReplaceDashboardPreferencesApiArg = {
   /** name of the DashboardPreferences */
   name: string;
@@ -492,9 +512,8 @@ export type DeleteDashboardPreferencesApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
-  | /** status 201 Created */ DashboardPreferences;
+export type UpdateDashboardPreferencesApiResponse =
+  /** status 200 OK */ DashboardPreferences | /** status 201 Created */ DashboardPreferences;
 export type UpdateDashboardPreferencesApiArg = {
   /** name of the DashboardPreferences */
   name: string;
@@ -535,10 +554,8 @@ export type ListDashboardApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardApiResponse = /** status 200 OK */
-  | Dashboard
-  | /** status 201 Created */ Dashboard
-  | /** status 202 Accepted */ Dashboard;
+export type CreateDashboardApiResponse =
+  /** status 200 OK */ Dashboard | /** status 201 Created */ Dashboard | /** status 202 Accepted */ Dashboard;
 export type CreateDashboardApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -634,10 +651,8 @@ export type ListNotebookApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateNotebookApiResponse = /** status 200 OK */
-  | Notebook
-  | /** status 201 Created */ Notebook
-  | /** status 202 Accepted */ Notebook;
+export type CreateNotebookApiResponse =
+  /** status 200 OK */ Notebook | /** status 201 Created */ Notebook | /** status 202 Accepted */ Notebook;
 export type CreateNotebookApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -802,10 +817,8 @@ export type ListVariableApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateVariableApiResponse = /** status 200 OK */
-  | Variable
-  | /** status 201 Created */ Variable
-  | /** status 202 Accepted */ Variable;
+export type CreateVariableApiResponse =
+  /** status 200 OK */ Variable | /** status 201 Created */ Variable | /** status 202 Accepted */ Variable;
 export type CreateVariableApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1059,57 +1072,22 @@ export type ObjectMeta = {
     Populated by the system. Read-only. More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/names#uids */
   uid?: string;
 };
-export type DashboardPreferencesV2Beta1DashboardDefaultsAutoGrid = {
-  /** Pixels; used when columnWidthMode is custom. */
-  columnWidth?: number;
-  columnWidthMode?: string;
-  fillScreen?: boolean;
-  maxColumnCount?: number;
-  /** Pixels; used when rowHeightMode is custom. */
-  rowHeight?: number;
-  rowHeightMode?: string;
-};
 export type DashboardPreferencesV2Beta1DashboardDefaultsTimeRange = {
   from: string;
   to: string;
 };
 export type DashboardPreferencesDashboardDefaults = {
-  /** Applies only when the merged layout is AutoGridLayout. */
-  autoGrid?: DashboardPreferencesV2Beta1DashboardDefaultsAutoGrid;
   /** An empty string turns auto refresh off. */
   autoRefresh?: string;
   autoRefreshIntervals?: string[];
   /** Same values as the dashboard's cursorSync. */
   cursorSync?: string;
-  /** 0 is January. */
-  fiscalYearStartMonth?: number;
-  hideTimepicker?: boolean;
-  layout?: string;
-  nowDelay?: string;
   preload?: boolean;
   timeRange?: DashboardPreferencesV2Beta1DashboardDefaultsTimeRange;
-};
-export type DashboardPreferencesV2Beta1PanelDefaultsAxis = {
-  axisBorderShow?: boolean;
-  axisCenteredZero?: boolean;
-  axisGridShow?: boolean;
-  axisPlacement?: string;
-  scale?: string;
 };
 export type DashboardPreferencesV2Beta1PanelDefaultsField = {
   /** Number of decimal places, 0 to 15. */
   decimals?: number;
-};
-export type DashboardPreferencesV2Beta1PanelDefaultsFrame = {
-  transparent?: boolean;
-};
-export type DashboardPreferencesV2Beta1PanelDefaultsGraph = {
-  fillOpacity?: number;
-  gradientMode?: string;
-  lineInterpolation?: string;
-  lineWidth?: number;
-  pointSize?: number;
-  showPoints?: string;
 };
 export type DashboardPreferencesV2Beta1PanelDefaultsLegend = {
   displayMode?: string;
@@ -1122,11 +1100,7 @@ export type DashboardPreferencesV2Beta1PanelDefaultsTooltip = {
   sort?: string;
 };
 export type DashboardPreferencesPanelDefaults = {
-  axis?: DashboardPreferencesV2Beta1PanelDefaultsAxis;
   field?: DashboardPreferencesV2Beta1PanelDefaultsField;
-  frame?: DashboardPreferencesV2Beta1PanelDefaultsFrame;
-  /** Time series, trend and candlestick only. */
-  graph?: DashboardPreferencesV2Beta1PanelDefaultsGraph;
   legend?: DashboardPreferencesV2Beta1PanelDefaultsLegend;
   tooltip?: DashboardPreferencesV2Beta1PanelDefaultsTooltip;
 };
@@ -1162,6 +1136,33 @@ export type DashboardPreferencesList = {
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
   kind?: string;
   metadata: ListMeta;
+};
+export type DashboardPreferencesMergedSource = {
+  /** The tier object's name. Left out for a parent folder the caller can't read. */
+  name?: string;
+  /** The tier reset the field to Grafana's built-in default, so it is absent from spec. */
+  reset?: boolean;
+  /** Possible enum values:
+     - `"folder"`
+     - `"org"`
+     - `"user"` */
+  tier: 'folder' | 'org' | 'user';
+};
+export type DashboardPreferencesMergedSpec = {
+  dashboard?: DashboardPreferencesDashboardDefaults;
+  panels?: DashboardPreferencesPanelDefaults;
+};
+export type DashboardPreferencesMerged = {
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: string;
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: string;
+  /** Where each field came from, keyed by its path as in spec.reset, such as "panels.legend.placement". A field with no entry uses Grafana's built-in default. */
+  sources: {
+    [key: string]: DashboardPreferencesMergedSource;
+  };
+  /** Only the fields some tier set. A field that is absent uses Grafana's built-in default. */
+  spec: DashboardPreferencesMergedSpec;
 };
 export type StatusCause = {
   /** The field of the resource that has caused this error, as named by its JSON serialization. May include dot and postfix notation for nested attributes. Arrays are zero-indexed.  Fields may appear more than once in an array of causes due to fields having multiple errors. Optional.
@@ -1375,12 +1376,16 @@ export type DashboardAction = {
   variables?: DashboardActionVariable[];
 };
 export type DashboardFieldColor = {
+  /** How a categorical palette assigns its colors. Defaults to the palette's own assignment. */
+  assignment?: string;
   /** The fixed color value for fixed or shades color modes. */
   fixedColor?: string;
   /** The end color for the gradient color mode (smallest value). Only used when mode is gradient. */
   gradientColorTo?: string;
   /** The main color scheme mode. */
   mode: string;
+  /** Reverse the order of the colors in a by value color scheme. */
+  reverse?: boolean;
   /** Some visualizations need to know how to assign a series color from by value color schemes. */
   seriesBy?: string;
 };
@@ -1643,6 +1648,18 @@ export type DashboardGridLayoutKind = {
   kind: string;
   spec: DashboardGridLayoutSpec;
 };
+export type DashboardPromptSource = {
+  /** The panel, by its name in dashboard.spec.elements. */
+  element: DashboardElementReference;
+};
+export type DashboardPrompt = {
+  /** The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on. */
+  sources?: DashboardPromptSource[];
+  /** The prompt that is run. Viewers see it on the dashboard unless it has a title. */
+  text: string;
+  /** A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt. */
+  title?: string;
+};
 export type DashboardTabRepeatOptions = {
   mode: string;
   value: string;
@@ -1886,6 +1903,8 @@ export type DashboardTabsLayoutTabSpec = {
   annotations?: DashboardAnnotationQueryKind[];
   conditionalRendering?: DashboardConditionalRenderingGroupKind;
   layout: DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind;
+  /** Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls. */
+  prompts?: DashboardPrompt[];
   repeat?: DashboardTabRepeatOptions;
   title?: string;
   variables?: DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind[];
@@ -1918,6 +1937,8 @@ export type DashboardRowsLayoutRowSpec = {
   fillScreen?: boolean;
   hideHeader?: boolean;
   layout: DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind;
+  /** Prompts viewers can run on the panels in this row, offered by plugins in the row's controls. */
+  prompts?: DashboardPrompt[];
   repeat?: DashboardRowRepeatOptions;
   title?: string;
   variables?: DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind[];
@@ -2010,6 +2031,8 @@ export type DashboardSpec = {
   liveNow?: boolean;
   /** When set to true, the dashboard will load all panels in the dashboard when it's loaded. */
   preload: boolean;
+  /** Prompts viewers can run on the dashboard, offered by plugins in the dashboard controls. */
+  prompts?: DashboardPrompt[];
   /** Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated. */
   revision?: number;
   /** Tags associated with dashboard. */
@@ -2129,6 +2152,20 @@ export type NotebookLibraryPanelKind = {
   kind: string;
   spec: NotebookLibraryPanelKindSpec;
 };
+export type NotebookAnnotationPanelFilter = {
+  /** Should the specified panels be included or excluded */
+  exclude?: boolean;
+  /** Panel IDs that should be included or excluded */
+  ids: number[];
+};
+export type NotebookAnnotationEventFieldMapping = {
+  /** Regular expression to apply to the field value */
+  regex?: string;
+  /** Source type for the field value */
+  source?: string;
+  /** Constant value to use when source is "text" */
+  value?: string;
+};
 export type NotebookV2Beta1DataQueryKindDatasource = {
   name?: string;
 };
@@ -2144,6 +2181,29 @@ export type NotebookDataQueryKind = {
     [key: string]: object;
   };
   version: string;
+};
+export type NotebookAnnotationQuerySpec = {
+  builtIn?: boolean;
+  enable: boolean;
+  filter?: NotebookAnnotationPanelFilter;
+  hide: boolean;
+  iconColor: string;
+  /** Catch-all field for datasource-specific properties. Should not be available in as code tooling. */
+  legacyOptions?: {
+    [key: string]: object;
+  };
+  /** Mappings define how to convert data frame fields to annotation event fields. */
+  mappings?: {
+    [key: string]: NotebookAnnotationEventFieldMapping;
+  };
+  name: string;
+  /** Placement can be used to display the annotation query somewhere else on the dashboard other than the default location. */
+  placement?: string;
+  query: NotebookDataQueryKind;
+};
+export type NotebookAnnotationQueryKind = {
+  kind: string;
+  spec: NotebookAnnotationQuerySpec;
 };
 export type NotebookPanelQuerySpec = {
   hidden: boolean;
@@ -2241,12 +2301,16 @@ export type NotebookAction = {
   variables?: NotebookActionVariable[];
 };
 export type NotebookFieldColor = {
+  /** How a categorical palette assigns its colors. Defaults to the palette's own assignment. */
+  assignment?: string;
   /** The fixed color value for fixed or shades color modes. */
   fixedColor?: string;
   /** The end color for the gradient color mode (smallest value). Only used when mode is gradient. */
   gradientColorTo?: string;
   /** The main color scheme mode. */
   mode: string;
+  /** Reverse the order of the colors in a by value color scheme. */
+  reverse?: boolean;
   /** Some visualizations need to know how to assign a series color from by value color schemes. */
   seriesBy?: string;
 };
@@ -2396,6 +2460,8 @@ export type NotebookVizConfigKind = {
   version: string;
 };
 export type NotebookV2PanelSpec = {
+  /** The annotations this panel showed when it was added from a dashboard, the only way a cell gets any. Each cell has its own, so they are kept with its panel. */
+  annotations?: NotebookAnnotationQueryKind[];
   data: NotebookV2QueryGroupKind;
   /** Shown in a info icon tooltip next to panel title */
   description?: string;
@@ -2423,7 +2489,7 @@ export type NotebookElementReference = {
 export type NotebookNotebookLayoutItemSpec = {
   collapsed?: boolean;
   element: NotebookElementReference;
-  /** Assigned by the server on create or update and never changed by clients (a UUID v4). Comments anchor to this rather than to the element name. */
+  /** Optional. The server assigns one on create or update when the item has none, and keeps one the client sends, which must be a UUID v4 that no other item in the notebook has. */
   id?: string;
   source: string;
 };
@@ -2467,6 +2533,7 @@ export type NotebookTimeSettingsSpec = {
 };
 export type NotebookSpec = {
   description?: string;
+  /** The key is the element ID. It identifies the cell: comments and other references anchor to it */
   elements: {
     [key: string]: NotebookCellKindOrV2PanelKindOrLibraryPanelKind;
   };
@@ -2526,6 +2593,8 @@ export const {
   useListDashboardPreferencesQuery,
   useLazyListDashboardPreferencesQuery,
   useCreateDashboardPreferencesMutation,
+  useGetMergedDashboardPreferencesQuery,
+  useLazyGetMergedDashboardPreferencesQuery,
   useGetDashboardPreferencesQuery,
   useLazyGetDashboardPreferencesQuery,
   useReplaceDashboardPreferencesMutation,

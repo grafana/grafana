@@ -1,7 +1,6 @@
 package managedstream
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -59,13 +58,13 @@ func TestGetManagedStreams(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, managedChannels, 4) // 4 hardcoded testdata streams.
 
-	err = s1.Push(context.Background(), "cpu1", data.NewFrame("cpu1"))
+	err = s1.Push(t.Context(), "cpu1", data.NewFrame("cpu1"))
 	require.NoError(t, err)
 
-	err = s1.Push(context.Background(), "cpu2", data.NewFrame("cpu2"))
+	err = s1.Push(t.Context(), "cpu2", data.NewFrame("cpu2"))
 	require.NoError(t, err)
 
-	err = s2.Push(context.Background(), "cpu1", data.NewFrame("cpu1"))
+	err = s2.Push(t.Context(), "cpu1", data.NewFrame("cpu1"))
 	require.NoError(t, err)
 
 	managedChannels, err = runner.GetManagedChannels("default")
@@ -78,7 +77,7 @@ func TestGetManagedStreams(t *testing.T) {
 	// Different org.
 	s3, err := runner.GetOrCreateStream("org-2", "stream", "test1")
 	require.NoError(t, err)
-	err = s3.Push(context.Background(), "cpu1", data.NewFrame("cpu1"))
+	err = s3.Push(t.Context(), "cpu1", data.NewFrame("cpu1"))
 	require.NoError(t, err)
 	managedChannels, err = runner.GetManagedChannels("default")
 	require.NoError(t, err)
