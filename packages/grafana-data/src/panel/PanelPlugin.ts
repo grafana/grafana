@@ -250,6 +250,10 @@ export class PanelPlugin<
    */
   hideNonApplicableFilters?: boolean;
   noPadding?: boolean;
+  /**
+   * Render the panel before the first query result arrives. Declared via {@link setRenderBeforeData}.
+   */
+  renderBeforeData?: boolean;
   /** @internal - set via {@link setScreenshotImage}, read by the panel screenshot service. */
   onScreenshot?: PanelScreenshotHandler;
   dataSupport: PanelPluginDataSupport = {
@@ -335,6 +339,14 @@ export class PanelPlugin<
 
   setNoPadding() {
     this.noPadding = true;
+    return this;
+  }
+
+  /**
+   * Allow the panel to render before the first query result arrives.
+   */
+  setRenderBeforeData() {
+    this.renderBeforeData = true;
     return this;
   }
 
