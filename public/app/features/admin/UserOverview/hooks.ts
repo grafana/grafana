@@ -1,8 +1,6 @@
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { useFlagKubernetesTeamsApi } from '@grafana/runtime/internal';
-import { iamAPIv0alpha1 } from 'app/api/clients/iam/v0alpha1';
 import { useGetOrgUsersForCurrentOrgQuery, useGetUserByIdQuery, useGetUserTeamsQuery } from 'app/api/clients/legacy';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -89,74 +87,25 @@ export interface UserTeam {
   email: string;
 }
 
-interface TeamSearchHit {
-  name: string;
-  title: string;
-  email?: string;
-  internalId?: number;
-}
-
-// The largest page the team search accepts.
-const TEAM_SEARCH_PAGE_SIZE = 1000;
-
-const teamsAPI = iamAPIv0alpha1.injectEndpoints({
-  endpoints: (build) => ({
-    // The search returns one page at a time, and a team left out would hide the roles it grants.
-    getMemberTeams: build.query<TeamSearchHit[], string>({
-      queryFn: async (member, { dispatch }) => {
-        const teams: TeamSearchHit[] = [];
-        try {
-          for (let page = 1; ; page++) {
-            // The generated client leaves the search response untyped.
-            const { hits = [], totalHits = 0 }: { hits?: TeamSearchHit[]; totalHits?: number } = await dispatch(
-              iamAPIv0alpha1.endpoints.getSearchTeams.initiate(
-                { member, limit: TEAM_SEARCH_PAGE_SIZE, page, sort: 'title' },
-                // The pages are parts of this query, not cache entries of their own.
-                { subscribe: false, forceRefetch: true }
-              )
-            ).unwrap();
-            teams.push(...hits);
-            if (!hits.length || teams.length >= totalHits) {
-              return { data: teams };
-            }
-          }
-        } catch (error) {
-          return { error };
-        }
-      },
-      providesTags: ['Search'],
-    }),
-  }),
-});
-
 /**
  * The teams a user belongs to in the current organization.
- *
- * @param uid The user's UID. The team search does not accept the numerical ID.
  */
 export function useUserTeams(uid: string | undefined, { skip = false } = {}) {
-  const useTeamsApi = useFlagKubernetesTeamsApi();
-  const search = teamsAPI.useGetMemberTeamsQuery(uid && useTeamsApi && !skip ? uid : skipToken);
-  const legacy = useGetUserTeamsQuery(uid && !useTeamsApi && !skip ? { userId: uid } : skipToken);
+  // The Kubernetes teams flag does not guarantee that standalone IAM serves the custom searchTeams route.
+  const memberships = useGetUserTeamsQuery(uid && !skip ? { userId: uid } : skipToken);
 
-  const teams = useMemo<UserTeam[] | undefined>(() => {
-    if (useTeamsApi) {
-      return search.currentData?.map((hit) => ({
-        uid: hit.name,
-        id: hit.internalId,
-        name: hit.title,
-        email: hit.email ?? '',
-      }));
-    }
-    return legacy.currentData?.map((team) => ({
-      uid: team.uid,
-      id: team.id,
-      name: team.name,
-      email: team.email ?? '',
-    }));
-  }, [useTeamsApi, search.currentData, legacy.currentData]);
+  const teams = useMemo<UserTeam[] | undefined>(
+    () =>
+      memberships.currentData?.map((team) => ({
+        uid: team.uid,
+        id: team.id,
+        name: team.name,
+        email: team.email ?? '',
+      })),
+    [memberships.currentData]
+  );
 
-  const { isLoading, error } = useTeamsApi ? search : legacy;
+  const { isLoading, error } = memberships;
   return { teams, isLoading, error };
 }
 

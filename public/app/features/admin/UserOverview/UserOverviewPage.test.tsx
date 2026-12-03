@@ -537,64 +537,33 @@ describe('teams', () => {
     expect(locationService.getLocation().pathname).toBe('/admin/users/edit/alice');
   });
 
-  it('reads teams from the legacy API while the teams API flag is off', async () => {
-    const searches = jest.fn();
-    server.use(http.get('/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams', searches));
-    setup('teams');
-    expect(await screen.findByRole('link', { name: 'Platform' })).toBeInTheDocument();
-    expect(searches).not.toHaveBeenCalled();
-  });
-
-  it('loads teams from the team search in one request when the teams API flag is on', async () => {
-    setTestFlags({ kubernetesTeamsApi: true });
+  it.each([false, true])('loads user memberships with kubernetesTeamsApi=%s', async (enabled) => {
+    setTestFlags({ kubernetesTeamsApi: enabled });
     const requests = jest.fn();
     server.use(
-      http.get('/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams', ({ request }) => {
-        requests('search', new URL(request.url).searchParams.get('member'));
-        return HttpResponse.json({
-          totalHits: 1,
-          hits: [{ name: 'platform', title: 'Platform', email: 'platform@example.com', internalId: 21 }],
-        });
-      }),
+      http.get(
+        '/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams',
+        () => new HttpResponse(null, { status: 403 })
+      ),
       http.get('/api/users/alice/teams', () => {
-        requests('legacy');
-        return HttpResponse.json([]);
+        requests('alice');
+        return HttpResponse.json([platform]);
       })
     );
     setup('teams');
     expect(await screen.findByRole('link', { name: 'Platform' })).toHaveAttribute('href', '/org/teams/edit/platform');
     expect(screen.getByText('platform@example.com')).toBeInTheDocument();
-    expect(requests.mock.calls).toEqual([['search', 'alice']]);
+    expect(requests.mock.calls).toEqual([['alice']]);
   });
 
-  it('reads every page of the team search', async () => {
-    setTestFlags({ kubernetesTeamsApi: true });
-    const pages = jest.fn();
-    server.use(
-      http.get('/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams', ({ request }) => {
-        const page = new URL(request.url).searchParams.get('page');
-        pages(page);
-        const hit =
-          page === '2'
-            ? { name: 'operations', title: 'Operations', internalId: 22 }
-            : { name: 'platform', title: 'Platform', internalId: 21 };
-        return HttpResponse.json({ totalHits: 2, hits: [hit] });
-      })
-    );
-    setup('teams');
-    expect(await screen.findByRole('link', { name: 'Operations' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Platform' })).toBeInTheDocument();
-    expect(pages.mock.calls).toEqual([['1'], ['2']]);
-  });
-
-  it('searches teams by the user UID when the address holds a numerical ID', async () => {
+  it('loads teams by the user UID when the address holds a numerical ID', async () => {
     setTestFlags({ kubernetesTeamsApi: true });
     const members = jest.fn();
     server.use(
       http.get('/api/users/12', () => HttpResponse.json(profile)),
-      http.get('/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams', ({ request }) => {
-        members(new URL(request.url).searchParams.get('member'));
-        return HttpResponse.json({ totalHits: 1, hits: [{ name: 'platform', title: 'Platform', internalId: 21 }] });
+      http.get('/api/users/:uid/teams', ({ params }) => {
+        members(params.uid);
+        return HttpResponse.json([platform]);
       })
     );
     setup('teams', '12');
@@ -663,8 +632,13 @@ describe('roles', () => {
   });
 
   it('loads inherited roles for all teams in one request and preserves their sources', async () => {
+    setTestFlags({ kubernetesTeamsApi: true });
     const search = jest.fn();
     server.use(
+      http.get(
+        '/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/searchTeams',
+        () => new HttpResponse(null, { status: 403 })
+      ),
       http.get('/api/users/alice/teams', () =>
         HttpResponse.json([platform, { id: 22, uid: 'operations', name: 'Operations' }])
       ),
