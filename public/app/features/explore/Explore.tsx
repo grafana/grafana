@@ -460,7 +460,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
 
   splitOpenFnLogs = this.onSplitOpen('logs');
 
-  renderLogsPanel(width: number) {
+  renderLogsPanel(width: number, fitToScrollElement: boolean) {
     const { exploreId, syncedTimes, theme, queryResponse } = this.props;
     const spacing = parseInt(theme.spacing(2).slice(0, -2), 10);
     // Need to make ContentOutlineItem a flex container so the gap works
@@ -487,6 +487,8 @@ export class Explore extends PureComponent<Props, ExploreState> {
           onStopScanning={this.onStopScanning}
           eventBus={this.logsEventBus}
           splitOpenFn={this.splitOpenFnLogs}
+          scrollElement={this.scrollElement}
+          fitToScrollElement={fitToScrollElement}
           isFilterLabelActive={this.isFilterLabelActive}
           onClickFilterString={this.onClickFilterString}
           onClickFilterOutString={this.onClickFilterOutString}
@@ -628,6 +630,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
         queryResponse.traceFrames,
         queryResponse.customFrames,
       ].every((e) => e.length === 0);
+    // Fitting the logs to the pane would squeeze out the panels rendered after them.
+    const hasPanelsAfterLogs =
+      showNodeGraph || showFlameGraph || showTrace || showLogsSample || showCustom || showNoData;
 
     let correlationsBox = undefined;
     const isCorrelationsEditorMode = correlationEditorDetails?.editorMode;
@@ -790,7 +795,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                                   )}
                                   {showLogs && (
                                     <ErrorBoundaryAlert boundaryName="explore-logs-panel">
-                                      {this.renderLogsPanel(width)}
+                                      {this.renderLogsPanel(width, !hasPanelsAfterLogs)}
                                     </ErrorBoundaryAlert>
                                   )}
                                   {showNodeGraph && (

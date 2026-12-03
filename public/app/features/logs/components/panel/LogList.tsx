@@ -45,6 +45,8 @@ import { LogLineVirtualization, getLogLineSize, type LogFieldDimension, ScrollTo
 export interface Props {
   allowDownload?: boolean;
   app: CoreApp;
+  /** Height to fit the list into, used when it has room for a few log lines. */
+  availableHeight?: number;
   containerElement: HTMLDivElement;
   dedupStrategy: LogsDedupStrategy;
   dataFrames?: DataFrame[];
@@ -129,6 +131,7 @@ type LogListComponentProps = Omit<
 export const LogList = ({
   app,
   allowDownload,
+  availableHeight,
   displayedFields,
   dataFrames,
   containerElement,
@@ -241,6 +244,7 @@ export const LogList = ({
       >
         <LogListSearchContextProvider>
           <LogListComponent
+            availableHeight={availableHeight}
             containerElement={containerElement}
             dataFrames={dataFrames}
             eventBus={eventBus}
@@ -264,6 +268,7 @@ export const LogList = ({
 };
 
 const LogListComponent = ({
+  availableHeight,
   containerElement,
   dataFrames,
   eventBus = new EventBusSrv(),
@@ -304,15 +309,16 @@ const LogListComponent = ({
     wrapLogMessage,
   } = useLogListContext();
   const { detailsMode, showDetails, toggleDetails } = useLogDetailsContext();
-  const { setSearch, showSearch } = useLogListSearchContext();
+  const { searchVisible, setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
-  const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
+  const [containerListHeight, setContainerListHeight] = useState(getListHeight(containerElement, app));
   const theme = useTheme2();
   const listRef = useRef<VariableSizeList | null>(null);
   const widthRef = useRef(containerElement.clientWidth);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const virtualization = useMemo(() => new LogLineVirtualization(theme, fontSize), [theme, fontSize]);
+  const listHeight = getFittedListHeight(availableHeight, virtualization, searchVisible) ?? containerListHeight;
   const dimensions = useMemo(
     () =>
       wrapLogMessage
@@ -349,7 +355,7 @@ const LogListComponent = ({
     showDisablePopoverOptions,
   } = usePopoverMenu(wrapperRef.current);
   useKeyBindings();
-  const { filterLogs, matchingUids, searchVisible } = useLogListSearchContext();
+  const { filterLogs, matchingUids } = useLogListSearchContext();
 
   const levelFilteredLogs = useMemo(
     () =>
@@ -459,7 +465,7 @@ const LogListComponent = ({
 
   useLayoutEffect(() => {
     const handleResize = (entry: ResizeObserverEntry) => {
-      setListHeight(getListHeight(containerElement, app, searchVisible));
+      setContainerListHeight(getListHeight(containerElement, app, searchVisible));
       if (widthRef.current !== entry.contentRect.width) {
         widthRef.current = entry.contentRect.width;
       }
@@ -698,6 +704,22 @@ function handleScrollToEvent(event: ScrollToLogsEvent, logs: LogListModel[], lis
       list?.scrollToItem(index, 'center');
     }
   }
+}
+
+// Fewer visible lines than this isn't worth fitting, so the list keeps its default height.
+const MIN_FITTED_LOG_LINES = 5;
+
+function getFittedListHeight(
+  availableHeight: number | undefined,
+  virtualization: LogLineVirtualization,
+  searchVisible = false
+) {
+  if (availableHeight === undefined) {
+    return undefined;
+  }
+  const height = availableHeight - (searchVisible ? LOG_LIST_SEARCH_HEIGHT : 0);
+  const singleLineHeight = virtualization.getLineHeight() + virtualization.getPaddingBottom();
+  return height >= MIN_FITTED_LOG_LINES * singleLineHeight ? height : undefined;
 }
 
 function getListHeight(containerElement: HTMLDivElement, app: CoreApp, searchVisible = false) {

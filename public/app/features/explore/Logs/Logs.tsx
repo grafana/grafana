@@ -84,6 +84,7 @@ import { LogsMetaRow } from './LogsMetaRow';
 import { getLogsTableHeight } from './LogsTableWrap';
 import { LogsVolumePanelList } from './LogsVolumePanelList';
 import { type LogsVisualisationType } from './constants';
+import { useFillAvailableHeight } from './useFillAvailableHeight';
 import { LOGS_TABLE_SETTING_KEYS, SETTING_KEY_ROOT, SETTINGS_KEYS, visualisationTypeKey } from './utils/logs';
 import { getDefaultDisplayedFieldsFromExploreState } from './utils/table/columnsMigration';
 import { getDefaultTableSortBy } from './utils/table/logsTable';
@@ -133,6 +134,9 @@ interface Props extends Themeable2 {
   onClickFilterOutString?: (value: string, refId?: string) => void;
   loadMoreLogs?(range: InfiniteScrollTimeRange): void;
   onPinLineCallback?: () => void;
+  scrollElement?: HTMLDivElement;
+  /** Fit the log list to the space left in scrollElement. */
+  fitToScrollElement?: boolean;
 }
 
 const getDefaultVisualisationType = (): LogsVisualisationType => {
@@ -181,6 +185,8 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     panelState,
     eventBus,
     onPinLineCallback,
+    scrollElement,
+    fitToScrollElement,
   } = props;
   const showLabels = store.getBool(SETTINGS_KEYS.showLabels, false);
   const showTime = store.getBool(SETTINGS_KEYS.showTime, true);
@@ -231,6 +237,9 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
   const styles = getStyles(theme, setWrapperLineWrapStyles, tableHeight);
   const hasData = logRows && logRows.length > 0;
+  const logListAvailableHeight = useFillAvailableHeight(scrollElement, logListContainerElement);
+  // Mounting before the first measurement would render one frame at the default height.
+  const logListHeightReady = !scrollElement || logListAvailableHeight !== undefined;
   const scanText = scanRange ? `Scanning ${rangeUtil.describeTimeRange(scanRange)}` : 'Scanning...';
 
   const updatePanelState = useCallback(
@@ -934,9 +943,10 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           )}
           {visualisationType === 'logs' && (
             <div data-testid="logRows" ref={setLogListContainerElement} className={styles.logRowsWrapper}>
-              {logListContainerElement && hasData && (
+              {logListContainerElement && hasData && logListHeightReady && (
                 <LogList
                   app={CoreApp.Explore}
+                  availableHeight={fitToScrollElement ? logListAvailableHeight : undefined}
                   containerElement={logListContainerElement}
                   enableLogDetails={true}
                   dataFrames={props.logsFrames ?? []}
