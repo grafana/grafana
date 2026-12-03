@@ -215,15 +215,13 @@ function toListRows(folders: LegacyGroupsFolder[], expanded: OpenGroupsByFolder)
     if (!openGroups) {
       return [folderRow];
     }
-    const groupRows = folder.groups.map(
-      (group): ListRow => ({
-        kind: 'group',
-        key: `${folder.uid}/${group.name}`,
-        folder,
-        group,
-        open: openGroups.has(group.name),
-      })
-    );
+    const groupRows = folder.groups.map((group): ListRow => ({
+      kind: 'group',
+      key: `${folder.uid}/${group.name}`,
+      folder,
+      group,
+      open: openGroups.has(group.name),
+    }));
     return [folderRow, ...groupRows];
   });
 }
