@@ -71,7 +71,7 @@ func (f *fakeV0alpha1Connector) Connect(_ context.Context, _ string, _ runtime.O
 func serveV1beta2Connector(t *testing.T, c *v1beta2Connector, method, body string) *recordingResponder {
 	t.Helper()
 	responder := &recordingResponder{}
-	handler, err := c.Connect(context.Background(), "repo", nil, responder)
+	handler, err := c.Connect(t.Context(), "repo", nil, responder)
 	require.NoError(t, err)
 	var reader io.Reader
 	if body != "" {
@@ -338,11 +338,11 @@ func TestV1beta2Authorizer(t *testing.T) {
 		}
 	}
 
-	decision, _, err := b.GetAuthorizer().Authorize(context.Background(), attrs("webhook"))
+	decision, _, err := b.GetAuthorizer().Authorize(t.Context(), attrs("webhook"))
 	require.NoError(t, err)
 	assert.Equal(t, authorizer.DecisionAllow, decision, "the extras v1beta2 serves authorize first")
 
-	decision, _, _ = b.GetAuthorizer().Authorize(context.Background(), attrs("enterprise"))
+	decision, _, _ = b.GetAuthorizer().Authorize(t.Context(), attrs("enterprise"))
 	assert.NotEqual(t, authorizer.DecisionAllow, decision, "other extras don't apply to v1beta2")
 }
 
@@ -416,7 +416,7 @@ func TestV1beta2JobsConnectorHistory(t *testing.T) {
 
 	serve := func(path string) *recordingResponder {
 		responder := &recordingResponder{}
-		ctx := request.WithNamespace(context.Background(), "default")
+		ctx := request.WithNamespace(t.Context(), "default")
 		handler, err := connector.Connect(ctx, "repo", nil, responder)
 		require.NoError(t, err)
 		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx))

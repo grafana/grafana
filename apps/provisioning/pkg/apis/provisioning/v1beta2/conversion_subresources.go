@@ -296,6 +296,7 @@ func Convert_v0alpha1_RepositoryViewList_To_v1beta2_RepositoryViewList(in *v0alp
 		return RepositorySyncOptionsTarget(t)
 	})
 	out.AllowImageRendering = in.AllowImageRendering
+	out.FolderCountsEnabled = in.FolderCountsEnabled
 	out.MaxRepositories = in.MaxRepositories
 	out.AvailableRepositoryTypes = convertSubresourceSlice(in.AvailableRepositoryTypes, func(t v0alpha1.RepositoryType) RepositorySpecType {
 		return RepositorySpecType(t)
@@ -340,6 +341,7 @@ func Convert_v1beta2_RepositoryViewList_To_v0alpha1_RepositoryViewList(in *Repos
 		return v0alpha1.SyncTargetType(t)
 	})
 	out.AllowImageRendering = in.AllowImageRendering
+	out.FolderCountsEnabled = in.FolderCountsEnabled
 	out.MaxRepositories = in.MaxRepositories
 	out.AvailableRepositoryTypes = convertSubresourceSlice(in.AvailableRepositoryTypes, func(t RepositorySpecType) v0alpha1.RepositoryType {
 		return v0alpha1.RepositoryType(t)

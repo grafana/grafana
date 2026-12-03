@@ -59,6 +59,7 @@ func TestFolderAccessProbes(t *testing.T) {
 		"library.panels:read", "library.panels:create", "library.panels:write", "library.panels:delete",
 		"variables:read", "variables:create", "variables:write", "variables:delete",
 		"notebooks:read", "notebooks:create", "notebooks:write", "notebooks:delete",
+		"notebooks.comments:read", "notebooks.comments:write",
 		"alert.rules:read", "alert.rules:create", "alert.rules:write", "alert.rules:delete",
 		"alert.silences:read", "alert.silences:create", "alert.silences:write",
 	} {
@@ -273,7 +274,7 @@ func TestSubAccessREST_getAccessInfo(t *testing.T) {
 
 			r := &subAccessREST{getter: store, accessClient: ac}
 
-			ctx := request.WithNamespace(context.Background(), "default")
+			ctx := request.WithNamespace(t.Context(), "default")
 			ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1})
 
 			got, err := r.getAccessInfo(ctx, "this-folder")
@@ -326,7 +327,7 @@ func TestSubAccessREST_getAccessInfo_virtualFolders(t *testing.T) {
 				}
 
 				r := &subAccessREST{getter: store, accessClient: ac}
-				ctx := request.WithNamespace(context.Background(), "default")
+				ctx := request.WithNamespace(t.Context(), "default")
 				ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1})
 
 				got, err := r.getAccessInfo(ctx, name)
@@ -370,7 +371,7 @@ func TestSubAccessREST_getAccessInfo_virtualFolders(t *testing.T) {
 		}
 
 		r := &subAccessREST{getter: store, accessClient: ac}
-		ctx := request.WithNamespace(context.Background(), "default")
+		ctx := request.WithNamespace(t.Context(), "default")
 		ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1})
 
 		got, err := r.getAccessInfo(ctx, folder.SharedWithMeFolderUID)
