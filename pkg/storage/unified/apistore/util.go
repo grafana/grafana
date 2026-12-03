@@ -18,7 +18,10 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions) (*resourcepb.ListRequest, storage.SelectionPredicate, error) {
+// toListRequest builds the storage request for a list or watch. With
+// fieldsAfterDecode, only the metadata field selectors are sent; the returned
+// predicate still holds them all, and is applied to every decoded object.
+func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAfterDecode bool) (*resourcepb.ListRequest, storage.SelectionPredicate, error) {
 	predicate := opts.Predicate
 	req := &resourcepb.ListRequest{
 		Limit: opts.Predicate.Limit,
@@ -113,6 +116,9 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions) (*resour
 	if opts.Predicate.Field != nil && !opts.Predicate.Field.Empty() {
 		requirements := opts.Predicate.Field.Requirements()
 		for _, r := range requirements {
+			if fieldsAfterDecode && r.Field != "metadata.name" && r.Field != "metadata.namespace" {
+				continue
+			}
 			requirement := &resourcepb.Requirement{Key: r.Field, Operator: string(r.Operator)}
 			if r.Value != "" {
 				requirement.Values = append(requirement.Values, r.Value)

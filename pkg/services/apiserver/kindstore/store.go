@@ -209,12 +209,15 @@ func New(
 			gvk:    gvk,
 		}
 	}
+	// Stored objects may be in another version than the one served, which
+	// conversion produces, so a selectable field is matched only once decoded.
+	storageOpts.FieldSelectorsAfterDecode = kind.Conversion && len(kind.SelectableFields) > 0
 	optsGetter := opts.StorageOptsGetter(storageOpts)
 
 	// Kinds without selectable fields keep Grafana's default attributes.
 	predicateFunc, attrFunc := grafanaregistry.Matcher, storage.AttrFunc(grafanaregistry.GetAttrs)
 	if len(kind.SelectableFields) > 0 {
-		attrFunc = selectableAttrs(kind.SelectableFields)
+		attrFunc = selectableAttrs(selectableFields(kind))
 		predicateFunc = selectableMatcher(attrFunc)
 	}
 

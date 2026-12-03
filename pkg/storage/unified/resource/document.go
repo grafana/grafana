@@ -521,13 +521,14 @@ func apiVersionOf(tmp *unstructured.Unstructured) string {
 }
 
 // SelectableFieldValues returns obj's value for each of the selectable fields,
-// as the search index stores it. A field obj doesn't set is left out. An API
-// server filtering by field selectors in memory uses it too, so both agree on
-// every value.
+// keyed by SelectableFieldPath, as the search index stores it. A field obj
+// doesn't set is left out. An API server filtering by field selectors in
+// memory uses it too, so both agree on every value.
 func SelectableFieldValues(tmp *unstructured.Unstructured, fields []string) map[string]string {
 	result := map[string]string{}
 
-	for _, field := range fields {
+	for _, declared := range fields {
+		field := SelectableFieldPath(declared)
 		path := strings.Split(field, ".")
 		val, ok, err := unstructured.NestedFieldNoCopy(tmp.Object, path...)
 		if err != nil || !ok {

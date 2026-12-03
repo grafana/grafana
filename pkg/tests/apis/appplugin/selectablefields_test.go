@@ -23,7 +23,8 @@ import (
 )
 
 // manifestWithSelectableFields is the test app's manifest with Thing's spec.foo
-// and spec.count declared as selectable fields.
+// and spec.count declared as selectable fields. spec.foo is declared with a
+// leading dot, as the app-sdk's codegen writes it.
 func manifestWithSelectableFields(t *testing.T) []byte {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -39,7 +40,7 @@ func manifestWithSelectableFields(t *testing.T) []byte {
 		for _, k := range v.(map[string]any)["kinds"].([]any) {
 			kind := k.(map[string]any)
 			if kind["kind"] == "Thing" {
-				kind["selectableFields"] = []any{"spec.foo", "spec.count"}
+				kind["selectableFields"] = []any{".spec.foo", "spec.count"}
 				found = true
 			}
 		}
@@ -93,6 +94,7 @@ func TestIntegrationPluginManifestSelectableFields(t *testing.T) {
 			"spec.count=2":              {"thing-b", "thing-c"},
 			"spec.foo=bar,spec.count=2": {"thing-c"},
 			"spec.foo=none":             {},
+			".spec.foo=bar":             {"thing-a", "thing-c"},
 			"metadata.name=thing-b":     {"thing-b"},
 		} {
 			// A list may be answered from the search index, which catches up

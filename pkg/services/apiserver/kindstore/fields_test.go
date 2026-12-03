@@ -1,6 +1,7 @@
 package kindstore
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 )
 
 func TestAddFieldLabelConversions(t *testing.T) {
@@ -39,6 +41,21 @@ func TestAddFieldLabelConversions(t *testing.T) {
 		_, _, err := scheme.ConvertFieldLabel(gvk, "spec.other", "v")
 		require.ErrorContains(t, err, "field label not supported for example-app/v1, Kind=Thing: spec.other")
 	})
+}
+
+// The app-sdk declares fields with a leading dot; either form selects them,
+// and the field is passed on without it.
+func TestAddFieldLabelConversionsWithALeadingDot(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1", Kind: "Thing"}
+	scheme := runtime.NewScheme()
+	require.NoError(t, AddFieldLabelConversions(scheme, gvk, app.ManifestVersionKind{
+		Kind: "Thing", SelectableFields: []string{".spec.foo"},
+	}))
+	for _, label := range []string{"spec.foo", ".spec.foo"} {
+		got, _, err := scheme.ConvertFieldLabel(gvk, label, "v")
+		require.NoError(t, err, label)
+		require.Equal(t, "spec.foo", got, label)
+	}
 }
 
 func TestSelectableAttrs(t *testing.T) {
@@ -85,6 +102,45 @@ func TestSelectableAttrs(t *testing.T) {
 }
 
 func TestNewSelectsBySelectableFields(t *testing.T) {
+	t.Run("a dotted declaration selects by the undotted field", func(t *testing.T) {
+		gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
+		opts, _ := newStoreOpts(t, gvk)
+		s, err := New(gvk, app.ManifestVersionKind{
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+			SelectableFields: []string{".spec.foo"},
+		}, nil, nil, opts, nil)
+		require.NoError(t, err)
+		obj := &unstructured.Unstructured{Object: map[string]any{
+			"metadata": map[string]any{"name": "a"}, "spec": map[string]any{"foo": "bar"},
+		}}
+		predicate := s.PredicateFunc(labels.Everything(), fields.OneTermEqualSelector("spec.foo", "bar"))
+		matched, err := predicate.Matches(obj)
+		require.NoError(t, err)
+		require.True(t, matched)
+	})
+
+	t.Run("a converted kind's fields are matched only once decoded", func(t *testing.T) {
+		gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
+		convert := conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+			return nil, nil
+		})
+		for name, tc := range map[string]struct {
+			kind app.ManifestVersionKind
+			want bool
+		}{
+			"conversion and selectable fields": {app.ManifestVersionKind{Conversion: true, SelectableFields: []string{"spec.foo"}}, true},
+			"conversion only":                  {app.ManifestVersionKind{Conversion: true}, false},
+			"selectable fields only":           {app.ManifestVersionKind{SelectableFields: []string{"spec.foo"}}, false},
+		} {
+			opts, scoped := newStoreOpts(t, gvk)
+			kind := tc.kind
+			kind.Kind, kind.Plural, kind.Resource, kind.Scope = "TestKind", "TestKinds", "testkinds", "Namespaced"
+			_, err := New(gvk, kind, nil, convert, opts, nil)
+			require.NoError(t, err, name)
+			require.Equal(t, tc.want, scoped.FieldSelectorsAfterDecode, name)
+		}
+	})
+
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"metadata": map[string]any{"name": "a", "namespace": "default"},
