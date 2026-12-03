@@ -10,7 +10,7 @@ interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
-  handleFolderExpand: (uid: string, newOpenState: boolean) => Promise<void>;
+  handleFolderExpand: (item: DashboardViewItem, newOpenState: boolean) => Promise<void>;
   idPrefix: string;
   search: string;
   visible: boolean;
@@ -54,7 +54,10 @@ export function useTreeInteractions({
         case 'ArrowLeft':
           if (foldersAreOpenable) {
             ev.preventDefault();
-            handleFolderExpand(tree[focusedItemIndex].item.uid, ev.key === 'ArrowRight');
+            const focusedItem = tree[focusedItemIndex]?.item;
+            if (focusedItem?.kind === 'folder') {
+              handleFolderExpand(focusedItem, ev.key === 'ArrowRight');
+            }
           }
           break;
         case 'ArrowUp':

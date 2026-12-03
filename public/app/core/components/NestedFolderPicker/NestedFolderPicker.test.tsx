@@ -592,6 +592,39 @@ describe('NestedFolderPicker', () => {
       expect(screen.queryByLabelText('Team folders')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Team Folder One')).not.toBeInTheDocument();
     });
+
+    it('expands a team folder in place and leaves its row in the tree closed', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // The team row comes first.
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      // Note: we need to use mouseDown here because userEvent's click event doesn't get prevented correctly
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const rows = screen.getAllByRole('treeitem');
+      expect(rows.slice(rows.indexOf(teamRow) + 1, rows.indexOf(teamRow) + 4)).toContain(child);
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(teamRow.getAttribute('aria-level')) + 1);
+
+      // Closing the section brings the folder's row in the tree into the list's window.
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Collapse folder Team folders' }));
+      expect(await screen.findByRole('treeitem', { name: folderA.item.title })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Expand folder Team folders' }));
+      fireEvent.mouseDown(await screen.findByRole('button', { name: `Collapse folder ${folderA.item.title}` }));
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+    });
   });
 
   // Folder stars come from the collections API, so the section renders on either folder tree.
@@ -639,6 +672,29 @@ describe('NestedFolderPicker', () => {
       await user.click(await screen.findByRole('button', { name: 'Select folder' }));
 
       await waitFor(() => expect(resolveStarredFoldersMock).toHaveBeenCalledWith(['starred-folder-1'], 'edit'));
+    });
+
+    it('expands and collapses a starred folder in place with the keyboard', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // "Starred folders" is the first row and its folder the second.
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const [starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      expect(starredRow).toHaveAttribute('aria-expanded', 'true');
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(starredRow.getAttribute('aria-level')) + 1);
+
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+      expect(starredRow).toHaveAttribute('aria-expanded', 'false');
     });
   });
 

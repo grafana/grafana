@@ -139,6 +139,7 @@ export function NestedFolderPicker({
   const {
     emptyFolders,
     items: browseFlatTree,
+    listChildren,
     isLoading: isBrowseLoading,
     error: browseError,
     requestNextPage: fetchFolderPage,
@@ -211,15 +212,17 @@ export function NestedFolderPicker({
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
 
   const handleFolderExpand = useCallback(
-    async (uid: string, newOpenState: boolean) => {
-      setFoldersOpenState((old) => ({ ...old, [uid]: newOpenState }));
+    async (item: DashboardViewItem, newOpenState: boolean) => {
+      const { uid } = item;
+      const openKey = openStateKey(item);
+      setFoldersOpenState((old) => ({ ...old, [openKey]: newOpenState }));
 
       // Team / starred folders are virtual roots, so don't trigger browse pagination for them
       if (uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID) {
         return;
       }
 
-      if (newOpenState && !foldersOpenState[uid]) {
+      if (newOpenState && !foldersOpenState[openKey]) {
         fetchFolderPage(uid);
       }
     },
@@ -272,7 +275,8 @@ export function NestedFolderPicker({
 
       // Only show team folders when browsing the full tree (no rootFolderUID scope)
       if (!rootFolderUID && !rootFolderItem) {
-        flatTree = [...teamFolderTreeItems, ...starredFolderTreeItems, ...flatTree];
+        const sectionItems = withSectionChildren([...teamFolderTreeItems, ...starredFolderTreeItems], listChildren);
+        flatTree = [...sectionItems, ...flatTree];
       }
     } else {
       flatTree = (searchResults?.items ?? []).map((item) => ({ isOpen: false, level: 0, item }));
@@ -288,6 +292,7 @@ export function NestedFolderPicker({
     showRootFolder,
     teamFolderTreeItems,
     starredFolderTreeItems,
+    listChildren,
     rootFolderUID,
     rootFolderItem,
   ]);
@@ -485,7 +490,7 @@ function useTeamFolders(
 
     const children = foldersByTeam.flatMap(({ folders }) => {
       return folders.map((folder) => ({
-        isOpen: false,
+        isOpen: Boolean(foldersOpenState[sectionOpenKey(TEAM_FOLDERS_UID, folder.name)]),
         level: childLevel,
         parentUID: TEAM_FOLDERS_UID,
         item: {
@@ -570,7 +575,7 @@ function useStarredFolders(foldersOpenState: Record<string, boolean>, permission
     };
 
     const children = folders.map((folder) => ({
-      isOpen: false,
+      isOpen: Boolean(foldersOpenState[sectionOpenKey(STARRED_FOLDERS_UID, folder.uid)]),
       level: 1,
       parentUID: STARRED_FOLDERS_UID,
       item: {
@@ -587,6 +592,33 @@ function useStarredFolders(foldersOpenState: Record<string, boolean>, permission
   }, [folders, foldersOpenState]);
 
   return { starredFolderTreeItems, error: error ? new Error(getMessageFromError(error)) : undefined };
+}
+
+function isSectionUID(uid: string | undefined) {
+  return uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID;
+}
+
+function sectionOpenKey(sectionUid: string, folderUid: string) {
+  return `${sectionUid}/${folderUid}`;
+}
+
+/** A folder listed in a section is also in the tree, so each row keeps its own open state. */
+function openStateKey(item: DashboardViewItem) {
+  return item.parentUID && isSectionUID(item.parentUID) ? sectionOpenKey(item.parentUID, item.uid) : item.uid;
+}
+
+/** Puts the subfolders of an open section folder right under it. */
+function withSectionChildren(
+  items: DashboardsTreeItem[],
+  listChildren: (parentUid: string, level: number, parentManager?: DashboardViewItem) => DashboardsTreeItem[]
+) {
+  return items.flatMap((treeItem) => {
+    const { item } = treeItem;
+    if (!treeItem.isOpen || item.kind !== 'folder' || !isSectionUID(item.parentUID)) {
+      return [treeItem];
+    }
+    return [treeItem, ...listChildren(item.uid, treeItem.level + 1, item)];
+  });
 }
 
 function filterRootItem(items: DashboardsTreeItem[]) {

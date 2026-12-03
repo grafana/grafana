@@ -31,7 +31,7 @@ export interface NestedFolderListProps {
   foldersAreOpenable: boolean;
   idPrefix: string;
   selectedFolder: string | undefined;
-  onFolderExpand: (uid: string, newOpenState: boolean) => void;
+  onFolderExpand: (item: DashboardViewItem, newOpenState: boolean) => void;
   onFolderSelect: (item: DashboardViewItem) => void;
   isItemLoaded: (itemIndex: number) => boolean;
   requestLoadMore: (folderUid: string | undefined) => void;
@@ -173,11 +173,11 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     (ev: React.MouseEvent<HTMLButtonElement>) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (item.uid) {
-        onFolderExpand(item.uid, !isOpen);
+      if (item.kind === 'folder' && item.uid) {
+        onFolderExpand(item, !isOpen);
       }
     },
-    [item.uid, isOpen, onFolderExpand]
+    [item, isOpen, onFolderExpand]
   );
 
   const handleSelect = useCallback(() => {

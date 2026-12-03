@@ -148,11 +148,7 @@ export function useFoldersQuery({
 
   // Convert the individual responses into a flat list of folders, with level indicating
   // the depth in the hierarchy.
-  const treeList = useMemo(() => {
-    if (!isBrowsing) {
-      return [];
-    }
-
+  const { treeList, listChildren } = useMemo(() => {
     function createFlatList(
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
@@ -218,18 +214,35 @@ export function useFoldersQuery({
       return list;
     }
 
+    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem) {
+      const response = state.responseByParent[parentUid];
+      if (!response) {
+        return [];
+      }
+      if (isEmptyResponse(response)) {
+        addEmptyFolder(parentUid);
+      }
+      return createFlatList(parentUid, response, level, parentManager);
+    }
+
+    if (!isBrowsing) {
+      return { treeList: [], listChildren };
+    }
+
     const startingToken = rootFolderUID ?? rootFolderToken;
     const rootItem = rootFolderItem?.item;
     const rootParent = rootItem && rootItem.kind !== 'ui' ? rootItem : undefined;
     const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1, rootParent);
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
-    return rootFlatTree;
+    return { treeList: rootFlatTree, listChildren };
   }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission, includePathToCreatable]);
 
   return {
     emptyFolders,
     items: treeList,
+    /** The loaded subtree under a folder, for a row that lists the folder outside its place in the tree. */
+    listChildren,
     isLoading: state.isLoading,
     error: state.error ? new Error(getMessageFromError(state.error)) : undefined,
     requestNextPage,
