@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { type CSSProperties } from 'react';
 import tinycolor from 'tinycolor2';
 import { type Count, type uWrap, varPreLine } from 'uwrap';
@@ -917,9 +917,7 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  | TableCellDisplayMode.BasicGauge
-  | TableCellDisplayMode.GradientGauge
-  | TableCellDisplayMode.LcdGauge;
+  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -927,8 +925,7 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  | TableCellDisplayMode.ColorBackground
-  | TableCellDisplayMode.ColorBackgroundSolid;
+  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode

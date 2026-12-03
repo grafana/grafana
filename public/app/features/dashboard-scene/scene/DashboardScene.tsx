@@ -69,6 +69,8 @@ import {
   AnnoKeyManagerKind,
   AnnoKeySourcePath,
   AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
   ManagerKind,
   type ResourceForCreate,
 } from '../../apiserver/types';
@@ -115,6 +117,7 @@ import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
 import { DashboardModelCompatibilityWrapper } from '../utils/DashboardModelCompatibilityWrapper';
+import { clearDashboardsPageCache } from '../utils/cache';
 import { clearDefaultQuery } from '../utils/clearDefaultQuery';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import {
@@ -198,7 +201,17 @@ import {
   type DashboardSceneState,
 } from './types/dashboard';
 
-export const PERSISTED_PROPS = ['title', 'description', 'tags', 'editable', 'graphTooltip', 'links', 'meta', 'preload'];
+export const PERSISTED_PROPS = [
+  'title',
+  'description',
+  'tags',
+  'editable',
+  'graphTooltip',
+  'links',
+  'meta',
+  'preload',
+  'questions',
+];
 const PANEL_SEARCH_VAR = 'systemPanelFilterVar';
 const PANELS_PER_ROW_VAR = 'systemDynamicRowSizeVar';
 
@@ -761,7 +774,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * to the live scene (e.g. after save) so a full page reload is not required.
    */
   public async refreshPredefinedVariables(): Promise<void> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return;
     }
 
@@ -840,7 +853,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
     let mode = this.state.mode ?? 'edit';
     if (source === 'assistant' && currentMode === 'view') {
-      mode = 'agent';
+      // With Composer, Assistant edits from Viewing open in Editing, which Composer runs over.
+      mode = dashboardComposerEnabled() ? 'edit' : 'agent';
     } else if (source === 'user' && currentMode === 'agent') {
       mode = 'edit';
     }
@@ -1268,6 +1282,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // Save As / first save mint a new uid; skip the refresh await below so redirect isn't delayed.
     const isNewResource = result.uid !== this.state.uid;
 
+    // This scene now stands for the new dashboard, but the page cache still returns it under the old uid.
+    // Opening the old dashboard again would show the new dashboard's uid and title, and save over it.
+    if (isNewResource && this.state.uid) {
+      clearDashboardsPageCache([this.state.uid]);
+    }
+
     if (!this.state.uid && result.uid) {
       copyDashboardConsent('', result.uid);
     }
@@ -1489,9 +1509,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const preview = getScenePendingChangePreview(this.state);
     return Boolean(
       this.state.isEditing &&
-        !this.state.meta.isEmbedded &&
-        preview?.previewing &&
-        (preview.pending.history || proposesNewDashboard(preview.pending))
+      !this.state.meta.isEmbedded &&
+      preview?.previewing &&
+      (preview.pending.history || proposesNewDashboard(preview.pending))
     );
   }
 
@@ -2617,6 +2637,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   isLibraryPanel(vizPanel: VizPanel) {
     return isLibraryPanel(vizPanel);
+  }
+
+  isDraft(meta: DashboardMeta = this.state.meta) {
+    return meta.k8s?.labels?.[LabelKeyLifecycle] === LifecycleDraft;
+  }
+
+  /** Apply labels that were changed on the stored resource outside the save flow, without a reload */
+  setK8sLabels(labels: Record<string, string>) {
+    this.serializer.setK8SLabels(labels);
+    // Also update the initial state, so discarding later edits does not restore the old labels
+    if (this._initialState) {
+      this._initialState = {
+        ...this._initialState,
+        meta: { ...this._initialState.meta, k8s: { ...this._initialState.meta.k8s, labels } },
+      };
+    }
+    this.setState({ meta: { ...this.state.meta, k8s: { ...this.state.meta.k8s, labels } } });
   }
 
   isManagedRepository() {

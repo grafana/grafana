@@ -72,7 +72,7 @@ func TestHybridSearchAuthorizer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/apis/rules.alerting.grafana.app/v0alpha1/namespaces/stacks-123/search/hybrid?query=cpu", nil)
 	info, err := factory.NewRequestInfo(req)
 	require.NoError(t, err)
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "stacks-123"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "stacks-123"})
 	for _, allowed := range []bool{true, false} {
 		installer := &AppInstaller{ng: &ngalert.AlertNG{Api: &api.API{AccessControl: actest.FakeAccessControl{ExpectedEvaluate: allowed}}}}
 		decision, _, err := installer.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
@@ -129,7 +129,7 @@ func TestRuleSearchListAttributes(t *testing.T) {
 // rules authorizer must answer with the rule kind's list permission.
 func TestRuleSearchAuthorizer(t *testing.T) {
 	factory := genericapirequest.RequestInfoFactory{APIPrefixes: sets.NewString("apis"), GrouplessAPIPrefixes: sets.NewString()}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "default"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "default"})
 	for _, route := range []string{rulesApp.SearchAlertRulesResource, rulesApp.SearchRecordingRulesResource} {
 		req := httptest.NewRequest(http.MethodPost, "/apis/rules.alerting.grafana.app/v0alpha1/namespaces/default/"+route, nil)
 		info, err := factory.NewRequestInfo(req)
@@ -157,7 +157,7 @@ func TestNewFolderValidatorRejectsRootFolder(t *testing.T) {
 	validate := newFolderValidator(&ngalert.AlertNG{})
 
 	for _, uid := range []string{folder.LegacyRootFolderUID, folder.GeneralFolderUID} { //nolint:staticcheck
-		valid, err := validate(context.Background(), uid)
+		valid, err := validate(t.Context(), uid)
 		require.NoError(t, err)
 		require.False(t, valid)
 	}
@@ -195,7 +195,7 @@ func TestRegisterAppInstaller_UnifiedAlertingEnabled(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			enabled := tt.enabled
 			cfg := &setting.Cfg{UnifiedAlerting: setting.UnifiedAlertingSettings{Enabled: &enabled}}
-			ng := &ngalert.AlertNG{Cfg: cfg, Api: &api.API{LegacyRuleService: &legacy.LegacyRuleService{}}}
+			ng := &ngalert.AlertNG{Cfg: cfg, Api: &api.API{LegacyRuleService: &legacy.Service{}}}
 
 			inst, err := RegisterAppInstaller(cfg, ng, nil, nil, nil)
 			if err != nil {
@@ -227,7 +227,7 @@ func TestNewExternalRulerSyncDatasourceChecker(t *testing.T) {
 	lokiDS := &datasources.DataSource{UID: "ds3", OrgID: 1, Type: "loki"}
 
 	ctxFor := func(uid string) context.Context {
-		ctx := genericapirequest.WithNamespace(context.Background(), "default")
+		ctx := genericapirequest.WithNamespace(t.Context(), "default")
 		ctx = identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserID: 1})
 		return ctx
 	}
@@ -284,8 +284,8 @@ func TestNotificationSettingsValidatorChecksSettingsWithoutOrg(t *testing.T) {
 			GroupInterval: &interval,
 		}}
 	}
-	require.NoError(t, validate(context.Background(), settings("1m")))
-	err := validate(context.Background(), settings("0s"))
+	require.NoError(t, validate(t.Context(), settings("1m")))
+	err := validate(t.Context(), settings("0s"))
 	require.ErrorContains(t, err, "group interval must be greater than zero")
 	require.True(t, apierrors.IsBadRequest(err), "the legacy store rejects these with a BadRequest: %v", err)
 }
