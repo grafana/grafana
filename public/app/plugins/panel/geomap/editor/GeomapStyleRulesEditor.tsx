@@ -4,11 +4,10 @@ import { type StandardEditorProps } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, useTheme2 } from '@grafana/ui';
 
-import { DEFAULT_STYLE_RULE } from '../layers/data/geojsonLayer';
 import { defaultStyleConfig } from '../style/types';
 import { type FeatureStyleConfig } from '../types';
 
-import { StyleRuleEditor, type StyleRuleEditorSettings } from './StyleRuleEditor';
+import { DEFAULT_STYLE_RULE, StyleRuleEditor, type StyleRuleEditorSettings } from './StyleRuleEditor';
 
 type Props = StandardEditorProps<FeatureStyleConfig[], StyleRuleEditorSettings, unknown>;
 

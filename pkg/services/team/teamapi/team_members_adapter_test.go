@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/team"
@@ -387,6 +388,19 @@ func TestSetTeamMembershipsViaK8s(t *testing.T) {
 		assert.Greater(t, updateCalls, 2, "retry should have attempted Update more than once")
 	})
 
+	t.Run("writes as the service identity so teams:write is not required", func(t *testing.T) {
+		s := setupTest(t)
+		s.mockUserByEmail(adminEmail, adminUID)
+		s.mockResClient.On("Get", mock.MatchedBy(isServiceIdentityCtx(s.namespace)), mock.Anything).Return(makeTeam(s.teamUID), nil)
+		s.mockResClient.On("Update", mock.MatchedBy(isServiceIdentityCtx(s.namespace)), mock.Anything, mock.Anything, mock.Anything).
+			Return(makeTeam(s.teamUID), nil)
+
+		resp := s.tapi.setTeamMembershipsViaK8s(s.reqContext, s.teamID, team.SetTeamMembershipsCommand{
+			Admins: []string{adminEmail},
+		})
+		require.Equal(t, http.StatusOK, resp.Status())
+	})
+
 	t.Run("deterministic ordering when appending new members", func(t *testing.T) {
 		// Run rebuildSpecMembers many times with the same input — output order must be stable.
 		desired := map[string]iamv0alpha1.TeamTeamPermission{
@@ -418,9 +432,32 @@ type testSetup struct {
 	reqContext    *contextmodel.ReqContext
 }
 
+func TestAddCreatorAsAdminViaK8s(t *testing.T) {
+	t.Run("writes as the service identity so the creator needs no team permissions", func(t *testing.T) {
+		s := setupTest(t)
+		s.mockUserSvc.On("GetByID", mock.Anything, &user.GetUserByIDQuery{ID: 1}).Return(&user.User{ID: 1, UID: "creator-uid"}, nil)
+		s.mockResClient.On("Get", mock.MatchedBy(isServiceIdentityCtx(s.namespace)), mock.Anything).Return(makeTeam(s.teamUID), nil)
+		s.mockResClient.On("Update", mock.MatchedBy(isServiceIdentityCtx(s.namespace)), mock.Anything, mock.MatchedBy(func(obj resource.Object) bool {
+			t, ok := obj.(*iamv0alpha1.Team)
+			return ok && len(t.Spec.Members) == 1 && t.Spec.Members[0].Name == "creator-uid" &&
+				t.Spec.Members[0].Permission == iamv0alpha1.TeamTeamPermissionAdmin
+		}), mock.Anything).Return(makeTeam(s.teamUID), nil)
+
+		require.NoError(t, s.tapi.addCreatorAsAdminViaK8s(s.reqContext, s.teamUID, 1))
+	})
+}
+
+func isServiceIdentityCtx(namespace string) func(context.Context) bool {
+	return func(ctx context.Context) bool {
+		r, err := identity.GetRequester(ctx)
+		uid, _ := identity.MetadataIdentityUIDFrom(ctx)
+		return err == nil && identity.IsServiceIdentity(ctx) && r.GetNamespace() == namespace && uid == "user:caller-uid"
+	}
+}
+
 func setupTest(t *testing.T) *testSetup {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	teamID := int64(1)
 	teamUID := "team-test-uid"
 	orgID := int64(1)
@@ -446,7 +483,7 @@ func setupTest(t *testing.T) *testSetup {
 	reqContext := &contextmodel.ReqContext{
 		Context: &web.Context{Req: &http.Request{}},
 		SignedInUser: &user.SignedInUser{
-			UserID: 1, OrgID: orgID, Namespace: namespace,
+			UserID: 1, UserUID: "caller-uid", OrgID: orgID, Namespace: namespace,
 		},
 	}
 	reqContext.Req = reqContext.Req.WithContext(ctx)

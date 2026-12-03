@@ -2,120 +2,105 @@ package provisioning
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
-	"github.com/grafana/grafana/pkg/operators/internal/supervision"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
-	"github.com/grafana/grafana/pkg/server"
 )
 
-func RunRepoController(ctx context.Context, deps server.OperatorDependencies) (runErr error) {
-	logger := newOperatorLogger("provisioning-repo-controller")
-	logger.Info("Starting provisioning repo controller")
+var RepoOperator = NewRepoOperator(withRegisteredRunnerOptions())
 
-	controllerCfg, err := setupFromConfig(deps.Config, deps.Registerer)
-	if err != nil {
-		return fmt.Errorf("failed to setup provisioning controller: %w", err)
+// NewRepoOperator declares the repository operator with services its host
+// supplies. In the Grafana server it needs [WithRepositoryFactory],
+// [WithConnectionFactory], [WithResourceClients] and [WithResourceLister],
+// which loopback clients cannot build.
+func NewRepoOperator(opts ...Option) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-repo",
+		Description: "Watch provisioning repositories",
+		Logger:      "provisioning-repo-controller",
+		Defaults:    operatorDefaults,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, opts...)
+			if err != nil {
+				return nil, err
+			}
+			manifestServices, err := r.manifestServices()
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{
+				Services: manifestServices,
+				Run: func(ctx context.Context, ready func()) error {
+					return runRepoController(ctx, r, ready)
+				},
+			}, nil
+		},
 	}
+}
 
-	manifestWatcher, err := controllerCfg.ManifestWatcher()
+func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return err
 	}
-	ctx, stopServices, err := supervision.Start(ctx, controllerCfg.natsSubscriber, manifestWatcher)
-	defer func() {
-		deps.HealthNotifier.SetNotReady()
-		runErr = errors.Join(runErr, stopServices())
-	}()
+
+	repoInformer, err := r.ControllerInformer(apisprovisioning.RepositoryResourceInfo.GroupVersionResource())
 	if err != nil {
 		return err
 	}
 
-	provisioningClient, err := controllerCfg.ProvisioningClient()
-	if err != nil {
-		return fmt.Errorf("failed to create provisioning client: %w", err)
-	}
-
-	clients, err := controllerCfg.Clients()
+	clients, err := r.ResourceClients()
 	if err != nil {
 		return fmt.Errorf("failed to get clients: %w", err)
 	}
 
-	resourceLister, err := controllerCfg.ResourceLister()
+	resourceLister, err := r.ResourceLister()
 	if err != nil {
 		return err
 	}
 
-	repoFactory, err := controllerCfg.RepositoryFactory()
+	repoFactory, err := r.RepositoryFactory()
 	if err != nil {
 		return fmt.Errorf("failed to get repository factory: %w", err)
 	}
 
-	provisioningSec := controllerCfg.Settings.SectionWithEnvOverrides("provisioning")
-	allowImageRendering := provisioningSec.Key("allow_image_rendering").MustBool(false)
-	healthMetricsRecorder, err := controllerCfg.HealthMetricsRecorder()
-	if err != nil {
-		return fmt.Errorf("failed to get health metrics recorder: %w", err)
-	}
-
-	connectionFactory, err := controllerCfg.ConnectionFactory()
+	connectionFactory, err := r.ConnectionFactory()
 	if err != nil {
 		return fmt.Errorf("failed to get connection factory: %w", err)
 	}
 
-	tracer, err := controllerCfg.Tracer()
+	validator, err := r.RepositoryValidator()
 	if err != nil {
-		return fmt.Errorf("failed to get tracer: %w", err)
+		return err
 	}
 
-	quotaGetter, err := controllerCfg.QuotaGetter()
+	quotaGetter, err := r.QuotaGetter()
 	if err != nil {
 		return fmt.Errorf("failed to get quota getter: %w", err)
 	}
 
-	repoKeys, err := controllerCfg.ProvisioningKeysLister(apisprovisioning.RepositoryResourceInfo.GroupVersionResource())
-	if err != nil {
-		return err
-	}
-
+	settings := r.RepositorySettings()
 	repoController, err := controller.ProvideRepositoryController(controller.RepositoryControllerDeps{
-		ProvisioningClient:      provisioningClient,
-		NATSSubscriber:          controllerCfg.natsSubscriber,
-		KeysLister:              repoKeys,
-		RelistProjectionMetrics: controllerCfg.RelistProjectionMetrics(),
-		FreshnessMetrics:        controllerCfg.FreshnessMetrics(),
-		HealthMetrics:           healthMetricsRecorder,
-		RepoFactory:             repoFactory,
-		ConnectionFactory:       connectionFactory,
-		ResourceLister:          resourceLister,
-		Clients:                 clients,
-		// TODO: Consider adding ExistingRepositoriesValidator for reconciliation to detect conflicts
-		// that may arise from manual edits or migrations (e.g., duplicate paths, instance sync conflicts).
-		Validator:                     repository.NewValidator(allowImageRendering, repoFactory),
+		Deps:                          common,
+		Informer:                      repoInformer,
+		RepoFactory:                   repoFactory,
+		ConnectionFactory:             connectionFactory,
+		ResourceLister:                resourceLister,
+		Clients:                       clients,
+		Validator:                     validator,
 		QuotaGetter:                   quotaGetter,
-		IncrementalPolicy:             repository.NewIncrementalSyncPolicy(provisioningSec.Key("max_incremental_changes").MustInt(100)),
-		Registry:                      deps.Registerer,
-		Tracer:                        tracer,
-		ParallelOperations:            controllerCfg.Settings.SectionWithEnvOverrides("operator").Key("parallel_operations").MustInt(10),
-		ResyncInterval:                controllerCfg.ResyncInterval(),
-		MinSyncInterval:               provisioningSec.Key("min_sync_interval").MustDuration(1 * time.Minute),
-		DrainTimeout:                  controllerCfg.DrainTimeout(),
-		WebhookSecretRotationInterval: provisioningSec.Key("webhook_secret_rotation_interval").MustDuration(30 * 24 * time.Hour),
+		IncrementalPolicy:             repository.NewIncrementalSyncPolicy(settings.MaxIncrementalChanges),
+		ParallelOperations:            settings.ParallelOperations,
+		MinSyncInterval:               settings.MinSyncInterval,
+		WebhookSecretRotationInterval: settings.WebhookSecretRotationInterval,
 	})
 	if err != nil {
 		return err
 	}
 
-	return repoController.Run(ctx, controllerCfg.NumberOfWorkers(), func() {
-		logger.Info("repository operator is ready")
-		deps.HealthNotifier.SetReady()
-	}, func() {
-		logger.Info("repository operator shutting down")
-		deps.HealthNotifier.SetNotReady()
-	})
+	return repoController.Run(ctx, r.Options.Workers, ready, func() {})
 }

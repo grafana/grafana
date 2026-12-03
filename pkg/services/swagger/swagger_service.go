@@ -38,6 +38,9 @@ type swaggerService struct {
 	promRegister prometheus.Registerer
 
 	handler *handler
+
+	// routerProxy is nil unless [swagger] router_url is set.
+	routerProxy *routerProxy
 }
 
 // ProvideSwaggerService builds the standalone swagger-server target, which runs
@@ -56,6 +59,16 @@ func ProvideSwaggerService(cfg *setting.Cfg, features featuremgmt.FeatureToggles
 }
 
 func (s *swaggerService) start(ctx context.Context) error {
+	proxyCfg, err := readRouterProxyConfig(s.cfg)
+	if err != nil {
+		return err
+	}
+	if proxyCfg != nil {
+		if s.routerProxy, err = newRouterProxy(proxyCfg, s.log); err != nil {
+			return err
+		}
+	}
+
 	s.httpServ = s.newSwaggerServer(ctx)
 	// Buffered so the goroutine can still exit after running has returned and
 	// stop shuts the server down.
@@ -99,7 +112,7 @@ func (s *swaggerService) newSwaggerServer(ctx context.Context) *http.Server {
 		// Bounds header reads to protect against Slowloris attacks.
 		ReadHeaderTimeout: 5 * time.Second,
 		Addr:              addr,
-		Handler:           handler,
+		Handler:           s.routerProxy.withPods(handler),
 		BaseContext:       func(_ net.Listener) context.Context { return ctx },
 	}
 }
@@ -180,4 +193,13 @@ func (s *swaggerService) registerRoutes(m *web.Mux) {
 	s.routeGet(m, "/swagger-ui", handleRedirect)
 
 	s.routeGet(m, "/swagger", s.handler.handleRequest)
+
+	if s.routerProxy != nil {
+		s.routeGet(m, "/apis/discovery/*", s.routerProxy.ServeHTTP)
+		s.routeGet(m, "/openapi/v3", s.routerProxy.ServeHTTP)
+		s.routeGet(m, "/openapi/v3/*", s.routerProxy.ServeHTTP)
+		if s.routerProxy.pods != nil {
+			s.routeGet(m, podsPath, s.routerProxy.servePods)
+		}
+	}
 }

@@ -16,11 +16,10 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
-
-	"github.com/grafana/grafana-app-sdk/plugin"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 )
 
-// localTokenTTL bounds how long a locally minted token is valid.
+// localTokenTTL is the lifetime for the existing service and subject-token flows.
 const localTokenTTL = 5 * time.Minute
 
 // LocalKeyID identifies the local signing key in tokens and in LocalSigningKeys.
@@ -31,7 +30,7 @@ const LocalKeyID = "grafana-local"
 // signing keys in Grafana's environment, which go-plugin forwards to plugins.
 // Plugins then trust that signer, so Grafana must not sign tokens locally.
 func RealSigningKeysConfigured(jwksURL string) bool {
-	return jwksURL != "" || os.Getenv(plugin.EnvVarGrafanaJWKS) != "" || os.Getenv(plugin.EnvVarGrafanaJWKSURL) != ""
+	return jwksURL != "" || os.Getenv(sdkauth.EnvVarGrafanaJWKS) != "" || os.Getenv(sdkauth.EnvVarGrafanaJWKSURL) != ""
 }
 
 // LocalTokenExchanger returns a process-wide exchanger, for when neither a
@@ -137,7 +136,7 @@ func (e *localExchanger) Exchange(_ context.Context, req authnlib.TokenExchangeR
 		}
 		claims.Actor, subjectExpiry = actor, expiry
 	}
-	token, err := e.sign("access-policy:grafana", req.Audiences, claims)
+	token, err := e.sign("access-policy:grafana", req.Audiences, claims, localTokenTTL)
 	if err != nil {
 		return nil, err
 	}
