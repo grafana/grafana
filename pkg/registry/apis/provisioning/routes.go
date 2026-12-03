@@ -224,6 +224,7 @@ func (b *APIBuilder) serveSettings(w http.ResponseWriter, r *http.Request, conve
 		AvailableConnectionTypes: b.connectionFactory.Types(),
 		AvailableResources:       availableResources,
 		AllowImageRendering:      b.allowImageRendering,
+		FolderCountsEnabled:      b.folderCountsEnabled,
 		MaxRepositories:          quotaStatus.MaxRepositories,
 	}
 

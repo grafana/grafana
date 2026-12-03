@@ -7,7 +7,9 @@ import { t } from '@grafana/i18n';
 import { dashboardAPIv0alpha1 } from 'app/api/clients/dashboard/v0alpha1';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { type DashboardViewItemWithUIItems, type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { isRootFolderUID } from 'app/features/search/constants';
+import { type DashboardViewItem } from 'app/features/search/types';
 import { useDispatch, useSelector } from 'app/types/store';
 
 import { type ManagerKind } from '../../../features/apiserver/types';
@@ -154,7 +156,8 @@ export function useFoldersQuery({
     function createFlatList(
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
-      level: number
+      level: number,
+      parentManager?: ManagedResourceItem
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -171,22 +174,24 @@ export function useFoldersQuery({
         const folderIsOpen = openFolders[name];
         // Only a folder the server marks as not creatable is read only
         const readOnly = permission === 'create' && includePathToCreatable && item.field?.canCreate === false;
+        const folder: DashboardViewItem = {
+          kind: 'folder' as const,
+          title: item.title,
+          // We use resource name as UID because well, not sure what metadata.uid would be used for now as you cannot
+          // query by it.
+          uid: name,
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          managedBy: item.managedBy?.kind as ManagerKind | undefined,
+          managerId: item.managedBy?.id,
+          parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
+        };
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
+          parentManager,
           disabled: item.name === sharedWithMeFolderToken || readOnly,
           readOnly,
-          item: {
-            kind: 'folder' as const,
-            title: item.title,
-            // We use resource name as UID because well, not sure what metadata.uid would be used for now as you cannot
-            // query by it.
-            uid: name,
-            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-            managedBy: item.managedBy?.kind as ManagerKind | undefined,
-            managerId: item.managedBy?.id,
-            parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
-          },
+          item: folder,
         };
 
         const childResponse = folderIsOpen && state.responseByParent[name];
@@ -196,7 +201,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, folder);
           return [flatItem, ...childFlatItems];
         }
 
@@ -214,7 +219,9 @@ export function useFoldersQuery({
     }
 
     const startingToken = rootFolderUID ?? rootFolderToken;
-    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1);
+    const rootItem = rootFolderItem?.item;
+    const rootParent = rootItem && rootItem.kind !== 'ui' ? rootItem : undefined;
+    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1, rootParent);
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
     return rootFlatTree;

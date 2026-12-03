@@ -242,7 +242,7 @@ func TestPollingNotifier(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, notifier)
 
-		events, err := notifier.notify(context.Background())
+		events, err := notifier.notify(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, events)
 
@@ -295,7 +295,7 @@ func TestPollingNotifier(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, notifier)
 
-		events, err := notifier.notify(context.Background())
+		events, err := notifier.notify(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, events)
 
@@ -330,7 +330,7 @@ func TestPollingNotifier(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, notifier)
 
-		events, err := notifier.notify(context.Background())
+		events, err := notifier.notify(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, events)
 
@@ -347,7 +347,7 @@ func TestPollingNotifier(t *testing.T) {
 	t.Run("stops polling when context is cancelled", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 
 		cfg := &pollingNotifierConfig{
 			dialect:         sqltemplate.SQLite,
