@@ -8,7 +8,7 @@ require (
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/otel/trace v1.47.0
-	k8s.io/component-base v0.37.2
+	k8s.io/component-base v0.37.3
 )
 
 require (

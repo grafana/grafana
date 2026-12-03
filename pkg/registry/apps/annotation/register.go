@@ -101,7 +101,7 @@ func NewAppInstaller(
 	ctx := context.Background()
 
 	// Create the appropriate store backend
-	store, err := createStore(ctx, cfg, service, cleaner, metrics)
+	store, err := createStore(ctx, cfg, service, cleaner, metrics, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -174,11 +174,12 @@ func NewAppInstaller(
 }
 
 // createStore creates the appropriate store backend based on configuration
-func createStore(ctx context.Context, cfg Config, service annotations.Repository, cleaner annotations.Cleaner, m *Metrics) (Store, error) {
+func createStore(ctx context.Context, cfg Config, service annotations.Repository, cleaner annotations.Cleaner, m *Metrics, logger log.Logger) (Store, error) {
 	switch cfg.StoreBackend {
 	case "memory":
 		return NewMemoryStore(), nil
 	case "grpc":
+		logger.Warn("[Deprecated] The grpc annotation store backend is deprecated and will be removed in a future release.")
 		return newGRPCStore(cfg)
 	case "postgres":
 		return newPostgresStore(ctx, cfg, m)
