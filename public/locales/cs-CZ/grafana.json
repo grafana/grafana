@@ -1001,7 +1001,6 @@
       "placeholder-search": "Hledat"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "přidat kontaktní bod",
       "aria-label-export-all": "exportovat vše",
       "export-all": "Exportovat vše",
       "text-loading": "Načítání…",

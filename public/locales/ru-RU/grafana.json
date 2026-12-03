@@ -1001,7 +1001,6 @@
       "placeholder-search": "Поиск"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "добавить точку контакта",
       "aria-label-export-all": "экспортировать все",
       "export-all": "Экспортировать всё",
       "text-loading": "Загрузка…",

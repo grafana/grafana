@@ -980,7 +980,6 @@
       "placeholder-search": "Cari"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "tambah titik kontak",
       "aria-label-export-all": "ekspor semua",
       "export-all": "Ekspor semua",
       "text-loading": "Memuat...",

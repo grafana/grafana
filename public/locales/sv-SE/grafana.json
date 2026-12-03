@@ -987,7 +987,6 @@
       "placeholder-search": "Sök"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "lägg till kontaktpunkt",
       "aria-label-export-all": "exportera alla",
       "export-all": "Exportera alla",
       "text-loading": "Laddar …",

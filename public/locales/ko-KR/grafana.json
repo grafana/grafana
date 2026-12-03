@@ -980,7 +980,6 @@
       "placeholder-search": "검색"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "연락처 추가",
       "aria-label-export-all": "모두 내보내기",
       "export-all": "모두 내보내기",
       "text-loading": "로딩 중...",

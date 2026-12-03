@@ -987,7 +987,6 @@
       "placeholder-search": "Ara"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "iletişim noktası ekle",
       "aria-label-export-all": "tümünü dışa aktar",
       "export-all": "Tümünü dışa aktar",
       "text-loading": "Yükleniyor...",

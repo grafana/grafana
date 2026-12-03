@@ -980,7 +980,6 @@
       "placeholder-search": "搜尋"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "新增聯絡點",
       "aria-label-export-all": "匯出全部",
       "export-all": "匯出全部",
       "text-loading": "正在載入…",

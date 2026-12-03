@@ -987,7 +987,6 @@
       "placeholder-search": "Keresés"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "kapcsolattartási pont hozzáadása",
       "aria-label-export-all": "összes exportálása",
       "export-all": "Összes exportálása",
       "text-loading": "Betöltés...",
