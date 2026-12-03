@@ -53,6 +53,21 @@ requests, callers can release storage with `Handler.Destroy()`. The router's
 existing backend contract has no teardown hook, so handler retirement there
 still follows the router's current lifecycle.
 
+The router supports OpenAPI v3 only: it routes `/openapi/v3` and its children,
+and does not route `/openapi/v2` or its children to these group handlers.
+OpenAPI v3 and the structural schemas needed for resource validation and
+server-side apply are built during handler construction.
+
+For manifest groups with kinds and app-plugin settings, OpenAPI v2 generation
+and serving are disabled in the underlying API server. Direct authenticated
+requests to a group's `/openapi/v2` endpoint return 404.
+
+Previously, the shared builder enabled v2 by default and Kubernetes' `PrepareRun`
+generated and registered its document inside every group server. That endpoint
+was never exposed by the router. V2 is intentionally unsupported, not missing
+functionality: do not reintroduce eager generation, lazy generation, or a
+placeholder v2 handler. Keep OpenAPI work focused on v3.
+
 ## Manifest resources
 
 Each manifest kind is stored as an unstructured resource in unified storage.
