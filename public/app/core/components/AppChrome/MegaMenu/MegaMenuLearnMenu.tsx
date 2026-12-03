@@ -17,7 +17,7 @@ import { KNOWLEDGEBASE_NAV_ID } from './utils';
 
 const DOCS_AND_SUPPORT_IDS = ['documentation', 'support'];
 
-export function MegaMenuLearnMenu({ placement = 'top-start' }: { placement?: TooltipPlacement }) {
+export function MegaMenuLearnMenu({ placement = 'right-end' }: { placement?: TooltipPlacement }) {
   const helpNode = useHelpNode();
   const { availableComponents } = useExtensionSidebarContext();
   const hasKnowledgeBase = useSelector((state) => Boolean(state.navIndex[KNOWLEDGEBASE_NAV_ID]));

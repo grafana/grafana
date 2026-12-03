@@ -46,7 +46,7 @@ export function MegaMenuUtilityFooter() {
         <ProfileButton
           profileNode={profileNode}
           onToggleKioskMode={chrome.onToggleKioskMode}
-          placement="top-start"
+          placement="right-end"
           rowLabel={t('navigation.megamenu.profile', 'Profile')}
         />
       )}
@@ -59,6 +59,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: 'flex',
     flexDirection: 'column',
     gap: theme.spacing(0.25),
-    width: '100%',
+    // Lines the icons and labels up with the navigation rows, inside the footer's own horizontal padding
+    margin: theme.spacing(0, -1.5),
+    width: `calc(100% + ${theme.spacing(3)})`,
   }),
 });

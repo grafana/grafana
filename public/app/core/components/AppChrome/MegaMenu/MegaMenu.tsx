@@ -81,7 +81,11 @@ export const MegaMenu = memo(
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
     // The footer's account menus take the place of the Customise button
     const showCustomise = canCustomise && !moveTopNavToMegaMenu;
-    const showFooter = editMode || moveTopNavToMegaMenu || (showCustomise && !isLoading) || !peekAndDock;
+    // Below a plugin section the rows sit above its menu action, in their own block; otherwise they end the menu
+    const showUtilityRows = moveTopNavToMegaMenu && !editMode;
+    const utilityRowsFollowSection = showUtilityRows && sectionShown;
+    const showFooter =
+      editMode || (moveTopNavToMegaMenu && !sectionShown) || (showCustomise && !isLoading) || !peekAndDock;
 
     const handleDockedMenu = () => {
       chrome.setMegaMenuDocked(!state.megaMenuDocked);
@@ -314,6 +318,14 @@ export const MegaMenu = memo(
           </div>
           {/* Below a plugin section, as the navigation's end then sits above the section, out of sight. The divider
               marks where the section, which scrolls, ends. */}
+          {utilityRowsFollowSection && (
+            <>
+              <hr className={styles.dividerLine} />
+              <div className={styles.footer}>
+                <MegaMenuUtilityFooter />
+              </div>
+            </>
+          )}
           {sectionShown && (
             <div className={styles.menuAction}>
               <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />
@@ -334,7 +346,7 @@ export const MegaMenu = memo(
                   saving={isSaving}
                 />
               )}
-              {!editMode && moveTopNavToMegaMenu && <MegaMenuUtilityFooter />}
+              {showUtilityRows && !sectionShown && <MegaMenuUtilityFooter />}
               {!editMode && showCustomise && !isLoading && (
                 <Button variant="secondary" onClick={onEnterEditMode} size="sm" icon="sliders-v-alt">
                   <Trans i18nKey="navigation.megamenu.customise">Customise navigation</Trans>
