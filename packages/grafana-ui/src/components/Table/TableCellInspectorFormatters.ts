@@ -3,7 +3,7 @@ import { type Geometry } from 'ol/geom';
 import { type Field, type FieldSparkline, FieldType, isDataFrame, isTimeSeriesFrame } from '@grafana/data';
 import { TableCellDisplayMode } from '@grafana/schema';
 
-import { isGeometry } from './geo';
+import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
 
