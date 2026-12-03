@@ -228,6 +228,7 @@ patchedDependencies:
   react-split-pane@0.1.92: afb3a42fb3190c193915fdb61562d8f133312464de4daa4b42547af76085ff01
   slate-dev-environment@0.2.5: e91216507ae075e1f604a8d967490f1126b8345582a6cb9eead18e886d8abdd0
   storybook@10.6.9: e5d6b38105a2519d4342bdf1699f4beee130aa6a5ae6b093f8709e19a94b6725
+  uplot@1.6.32: 7d99c9201a506e708e7cf6c9be18eef7421c32caa49160ba6fb4adf972b3aae4
 
 importers:
 
@@ -700,7 +701,7 @@ importers:
         version: 6.0.3
       uplot:
         specifier: 1.6.32
-        version: 1.6.32
+        version: 1.6.32(patch_hash=7d99c9201a506e708e7cf6c9be18eef7421c32caa49160ba6fb4adf972b3aae4)
       vis-data:
         specifier: ^8.0.0
         version: 8.0.6(uuid@14.0.3)(vis-util@6.0.3(@egjs/hammerjs@2.0.17)(component-emitter@2.0.0))
@@ -1573,7 +1574,7 @@ importers:
         version: 1.6.0
       uplot:
         specifier: ^1.6.32
-        version: 1.6.32
+        version: 1.6.32(patch_hash=7d99c9201a506e708e7cf6c9be18eef7421c32caa49160ba6fb4adf972b3aae4)
       xss:
         specifier: ^1.0.14
         version: 1.0.17
@@ -2550,7 +2551,7 @@ importers:
         version: 1.6.0
       uplot:
         specifier: ^1.6.32
-        version: 1.6.32
+        version: 1.6.32(patch_hash=7d99c9201a506e708e7cf6c9be18eef7421c32caa49160ba6fb4adf972b3aae4)
       uwrap:
         specifier: ^0.1.2
         version: 0.1.2
@@ -29762,7 +29763,7 @@ snapshots:
       escalade: 3.2.0
       picocolors: 1.1.1
 
-  uplot@1.6.32: {}
+  uplot@1.6.32(patch_hash=7d99c9201a506e708e7cf6c9be18eef7421c32caa49160ba6fb4adf972b3aae4): {}
 
   uri-js@4.4.1:
     dependencies:
