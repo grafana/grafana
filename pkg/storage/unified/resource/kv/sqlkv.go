@@ -107,7 +107,7 @@ func (k *SqlKV) latestQueryBuilder() *queryBuilder {
 func (k *SqlKV) queryBuilderForKey(section, key string) (*queryBuilder, error) {
 	if section == DataSection && !isHistoryKey(section, key) {
 		if !IsDataLatestKey(key) {
-			return nil, fmt.Errorf("invalid data key %q: keys starting with %q are reserved", key, dataHistoryEnd)
+			return nil, fmt.Errorf("invalid data key %q: keys starting with %q are reserved", key, DataHistoryEnd)
 		}
 		return k.latestQueryBuilder(), nil
 	}
@@ -117,7 +117,7 @@ func (k *SqlKV) queryBuilderForKey(section, key string) (*queryBuilder, error) {
 // isHistoryKey reports whether key is stored in resource_history, whose rows
 // need their legacy columns filled on insert.
 func isHistoryKey(section, key string) bool {
-	return section == DataSection && key < dataHistoryEnd
+	return section == DataSection && key < DataHistoryEnd
 }
 
 // getKeyPath constructs a full key path from section and key
@@ -229,7 +229,7 @@ func (k *SqlKV) InsertDataImportBatch(ctx context.Context, rows []DataImportRow)
 			continue
 		}
 		if !IsDataLatestKey(key) {
-			return fmt.Errorf("invalid data import key %q: keys starting with %q are reserved", key, dataHistoryEnd)
+			return fmt.Errorf("invalid data import key %q: keys starting with %q are reserved", key, DataHistoryEnd)
 		}
 		latestRows = append(latestRows, row)
 	}
@@ -341,17 +341,17 @@ func (k *SqlKV) dataKeys(ctx context.Context, opt ListOptions, yield func(string
 		start, end string
 	}
 	var ranges []keyRange
-	if opt.StartKey < dataHistoryEnd {
+	if opt.StartKey < DataHistoryEnd {
 		end := opt.EndKey
-		if end == "" || end > dataHistoryEnd {
-			end = dataHistoryEnd
+		if end == "" || end > DataHistoryEnd {
+			end = DataHistoryEnd
 		}
 		if opt.StartKey < end {
 			ranges = append(ranges, keyRange{qb: history, start: opt.StartKey, end: end})
 		}
 	}
-	if opt.EndKey == "" || opt.EndKey > dataHistoryEnd {
-		start := max(opt.StartKey, dataHistoryEnd)
+	if opt.EndKey == "" || opt.EndKey > DataHistoryEnd {
+		start := max(opt.StartKey, DataHistoryEnd)
 		if opt.EndKey == "" || start < opt.EndKey {
 			ranges = append(ranges, keyRange{qb: k.latestQueryBuilder(), start: start, end: opt.EndKey})
 		}

@@ -705,6 +705,8 @@ type countingKV struct {
 	keysRead   int
 	keysListed int
 	eventReads int
+	// latestReads counts reads of latest keys, which keysRead leaves out.
+	latestReads int
 }
 
 func (k *countingKV) count(section string, keys int) {
@@ -749,7 +751,7 @@ func (k *countingKV) Keys(ctx context.Context, section string, opt ListOptions) 
 	}
 	return func(yield func(string, error) bool) {
 		for key, err := range keys {
-			if err == nil {
+			if err == nil && !kv.IsDataLatestKey(key) {
 				k.mu.Lock()
 				k.keysListed++
 				k.mu.Unlock()
@@ -762,8 +764,21 @@ func (k *countingKV) Keys(ctx context.Context, section string, opt ListOptions) 
 }
 
 func (k *countingKV) Get(ctx context.Context, section string, key string) (io.ReadCloser, error) {
+	// Latest keys hold revision metadata, not resource bodies.
+	if section == kv.DataSection && kv.IsDataLatestKey(key) {
+		k.mu.Lock()
+		k.latestReads++
+		k.mu.Unlock()
+		return k.KV.Get(ctx, section, key)
+	}
 	k.count(section, 1)
 	return k.KV.Get(ctx, section, key)
+}
+
+func (k *countingKV) latestRead() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.latestReads
 }
 
 func (k *countingKV) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[kv.KeyValue, error] {
@@ -1368,6 +1383,13 @@ func (k *readErrorKV) Keys(ctx context.Context, section string, opts ListOptions
 
 func (k *readErrorKV) Get(ctx context.Context, section, key string) (io.ReadCloser, error) {
 	if k.fail.Load() && section == kv.DataSection {
+		// The latest key resolves the newest revision; the rest are bodies.
+		if kv.IsDataLatestKey(key) {
+			if k.stage == "resolve key" {
+				return nil, k.err
+			}
+			return k.KV.Get(ctx, section, key)
+		}
 		switch k.stage {
 		case "get body":
 			return nil, k.err

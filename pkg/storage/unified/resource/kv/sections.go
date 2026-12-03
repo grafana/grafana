@@ -23,9 +23,9 @@ const (
 // with an alphanumeric character, so these keys sort after every history key.
 const DataLatestPrefix = "~latest/"
 
-// dataHistoryEnd is the exclusive upper bound of DataSection history keys and
+// DataHistoryEnd is the exclusive upper bound of DataSection history keys and
 // the lower bound of its reserved keys.
-const dataHistoryEnd = "~"
+const DataHistoryEnd = "~"
 
 // IsDataLatestKey reports whether key, relative to DataSection, is one of the
 // keys reserved by DataLatestPrefix.

@@ -205,33 +205,6 @@ func (d *dataStore) keys(ctx context.Context, key ListRequestKey, sort SortOrder
 	}
 }
 
-// LastResourceVersion returns the last key for a given resource
-func (d *dataStore) LastResourceVersion(ctx context.Context, key ListRequestKey) (DataKey, error) {
-	if err := key.Validate(); err != nil {
-		return DataKey{}, fmt.Errorf("invalid data key: %w", err)
-	}
-	if key.Group == "" || key.Resource == "" || key.Name == "" {
-		return DataKey{}, fmt.Errorf("group, resource or name is empty")
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.LastResourceVersion")
-	defer span.End()
-
-	prefix := key.Prefix()
-	for key, err := range d.kv.Keys(ctx, dataSection, ListOptions{
-		StartKey: prefix,
-		EndKey:   PrefixRangeEnd(prefix),
-		Limit:    1,
-		Sort:     SortOrderDesc,
-	}) {
-		if err != nil {
-			return DataKey{}, err
-		}
-		return ParseKey(key)
-	}
-	return DataKey{}, ErrNotFound
-}
-
 // GetLatestResourceKey retrieves the data key for the latest version of a resource.
 // Returns the key with the highest resource version that is not deleted.
 func (d *dataStore) GetLatestResourceKey(ctx context.Context, key GetRequestKey) (DataKey, error) {
@@ -253,16 +226,14 @@ func (d *dataStore) GetResourceKeyAtRevision(ctx context.Context, key GetRequest
 	listKey := ListRequestKey(key)
 
 	if rv == 0 {
-		// The newest key for a single resource is the last one in key order, so a
-		// one-row descending lookup avoids scanning the resource's whole history.
-		dataKey, err := d.LastResourceVersion(ctx, listKey)
+		latest, err := d.getLatest(ctx, key)
 		if err != nil {
 			return DataKey{}, err
 		}
-		if dataKey.Action == DataActionDeleted && !includeDeleted {
+		if latest.record.Action == DataActionDeleted && !includeDeleted {
 			return DataKey{}, ErrNotFound
 		}
-		return dataKey, nil
+		return latest.dataKey(key), nil
 	}
 
 	iter := d.ListResourceKeysAtRevision(ctx, ListRequestOptions{Key: listKey, ResourceVersion: rv, IncludeDeleted: includeDeleted})
@@ -559,29 +530,6 @@ func (d *dataStore) BatchGet(ctx context.Context, keys []DataKey) iter.Seq2[Data
 	}
 }
 
-func (d *dataStore) Save(ctx context.Context, key DataKey, value io.Reader) error {
-	if err := validateDataKey(key); err != nil {
-		return fmt.Errorf("invalid data key: %w", err)
-	}
-
-	ctx, span := tracer.Start(ctx, "resource.dataStore.Save", trace.WithAttributes(
-		attribute.String("action", string(key.Action)),
-	))
-	defer span.End()
-
-	writer, err := d.kv.Save(ctx, dataSection, key.String())
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(writer, value)
-	if err != nil {
-		_ = writer.Close()
-		return err
-	}
-
-	return writer.Close()
-}
-
 func (d *dataStore) insertDataImportBatch(ctx context.Context, rows []kvpkg.DataImportRow) (bool, error) {
 	ctx, span := tracer.Start(ctx, "resource.dataStore.insertDataImportBatch", trace.WithAttributes(
 		attribute.Int("batchSize", len(rows)),
@@ -629,6 +577,9 @@ func (n *dataStore) BatchDelete(ctx context.Context, keys []DataKey) error {
 
 // ParseKey parses a string key into a DataKey struct
 func ParseKey(key string) (DataKey, error) {
+	if key >= kvpkg.DataHistoryEnd {
+		return DataKey{}, fmt.Errorf("invalid key: %s: not a history key", key)
+	}
 	parts := strings.Split(key, "/")
 	dk, _, err := ParseDataKeyParts(parts)
 	if err != nil {
@@ -883,8 +834,11 @@ func (d *dataStore) getGroupResources(ctx context.Context) ([]GroupResource, err
 		// List with limit 1 to get the next key
 		var foundKey string
 
+		// History is the record of which data exists, so the reserved latest
+		// keys that sort after it are left out.
 		for key, err := range d.kv.Keys(ctx, dataSection, ListOptions{
 			StartKey: startKey,
+			EndKey:   kvpkg.DataHistoryEnd,
 			Limit:    1,
 			Sort:     SortOrderAsc,
 		}) {

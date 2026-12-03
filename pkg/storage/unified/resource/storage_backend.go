@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -51,6 +52,8 @@ const (
 	eventStoreRetentionMargin         = 2 * time.Minute
 	// Assumed upper bound between a write getting its RV and committing it.
 	maxWriteCommitDelay = 2 * time.Minute
+	// bulkLatestKeysBatchSize bounds the latest keys a bulk import inserts per call.
+	bulkLatestKeysBatchSize = 1000
 )
 
 // IsResourceNameMixedCase reports whether a successful read returned a
@@ -996,6 +999,14 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 				if err := deleteBuffered(); err != nil {
 					return batches, err
 				}
+				// The latest key goes too unless the object was recreated since.
+				if !b.garbageCollection.DryRun {
+					if err := b.dataStore.deleteLatestIf(ctx, getRequestKey(dk), func(latest latestRecord) bool {
+						return latest.ResourceVersion == dk.ResourceVersion && latest.Action == DataActionDeleted
+					}); err != nil {
+						return batches, fmt.Errorf("failed to delete latest key: %w", err)
+					}
+				}
 			}
 		}
 
@@ -1252,54 +1263,54 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 	defer releaseLease()
 
 	namespace := event.Key.Namespace
+	objectKey := GetRequestKey{
+		Group:     event.Key.Group,
+		Resource:  event.Key.Resource,
+		Namespace: namespace,
+		Name:      event.Key.Name,
+	}
+
+	// Every write is based on the object's latest key, deletion tombstones
+	// included, and swaps it in the same batch that stores the revision. That
+	// fences concurrent writers even when the write lease fails to, for example
+	// when a writer stalls past its TTL.
+	var latest *latestState
+	state, err := k.dataStore.getLatest(ctx, objectKey)
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return 0, fmt.Errorf("failed to fetch latest resource: %w", err)
+	default:
+		latest = &state
+	}
+	live := latest != nil && latest.record.Action != DataActionDeleted
 
 	var previousKey DataKey
-	// When PreviousRV is not 0, fetch the latest resource and verify that the RV matches the PreviousRV
 	if event.PreviousRV != 0 {
-		latestKey, err := k.dataStore.GetLatestResourceKey(ctx, GetRequestKey{
-			Group:     event.Key.Group,
-			Resource:  event.Key.Resource,
-			Namespace: namespace,
-			Name:      event.Key.Name,
-		})
-
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
-				// Resource doesn't exist, but PreviousRV was provided
-				k.metrics.recordConflict(event)
-				return 0, conflictError(event, "resource not found")
-			}
-			return 0, fmt.Errorf("failed to fetch latest resource: %w", err)
+		if !live {
+			k.metrics.recordConflict(event)
+			return 0, conflictError(event, "resource not found")
 		}
-
-		// Verify the current RV matches the PreviousRV
-		if latestKey.ResourceVersion != event.PreviousRV {
+		if latest.record.ResourceVersion != event.PreviousRV {
 			k.metrics.recordConflict(event)
 			return 0, conflictError(event, "requested RV does not match current RV")
 		}
-		previousKey = latestKey
+		previousKey = latest.dataKey(objectKey)
 	}
 
-	minimumRV := previousKey.ResourceVersion
+	// A new revision must sort after the latest one, a recreated resource's
+	// tombstone included, to be visible.
+	var minimumRV int64
+	if latest != nil {
+		minimumRV = latest.record.ResourceVersion
+	}
 	obj := event.Object
 	var action DataAction
 	switch event.Type {
 	case resourcepb.WatchEvent_ADDED:
 		action = DataActionCreated
-		latestKey, err := k.dataStore.GetResourceKeyAtRevision(ctx, GetRequestKey{
-			Group:     event.Key.Group,
-			Resource:  event.Key.Resource,
-			Namespace: namespace,
-			Name:      event.Key.Name,
-		}, 0, true)
-		if err == nil {
-			if latestKey.Action != DataActionDeleted {
-				return 0, ErrResourceAlreadyExists
-			}
-			// A recreated resource must sort after its tombstone to be visible.
-			minimumRV = latestKey.ResourceVersion
-		} else if !errors.Is(err, ErrNotFound) {
-			return 0, fmt.Errorf("failed to check if resource exists: %w", err)
+		if live {
+			return 0, ErrResourceAlreadyExists
 		}
 	case resourcepb.WatchEvent_MODIFIED:
 		action = DataActionUpdated
@@ -1337,7 +1348,11 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 		Folder:          obj.GetFolder(),
 	}
 
-	if err := k.dataStore.Save(ctx, dataKey, bytes.NewReader(event.Value)); err != nil {
+	if err := k.dataStore.write(ctx, dataKey, event.Value, latest); err != nil {
+		if errors.Is(err, errLatestChanged) {
+			k.metrics.recordConflict(event)
+			return 0, conflictError(event, "concurrent modification on the same resource, please retry")
+		}
 		return 0, fmt.Errorf("failed to write data: %w", err)
 	}
 
@@ -3106,7 +3121,37 @@ func (b *kvStorageBackend) deleteCollectionHistory(ctx context.Context, key *res
 	if err := b.dataStore.BatchDelete(ctx, historyKeys); err != nil {
 		return 0, fmt.Errorf("failed to delete collection: %w", err)
 	}
+	if _, err := b.dataStore.deleteLatestKeys(ctx, ListRequestKey{
+		Namespace: key.Namespace,
+		Group:     key.Group,
+		Resource:  key.Resource,
+	}, false); err != nil {
+		return 0, fmt.Errorf("failed to delete collection latest keys: %w", err)
+	}
 	return int64(len(historyKeys)), nil
+}
+
+// importLatestKeys writes the latest keys of objects a bulk import stored with
+// the batch writer. The import cleared their collections first, so none has one.
+func (b *kvStorageBackend) importLatestKeys(ctx context.Context, latest map[string]DataKey) error {
+	keys := slices.Sorted(maps.Keys(latest))
+	for chunk := range slices.Chunk(keys, bulkLatestKeysBatchSize) {
+		rows := make([]kv.DataImportRow, 0, len(chunk))
+		for _, key := range chunk {
+			value, err := json.Marshal(newLatestRecord(latest[key]))
+			if err != nil {
+				return err
+			}
+			rows = append(rows, kv.DataImportRow{KeyPath: kv.DataSection + "/" + key, Value: value})
+		}
+		if err := b.inBulkStep(ctx, func(ctx context.Context) error {
+			_, err := b.dataStore.insertDataImportBatch(ctx, rows)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // statementTimeoutKV is a KV store that can run a step under a per-transaction statement timeout.
@@ -3189,6 +3234,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 	}
 
 	saved := make([]DataKey, 0)
+	updatedResources := make(map[NamespacedResource]bool)
 	rollback := func() {
 		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
@@ -3200,9 +3246,22 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		if err != nil {
 			b.log.Error("failed to delete during rollback", "error", err)
 		}
+		// The collections were cleared before the import, so every latest key
+		// in them points at an imported revision.
+		for nsr := range updatedResources {
+			if _, err := b.dataStore.deleteLatestKeys(rollbackCtx, ListRequestKey{
+				Namespace: nsr.Namespace,
+				Group:     nsr.Group,
+				Resource:  nsr.Resource,
+			}, false); err != nil {
+				b.log.Error("failed to delete latest keys during rollback", "error", err)
+			}
+		}
 	}
 
-	updatedResources := make(map[NamespacedResource]bool)
+	// The newest revision of each object the batch writer imported, which only
+	// appends history, for the latest keys written once every revision is in.
+	importedLatest := make(map[string]DataKey)
 	recordSavedItem := func(item kvBulkImportItem) {
 		saved = append(saved, item.dataKey)
 		updatedResources[NamespacedResource{
@@ -3225,6 +3284,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		batchIter = &singleBulkRequestBatchIterator{iter: iter}
 	}
 
+	var rolledBack bool
 	for batchIter.NextBatch(ctx) {
 		if err := ctx.Err(); err != nil {
 			rollback()
@@ -3232,6 +3292,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		}
 		if batchIter.RollbackRequested() {
 			rollback()
+			rolledBack = true
 			break
 		}
 
@@ -3356,12 +3417,24 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 
 		for _, item := range batchItems {
 			recordSavedItem(item)
+			key := latestKey(getRequestKey(item.dataKey))
+			if current, ok := importedLatest[key]; !ok || item.dataKey.ResourceVersion > current.ResourceVersion {
+				importedLatest[key] = item.dataKey
+			}
 		}
 	}
 
 	if err := ctx.Err(); err != nil {
 		rollback()
 		return nil, err
+	}
+
+	// Save maintains latest keys as it goes; the batch writer leaves them to here.
+	if !rolledBack {
+		if err := b.importLatestKeys(ctx, importedLatest); err != nil {
+			rollback()
+			return nil, reportError(err, "failed to save latest keys")
+		}
 	}
 
 	var lastImportErr error

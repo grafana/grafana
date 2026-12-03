@@ -293,11 +293,18 @@ func (td *TenantDeleter) deleteTenant(ctx context.Context, tenantName string, gr
 		}
 
 		if td.cfg.DryRun {
+			latestCount, err := td.dataStore.deleteLatestKeys(ctx, listKey, true)
+			if err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, "listing latest keys failed")
+				return err
+			}
 			td.log.Info("dry run: would delete tenant resources",
 				"tenant", tenantName,
 				"group", gr.Group,
 				"resource", gr.Resource,
 				"count", len(keys),
+				"latest_count", latestCount,
 			)
 			continue
 		}
@@ -306,6 +313,12 @@ func (td *TenantDeleter) deleteTenant(ctx context.Context, tenantName string, gr
 		if err := td.dataStore.BatchDelete(ctx, keys); err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, "batch delete failed")
+			return err
+		}
+		// The latest keys name the tenant's objects and folders, so they go too.
+		if _, err := td.dataStore.deleteLatestKeys(ctx, listKey, false); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "deleting latest keys failed")
 			return err
 		}
 		td.log.Info("deleted tenant resources",
