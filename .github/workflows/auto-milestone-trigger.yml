@@ -1,0 +1,33 @@
+name: Auto-milestone trigger
+
+# Hands the PR number to auto-milestone.yml, which runs from main with write access.
+# This half runs on pull_request, so on fork PRs it has no write token or secrets.
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - closed
+      - ready_for_review
+
+permissions: {}
+
+jobs:
+  capture:
+    name: Capture PR number for auto-milestone
+    runs-on: ubuntu-arm64-small
+    permissions: {}
+    if: github.event.pull_request.draft == false
+    steps:
+      - name: Save PR number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: printf '%s\n' "$PR_NUMBER" > pr-number.txt
+
+      - name: Upload PR number
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: pr-number
+          path: pr-number.txt
+          retention-days: 1
