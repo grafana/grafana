@@ -2693,12 +2693,12 @@
   },
   "public/app/features/notebook/scene/layout-notebook/cells/CodeCell.tsx": {
     "react-hooks/refs": {
-      "count": 7
+      "count": 2
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownCellEditor.tsx": {
     "react-hooks/refs": {
-      "count": 6
+      "count": 3
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownFormatToolbar.tsx": {
