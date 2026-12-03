@@ -7,9 +7,10 @@ import { isReducerID, reduceField, ReducerID } from '../transformations/fieldRed
 import { getFieldMatcher } from '../transformations/matchers';
 import { FieldMatcherID } from '../transformations/matchers/ids';
 import { type ScopedVars } from '../types/ScopedVars';
+import { GAUGE_DEFAULT_MAXIMUM } from '../types/constants';
 import { type DataFrame, type Field, type FieldConfig, FieldType } from '../types/dataFrame';
 import { type LinkModel } from '../types/dataLink';
-import { type DisplayValue, type DisplayValueAlignmentFactors } from '../types/displayValue';
+import { type DisplayProcessor, type DisplayValue, type DisplayValueAlignmentFactors } from '../types/displayValue';
 import { type FieldConfigSource } from '../types/fieldOverrides';
 import { type InterpolateFunction } from '../types/panel';
 import { type TimeRange, type TimeZone } from '../types/time';
@@ -50,6 +51,8 @@ export interface FieldDisplay {
   name: string; // The field name (title is in display)
   field: FieldConfig;
   display: DisplayValue;
+  /** Display processor using the same automatic bounds as this reduced value. */
+  displayProcessor?: DisplayProcessor;
   sparkline?: FieldSparkline;
 
   // Expose to the original values for delayed inspection (DataLinks etc)
@@ -72,6 +75,28 @@ export interface GetFieldDisplayValuesOptions {
 }
 
 export const DEFAULT_FIELD_DISPLAY_VALUES_LIMIT = 25;
+
+// These reducers can produce values outside the range of the input samples.
+const reducersWithOwnRange = new Set<string>([
+  ReducerID.delta,
+  ReducerID.diff,
+  ReducerID.range,
+  ReducerID.step,
+  ReducerID.sum,
+  ReducerID.count,
+  ReducerID.countAll,
+  ReducerID.distinctCount,
+  ReducerID.changeCount,
+  ReducerID.diffperc,
+  ReducerID.stdDev,
+  ReducerID.variance,
+]);
+
+interface ReducedRangeValue {
+  value: FieldDisplay;
+  field: Field;
+  numeric: number;
+}
 
 interface SparklineHighlightPoint {
   type: 'point';
@@ -148,6 +173,7 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
   const calcs = reduceOptions.calcs.length ? reduceOptions.calcs : [ReducerID.last];
 
   const values: FieldDisplay[] = [];
+  const reducedRangeValues: ReducedRangeValue[] = [];
   const fieldMatcher = getFieldMatcher(
     reduceOptions.fields
       ? {
@@ -244,7 +270,8 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
           const scopedVars = field.state?.scopedVars ?? {};
           scopedVars[VAR_CALC] = { value: calc, text: calc };
 
-          const displayValue = display(results[calc]);
+          const rawValue: unknown = results[calc];
+          const displayValue = display(rawValue);
 
           if (displayName !== '') {
             displayValue.title = replaceVariables(displayName, scopedVars);
@@ -294,7 +321,7 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
           // there were potentially many
           const valueRowIndex = dataFrame.length === 1 ? 0 : undefined;
 
-          values.push({
+          const value: FieldDisplay = {
             name: calc,
             field: config,
             display: displayValue,
@@ -304,15 +331,29 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
             getLinks: fieldLinksSupplier
               ? () =>
                   fieldLinksSupplier({
-                    calculatedValue: displayValue,
+                    calculatedValue: value.display,
                     valueRowIndex,
                   })
               : () => [],
             hasLinks: hasLinks(field),
-          });
+          };
+          values.push(value);
+
+          if (
+            field.type === FieldType.number &&
+            reducersWithOwnRange.has(calc) &&
+            typeof rawValue === 'number' &&
+            Number.isFinite(rawValue)
+          ) {
+            reducedRangeValues.push({ value, field, numeric: rawValue });
+          }
         }
       }
     }
+  }
+
+  if (reducedRangeValues.length > 0) {
+    applyReducedRanges(reducedRangeValues, theme, timeZone);
   }
 
   if (values.length === 0) {
@@ -321,6 +362,47 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
 
   return values;
 };
+
+function applyReducedRanges(values: ReducedRangeValue[], theme: GrafanaTheme2, timeZone?: TimeZone) {
+  const ranges = new Map<string, { min: number; max: number }>();
+
+  for (const { value, numeric } of values) {
+    const range = ranges.get(value.name);
+    if (range) {
+      range.min = Math.min(range.min, numeric);
+      range.max = Math.max(range.max, numeric);
+    } else {
+      ranges.set(value.name, { min: Math.min(0, numeric), max: Math.max(0, numeric) });
+    }
+  }
+
+  for (const { value, field, numeric } of values) {
+    const { min: explicitMin, max: explicitMax, fieldMinMax } = field.config;
+    if (explicitMin != null && explicitMax != null) {
+      continue;
+    }
+
+    const autoRange = ranges.get(value.name)!;
+    const autoMin = fieldMinMax ? Math.min(0, numeric) : autoRange.min;
+    let autoMax = fieldMinMax ? Math.max(0, numeric) : autoRange.max;
+    if (autoMin === 0 && autoMax === 0) {
+      autoMax = GAUGE_DEFAULT_MAXIMUM;
+    }
+    const min = explicitMin ?? Math.min(autoMin, explicitMax ?? autoMin);
+    const max = explicitMax ?? Math.max(autoMax, min);
+    const range = { min, max, delta: max - min };
+    const config = { ...value.field, ...range };
+    const displayProcessor = getDisplayProcessor({
+      field: { ...field, config, state: { ...field.state, range } },
+      theme,
+      timeZone,
+    });
+    const { color, percent } = displayProcessor(numeric);
+    value.field = config;
+    value.display = { ...value.display, color, percent };
+    value.displayProcessor = displayProcessor;
+  }
+}
 
 function getSmartDisplayNameForRow(
   frame: DataFrame,

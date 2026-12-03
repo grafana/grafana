@@ -3,8 +3,10 @@ import { render, screen } from '@testing-library/react';
 import {
   type DataFrame,
   type FieldConfigSource,
+  type FieldDisplay,
   FieldType,
   LoadingState,
+  ReducerID,
   getDefaultTimeRange,
   getLinksSupplier,
   toDataFrame,
@@ -19,7 +21,11 @@ import { defaultOptions, type Options } from './panelcfg.gen';
 
 jest.mock('@grafana/ui/internal', () => ({
   ...jest.requireActual('@grafana/ui/internal'),
-  RadialGauge: () => <div data-testid="radial-gauge" />,
+  RadialGauge: ({ values: [value] }: { values: FieldDisplay[] }) => (
+    <div data-testid="radial-gauge" data-min={value.field.min} data-max={value.field.max}>
+      {value.display.numeric}
+    </div>
+  ),
 }));
 
 const defaultPanelOptions: Options = {
@@ -58,6 +64,19 @@ describe('GaugePanel', () => {
     renderGaugePanel();
 
     expect(screen.getByTestId('radial-gauge')).toBeInTheDocument();
+  });
+
+  it('uses the displayed counts for the automatic gauge range', () => {
+    renderGaugePanel(
+      { reduceOptions: { calcs: [ReducerID.count], values: false } },
+      { series: [createNumericFrame([100, 200]), createNumericFrame([300, 400, 500])] }
+    );
+
+    const gauges = screen.getAllByTestId('radial-gauge');
+    expect(gauges.map((gauge) => [gauge.textContent, gauge.dataset.min, gauge.dataset.max])).toEqual([
+      ['2', '0', '3'],
+      ['3', '0', '3'],
+    ]);
   });
 
   it('shows the error view when there is no data', () => {
