@@ -950,7 +950,7 @@ func TestReadFrontendDevSettings(t *testing.T) {
 	// Only a `cfg:` argument gets through. Pinned because the obvious reading is the wrong one.
 	t.Run("a config file cannot blank the shipped default, but a cfg: argument can", func(t *testing.T) {
 		blanked := filepath.Join(t.TempDir(), "custom.ini")
-		require.NoError(t, os.WriteFile(blanked, devServerINI(""), 0600))
+		require.NoError(t, os.WriteFile(blanked, devServerINI(""), 0o600))
 
 		load := func(args ...string) *Cfg {
 			cfg := NewCfg()

@@ -2080,6 +2080,10 @@
         "type": "object",
         "required": ["kind"],
         "properties": {
+          "allowEdits": {
+            "description": "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
