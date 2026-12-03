@@ -227,17 +227,22 @@ interface TargetTextProps {
 }
 
 function failureText(failure: ConversionFailure): string {
-  const message = getMessageFromError(failure.error);
   switch (failure.step) {
     case 'create-folder':
       return t('alerting.gma-rule-list.legacy-groups.folder-failed', 'Couldn’t create the folder: {{message}}', {
-        message,
+        message: getMessageFromError(failure.error),
         interpolation: { escapeValue: false },
       });
+    case 'rule-left-group':
+      return t(
+        'alerting.gma-rule-list.legacy-groups.rule-left-group',
+        '{{rule}} was moved out of the group after this drawer opened, so it wasn’t moved. Close the drawer to see the group as it is now.',
+        { rule: failure.rule.name, interpolation: { escapeValue: false } }
+      );
     case 'move-rule':
       return t('alerting.gma-rule-list.legacy-groups.move-failed', 'Couldn’t move {{rule}}: {{message}}', {
         rule: failure.rule.name,
-        message,
+        message: getMessageFromError(failure.error),
         interpolation: { escapeValue: false },
       });
   }
@@ -314,6 +319,8 @@ function nonConvertibleReasonText(reason: NonConvertibleReason): string | undefi
     case 'provisioned':
     case 'plugin':
       return undefined;
+    case 'imported':
+      return t('alerting.gma-rule-list.legacy-groups.reason-imported', 'Evaluated in order with its imported group');
     case 'sequence':
       return t('alerting.gma-rule-list.legacy-groups.reason-sequence', 'In a rule sequence');
     case 'sequence-unknown':

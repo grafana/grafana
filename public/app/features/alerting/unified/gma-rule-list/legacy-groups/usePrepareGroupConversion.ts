@@ -9,12 +9,18 @@ import { type GrafanaPromRuleDTO, type GrafanaPromRuleGroupDTO, PromRuleType } f
 
 import { prometheusApi } from '../../api/prometheusApi';
 import { getRulesPermissions } from '../../utils/access-control';
-import { isProvisionedResource } from '../../utils/k8s/utils';
+import { isImportedResource, isProvisionedResource } from '../../utils/k8s/utils';
 import { getRulePluginOrigin } from '../../utils/rules';
 import { membershipSearchArg, toMembershipEntries } from '../rule-sequences/ruleSequenceMembership';
 import { type RuleKind } from '../shared/ruleKind';
 
-export type NonConvertibleReason = 'provisioned' | 'plugin' | 'sequence' | 'sequence-unknown' | 'permission';
+export type NonConvertibleReason =
+  | 'provisioned'
+  | 'imported'
+  | 'plugin'
+  | 'sequence'
+  | 'sequence-unknown'
+  | 'permission';
 
 /** Whether one rule can move into the subfolder, and why not when it can't. */
 type MoveCheck = { canMove: true } | { canMove: false; reason: NonConvertibleReason };
@@ -138,6 +144,10 @@ function checkRule(rule: GrafanaPromRuleDTO, { hasPermission, sequenceStatus }: 
   // Plugin first, matching the origin badge.
   if (getRulePluginOrigin({ labels: rule.labels })) {
     return { canMove: false, reason: 'plugin' };
+  }
+  // The scheduler evaluates a group holding imported rules in order, as Prometheus does.
+  if (isImportedResource(rule.provenance)) {
+    return { canMove: false, reason: 'imported' };
   }
   if (isProvisionedResource(rule.provenance)) {
     return { canMove: false, reason: 'provisioned' };

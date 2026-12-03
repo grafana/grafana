@@ -16,9 +16,9 @@ import { type ConversionPlan } from './usePrepareGroupConversion';
 
 export { useConvertGroup };
 
-/** What stopped a run: creating the subfolder, or saving one rule into it. */
 export type ConversionFailure =
   | { step: 'create-folder'; error: unknown }
+  | { step: 'rule-left-group'; rule: GrafanaPromRuleDTO }
   | { step: 'move-rule'; rule: GrafanaPromRuleDTO; error: unknown };
 
 type ConversionProgress =
@@ -48,9 +48,11 @@ function useConvertGroup({ group, plan, onDone }: ConvertGroupOptions) {
     const name = rule.uid;
     if (rule.type === PromRuleType.Recording) {
       const resource = await getRecordingRule({ name }).unwrap();
+      ensureStillInGroup(resource, group);
       await replaceRecordingRule({ name, recordingRule: toSubfolderRule(resource, folderUid) }).unwrap();
     } else {
       const resource = await getAlertRule({ name }).unwrap();
+      ensureStillInGroup(resource, group);
       await replaceAlertRule({ name, alertRule: toSubfolderRule(resource, folderUid) }).unwrap();
     }
   }
@@ -82,7 +84,9 @@ function useConvertGroup({ group, plan, onDone }: ConvertGroupOptions) {
       try {
         await moveRule(rule, targetUid);
       } catch (error) {
-        return fail({ step: 'move-rule', rule, error });
+        return fail(
+          error instanceof RuleLeftGroupError ? { step: 'rule-left-group', rule } : { step: 'move-rule', rule, error }
+        );
       }
       movedUids = [...movedUids, rule.uid];
       setProgress({ state: 'running', movedUids });
@@ -105,6 +109,16 @@ function reportConversion({
 }) {
   const partial = movedCount > 0 ? 'partial' : 'failed';
   reportInteraction('grafana_alerting_legacy_group_convert', { result: failed ? partial : 'success', ruleCount });
+}
+
+class RuleLeftGroupError extends Error {}
+
+// Someone may have moved the rule elsewhere after the drawer opened; saving it would undo their move.
+function ensureStillInGroup(resource: AlertRule | RecordingRule, group: GrafanaPromRuleGroupDTO) {
+  const { labels, annotations } = resource.metadata;
+  if (labels?.[K8sLabels.Group] !== group.name || annotations?.[AnnoKeyFolder] !== group.folderUid) {
+    throw new RuleLeftGroupError();
+  }
 }
 
 /** The rule as it is saved after the move: in the subfolder, and in no group. */
