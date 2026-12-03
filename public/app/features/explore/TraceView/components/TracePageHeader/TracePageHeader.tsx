@@ -469,11 +469,14 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
 
             <div className={styles.metadataItem}>
               <span className={styles.metadataLabel}>{t('explore.trace-page-header.spans', 'Spans')}</span>
-              <span className={styles.metadataValue}>
-                {trace.spans.length}
-                {isPruned && <Badge {...getPrunedBadge(getPruneStatus(data))} />}
-              </span>
+              <span className={styles.metadataValue}>{trace.spans.length}</span>
             </div>
+
+            {isPruned && (
+              <div className={styles.metadataItem}>
+                <Badge {...getPrunedBadge(getPruneStatus(data))} />
+              </div>
+            )}
 
             {url && url.length > 0 && (
               <div className={styles.metadataItem}>
