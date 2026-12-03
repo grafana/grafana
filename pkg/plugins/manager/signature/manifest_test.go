@@ -61,7 +61,7 @@ NR7DnB0CCQHO+4FlSPtXFTzNepoc+CytQyDAeOLMLmf2Tqhk2YShk+G/YlVX
 
 	t.Run("valid manifest", func(t *testing.T) {
 		s := provideDefaultTestService()
-		manifest, err := s.readPluginManifest(context.Background(), []byte(txt))
+		manifest, err := s.readPluginManifest(t.Context(), []byte(txt))
 
 		require.NoError(t, err)
 		require.NotNil(t, manifest)
@@ -78,7 +78,7 @@ NR7DnB0CCQHO+4FlSPtXFTzNepoc+CytQyDAeOLMLmf2Tqhk2YShk+G/YlVX
 	t.Run("invalid manifest", func(t *testing.T) {
 		s := provideDefaultTestService()
 		modified := strings.ReplaceAll(txt, "README.md", "xxxxxxxxxx")
-		_, err := s.readPluginManifest(context.Background(), []byte(modified))
+		_, err := s.readPluginManifest(t.Context(), []byte(modified))
 		require.Error(t, err)
 	})
 }
@@ -116,7 +116,7 @@ khdr/tZ1PDgRxMqB/u+Vtbpl0xSxgblnrDOYMSI=
 
 	t.Run("valid manifest", func(t *testing.T) {
 		s := provideDefaultTestService()
-		manifest, err := s.readPluginManifest(context.Background(), []byte(txt))
+		manifest, err := s.readPluginManifest(t.Context(), []byte(txt))
 
 		require.NoError(t, err)
 		require.NotNil(t, manifest)
@@ -164,7 +164,7 @@ func TestCalculate(t *testing.T) {
 		for _, tc := range tcs {
 			basePath := filepath.Join(parentDir, "testdata/non-pvt-with-root-url/plugin")
 			s := provideTestServiceWithConfig(&config.PluginManagementCfg{GrafanaAppURL: tc.appURL})
-			sig, err := s.Calculate(context.Background(), &pluginfakes.FakePluginSource{
+			sig, err := s.Calculate(t.Context(), &pluginfakes.FakePluginSource{
 				PluginClassFunc: func(ctx context.Context) plugins.Class {
 					return plugins.ClassExternal
 				},
@@ -192,7 +192,7 @@ func TestCalculate(t *testing.T) {
 
 		runningWindows = true
 		s := provideDefaultTestService()
-		sig, err := s.Calculate(context.Background(), &pluginfakes.FakePluginSource{
+		sig, err := s.Calculate(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -260,7 +260,7 @@ func TestCalculate(t *testing.T) {
 				require.NoError(t, err)
 				pfs, err = newPathSeparatorOverrideFS(string(tc.platform.separator), pfs)
 				require.NoError(t, err)
-				sig, err := s.Calculate(context.Background(), &pluginfakes.FakePluginSource{
+				sig, err := s.Calculate(t.Context(), &pluginfakes.FakePluginSource{
 					PluginClassFunc: func(ctx context.Context) plugins.Class {
 						return plugins.ClassExternal
 					},
@@ -734,7 +734,7 @@ func Test_validateManifest(t *testing.T) {
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
 			s := provideDefaultTestService()
-			err := s.validateManifest(context.Background(), *tc.manifest, nil)
+			err := s.validateManifest(t.Context(), *tc.manifest, nil)
 			require.Errorf(t, err, tc.expectedErr)
 		})
 	}
@@ -882,7 +882,7 @@ syrhBXja
 `
 	block, _ := clearsign.Decode([]byte(txt))
 	require.NotNil(t, block, "failed to decode block")
-	err := s.validateManifest(context.Background(), *m, block)
+	err := s.validateManifest(t.Context(), *m, block)
 	require.Error(t, err)
 	require.ErrorIs(t, err, openpgpErrors.ErrKeyRevoked)
 }

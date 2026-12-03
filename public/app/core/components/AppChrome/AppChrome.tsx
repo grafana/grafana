@@ -9,6 +9,7 @@ import { type GrafanaTheme2, store } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { locationSearchToObject, locationService, useScopes } from '@grafana/runtime';
 import {
+  useFlagGrafanaAssistantPageCanvas,
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
@@ -34,12 +35,16 @@ import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl'
 import { MegaMenu, MENU_WIDTH } from './MegaMenu/MegaMenu';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
 import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
+import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
+import { PageCanvasJoinContext } from './PageCanvas/PageCanvasJoin';
+import { usePageCanvas } from './PageCanvas/usePageCanvas';
 import { ReturnToPrevious } from './ReturnToPrevious/ReturnToPrevious';
 import { SingleTopBar } from './TopBar/SingleTopBar';
 import { getChromeHeaderLevelHeight, useChromeHeaderLevels } from './TopBar/useChromeHeaderHeight';
 import { AutoOpenMegaMenuForScopedContent } from './useAutoOpenMegaMenuForScopedContent';
 
 export const EXTENSION_SIDEBAR_FLOATING_TESTID = 'extension-sidebar-floating';
+const SIDE_PANEL_WIDTH = '240px';
 
 const CommandPalette = lazy(() =>
   import('app/features/commandPalette/CommandPalette').then((module) => ({ default: module.CommandPalette }))
@@ -73,6 +78,13 @@ export function AppChrome({ children }: Props) {
   const state = chrome.useState();
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
+  const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(pageCanvasEnabled && !state.chromeless, state);
+  // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
+  // docked sidebar.
+  const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);
+  // A pane tab leaves the page inert, so "Skip to main content" lands on the pane covering it.
+  const mainContentId = isPageCovered(pageCanvas) ? PAGE_CANVAS_PANE_ID : 'pageContent';
 
   const menuDockedAndOpen = !state.chromeless && state.megaMenuDocked && state.megaMenuOpen;
   const isScopesDashboardsOpen = Boolean(
@@ -86,13 +98,18 @@ export function AppChrome({ children }: Props) {
   ];
 
   const headerLevels = useChromeHeaderLevels();
+  const fitsSidePanel = useMediaQueryMinWidth('md');
+  const showSidePanel = Boolean(state.sidePanel && fitsSidePanel && !state.chromeless && !isScopesDashboardsOpen);
+  const showCompactSidePanel = Boolean(state.sidePanel && !fitsSidePanel && !state.chromeless);
   const styles = useStyles2(getStyles, headerLevels, getChromeHeaderLevelHeight(), visualRefreshEnabled);
   const contentSizeStyles = useStyles2(
     getContentSizeStyles,
     extensionSidebarWidth,
     floatingExtensionSidebarWidth,
     navOffset,
-    extensionSidebarHeight
+    extensionSidebarHeight,
+    showSidePanel ? SIDE_PANEL_WIDTH : undefined,
+    visualRefreshEnabled
   );
   const dragStyles = useStyles2(getDragStyles, 'middle');
   const isSmallScreen = !useMediaQueryMinWidth('sm');
@@ -104,8 +121,59 @@ export function AppChrome({ children }: Props) {
   const contentClass = cx({
     [styles.content]: true,
     [styles.contentChromeless]: state.chromeless,
-    [styles.contentWithSidebar]: isExtensionSidebarOpen && !state.chromeless,
+    [styles.contentWithSidebar]: pageAreaContained,
   });
+
+  // Where the page area starts and how wide it is, past the docked nav and beside the docked sidebar. With the page
+  // canvas these apply to its frame, so the tab strip, the pane and the page share them.
+  const pageAreaClass = cx({
+    [styles.pageContainerMenuDocked]: menuDockedAndOpen || isScopesDashboardsOpen,
+    [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
+    [styles.pageContainerSidePanel]: showSidePanel && !menuDockedAndOpen,
+    [styles.pageContainerSidePanelDocked]: showSidePanel && menuDockedAndOpen,
+    // Floating takes no width from the page, so the docked width is 0.
+    [contentSizeStyles.contentWidth]:
+      !state.chromeless &&
+      isExtensionSidebarOpen &&
+      !isSmallScreen &&
+      !isExtensionSidebarFloating &&
+      !isExtensionSidebarDockedLeft &&
+      !isExtensionSidebarDockedBottom,
+    // Docked on the left, the sidebar takes its width from the start of the page, after the nav.
+    [contentSizeStyles.contentDockedLeft]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedLeft,
+    // Docked at the bottom, it takes its height from the page's bottom instead, so the page ends above it.
+    [contentSizeStyles.contentDockedBottom]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom,
+  });
+
+  // The page learns whether a canvas strip sits on it and whether the sidebar is docked below it, where the page keeps
+  // its card's bottom edge in view.
+  const pageEndsAboveDock = !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom;
+  const pageChildren = (
+    <PageAreaEndsAboveDockContext.Provider value={pageEndsAboveDock}>
+      {pageCanvasEnabled ? (
+        <PageCanvasJoinContext.Provider value={pageCanvas !== null}>{children}</PageCanvasJoinContext.Provider>
+      ) : (
+        children
+      )}
+    </PageAreaEndsAboveDockContext.Provider>
+  );
+
+  const renderPage = (covered: boolean) => (
+    <main
+      className={cx(styles.pageContainer, !pageCanvasEnabled && pageAreaClass, {
+        [styles.pageContainerCompactSidePanel]: showCompactSidePanel,
+        [styles.pageContainerWithSidebar]: pageAreaContained,
+      })}
+      id="pageContent"
+      tabIndex={-1}
+      // A pane tab covers the page, which stays mounted and laid out underneath, out of reach.
+      inert={covered}
+      aria-hidden={covered || undefined}
+    >
+      {showCompactSidePanel && <div className={styles.sidePanelCompact}>{state.sidePanel?.compact}</div>}
+      {pageChildren}
+    </main>
+  );
 
   const handleMegaMenu = () => {
     chrome.setMegaMenuOpen(!state.megaMenuOpen);
@@ -130,9 +198,6 @@ export function AppChrome({ children }: Props) {
     chrome.setKioskModeFromUrl(queryParams.kiosk);
   }, [chrome, search]);
 
-  // The page learns whether the sidebar is docked below it, where the page keeps its card's bottom edge in view.
-  const pageEndsAboveDock = !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom;
-
   // Chromeless routes are without topNav, mega menu, search & command palette
   // We check chromeless twice here instead of having a separate path so {children}
   // doesn't get re-mounted when chromeless goes from true to false.
@@ -147,10 +212,10 @@ export function AppChrome({ children }: Props) {
         <>
           <LinkButton
             className={styles.skipLink}
-            href="#pageContent"
+            href={`#${mainContentId}`}
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById('pageContent')?.focus();
+              document.getElementById(mainContentId)?.focus();
             }}
           >
             <Trans i18nKey="app-chrome.skip-content-button">Skip to main content</Trans>
@@ -173,7 +238,7 @@ export function AppChrome({ children }: Props) {
         </>
       )}
       <div className={contentClass}>
-        <div className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen })}>
+        <div className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen || pageCanvas !== null })}>
           {!state.chromeless && !scopesMegaMenuEnabled && (
             <div
               className={cx(styles.scopesDashboardsContainer, {
@@ -185,33 +250,27 @@ export function AppChrome({ children }: Props) {
               </ErrorBoundaryAlert>
             </div>
           )}
-          <main
-            className={cx(styles.pageContainer, {
-              [styles.pageContainerMenuDocked]: menuDockedAndOpen || isScopesDashboardsOpen,
-              [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
-              [styles.pageContainerWithSidebar]: !state.chromeless && isExtensionSidebarOpen,
-              // Floating takes no width from the page, so the docked width is 0.
-              [contentSizeStyles.contentWidth]:
-                !state.chromeless &&
-                isExtensionSidebarOpen &&
-                !isSmallScreen &&
-                !isExtensionSidebarFloating &&
-                !isExtensionSidebarDockedLeft &&
-                !isExtensionSidebarDockedBottom,
-              // Docked on the left, the sidebar takes its width from the start of the page, after the nav.
-              [contentSizeStyles.contentDockedLeft]:
-                !state.chromeless && !isSmallScreen && isExtensionSidebarDockedLeft,
-              // Docked at the bottom, it takes its height from the page's bottom instead, so the page ends above it.
-              [contentSizeStyles.contentDockedBottom]:
-                !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom,
-            })}
-            id="pageContent"
-            tabIndex={-1}
-          >
-            <PageAreaEndsAboveDockContext.Provider value={pageEndsAboveDock}>
-              {children}
-            </PageAreaEndsAboveDockContext.Provider>
-          </main>
+          {showSidePanel && (
+            <div
+              className={cx(styles.sidePanelContainer, {
+                [styles.sidePanelContainerDocked]: menuDockedAndOpen,
+                // A sidebar docked on the left comes first, so the panel starts after it.
+                [contentSizeStyles.sidePanelAfterSidebar]: isExtensionSidebarDockedLeft,
+              })}
+            >
+              {state.sidePanel?.full}
+            </div>
+          )}
+          {pageCanvasEnabled ? (
+            <PageCanvasFrame
+              canvas={pageCanvas}
+              pane={pageCanvasPane}
+              className={pageAreaClass}
+              renderPage={renderPage}
+            />
+          ) : (
+            renderPage(false)
+          )}
           {!state.chromeless &&
             isExtensionSidebarOpen &&
             (isSmallScreen ? (
@@ -235,8 +294,11 @@ export function AppChrome({ children }: Props) {
                 className={cx(styles.sidebarContainer, {
                   [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
                   [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
-                  // One class for both: as keys here, two identical ones would overwrite each other.
-                  [contentSizeStyles.sidebarAfterNav]: isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
+                  // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
+                  [isExtensionSidebarDockedBottom
+                    ? contentSizeStyles.sidebarAfterNavAndPanel
+                    : contentSizeStyles.sidebarAfterNav]:
+                    isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
                   [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
                   [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
                   [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
@@ -333,6 +395,35 @@ function useResponsiveDockedMegaMenu(chrome: AppChromeService) {
 }
 
 const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: number, visualRefreshEnabled: boolean) => {
+  // The chrome draws the right half of the card, so it is there while a lazy page is still loading.
+  // The page's own card is flattened to sit inside it.
+  const pageCardJoinedToNav = {
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 'unset',
+    margin: `0 calc(${theme.spacing(0.5)} + 1px) calc(${theme.spacing(0.5)} + 1px) 0`,
+  } as const;
+
+  const pageCardFrame = (left: string) => ({
+    isolation: 'isolate' as const,
+    position: 'relative' as const,
+    '&::before': {
+      content: '""',
+      position: 'absolute' as const,
+      zIndex: -1,
+      top: 0,
+      bottom: theme.spacing(0.5),
+      left,
+      right: theme.spacing(0.5),
+      background: theme.colors.background.page,
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderLeft: 'none',
+      borderRadius: theme.shape.radius.lg,
+      borderBottomLeftRadius: 'unset',
+      borderTopLeftRadius: 'unset',
+    },
+  });
+
   return {
     content: css({
       label: 'page-content',
@@ -400,6 +491,81 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       overflow: 'hidden',
       position: 'relative',
     }),
+    sidePanelContainer: css(
+      {
+        position: 'fixed',
+        top: headerLevels * headerHeight,
+        bottom: 0,
+        left: 0,
+        width: SIDE_PANEL_WIDTH,
+        overflowY: 'auto',
+        zIndex: 1,
+        borderRight: `1px solid ${theme.colors.border.weak}`,
+      },
+      // Forms the left edge of the page card, so the card's own left border and corners are dropped (see pageContainerSidePanel)
+      visualRefreshEnabled && {
+        bottom: theme.spacing(0.5),
+        left: theme.spacing(0.5),
+        background: theme.colors.background.page,
+        border: `1px solid ${theme.colors.border.weak}`,
+        borderRadius: theme.shape.radius.lg,
+        borderBottomRightRadius: 'unset',
+        borderTopRightRadius: 'unset',
+      }
+    ),
+    sidePanelCompact: css({
+      padding: visualRefreshEnabled ? theme.spacing(1.5, 1.5, 1) : theme.spacing(1, 2, 1),
+    }),
+    pageContainerCompactSidePanel: css(
+      visualRefreshEnabled && {
+        isolation: 'isolate',
+        position: 'relative',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          zIndex: -1,
+          top: 0,
+          bottom: theme.spacing(0.5),
+          left: theme.spacing(0.5),
+          right: theme.spacing(0.5),
+          background: theme.colors.background.page,
+          border: `1px solid ${theme.colors.border.weak}`,
+          borderRadius: theme.shape.radius.lg,
+        },
+        '& [data-page-card]': {
+          ...pageCardJoinedToNav,
+          margin: `0 calc(${theme.spacing(0.5)} + 1px) calc(${theme.spacing(0.5)} + 1px)`,
+        },
+      }
+    ),
+    sidePanelContainerDocked: css(
+      {
+        left: MENU_WIDTH,
+      },
+      visualRefreshEnabled && {
+        left: `calc(${MENU_WIDTH} + ${theme.spacing(0.5)})`,
+      }
+    ),
+    pageContainerSidePanel: css(
+      {
+        paddingLeft: SIDE_PANEL_WIDTH,
+      },
+      visualRefreshEnabled && {
+        paddingLeft: `calc(${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`,
+        ...pageCardFrame(`calc(${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`),
+        '& [data-page-card]': pageCardJoinedToNav,
+      }
+    ),
+    pageContainerSidePanelDocked: css(
+      {
+        paddingLeft: `calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH})`,
+      },
+      visualRefreshEnabled && {
+        paddingLeft: `calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`,
+        ...pageCardFrame(`calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`),
+        '& [data-page-card]': pageCardJoinedToNav,
+      }
+    ),
     pageContainerMenuDocked: css({
       paddingLeft: MENU_WIDTH,
     }),
@@ -484,19 +650,38 @@ const getContentSizeStyles = (
   extensionSidebarWidth = 0,
   floatingExtensionSidebarWidth = 0,
   navOffset = '0px',
-  extensionSidebarHeight = 0
+  extensionSidebarHeight = 0,
+  sidePanelWidth?: string,
+  visualRefreshEnabled = false
 ) => {
+  // Past the nav and the side panel, where the page content starts
+  const pageOffset = sidePanelWidth
+    ? `calc(${navOffset} + ${sidePanelWidth}${visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`
+    : navOffset;
   return {
     contentWidth: css({
       maxWidth: `calc(100% - ${extensionSidebarWidth}px) !important`,
     }),
     // Replaces `pageContainerMenuDocked*`'s padding, which only reserves the nav.
     contentDockedLeft: css({
-      paddingLeft: `calc(${navOffset} + ${extensionSidebarWidth}px) !important`,
+      paddingLeft: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important`,
+      // The page card's left edge moves over with the side panel, so it still meets the panel.
+      ...(sidePanelWidth &&
+        visualRefreshEnabled && {
+          '&::before': { left: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important` },
+        }),
     }),
-    // Docked on the left or at the bottom, the sidebar starts where the page content does, past the nav.
+    // Docked on the left, the sidebar starts past the nav, ahead of the side panel.
     sidebarAfterNav: css({
       left: navOffset,
+    }),
+    // The side panel runs the page's full height, so a sidebar docked at the bottom starts after it, as the page does.
+    sidebarAfterNavAndPanel: css({
+      left: pageOffset,
+    }),
+    // The side panel moves over for a sidebar docked on the left.
+    sidePanelAfterSidebar: css({
+      left: `calc(${navOffset} + ${extensionSidebarWidth}px${sidePanelWidth && visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`,
     }),
     // The page keeps its width and ends where the sidebar starts, rather than scrolling under it.
     contentDockedBottom: css({
