@@ -15,12 +15,12 @@ pre-commit:
       run: |
         pnpm exec eslint --ext .js,.jsx,.ts,.tsx,.mjs,.cjs,.mts,.cts --cache --prune-suppressions --fix {staged_files} &&
         git add eslint-suppressions.json &&
-        pnpm exec prettier --write {staged_files}
+        pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
     other-format:
       glob: '*.{json,scss,md,mdx}'
-      run: pnpm exec prettier --write {staged_files}
+      run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
     typecheck-smoke:
