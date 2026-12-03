@@ -30,6 +30,15 @@ metaV0Alpha1: {
 			// +listType=atomic
 			aliasIds?: [...string]
 		}
+		status: {
+			// Present when the plugin's metadata could not be resolved. The spec then carries only the
+			// plugin id and version, so check this before reading anything else.
+			resolution?: {
+				reason:    "NotFound" | "Unavailable" | "Invalid"
+				message:   string
+				retryable: bool
+			}
+		}
 	}
 }
 

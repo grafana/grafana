@@ -2494,6 +2494,32 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaOperatorState"
             }
+          },
+          "resolution": {
+            "description": "Present when the plugin's metadata could not be resolved. The spec then carries only the\nplugin id and version, so check this before reading anything else.",
+            "type": "object",
+            "required": [
+              "reason",
+              "message",
+              "retryable"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "NotFound",
+                  "Unavailable",
+                  "Invalid"
+                ]
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
