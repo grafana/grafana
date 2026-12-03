@@ -1253,6 +1253,8 @@ export type FacetResult = {
   total?: number;
 };
 export type ManagedBy = {
+  /** Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it */
+  allowEdits?: boolean;
   id?: string;
   kind: string;
 };

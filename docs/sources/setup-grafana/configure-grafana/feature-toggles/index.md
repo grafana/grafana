@@ -38,6 +38,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `cloudWatchBatchQueries`                     | Runs CloudWatch metrics queries as separate batches                                                                                 |                    |
 | `annotationPermissionUpdate`                 | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
 | `dashboardNewLayouts`                        | Enables new dashboard layouts                                                                                                       | Yes                |
+| `dashboardUndoRedo`                          | Enables undo/redo in dynamic dashboards                                                                                             | Yes                |
 | `alertingQueryOptimization`                  | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
 | `sqlExpressions`                             | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
 | `grafana.filterablePanels`                   | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
@@ -81,7 +82,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `externalServiceAccounts`            | Automatic service account and token setup for plugins                                                                          |
 | `grafana.mobileEditDeprecation`      | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                    |
 | `dashboard.notebooks`                | Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels            |
-| `dashboardUndoRedo`                  | Enables undo/redo in dynamic dashboards                                                                                        |
 | `feedbackButton`                     | Enables the feedback button in the dashboard edit sidebar                                                                      |
 | `pdfTables`                          | Enables generating table data as PDF in reporting                                                                              |
 | `canvasPanelPanZoom`                 | Allow pan and zoom in canvas panel                                                                                             |
