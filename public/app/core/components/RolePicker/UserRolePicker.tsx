@@ -32,7 +32,7 @@ export interface Props {
    * @default false
    */
   apply?: boolean;
-  onApplyRoles?: (newRoles: Role[], userId: number, orgId: number | undefined) => void;
+  onApplyRoles?: (newRoles: Role[], userId: number, orgId: number | undefined) => void | Promise<unknown>;
   pendingRoles?: Role[];
   maxWidth?: string | number;
   width?: string | number;
@@ -85,7 +85,7 @@ export const UserRolePicker = ({
 
   const onRolesChange = async (newRoles: Role[]) => {
     if (apply) {
-      onApplyRoles?.(newRoles, userId, orgId);
+      await onApplyRoles?.(newRoles, userId, orgId);
       return;
     }
     const roleUids = newRoles.filter((role) => !role.mapped).map((role) => role.uid);

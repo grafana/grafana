@@ -1,9 +1,11 @@
 import { render, screen, within, waitFor } from 'test/test-utils';
 
 import { OrgRole } from '@grafana/data';
+import { contextSrv } from 'app/core/services/context_srv';
 import { type Role } from 'app/types/accessControl';
 
 import { RolePicker } from './RolePicker';
+import { UserRolePicker } from './UserRolePicker';
 
 const noRoles: Role[] = [];
 const reader: Role = {
@@ -18,6 +20,40 @@ const reader: Role = {
   updated: '2026-01-01T00:00:00Z',
   version: 1,
 };
+
+it('restores user roles after a failed apply callback and allows retrying', async () => {
+  const permissions = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+  const onApplyRoles = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('Roles update rejected'))
+    .mockResolvedValueOnce(undefined);
+  try {
+    const { user } = render(
+      <UserRolePicker
+        userId={12}
+        orgId={1}
+        basicRole={OrgRole.Viewer}
+        roles={noRoles}
+        roleOptions={[reader]}
+        onBasicRoleChange={jest.fn()}
+        apply
+        onApplyRoles={onApplyRoles}
+      />
+    );
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await user.click(within(screen.getByTestId('role-picker')).getByText('Viewer'));
+      const checkbox = within(screen.getByLabelText('Role picker menu')).getAllByRole('checkbox')[0];
+      expect(checkbox).not.toBeChecked();
+      await user.click(checkbox);
+      await user.click(screen.getByRole('button', { name: 'Apply' }));
+      await waitFor(() => expect(onApplyRoles).toHaveBeenCalledTimes(attempt));
+      expect(onApplyRoles).toHaveBeenLastCalledWith([reader], 12, 1);
+    }
+    expect(within(screen.getByTestId('role-picker')).getByText('+1 role')).toBeInTheDocument();
+  } finally {
+    permissions.mockRestore();
+  }
+});
 
 it('restores the saved basic role after a rejected update and allows retrying', async () => {
   const onBasicRoleChange = jest.fn().mockRejectedValue(new Error('Last organization admin'));
