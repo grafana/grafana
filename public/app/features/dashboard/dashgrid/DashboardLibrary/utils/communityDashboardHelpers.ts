@@ -137,7 +137,7 @@ interface UseCommunityDashboardParams {
    * Customize with Assistant starts the Assistant from it there, so the Assistant never opens on a dashboard that
    * failed to load or whose mapping the user cancelled.
    */
-  openTemplate?: (templateUrl: string) => void;
+  openTemplate?: (templateUrl: string) => void | Promise<void>;
 }
 
 /**
@@ -287,7 +287,7 @@ export async function onUseCommunityDashboard({
 
     if (!needsMapping) {
       // No mapping needed - all datasources auto-mapped, no constants
-      openTemplate(
+      await openTemplate(
         getCommunityTemplateUrl(
           dashboard.name,
           dashboard.id,

@@ -19,7 +19,8 @@ interface Props {
   constantInputs: DashboardInput[];
   existingMappings: InputMapping[];
   onBack: () => void;
-  onPreview: (allMappings: InputMapping[]) => void;
+  /** A returned promise keeps the button busy until it settles. */
+  onPreview: (allMappings: InputMapping[]) => void | Promise<void>;
   dashboardName: string;
   libraryItemId: string;
   contentKind: ContentKind;
@@ -46,6 +47,7 @@ export const CommunityDashboardMappingForm = ({
   const isAnalyticsFrameworkEnabled = useBooleanFlagValue('analyticsFramework', true);
 
   const { sourceEntryPoint, eventLocation } = useTrackingContext();
+  const [isOpening, setIsOpening] = useState(false);
 
   // Auto-mapped datasources (`existingMappings`) only carry the uid; we resolve them to a
   // friendly name for the alert below. Building a uid→name map from the full list keeps
@@ -125,7 +127,10 @@ export const CommunityDashboardMappingForm = ({
     }));
   };
 
-  const onPreviewClick = () => {
+  const onPreviewClick = async () => {
+    if (isOpening) {
+      return;
+    }
     // Track mapping form completion
     isAnalyticsFrameworkEnabled
       ? NewDashboardLibraryInteractions.mappingFormCompleted({
@@ -159,7 +164,12 @@ export const CommunityDashboardMappingForm = ({
     const constantMappings = mapConstantInputs(constantInputs, constantValues);
 
     const allMappings = [...existingMappings, ...userSelectedDatasources, ...constantMappings];
-    onPreview(allMappings);
+    setIsOpening(true);
+    try {
+      await onPreview(allMappings);
+    } finally {
+      setIsOpening(false);
+    }
   };
 
   // Check if all unmapped datasource inputs have been mapped by user
@@ -260,7 +270,11 @@ export const CommunityDashboardMappingForm = ({
           <Button variant="secondary" icon="arrow-left" onClick={onBack}>
             <Trans i18nKey="dashboard-library.community-mapping-form.back">Back to dashboards</Trans>
           </Button>
-          <Button onClick={onPreviewClick} disabled={!allDatasourcesMapped}>
+          <Button
+            onClick={onPreviewClick}
+            disabled={!allDatasourcesMapped || isOpening}
+            icon={isOpening ? 'spinner' : undefined}
+          >
             <Trans i18nKey="dashboard-library.community-mapping-form.preview">Preview dashboard</Trans>
           </Button>
         </Stack>

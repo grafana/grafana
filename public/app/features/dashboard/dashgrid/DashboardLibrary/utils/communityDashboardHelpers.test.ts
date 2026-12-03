@@ -257,6 +257,27 @@ describe('communityDashboardHelpers', () => {
       expect(locationServicePushSpy).not.toHaveBeenCalled();
     });
 
+    it('settles only once the caller has opened the template', async () => {
+      let opened = false;
+      const openTemplate = jest.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        opened = true;
+      });
+      mockFetchCommunityDashboard.mockResolvedValue({ json: createMockDashboardJson() });
+      mockTryAutoMapDatasources.mockResolvedValue({ allMapped: true, mappings: [], unmappedDsInputs: [] });
+      mockParseConstantInputs.mockReturnValue([]);
+
+      await onUseCommunityDashboard({
+        dashboard: createMockGnetDashboard(),
+        datasourceUid: 'test-ds-uid',
+        sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+        eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
+        openTemplate,
+      });
+
+      expect(opened).toBe(true);
+    });
+
     it('opens the template its caller’s way only once the user confirms the mapping', async () => {
       const openTemplate = jest.fn();
       const onShowMapping = jest.fn();

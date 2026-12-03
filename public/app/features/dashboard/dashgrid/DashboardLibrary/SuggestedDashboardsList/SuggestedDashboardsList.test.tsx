@@ -263,6 +263,28 @@ describe('SuggestedDashboardsList', () => {
       expect(locationService.push).not.toHaveBeenCalled();
     });
 
+    it('closes the modal only once the Assistant has the dashboard', async () => {
+      let handOver!: () => void;
+      jest.mocked(openTemplateForAssistant).mockReturnValue(
+        new Promise<void>((resolve) => {
+          handOver = resolve;
+        })
+      );
+      const onDismiss = jest.fn();
+      const dashboard = createMockPluginDashboard({ title: 'Click Me', uid: 'click-uid', pluginId: 'test-plugin' });
+      const { user } = await setup({ provisionedDashboards: [dashboard], onDismiss });
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Click Me' }));
+
+      await waitFor(() => expect(openTemplateForAssistant).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: 'Customize with Assistant: Click Me' })).toBeDisabled();
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      await act(async () => handOver());
+
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
     it('opens the Assistant on a community dashboard only once it is fetched and mapped', async () => {
       mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
       const { user } = await setup({ communityDashboards: [communityDashboard1] });

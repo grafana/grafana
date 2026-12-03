@@ -21,8 +21,8 @@ interface DashboardResultsGridProps {
   onClickProvisionedDashboard: (dashboard: PluginDashboard, customizeWithAssistant?: boolean) => void;
   onClickCommunityDashboard: (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => void;
   /** Customize with Assistant, given what the Assistant opens with; see DashboardCard's `onCustomizeWithAssistant`. */
-  onCustomizeProvisionedDashboard?: (dashboard: PluginDashboard, request: OpenAssistantProps) => void;
-  onCustomizeCommunityDashboard?: (dashboard: GnetDashboard, request: OpenAssistantProps) => void;
+  onCustomizeProvisionedDashboard?: (dashboard: PluginDashboard, request: OpenAssistantProps) => void | Promise<void>;
+  onCustomizeCommunityDashboard?: (dashboard: GnetDashboard, request: OpenAssistantProps) => void | Promise<void>;
   onCheckCompatibility: (dashboard: GnetDashboard, triggerMethod: 'manual' | 'auto_initial_load') => void;
 }
 

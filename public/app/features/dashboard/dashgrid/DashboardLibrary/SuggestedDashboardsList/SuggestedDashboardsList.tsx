@@ -310,13 +310,19 @@ export const SuggestedDashboardsList = ({
     eventLocation,
   ]);
 
+  // The modal stays up until the Assistant has the dashboard, so loading it shows on the card or the mapping form.
+  const openForAssistant = async (templateUrl: string, request: OpenAssistantProps) => {
+    await openTemplateForAssistant(templateUrl, request);
+    onDismiss();
+  };
+
   // Provisioned dashboard click handler. With `request` (Customize with Assistant), the Assistant opens on the
   // dashboard: from its draft where it can, so the template page never shows.
   const onClickProvisionedDashboard = (
     dashboard: PluginDashboard,
     customizeWithAssistant?: boolean,
     request?: OpenAssistantProps
-  ) => {
+  ): Promise<void> | void => {
     SuggestedDashboardInteractions.itemClicked({
       contentKind: CONTENT_KINDS.DATASOURCE_DASHBOARD,
       datasourceTypes: [dashboard.pluginId],
@@ -347,8 +353,7 @@ export const SuggestedDashboardsList = ({
 
     const templateUrl = `${DASHBOARD_LIBRARY_ROUTES.Template}?${params.toString()}`;
     if (request) {
-      void openTemplateForAssistant(templateUrl, request);
-      return;
+      return openForAssistant(templateUrl, request);
     }
     locationService.push(templateUrl);
   };
@@ -375,10 +380,10 @@ export const SuggestedDashboardsList = ({
         eventLocation,
         onShowMapping,
         assistantSource: customizeWithAssistant ? 'assistant_button' : undefined,
-        openTemplate: request ? (templateUrl) => void openTemplateForAssistant(templateUrl, request) : undefined,
+        openTemplate: request ? (templateUrl) => openForAssistant(templateUrl, request) : undefined,
       });
     },
-    [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation]
+    [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation, onDismiss]
   );
 
   // Compatibility check handler

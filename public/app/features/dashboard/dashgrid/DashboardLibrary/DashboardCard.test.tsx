@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { render, testWithFeatureToggles } from 'test/test-utils';
 
 import { type AssistantHook, useAssistant } from '@grafana/assistant';
@@ -139,6 +139,49 @@ describe('DashboardCard', () => {
 
       expect(screen.getByRole('button', { name: 'View dashboard: Test Dashboard' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'View template: Test Dashboard' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Customize with Assistant', () => {
+    it('stays open, busy, until the Assistant has the dashboard', async () => {
+      useAssistantMock.mockReturnValue({
+        isLoading: false,
+        isAvailable: true,
+        openAssistant: mockOpenAssistant,
+      } as unknown as AssistantHook);
+      let handOver!: () => void;
+      const onCustomizeWithAssistant = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            handOver = resolve;
+          })
+      );
+      const onClose = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="DORA"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onClose={onClose}
+          kind="template_dashboard"
+          showAssistantButton
+          onCustomizeWithAssistant={onCustomizeWithAssistant}
+        />
+      );
+      const customize = screen.getByRole('button', { name: 'Customize with Assistant: DORA' });
+
+      await user.click(customize);
+
+      expect(onCustomizeWithAssistant).toHaveBeenCalledTimes(1);
+      expect(customize).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'View template: DORA' })).toBeDisabled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await act(async () => handOver());
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(customize).toBeEnabled();
+      expect(mockOpenAssistant).not.toHaveBeenCalled();
     });
   });
 
