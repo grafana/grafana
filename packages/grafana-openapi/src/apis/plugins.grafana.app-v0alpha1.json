@@ -2002,7 +2002,8 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -2077,7 +2078,8 @@
         "properties": {
           "body": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "headers": {
             "description": "+listType=atomic",
@@ -2283,7 +2285,8 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "operatorStates": {
             "description": "operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.",
@@ -2381,7 +2384,8 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -2420,7 +2424,8 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "operatorStates": {
             "description": "operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.",

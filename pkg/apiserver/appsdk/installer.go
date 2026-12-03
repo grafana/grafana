@@ -1645,10 +1645,11 @@ func reverseParts(dotSeparatedName string) string {
 
 const preserveUnknownFieldsExtension = "x-kubernetes-preserve-unknown-fields"
 
-// openObjectsAsAdditionalProperties publishes an open object as
+// openObjectsAsAdditionalProperties also publishes an open object as
 // "additionalProperties: true", which is what the generated API clients
-// understand. app-sdk publishes it as x-kubernetes-preserve-unknown-fields, which
+// understand. app-sdk publishes only x-kubernetes-preserve-unknown-fields, which
 // those generators ignore, so the typed clients would lose the index signature.
+// The extension stays, because the served spec relies on it to keep unknown fields.
 //
 // TODO: remove once the API client generator understands
 // x-kubernetes-preserve-unknown-fields.
@@ -1657,7 +1658,6 @@ func openObjectsAsAdditionalProperties(s *spec.Schema) {
 		return
 	}
 	if v, ok := s.Extensions[preserveUnknownFieldsExtension]; ok && v == true && s.AdditionalProperties == nil {
-		delete(s.Extensions, preserveUnknownFieldsExtension)
 		s.AdditionalProperties = &spec.SchemaOrBool{Allows: true}
 	}
 	for name, sub := range s.Properties {

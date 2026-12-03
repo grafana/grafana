@@ -1237,7 +1237,8 @@
           "details": {
             "description": "details contains any extra information that is operator-specific",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastEvaluation": {
             "description": "lastEvaluation is the ResourceVersion last evaluated",
@@ -1277,7 +1278,8 @@
           "additionalFields": {
             "description": "additionalFields is reserved for future use",
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-kubernetes-preserve-unknown-fields": true
           },
           "lastSeenAt": {
             "description": "The last time the short URL was used, 0 is the initial value",
