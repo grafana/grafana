@@ -29,7 +29,7 @@ const connector = connect(mapStateToProps, mapDispatchToProps);
 
 type Props = ConnectedProps<typeof connector>;
 
-export const SupportBundlesCreateUnconnected = ({
+const SupportBundlesCreateUnconnected = ({
   collectors,
   isLoading,
   loadCollectorsError,

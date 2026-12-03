@@ -1,7 +1,6 @@
 package strategies
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -111,7 +110,7 @@ func TestSAMLGetProviderConfig(t *testing.T) {
 
 	strategy := NewSAMLStrategy(&setting.OSSImpl{Cfg: cfg})
 
-	result, err := strategy.GetProviderConfig(context.Background(), "saml")
+	result, err := strategy.GetProviderConfig(t.Context(), "saml")
 	require.NoError(t, err)
 
 	require.Equal(t, expectedSAMLInfo, result)

@@ -49,8 +49,8 @@ describe('TableCellOptionEditor', () => {
     setTestFlags({});
   });
 
-  it('defaults JSON highlighting on and persists disabling it without table.refresh', async () => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true, [FlagKeys.TableRefresh]: false });
+  it('defaults JSON highlighting on and persists disabling it with table.refresh', async () => {
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { onChange } = setup({ type: TableCellDisplayMode.JSONView });
     expect(screen.getByRole('switch', { name: 'Syntax highlighting' })).toBeChecked();
     await userEvent.click(screen.getByRole('switch', { name: 'Syntax highlighting' }));
@@ -59,7 +59,7 @@ describe('TableCellOptionEditor', () => {
   });
 
   it('reads a saved highlighting opt-out', () => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     setup({ type: TableCellDisplayMode.JSONView, syntaxHighlighting: false });
     expect(screen.getByRole('combobox')).toHaveDisplayValue('JSON View');
     expect(screen.getByRole('switch', { name: 'Syntax highlighting' })).not.toBeChecked();
@@ -68,8 +68,8 @@ describe('TableCellOptionEditor', () => {
   it.each([
     { enabled: false, type: TableCellDisplayMode.JSONView, label: 'JSON View' },
     { enabled: true, type: TableCellDisplayMode.Auto, label: 'Auto' },
-  ] as const)('omits the switch for $label with new features=$enabled', ({ enabled, type, label }) => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: enabled, [FlagKeys.TableRefresh]: true });
+  ] as const)('omits the switch for $label with table.refresh=$enabled', ({ enabled, type, label }) => {
+    setTestFlags({ [FlagKeys.TableRefresh]: enabled });
     setup({ type });
     expect(screen.getByRole('combobox')).toHaveDisplayValue(label);
     expect(screen.queryByRole('switch', { name: 'Syntax highlighting' })).not.toBeInTheDocument();
