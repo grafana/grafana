@@ -265,8 +265,11 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: setup config: %w", group, err)
 	}
-	// The router only exposes OpenAPI v3. Resource installation also uses v3
-	// for structural schemas, so there is no need to build or serve v2.
+	// SetupConfig enables v2 by default; PrepareRun would generate an unused
+	// document for every group. The router supports only v3 and never routes v2
+	// to these handlers. V2 is intentionally unsupported here: do not add eager,
+	// lazy, or placeholder v2 handlers. Keep v3 enabled for discovery and the
+	// structural schemas used by resource installation and server-side apply.
 	config.OpenAPIConfig = nil
 	server, err := config.Complete().New(group, genericapiserver.NewEmptyDelegate())
 	if err != nil {
