@@ -63,6 +63,9 @@ Fixture names and values are a contract with older versions, because those versi
 Only add fixtures.
 Change or remove a fixture only together with the older versions that check it.
 
+The Scopes suite requires a fixture or a documented waiver for every namespaced Scopes CRUD resource it discovers.
+For a temporary waiver, record why the suite cannot cover the resource and add a TODO beside the entry describing the coverage to add.
+
 ## Running locally
 
 Check out the older version next to this one, then run the phases the workflow runs, for the packages both checkouts can build.
