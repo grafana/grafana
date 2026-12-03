@@ -979,10 +979,6 @@
       "label-search-by-name-or-type": "按名称或类型搜索",
       "placeholder-search": "搜索"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "联络点",
-      "label-notification-templates": "通知模板"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "添加联络点",
       "aria-label-export-all": "导出全部",
@@ -1490,6 +1486,28 @@
         "view-instances": ""
       },
       "interval": "评估频率 {{interval}}",
+      "legacy-groups": {
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "intro": "",
+        "list-label": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "plugin-managed": "",
+        "provisioned": "",
+        "recording-rule": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "alert-count_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "录制",
         "to": "至"
@@ -2484,6 +2502,7 @@
       "alert-rules": "警报规则",
       "alerts": "警报",
       "contact-points": "联络点",
+      "legacy-groups": "",
       "notification-policies": "通知策略",
       "recently-deleted": "最近删除",
       "recording-rules": "",
@@ -2604,10 +2623,6 @@
       "title-error-loading-alertmanager-config": "加载 Alertmanager 配置时出错",
       "title-notification-policies-have-changed": "通知策略已更改"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "通知策略",
-      "label-time-intervals": "时间间隔"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "查看通知策略树"
     },
@@ -2653,10 +2668,6 @@
       },
       "text-loading-notification-templates": "加载通知模板",
       "title-failed-to-fetch-notification-templates": "获取通知模板失败"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "新的通知模板",
-      "create-notification-templates-customize-notifications": "创建通知模板以自定义您的通知。"
     },
     "notifications-list": {
       "error-fetching": "获取通知时出错",
@@ -4392,6 +4403,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "跳至主要内容",
     "st-loading": {
       "background-tooltip": "正在准备{{itemName}}",
@@ -13640,12 +13662,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15421,9 +15437,16 @@
     },
     "migrate": {
       "all-resources": "所有资源",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana 会创建此分支并为您打开拉取请求。编辑名称以使用其他分支。",
       "branch-label": "目标分支",
       "branch-must-differ": "选择已配置分支 ({{branch}}) 以外的分支",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "取消",
       "drawer-description": "所有尚未由 Git 管理的资源都将迁移到所选存储库中。这是一次性操作。",
       "drawer-title": "迁移到 GitOps",
@@ -15451,6 +15474,7 @@
       "migrate-button-selected": "迁移所选",
       "migrate-everything": "迁移所有内容",
       "n-of-m-managed": "已管理 {{managed}} 个，共 {{total}} 个",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} 未在下方显示，因此此列表不完整。在此处选择所有内容仅会迁移列出的资源；使用“迁移所有内容”以包含所有未管理的资源，或刷新以加载完整列表。",
       "partial-error-title": "无法加载某些资源类型",
       "repo-description": "您的资源将迁移到的存储库。",
@@ -15471,7 +15495,7 @@
       "resources-to-migrate-empty": "没有符合当前搜索条件的文件夹或资源。",
       "resources-to-migrate-heading": "要迁移的资源",
       "resources-to-migrate-search": "搜索文件夹和资源",
-      "resources-to-migrate-subtitle": "选择整个文件夹，或其中的个别资源。选择一个文件夹也会选择其子文件夹中的所有内容。",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "在拉取请求打开时，将迁移的资源保留在此实例上，以便在合并分支之前保持其有效。这些资源必须在合并拉取请求之前手动删除，否则在同步过程中会因资源冲突而出现错误。",
       "retain-resources-label": "在审核期间保留现有资源",
       "retain-resources-warning-body": "在合并拉取请求之前，您必须自行删除迁移的资源。如果在分支合并时它们仍然存在，它们将与传入的托管资源冲突，并且将不会被协调。",
@@ -15481,11 +15505,16 @@
       "workflow-label": "应如何应用更改？",
       "workflow-write-description": "将迁移的资源直接写入存储库的已配置分支。",
       "workflow-write-title": "提交到已配置的分支",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} 个所选资源（以及包含这些资源的文件夹）将迁移到所选存储库中。这是一次性操作。",
       "resources-folder-summary_other": "{{count}} 个资源",
       "resources-to-migrate-footer_other": "显示第 {{from}}–{{to}} 个文件夹，共 {{count}} 个",
       "resources-to-migrate-migrate-all_other": "迁移全部 ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "迁移所选 ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "迁移所选 ({{count}})",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "无法验证此文件夹是否包含元数据文件。请稍后重试。",
@@ -15749,6 +15778,7 @@
       "status-filter-warning": "警告",
       "status-pending": "待处理",
       "status-synced": "已同步",
+      "type-file": "",
       "view": "查看"
     },
     "resource-view": {
@@ -16641,6 +16671,7 @@
     },
     "actions": {
       "created-by-me": "由我创建",
+      "drafts-only": "",
       "include-panels": "包括面板",
       "remove-datasource-filter": "数据源：{{datasource}}",
       "sort-placeholder": "排序",

@@ -1000,10 +1000,6 @@
       "label-search-by-name-or-type": "Поиск по имени или типу",
       "placeholder-search": "Поиск"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Точки контакта",
-      "label-notification-templates": "Шаблоны уведомления"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "добавить точку контакта",
       "aria-label-export-all": "экспортировать все",
@@ -1511,6 +1507,43 @@
         "view-instances": ""
       },
       "interval": "Проверка каждые {{interval}}",
+      "legacy-groups": {
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "intro": "",
+        "list-label": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "plugin-managed": "",
+        "provisioned": "",
+        "recording-rule": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "alert-count_one": "",
+        "alert-count_few": "",
+        "alert-count_many": "",
+        "alert-count_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_few": "",
+        "folder-group-count_many": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_few": "",
+        "recording-count_many": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_few": "",
+        "some-plugin-managed_many": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_few": "",
+        "some-provisioned_many": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Записи",
         "to": "в"
@@ -2532,6 +2565,7 @@
       "alert-rules": "Правила оповещения",
       "alerts": "Оповещения",
       "contact-points": "Точки контакта",
+      "legacy-groups": "",
       "notification-policies": "Политики уведомлений",
       "recently-deleted": "Последние удаленные",
       "recording-rules": "",
@@ -2661,10 +2695,6 @@
       "title-error-loading-alertmanager-config": "Ошибка при загрузке конфигурации обработчика оповещений Alertmanager",
       "title-notification-policies-have-changed": "Измененные политики уведомления"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Политики уведомления",
-      "label-time-intervals": "Временные интервалы"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Просмотр дерева политик уведомления"
     },
@@ -2710,10 +2740,6 @@
       },
       "text-loading-notification-templates": "Загрузка шаблонов уведомлений",
       "title-failed-to-fetch-notification-templates": "Не удалось получить шаблоны уведомлений"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Новый шаблон уведомления",
-      "create-notification-templates-customize-notifications": "Создавайте собственные шаблоны уведомлений."
     },
     "notifications-list": {
       "error-fetching": "Ошибка при получении уведомлений",
@@ -4509,6 +4535,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Перейти к основному контенту",
     "st-loading": {
       "background-tooltip": "Подготовка {{itemName}}",
@@ -13967,12 +14004,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15781,9 +15812,16 @@
     },
     "migrate": {
       "all-resources": "Все ресурсы",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana создаст эту ветку и откроет для вас запрос pull request. Отредактируйте имя, чтобы использовать другую ветку.",
       "branch-label": "Ветка назначения",
       "branch-must-differ": "Выберите ветку, отличную от настроенной ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Отменить",
       "drawer-description": "Все ресурсы, которые еще не управляются через Git, будут перенесены в выбранный репозиторий. Это разовая операция.",
       "drawer-title": "Перейти на GitOps",
@@ -15811,6 +15849,7 @@
       "migrate-button-selected": "Перенести выбранное",
       "migrate-everything": "Перенести всё",
       "n-of-m-managed": "Под управлением {{managed}} из {{total}}",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} не отображаются ниже, поэтому список неполный. При выборе всех элементов переносятся только ресурсы, показанные в списке. Чтобы перенести все ресурсы, которыми сейчас не управляет система, выберите «Перенести всё» или загрузите полный список.",
       "partial-error-title": "Не удалось загрузить некоторые типы ресурсов",
       "repo-description": "Репозиторий, в который будут перенесены ресурсы.",
@@ -15831,7 +15870,7 @@
       "resources-to-migrate-empty": "Ни одна папка или ресурс не соответствуют текущему поисковому запросу.",
       "resources-to-migrate-heading": "Ресурсы для переноса",
       "resources-to-migrate-search": "Поиск папок и ресурсов",
-      "resources-to-migrate-subtitle": "Выберите целые папки или отдельные ресурсы внутри них. При выборе папки также выбирается всё содержимое вложенных папок.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Сохраните перенесенные ресурсы на этом экземпляре, пока открыт pull request, чтобы они оставались активными до слияния ветки. Эти ресурсы необходимо удалить вручную до слияния pull request, иначе во время синхронизации возникнут ошибки из-за конфликтующих ресурсов.",
       "retain-resources-label": "Сохранить существующие ресурсы во время проверки",
       "retain-resources-warning-body": "Вы должны самостоятельно удалить перенесенные ресурсы перед слиянием pull request. Если они будут существовать на момент слияния ветки, они войдут в конфликт с поступающими управляемыми ресурсами и не будут синхронизироваться.",
@@ -15841,6 +15880,10 @@
       "workflow-label": "Как следует применить изменения?",
       "workflow-write-description": "Запишите перенесенные ресурсы напрямую в настроенную ветку репозитория.",
       "workflow-write-title": "Записать изменения в настроенную ветку",
+      "counts-error-more_one": "",
+      "counts-error-more_few": "",
+      "counts-error-more_many": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} выбранный ресурс (и содержащая его папка) будет перенесен в указанный репозиторий. Это разовая операция.",
       "drawer-description-selective_few": "{{count}} выбранных ресурса (и содержащие их папки) будут перенесены в указанный репозиторий. Это разовая операция.",
       "drawer-description-selective_many": "{{count}} выбранных ресурсов (и содержащие их папки) будут перенесены в указанный репозиторий. Это разовая операция.",
@@ -15860,7 +15903,23 @@
       "resources-to-migrate-migrate-selected_one": "Перенести выбранные ({{count}})",
       "resources-to-migrate-migrate-selected_few": "Перенести выбранные ({{count}})",
       "resources-to-migrate-migrate-selected_many": "Перенести выбранные ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Перенести выбранные ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Перенести выбранные ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_few": "",
+      "unsupported-alert-rules_many": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_few": "",
+      "unsupported-library-panels_many": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_few": "",
+      "unsupported-recording-rules_many": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_few": "",
+      "unsupported-variables_many": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Не удалось проверить, содержит ли эта папка файл метаданных. Повторите попытку позже.",
@@ -16148,6 +16207,7 @@
       "status-filter-warning": "Предупреждения",
       "status-pending": "В ожидании",
       "status-synced": "Синхронизировано",
+      "type-file": "",
       "view": "Просмотр"
     },
     "resource-view": {
@@ -17070,6 +17130,7 @@
     },
     "actions": {
       "created-by-me": "Создано мной",
+      "drafts-only": "",
       "include-panels": "Включить панели",
       "remove-datasource-filter": "Источник данных: {{datasource}} ",
       "sort-placeholder": "Сортировать",
