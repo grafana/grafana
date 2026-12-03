@@ -313,10 +313,6 @@ export enum VariableSort {
  */
 export interface DataSourceRef {
   /**
-   * API version when a datasource is referenced as a resource.
-   */
-  apiVersion?: string;
-  /**
    * The plugin type-id
    */
   type?: string;
@@ -921,7 +917,7 @@ export interface Panel {
   /**
    * Panel links.
    */
-  links?: Array<PanelLink>;
+  links?: Array<DashboardLink>;
   /**
    * The maximum number of data points that the panel queries are retrieving.
    */
@@ -1006,12 +1002,6 @@ export const defaultPanel: Partial<Panel> = {
   transformations: [],
   transparent: false,
 };
-
-export interface PanelLink {
-  targetBlank?: boolean;
-  title: string;
-  url?: string;
-}
 
 /**
  * The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.

@@ -16,12 +16,33 @@ description: "A Grafana dashboard."
 crd: dummySchema: true
 
 // A library panel has its own title and shares the dashboard panel schema.
-#LibraryPanelSpec: {
-	title: string & strings.MinRunes(1)
+#LibraryPanelValidation: {
+	spec: {
+		title: string & strings.MinRunes(1)
+		panel: {
+			datasource?: {
+				lineage.schemas[0].schema.#DataSourceRef
+				apiVersion?: string
+			}
+
+			// Library panels use data links, not dashboard navigation links.
+			links?: [...{
+				title:        string
+				url?:         string
+				targetBlank?: bool
+				...
+			}]
+
+			// Keep legacy fields that beta reads from alpha's status.missing importable.
+			...
+		}
+	}
+	// Validate the remaining fields without changing the generated dashboard types.
 	panel: {
 		lineage.schemas[0].schema.#Panel
-
-		// Keep legacy fields that beta reads from alpha's status.missing importable.
+		for key, value in spec.panel if key != "datasource" && key != "links" {
+			"\(key)": value
+		}
 		...
 	}
 }
@@ -292,9 +313,6 @@ lineage: schemas: [{
 
 			// Specific datasource instance
 			uid?: string
-
-			// API version when a datasource is referenced as a resource.
-			apiVersion?: string
 		} @cuetsy(kind="interface") @grafana(TSVeneer="type")
 
 		// Links with references to other dashboards or external resources
@@ -667,7 +685,7 @@ lineage: schemas: [{
 			gridPos?: #GridPos
 
 			// Panel links.
-			links?: [...#PanelLink]
+			links?: [...#DashboardLink]
 
 			// Name of template variable to repeat for.
 			repeat?: string
@@ -736,13 +754,6 @@ lineage: schemas: [{
 			// This is used to determine the original panel type when migrating to a new version so the plugin migration can be applied.
 			autoMigrateFrom?: string
 		} @cuetsy(kind="interface") @grafana(TSVeneer="type") @grafanamaturity(NeedsExpertReview)
-
-		#PanelLink: {
-			title: string
-			url?: string
-			targetBlank?: bool
-			...
-		} @cuetsy(kind="interface")
 
 		// The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.
 		// Each column within this structure is called a field. A field can represent a single time series or table column.
