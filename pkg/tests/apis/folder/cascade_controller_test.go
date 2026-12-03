@@ -589,9 +589,6 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		poll(t, func() bool { return e.getFolder("e2e-fail") == nil })
 		require.False(t, e.dashboardExists(bad))
 	})
-	// The controller deletes the contents as its own identity, so the requester's access to them is
-	// checked when the delete is requested: alert.rules:delete, dashboards:delete, and variables:delete
-	// on the folder, and folders:write on the folder.
 	userOn := func(t *testing.T, name, folderUID string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
@@ -601,13 +598,12 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		return c
 	}
-	// fullGrant is everything an allowed delete needs; each denial case removes exactly one action.
+	// The controller deletes the contents as its own identity, so the requester's access to them is
+	// checked when the delete is requested. fullGrant is everything that check needs: alert.rules:delete,
+	// dashboards:delete and variables:delete on the folder, and folders:write on the folder. Each denial
+	// case removes exactly one action.
 	fullGrant := []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead,
 		dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}
-	userWithActions := func(t *testing.T, name string, actions ...string) *dynamic.DynamicClient {
-		t.Helper()
-		return userOn(t, name, "e2e-"+name+"-top", actions...)
-	}
 
 	for _, tc := range []struct {
 		name    string
@@ -625,7 +621,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
-			user := userWithActions(t, name, slices.DeleteFunc(slices.Clone(fullGrant), func(a string) bool { return a == tc.without })...)
+			user := userOn(t, name, "e2e-"+name+"-top", slices.DeleteFunc(slices.Clone(fullGrant), func(a string) bool { return a == tc.without })...)
 
 			before := e.getFolder("e2e-" + name + "-a")
 			require.NotNil(t, before)
@@ -654,7 +650,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		e.waitIndexed("e2e-allowed-a", 2)
 		e.waitIndexed("e2e-allowed-b", 1)
 		e.waitIndexed("e2e-allowed-c", 1)
-		user := userWithActions(t, "allowed", fullGrant...)
+		user := userOn(t, "allowed", "e2e-allowed-top", fullGrant...)
 
 		startController(t, nil)
 		zero := int64(0)
