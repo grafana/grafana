@@ -1881,6 +1881,18 @@ function isGeoInspectable(field: Field, value: unknown): boolean {
   return field.type === FieldType.geo && isGeometry(value);
 }
 
+// Mirrors isSparklineValue in TableCellInspectorFormatters, kept local so the module graph stays acyclic.
+function isSparklineInspectable(field: Field, value: unknown): boolean {
+  const cellType = getCellOptions(field).type;
+  if (cellType === TableCellDisplayMode.Sparkline) {
+    return true;
+  }
+  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
+    return false;
+  }
+  return field.type === FieldType.frame && isDataFrame(value) && isTimeSeriesFrame(value);
+}
+
 function isPlainObject(value: unknown): value is object {
   return typeof value === 'object' && value != null && !Array.isArray(value);
 }
@@ -1898,10 +1910,7 @@ export function buildInspectValue(
 
   if (isGeoInspectable(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (
-    cellOptions.type === TableCellDisplayMode.Sparkline ||
-    getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
-  ) {
+  } else if (isSparklineInspectable(field, value)) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;
