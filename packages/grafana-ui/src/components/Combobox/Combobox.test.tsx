@@ -354,6 +354,18 @@ describe('Combobox', () => {
     expect(screen.getByDisplayValue('Option 3')).toBeInTheDocument();
   });
 
+  it('points aria-activedescendant at the highlighted option', async () => {
+    render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
+
+    const input = screen.getByRole('combobox');
+    await userEvent.click(input);
+    await userEvent.keyboard('{ArrowDown}');
+
+    const activeId = input.getAttribute('aria-activedescendant');
+    expect(activeId).toBeTruthy();
+    expect(document.getElementById(activeId!)).toBe(screen.getByRole('option', { name: 'Option 2' }));
+  });
+
   it('clears selected value', async () => {
     render(<Combobox options={options} value={options[1].value} onChange={onChangeHandler} isClearable />);
 
