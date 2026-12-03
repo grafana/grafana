@@ -2,11 +2,13 @@ package swagger
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 
@@ -45,6 +47,11 @@ type routerProxyConfig struct {
 	// PodsTLSServerName is the name the pods' certificates are for, when
 	// router_url is https: a pod is reached by IP.
 	PodsTLSServerName string
+	// CAFile is the CA bundle the router's certificate is verified against,
+	// instead of the system's. Insecure turns verification off, and wins over
+	// CAFile. Both apply to router_url and to the pods.
+	CAFile   string
+	Insecure bool
 }
 
 func readRouterProxyConfig(cfg *setting.Cfg) (*routerProxyConfig, error) {
@@ -67,6 +74,8 @@ func readRouterProxyConfig(cfg *setting.Cfg) (*routerProxyConfig, error) {
 		Namespace:         section.Key("router_token_namespace").MustString(clientauth.WildcardNamespace),
 		PodsDNS:           section.Key("router_pods_dns").MustString(""),
 		PodsTLSServerName: section.Key("router_pods_tls_server_name").MustString(""),
+		CAFile:            section.Key("router_ca_file").MustString(""),
+		Insecure:          section.Key("router_insecure").MustBool(false),
 	}
 	if c.TokenExchangeURL == "" || c.AccessPolicyToken == "" || c.Audience == "" {
 		return nil, fmt.Errorf("[%s] router_token_exchange_url, router_access_policy_token and router_audience are required with router_url", routerProxySection)
@@ -98,7 +107,41 @@ func newRouterProxy(c *routerProxyConfig, logger log.Logger) (*routerProxy, erro
 	if err != nil {
 		return nil, fmt.Errorf("router token exchange client: %w", err)
 	}
-	return newRouterProxyWithExchanger(c, exchanger, http.DefaultTransport.(*http.Transport).Clone(), net.DefaultResolver, logger), nil
+	base, err := newRouterTransport(c)
+	if err != nil {
+		return nil, err
+	}
+	if c.Insecure {
+		logger.Warn("router_insecure is set: the router's certificate is not verified, and the exchanged token can be intercepted")
+	}
+	return newRouterProxyWithExchanger(c, exchanger, base, net.DefaultResolver, logger), nil
+}
+
+// newRouterTransport is the transport to the router, with the TLS settings
+// from router_ca_file and router_insecure.
+func newRouterTransport(c *routerProxyConfig) (*http.Transport, error) {
+	// nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	switch {
+	case c.Insecure:
+		// Operator-gated, for troubleshooting: it disables both CA and
+		// hostname verification, so anything between the proxy and the router
+		// can read the token it sends.
+		tlsCfg.InsecureSkipVerify = true // #nosec G402 -- operator-gated
+	case c.CAFile != "":
+		caData, err := os.ReadFile(c.CAFile) // #nosec G304 -- operator-supplied config path, not user input
+		if err != nil {
+			return nil, fmt.Errorf("reading router_ca_file %q: %w", c.CAFile, err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caData) {
+			return nil, fmt.Errorf("invalid CA PEM data in router_ca_file %q", c.CAFile)
+		}
+		tlsCfg.RootCAs = pool
+	}
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = tlsCfg
+	return t, nil
 }
 
 func newRouterProxyWithExchanger(c *routerProxyConfig, exchanger authnlib.TokenExchanger, base http.RoundTripper, resolver hostResolver, logger log.Logger) *routerProxy {

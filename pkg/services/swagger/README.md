@@ -74,6 +74,13 @@ The router's status page (`swagger?router=status`) reads `/apis/discovery/v1alph
 | `router_audience`            | The audience the router accepts.                                                              |
 | `router_token_namespace`     | The namespace to sign for. Default `*`.                                                       |
 
+When `router_url` is `https`, the router's certificate is verified against the system's CAs. For a private CA or a self-signed certificate, set:
+
+| Key              | Meaning                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router_ca_file` | A PEM bundle to verify the router's certificate against. A self-signed certificate can be its own entry. Applies to `router_url` and to the pods.                    |
+| `router_insecure` | Turns certificate verification off, like `curl -k`, and wins over `router_ca_file`. For troubleshooting only: anything between the server and the router can read the token it sends. It logs a warning at start. |
+
 The proxy serves only `GET` and `HEAD` for `/apis/discovery/...` and `/openapi/v3...`, on canonical paths. Everything else, such as another group's resources or `whoami`, is a 404 and never reaches the router, because the access policy's identity would be passed on to any group's backend. It drops the caller's `Cookie`, `Authorization` and `X-Access-Token`, and logs the `Tailscale-User-Login` header, if there is one, with each request.
 
 The standalone server has no login of its own. Put it where only the people who may read the router status can reach it, such as a private network, and keep `/metrics` off the path they use.
