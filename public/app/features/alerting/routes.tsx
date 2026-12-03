@@ -455,6 +455,24 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
   }
 
   if (shouldUseGmaOnlyListView()) {
+    routes.push({
+      path: '/alerting/list',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
+      component: importAlertingComponent(() =>
+        import(
+          /* webpackChunkName: "GmaRedirectOldListPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+        ).then((m) => ({ default: m.RedirectOldListPage }))
+      ),
+    });
+    routes.push({
+      path: '/alerting/recently-deleted/',
+      roles: () => ['Admin'],
+      component: importAlertingComponent(() =>
+        import(
+          /* webpackChunkName: "GmaRedirectOldRecentlyDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/redirects'
+        ).then((m) => ({ default: m.RedirectOldRecentlyDeletedPage }))
+      ),
+    });
     // The GMA-only Alert rules page requires Grafana-managed read only, not the legacy GMA-or-DMA combo.
     const gmaAlertRulesPage = importAlertingComponent(
       () =>

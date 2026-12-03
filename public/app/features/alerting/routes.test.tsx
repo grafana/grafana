@@ -201,6 +201,8 @@ describe('GMA-only Alert rules route', () => {
     expect(routesOff.map((route) => route.path)).not.toContain('/alerting/rules/recording');
     expect(routesOn.map((route) => route.path)).toEqual([
       ...routesOff.map((route) => route.path),
+      '/alerting/list',
+      '/alerting/recently-deleted/',
       '/alerting/rules/alert',
       '/alerting/rules/alert/deleted',
       '/alerting/rules/recording',
