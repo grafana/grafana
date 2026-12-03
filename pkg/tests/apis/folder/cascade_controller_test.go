@@ -33,13 +33,18 @@ import (
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	"github.com/grafana/grafana/pkg/services/folder/cleaner"
+	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -174,6 +179,17 @@ type recordingWriter struct {
 	cascadedelete.FolderWriter
 	mu     sync.Mutex
 	states map[string][]folders.FolderCascadeDeleteStatusState
+	// beforeRelease runs just before the cascade finalizer is removed. Polling for "child gone" and
+	// "folder gone" can sample both after the fact and miss a reversed order, so a test that cares
+	// about the ordering observes it here instead.
+	beforeRelease func(name string)
+}
+
+func (w *recordingWriter) RemoveFinalizer(ctx context.Context, namespace, name string, finalizers []string) error {
+	if w.beforeRelease != nil {
+		w.beforeRelease(name)
+	}
+	return w.FolderWriter.RemoveFinalizer(ctx, namespace, name, finalizers)
 }
 
 func (w *recordingWriter) UpdateCascadeStatus(ctx context.Context, namespace, name string, status folders.FolderCascadeDeleteStatus) error {
@@ -289,6 +305,42 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	folderGVR := folders.FolderResourceInfo.GroupVersionResource()
 
+	// Alert rules live in SQL rather than unified storage, so the cascade reaches them through a
+	// RuleStore. With no LegacyDatabaseProvider it falls back to this env's database and bare table
+	// names, which is what the operator does per stack.
+	// BaseInterval only matters because this fixture inserts rules; the cascade's list and delete
+	// path never validates, which is why the operator leaves it unset.
+	const baseInterval = 10 * time.Second
+	ruleStore := &rules.RuleStore{
+		Cfg: setting.UnifiedAlertingSettings{
+			BaseInterval:         baseInterval,
+			DeletedRuleRetention: setting.DefaultDeletedRuleRetention,
+		},
+		FeatureToggles: featuremgmt.WithFeatures(),
+		Logger:         log.New("cascade-test.rulestore"),
+		SQLStore:       helper.GetEnv().SQLStore,
+	}
+	ruleCtx := identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID)
+
+	insertRule := func(t *testing.T, folderUID, title string) {
+		t.Helper()
+		rule := ngmodels.RuleGen.With(
+			ngmodels.RuleMuts.WithOrgID(orgID),
+			ngmodels.RuleMuts.WithNamespaceUID(folderUID),
+			ngmodels.RuleMuts.WithTitle(title),
+			ngmodels.RuleMuts.WithIntervalMatching(baseInterval),
+		).Generate()
+		usr := ngmodels.UserUID("cascade-test")
+		_, err := ruleStore.InsertAlertRules(ruleCtx, &usr, []ngmodels.InsertRule{{AlertRule: rule}})
+		require.NoError(t, err)
+	}
+	rulesIn := func(t *testing.T, folderUID string) []string {
+		t.Helper()
+		uids, err := ruleStore.ListAlertRuleUIDsInFolder(ruleCtx, orgID, folderUID)
+		require.NoError(t, err)
+		return uids
+	}
+
 	newEnv := func(t *testing.T) *cascadeEnv {
 		return &cascadeEnv{
 			t:       t,
@@ -314,6 +366,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
+				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
 			},
 			Folders:   writer,
 			BatchSize: 2,
@@ -392,6 +445,46 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.True(t, e.dashboardExists("e2e-keep1"))
 	})
 
+	t.Run("alert rules are deleted before the folder is released", func(t *testing.T) {
+		e := newEnv(t)
+		e.createFolder("e2e-rules", "")
+		e.createFolder("e2e-rules-keep", "")
+		insertRule(t, "e2e-rules", "e2e-doomed")
+		insertRule(t, "e2e-rules-keep", "e2e-survivor")
+		require.Len(t, rulesIn(t, "e2e-rules"), 1)
+
+		writer := startController(t, nil)
+		// Read the rules at the moment the finalizer is removed. require would be unsafe from the
+		// controller's goroutine, so the observation is captured and asserted below.
+		var (
+			releaseMu      sync.Mutex
+			released       bool
+			rulesAtRelease []string
+			releaseErr     error
+		)
+		writer.beforeRelease = func(name string) {
+			if name != "e2e-rules" {
+				return
+			}
+			releaseMu.Lock()
+			defer releaseMu.Unlock()
+			released = true
+			rulesAtRelease, releaseErr = ruleStore.ListAlertRuleUIDsInFolder(ruleCtx, orgID, name)
+		}
+		deleteForced(e, "e2e-rules")
+		poll(t, func() bool { return e.getFolder("e2e-rules") == nil })
+
+		releaseMu.Lock()
+		require.True(t, released, "the cascade finalizer was never removed")
+		require.NoError(t, releaseErr)
+		require.Empty(t, rulesAtRelease, "released before its alert rules were gone")
+		releaseMu.Unlock()
+
+		require.Empty(t, rulesIn(t, "e2e-rules"))
+		require.Len(t, rulesIn(t, "e2e-rules-keep"), 1, "a rule in another folder must survive")
+		require.NotNil(t, e.getFolder("e2e-rules-keep"))
+	})
+
 	t.Run("progress is reported through status and ends Completed", func(t *testing.T) {
 		e := newEnv(t)
 		e.createFolder("e2e-progress", "")
@@ -444,11 +537,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	})
 	// The controller deletes the contents as its own identity, so the requester's access to them is
 	// checked when the delete is requested: alert.rules:delete and dashboards:delete on the folder, and
-	// folders:write on its parent.
-	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
+	// folders:write on the folder.
+	userWithActions := func(t *testing.T, name string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
-		actions := append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
-			dashboards.ActionDashboardsRead}, extra...)
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
 			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: "e2e-" + name + "-top",
 		}})
@@ -456,23 +547,31 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		return c
 	}
+	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
+		t.Helper()
+		return userWithActions(t, name, append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
+			dashboards.ActionDashboardsRead}, extra...)...)
+	}
 
 	for _, tc := range []struct {
 		name    string
+		uid     string
 		granted []string
 	}{
-		{"alert rules", []string{dashboards.ActionDashboardsDelete}},
-		{"dashboards", []string{accesscontrol.ActionAlertingRuleDelete}},
+		{"delete access to alert rules", "rules", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete}},
+		{"delete access to dashboards", "dash", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, accesscontrol.ActionAlertingRuleDelete}},
+		{"delete access to the folder itself", "self", []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete}},
+		{"write access to the folder", "write", []string{folder.ActionFoldersRead, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead, dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete}},
 	} {
-		t.Run("a delete without delete access to "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
-			name := "denied-" + strings.ReplaceAll(tc.name, " ", "")
+		t.Run("a delete without "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
+			name := "denied-" + tc.uid
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
 			e.createFolder("e2e-"+name+"-b", "e2e-"+name+"-a")
 			e.createDashboards("e2e-"+name+"-b", "e2e-"+name+"-b1")
 			e.waitIndexed("e2e-"+name+"-a", 1)
-			user := userWith(t, name, tc.granted...)
+			user := userWithActions(t, name, tc.granted...)
 
 			startController(t, nil)
 			zero := int64(0)

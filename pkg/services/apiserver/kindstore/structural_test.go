@@ -227,6 +227,8 @@ func TestPruneKeepsOpenObjects(t *testing.T) {
 	}
 }
 
+const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
+
 func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 	manifest := testManifest(t)
 	manifest.Versions = []app.ManifestVersion{{

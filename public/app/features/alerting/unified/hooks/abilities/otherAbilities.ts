@@ -4,7 +4,7 @@ import { config } from '@grafana/runtime';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { isAdmin } from '../../utils/misc';
+import { isAdmin } from '../../utils/environment';
 
 import {
   type Abilities,
@@ -21,7 +21,6 @@ import {
 
 /**
  * This hooks fetches all computed folder abilities for the logged in user
- * @lintignore
  */
 export function useFolderAbilities(): Abilities<FolderAction> {
   const canCreate = ctx.hasPermission(AccessControlAction.FoldersCreate);
