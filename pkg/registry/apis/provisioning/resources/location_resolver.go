@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
+	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 )
 
 // LocationResolver resolves the destinations of a repository's changes from
@@ -38,9 +39,11 @@ func (r *LocationResolver) ForSet() *SetResolver {
 // the hash of its path.
 //
 // A directory has a folder only when the directory is on the configured
-// branch and the folder is this repository's folder for it: a write to a
-// directory that is not there yet creates the directory's folder with a new
-// UID, and the folder manager writes only into this repository's folders.
+// branch and the folder is this repository's folder for it, under the parent
+// directory's folder: a write to a directory that is not there yet creates the
+// directory's folder with a new UID, and the folder manager writes only into
+// this repository's folders, giving an existing one the path and parent of
+// the directory it is written for.
 type SetResolver struct {
 	reader  repository.Reader
 	clients ResourceClients
@@ -107,11 +110,13 @@ func (s *SetResolver) folder(ctx context.Context, dir string) (dirFolder, error)
 	}
 	cfg := s.reader.Config()
 	f := dirFolder{uid: RootFolder(cfg), onBranch: true}
+	var parent *dirFolder
 	if dir != "" {
-		parent, err := s.folder(ctx, safepath.Dir(dir))
+		p, err := s.folder(ctx, safepath.Dir(dir))
 		if err != nil {
 			return dirFolder{}, err
 		}
+		parent = &p
 		f.onBranch = parent.onBranch
 		if f.onBranch {
 			if f.onBranch, err = s.directoryExists(ctx, dir); err != nil {
@@ -131,7 +136,7 @@ func (s *SetResolver) folder(ctx context.Context, dir string) (dirFolder, error)
 		// Instance and folderless repositories have their root in the root folder.
 		f.hasFolder = true
 	case f.onBranch:
-		hasFolder, err := s.repositoryFolderExists(ctx, f.uid, dir)
+		hasFolder, err := s.repositoryFolderExists(ctx, f.uid, dir, parent)
 		if err != nil {
 			return dirFolder{}, err
 		}
@@ -158,8 +163,10 @@ func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, er
 }
 
 // repositoryFolderExists accepts the folder as FindExistingAncestor accepts
-// an ancestor: managed by this repository, for this directory.
-func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string) (bool, error) {
+// an ancestor: managed by this repository, for this directory. Below the root
+// it must also sit in the parent directory's folder; any other folder with
+// the UID is ErrFolderConflict. parent is nil for the repository root.
+func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string, parent *dirFolder) (bool, error) {
 	cfg := s.reader.Config()
 	client, _, err := s.clients.Folder(ctx)
 	if err != nil {
@@ -184,5 +191,12 @@ func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir 
 	}
 	manager, _ := meta.GetManagerProperties()
 	source, _ := meta.GetSourceProperties()
-	return isManagedByRepository(manager, cfg.Name) && safepath.EnsureTrailingSlash(source.Path) == dir, nil
+	matches := isManagedByRepository(manager, cfg.Name) && safepath.EnsureTrailingSlash(source.Path) == dir
+	if parent == nil {
+		return matches, nil
+	}
+	if !matches || !parent.hasFolder || foldermodel.ToLegacyFolderUID(meta.GetFolder()) != parent.uid {
+		return false, fmt.Errorf("%w: %q", authz.ErrFolderConflict, dir)
+	}
+	return true, nil
 }
