@@ -107,13 +107,9 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	if !types.NamespaceMatches(user.GetNamespace(), namespace) {
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
-	for _, key := range keys {
-		if err := s.authorizeClusterSearch(user, key, req.Filters); err != nil {
-			return nil, err
-		}
-		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
-			return nil, err
-		}
+	tenantQuotaBucket, err := s.authorizeHybridSearchTargets(ctx, user, keys, req)
+	if err != nil {
+		return nil, err
 	}
 	phaseCtx := withHybridPhaseObserver(ctx, s.vectorMetrics)
 	targets, err := s.prepareHybridTargets(phaseCtx, req, keys)
@@ -122,7 +118,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	}
 	semanticEnabled := s.embedder != nil && s.vectorBackend != nil
 	if semanticEnabled {
-		if err := s.checkVectorSearchRateLimit(ctx, user, namespace); err != nil {
+		if err := s.checkHybridSearchRateLimit(ctx, user, namespace, tenantQuotaBucket); err != nil {
 			return nil, err
 		}
 	}
@@ -201,11 +197,15 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
 // any candidates. CRDs may be exempt from the tenant result-level RBAC path.
-func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
+func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
+	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
+	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
 	}
@@ -222,6 +222,58 @@ func (s *searchServer) authorizeClusterSearch(user types.AuthInfo, key *resource
 		}
 	}
 	return nil
+}
+
+func (s *searchServer) authorizeHybridSearchTargets(ctx context.Context, user types.AuthInfo, keys []*resourcepb.ResourceKey, req *resourcepb.HybridSearchRequest) (string, error) {
+	for _, key := range keys {
+		if err := s.authorizeClusterSearch(ctx, user, key, req.GetFilters()); err != nil {
+			return "", err
+		}
+		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
+			return "", err
+		}
+	}
+	return s.clusterHybridTenantQuotaBucket(user, keys[0], req.GetQuotaTenantNamespace())
+}
+
+func (s *searchServer) clusterHybridTenantQuotaBucket(user types.AuthInfo, key *resourcepb.ResourceKey, tenant string) (string, error) {
+	if tenant == "" {
+		return "", nil
+	}
+	if key.Namespace != "" {
+		return "", status.Error(codes.InvalidArgument, "tenant quota attribution requires a cluster search")
+	}
+	if _, restricted := s.allowedReadServices[key.Group+"/"+key.Resource]; !restricted {
+		return "", status.Error(codes.PermissionDenied, "service is not trusted to attribute cluster search quota")
+	}
+	ns, err := types.ParseNamespace(tenant)
+	if err != nil || ns.OrgID <= 0 {
+		return "", status.Error(codes.InvalidArgument, "invalid cluster search quota tenant")
+	}
+	if s.rateLimiter == nil {
+		return "", nil
+	}
+	if s.rateLimitPerTenant < 2 {
+		return "", status.Error(codes.FailedPrecondition, "cluster search service rate limit must allow a separate tenant budget")
+	}
+	canonicalTenant := types.OrgNamespaceFormatter(ns.OrgID)
+	if ns.StackID > 0 {
+		canonicalTenant = types.CloudNamespaceFormatter(ns.StackID)
+	}
+	// checkAllowedReadService has verified the caller has one allowed service identity.
+	service := user.GetExtra()[authnlib.ServiceIdentityKey][0]
+	return clusterSearchQuotaPrefix + "tenant:" + sha256Hex(service+"\x00"+canonicalTenant), nil
+}
+
+func (s *searchServer) checkHybridSearchRateLimit(ctx context.Context, user types.AuthInfo, namespace, tenantBucket string) error {
+	// Exhausted tenants must not spend any of the proxy's shared service budget.
+	if tenantBucket != "" {
+		tenantLimit := max(1, s.rateLimitPerTenant/4)
+		if err := s.consumeVectorSearchQuota(ctx, tenantBucket, "", "cluster search tenant", tenantLimit); err != nil {
+			return err
+		}
+	}
+	return s.checkVectorSearchRateLimit(ctx, user, namespace)
 }
 
 func queryEmbeddingNamespace(namespace string) string {
@@ -269,7 +321,7 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 	for i, key := range keys {
 		target := hybridTarget{key: key, storageNamespace: key.Namespace}
 		if key.Namespace == "" && (s.vectorBackend == nil || s.embedder == nil || s.externalLexical == nil) {
-			return nil, status.Error(codes.Unavailable, "cluster hybrid search backend unavailable")
+			return nil, clusterHybridUnavailableBeforeQuota("cluster hybrid search backend unavailable")
 		}
 		sharedConfigured := s.sharedCollectionAllowlist.Allows(vector.Collection{Group: key.Group, Resource: key.Resource, IsExternal: true})
 		if s.vectorBackend != nil {
@@ -309,6 +361,15 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 		targets[i] = target
 	}
 	return targets, nil
+}
+
+const clusterHybridBeforeQuotaReason = "ClusterHybridSearchUnavailableBeforeQuota"
+
+// Use this only when no quota accounting has been attempted on this replica.
+func clusterHybridUnavailableBeforeQuota(message string) error {
+	return GRPCStatusError(&resourcepb.ErrorResult{
+		Code: http.StatusServiceUnavailable, Reason: clusterHybridBeforeQuotaReason, Message: message,
+	})
 }
 
 func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, targets []hybridTarget, semanticQuery string, depth int) ([]hybridCandidates, error) {

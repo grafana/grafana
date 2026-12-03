@@ -559,7 +559,7 @@ describe('dashboard tracking', () => {
   describe('text panel usage tracking', () => {
     const mermaidMarkdown = '# Diagram\n\n```mermaid\ngraph TD;\nA-->B;\n```';
 
-    testWithFlags({ 'grafana.newTextPanel': true, 'text.newFeatures': true, ...defaultFlags });
+    testWithFlags({ 'grafana.newTextPanel': true, ...defaultFlags });
 
     it('counts the features used by every text panel on the dashboard', () => {
       const scene = buildSceneWithTextPanels([
@@ -601,9 +601,8 @@ describe('dashboard tracking', () => {
     });
 
     it.each([
-      ['the v2 panel is off', { 'text.newFeatures': true }],
-      ['the new features are off', { 'grafana.newTextPanel': true }],
-      ['both flags are off', {}],
+      ['the v2 panel is off', { 'grafana.newTextPanel': false }],
+      ['the flag is unset', {}],
     ])('does not report when %s, since none of the features would render', (_, flags) => {
       setTestFlags(flags);
 
@@ -614,8 +613,8 @@ describe('dashboard tracking', () => {
   });
 
   describe('table panel usage tracking', () => {
-    it('counts every table panel when table.refreshNewFeatures is enabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+    it('counts every table panel when table.refresh is enabled', () => {
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 
@@ -627,15 +626,15 @@ describe('dashboard tracking', () => {
     });
 
     it('does not report for a dashboard without a table panel', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildTestScene(), 42);
 
       expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_table_panel_usage', expect.anything());
     });
 
-    it('does not report when table.refreshNewFeatures is disabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': false, ...defaultFlags });
+    it('does not report when table.refresh is disabled', () => {
+      setTestFlags({ 'table.refresh': false, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 

@@ -65,7 +65,13 @@ func newConnectionControllerRunner(source informer.DeltaSource, getter informer.
 // initial list, and then runs the controller workers until ctx is done.
 // onStarted is called once the workers are running.
 func (r *ConnectionControllerRunner) Run(ctx context.Context, workers int, onStarted func()) error {
-	go r.source.Run(ctx.Done())
+	sourceDone := make(chan struct{})
+	go func() {
+		defer close(sourceDone)
+		r.source.Run(ctx.Done())
+	}()
+	// Wait for the source so no informer goroutine outlives Run.
+	defer func() { <-sourceDone }()
 
 	if !cache.WaitForCacheSync(ctx.Done(), r.registration.HasSynced) {
 		r.controller.queue.ShutDown()

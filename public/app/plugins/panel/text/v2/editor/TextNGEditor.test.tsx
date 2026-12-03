@@ -21,7 +21,7 @@ import { type ViewMode } from './viewMode';
 jest.mock('../SandboxFrame');
 
 beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterAll(() => {

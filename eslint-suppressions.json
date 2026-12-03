@@ -1086,11 +1086,6 @@
       "count": 1
     }
   },
-  "public/app/features/admin/AdminEditOrgPage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
   "public/app/features/admin/UserCreatePage.tsx": {
     "@grafana/require-no-margin": {
       "count": 4
@@ -1138,9 +1133,6 @@
     }
   },
   "public/app/features/alerting/unified/NotificationPoliciesPage.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1175,26 +1167,6 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/contact-points/ContactPoints.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/DuplicateMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/EditMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/NewMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/import-to-gma/NamespaceAndGroupFilter.tsx": {
     "@grafana/require-no-margin": {
       "count": 2
@@ -1215,24 +1187,9 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/mute-timings/EditMuteTiming.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/mute-timings/MuteTimingForm.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/mute-timings/MuteTimingTimeInterval.tsx": {
     "@grafana/require-no-margin": {
       "count": 5
-    }
-  },
-  "public/app/features/alerting/unified/components/mute-timings/NewMuteTiming.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
     }
   },
   "public/app/features/alerting/unified/components/notification-policies/EditNotificationPolicyForm.tsx": {
@@ -1242,11 +1199,6 @@
   },
   "public/app/features/alerting/unified/components/notification-policies/PoliciesTree.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/TemplateForm.tsx": {
-    "@grafana/no-config-feature-toggles": {
       "count": 1
     }
   },
@@ -1517,26 +1469,6 @@
   "public/app/features/alerting/unified/mocks/server/db.ts": {
     "@grafana/no-config-datasources": {
       "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useAlertActivityNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 3
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useAlertRulesNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useDeletedRulesNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useNotificationConfigNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 3
     }
   },
   "public/app/features/alerting/unified/plugin-proxy/withRouteProxy.tsx": {
@@ -2791,11 +2723,6 @@
   },
   "public/app/features/notifications/StoredNotifications.tsx": {
     "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "public/app/features/org/OrgProfile.tsx": {
-    "@grafana/require-no-margin": {
       "count": 1
     }
   },

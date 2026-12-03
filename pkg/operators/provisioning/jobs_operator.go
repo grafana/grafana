@@ -72,12 +72,9 @@ func runJobController(ctx context.Context, logger logging.Logger, r *Provisionin
 // historyCleanup builds the historic-job cleanup and returns what runs it
 // until ctx is done, which does nothing when no expiration is configured.
 //
-// Historic-job cleanup is age-based and needs no live events: when NATS is off
-// the source is an apiserver informer (watch-fed cache replayed on resync),
-// when NATS is on it is a cron-style periodic re-list. Either way each pass
-// delivers every job to the handler, which deletes the expired ones. The
-// source choice reads the NATS config flag directly, not a subscriber: the
-// cleanup has no NATS consumer role and holds no subscriber.
+// With the SDK flag enabled, cleanup uses a periodic LIST. Otherwise it
+// uses an API server watch when NATS is off and a periodic LIST when NATS is on.
+// Cleanup needs no live NATS subscription in any mode.
 func historyCleanup(ctx context.Context, logger logging.Logger, r *ProvisioningRunner) (func(), error) {
 	expiration := r.JobsSettings().HistoryExpiration
 	if expiration <= 0 {
@@ -88,10 +85,14 @@ func historyCleanup(ctx context.Context, logger logging.Logger, r *ProvisioningR
 	if err != nil {
 		return nil, err
 	}
-	source, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration)
+	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration, r.sdkAppConfig())
 	if err != nil {
 		return nil, err
 	}
 	logger.Info("history cleanup enabled", "expiration", expiration.String())
-	return func() { source.Run(ctx.Done()) }, nil
+	return func() {
+		if err := cleanup.Run(ctx); err != nil && ctx.Err() == nil {
+			logger.Error("history cleanup failed", "error", err)
+		}
+	}, nil
 }
