@@ -20,6 +20,7 @@ pre-commit:
 
     other-format:
       glob: '*.{json,scss,md,mdx}'
+      exclude: '^docs/.*\.md$'
       run: pnpm exec oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
 
