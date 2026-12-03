@@ -9823,8 +9823,7 @@
       "unprune-button_one": "Show {{count}} span",
       "unprune-button_other": "Show {{count}} spans",
       "unprune-button-no-count": "Show spans",
-      "unprune-tooltip": "Show the individual \"{{name}}\" spans that were grouped into this summary, in a drawer",
-      "unprune-unavailable-tooltip": "Unavailable: no parent span was found for this summary"
+      "unprune-tooltip": "Show the individual \"{{name}}\" spans that were grouped into this summary, in a drawer"
     },
     "span-detail-link-buttons": {
       "logs-for-this-span": {

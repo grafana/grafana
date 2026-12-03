@@ -646,28 +646,19 @@ export default function SpanDetail(props: SpanDetailProps) {
               <span className={styles.summaryLabel}>{t('explore.span-detail.summary-label', '(summary)')}</span>
             </span>
           )}
-          {isSummarySpan && onUnprune && (
+          {isSummarySpan && onUnprune && unpruneParent && (
             <Button
               className={styles.unpruneButton}
               size="sm"
               icon="eye"
               variant="secondary"
               fill="outline"
-              disabled={!unpruneParent}
-              tooltip={
-                unpruneParent
-                  ? t(
-                      'explore.span-detail.unprune-tooltip',
-                      'Show the individual "{{name}}" spans that were grouped into this summary, in a drawer',
-                      { name: span.operationName }
-                    )
-                  : t(
-                      'explore.span-detail.unprune-unavailable-tooltip',
-                      'Unavailable: no parent span was found for this summary'
-                    )
-              }
+              tooltip={t(
+                'explore.span-detail.unprune-tooltip',
+                'Show the individual "{{name}}" spans that were grouped into this summary, in a drawer',
+                { name: span.operationName }
+              )}
               onClick={() =>
-                unpruneParent &&
                 onUnprune({
                   summarySpanId: span.spanID,
                   summaryName: span.operationName,

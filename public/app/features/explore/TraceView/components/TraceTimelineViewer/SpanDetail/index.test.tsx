@@ -428,13 +428,9 @@ describe('<SpanDetail>', () => {
         expect(screen.getByRole('button', { name: 'Show spans' })).toBeInTheDocument();
       });
 
-      it('is disabled when the parent is missing', async () => {
-        const onUnprune = jest.fn();
-        render(<SpanDetail {...({ ...summaryProps, onUnprune } as unknown as SpanDetailProps)} />);
-        const button = screen.getByRole('button', { name: 'Show 3 spans' });
-        expect(button).toHaveAttribute('aria-disabled', 'true');
-        await userEvent.click(button);
-        expect(onUnprune).not.toHaveBeenCalled();
+      it('is not shown when the parent is missing', () => {
+        render(<SpanDetail {...({ ...summaryProps, onUnprune: jest.fn() } as unknown as SpanDetailProps)} />);
+        expect(screen.queryByRole('button', { name: 'Show 3 spans' })).not.toBeInTheDocument();
       });
     });
   });
