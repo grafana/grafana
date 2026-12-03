@@ -45,16 +45,11 @@ describe('SparklineCellOptionsEditor', () => {
   describe('Time range selection', () => {
     afterEach(() => setTestFlags({}));
 
-    it.each([
-      [false, false],
-      [false, true],
-      [true, false],
-      [true, true],
-    ])('gates time selection with refresh=%s and new features=%s', async (refresh, enabled) => {
-      setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: enabled });
+    it.each([false, true])('gates time selection with table.refresh=%s', async (enabled) => {
+      setTestFlags({ [FlagKeys.TableRefresh]: enabled });
       const { onChange } = await setup({ lineWidth: 5 });
       expect(screen.getByLabelText('Hide value')).toBeInTheDocument();
-      if (refresh && enabled) {
+      if (enabled) {
         await userEvent.click(screen.getByLabelText('Enable time range selection'));
         expect(onChange).toHaveBeenCalledWith({
           type: TableCellDisplayMode.Sparkline,
@@ -73,20 +68,20 @@ describe('SparklineCellOptionsEditor', () => {
     });
 
     it.each([false, undefined])('hides the option when the feature flag is %s', async (enabled) => {
-      setTestFlags(enabled === undefined ? {} : { [FlagKeys.TableRefreshNewFeatures]: enabled });
+      setTestFlags(enabled === undefined ? {} : { [FlagKeys.TableRefresh]: enabled });
       await setup();
       expect(screen.getByLabelText('Hide value')).toBeInTheDocument();
       expect(screen.queryByLabelText('Show hover tooltip')).not.toBeInTheDocument();
     });
 
     it('shows the option when the feature flag is enabled', async () => {
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+      setTestFlags({ [FlagKeys.TableRefresh]: true });
       await setup();
       expect(screen.getByLabelText('Show hover tooltip')).toBeInTheDocument();
     });
 
     it('forwards the toggle while preserving existing cell options', async () => {
-      setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+      setTestFlags({ [FlagKeys.TableRefresh]: true });
       const { onChange } = await setup({ lineWidth: 5 });
       await userEvent.click(screen.getByLabelText('Show hover tooltip'));
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ lineWidth: 5, showTooltip: true }));

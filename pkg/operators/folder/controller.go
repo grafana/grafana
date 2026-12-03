@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var folderGVR = schema.GroupVersionResource{
@@ -74,22 +76,16 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 			return err
 		}
 		defer closeSearchClient()
-		handlers, closeHandlers, err := legacyHandlers(ctx, rt)
+		router := groupRouter{
+			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
+			fallback: folders,
+		}
+		handlers, closeHandlers, err := cascadeHandlers(ctx, rt, searchClient, cascadedelete.NewDynamicClients(router))
 		if err != nil {
 			return err
 		}
 		defer closeHandlers()
-		legacyKinds := make([]string, 0, len(handlers))
-		for _, h := range handlers {
-			legacyKinds = append(legacyKinds, string(h.Kind))
-		}
-		// An empty list means no legacy database is wired and the cascade covers unified storage
-		// alone, which is otherwise silent.
-		rt.Logger.Info("folder cascade child kinds in a legacy database", "kinds", legacyKinds)
-		controller := cascadedelete.NewDefaultControllerWithOptions(groupRouter{
-			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
-			fallback: folders,
-		}, searchClient, controllerOptions, handlers...)
+		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
 		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
 		defer controller.ShutDown()
 		handler := controller.Handler()
@@ -117,51 +113,54 @@ func build(rt *runner.Runtime) (*runner.Parts, error) {
 	}}, nil
 }
 
-// legacyHandlers builds the child-kind handlers for resources that live in a stack's legacy
-// database rather than unified storage. Without a registered factory, or without
-// [legacy_databases] configured, there are none and the cascade covers unified storage only.
-func legacyHandlers(ctx context.Context, rt *runner.Runtime) ([]cascadedelete.KindHandler, func(), error) {
+func openLegacyDB(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
 	if legacyDBFactory == nil {
-		return nil, func() {}, nil
+		return nil, func() {}, errors.New("folder controller requires a registered tenant database provider")
 	}
 	provider, closeDB, err := legacyDBFactory(ctx, rt)
 	if closeDB == nil {
 		// Callers defer the returned closer unconditionally.
 		closeDB = func() {}
 	}
+	if err == nil && provider == nil {
+		err = errors.New("no tenant database provider configured")
+	}
 	if err != nil {
 		// build returns before it defers the closer, so whatever the factory opened is closed here.
 		closeDB()
 		return nil, func() {}, fmt.Errorf("open legacy database: %w", err)
 	}
-	if provider == nil {
-		return nil, closeDB, nil
+	return provider, closeDB, nil
+}
+
+func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
+	provider, closeDB, err := openLegacyDB(ctx, rt)
+	if err != nil {
+		return nil, closeDB, err
 	}
-	store := newRuleStore(rt, provider)
+	list, del := legacyDBTimeouts(rt.Cfg)
+	panels := cascadedelete.NewLibraryPanelHandler(provider, rt.Cfg, searcher, clients, list, del)
+	store := newRuleStore(rt, provider, list)
 	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
 	// alone rather than the wired ContentsCleaner, which also deletes library elements.
-	list, del := legacyDBTimeouts(rt.Cfg)
-	handler := cascadedelete.NewAlertRuleHandler(
-		boundedRuleLister{store, list},
+	alertRules := cascadedelete.NewAlertRuleHandler(
+		configuredRuleLister{store},
 		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
 	)
-	return []cascadedelete.KindHandler{handler}, closeDB, nil
+	// A full batch of referenced panels must not starve rule cleanup on every retry.
+	return []cascadedelete.KindHandler{alertRules, panels}, closeDB, nil
 }
 
-// boundedRuleLister and boundedContentsDeleter give one legacy-database call its own deadline. A
-// zero timeout leaves the call unbounded; see [legacyDBTimeouts].
-type boundedRuleLister struct {
-	inner   cascadedelete.RuleUIDLister
-	timeout time.Duration
+type configuredRuleLister struct {
+	inner cascadedelete.RuleUIDLister
 }
 
-func (l boundedRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
-	if l.timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, l.timeout)
-		defer cancel()
+func (l configuredRuleLister) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
+	uids, err := l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+	if errors.Is(err, ErrLegacyDBNotConfigured) {
+		return nil, nil
 	}
-	return l.inner.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+	return uids, err
 }
 
 type boundedContentsDeleter struct {
@@ -180,7 +179,7 @@ func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, f
 
 // newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
 // the delete path, so the rest are left unset.
-func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider) *rules.RuleStore {
+func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider, listTimeout time.Duration) *rules.RuleStore {
 	// DeletedRuleRetention is this operator's, and applies to every stack it serves; 0 deletes
 	// rules permanently, as it does anywhere else. See the README.
 	return &rules.RuleStore{
@@ -188,5 +187,6 @@ func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider)
 		FeatureToggles:         featuremgmt.WithFeatures(),
 		Logger:                 log.New("ngalert.rulestore"),
 		LegacyDatabaseProvider: provider,
+		FolderRuleListTimeout:  listTimeout,
 	}
 }

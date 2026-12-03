@@ -35,7 +35,7 @@ func newTestCfg(tb testing.TB) *setting.Cfg {
 
 	publicDir := tb.TempDir()
 	assetsDir := filepath.Join(publicDir, buildDir)
-	require.NoError(tb, os.MkdirAll(assetsDir, 0750))
+	require.NoError(tb, os.MkdirAll(assetsDir, 0o750))
 
 	manifest := fmt.Sprintf(`{
 		"entrypoints": {
@@ -47,7 +47,7 @@ func newTestCfg(tb testing.TB) *setting.Cfg {
 			}
 		}
 	}`, "public/"+buildDir)
-	require.NoError(tb, os.WriteFile(filepath.Join(assetsDir, "assets-manifest.json"), []byte(manifest), 0600))
+	require.NoError(tb, os.WriteFile(filepath.Join(assetsDir, "assets-manifest.json"), []byte(manifest), 0o600))
 
 	return &setting.Cfg{
 		Raw:            ini.Empty(),

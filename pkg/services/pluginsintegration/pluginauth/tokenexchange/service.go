@@ -127,7 +127,8 @@ func isLoopback(remoteAddr string) bool {
 
 // policyFor returns what pluginID may sign, from its app manifest: everything
 // in its own API group, and the access kinds it requests in extraPermissions,
-// for Grafana's audiences and those groups.
+// for Grafana's audiences and those groups. Delegated access kinds are added to
+// the delegated permissions only, never to the plugin's own.
 //
 // Tokens on behalf of a caller also delegate app access (plugins.app:access),
 // which Grafana checks before serving any app plugin's API group. Delegated
@@ -158,14 +159,22 @@ func policyFor(pluginID string, grafanaAudiences []string, manifest *app.Manifes
 		add(&policy.Audiences, pluginGroupAudience) // apiextensions.k8s.io
 		add(&policy.Permissions, manifest.Group+":*")
 	}
-	if manifest.ExtraPermissions != nil {
-		for _, kind := range manifest.ExtraPermissions.AccessKinds {
+	addKinds := func(list *[]string, kinds []app.KindPermission) {
+		for _, kind := range kinds {
 			add(&policy.Audiences, kind.Group)
 			for _, action := range kind.Actions {
-				add(&policy.Permissions, fmt.Sprintf("%s/%s:%s", kind.Group, kind.Resource, action))
+				add(list, fmt.Sprintf("%s/%s:%s", kind.Group, kind.Resource, action))
 			}
 		}
 	}
-	policy.DelegatedPermissions = append(policy.DelegatedPermissions, policy.Permissions...)
+	extra := manifest.ExtraPermissions
+	if extra == nil {
+		extra = &app.Permissions{}
+	}
+	addKinds(&policy.Permissions, extra.AccessKinds)
+	for _, permission := range policy.Permissions {
+		add(&policy.DelegatedPermissions, permission)
+	}
+	addKinds(&policy.DelegatedPermissions, extra.DelegatedAccessKinds)
 	return policy
 }
