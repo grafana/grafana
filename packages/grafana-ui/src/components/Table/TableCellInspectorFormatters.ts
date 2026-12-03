@@ -3,10 +3,19 @@ import { type Geometry } from 'ol/geom';
 import { type Field, type FieldSparkline, FieldType, isDataFrame, isTimeSeriesFrame } from '@grafana/data';
 import { TableCellDisplayMode } from '@grafana/schema';
 
-import { getCellOptions } from './TableNG/utils';
 import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
+
+const AUTO_CELL_TYPE = 'auto';
+
+/**
+ * Mirrors `getCellOptions` in `TableNG/utils`: a legacy `displayMode` wins over `cellOptions.type`.
+ * Kept local so the inspector formatters do not import back into `TableNG/utils`.
+ */
+const getCellType = (field: Field): string | undefined => {
+  return field.config.custom?.displayMode ?? field.config.custom?.cellOptions?.type;
+};
 
 const toString = (value: unknown): string => {
   if (typeof value === 'string') {
@@ -22,13 +31,13 @@ export function isGeoValue(field: Field, value: unknown): value is Geometry {
 
 /** The value is rendered as a sparkline, so its inspector shows the coordinate tuples. */
 export function isSparklineValue(field: Field, value: unknown): boolean {
-  const cellType = getCellOptions(field).type;
+  const cellType = getCellType(field);
   if (cellType === TableCellDisplayMode.Sparkline) {
     return true;
   }
 
   // Auto mode still renders a time-series frame as a sparkline; any other explicit type wins.
-  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
+  if (cellType != null && cellType !== TableCellDisplayMode.Auto && cellType !== AUTO_CELL_TYPE) {
     return false;
   }
 

@@ -33,7 +33,7 @@ import {
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { isGeoValue, isSparklineValue } from '../TableCellInspectorFormatters';
+import { isGeometry } from '../geo/utils';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -1877,6 +1877,10 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
   };
 };
 
+function isGeoInspectable(field: Field, value: unknown): boolean {
+  return field.type === FieldType.geo && isGeometry(value);
+}
+
 function isPlainObject(value: unknown): value is object {
   return typeof value === 'object' && value != null && !Array.isArray(value);
 }
@@ -1892,9 +1896,12 @@ export function buildInspectValue(
   // is JSON, so the plain text tab always shows what the data source returned.
   let mode = TableCellInspectorMode.text;
 
-  if (isGeoValue(field, value)) {
+  if (isGeoInspectable(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (isSparklineValue(field, value)) {
+  } else if (
+    cellOptions.type === TableCellDisplayMode.Sparkline ||
+    getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
+  ) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;
