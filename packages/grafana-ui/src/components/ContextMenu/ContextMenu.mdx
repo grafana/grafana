@@ -26,21 +26,29 @@ There are controlled and uncontrolled versions of the component available. With 
 
 ### Controlled component
 
-```jsx
-<ContextMenu
-  x={10}
-  y={11}
-  onClose={() => {}}
-  items={[{ label: 'Test', items: [{ label: 'First' }, { label: 'Second' }] }]}
-/>
+```tsx
+import { ContextMenu, MenuItem } from '@grafana/ui';
+
+export function PlaylistContextMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
+  return (
+    <ContextMenu
+      x={x}
+      y={y}
+      onClose={onClose}
+      renderMenuItems={() => <MenuItem label="Open playlists" url="/playlists" />}
+    />
+  );
+}
 ```
 
 ### Uncontrolled component
 
 ```jsx
-<WithContextMenu getContextMenuItems={() => [{ label: 'Test', items: [{ label: 'First' }, { label: 'Second' }] }]}>
-  {({ openMenu }) => <IconButton name="info-circle" onClick={openMenu} />}
-</WithContextMenu>
+import { IconButton, MenuItem, WithContextMenu } from '@grafana/ui';
+
+<WithContextMenu renderMenuItems={() => <MenuItem label="Open playlists" url="/playlists" />}>
+  {({ openMenu }) => <IconButton name="ellipsis-v" tooltip="More options" onClick={openMenu} />}
+</WithContextMenu>;
 ```
 
 ## Accessibility

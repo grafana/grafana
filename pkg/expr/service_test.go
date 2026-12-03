@@ -67,7 +67,7 @@ func TestService(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	bDF := data.NewFrame("",
@@ -144,7 +144,7 @@ func TestDSQueryError(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	var utilErr errutil.Error
