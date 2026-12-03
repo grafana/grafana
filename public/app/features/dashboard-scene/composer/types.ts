@@ -271,7 +271,13 @@ interface ComposerSaveOutcome {
  * reason leaves the signal's default reason, which is not one of these.
  */
 export type ComposerExitReason =
-  'sidebar_closed' | 'toolbar_button' | 'mode_change' | 'manual_edit' | 'navigation' | 'flag_off' | 'plugin_exit';
+  | 'sidebar_closed'
+  | 'toolbar_button'
+  | 'mode_change'
+  | 'manual_edit'
+  | 'navigation'
+  | 'flag_off'
+  | 'plugin_exit';
 
 /** What a session reports once it has ended. Dashboards never save, so theirs carries no `save`. */
 export interface ComposerExitResult {

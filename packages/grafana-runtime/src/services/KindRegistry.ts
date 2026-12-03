@@ -79,7 +79,14 @@ export interface KindInfo {
 
 /** The key each of Grafana's own kinds has in {@link KindRegistry.coreKinds}. */
 export type CoreKindKey =
-  'folder' | 'dashboard' | 'notebook' | 'playlist' | 'librarypanel' | 'repository' | 'connection' | 'datasource';
+  | 'folder'
+  | 'dashboard'
+  | 'notebook'
+  | 'playlist'
+  | 'librarypanel'
+  | 'repository'
+  | 'connection'
+  | 'datasource';
 
 /**
  * Grafana's description of the kinds it serves itself, with the lookups over it. A plugin reads it

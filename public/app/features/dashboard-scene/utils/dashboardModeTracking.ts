@@ -1,7 +1,14 @@
 import { type DashboardMode } from '../scene/dashboardModes';
 
 export type DashboardModeTrigger =
-  'picker' | 'shortcut' | 'panel_menu' | 'manual_change' | 'assistant' | 'navigation' | 'composer' | 'restore';
+  | 'picker'
+  | 'shortcut'
+  | 'panel_menu'
+  | 'manual_change'
+  | 'assistant'
+  | 'navigation'
+  | 'composer'
+  | 'restore';
 
 /** `exited`: left edit mode without discarding. `abandoned`: navigated away or closed the tab while editing. */
 export type DashboardEditPeriodOutcome = 'saved' | 'saved_as_copy' | 'discarded' | 'exited' | 'abandoned';

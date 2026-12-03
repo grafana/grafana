@@ -27,7 +27,8 @@ import { AdHocFiltersVariableEditor, getAdHocFilterOptions } from './AdHocFilter
 
 let capturedOriginController: AdHocOriginFiltersController | undefined;
 let capturedDefaultGroupByProps:
-  { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function } | undefined;
+  | { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function }
+  | undefined;
 
 jest.mock('../components/AdHocOriginFiltersEditor', () => ({
   AdHocOriginFiltersEditor: ({ controller }: { controller: AdHocOriginFiltersController }) => {

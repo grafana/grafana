@@ -73,7 +73,12 @@ type UnitGetter = Exclude<StartEndUnit, undefined> | 'weekday' | 'weekdays' | 'e
 
 export type MomentDurationInputObject = Partial<Record<ArithmeticUnit, number | string>>;
 type MomentDurationInput =
-  number | string | MomentDurationInputObject | Pick<MomentDurationLike, 'asMilliseconds'> | undefined | null;
+  | number
+  | string
+  | MomentDurationInputObject
+  | Pick<MomentDurationLike, 'asMilliseconds'>
+  | undefined
+  | null;
 
 interface MomentLocaleConfig {
   parentLocale?: string;

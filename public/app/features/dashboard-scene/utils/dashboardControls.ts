@@ -7,7 +7,8 @@ import { type DashboardLink, type DataSourceRef } from '@grafana/schema';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
 export type DefaultControlEvent =
-  { type: 'variables'; data: VariableKind[] } | { type: 'links'; data: DashboardLink[] };
+  | { type: 'variables'; data: VariableKind[] }
+  | { type: 'links'; data: DashboardLink[] };
 
 function loadDefaultControlsRaw$(refs: DataSourceRef[]): Observable<DefaultControlEvent> {
   return new Observable((subscriber) => {
