@@ -1,3 +1,5 @@
+import { type Observable } from 'rxjs';
+
 import { type DataFrame, type LoadingState, type LogRowModel, type TimeRange } from '@grafana/data';
 import { usePluginComponent } from '@grafana/runtime';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
@@ -15,14 +17,14 @@ type RenderedLogsWindow = {
 };
 
 /**
- * A callback for an external component to include additional logs into the view.
+ * A callback for an external component to include additional logs into the view. Only the first emission of
+ * `frames$` is used; unsubscribe to cancel.
  */
-type IncludeAdditionalLogs = (frames: DataFrame[]) => Promise<IncludeAdditionalLogsResult>;
+type IncludeAdditionalLogs = (frames$: Observable<DataFrame[]>) => Observable<IncludeAdditionalLogsResult>;
 
-type IncludeAdditionalLogsResult = {
-  addedUniqueLogs: number;
-  totalUniqueLogs: number;
-};
+type IncludeAdditionalLogsResult =
+  | { status: 'success'; addedUniqueLogs: number; totalUniqueLogs: number }
+  | { status: 'cancelled' };
 
 type Props = {
   includeAdditionalLogs?: IncludeAdditionalLogs;
