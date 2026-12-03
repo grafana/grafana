@@ -490,6 +490,21 @@ describe('runLoadMoreLogsQueries', () => {
     expect(getState().explore.panes.left).toBeUndefined();
     expect(Object.values(getState().appNotifications.byId)).toEqual([]);
   });
+
+  it('ends in the Error state with a notification, without querying, when correlations data fails to load', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { dispatch, getState, query } = setup();
+    jest.mocked(queryStateUtils.getCorrelationsData).mockRejectedValueOnce(new Error('correlations setup failed'));
+
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+
+    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Error);
+    expect(Object.values(getState().appNotifications.byId).map(({ text }) => text)).toEqual([
+      'correlations setup failed',
+    ]);
+    expect(query).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });
 
 describe('includeAdditionalLogs', () => {

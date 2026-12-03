@@ -896,10 +896,18 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
     // Before the await, so an include can't start in between.
     dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
 
-    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
-      getState(),
-      exploreId
-    );
+    const onError = (error: Error) => {
+      dispatch(notifyApp(createErrorNotification('Query processing error', error)));
+      dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Error }));
+      console.error(error);
+    };
+
+    // A rejection here would otherwise leave the pane Loading.
+    const correlationsData = await getCorrelationsData(getState(), exploreId).catch(onError);
+    if (!correlationsData) {
+      return;
+    }
+    const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = correlationsData;
     const correlations$ = getCorrelations(exploreId);
 
     const queryOptions: QueryOptions = {
@@ -947,11 +955,7 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       next(data) {
         dispatch(queryStreamUpdatedAction({ exploreId, response: data, logsResultChangeSource: 'loadMore' }));
       },
-      error(error) {
-        dispatch(notifyApp(createErrorNotification('Query processing error', error)));
-        dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Error }));
-        console.error(error);
-      },
+      error: onError,
       complete() {
         dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Done }));
       },
