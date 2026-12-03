@@ -1,7 +1,6 @@
 package log
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,7 +31,7 @@ func TestDatabaseQueryTimer(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			for _, queryTime := range tc.queryTimes {
 				ctx = IncDBQueryTimer(ctx, queryTime)
 			}

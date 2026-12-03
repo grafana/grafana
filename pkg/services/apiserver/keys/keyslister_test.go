@@ -53,7 +53,7 @@ func TestGRPCLister(t *testing.T) {
 	}}
 
 	// listRV comes from the eagerly-fetched first page, before the stream is drained.
-	listRV, seq := NewGRPCLister(fake, testListerGVR).ListKeys(context.Background())
+	listRV, seq := NewGRPCLister(fake, testListerGVR).ListKeys(t.Context())
 	assert.Equal(t, int64(100), listRV, "the snapshot resourceVersion is returned")
 
 	var keys []Key
@@ -104,7 +104,7 @@ func TestGRPCLister_RefusesUnhonouredKeysOnly(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, seq := NewGRPCLister(&fakeStoreClient{pages: tc.pages}, testListerGVR).ListKeys(context.Background())
+			_, seq := NewGRPCLister(&fakeStoreClient{pages: tc.pages}, testListerGVR).ListKeys(t.Context())
 
 			var keys []Key
 			var gotErr error
@@ -129,7 +129,7 @@ func TestGRPCLister_AcceptsHonouredKeysOnly(t *testing.T) {
 		ResourceVersion: 100,
 	}}}
 
-	_, seq := NewGRPCLister(fake, testListerGVR).ListKeys(context.Background())
+	_, seq := NewGRPCLister(fake, testListerGVR).ListKeys(t.Context())
 	for k, err := range seq {
 		require.NoError(t, err)
 		assert.Equal(t, Key{Namespace: "ns1", Name: "a", ResourceVersion: "10"}, k)
@@ -148,21 +148,21 @@ func TestGRPCLister_PageSize(t *testing.T) {
 
 	t.Run("defaults to the server cap", func(t *testing.T) {
 		fake := &fakeStoreClient{pages: page()}
-		NewGRPCLister(fake, testListerGVR).ListKeys(context.Background())
+		NewGRPCLister(fake, testListerGVR).ListKeys(t.Context())
 		require.Len(t, fake.reqs, 1)
 		assert.Equal(t, int64(DefaultPageSize), fake.reqs[0].Limit)
 	})
 
 	t.Run("honours a smaller page", func(t *testing.T) {
 		fake := &fakeStoreClient{pages: page()}
-		NewGRPCLister(fake, testListerGVR, WithPageSize(7)).ListKeys(context.Background())
+		NewGRPCLister(fake, testListerGVR, WithPageSize(7)).ListKeys(t.Context())
 		require.Len(t, fake.reqs, 1)
 		assert.Equal(t, int64(7), fake.reqs[0].Limit)
 	})
 
 	t.Run("a non-positive page falls back to the default", func(t *testing.T) {
 		fake := &fakeStoreClient{pages: page()}
-		NewGRPCLister(fake, testListerGVR, WithPageSize(0)).ListKeys(context.Background())
+		NewGRPCLister(fake, testListerGVR, WithPageSize(0)).ListKeys(t.Context())
 		require.Len(t, fake.reqs, 1)
 		assert.Equal(t, int64(DefaultPageSize), fake.reqs[0].Limit,
 			"a zero limit would let the server pick its 500-item list default instead")

@@ -11,23 +11,23 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 )
 
 type memoryStore struct {
 	mu   sync.RWMutex
-	data map[string]*annotationV0.Annotation
+	data map[string]*annotationv1beta1.Annotation
 }
 
 func NewMemoryStore() Store {
 	return &memoryStore{
-		data: make(map[string]*annotationV0.Annotation),
+		data: make(map[string]*annotationv1beta1.Annotation),
 	}
 }
 
 func (m *memoryStore) Close() error { return nil }
 
-func (m *memoryStore) Get(ctx context.Context, namespace, name string) (*annotationV0.Annotation, error) {
+func (m *memoryStore) Get(ctx context.Context, namespace, name string) (*annotationv1beta1.Annotation, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
@@ -50,7 +50,7 @@ func (m *memoryStore) List(ctx context.Context, namespace string, opts ListOptio
 	}
 
 	//nolint:prealloc
-	var result []annotationV0.Annotation // no, we can't pre-alloc it, we don't know the size yet
+	var result []annotationv1beta1.Annotation // no, we can't pre-alloc it, we don't know the size yet
 
 	for _, anno := range m.data {
 		if matchesList(anno, namespace, filter, opts) {
@@ -67,7 +67,7 @@ func (m *memoryStore) List(ctx context.Context, namespace string, opts ListOptio
 	return &AnnotationList{Items: result}, nil
 }
 
-func matchesList(anno *annotationV0.Annotation, namespace string, filter DeletedFilter, opts ListOptions) bool {
+func matchesList(anno *annotationv1beta1.Annotation, namespace string, filter DeletedFilter, opts ListOptions) bool {
 	if anno.Namespace != namespace {
 		return false
 	}
@@ -105,14 +105,14 @@ func matchesList(anno *annotationV0.Annotation, namespace string, filter Deleted
 	return true
 }
 
-func sortByEndTime(items []annotationV0.Annotation) {
-	endTime := func(a annotationV0.Annotation) int64 {
+func sortByEndTime(items []annotationv1beta1.Annotation) {
+	endTime := func(a annotationv1beta1.Annotation) int64 {
 		if a.Spec.TimeEnd != nil {
 			return *a.Spec.TimeEnd
 		}
 		return a.Spec.Time
 	}
-	slices.SortFunc(items, func(a, b annotationV0.Annotation) int {
+	slices.SortFunc(items, func(a, b annotationv1beta1.Annotation) int {
 		if n := cmp.Compare(endTime(b), endTime(a)); n != 0 {
 			return n
 		}
@@ -161,7 +161,7 @@ func matchScopes(annoScopes []string, filterScopes []string, matchAny bool) bool
 	return true
 }
 
-func (m *memoryStore) Create(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (m *memoryStore) Create(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -184,7 +184,7 @@ func (m *memoryStore) Create(ctx context.Context, anno *annotationV0.Annotation)
 	return created, nil
 }
 
-func (m *memoryStore) Update(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (m *memoryStore) Update(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

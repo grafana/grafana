@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -397,7 +396,7 @@ func TestSocialGitHub_UserInfo(t *testing.T) {
 				AccessToken: "fake_token",
 			}
 
-			got, err := s.UserInfo(context.Background(), server.Client(), token)
+			got, err := s.UserInfo(t.Context(), server.Client(), token)
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -616,7 +615,7 @@ func TestSocialGitHub_Validate(t *testing.T) {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
 
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -695,7 +694,7 @@ func TestSocialGitHub_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGitHubProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -754,7 +753,7 @@ func TestGitHub_Reload_ExtraFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGitHubProvider(t, tc.info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			require.NoError(t, err)
 
 			require.EqualValues(t, tc.expectedAllowedOrganizations, s.allowedOrganizations)
