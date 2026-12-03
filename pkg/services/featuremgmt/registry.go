@@ -541,6 +541,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "datasources.queryDataJsonFormat",
+			Description: "Ask plugins to return JSON data frames instead of arrow from the datasource API server query endpoint",
+			Stage:       FeatureStageExperimental,
+			Expression:  "false",
+			Owner:       grafanaDatasourcesCoreServicesSquad,
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "datasourceLegacyIdApi",
 			Description:     "Register legacy datasource apis that use the numeric id",
 			Stage:           FeatureStageExperimental,

@@ -187,6 +187,10 @@ const (
 	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
 	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
 
+	// FlagDatasourcesQueryDataJsonFormat
+	// Ask plugins to return JSON data frames instead of arrow from the datasource API server query endpoint
+	FlagDatasourcesQueryDataJsonFormat = "datasources.queryDataJsonFormat"
+
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
 	FlagDatasourceLegacyIdApi = "datasourceLegacyIdApi"
