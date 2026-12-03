@@ -126,6 +126,7 @@ type APIBuilder struct {
 	maxFileSize       int64
 	maxJobBodySize    int64
 	incrementalPolicy repository.IncrementalSyncPolicy
+	changeSets        *filesChangeSetShadow
 
 	// loopbackConfig is the rest config the post-start hook resolved, set
 	// before loopbackReady is closed.
@@ -218,6 +219,10 @@ type APIServerDeps struct {
 	ResourceClient resource.ResourceClient
 	ConfigProvider apiserver.RestConfigProvider
 	Access         authlib.AccessChecker
+	// AccessClient is the access client behind Access. The change set authorizer
+	// needs it for BatchCheck; when it is nil, the shadow mode of
+	// provisioning.changeSetAuthz is skipped.
+	AccessClient authlib.AccessClient
 	// UseExclusivelyAccessCheckerForAuthz authorizes with the token access
 	// checker only, instead of falling back to the session's role.
 	UseExclusivelyAccessCheckerForAuthz bool
@@ -294,6 +299,7 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		maxFileSize:               deps.MaxFileSize,
 		maxJobBodySize:            deps.MaxJobBodySize,
 		loopbackReady:             make(chan struct{}),
+		changeSets:                newFilesChangeSetShadow(deps),
 	}
 
 	b.setResourceLister(resources.NewResourceLister(deps.ResourceClient, clients, deps.SupportedResourceProvider.Get()))
@@ -498,6 +504,7 @@ func RegisterAPIServer(
 			ResourceClient:            client,
 			ConfigProvider:            configProvider,
 			Access:                    access,
+			AccessClient:              access,
 			ExtraBuilders:             extraBuilders,
 			SupportedResourceProvider: supportedResourceProvider,
 			RepoValidatorOptions:      repoValidatorOpts,
