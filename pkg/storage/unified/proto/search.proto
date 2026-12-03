@@ -454,6 +454,11 @@ message HybridSearchRequest {
   // Externally pushed collections retain their existing enrollment checks.
   // Custom API handlers may leave this unset and apply their own authorization.
   bool require_hybrid_enabled = 10;
+
+  // Tenant of the authenticated caller represented by a trusted proxy.
+  // Accepted only for cluster-scoped searches, and used only for quota.
+  // The resource namespace remains empty.
+  string quota_tenant_namespace = 11;
 }
 
 message HybridSearchResponse {

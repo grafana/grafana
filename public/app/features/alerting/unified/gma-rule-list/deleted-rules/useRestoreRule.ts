@@ -4,9 +4,11 @@ import {
   useCreateAlertRuleMutation,
 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 
+import { K8sLabels } from '../../utils/k8s/constants';
+
 import { type DeletedRule, type RuleRestorer, toRestoreResult } from './deletedRulesPage';
 
-const GROUP_LABELS_TO_REMOVE = new Set(['grafana.com/group', 'grafana.com/group-index']);
+const GROUP_LABELS_TO_REMOVE = new Set<string>([K8sLabels.Group, K8sLabels.GroupIndex]);
 
 export function sanitizeForRestore<Rule extends DeletedRule>(
   rule: Rule

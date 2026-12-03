@@ -1,7 +1,6 @@
 package compat
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -27,7 +26,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationRecordingRuleCompatCreateViaK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
@@ -154,7 +153,7 @@ func TestIntegrationRecordingRuleCompatCreateViaK8s(t *testing.T) {
 func TestIntegrationRecordingRuleCompatCreateViaProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
@@ -296,7 +295,7 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioning(t *testing.T) {
 func TestIntegrationRecordingRuleCompatCreateViaProvisioningChangeGroupInK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
@@ -430,7 +429,7 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioningChangeGroupInK8s(t *
 func TestIntegrationRecordingRuleCompatListWithGroupLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")

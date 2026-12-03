@@ -15,8 +15,10 @@ import { CardContainer, type CardContainerProps, getCardContainerStyles } from '
 /**
  * @public
  */
-export interface Props
-  extends Omit<CardContainerProps, 'disableEvents' | 'disableHover' | 'hasDescriptionComponent' | 'hasTagsComponent'> {
+export interface Props extends Omit<
+  CardContainerProps,
+  'disableEvents' | 'disableHover' | 'hasDescriptionComponent' | 'hasTagsComponent'
+> {
   /** Indicates if the card and all its actions can be interacted with */
   disabled?: boolean;
   /** Link to redirect to on card click. If provided, the Card inner content will be rendered inside `a` */
@@ -130,24 +132,23 @@ const Heading = ({
   const context = useContext(CardContext);
   const styles = useStyles2(getHeadingStyles);
 
-  const { href, onClick, isSelected } = context ?? {
-    href: undefined,
-    onClick: undefined,
-    isSelected: undefined,
-  };
+  const { href, onClick, isSelected, disabled } = context ?? {};
   const optionLabel = t('grafana-ui.card.option', 'option');
   const headingId = useId();
   const radioId = useId();
-  const hasHeadingContent = React.Children.count(children) > 0;
+  const headingHref = disabled ? undefined : href;
+  const hasHeadingLabel = React.Children.count(children) > 0 || Boolean(disabled && href && ariaLabel?.trim());
 
   return (
     <div data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
       {href ? (
         <a
           id={headingId}
-          href={href}
-          className={styles.linkHack}
+          href={headingHref}
+          className={disabled ? styles.disabledLink : styles.linkHack}
           aria-label={ariaLabel}
+          role={disabled ? 'link' : undefined}
+          aria-disabled={disabled || undefined}
           data-testid={testId}
           onClick={onClick}
         >
@@ -171,7 +172,7 @@ const Heading = ({
       )}
       {isSelected !== undefined && (
         <RadioButtonDot
-          {...(hasHeadingContent ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
+          {...(hasHeadingLabel ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
           id={radioId}
           name={radioId}
           checked={isSelected}
@@ -200,6 +201,7 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
       pointerEvents: 'none',
     },
   }),
+  disabledLink: css({ all: 'unset' }),
   linkHack: css({
     all: 'unset',
     '&::after': {
