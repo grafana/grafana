@@ -58,14 +58,9 @@ and does not route `/openapi/v2` or its children to these group handlers.
 OpenAPI v3 and the structural schemas needed for resource validation and
 server-side apply are built during handler construction.
 
-For manifest groups with kinds and app-plugin settings, the underlying API
-server's v2 document is lazy to avoid generating an unused document. Discovery
-(`/apis`), resource requests, and OpenAPI v3 never trigger it. Direct calls to
-the group's HTTP handler can still generate v2 once and use the cached document;
-this is internal handler behavior, not a supported router API. If generation
-fails, the upstream service logs the error and returns 503. The failure is
-cached because the routes and schemas are fixed for the handler's lifetime;
-replacing the handler allows generation to run again.
+For manifest groups with kinds and app-plugin settings, OpenAPI v2 generation
+and serving are disabled in the underlying API server. Direct authenticated
+requests to a group's `/openapi/v2` endpoint return 404.
 
 ## Manifest resources
 
