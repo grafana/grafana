@@ -393,7 +393,7 @@ func TestNewCloudRoutesLoader_PluginManifestsTLS(t *testing.T) {
 		return pluginManifestsTargetOf(loader, sourcePlugins), pluginManifestsTargetOf(loader, sourceCore)
 	}
 	poll := func(target *pluginManifestsTarget) error {
-		_, err := fetchPluginManifests(context.Background(), target.client, target.url)
+		_, err := fetchPluginManifests(t.Context(), target.client, target.url)
 		return err
 	}
 
@@ -475,7 +475,7 @@ func TestCloudLoader_PluginsAndAggregateCombineInLoad(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 	t.Cleanup(func() {
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 	})
 
 	require.Eventually(t, func() bool {
@@ -532,7 +532,7 @@ func TestCloudLoader_AggregateOnly(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 	t.Cleanup(func() {
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 	})
 
 	require.Eventually(t, func() bool {

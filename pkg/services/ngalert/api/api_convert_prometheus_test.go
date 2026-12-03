@@ -10,12 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	prommodel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -27,12 +29,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
 	acfakes "github.com/grafana/grafana/pkg/services/ngalert/accesscontrol/fakes"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/merge"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/tests/fakes"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -265,14 +268,14 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 			With(models.RuleGen.WithOrgID(1)).
 			With(models.RuleGen.WithPrometheusOriginalRuleDefinition("123")).
 			GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 
 		rc := createRequestCtx()
 		response := srv.RouteConvertPrometheusPostRuleGroup(rc, fldr.Title, simpleGroup)
 		require.Equal(t, http.StatusAccepted, response.Status())
 
 		// Get the rules
-		remaining, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+		remaining, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 			OrgID: 1,
 		})
 		require.NoError(t, err)
@@ -303,7 +306,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 			require.Equal(t, expectedDef, promDefinition)
 
 			// Verify provenance was set to ProvenanceConvertedPrometheus
-			prov, err := provenanceStore.GetProvenance(context.Background(), r, 1)
+			prov, err := provenanceStore.GetProvenance(t.Context(), r, 1)
 			require.NoError(t, err)
 			require.Equal(t, models.ProvenanceConvertedPrometheus, prov)
 		}
@@ -327,9 +330,9 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 			With(models.RuleGen.WithOrgID(1)).
 			With(models.RuleGen.WithPrometheusOriginalRuleDefinition("123")).
 			GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 		// mark the rule as provisioned
-		err := provenanceStore.SetProvenance(context.Background(), rule, 1, models.ProvenanceAPI)
+		err := provenanceStore.SetProvenance(t.Context(), rule, 1, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		rc := createRequestCtx()
@@ -337,7 +340,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		require.Equal(t, http.StatusConflict, response.Status())
 
 		// Verify the rule is still present
-		remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+		remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 			UID:   rule.UID,
 			OrgID: rule.OrgID,
 		})
@@ -349,7 +352,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		acFake := &acfakes.FakeRuleService{}
 		srv, _, _ := createConvertPrometheusSrv(t, withFakeAccessControlRuleService(acFake))
 
-		acFake.AuthorizeRuleChangesFunc = func(context.Context, identity.Requester, *rulestore.GroupDelta) error {
+		acFake.AuthorizeRuleChangesFunc = func(context.Context, identity.Requester, *ngrulesvc.GroupDelta) error {
 			return datasources.ErrDataSourceAccessDenied
 		}
 
@@ -453,7 +456,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		response := srv.RouteConvertPrometheusPostRuleGroup(rc, "test", simpleGroup)
 		require.Equal(t, http.StatusAccepted, response.Status())
 
-		rules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+		rules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 			OrgID: 1,
 		})
 		require.NoError(t, err)
@@ -493,7 +496,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		response := srv.RouteConvertPrometheusPostRuleGroup(rc, "test", simpleGroup)
 		require.Equal(t, http.StatusAccepted, response.Status())
 
-		rules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+		rules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 			OrgID: 1,
 		})
 		require.NoError(t, err)
@@ -562,7 +565,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 	t.Run("exec err state header", func(t *testing.T) {
 		errStatesByTitle := func(t *testing.T, ruleStore *fakes.RuleStore) map[string]models.ExecutionErrorState {
 			t.Helper()
-			rules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{OrgID: 1})
+			rules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{OrgID: 1})
 			require.NoError(t, err)
 			result := make(map[string]models.ExecutionErrorState, len(rules))
 			for _, r := range rules {
@@ -742,7 +745,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		require.Equal(t, http.StatusAccepted, response.Status())
 
 		// Get the created rules
-		rules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+		rules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 			OrgID: 1,
 		})
 		require.NoError(t, err)
@@ -750,7 +753,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 
 		// Verify provenance was set to ProvenanceNone
 		for _, r := range rules {
-			prov, err := provenanceStore.GetProvenance(context.Background(), r, 1)
+			prov, err := provenanceStore.GetProvenance(t.Context(), r, 1)
 			require.NoError(t, err)
 			require.Equal(t, models.ProvenanceNone, prov, "Provenance should be ProvenanceNone when X-Disable-Provenance header is set")
 			// Prometheus rule definition should not be saved when provenance is disabled
@@ -858,7 +861,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 		response := srv.RouteConvertPrometheusPostRuleGroup(rc, "test", simpleGroup)
 		require.Equal(t, http.StatusAccepted, response.Status())
 
-		remaining, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+		remaining, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 			OrgID: 1,
 		})
 		require.NoError(t, err)
@@ -979,7 +982,7 @@ func TestRouteConvertPrometheusPostRuleGroup(t *testing.T) {
 				}
 
 				if tc.expectedNotificationSettings != nil {
-					createdRules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+					createdRules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 						OrgID: 1,
 					})
 					require.NoError(t, err)
@@ -1046,7 +1049,7 @@ func TestRouteConvertPrometheusGetRuleGroup(t *testing.T) {
 			With(models.RuleGen.WithIntervalSeconds(60)).
 			With(models.RuleGen.WithPrometheusOriginalRuleDefinition(string(promRuleYAML))).
 			GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 
 		// Create a rule in another group
 		groupKeyNotFromProm := models.GenerateGroupKey(rc.OrgID)
@@ -1057,7 +1060,7 @@ func TestRouteConvertPrometheusGetRuleGroup(t *testing.T) {
 			With(models.RuleGen.WithTitle("in another group")).
 			With(models.RuleGen.WithIntervalSeconds(60)).
 			GenerateRef()
-		ruleStore.PutRule(context.Background(), ruleInOtherFolder)
+		ruleStore.PutRule(t.Context(), ruleInOtherFolder)
 
 		t.Run("YAML response", func(t *testing.T) {
 			getResp := srv.RouteConvertPrometheusGetRuleGroup(rc, fldr.Title, groupKey.RuleGroup)
@@ -1166,7 +1169,7 @@ func TestRouteConvertPrometheusGetNamespace(t *testing.T) {
 				With(models.RuleGen.WithIntervalSeconds(60)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition(string(promRuleYAML))).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule)
+			ruleStore.PutRule(t.Context(), rule)
 		}
 
 		t.Run("YAML response", func(t *testing.T) {
@@ -1313,7 +1316,7 @@ func TestRouteConvertPrometheusGetRules(t *testing.T) {
 				With(models.RuleGen.WithIntervalSeconds(60)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition(string(promRuleYAML))).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule)
+			ruleStore.PutRule(t.Context(), rule)
 		}
 
 		t.Run("YAML response", func(t *testing.T) {
@@ -1471,7 +1474,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 				With(models.RuleGen.WithOrgID(1)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition(promDefinition)).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule)
+			ruleStore.PutRule(t.Context(), rule)
 
 			return srv, ruleStore, fldr, rule
 		}
@@ -1486,7 +1489,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 				With(models.RuleGen.WithGroupName(otherGroupName)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition("other prometheus definition")).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), otherRule)
+			ruleStore.PutRule(t.Context(), otherRule)
 
 			rc := createRequestCtx()
 
@@ -1494,7 +1497,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, response.Status())
 
 			// Verify the rule in the specified group was deleted
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1502,7 +1505,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 			require.Nil(t, remaining)
 
 			// Verify the rule in the other group still exists
-			remainingOther, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remainingOther, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   otherRule.UID,
 				OrgID: otherRule.OrgID,
 			})
@@ -1521,15 +1524,15 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 				With(models.RuleGen.WithOrgID(1)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition("prometheus definition")).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule2)
-			err := provenanceStore.SetProvenance(context.Background(), rule2, 1, models.ProvenanceAPI)
+			ruleStore.PutRule(t.Context(), rule2)
+			err := provenanceStore.SetProvenance(t.Context(), rule2, 1, models.ProvenanceAPI)
 			require.NoError(t, err)
 
 			response := srv.RouteConvertPrometheusDeleteNamespace(rc, fldr.Title)
 			require.Equal(t, http.StatusConflict, response.Status())
 
 			// Verify the rule is still present
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1542,7 +1545,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 			srv, ruleStore, fldr, rule := initNamespace("prometheus definition", withProvenanceStore(provenanceStore))
 
 			// Mark the rule as provisioned with API provenance
-			err := provenanceStore.SetProvenance(context.Background(), rule, 1, models.ProvenanceConvertedPrometheus)
+			err := provenanceStore.SetProvenance(t.Context(), rule, 1, models.ProvenanceConvertedPrometheus)
 			require.NoError(t, err)
 
 			rc := createRequestCtx()
@@ -1552,7 +1555,7 @@ func TestRouteConvertPrometheusDeleteNamespace(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, response.Status())
 
 			// Verify the rule was deleted
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1606,7 +1609,7 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 				With(models.RuleGen.WithGroupName(groupName)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition(promDefinition)).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule)
+			ruleStore.PutRule(t.Context(), rule)
 
 			return srv, ruleStore, fldr, rule
 		}
@@ -1623,13 +1626,13 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 				With(models.RuleGen.WithGroupName(otherGroupName)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition("other prometheus definition")).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), otherRule)
+			ruleStore.PutRule(t.Context(), otherRule)
 
 			response := srv.RouteConvertPrometheusDeleteRuleGroup(rc, fldr.Title, groupName)
 			require.Equal(t, http.StatusAccepted, response.Status())
 
 			// Verify the rule was deleted
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1637,7 +1640,7 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 			require.Nil(t, remaining)
 
 			// Verify the otherRule from the "other-group" is still present
-			otherRuleRefreshed, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			otherRuleRefreshed, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   otherRule.UID,
 				OrgID: otherRule.OrgID,
 			})
@@ -1657,15 +1660,15 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 				With(models.RuleGen.WithGroupName(groupName)).
 				With(models.RuleGen.WithPrometheusOriginalRuleDefinition("prometheus definition")).
 				GenerateRef()
-			ruleStore.PutRule(context.Background(), rule2)
-			err := provenanceStore.SetProvenance(context.Background(), rule2, 1, models.ProvenanceAPI)
+			ruleStore.PutRule(t.Context(), rule2)
+			err := provenanceStore.SetProvenance(t.Context(), rule2, 1, models.ProvenanceAPI)
 			require.NoError(t, err)
 
 			response := srv.RouteConvertPrometheusDeleteRuleGroup(rc, fldr.Title, groupName)
 			require.Equal(t, http.StatusConflict, response.Status())
 
 			// Verify the rule is still present
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1678,7 +1681,7 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 			srv, ruleStore, fldr, rule := initGroup("prometheus definition", groupName, withProvenanceStore(provenanceStore))
 
 			// Mark the rule as provisioned with API provenance
-			err := provenanceStore.SetProvenance(context.Background(), rule, 1, models.ProvenanceConvertedPrometheus)
+			err := provenanceStore.SetProvenance(t.Context(), rule, 1, models.ProvenanceConvertedPrometheus)
 			require.NoError(t, err)
 
 			rc := createRequestCtx()
@@ -1688,7 +1691,7 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 			require.Equal(t, http.StatusAccepted, response.Status())
 
 			// Verify the rule was deleted
-			remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+			remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 				UID:   rule.UID,
 				OrgID: rule.OrgID,
 			})
@@ -1713,14 +1716,14 @@ func TestRouteConvertPrometheusDeleteRuleGroup(t *testing.T) {
 			With(models.RuleGen.WithOrgID(1)).
 			With(models.RuleGen.WithGroupName(groupName)).
 			GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 
 		// Attempt to delete via convert endpoint should return 404
 		response := srv.RouteConvertPrometheusDeleteRuleGroup(rc, fldr.Title, groupName)
 		require.Equal(t, http.StatusNotFound, response.Status())
 
 		// Verify the rule is still present
-		remaining, err := ruleStore.GetAlertRuleByUID(context.Background(), &models.GetAlertRuleByUIDQuery{
+		remaining, err := ruleStore.GetAlertRuleByUID(t.Context(), &models.GetAlertRuleByUIDQuery{
 			UID:   rule.UID,
 			OrgID: rule.OrgID,
 		})
@@ -1923,7 +1926,7 @@ func TestRouteConvertPrometheusPostRuleGroups(t *testing.T) {
 		require.Len(t, rules, 4)
 
 		for _, rule := range rules {
-			parentFolders, err := folderService.GetParents(context.Background(), folder.GetParentsQuery{UID: rule.NamespaceUID, OrgID: 1})
+			parentFolders, err := folderService.GetParents(t.Context(), folder.GetParentsQuery{UID: rule.NamespaceUID, OrgID: 1})
 			require.NoError(t, err)
 			require.Len(t, parentFolders, 1)
 			require.Equal(t, fldr.UID, parentFolders[0].UID)
@@ -1939,6 +1942,7 @@ type convertPrometheusSrvOptions struct {
 	alertmanager                 Alertmanager
 	folderService                folder.Service
 	rulerSync                    externalRulerSyncChecker
+	requests                     *prometheus.CounterVec
 }
 
 type convertPrometheusSrvOptionsFunc func(*convertPrometheusSrvOptions)
@@ -2015,6 +2019,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		quotaChecker:                 quotas,
 		folderService:                foldertest.NewFakeService(),
 		rulerSync:                    fakeRulerSyncChecker{},
+		requests:                     metrics.NewAPIMetrics(nil).ConvertRequests,
 	}
 
 	for _, opt := range opts {
@@ -2054,7 +2059,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		},
 	}
 
-	srv := NewConvertPrometheusSrv(cfg, log.NewNopLogger(), ruleStore, dsCache, alertRuleService, options.featureToggles, options.alertmanager, nil, options.rulerSync)
+	srv := NewConvertPrometheusSrv(cfg, log.NewNopLogger(), ruleStore, dsCache, alertRuleService, options.featureToggles, options.alertmanager, nil, options.rulerSync, options.requests)
 
 	return srv, dsCache, ruleStore
 }
@@ -2076,7 +2081,7 @@ func createRequestCtx() *contextmodel.ReqContext {
 func assertRulesUseDatasource(t *testing.T, ruleStore *fakes.RuleStore, expectedDatasourceUID string, expectedRuleCount int) {
 	t.Helper()
 
-	rules, err := ruleStore.ListAlertRules(context.Background(), &models.ListAlertRulesQuery{
+	rules, err := ruleStore.ListAlertRules(t.Context(), &models.ListAlertRulesQuery{
 		OrgID: 1,
 	})
 	require.NoError(t, err)
@@ -2250,6 +2255,38 @@ func TestRouteConvertPrometheusPostAlertmanagerConfig(t *testing.T) {
 			require.Equal(t, http.StatusBadRequest, response.Status())
 		})
 	}
+
+	t.Run("returns bad request when the identifier already exists", func(t *testing.T) {
+		const reservedIdentifier = "default"
+
+		mockAM := &mockAlertmanager{}
+		mockAM.On("IsExternalAMSyncConfiguredForOrg", mock.Anything, int64(1)).Return(false, nil).Once()
+		identifierExists := notifier.ErrIdentifierAlreadyExists.Build(errutil.TemplateData{
+			Public: map[string]interface{}{"Identifier": reservedIdentifier},
+		})
+		mockAM.On("SaveAndApplyExtraConfiguration", mock.Anything, int64(1), mock.Anything, mock.Anything,
+			mock.MatchedBy(func(extraConfig v1.ExtraConfiguration) bool { return extraConfig.Identifier == reservedIdentifier }),
+			false, false, false).Return(merge.MergeResult{}, identifierExists).Once()
+
+		srv, _, _ := createConvertPrometheusSrv(t, withAlertmanager(mockAM), withFeatureToggles(ft))
+		rc := createRequestCtx()
+		rc.Req = rc.Req.WithContext(t.Context())
+		rc.Req.Header.Set(configIdentifierHeader, reservedIdentifier)
+
+		response := srv.RouteConvertPrometheusPostAlertmanagerConfig(rc, apimodels.AlertmanagerUserConfig{
+			AlertmanagerConfig: `{"route":{"receiver":"default"},"receivers":[{"name":"default"}]}`,
+		})
+
+		require.Equal(t, http.StatusBadRequest, response.Status())
+		var body struct {
+			Message   string `json:"message"`
+			MessageID string `json:"messageId"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body(), &body))
+		require.Equal(t, "Identifier [default] is already used by existing managed routes. Use another identifier or delete the existing route.", body.Message)
+		require.Equal(t, "alerting.notifications.alertmanager.identifierAlreadyExists", body.MessageID)
+		mockAM.AssertExpectations(t)
+	})
 
 	t.Run("should parse headers and call SaveAndApplyExtraConfiguration", func(t *testing.T) {
 		mockAM.On("SaveAndApplyExtraConfiguration", mock.Anything, int64(1), mock.Anything, mock.Anything, mock.MatchedBy(func(extraConfig v1.ExtraConfiguration) bool {
@@ -2869,6 +2906,30 @@ func TestRouteConvertPrometheusPromoteAlertmanagerConfig(t *testing.T) {
 		response := srv.RouteConvertPrometheusPromoteAlertmanagerConfig(rc, identifier)
 
 		require.Equal(t, http.StatusInternalServerError, response.Status())
+		mockAM.AssertExpectations(t)
+	})
+
+	t.Run("should return bad request when the identifier already exists", func(t *testing.T) {
+		mockAM := &mockAlertmanager{}
+		identifierExists := notifier.ErrIdentifierAlreadyExists.Build(errutil.TemplateData{
+			Public: map[string]interface{}{"Identifier": identifier},
+		})
+		mockAM.On("PromoteExtraConfiguration", mock.Anything, orgID, mock.Anything, mock.Anything, identifier).
+			Return(merge.MergeResult{}, identifierExists).Once()
+		srv, _, _ := createConvertPrometheusSrv(t, withAlertmanager(mockAM), withFeatureToggles(ft))
+
+		rc := createRequestCtx()
+		rc.Req = rc.Req.WithContext(t.Context())
+		response := srv.RouteConvertPrometheusPromoteAlertmanagerConfig(rc, identifier)
+
+		require.Equal(t, http.StatusBadRequest, response.Status())
+		var body struct {
+			Message   string `json:"message"`
+			MessageID string `json:"messageId"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body(), &body))
+		require.Equal(t, "Identifier [test-config] is already used by existing managed routes. Use another identifier or delete the existing route.", body.Message)
+		require.Equal(t, "alerting.notifications.alertmanager.identifierAlreadyExists", body.MessageID)
 		mockAM.AssertExpectations(t)
 	})
 

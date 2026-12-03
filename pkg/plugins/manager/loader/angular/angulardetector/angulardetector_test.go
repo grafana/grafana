@@ -44,7 +44,7 @@ func TestRegexDetector(t *testing.T) {
 
 func TestStaticDetectorsProvider(t *testing.T) {
 	p := StaticDetectorsProvider{Detectors: testDetectors}
-	detectors := p.ProvideDetectors(context.Background())
+	detectors := p.ProvideDetectors(t.Context())
 	require.NotEmpty(t, detectors)
 	require.Equal(t, testDetectors, detectors)
 }
@@ -113,7 +113,7 @@ func TestSequenceDetectorsProvider(t *testing.T) {
 			for _, p := range tc.fakeProviders {
 				seq = append(seq, DetectorsProvider(p))
 			}
-			detectors := seq.ProvideDetectors(context.Background())
+			detectors := seq.ProvideDetectors(t.Context())
 			tc.exp(t, tc.fakeProviders, detectors)
 		})
 	}
