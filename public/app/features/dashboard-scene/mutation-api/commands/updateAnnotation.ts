@@ -77,6 +77,11 @@ export const updateAnnotationCommand: MutationCommand<UpdateAnnotationPayload> =
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- merge result is structurally an AnnotationQueryKind because both inputs were.
       const merged = mergedRecord as unknown as AnnotationQueryKind;
 
+      // The description is also kept in legacyOptions, so drop that copy or it would win over an emptied description
+      if (payload.annotation.spec?.description !== undefined && merged.spec.legacyOptions) {
+        delete merged.spec.legacyOptions.description;
+      }
+
       const newLayer = buildAnnotationLayer(merged);
       const updated = [...set.state.annotationLayers];
       updated[found.index] = newLayer;

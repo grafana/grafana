@@ -4,6 +4,72 @@ import { type AnnotationQueryKind } from '@grafana/schema/apis/dashboard.grafana
 import { transformV1ToV2AnnotationQuery, transformV2ToV1AnnotationQuery } from './annotations';
 
 describe('V1<->V2 annotation convertions', () => {
+  describe('given an annotation with a description', () => {
+    const withoutDescription: AnnotationQuery = {
+      datasource: { type: 'prometheus', uid: 'prom-uid' },
+      enable: true,
+      hide: false,
+      iconColor: 'red',
+      name: 'Deploys',
+    };
+    const annotationDefinition: AnnotationQuery = {
+      ...withoutDescription,
+      description: 'Production deploys from the CD pipeline',
+    };
+
+    test('it is written to the typed field and to legacyOptions, and read back', () => {
+      const resultV2 = transformV1ToV2AnnotationQuery(annotationDefinition, 'prometheus', 'prom-uid');
+
+      expect(resultV2.spec).toMatchObject({
+        description: 'Production deploys from the CD pipeline',
+        legacyOptions: { description: 'Production deploys from the CD pipeline' },
+      });
+      expect(transformV2ToV1AnnotationQuery(resultV2)).toEqual(annotationDefinition);
+    });
+
+    test('adding, changing and removing it survives saving as v2 and loading back', () => {
+      const saveAndLoad = (annotation: AnnotationQuery) => {
+        const saved = transformV1ToV2AnnotationQuery(annotation, 'prometheus', 'prom-uid');
+        return { saved, loaded: transformV2ToV1AnnotationQuery(saved) };
+      };
+
+      const added = saveAndLoad({ ...withoutDescription, description: 'First' });
+      expect(added.saved.spec).toMatchObject({ description: 'First', legacyOptions: { description: 'First' } });
+      expect(added.loaded.description).toBe('First');
+
+      const changed = saveAndLoad({ ...added.loaded, description: 'Second' });
+      expect(changed.saved.spec).toMatchObject({ description: 'Second', legacyOptions: { description: 'Second' } });
+      expect(changed.loaded.description).toBe('Second');
+
+      const removed = saveAndLoad({ ...changed.loaded, description: undefined });
+      expect(removed.saved.spec).not.toHaveProperty('description');
+      expect(removed.saved.spec).not.toHaveProperty('legacyOptions');
+      expect(removed.loaded).toEqual(withoutDescription);
+    });
+
+    test('a cleared description adds no legacyOptions', () => {
+      const resultV2 = transformV1ToV2AnnotationQuery({ ...withoutDescription, description: undefined }, 'prometheus');
+
+      expect(resultV2.spec).not.toHaveProperty('legacyOptions');
+      expect(resultV2.spec.name).toBe('Deploys');
+    });
+
+    test.each([
+      { name: 'only in legacyOptions', spec: { legacyOptions: { description: 'legacy' } }, expected: 'legacy' },
+      { name: 'only in the typed field', spec: { description: 'typed' }, expected: 'typed' },
+      {
+        name: 'in both, the typed field wins',
+        spec: { description: 'typed', legacyOptions: { description: 'legacy' } },
+        expected: 'typed',
+      },
+    ])('it is read from v2 when stored $name', ({ spec, expected }) => {
+      const resultV2 = transformV1ToV2AnnotationQuery(withoutDescription, 'prometheus');
+      const annotationV2: AnnotationQueryKind = { ...resultV2, spec: { ...resultV2.spec, ...spec } };
+
+      expect(transformV2ToV1AnnotationQuery(annotationV2).description).toBe(expected);
+    });
+  });
+
   test('given grafana-built in annotations', () => {
     // test case
     const annotationDefinition: AnnotationQuery = {

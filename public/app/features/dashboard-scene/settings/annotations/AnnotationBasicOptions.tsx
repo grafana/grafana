@@ -48,6 +48,39 @@ export function AnnotationNameInput({ layer, autoFocus }: { layer: AnnotationLay
   );
 }
 
+export function AnnotationDescriptionInput({ layer }: { layer: AnnotationLayer }) {
+  const { query } = layer.useState();
+  const oldDescription = useRef(query.description);
+
+  return (
+    <Field
+      label={t('dashboard.sidebar.annotation.description', 'Description')}
+      description={t(
+        'dashboard.sidebar.annotation.description-description',
+        'Shown as a tooltip on the annotation toggle'
+      )}
+      noMargin
+    >
+      <Input
+        value={query.description ?? ''}
+        onFocus={() => {
+          oldDescription.current = query.description;
+        }}
+        onChange={(e) => {
+          layer.setState({ query: { ...query, description: e.currentTarget.value || undefined } });
+        }}
+        onBlur={() => {
+          annotationEditActions.changeAnnotationDescription({
+            source: layer,
+            oldValue: oldDescription.current,
+            newValue: query.description,
+          });
+        }}
+      />
+    </Field>
+  );
+}
+
 export function AnnotationEnabledCheckbox({ layer }: { layer: AnnotationLayer }) {
   const { isEnabled } = layer.useState();
 
