@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/setting"
@@ -25,6 +27,48 @@ func TestReadRemoteServicesFile(t *testing.T) {
 
 	_, err = readRemoteServicesFile(filepath.Join(t.TempDir(), "missing.yaml"))
 	require.Error(t, err)
+}
+
+// The aggregator parses the same file into group, version, host and port only,
+// so an entry with a router block still reads for it. The router reads the block.
+func TestReadRemoteServicesFileRouterBlock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "svc.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`- group: pathfinderbackend.ext.grafana.app
+  version: v1alpha1
+  host: mt-aggregator.example
+  port: 443
+  router:
+    host: mt-router.example
+    port: 6460
+`), 0o600))
+	got, err := readRemoteServicesFile(path)
+	require.NoError(t, err)
+	require.Equal(t, []remoteService{{
+		Group: "pathfinderbackend.ext.grafana.app", Version: "v1alpha1",
+		Host: "mt-aggregator.example", Port: 443,
+		Router: &remoteServiceRouter{Host: "mt-router.example", Port: 6460},
+	}}, got)
+}
+
+func TestRemoteServiceTargetsViaRouter(t *testing.T) {
+	router := &remoteServiceRouter{Host: "router", Port: 6460}
+	svcs := []remoteService{
+		{Group: "secret.grafana.app", Version: "v1beta1", Host: "mt", Port: 443},
+		{Group: "pathfinderbackend.ext.grafana.app", Version: "v1alpha1", Host: "mt", Port: 443, Router: router},
+		{Group: "other.ext.grafana.app", Version: "v1", Host: "mt", Port: 443, Router: router},
+		{Group: "empty.ext.grafana.app", Version: "v1", Host: "mt", Port: 443, Router: &remoteServiceRouter{}}, // no router host: uses host
+	}
+	optedIn := func(context.Context, string) bool { return true }
+	o := remoteServiceOptions{audience: "aud", routerAudience: "router-aud", tokenNamespace: "stacks-1", insecure: true}
+	got := remoteServiceTargets(t.Context(), svcs, optedIn, o)
+	require.Equal(t, []aggregateTargetConfig{
+		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
+			GroupPatterns: []string{"secret.grafana.app", "empty.ext.grafana.app"}, InsecureSkipVerify: true},
+		{Name: "remote_router:6460", URL: "https://router:6460", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthCAPToken, Audience: "router-aud", TokenNamespace: "stacks-1",
+			GroupPatterns: []string{"pathfinderbackend.ext.grafana.app", "other.ext.grafana.app"}, InsecureSkipVerify: true},
+	}, got)
+	require.True(t, got[0].bearerDiscovery())
+	require.False(t, got[1].bearerDiscovery(), "the MT router reads the discovery token from X-Access-Token")
 }
 
 func TestRemoteServiceTargets(t *testing.T) {
@@ -128,4 +172,65 @@ func TestRemoteServicesLoaderOnlyForCloudStacks(t *testing.T) {
 	got, err := newRemoteServicesLoader(t.Context(), setting.NewCfg(), base)
 	require.NoError(t, err)
 	require.Equal(t, RoutesLoader(base), got, "no file, nothing mounted")
+}
+
+// An ST pod's router reports the remote services' polls as its own, so they
+// show in grafana_router_source_* and on the status page.
+func TestOverlayLoaderReportsRemoteSources(t *testing.T) {
+	const name = "remote_apiserver.example:443"
+	target := testAggregateTarget(name)
+	storeBackends(&target.polledSource, priorityBackend("folder.grafana.app", "1"))
+	target.status.recordSuccess(time.Now())
+	target.status.recordFailure()
+	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	require.NoError(t, err)
+	l := newOverlayLoader(fakeBackendLoader{}, remote)
+
+	statuses := l.sourceStatuses()
+	require.Len(t, statuses, 1)
+	require.Equal(t, aggregateSource(name), statuses[0].Source)
+	require.Equal(t, uint64(1), statuses[0].Successes)
+	require.Equal(t, uint64(1), statuses[0].Failures)
+
+	reg := prometheus.NewRegistry()
+	svc := newService(NewGrafanaRouter(l, nil), reg)
+	require.NoError(t, svc.router.reconcile(t.Context()))
+	families, err := reg.Gather()
+	require.NoError(t, err)
+	polls := map[string]float64{}
+	for _, family := range families {
+		if family.GetName() != "grafana_router_source_polls_total" {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			labels := map[string]string{}
+			for _, lp := range m.GetLabel() {
+				labels[lp.GetName()] = lp.GetValue()
+			}
+			require.Equal(t, aggregateSource(name), labels["source"])
+			polls[labels["result"]] = m.GetCounter().GetValue()
+		}
+	}
+	require.Equal(t, map[string]float64{"success": 1, "failure": 1}, polls)
+}
+
+// A base group the remote services also serve is taken over by them, and
+// reported as shadowed, as the cloud loader reports a group two sources offer.
+func TestOverlayLoaderReportsBaseGroupsItTakesOver(t *testing.T) {
+	target := testAggregateTarget("remote")
+	storeBackends(&target.polledSource, priorityBackend("pathfinder.ext.grafana.app", "remote"), priorityBackend("folder.grafana.app", "remote"))
+	target.status.recordSuccess(time.Now())
+	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	require.NoError(t, err)
+	base := fakeBackendLoader{backends: []Backend{
+		priorityBackend("pathfinder.ext.grafana.app", "local"),
+		priorityBackend("dashboard.grafana.app", "local"),
+	}}
+	l := newOverlayLoader(base, remote)
+
+	require.Empty(t, l.shadowedGroups(), "nothing is shadowed before a load")
+	got, err := l.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+	require.Equal(t, []shadowedGroup{{Group: "pathfinder.ext.grafana.app", Source: "test", By: "test"}}, l.shadowedGroups())
 }
