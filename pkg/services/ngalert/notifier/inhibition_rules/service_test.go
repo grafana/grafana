@@ -282,7 +282,7 @@ func TestService_DeleteInhibitionRule(t *testing.T) {
 // Test helpers
 
 func TestService_InhibitionRuleManager(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 	terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
 

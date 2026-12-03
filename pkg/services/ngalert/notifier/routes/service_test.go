@@ -285,7 +285,7 @@ func TestGetManagedRoutes(t *testing.T) {
 		}
 		sut := createServiceSut(configStore, provStore, featuremgmt.WithFeatures(), &acfakes.FakeRouteAccessService[*v1.ManagedRoute]{})
 
-		routes, err := sut.GetManagedRoutes(context.Background(), orgID, usr)
+		routes, err := sut.GetManagedRoutes(t.Context(), orgID, usr)
 		require.NoError(t, err)
 
 		byUID := make(map[string]*v1.ManagedRoute, len(routes))

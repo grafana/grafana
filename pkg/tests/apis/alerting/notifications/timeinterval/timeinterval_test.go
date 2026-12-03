@@ -557,7 +557,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 func TestIntegrationTimeIntervalManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
