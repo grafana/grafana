@@ -15,6 +15,7 @@ import { barGaugePanelMigrationHandler } from './BarGaugeMigrations';
 import { BarGaugePanel } from './BarGaugePanel';
 import { type Options, defaultOptions } from './panelcfg.gen';
 import { barGaugePresetsSupplier } from './presets';
+import { getBarGaugeQuickEdits } from './quickEdits';
 import { barGaugeSugggestionsSupplier } from './suggestions';
 
 export const plugin = new PanelPlugin<Options>(BarGaugePanel)
@@ -177,4 +178,5 @@ export const plugin = new PanelPlugin<Options>(BarGaugePanel)
   .setPanelChangeHandler(sharedSingleStatPanelChangedHandler)
   .setMigrationHandler(barGaugePanelMigrationHandler)
   .setSuggestionsSupplier(barGaugeSugggestionsSupplier)
-  .setPresetsSupplier(barGaugePresetsSupplier);
+  .setPresetsSupplier(barGaugePresetsSupplier)
+  .setQuickEdits(getBarGaugeQuickEdits);
