@@ -8,6 +8,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { edit } from '../../actions/utils/edit';
 import { removeVariable } from '../../actions/variable/removeVariable';
+import { DashboardInteractions } from '../../utils/interactions';
 import {
   getPredefinedDependentNames,
   removeOptedInPredefinedVariable,
@@ -136,5 +137,6 @@ export function createDragEndHandler(
         variableSet.setState({ variables: currentVariables });
       },
     });
+    DashboardInteractions.variablesReordered({ source: 'edit_pane' });
   };
 }

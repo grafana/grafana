@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sony/gobreaker/v2"
@@ -87,6 +88,30 @@ func TestRouterStatusRequiresGrafanaAdmin(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 }
 
+// An access policy reads the status only with the permission in its own signed token.
+func TestRouterStatusAccessPolicyPermission(t *testing.T) {
+	svc, _, _ := newStatusService(t)
+	const path = "/apis/discovery/v1alpha2/status"
+	status := func(typ types.IdentityType, claims *authnlib.Claims[authnlib.AccessTokenClaims]) int {
+		rec := httptest.NewRecorder()
+		svc.router.HandleFunc(rec, newRequestAs(http.MethodGet, path, &identity.StaticRequester{
+			Type: typ, UserUID: "test-policy", OrgID: 1, Namespace: "*", AccessTokenClaims: claims,
+		}))
+		return rec.Code
+	}
+	permissions := func(own, delegated []string) *authnlib.Claims[authnlib.AccessTokenClaims] {
+		return &authnlib.Claims[authnlib.AccessTokenClaims]{
+			Rest: authnlib.AccessTokenClaims{Permissions: own, DelegatedPermissions: delegated},
+		}
+	}
+
+	require.Equal(t, http.StatusOK, status(types.TypeAccessPolicy, permissions([]string{statusReadPermission}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, nil), "no token claims")
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions([]string{"discovery/other:get"}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions(nil, []string{statusReadPermission})), "delegated only")
+	require.Equal(t, http.StatusForbidden, status(types.TypeUser, permissions([]string{statusReadPermission}, nil)), "not an access policy")
+}
+
 func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -117,23 +142,23 @@ func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
 func TestRouterStatusOpenToAdmin(t *testing.T) {
 	svc, _, _ := newStatusService(t)
 	const path = "/apis/discovery/v1alpha2/status"
-	request := func(role identity.RoleType) *http.Request {
+	request := func(role types.RoleType) *http.Request {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		return req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
 			Type: types.TypeUser, UserUID: "test-user", OrgID: 1, Namespace: "*", OrgRole: role,
 		}))
 	}
-	status := func(role identity.RoleType) int {
+	status := func(role types.RoleType) int {
 		rec := httptest.NewRecorder()
 		svc.router.HandleFunc(rec, request(role))
 		return rec.Code
 	}
 
-	require.Equal(t, http.StatusForbidden, status(identity.RoleAdmin), "off by default")
+	require.Equal(t, http.StatusForbidden, status(types.RoleAdmin), "off by default")
 
 	svc.router.statusOpenToAdmin = true
-	require.Equal(t, http.StatusOK, status(identity.RoleAdmin))
-	for _, role := range []identity.RoleType{identity.RoleEditor, identity.RoleViewer, identity.RoleNone} {
+	require.Equal(t, http.StatusOK, status(types.RoleAdmin))
+	for _, role := range []types.RoleType{types.RoleEditor, types.RoleViewer, types.RoleNone} {
 		require.Equal(t, http.StatusForbidden, status(role), string(role))
 	}
 }

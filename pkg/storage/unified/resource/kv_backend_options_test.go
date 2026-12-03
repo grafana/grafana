@@ -103,7 +103,7 @@ func TestNewKVBackendOptionsDisableStorageServices(t *testing.T) {
 		backend, err := NewKVStorageBackend(opts)
 		if err == nil {
 			t.Cleanup(func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 				defer cancel()
 				_ = backend.Stop(ctx)
 			})
@@ -142,7 +142,6 @@ func TestNewKVBackendOptionsValues(t *testing.T) {
 	cfg.GarbageCollectionMaxAge = 8 * time.Minute
 	cfg.DashboardsGarbageCollectionMaxAge = 9 * time.Minute
 	cfg.KVLeaseTTL = 9 * time.Minute
-	cfg.FastLatestKeyLookupEnabled = true
 
 	opts := NewKVBackendOptions(cfg)
 
@@ -154,7 +153,6 @@ func TestNewKVBackendOptionsValues(t *testing.T) {
 	require.Equal(t, 7, opts.DashboardVersionsToKeep)
 	require.NotEmpty(t, opts.Holder)
 	require.Equal(t, 9*time.Minute, opts.LeaseTTL)
-	require.True(t, opts.FastLatestKeyLookup)
 	require.Equal(t, GarbageCollectionConfig{
 		Enabled:          true,
 		DryRun:           true,
