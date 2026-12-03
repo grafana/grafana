@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
+import { defer, finalize, type Observable, of } from 'rxjs';
 
 import {
   type AbsoluteTimeRange,
@@ -41,6 +42,7 @@ import { updateTimeRange, loadMoreLogs } from '../state/time';
 import { LiveTailControls } from '../useLiveTailControls';
 import { getFieldLinksForExplore } from '../utils/links';
 
+import { type IncludeAdditionalLogs, type IncludeAdditionalLogsResult } from './AdaptiveLogsIncludeDroppedLogs';
 import { LiveLogs } from './LiveLogs';
 import { Logs } from './Logs';
 import { LogsCrossFadeTransition } from './utils/LogsCrossFadeTransition';
@@ -178,12 +180,25 @@ const LogsContainer = memo(function LogsContainer({
     [exploreId, loadMoreLogs]
   );
 
+  const includeInFlightRef = useRef(false);
+
   const handleIncludeAdditionalLogs = useCallback(
-    (frames: DataFrame[]) => {
-      return includeAdditionalLogs({ exploreId, frames });
-    },
+    (frames$: Observable<DataFrame[]>) =>
+      defer(() => {
+        // A ref so callbacks captured on earlier renders see it.
+        if (includeInFlightRef.current) {
+          // Don't allow more than one call at a time
+          return of<IncludeAdditionalLogsResult>({ status: 'cancelled' });
+        }
+        includeInFlightRef.current = true;
+        return includeAdditionalLogs({ exploreId, frames$ }).pipe(
+          finalize(() => {
+            includeInFlightRef.current = false;
+          })
+        );
+      }),
     [exploreId, includeAdditionalLogs]
-  );
+  ) satisfies IncludeAdditionalLogs;
 
   const getLogRowContext = useCallback(
     async (row: LogRowModel, origRow: LogRowModel, options: LogRowContextOptions): Promise<DataQueryResponse> => {

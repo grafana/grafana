@@ -1,7 +1,9 @@
 import { act, render } from '@testing-library/react';
+import { firstValueFrom, Observable, of, Subject } from 'rxjs';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import {
+  type DataFrame,
   dateTime,
   EventBusSrv,
   FieldType,
@@ -19,6 +21,7 @@ import { setSupplementaryQueryEnabled } from '../state/query';
 import { changeRangeAction } from '../state/time';
 import { createEmptyQueryResponse, makeExplorePaneState } from '../state/utils';
 
+import { type IncludeAdditionalLogsResult } from './AdaptiveLogsIncludeDroppedLogs';
 import { type Logs } from './Logs';
 import LogsContainer from './LogsContainer';
 
@@ -149,22 +152,47 @@ describe('LogsContainer', () => {
       ],
     });
 
-    let callResult: unknown;
-    act(() => {
-      callResult = getLastLogsProps().includeAdditionalLogs!([newFrame]);
-    });
-
-    // Confirms handleIncludeAdditionalLogs returns the dispatch's promise rather than discarding it.
-    expect(callResult).toBeInstanceOf(Promise);
+    let result: IncludeAdditionalLogsResult | undefined;
     await act(async () => {
-      await callResult;
+      result = await firstValueFrom(getLastLogsProps().includeAdditionalLogs!(of([newFrame])));
     });
 
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 1, totalUniqueLogs: 1 });
     // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation) and
     // landed on the right exploreId's pane.
     const pane = store.getState().explore.panes.left!;
     expect(pane.logsResultChangeSource).toBe('includeAdditionalLogs');
     expect(pane.includedAdditionalLogsCount).toBe(1);
     expect(pane.logsResult?.rows).toHaveLength(1);
+  });
+
+  it('refuses a second include while one is in flight, and accepts one again once it completes', async () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    const { store } = setup({
+      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
+    });
+    store.getState().explore.panes.left!.correlations = [];
+    const includeAdditionalLogs = getLastLogsProps().includeAdditionalLogs!;
+    const firstFrames$ = new Subject<DataFrame[]>();
+    const subscribeToSecondFrames = jest.fn();
+
+    act(() => {
+      includeAdditionalLogs(firstFrames$).subscribe();
+    });
+    let secondResult: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      secondResult = await firstValueFrom(includeAdditionalLogs(new Observable<DataFrame[]>(subscribeToSecondFrames)));
+    });
+
+    expect(secondResult).toEqual({ status: 'cancelled' });
+    expect(subscribeToSecondFrames).not.toHaveBeenCalled();
+
+    firstFrames$.complete();
+    let thirdResult: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      thirdResult = await firstValueFrom(includeAdditionalLogs(of([])));
+    });
+
+    expect(thirdResult).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
   });
 });
