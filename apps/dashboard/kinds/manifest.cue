@@ -225,6 +225,7 @@ manifest: {
 				{
 					kind:       "LibraryPanel"
 					pluralName: "LibraryPanels"
+					codegen: go: enabled: true
 					search: {
 						endpoint: false
 						trash:    false

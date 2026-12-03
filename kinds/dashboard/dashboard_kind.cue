@@ -288,6 +288,9 @@ lineage: schemas: [{
 
 			// Specific datasource instance
 			uid?: string
+
+			// API version when a datasource is referenced as a resource.
+			apiVersion?: string
 		} @cuetsy(kind="interface") @grafana(TSVeneer="type")
 
 		// Links with references to other dashboards or external resources
@@ -660,7 +663,7 @@ lineage: schemas: [{
 			gridPos?: #GridPos
 
 			// Panel links.
-			links?: [...#DashboardLink]
+			links?: [...#PanelLink]
 
 			// Name of template variable to repeat for.
 			repeat?: string
@@ -729,6 +732,13 @@ lineage: schemas: [{
 			// This is used to determine the original panel type when migrating to a new version so the plugin migration can be applied.
 			autoMigrateFrom?: string
 		} @cuetsy(kind="interface") @grafana(TSVeneer="type") @grafanamaturity(NeedsExpertReview)
+
+		#PanelLink: {
+			title: string
+			url?: string
+			targetBlank?: bool
+			...
+		} @cuetsy(kind="interface")
 
 		// The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.
 		// Each column within this structure is called a field. A field can represent a single time series or table column.

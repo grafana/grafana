@@ -19,7 +19,6 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -239,17 +238,17 @@ func syncLibraryPanelSettings(obj, previous runtime.Object) {
 	}
 	old, ok := previous.(*dashv0.LibraryPanel)
 	if ok && apiequality.Semantic.DeepEqual(panel.Spec.AdditionalProperties, old.Spec.AdditionalProperties) {
-		// An alpha client can update or clear status without knowing about the
-		// mirrored spec field. Honor that change instead of reviving stale settings.
-		missing := func(panel *dashv0.LibraryPanel) *common.Unstructured {
-			if panel.Status == nil {
-				return nil
+		// Status-free Git files still carry the desired settings in spec. Only
+		// an explicit status.missing object, including {}, overrides that mirror.
+		if panel.Status != nil && panel.Status.Missing.Object != nil {
+			var oldMissing map[string]any
+			if old.Status != nil {
+				oldMissing = old.Status.Missing.Object
 			}
-			return &panel.Status.Missing
-		}
-		if current := missing(panel); !apiequality.Semantic.DeepEqual(current, missing(old)) {
-			panel.Spec.AdditionalProperties = current.DeepCopy()
-			return
+			if !apiequality.Semantic.DeepEqual(panel.Status.Missing.Object, oldMissing) {
+				panel.Spec.AdditionalProperties = panel.Status.Missing.DeepCopy()
+				return
+			}
 		}
 	}
 	if panel.Status == nil {

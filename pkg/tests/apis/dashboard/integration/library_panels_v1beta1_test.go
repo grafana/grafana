@@ -139,6 +139,18 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				require.NoError(t, err)
 				got, err = beta.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 				require.NoError(t, err)
+				value, found, err := unstructured.NestedInt64(got.Object, "spec", "panel", "maxDataPoints")
+				require.NoError(t, err)
+				require.True(t, found, "a status-free write must keep spec settings")
+				require.EqualValues(t, 200, value)
+
+				oldShape, err = alpha.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+				require.NoError(t, err)
+				require.NoError(t, unstructured.SetNestedMap(oldShape.Object, map[string]any{}, "status", "missing"))
+				_, err = alpha.Resource.Update(t.Context(), oldShape, metav1.UpdateOptions{})
+				require.NoError(t, err)
+				got, err = beta.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+				require.NoError(t, err)
 				_, found, err = unstructured.NestedFieldNoCopy(got.Object, "spec", "panel", "maxDataPoints")
 				require.NoError(t, err)
 				require.False(t, found, "alpha clear must not be revived by the mirrored spec")
@@ -150,7 +162,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 	}
 }
 
-func TestIntegrationLibraryPanelBetaRequiresTitle(t *testing.T) {
+func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
@@ -161,10 +173,18 @@ func TestIntegrationLibraryPanelBetaRequiresTitle(t *testing.T) {
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 	})
 	for _, tc := range []struct {
-		name, spec string
+		name, spec, field string
 	}{
-		{"missing", `{"panel":{"type":"text"}}`},
-		{"empty", `{"title":"","panel":{"type":"text"}}`},
+		{"missing-title", `{"panel":{"type":"text"}}`, "spec.title"},
+		{"empty-title", `{"title":"","panel":{"type":"text"}}`, "spec.title"},
+		{"missing-panel", `{"title":"Panel"}`, "spec.panel"},
+		{"null-panel", `{"title":"Panel","panel":null}`, "spec.panel"},
+		{"missing-type", `{"title":"Panel","panel":{}}`, "spec.panel.type"},
+		{"non-string-type", `{"title":"Panel","panel":{"type":12}}`, "spec.panel.type"},
+		{"empty-type", `{"title":"Panel","panel":{"type":""}}`, "spec.panel.type"},
+		{"panel-id", `{"title":"Panel","panel":{"type":"text","id":7}}`, "spec.panel.id"},
+		{"library-ref", `{"title":"Panel","panel":{"type":"text","libraryPanel":{"name":"Panel","uid":"uid"}}}`, "spec.panel.libraryPanel"},
+		{"static-grid", `{"title":"Panel","panel":{"type":"text","gridPos":{"w":12,"h":9,"x":0,"y":0,"static":true}}}`, "spec.panel.gridPos.static"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var panel unstructured.Unstructured
@@ -173,9 +193,11 @@ func TestIntegrationLibraryPanelBetaRequiresTitle(t *testing.T) {
 				"spec":`+tc.spec+`
 			}`), &panel))
 			panel.SetName("invalid-panel-" + tc.name)
-			_, err := beta.Resource.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
-			require.True(t, apierrors.IsInvalid(err), "expected an invalid title error, got %v", err)
-			require.ErrorContains(t, err, "LibraryPanelSpec.title")
+			for _, mode := range []string{metav1.FieldValidationStrict, metav1.FieldValidationWarn, metav1.FieldValidationIgnore} {
+				_, err := beta.Resource.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: mode})
+				require.True(t, apierrors.IsInvalid(err), "expected an invalid field error in %s, got %v", mode, err)
+				require.ErrorContains(t, err, tc.field)
+			}
 		})
 	}
 }

@@ -1084,7 +1084,7 @@ func parseLibraryPanelRow(p panel) (dashboardV0.LibraryPanel, error) {
 	if err != nil {
 		return item, err
 	}
-	err = json.Unmarshal(p.Model, &status.Missing.Object)
+	err = json.Unmarshal(p.Model, &status.Missing)
 	if err != nil {
 		return item, err
 	}

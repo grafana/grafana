@@ -71,11 +71,14 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		"metadata":{"name":"legacy-panel"},
 		"spec":{"title":"Library title","panelTitle":"Display title","type":"timeseries",
 			"options":{"pluginConfig":{"enabled":false}},
+			"datasource":{"type":"prometheus","uid":"prom","apiVersion":"datasource.grafana.app/v0alpha1"},
+			"links":[{"title":"Docs","url":"/docs"}],
 			"targets":[{"refId":"A","expr":"up"}]},
 		"status":{"missing":{
 			"aliasColors":{"series":"red"},
 			"transformations":[{"id":"reduce","options":{}}],
-			"maxDataPoints":100,"timeFrom":"1h","hideTimeOverride":false,
+			"maxDataPoints":100,"timeFrom":null,"timeShift":null,"hideTimeOverride":false,
+			"futureCounter":9007199254740993,
 			"repeat":"host","repeatDirection":"h","maxPerRow":3
 		}}
 	}`), &legacy))
@@ -129,6 +132,11 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	settings := getSettings()
 	require.Equal(t, "Display title", settings["title"])
 	require.Equal(t, int64(200), settings["maxDataPoints"])
+	require.Equal(t, int64(9007199254740993), settings["futureCounter"])
+	require.Equal(t, []any{map[string]any{"title": "Docs", "url": "/docs"}}, settings["links"])
+	require.Equal(t, "datasource.grafana.app/v0alpha1", settings["datasource"].(map[string]any)["apiVersion"])
+	require.NotContains(t, settings, "timeFrom")
+	require.NotContains(t, settings, "timeShift")
 	require.Equal(t, false, settings["hideTimeOverride"])
 	require.Equal(t, "host", settings["repeat"])
 	require.Equal(t, legacyColors, settings["aliasColors"])
