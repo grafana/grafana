@@ -21,8 +21,8 @@ func init() {
 }
 
 // serveFromRoot serves the file at rel inside dir and reports whether there was one. Root refuses `..` and symlinks
-// that lead out of dir. The ETag keeps revalidation cheap for callers that ask for it with Cache-Control: no-cache.
-func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel, cacheControl string) bool {
+// that lead out of dir. Rebuilds replace files in place, so a refresh must always revalidate; the ETag keeps that cheap.
+func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel string) bool {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return false
@@ -38,7 +38,7 @@ func serveFromRoot(w http.ResponseWriter, r *http.Request, dir, rel, cacheContro
 		return false
 	}
 
-	w.Header().Set("Cache-Control", cacheControl)
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`W/"%s-%s"`, strconv.FormatInt(info.Size(), 16), strconv.FormatInt(info.ModTime().UnixMilli(), 16)))
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 	return true
@@ -72,11 +72,10 @@ func serveCDN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Rebuilds replace files in place, so a refresh must always revalidate.
-	if serveFromRoot(w, r, filepath.Join(e.Path, "public"), rel, "no-cache") {
+	if serveFromRoot(w, r, filepath.Join(e.Path, "public"), rel) {
 		return
 	}
-	if !buildStateOf(e).Built {
+	if !isBuilt(e) {
 		http.Error(w, fmt.Sprintf("Worktree %q has not been built yet. Run `mise run worktree:build` or `mise run worktree:frontend` in it.", name), http.StatusNotFound)
 		return
 	}

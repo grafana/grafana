@@ -11,20 +11,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
-	"strings"
 	"syscall"
-	"time"
 )
 
-type options struct {
-	name, description string
-	fast              bool
-}
+type options struct{ name string }
 
 // exitCode is returned by commands that run another program, so its exit code becomes ours.
 type exitCode int
@@ -40,8 +33,6 @@ func main() {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var opts options
 	fs.StringVar(&opts.name, "name", "", "worktree name (default: derived from the directory)")
-	fs.StringVar(&opts.description, "description", "", "what this worktree's change is, for the dashboard")
-	fs.BoolVar(&opts.fast, "fast", false, "skip the type and lint checks while building")
 	if err := fs.Parse(args); err != nil {
 		os.Exit(2)
 	}
@@ -56,8 +47,6 @@ func main() {
 		"build":        func() error { return buildFrontend(root, opts, false) },
 		"backend":      func() error { return runBackend(root, opts) },
 		"down":         func() error { return down(root, opts) },
-		"prune":        prune,
-		"status":       status,
 		"serve":        func() error { return serve(root) },
 		"traefik-down": func() error { return traefikDown(root) },
 	}
@@ -75,7 +64,7 @@ func main() {
 }
 
 func usage() error {
-	return errors.New("usage: worktree <frontend|build|backend|down|prune|status|serve|traefik-down> [--name NAME] [--description TEXT] [--fast]")
+	return errors.New("usage: worktree <frontend|build|backend|down|serve|traefik-down> [--name NAME]")
 }
 
 func fail(err error) {
@@ -104,39 +93,18 @@ func currentName(root string, opts options) (string, error) {
 }
 
 // register records the worktree and makes sure Traefik is up.
-func register(root, name, description string) error {
+func register(root, name string) error {
 	if err := writeRoutes(); err != nil {
 		return err
 	}
-	if previous, ok := findEntry(name); ok && description == "" {
-		description = previous.Description
-	}
-	if err := writeEntry(entry{Name: name, Path: root, Description: description}); err != nil {
+	if err := writeEntry(entry{Name: name, Path: root}); err != nil {
 		return err
 	}
 	if err := traefikUp(root); err != nil {
 		return err
 	}
 	fmt.Printf("Worktree %q: http://%s\n", name, hostFor(name))
-	warnIfNotLoopback(name)
 	return nil
-}
-
-// warnIfNotLoopback explains the one failure that otherwise looks like "the page just uses the wrong frontend": the
-// backend reads the manifest from `grafana-<name>.localhost`, which some Linux resolvers do not map to loopback.
-func warnIfNotLoopback(name string) {
-	host := hostFor(name)
-	addrs, err := net.LookupHost(host)
-	for _, addr := range addrs {
-		if ip := net.ParseIP(addr); ip != nil && ip.IsLoopback() {
-			return
-		}
-	}
-	reason := "does not resolve"
-	if err == nil {
-		reason = "does not resolve to loopback"
-	}
-	fmt.Printf("Warning: %s %s on this machine. Add `127.0.0.1 %s` to /etc/hosts or the backend will not find this frontend.\n", host, reason, host)
 }
 
 // runChild runs a program in the foreground and passes its exit code on.
@@ -167,13 +135,12 @@ func runChild(dir string, env []string, name string, args ...string) error {
 
 // buildFrontend runs the development build without HMR, the one `pnpm start:noHmr` runs (minus the nx wrapper, which
 // only adds a project graph computation per worktree). It writes public/build, which the worktree server serves.
-// `--fast` skips the type and lint checks, the costly part when several worktrees build at once.
 func buildFrontend(root string, opts options, watch bool) error {
 	name, err := currentName(root, opts)
 	if err != nil {
 		return err
 	}
-	if err := register(root, name, opts.description); err != nil {
+	if err := register(root, name); err != nil {
 		return err
 	}
 	if err := ensureServe(root); err != nil {
@@ -183,9 +150,6 @@ func buildFrontend(root string, opts options, watch bool) error {
 	args := []string{"exec", "rspack", "build", "--config", "scripts/rspack/rspack.dev.ts"}
 	if watch {
 		args = append(args, "--watch")
-	}
-	if opts.fast {
-		args = append(args, "--env", "noTsCheck=1", "--env", "noLint=1")
 	}
 	if watch {
 		fmt.Printf("Watching %q. Refresh http://%s after each rebuild.\n", name, hostFor(name))
@@ -205,7 +169,7 @@ func runBackend(root string, opts options) error {
 	if name != mainName {
 		return fmt.Errorf("the backend runs from the main checkout (directory \"grafana\"), not from %q", name)
 	}
-	if err := register(root, name, ""); err != nil {
+	if err := register(root, name); err != nil {
 		return err
 	}
 	return runChild(root, []string{
@@ -224,76 +188,6 @@ func down(root string, opts options) error {
 	}
 	removeRegistration(name)
 	fmt.Printf("Removed routes for %q.\n", name)
-	return nil
-}
-
-// staleReason says why a registered worktree can go, or returns "" while it still has a build to serve.
-func staleReason(e entry) string {
-	if _, err := os.Stat(e.Path); err != nil {
-		return "worktree directory is gone"
-	}
-	if !buildStateOf(e).Built {
-		return "it has no build"
-	}
-	return ""
-}
-
-func prune() error {
-	files, _ := filepath.Glob(filepath.Join(registryDir(), "*.json"))
-	removed := 0
-	for _, file := range files {
-		reason := "unreadable entry"
-		if e, err := readEntry(file); err == nil {
-			reason = staleReason(e)
-		}
-		if reason == "" {
-			continue
-		}
-		name := strings.TrimSuffix(filepath.Base(file), ".json")
-		removeRegistration(name)
-		removed++
-		fmt.Printf("Removed %q (%s).\n", name, reason)
-	}
-	if removed == 0 {
-		fmt.Println("Nothing to prune.")
-	}
-	return nil
-}
-
-func describeBuild(state buildState) string {
-	if !state.Built {
-		return "NOT BUILT"
-	}
-	minutes := int(time.Since(state.BuiltAt).Minutes())
-	if minutes < 1 {
-		return "built just now"
-	}
-	return fmt.Sprintf("built %dm ago", minutes)
-}
-
-func upOrDown(port int) string {
-	if listening(port) {
-		return "up"
-	}
-	return "DOWN"
-}
-
-func status() error {
-	fmt.Printf("backend (%s): localhost:%d %s\n", mainName, backendPort(), upOrDown(backendPort()))
-	fmt.Printf("worktree server: localhost:%d %s\n", servePort, upOrDown(servePort))
-	entries := readRegistry()
-	if len(entries) == 0 {
-		fmt.Println("No worktrees registered. Run `mise run worktree:frontend`.")
-		return nil
-	}
-	for _, e := range entries {
-		missing := ""
-		if _, err := os.Stat(e.Path); err != nil {
-			missing = " (MISSING)"
-		}
-		fmt.Printf("%s\n  url:      http://%s\n  build:    %s\n  branch:   %s\n  path:     %s%s\n",
-			e.Name, hostFor(e.Name), describeBuild(buildStateOf(e)), branchOf(e.Path), e.Path, missing)
-	}
 	return nil
 }
 

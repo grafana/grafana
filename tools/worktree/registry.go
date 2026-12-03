@@ -14,17 +14,15 @@ import (
 
 const (
 	mainName = "main"
-	// One local process answers for both the dashboard (by its own host name) and the frontend CDN (by the
-	// worktree's host name, `grafana-<name>.localhost`).
+	// One local process answers for the frontend CDN, by the worktree's host name (`grafana-<name>.localhost`).
 	servePort = 3399
 	// Every host name carries the grafana- prefix so it cannot clash with another project's .localhost names.
-	hostPrefix    = "grafana-"
-	dashboardHost = hostPrefix + "worktrees.localhost"
-	traefikHost   = hostPrefix + "traefik.localhost"
+	hostPrefix  = "grafana-"
+	traefikHost = hostPrefix + "traefik.localhost"
 )
 
 // reservedNames are worktree names whose host name the setup itself uses.
-var reservedNames = []string{"worktrees", "traefik"}
+var reservedNames = []string{"traefik"}
 
 // hostFor is the host name a worktree is served on.
 func hostFor(name string) string { return hostPrefix + name + ".localhost" }
@@ -60,9 +58,8 @@ func nameFromHost(host string) (string, bool) {
 
 // entry is one registered worktree.
 type entry struct {
-	Name        string `json:"name"`
-	Path        string `json:"path"`
-	Description string `json:"description,omitempty"`
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // homeDir holds the registry and the Traefik configuration.
@@ -121,18 +118,10 @@ func removeRegistration(name string) {
 	_ = os.Remove(filepath.Join(registryDir(), name+".json"))
 }
 
-// buildState says whether a worktree has a build the CDN can serve, and when it was written.
-type buildState struct {
-	Built   bool
-	BuiltAt time.Time
-}
-
-func buildStateOf(e entry) buildState {
-	info, err := os.Stat(filepath.Join(e.Path, manifestFile))
-	if err != nil {
-		return buildState{}
-	}
-	return buildState{Built: true, BuiltAt: info.ModTime()}
+// isBuilt says whether a worktree has a build the CDN can serve.
+func isBuilt(e entry) bool {
+	_, err := os.Stat(filepath.Join(e.Path, manifestFile))
+	return err == nil
 }
 
 func listening(port int) bool {

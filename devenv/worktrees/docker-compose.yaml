@@ -1,4 +1,4 @@
-# Shared Traefik for the multi-worktree dev setup. Started by `mise run worktree:*`; see README.md. Linux uses docker-compose.linux.yaml.
+# Shared Traefik for the multi-worktree dev setup. Started by `mise run worktree:*`; see README.md.
 # GRAFANA_WORKTREES_HOME is set by tools/worktree (default ~/.grafana-worktrees).
 name: grafana-worktrees
 

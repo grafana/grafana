@@ -39,7 +39,7 @@ func get(t *testing.T, method, target, host string, headers ...string) *httptest
 		req.Header.Set(headers[i], headers[i+1])
 	}
 	rec := httptest.NewRecorder()
-	(&server{}).ServeHTTP(rec, req)
+	serveCDN(rec, req)
 	return rec
 }
 
@@ -108,45 +108,16 @@ func TestCDNTellsYouToBuild(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "not been built")
 }
 
-func TestDashboard(t *testing.T) {
-	useHome(t)
-	newWorktree(t, "a", map[string]string{"build/app.js": "x"})
-
-	t.Run("serves the page and its data on its own host", func(t *testing.T) {
-		index := get(t, http.MethodGet, "/", dashboardHost)
-		require.Equal(t, http.StatusOK, index.Code)
-		require.Contains(t, index.Body.String(), "<title>Worktrees</title>")
-		require.Contains(t, get(t, http.MethodGet, "/dashboard.css", dashboardHost).Header().Get("Content-Type"), "text/css")
-
-		data := get(t, http.MethodGet, "/api/worktrees", dashboardHost)
-		require.Equal(t, http.StatusOK, data.Code)
-		require.Contains(t, data.Body.String(), `"name":"a"`)
-	})
-
-	t.Run("does not serve itself on a worktree's host", func(t *testing.T) {
-		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/api/worktrees", "grafana-a.localhost").Code)
-		require.Equal(t, http.StatusNotFound, get(t, http.MethodGet, "/dashboard.js", "grafana-a.localhost").Code)
-	})
-}
-
 func TestRoutes(t *testing.T) {
-	linux, err := routes("linux")
+	data, err := routes()
 	require.NoError(t, err)
-	text := string(linux)
+	text := string(data)
 	require.Contains(t, text, "HostRegexp(`^grafana-[a-z0-9-]+\\.localhost$`) && PathPrefix(`/public`)")
 	require.Contains(t, text, "PathPrefix(`/public/plugins`)")
 	require.Contains(t, text, "Host(`grafana-traefik.localhost`)")
-	require.Contains(t, text, "Host(`grafana-worktrees.localhost`)")
-	require.Contains(t, text, "http://127.0.0.1:3399")
-	require.NotContains(t, text, "host.docker.internal")
+	require.Contains(t, text, "http://host.docker.internal:3399")
 	require.NotContains(t, text, "Grafana-Frontend", "the proxy forwards Host; there is no per-worktree header")
-
-	mac, err := routes("darwin")
-	require.NoError(t, err)
-	require.Contains(t, string(mac), "http://host.docker.internal:3399")
-
-	require.True(t, strings.HasSuffix(composeFile("/r", "linux"), "docker-compose.linux.yaml"))
-	require.True(t, strings.HasSuffix(composeFile("/r", "darwin"), "docker-compose.yaml"))
+	require.True(t, strings.HasSuffix(composeFile("/r"), "docker-compose.yaml"))
 }
 
 func TestWriteRoutes(t *testing.T) {
@@ -170,25 +141,6 @@ func TestWriteRoutes(t *testing.T) {
 	require.Equal(t, before.ModTime(), after.ModTime())
 }
 
-func TestPrune(t *testing.T) {
-	useHome(t)
-	keep := newWorktree(t, "keep", map[string]string{"build/assets-manifest.json": "{}"})
-	newWorktree(t, "unbuilt", map[string]string{"img/x.svg": "x"})
-	gone := newWorktree(t, "gone", map[string]string{"build/assets-manifest.json": "{}"})
-	require.NoError(t, os.RemoveAll(gone))
-	require.NoError(t, os.WriteFile(filepath.Join(registryDir(), "broken.json"), []byte("{"), 0o644))
-
-	require.NoError(t, prune())
-
-	names := make([]string, 0, 1)
-	for _, e := range readRegistry() {
-		names = append(names, e.Name)
-	}
-	require.Equal(t, []string{"keep"}, names)
-	require.NoFileExists(t, filepath.Join(registryDir(), "broken.json"))
-	require.DirExists(t, keep)
-}
-
 func TestNames(t *testing.T) {
 	for host, want := range map[string]string{"grafana-my-branch.localhost": "my-branch", "grafana-my-branch.localhost:80": "my-branch"} {
 		got, ok := nameFromHost(host)
@@ -208,7 +160,7 @@ func TestNames(t *testing.T) {
 		require.True(t, ok, raw)
 		require.Equal(t, want, got, raw)
 	}
-	for _, raw := range []string{"___", "worktrees", "Traefik"} {
+	for _, raw := range []string{"___", "traefik", "Traefik"} {
 		_, ok := sanitizeName(raw)
 		require.False(t, ok, raw)
 	}

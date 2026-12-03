@@ -10,7 +10,7 @@ idiomatic_version_file_enable_tools = ["node", "pnpm"]
 # One shared backend, one frontend build per worktree, served by one local CDN, behind one shared Traefik.
 # See devenv/worktrees/README.md.
 [tasks."worktree:frontend"]
-description = "Watch-build this worktree's frontend (no HMR) for the shared backend and register it (--fast skips type and lint checks)"
+description = "Watch-build this worktree's frontend (no HMR) for the shared backend and register it"
 run = "go run ./tools/worktree frontend"
 
 [tasks."worktree:build"]
@@ -22,20 +22,12 @@ description = "Run the backend all worktree frontends share, from the main check
 run = "go run ./tools/worktree backend"
 
 [tasks."worktree:serve"]
-description = "Run the frontend CDN and the dashboard at http://grafana-worktrees.localhost in the foreground (the frontend tasks start it for you)"
+description = "Run the frontend CDN in the foreground (the frontend tasks start it for you)"
 run = "go run ./tools/worktree serve"
 
 [tasks."worktree:down"]
 description = "Remove this worktree's registry entry"
 run = "go run ./tools/worktree down"
-
-[tasks."worktree:prune"]
-description = "Remove every registered worktree that has no build or whose directory is gone"
-run = "go run ./tools/worktree prune"
-
-[tasks."worktree:status"]
-description = "List registered worktrees, whether each is built, and whether the backend and worktree server are up"
-run = "go run ./tools/worktree status"
 
 [tasks."worktree:traefik:down"]
 description = "Stop the shared Traefik proxy and the worktree server"

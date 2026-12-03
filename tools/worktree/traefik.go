@@ -5,16 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
 
 const (
-	backendService   = mainName + "-be"
-	cdnService       = "frontend-cdn"
-	dashboardService = "worktrees-dashboard"
+	backendService = mainName + "-be"
+	cdnService     = "frontend-cdn"
 	// worktreeHost matches every `grafana-<name>.localhost`, so one set of routes covers all worktrees.
 	worktreeHost = "HostRegexp(`^" + hostPrefix + "[a-z0-9-]+\\.localhost$`)"
 )
@@ -23,25 +21,18 @@ const (
 // own build output.
 var backendPublicPaths = []string{"/public/plugins", "/public/openapi3", "/public/api-merged"}
 
-// hostAddress is how Traefik reaches processes on this machine. Docker Desktop maps host.docker.internal to the
-// host's loopback. On Linux it points at the bridge, which loopback-only services are not reachable on, so Traefik
-// runs on the host network there instead (see docker-compose.linux.yaml).
-func hostAddress(goos string) string {
-	if goos == "linux" {
-		return "127.0.0.1"
-	}
-	return "host.docker.internal"
-}
+// hostAddress is how Traefik reaches processes on this machine; Docker Desktop maps it to the host's loopback.
+const hostAddress = "host.docker.internal"
 
-func upstream(goos string, port int) map[string]any {
-	url := fmt.Sprintf("http://%s:%d", hostAddress(goos), port)
+func upstream(port int) map[string]any {
+	url := fmt.Sprintf("http://%s:%d", hostAddress, port)
 	return map[string]any{"loadBalancer": map[string]any{"servers": []any{map[string]any{"url": url}}}}
 }
 
 // routes is the whole Traefik configuration, the same for every worktree. Traefik forwards the Host header
 // unchanged, so the CDN and the backend each pick the worktree from `grafana-<name>.localhost` themselves. A worktree's
 // built assets (/public) go to the frontend CDN and everything else to the shared backend.
-func routes(goos string) ([]byte, error) {
+func routes() ([]byte, error) {
 	backendPaths := make([]string, 0, len(backendPublicPaths))
 	for _, p := range backendPublicPaths {
 		backendPaths = append(backendPaths, fmt.Sprintf("PathPrefix(`%s`)", p))
@@ -51,28 +42,22 @@ func routes(goos string) ([]byte, error) {
 	}
 	config := map[string]any{"http": map[string]any{
 		"routers": map[string]any{
-			// Above the worktree routes, which also match these host names.
+			// Above the worktree routes, which also match this host name.
 			"traefik-dashboard": router(fmt.Sprintf("Host(`%s`)", traefikHost), "api@internal", 1000),
-			dashboardService:    router(fmt.Sprintf("Host(`%s`)", dashboardHost), dashboardService, 1000),
 			"wt-backend-assets": router(worktreeHost+" && ("+strings.Join(backendPaths, " || ")+")", backendService, 200),
 			"wt-assets":         router(worktreeHost+" && PathPrefix(`/public`)", cdnService, 100),
 			"wt-app":            router(worktreeHost, backendService, 1),
 		},
 		"services": map[string]any{
-			backendService:   upstream(goos, backendPort()),
-			cdnService:       upstream(goos, servePort),
-			dashboardService: upstream(goos, servePort),
+			backendService: upstream(backendPort()),
+			cdnService:     upstream(servePort),
 		},
 	}}
 	return yaml.Marshal(config)
 }
 
-func composeFile(root, goos string) string {
-	name := "docker-compose.yaml"
-	if goos == "linux" {
-		name = "docker-compose.linux.yaml"
-	}
-	return filepath.Join(root, "devenv", "worktrees", name)
+func composeFile(root string) string {
+	return filepath.Join(root, "devenv", "worktrees", "docker-compose.yaml")
 }
 
 // routesFile is the one Traefik file; older versions also wrote one per worktree next to it.
@@ -94,7 +79,7 @@ func writeRoutes() error {
 			_ = os.Remove(file)
 		}
 	}
-	data, err := routes(runtime.GOOS)
+	data, err := routes()
 	if err != nil {
 		return err
 	}
@@ -108,7 +93,7 @@ func writeRoutes() error {
 
 func compose(root string, args ...string) error {
 	// #nosec G204 -- docker, with a compose file this tool picks and arguments it builds itself.
-	cmd := exec.Command("docker", append([]string{"compose", "-f", composeFile(root, runtime.GOOS)}, args...)...)
+	cmd := exec.Command("docker", append([]string{"compose", "-f", composeFile(root)}, args...)...)
 	cmd.Env = append(os.Environ(), "GRAFANA_WORKTREES_HOME="+homeDir())
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd.Run()
