@@ -1,52 +1,31 @@
-import { useId } from 'react';
+import { css } from '@emotion/css';
+
+import { type GrafanaTheme2 } from '@grafana/data';
+import { useStyles2 } from '@grafana/ui';
+import aiSelectSvg from 'img/icons/unicons/ai-select.svg';
 
 /**
- * The Assistant's AI gradient, from bottom left to top right: its violet, purple, brand orange and amber, the first,
- * second and last with their chroma raised by 1.6. Keep in sync with `AI_GRADIENT_COLORS` in grafana-assistant-app.
- */
-const AI_GRADIENT_STOPS = [
-  'oklch(60.6% 0.1861 292.72)',
-  'oklch(71.4% 0.1794 305.5)',
-  'oklch(83.39% 0.1259 67.47)',
-  'oklch(82.8% 0.1762 84.429)',
-];
-
-/**
- * Composer's `ai-select` icon in the AI gradient, drawn exactly as the Assistant draws it on a page's Edit button, so
- * Composer's buttons look the same on dashboards and pages.
+ * Composer's `ai-select` icon painted with the theme's AI gradient (`theme.colors.gradients.ai`), as the Assistant
+ * paints Composer's icon on pages, so the two look the same.
  */
 export function ComposerGradientIcon() {
-  // useId returns colons, which a url(#…) paint reference does not reliably resolve.
-  const gradientId = `composer-gradient-icon-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
-  const paint = `url(#${gradientId})`;
+  const styles = useStyles2(getStyles);
+  // The test id Grafana's Icon gives `ai-select`.
+  return <span className={styles.icon} aria-hidden data-testid="icon-ai-select" />;
+}
 
-  return (
-    // The test id Grafana's Icon gives `ai-select`.
-    <svg
-      viewBox="0 0 24 24"
-      width={16}
-      height={16}
-      fill="none"
-      aria-hidden
-      focusable="false"
-      data-testid="icon-ai-select"
-    >
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="1" x2="1" y2="0">
-          {AI_GRADIENT_STOPS.map((color, index) => (
-            <stop key={color} offset={index / (AI_GRADIENT_STOPS.length - 1)} stopColor={color} />
-          ))}
-        </linearGradient>
-      </defs>
-      <path
-        d="M15 3h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3"
-        stroke={paint}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M6 1c.7 3.3 1.7 4.3 5 5-3.3.7-4.3 1.7-5 5-.7-3.3-1.7-4.3-5-5 3.3-.7 4.3-1.7 5-5Z" fill={paint} />
-      <path d="M11 11l11 4-5 2-2 5Z" fill={paint} stroke={paint} strokeWidth={1} strokeLinejoin="round" />
-    </svg>
-  );
+function getStyles(theme: GrafanaTheme2) {
+  // The icon's shape masks the gradient, so the token paints it as it is.
+  const mask = `url(${aiSelectSvg}) center / contain no-repeat`;
+  return {
+    icon: css({
+      display: 'inline-block',
+      flexShrink: 0,
+      width: theme.spacing(2),
+      height: theme.spacing(2),
+      background: theme.colors.gradients.ai,
+      mask,
+      WebkitMask: mask,
+    }),
+  };
 }
