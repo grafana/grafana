@@ -23,7 +23,6 @@
       "tsconfig.json",
       "nx.json",
       ".oxfmtrc.json",
-      ".prettierrc.js",
       ".eslintrc",
       "**/*.mdx"
     ],
