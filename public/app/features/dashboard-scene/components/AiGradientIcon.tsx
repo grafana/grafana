@@ -34,8 +34,11 @@ function getStyles(_theme: GrafanaTheme2, gradientId: string) {
   return {
     icon: css({
       display: 'inline-flex',
-      '& svg path': {
+      // Only what the icon paints: `ai-select`'s frame corners are open paths with no fill.
+      '& svg [fill="currentColor"]': {
         fill: `url(#${gradientId})`,
+      },
+      '& svg [stroke="currentColor"]': {
         stroke: `url(#${gradientId})`,
       },
     }),
