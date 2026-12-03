@@ -32,7 +32,7 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
   role?: AriaRole;
   /**
    * The icon shown beside the title. Without an icon, and when not loading, the banner shows no icon tile. To show that
-   * the banner is loading, set `isLoading` instead of passing `spinner`.
+   * the banner is loading, set `loading` instead of passing `spinner`.
    */
   icon?: IconName;
   /**
@@ -40,9 +40,9 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    * control stays, so the user can still dismiss the banner while it loads. Use this, not `icon="spinner"`, so that the
    * spinner is labelled, and so that the loading state is described by what it means rather than by how it looks.
    */
-  isLoading?: boolean;
+  loading?: boolean;
   /** Reduces the banner's padding to 4px top and bottom and 12px left and right, for a shorter banner. */
-  isCompact?: boolean;
+  compact?: boolean;
   /** Fill color of the banner. */
   backgroundColor: string;
   /** Color of the banner's 1px edge. */
@@ -75,7 +75,7 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
   /** Supporting detail shown beneath the title. */
   children?: ReactNode;
   /** Lifts the banner onto a floating surface with a shadow, for example when it is used as a toast. */
-  isElevated?: boolean;
+  elevated?: boolean;
   /**
    * Replaces the X icon with a text dismiss button, and requires `onRemove`. The content is wrapped in a
    * `BannerDismissButton` that calls `onRemove`, colored with `dismissButtonBackgroundColor` and
@@ -112,8 +112,8 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
       title,
       role,
       icon,
-      isLoading,
-      isCompact,
+      loading,
+      compact,
       backgroundColor,
       borderColor,
       iconColor,
@@ -126,7 +126,7 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
       onRemove,
       children,
       buttonContent,
-      isElevated,
+      elevated,
       bottomSpacing,
       topSpacing,
       className,
@@ -150,11 +150,11 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
         textColor,
         emphasisColor,
         dismissIconColor,
-        isElevated,
+        elevated,
         bottomSpacing,
         topSpacing,
         hasDismissIcon: showDismissIcon,
-        isCompact,
+        compact,
       }),
       [
         backgroundColor,
@@ -163,11 +163,11 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
         textColor,
         emphasisColor,
         dismissIconColor,
-        isElevated,
+        elevated,
         bottomSpacing,
         topSpacing,
         showDismissIcon,
-        isCompact,
+        compact,
       ]
     );
     const styles = useStyles2(getStyles, styleOptions);
@@ -196,10 +196,10 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
         {...wrapperProps}
       >
         <Container className={styles.container} data-testid={dataTestId} {...containerLabelProps}>
-          {(icon || isLoading) && (
+          {(icon || loading) && (
             <Box display="flex" paddingY={0.5}>
               <div className={styles.iconBox}>
-                {isLoading ? (
+                {loading ? (
                   <Spinner inline size={iconSize} iconClassName={styles.icon} />
                 ) : (
                   icon && <Icon size={iconSize} name={icon} className={styles.icon} />

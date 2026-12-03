@@ -42,31 +42,31 @@ type SeverityProps = NoCustomColors & {
    * Shows the banner on a saturated background, for the single most important message on a page, such as an overdue
    * invoice. Show at most one prominent banner on a page, at the top. Only for a severity.
    */
-  isProminent?: boolean;
+  prominent?: boolean;
   themeColor?: never;
 };
 
 type NeutralThemeColorProps = NoCustomColors & {
   variant?: 'neutral';
-  isProminent?: never;
+  prominent?: never;
   /** The theme color of a neutral banner. Defaults to `primary`. */
   themeColor?: BannerThemeColor;
 };
 
 type NeutralCustomColorProps = BannerCustomColors & {
   variant?: 'neutral';
-  isProminent?: never;
+  prominent?: never;
   themeColor?: never;
 };
 
-// A spinner icon would show the loading state without the label that isLoading gives it, and without following any
-// later change to how a banner shows that it is loading, so Banner only takes isLoading for it.
+// A spinner icon would show the loading state without the label that loading gives it, and without following any
+// later change to how a banner shows that it is loading, so Banner only takes loading for it.
 export type BannerIconName = Exclude<IconName, 'spinner' | 'fa fa-spinner'>;
 
 type IconProps = {
   /**
    * The icon shown beside the title. Defaults to the severity's icon. Without an icon, and when not loading, the banner
-   * shows no icon tile. To show that the banner is loading, set `isLoading`: a spinner isn't accepted here.
+   * shows no icon tile. To show that the banner is loading, set `loading`: a spinner isn't accepted here.
    */
   icon?: BannerIconName;
 };
@@ -90,7 +90,7 @@ export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
   (
     {
       variant = 'neutral',
-      isProminent,
+      prominent,
       themeColor,
       backgroundColor,
       borderColor,
@@ -112,7 +112,7 @@ export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
         : undefined;
     const { actionColor, ...colors } = getBannerColors(
       theme,
-      severity ? { severity, isProminent } : { themeColor, customColors }
+      severity ? { severity, prominent } : { themeColor, customColors }
     );
 
     return (
@@ -123,7 +123,7 @@ export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
         dataTestId={severity ? selectors.components.Alert.alertV2(severity) : selectors.components.Banner.container}
         // A severity's outline colors don't contrast with the saturated background of the same severity, so a
         // prominent banner replaces an action button's own colors.
-        action={restyleAction(action, actionColor, Boolean(severity && isProminent))}
+        action={restyleAction(action, actionColor, Boolean(severity && prominent))}
         {...colors}
         {...restProps}
       >

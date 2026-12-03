@@ -29,7 +29,7 @@ const meta: Meta = {
   argTypes: {
     variant: { control: { type: 'select' }, options: ['neutral', ...severities] },
     themeColor: { control: { type: 'select' }, options: [undefined, ...themeColors] },
-    isProminent: { control: 'boolean' },
+    prominent: { control: 'boolean' },
   },
 };
 
@@ -100,7 +100,7 @@ export const Examples: StoryFn<BannerProps> = () => (
           <Banner
             title={`Prominent: ${severity}`}
             variant={severity}
-            isProminent
+            prominent
             action={
               <LinkButton href="https://grafana.com" target="_blank">
                 View details
@@ -142,7 +142,7 @@ export const Examples: StoryFn<BannerProps> = () => (
       <DismissibleExample />
     </StoryExample>
     <StoryExample name="Loading">
-      <Banner title="Preparing your trial" themeColor="tertiary" isLoading onRemove={action('Remove button clicked')}>
+      <Banner title="Preparing your trial" themeColor="tertiary" loading onRemove={action('Remove button clicked')}>
         The spinner replaces the icon while something loads. The banner can still be dismissed.
       </Banner>
     </StoryExample>
@@ -152,7 +152,7 @@ export const Examples: StoryFn<BannerProps> = () => (
           <Banner
             title={`Compact: ${severity}`}
             variant={severity}
-            isCompact
+            compact
             buttonContent="Dismiss"
             onRemove={action('Dismiss button clicked')}
             key={severity}
@@ -188,7 +188,7 @@ export const Examples: StoryFn<BannerProps> = () => (
             A {severity} message without a title. Its content is all a screen reader reads out.
           </Banner>
         ))}
-        <Banner variant="info" isCompact buttonContent="Dismiss" onRemove={action('Dismiss button clicked')}>
+        <Banner variant="info" compact buttonContent="Dismiss" onRemove={action('Dismiss button clicked')}>
           A compact banner without a title.
         </Banner>
       </Stack>

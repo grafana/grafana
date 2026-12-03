@@ -19,7 +19,7 @@ interface BannerColors extends BannerCustomColors {
 }
 
 type BannerColorOptions =
-  | { severity: BannerSeverity; isProminent?: boolean }
+  | { severity: BannerSeverity; prominent?: boolean }
   | { severity?: undefined; themeColor?: BannerThemeColor; customColors?: BannerCustomColors };
 
 /**
@@ -37,7 +37,7 @@ export const getBannerColors = (theme: GrafanaTheme2, options: BannerColorOption
     const { severity } = options;
     const color = theme.colors[severity];
 
-    if (options.isProminent) {
+    if (options.prominent) {
       const { background, iconBoxBackground, text, border } = theme.components.banner.prominent[severity];
 
       return {

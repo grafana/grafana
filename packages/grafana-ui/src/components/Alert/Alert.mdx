@@ -5,7 +5,7 @@ import { Alert } from './Alert';
 
 # Alert
 
-> **Deprecated:** `Alert` is deprecated in favor of `Banner`. Use `<Banner variant={severity}>`. `Alert` renders a `Banner` with the same props, with `severity` as `variant` and `elevated` as `isElevated`. See the [Banner docs](?path=/docs/information-banner--docs).
+> **Deprecated:** `Alert` is deprecated in favor of `Banner`. Use `<Banner variant={severity}>`. `Alert` renders a `Banner` with the same props, with `severity` as `variant`. See the [Banner docs](?path=/docs/information-banner--docs).
 
 ## When to use
 
@@ -26,7 +26,7 @@ See the Do's and don'ts in the `Banner` docs.
 <Alert title="Quota limit reached" severity="warning" elevated onRemove={onDismiss} />
 
 // After
-<Banner title="Quota limit reached" variant="warning" isElevated onRemove={onDismiss} />
+<Banner title="Quota limit reached" variant="warning" elevated onRemove={onDismiss} />
 ```
 
 `severity` defaults to `error`. A `Banner` without a `variant` is `neutral`, so pass the severity when you move a call site.

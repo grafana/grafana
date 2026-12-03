@@ -39,11 +39,11 @@ describe('AbstractBanner', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('uses 8px 16px padding by default and 4px 12px when isCompact is set', () => {
+  it('uses 8px 16px padding by default and 4px 12px when compact is set', () => {
     const { rerender } = render(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" />);
     expect(screen.getByTestId('container')).toHaveStyle({ padding: '8px 16px' });
 
-    rerender(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" isCompact />);
+    rerender(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" compact />);
     expect(screen.getByTestId('container')).toHaveStyle({ padding: '4px 12px' });
   });
 
@@ -55,15 +55,15 @@ describe('AbstractBanner', () => {
     expect(outer).toContainElement(screen.getByTestId('inner-id'));
   });
 
-  it('replaces the icon with a loading spinner when isLoading is set', () => {
-    render(<AbstractBanner {...defaultProps} title="Loading data" isLoading />);
+  it('replaces the icon with a loading spinner when loading is set', () => {
+    render(<AbstractBanner {...defaultProps} title="Loading data" loading />);
     expect(screen.getByRole('alert')).toContainElement(screen.getByTestId('Spinner'));
     expect(screen.getByLabelText('Loading')).toBeInTheDocument();
   });
 
   it('keeps the dismiss X icon while loading, so the banner can still be dismissed', async () => {
     const onRemove = jest.fn();
-    render(<AbstractBanner {...defaultProps} title="Loading data" isLoading onRemove={onRemove} />);
+    render(<AbstractBanner {...defaultProps} title="Loading data" loading onRemove={onRemove} />);
     await userEvent.click(screen.getByRole('button', { name: /close alert/i }));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
@@ -71,7 +71,7 @@ describe('AbstractBanner', () => {
   it('keeps the buttonContent dismiss button while loading, so the banner can still be dismissed', async () => {
     const onRemove = jest.fn();
     render(
-      <AbstractBanner {...defaultProps} title="Loading data" isLoading onRemove={onRemove} buttonContent="Not now" />
+      <AbstractBanner {...defaultProps} title="Loading data" loading onRemove={onRemove} buttonContent="Not now" />
     );
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
@@ -170,7 +170,7 @@ describe('AbstractBanner', () => {
 
   it('shows the spinner without an icon while loading', () => {
     const { icon, ...propsWithoutIcon } = defaultProps;
-    render(<AbstractBanner {...propsWithoutIcon} title="Test" isLoading />);
+    render(<AbstractBanner {...propsWithoutIcon} title="Test" loading />);
     expect(screen.getByTestId('Spinner')).toBeInTheDocument();
   });
 

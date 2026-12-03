@@ -23,11 +23,11 @@ interface BannerStyleOptions {
   textColor: string;
   emphasisColor?: string;
   dismissIconColor?: string;
-  isElevated?: boolean;
+  elevated?: boolean;
   bottomSpacing?: number;
   topSpacing?: number;
   hasDismissIcon?: boolean;
-  isCompact?: boolean;
+  compact?: boolean;
 }
 
 export const getStyles = (
@@ -39,11 +39,11 @@ export const getStyles = (
     textColor,
     emphasisColor,
     dismissIconColor,
-    isElevated,
+    elevated,
     bottomSpacing,
     topSpacing,
     hasDismissIcon,
-    isCompact,
+    compact,
   }: BannerStyleOptions
 ) => {
   const visualRefreshEnabled = theme.flags.visualDesignRefresh;
@@ -84,9 +84,9 @@ export const getStyles = (
         borderStyle: 'solid',
         borderWidth: '1px',
         borderColor,
-        boxShadow: isElevated ? theme.shadows.z3 : undefined,
+        boxShadow: elevated ? theme.shadows.z3 : undefined,
       },
-      isCompact && {
+      compact && {
         padding: theme.spacing(0.5, 1.5),
       },
       hasDismissIcon && {

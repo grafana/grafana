@@ -24,12 +24,12 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
  * An alert displays an important message in a way that attracts the user's attention without interrupting the user's task.
  *
  * @deprecated Use `Banner` instead: `<Banner variant={severity}>`. Alert renders a Banner with the same props, with
- * `severity` (default `error`) as `variant` and `elevated` as `isElevated`.
+ * `severity` (default `error`) as `variant`.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/information-banner--docs
  */
-export const Alert = React.forwardRef<HTMLDivElement, Props>(({ severity = 'error', elevated, ...restProps }, ref) => (
-  <Banner ref={ref} variant={severity} isElevated={elevated} {...restProps} />
+export const Alert = React.forwardRef<HTMLDivElement, Props>(({ severity = 'error', ...restProps }, ref) => (
+  <Banner ref={ref} variant={severity} {...restProps} />
 ));
 
 Alert.displayName = 'Alert';

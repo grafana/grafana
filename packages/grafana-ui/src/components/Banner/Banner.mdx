@@ -12,7 +12,7 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 
 - To report a status: an error, a warning, information or a success. Set `variant` to the severity.
 - To show a message without a severity, such as a feature announcement. Leave `variant` as `neutral`, the default.
-- To show the single most important message on a page, such as an overdue invoice or a usage limit that has been reached. Set `isProminent` with a severity, place the banner at the top of the page, and show at most one.
+- To show the single most important message on a page, such as an overdue invoice or a usage limit that has been reached. Set `prominent` with a severity, place the banner at the top of the page, and show at most one.
 
 ### Choosing the variant
 
@@ -57,7 +57,7 @@ Banner shows a message with an optional icon, a title, optional content, an opti
     <tr>
       <th scope="row">The single most important message on the page, about the whole page or account</th>
       <td>
-        A severity with <code>isProminent</code>
+        A severity with <code>prominent</code>
       </td>
     </tr>
   </tbody>
@@ -112,7 +112,7 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 
 ### Loading
 
-- Do set `isLoading` to show that something is loading. It shows a spinner in place of the icon, labelled "Loading" for screen readers, and keeps the dismiss control.
+- Do set `loading` to show that something is loading. It shows a spinner in place of the icon, labelled "Loading" for screen readers, and keeps the dismiss control.
 - Don't pass `icon="spinner"` to show that something is loading. It has no label, and it won't follow future changes to how a banner shows loading. `Banner` doesn't accept it.
 
 ```tsx
@@ -120,14 +120,14 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 <Banner title="Preparing your trial" icon="spinner" />
 
 // Do: the loading state
-<Banner title="Preparing your trial" isLoading />
+<Banner title="Preparing your trial" loading />
 ```
 
 ### Colors and spacing
 
 - Do give a neutral banner a `themeColor`: `primary` (the default), `secondary`, `tertiary` or `accent`.
 - Do pass all four of `backgroundColor`, `borderColor`, `iconColor` and `textColor` only when no theme color fits. Check that the text reaches 4.5:1 and the icon 3:1 on the background, in light and dark themes.
-- Don't restyle the banner's inner elements with `className`. Use `isCompact` for a shorter banner.
+- Don't restyle the banner's inner elements with `className`. Use `compact` for a shorter banner.
 - Do set the space around the banner with its parent, such as a `Stack` with a `gap` or a `Box` with a margin. Don't use `bottomSpacing` and `topSpacing`: they are deprecated and will be removed.
 
 <Canvas of={BannerStories.Examples} />
@@ -146,7 +146,7 @@ import { Banner, Button, LinkButton } from '@grafana/ui';
 <Banner
   title="Your invoice is overdue"
   variant="warning"
-  isProminent
+  prominent
   action={<LinkButton href={invoiceUrl}>View invoice</LinkButton>}
 />;
 
@@ -168,7 +168,7 @@ import { Banner, Button, LinkButton } from '@grafana/ui';
 - **Role:** a severity is a live region: `role="alert"` for `error` and `warning`, and `role="status"` for `info` and `success`. Screen readers announce an `alert` as soon as it appears. They announce a `status` reliably only when its content changes after it appears, so an `info` or `success` banner that appears with its content may not be announced. A neutral banner is a section landmark named by its title, which screen readers list with the page's landmarks but don't announce. Pass `role` to override it.
 - **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it. A banner without a title or an `aria-label` has no name, so a neutral one isn't a landmark, and a severity's live region reads out only its content when it is announced.
 - **Close button:** the close icon button has the label "Close alert". A `buttonContent` button is named by its content.
-- **Loading:** with `isLoading`, the spinner has the label "Loading". The dismiss control stays, so the user can still dismiss the banner while it loads.
+- **Loading:** with `loading`, the spinner has the label "Loading". The dismiss control stays, so the user can still dismiss the banner while it loads.
 
 You provide:
 

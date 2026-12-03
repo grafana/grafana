@@ -72,14 +72,14 @@ describe('Banner', () => {
     });
 
     // The checks are the @ts-expect-error lines, which fail type checking if Banner's icon accepts a spinner again.
-    it('takes isLoading, not a spinner icon, to show that it is loading', () => {
+    it('takes loading, not a spinner icon, to show that it is loading', () => {
       render(
         <>
-          {/* @ts-expect-error Banner shows loading with isLoading, not with a spinner icon. */}
+          {/* @ts-expect-error Banner shows loading with loading, not with a spinner icon. */}
           <Banner title="Spinner icon" icon="spinner" />
           {/* @ts-expect-error The deprecated spinner icon name is refused too. */}
           <Banner title="Deprecated spinner icon" icon="fa fa-spinner" />
-          <Banner title="Loading" isLoading />
+          <Banner title="Loading" loading />
         </>
       );
       expect(within(screen.getByRole('region', { name: 'Loading' })).getByTestId('Spinner')).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('Banner', () => {
           components: { banner: { prominent: { error: { background: 'rgb(1, 2, 3)', text: 'rgb(4, 5, 6)' } } } },
         })
       );
-      renderWithTheme(theme, <Banner title="Invoice overdue" variant="error" isProminent />);
+      renderWithTheme(theme, <Banner title="Invoice overdue" variant="error" prominent />);
       expect(screen.getByTestId(selectors.components.Alert.alertV2('error'))).toHaveStyle({
         backgroundColor: 'rgb(1, 2, 3)',
       });
@@ -275,7 +275,7 @@ describe('Banner', () => {
           <Banner
             title="Prominent"
             variant="error"
-            isProminent
+            prominent
             action={<BannerActionButton customColor="rgb(38, 39, 40)">Replaced color</BannerActionButton>}
           />
         </>
