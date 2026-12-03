@@ -158,4 +158,22 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
 
     await expect(sidebar.panelOptions.getTitleInput()).toHaveValue(PANEL_TITLE);
   });
+
+  test('a mouse click on the panel body does not keep the popover open after the pointer leaves', async ({
+    gotoDashboardPage,
+    panels,
+    page,
+  }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID });
+
+    await panels.openActionsPopover(PANEL_TITLE);
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await panels.getBody(PANEL_TITLE).click();
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await page.mouse.move(0, 0);
+
+    await expect(panels.getActionsPopover()).toBeHidden();
+  });
 });
