@@ -505,7 +505,7 @@ func TestNewAPIService_AuthorizesAuthInfo(t *testing.T) {
 		{name: "missing identity", verb: "list", namespace: "stacks-11", noIdentity: true, want: authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			switch {
 			case tc.anonymous:
 				ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: authlib.TypeAnonymous, Namespace: "stacks-11"})
@@ -529,7 +529,7 @@ func TestNewAPIService_AuthorizesAuthInfo(t *testing.T) {
 	// so the branch's own namespace check is the only thing that stops a
 	// tenant-scoped token from listing every tenant's AuthInfo.
 	t.Run("tenant token is denied the cluster-wide list by this branch", func(t *testing.T) {
-		ctx := authlib.WithAuthInfo(context.Background(), serviceToken("stacks-11", readPermission))
+		ctx := authlib.WithAuthInfo(t.Context(), serviceToken("stacks-11", readPermission))
 		decision, reason, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
 			ResourceRequest: true, APIGroup: "iam.grafana.app", Resource: "authinfos",
 			Verb: "list", Namespace: "",
