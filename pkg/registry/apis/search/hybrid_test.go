@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -422,6 +424,46 @@ func TestClusterHybridSearchRouteOpenAPI(t *testing.T) {
 	assert.Equal(t, "widgets/search/hybrid", r.Path)
 	require.NotNil(t, r.Spec.Post)
 	assert.Empty(t, r.Spec.Post.Parameters)
+}
+
+type retryingHybridSearchStub struct {
+	code     codes.Code
+	attempts int
+}
+
+func (s *retryingHybridSearchStub) HybridSearch(ctx context.Context, req *resourcepb.HybridSearchRequest, opts ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
+	retry := grpc_retry.UnaryClientInterceptor(
+		grpc_retry.WithMax(3),
+		grpc_retry.WithBackoff(func(uint) time.Duration { return 0 }),
+		grpc_retry.WithCodes(codes.ResourceExhausted, codes.Unavailable),
+	)
+	err := retry(ctx, resourcepb.ResourceIndex_HybridSearch_FullMethodName, req, nil, nil,
+		func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
+			s.attempts++
+			return status.Error(s.code, "test error")
+		}, opts...)
+	return nil, err
+}
+
+func TestHybridSearchRouteRetryPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name, namespace string
+		route           func(*HybridHandler, string, string, string, string) Route
+		wantAttempts    int
+	}{
+		{name: "cluster", route: (*HybridHandler).ClusterHybridSearchRoute, wantAttempts: 1},
+		{name: "namespaced", namespace: "stacks-1", route: (*HybridHandler).HybridSearchRoute, wantAttempts: 3},
+	} {
+		for _, code := range []codes.Code{codes.ResourceExhausted, codes.Unavailable} {
+			t.Run(tc.name+"/"+code.String(), func(t *testing.T) {
+				client := &retryingHybridSearchStub{code: code}
+				handler := NewHybridHandler(client, noop.NewTracerProvider().Tracer(""))
+				route := tc.route(handler, "example.grafana.app", "v1", "widgets", "Widget")
+				doHybridRequest(route.Handler, hybridBody(t, hybridQuery()), tc.namespace, "stacks-1")
+				require.Equal(t, tc.wantAttempts, client.attempts)
+			})
+		}
+	}
 }
 
 func TestClusterHybridSearchRoute(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
@@ -100,7 +101,13 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, prepar
 			}
 		}
 		rpcCtx = metadata.NewOutgoingContext(rpcCtx, outgoing)
-		res, err := h.client.HybridSearch(rpcCtx, req)
+		var callOptions []grpc.CallOption
+		if clusterScoped {
+			// A failed cluster search may already have consumed quota. The distributor
+			// handles failover when it knows quota was not charged.
+			callOptions = append(callOptions, grpc_retry.Disable())
+		}
+		res, err := h.client.HybridSearch(rpcCtx, req, callOptions...)
 		if err != nil {
 			errhttp.Write(ctx, hybridSearchError(err), w)
 			return
