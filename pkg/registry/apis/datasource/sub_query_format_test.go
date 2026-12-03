@@ -1,7 +1,6 @@
 package datasource
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -27,7 +26,7 @@ func setQueryJSONTypesFlag(t *testing.T, variant any) {
 }
 
 func TestQueryDataFrameFormat(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("requests json only for plugins in the flag", func(t *testing.T) {
 		setQueryJSONTypesFlag(t, map[string]any{"types": []any{"prometheus", "grafana-oracle-datasource"}})
