@@ -3166,6 +3166,7 @@
         },
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval evaluasi",
         "new-group": "Grup evaluasi baru",
         "pause": {
@@ -3173,8 +3174,7 @@
           "recording": "Aktifkan untuk menjeda evaluasi untuk aturan pencatatan ini."
         },
         "select-folder-first-tooltip": "Pilih folder terlebih dahulu",
-        "ungroup-warning": "Tindakan ini tidak dapat dibatalkan. Setelah Anda menyimpan, Anda tidak akan dapat menambahkannya kembali ke grup.",
-        "ungroup-warning-title": "Ini akan menghapus aturan peringatan dari grupnya"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3269,6 +3269,8 @@
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3315,6 +3317,10 @@
       "recording-rules": "Aturan perekaman",
       "return-button": {
         "title": "Aturan peringatan"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
@@ -4925,6 +4931,10 @@
       "cancel-label": "Batalkan",
       "create-label": "Buat",
       "name-label": "Nama folder"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Buat",
@@ -11613,14 +11623,12 @@
       "remove-button": "Hapus {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Semua seri dipilih",
       "clear-filters": "Hapus semua",
       "color-picker": "Edit warna untuk {{seriesName}}",
       "faceted-by-labels": "Berdasarkan label",
       "faceted-by-name": "Berdasarkan nama",
       "faceted-deselect-all": "Batalkan pilihan semua",
       "faceted-select-all": "Pilih semua",
-      "only-this-series-selected": "Hanya {{label}} dipilih",
       "pin-filter": "Sematkan ke bilah sisi",
       "right-axis-indicator": "(sumbu y kanan)",
       "series-visibility": "Visibilitas seri",
@@ -12663,6 +12671,8 @@
       "has-error": "Memiliki kesalahan",
       "has-error-fields": "Memiliki bidang kesalahan",
       "has-stacktrace": "Memiliki jejak stack (stack trace)",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Diambil sampelnya",
       "show-less": "tampilkan lebih sedikit",
       "show-more": "tampilkan lebih banyak",
@@ -13949,6 +13959,8 @@
       "error-conflict": "Notebook ini berubah saat Anda menambahkan isinya. Coba lagi untuk menambahkan panel ke versi terbaru.",
       "error-generic": "Gagal menambahkan panel ke notebook",
       "error-open-conflict": "Notebook ini berubah sejak dibuka. Muat ulang dan coba lagi.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Gagal memuat notebook",
       "list-error-body": "Terjadi kesalahan saat memuat notebook Anda. Coba lagi, atau buat yang baru.",
       "list-label": "Notebook",
@@ -13989,7 +14001,8 @@
       "conflict-confirm": "Simpan dan timpa",
       "conflict-text": "Ingin tetap menyimpan buku catatan ini?",
       "conflict-title": "Orang lain telah memperbarui notebook ini",
-      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu."
+      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu.",
+      "error-title": ""
     },
     "delete": {
       "body": "Yakin ingin menghapus '{{title}}'?",
@@ -14141,6 +14154,13 @@
       "swatch-placeholder-aria-label": "Pilih warna, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Seri warna berdasarkan",
       "reverse-label": ""
     },
@@ -14429,7 +14449,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Item daftar putar, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Beberapa item ditemukan: {{items}}",
       "no-dashboards-found": "Tidak ada dasbor yang ditemukan",
       "not-found": "Tidak ditemukan: {{items}}"
@@ -14465,6 +14489,7 @@
       "add-title-label": "Tambahkan dengan judul",
       "cancel": "Batalkan",
       "heading": "Tambahkan dasbor",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval wajib diisi",
@@ -15372,6 +15397,7 @@
       "actions": "",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",

@@ -1,7 +1,6 @@
 package pluginaccesscontrol
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,7 +15,7 @@ import (
 // that route requires alert.notifications.external:read scoped to the datasource, which the
 // shared service-identity permission set didn't grant.
 func TestGetDataSourceRouteEvaluator_ServiceIdentityReachesAlertmanagerConfigRoute(t *testing.T) {
-	_, requester := identity.WithServiceIdentity(context.Background(), 1)
+	_, requester := identity.WithServiceIdentity(t.Context(), 1)
 
 	evaluator := GetDataSourceRouteEvaluator("some-ds-uid", ac.ActionAlertingNotificationsExternalRead)
 	assert.True(t, evaluator.Evaluate(requester.GetPermissions()),

@@ -3190,6 +3190,7 @@
         },
         "group-name": "Nom du groupe d'évaluation",
         "group-text": "Toutes les règles du groupe sélectionné sont évaluées tous les {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Intervalle d’évaluation",
         "new-group": "Nouveau groupe d'évaluation",
         "pause": {
@@ -3197,8 +3198,7 @@
           "recording": "Activez pour mettre en pause l'évaluation de cette règle d'enregistrement."
         },
         "select-folder-first-tooltip": "Sélectionnez d’abord un dossier",
-        "ungroup-warning": "Cette action est irréversible. Après l’enregistrement, vous ne pourrez plus la réintégrer dans un groupe.",
-        "ungroup-warning-title": "Cette action supprimera la règle d’alerte de son groupe"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3293,6 +3293,8 @@
         "action": "Afficher les règles dans Prometheus Alerting",
         "body": "Leurs règles d’alerte et d’enregistrement ne s’affichent plus ici.",
         "inline-action": "Voir",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} source de données est gérée par le plugin Prometheus Alerting",
         "inline_other": "{{count}} sources de données sont gérées par le plugin Prometheus Alerting",
         "title_one": "{{count}} source de données est gérée par le plugin Prometheus Alerting",
@@ -3341,6 +3343,10 @@
       "recording-rules": "Règles d’enregistrement",
       "return-button": {
         "title": "Règles d'alerte"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Utiliser la nouvelle expérience",
@@ -4971,6 +4977,10 @@
       "cancel-label": "Annuler",
       "create-label": "Créer",
       "name-label": "Nom du dossier"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Créer",
@@ -11700,14 +11710,12 @@
       "remove-button": "Supprimer {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Toutes les séries sélectionnées",
       "clear-filters": "Tout effacer",
       "color-picker": "Modifier la couleur pour {{seriesName}}",
       "faceted-by-labels": "Par étiquettes",
       "faceted-by-name": "Par nom",
       "faceted-deselect-all": "Tout désélectionner",
       "faceted-select-all": "Tout sélectionner",
-      "only-this-series-selected": "Seulement {{label}} sélectionné",
       "pin-filter": "Épingler dans la barre latérale",
       "right-axis-indicator": "(axe y droit)",
       "series-visibility": "Visibilité des séries",
@@ -12772,6 +12780,8 @@
       "has-error": "Comporte des erreurs",
       "has-error-fields": "Contient des champs d’erreur",
       "has-stacktrace": "Contient une stack trace",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Est échantillonné",
       "show-less": "afficher moins",
       "show-more": "afficher plus",
@@ -14063,6 +14073,8 @@
       "error-conflict": "Ce notebook a été modifié pendant que vous y ajoutiez des éléments. Réessayez d’ajouter le panneau à la version la plus récente.",
       "error-generic": "Échec de l’ajout du panneau au notebook",
       "error-open-conflict": "Ce notebook a été modifié depuis son ouverture. Veuillez le charger à nouveau, puis réessayer.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Échec du chargement des notebooks",
       "list-error-body": "Une erreur est survenue lors du chargement de vos notebooks. Réessayez ou créez-en un nouveau.",
       "list-label": "Notebooks",
@@ -14103,7 +14115,8 @@
       "conflict-confirm": "Enregistrer et remplacer",
       "conflict-text": "Souhaitez-vous tout de même enregistrer ce notebook ?",
       "conflict-title": "Quelqu’un d’autre a mis à jour ce notebook",
-      "error-conflict": "Quelqu’un d’autre a enregistré ce notebook en premier."
+      "error-conflict": "Quelqu’un d’autre a enregistré ce notebook en premier.",
+      "error-title": ""
     },
     "delete": {
       "body": "Voulez-vous vraiment supprimer « {{title}} » ?",
@@ -14256,6 +14269,13 @@
       "swatch-placeholder-aria-label": "Choisir une couleur, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Série de couleurs par",
       "reverse-label": ""
     },
@@ -14544,7 +14564,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Élément de la liste de lecture, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Plusieurs éléments trouvés : {{items}}",
       "no-dashboards-found": "Aucun tableau de bord trouvé",
       "not-found": "Introuvable : {{items}}"
@@ -14580,6 +14604,7 @@
       "add-title-label": "Ajouter par titre",
       "cancel": "Annuler",
       "heading": "Ajouter des tableaux de bord",
+      "interval-invalid": "",
       "interval-label": "Intervalle",
       "interval-placeholder": "5m",
       "interval-required": "Vous devez saisir un intervalle",
@@ -15492,6 +15517,7 @@
       "actions": "",
       "classic-file-provisioning": "Géré par : Provisionnement de fichiers",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Géré par : Kubectl",
       "manage-repository": "Gérez le référentiel",
       "plugin": "Géré par : Plugin {{id}}",

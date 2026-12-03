@@ -62,7 +62,7 @@ func watchSendError(err error) error {
 func queueRPCError(err error) error {
 	switch {
 	case errors.Is(err, scheduler.ErrQueueClosed):
-		return status.Error(codes.Unavailable, "request queue is closed")
+		return GRPCStatusError(NewServiceUnavailableError("request queue is closed"))
 	case errors.Is(err, scheduler.ErrTenantQueueFull):
 		return GRPCStatusError(NewTooManyRequestsError("tenant queue is full, please try again later"))
 	default:
@@ -338,6 +338,17 @@ type StorageBackend interface {
 	// ListResourceLastImportTimes returns the latest import times using the same age limit as single lookups.
 	// On failure, it may return times collected before the error so scans can still use them.
 	ListResourceLastImportTimes(ctx context.Context) (map[NamespacedResource]time.Time, error)
+}
+
+// FetchLatestRV returns the revision a current list would use for the collection.
+func FetchLatestRV(ctx context.Context, storage StorageBackend, group, resource string) (int64, error) {
+	reader, ok := storage.(interface {
+		FetchLatestRV(context.Context, string, string) (int64, error)
+	})
+	if !ok {
+		return 0, fmt.Errorf("storage backend does not support resource revision lookups")
+	}
+	return reader.FetchLatestRV(ctx, group, resource)
 }
 
 type ModifiedResource struct {
@@ -1279,6 +1290,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	event, e := s.newEvent(ctx, user, req.Key, 0, req.Value, nil)
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
+	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
 	}
 
 	// If the resource already exists, the create will return an already exists or a
