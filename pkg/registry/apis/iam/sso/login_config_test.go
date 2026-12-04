@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
@@ -102,7 +104,7 @@ func TestLoginConfigHandler(t *testing.T) {
 	})
 
 	t.Run("handle responds 500 without leaking the cause", func(t *testing.T) {
-		h := NewLoginConfigHandler(&fakeConfigProvider{err: errors.New("leak")}, ssosettingstests.NewFakeService())
+		h := NewLoginConfigHandler(&fakeConfigProvider{err: fmt.Errorf("request failed: %w", apierrors.NewInternalError(errors.New("leak")))}, ssosettingstests.NewFakeService())
 
 		rec := httptest.NewRecorder()
 		h.handle(rec, httptest.NewRequest(http.MethodGet, "/"+loginConfigPath, nil))
