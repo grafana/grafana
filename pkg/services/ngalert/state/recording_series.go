@@ -472,6 +472,8 @@ func (m *RecordingSeriesManager) takeOtherTargets(tr *trackedRule, key models.Al
 			continue
 		}
 		for _, s := range drain(key, target, c) {
+			// Even when no markers are needed, the old target is gone from the persisted set.
+			tr.dirty = true
 			m.release(1)
 			if _, ok := live[s.Labels.Fingerprint()]; ok && target.Metric == current.Metric {
 				continue

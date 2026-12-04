@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -448,7 +449,7 @@ func TestIntegration_RecordingSeriesSaves_DoNotBlockOnOtherRulesMySQL(t *testing
 		t.Skip("lock behaviour is specific to MySQL")
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 	seriesStore, ok := ng.InstanceStore.(state.RecordingSeriesStore)
 	require.True(t, ok)
@@ -456,35 +457,49 @@ func TestIntegration_RecordingSeriesSaves_DoNotBlockOnOtherRulesMySQL(t *testing
 	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
 	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
 	series := []models.RecordingSeries{{TargetDatasourceUID: "ds", Metric: "m", Labels: map[string]string{"a": "b"}, LastUpdate: time.Now()}}
-	require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, rule1.GetKeyWithGroup(), series))
 	instances := []models.AlertInstance{
 		*models.AlertInstanceGen(models.InstanceMuts.WithOrgID(1), models.InstanceMuts.WithRuleUID(rule2.UID), models.InstanceMuts.WithLabelsHash("hash")),
 	}
-	require.NoError(t, seriesStore.FullSyncWithSeries(ctx, instances, map[models.AlertRuleKey][]models.RecordingSeries{rule2.GetKey(): series}, 0, nil))
+	require.NoError(t, seriesStore.FullSyncWithSeries(ctx, instances, map[models.AlertRuleKey][]models.RecordingSeries{
+		rule1.GetKey(): series,
+		rule2.GetKey(): series,
+	}, 0, nil))
 
-	holderHasLock := make(chan struct{})
+	holderHasLock := make(chan int64, 1)
 	releaseHolder := make(chan struct{})
 	holderDone := make(chan error, 1)
 	go func() {
-		holderDone <- dbstore.SQLStore.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
-			_, err := sess.Exec(
+		defer close(holderDone)
+		// The transaction stays open until cleanup, after the test context is canceled.
+		holderDone <- dbstore.SQLStore.WithTransactionalDbSession(context.WithoutCancel(ctx), func(sess *db.Session) error {
+			result, err := sess.Exec(
 				"INSERT INTO alert_rule_state (org_id, rule_uid, data, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)",
 				1, rule1.UID, []byte("held"), time.Now(),
 			)
-			close(holderHasLock)
+			if err != nil {
+				return err
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			holderHasLock <- affected
 			<-releaseHolder
-			return err
+			return nil
 		})
 	}()
 	t.Cleanup(func() {
-		select {
-		case <-releaseHolder:
-		default:
-			close(releaseHolder)
-		}
+		close(releaseHolder)
 		require.NoError(t, <-holderDone)
 	})
-	<-holderHasLock
+	select {
+	case affected := <-holderHasLock:
+		require.EqualValues(t, 2, affected, "the holder must update an existing row, not insert one")
+	case err := <-holderDone:
+		t.Fatalf("holder exited before acquiring the lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("holder did not acquire the lock")
+	}
 
 	finishes := func(t *testing.T, name string, fn func() error) {
 		t.Helper()

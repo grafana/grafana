@@ -108,6 +108,16 @@ func waitBlockedOnMutex(t *testing.T, fn string) {
 	}, 10*time.Second, time.Millisecond, "no goroutine is blocked on a mutex in "+fn)
 }
 
+type seriesReleaseGauge struct {
+	prometheus.Gauge
+	afterRelease func()
+}
+
+func (g seriesReleaseGauge) Sub(n float64) {
+	g.Gauge.Sub(n)
+	g.afterRelease()
+}
+
 type fakeInstanceAndSeriesStore struct {
 	*FakeInstanceStore
 	*fakeSeriesStore
@@ -325,6 +335,37 @@ func TestRecordingSeriesManager_Budget(t *testing.T) {
 
 		require.Empty(t, labelIDs(stale), "series 1 and 2 are still output")
 		require.EqualValues(t, 2, b.Used(), "series 3 is refused, 1 and 2 are tracked at the new target")
+	})
+
+	t.Run("a target change persists the cleared set when another rule takes the released room", func(t *testing.T) {
+		ctx := context.Background()
+		budget := NewSeriesBudget(1)
+		store := &fakeSeriesStore{}
+		m, metrics := newSeriesTestManager(RecordingSeriesCfg{Budget: budget, WriteThrough: true}, store)
+		rule := seriesTestRule("r")
+		other := seriesTestRule("other")
+		m.Track(rule, seriesTarget1, seriesTick0, seriesLabels(1))
+		require.NoError(t, m.Persist(ctx, rule.GetKeyWithGroup()))
+		require.Len(t, store.saves, 1)
+		require.Len(t, store.saves[0].series, 1)
+		require.Equal(t, seriesTarget1.DatasourceUID, store.saves[0].series[0].TargetDatasourceUID)
+
+		// Run the other rule between the budget release and re-admission, without relying on scheduling.
+		metrics.RecordingRuleTrackedSeries = seriesReleaseGauge{
+			Gauge: metrics.RecordingRuleTrackedSeries,
+			afterRelease: func() {
+				require.Empty(t, m.Track(other, seriesTarget1, seriesTick1, seriesLabels(2)))
+			},
+		}
+		require.Empty(t, m.Track(rule, seriesTarget2, seriesTick1, seriesLabels(1)), "the refused label is still live")
+		require.NotContains(t, m.GetRecordingSeries(), rule.GetKey())
+		require.Contains(t, m.GetRecordingSeries(), other.GetKey())
+		require.EqualValues(t, 1, budget.Used())
+
+		require.NoError(t, m.Flush(ctx, rule.GetKeyWithGroup()))
+		require.Len(t, store.saves, 2)
+		require.Equal(t, rule.GetKeyWithGroup(), store.saves[1].key)
+		require.Empty(t, store.saves[1].series, "the old target must be removed from storage")
 	})
 
 	t.Run("without a budget there is no limit", func(t *testing.T) {
