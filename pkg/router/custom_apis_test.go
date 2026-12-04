@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
@@ -23,6 +24,7 @@ import (
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -37,7 +39,7 @@ func testCustomAPI(namespace, name string) customv0alpha1.CustomAPI {
 
 func testCustomKind(namespace, api, kind, resource string) customv0alpha1.CustomKind {
 	return customv0alpha1.CustomKind{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(resource, api)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(api, resource)},
 		Spec: customv0alpha1.CustomKindSpec{
 			Api: api, Kind: kind, Resource: resource,
 			Versions: []customv0alpha1.CustomKindKindVersion{{
@@ -55,7 +57,10 @@ func newTestStoredCustomAPIs(t *testing.T, read func(context.Context, string) ([
 	t.Helper()
 	c, err := newStoredCustomAPIs(PluginDependencies{Unified: &resource.MockResourceClient{}}, time.Minute)
 	require.NoError(t, err)
-	c.read = read
+	c.read = func(ctx context.Context, namespace string) (manifests.Definitions, error) {
+		apis, kinds, err := read(ctx, namespace)
+		return manifests.Definitions{APIs: apis, Kinds: kinds}, err
+	}
 	return c
 }
 
@@ -377,6 +382,13 @@ func TestAuthorizeCustomAPI(t *testing.T) {
 	editor := &identity.StaticRequester{Type: types.TypeUser, OrgID: 1, Namespace: "stacks-1", OrgRole: types.RoleEditor}
 	none := &identity.StaticRequester{Type: types.TypeUser, OrgID: 1, Namespace: "stacks-1", OrgRole: types.RoleNone}
 	policy := &identity.StaticRequester{Type: types.TypeAccessPolicy, UserUID: "policy", Namespace: "stacks-1"}
+	pluginPolicy := func(id string) *identity.StaticRequester {
+		return &identity.StaticRequester{
+			Type: types.TypeAccessPolicy, UserUID: id, Namespace: "stacks-1",
+			AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{ServiceIdentity: v3.LocalServiceIdentity(id)}},
+		}
+	}
+	owner := pluginPolicy("test-delegate-app")
 	_, service := identity.WithServiceIdentity(t.Context(), 1)
 	widgets := "/apis/inventory.stacks-1.x.grafana.app/v0alpha1/namespaces/stacks-1/widgets"
 	runtime := types.RoleEditor
@@ -384,20 +396,27 @@ func TestAuthorizeCustomAPI(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		writeRole types.RoleType
+		owner     string
 		requester identity.Requester
 		method    string
 		path      string
 		want      bool
 	}{
-		{"a viewer lists", runtime, viewer, http.MethodGet, widgets, true},
-		{"a viewer watches", runtime, viewer, http.MethodGet, widgets + "?watch=true", true},
-		{"a viewer can't create", runtime, viewer, http.MethodPost, widgets, false},
-		{"an editor creates", runtime, editor, http.MethodPost, widgets, true},
-		{"an editor deletes", runtime, editor, http.MethodDelete, widgets + "/first", true},
-		{"no basic role can't read", runtime, none, http.MethodGet, widgets, false},
-		{"no basic role reads discovery", runtime, none, http.MethodGet, "/apis/inventory.stacks-1.x.grafana.app/v0alpha1", true},
-		{"an access policy can't read", runtime, policy, http.MethodGet, widgets, false},
-		{"Grafana's service identity writes", runtime, service, http.MethodPost, widgets, true},
+		{"a viewer lists", runtime, "", viewer, http.MethodGet, widgets, true},
+		{"a viewer watches", runtime, "", viewer, http.MethodGet, widgets + "?watch=true", true},
+		{"a viewer can't create", runtime, "", viewer, http.MethodPost, widgets, false},
+		{"an editor creates", runtime, "", editor, http.MethodPost, widgets, true},
+		{"an editor deletes", runtime, "", editor, http.MethodDelete, widgets + "/first", true},
+		{"no basic role can't read", runtime, "", none, http.MethodGet, widgets, false},
+		{"no basic role reads discovery", runtime, "", none, http.MethodGet, "/apis/inventory.stacks-1.x.grafana.app/v0alpha1", true},
+		{"an access policy can't read", runtime, "", policy, http.MethodGet, widgets, false},
+		{"Grafana's service identity writes", runtime, "", service, http.MethodPost, widgets, true},
+		{"the owning plugin reads", runtime, "test-delegate-app", owner, http.MethodGet, widgets, true},
+		{"the owning plugin writes", runtime, "test-delegate-app", owner, http.MethodPost, widgets, true},
+		{"the owning plugin deletes", runtime, "test-delegate-app", owner, http.MethodDelete, widgets + "/first", true},
+		{"another plugin can't read", runtime, "test-delegate-app", pluginPolicy("other-app"), http.MethodGet, widgets, false},
+		{"a plugin can't use an API it doesn't own", runtime, "", owner, http.MethodGet, widgets, false},
+		{"another access policy can't read an owned API", runtime, "test-delegate-app", policy, http.MethodGet, widgets, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, nil)
@@ -405,7 +424,7 @@ func TestAuthorizeCustomAPI(t *testing.T) {
 			require.NoError(t, err)
 			req = req.WithContext(request.WithRequestInfo(identity.WithRequester(req.Context(), tc.requester), info))
 			served := false
-			h := &customAPIAuthorizedHandler{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served = true }), writeRole: tc.writeRole}
+			h := &customAPIAuthorizedHandler{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served = true }), writeRole: tc.writeRole, owner: tc.owner}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
 			require.Equal(t, tc.want, served)

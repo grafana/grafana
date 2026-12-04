@@ -22,7 +22,7 @@ import { DescriptionTooltip } from '../../components/DescriptionTooltip';
 import { getIconForKind } from '../../service/icons';
 import { type QueryResponse, type SearchResultMeta } from '../../service/types';
 import { DELETED_BY_UNKNOWN, formatDeletedByDisplayValue, parseDeletionTimestamp } from '../../service/utils';
-import { type SearchResultsSelection } from '../selection';
+import { type SearchResultsSelection, canSelectRow } from '../selection';
 
 import { type TableColumn } from './SearchResultsTable';
 
@@ -65,7 +65,7 @@ export const generateColumns = (
       Header: () => {
         const { view } = response;
         const hasSelection = isSelected('*', '*');
-        const selectable = view.toArray().filter((item) => !getDisabledReason?.(item));
+        const selectable = view.toArray().filter((item) => canSelectRow(selection, item));
         const allSelected = selectable.length > 0 && selectable.every((item) => isSelected(item.kind, item.uid));
         return (
           <Checkbox
@@ -77,7 +77,7 @@ export const generateColumns = (
                 clear();
               } else {
                 for (const item of view) {
-                  if (!getDisabledReason?.(item)) {
+                  if (canSelectRow(selection, item)) {
                     toggle(item.kind, item.uid);
                   }
                 }
