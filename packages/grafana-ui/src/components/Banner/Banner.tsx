@@ -71,7 +71,7 @@ type IconProps = {
   icon?: BannerIconName;
 };
 
-export type BannerProps = Omit<AbstractBannerProps, DerivedProps | 'icon'> &
+export type BannerProps = Omit<AbstractBannerProps, DerivedProps | 'icon' | 'bottomSpacing' | 'topSpacing'> &
   IconProps &
   (SeverityProps | NeutralThemeColorProps | NeutralCustomColorProps);
 

@@ -83,17 +83,15 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    */
   buttonContent?: React.ReactNode | string;
   /**
-   * Space below the banner, in theme spacing units. Defaults to 2.
+   * Space below the banner, in theme spacing units. Defaults to 0. Only Alert sets it: Banner's props leave it out.
    *
-   * @deprecated Set the space around the banner with its parent instead, such as a `Stack` with a `gap` or a `Box` with
-   * a margin. This prop will be removed.
+   * @deprecated Kept only for Alert, and removed when Alert is removed.
    */
   bottomSpacing?: number;
   /**
-   * Space above the banner, in theme spacing units. Defaults to 0.
+   * Space above the banner, in theme spacing units. Defaults to 0. Only Alert sets it: Banner's props leave it out.
    *
-   * @deprecated Set the space around the banner with its parent instead, such as a `Stack` with a `gap` or a `Box` with
-   * a margin. This prop will be removed.
+   * @deprecated Kept only for Alert, and removed when Alert is removed.
    */
   topSpacing?: number;
   /**

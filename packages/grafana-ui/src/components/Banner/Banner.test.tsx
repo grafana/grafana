@@ -66,6 +66,21 @@ describe('Banner', () => {
       ).not.toBeInTheDocument();
     });
 
+    // The check for the props is the @ts-expect-error, which fails type checking if Banner takes them again.
+    it('has no outer margin, and takes no spacing props, which only Alert has', () => {
+      render(
+        <>
+          <Banner title="Quota exceeded" variant="warning" />
+          {/* @ts-expect-error bottomSpacing and topSpacing are Alert's props, not Banner's. */}
+          <Banner title="Spaced" variant="info" bottomSpacing={2} topSpacing={1} />
+        </>
+      );
+      expect(screen.getByRole('alert', { name: 'Quota exceeded' })).toHaveStyle({
+        marginBottom: '0px',
+        marginTop: '0px',
+      });
+    });
+
     it('shows the icon passed in', () => {
       render(<Banner title="Try the new editor" icon="rocket" />);
       expect(screen.getByTestId('icon-rocket')).toBeInTheDocument();

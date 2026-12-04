@@ -57,7 +57,7 @@ export const getStyles = (
   return {
     wrapper: css({
       flexGrow: 1,
-      marginBottom: theme.spacing(bottomSpacing ?? 2),
+      marginBottom: theme.spacing(bottomSpacing ?? 0),
       marginTop: theme.spacing(topSpacing ?? 0),
       position: 'relative',
 

@@ -14,7 +14,9 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
   children?: ReactNode;
   elevated?: boolean;
   buttonContent?: React.ReactNode | string;
+  /** Space below the alert, in theme spacing units. Defaults to 2. */
   bottomSpacing?: number;
+  /** Space above the alert, in theme spacing units. Defaults to 0. */
   topSpacing?: number;
   /** Custom action element rendered in the alert's button area, independently from the dismiss button. */
   action?: ReactNode;
@@ -28,8 +30,14 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/information-banner--docs
  */
-export const Alert = React.forwardRef<HTMLDivElement, Props>(({ severity = 'error', ...restProps }, ref) => (
-  <Banner ref={ref} variant={severity} {...restProps} />
-));
+export const Alert = React.forwardRef<HTMLDivElement, Props>(
+  ({ severity = 'error', bottomSpacing = 2, ...restProps }, ref) => {
+    // Banner's props leave out the spacing props, so that only Alert has them. A spread isn't checked for excess
+    // props, so it passes them on to AbstractBanner, which sets them as the margin of the element that also takes
+    // className, as on main.
+    const spacingProps = { bottomSpacing };
+    return <Banner ref={ref} variant={severity} {...spacingProps} {...restProps} />;
+  }
+);
 
 Alert.displayName = 'Alert';
