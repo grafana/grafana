@@ -2,6 +2,11 @@ import { t } from '@grafana/i18n';
 import { type ManagerKind } from 'app/features/apiserver/types';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 
+/** A folder can be listed in a section and in the tree, so a row in a section is keyed by the section too. */
+export function getRowKey({ item, sectionUID }: Pick<DashboardsTreeItem, 'item' | 'sectionUID'>) {
+  return sectionUID ? `${sectionUID}/${item.uid}` : item.uid;
+}
+
 export const getRootFolderItem = (): DashboardsTreeItem => ({
   isOpen: true,
   level: 0,

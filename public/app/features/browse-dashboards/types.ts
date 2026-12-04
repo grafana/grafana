@@ -64,6 +64,8 @@ export interface DashboardsTreeItem<T extends DashboardViewItemWithUIItems = Das
   disabled?: boolean;
   /** The user can see this folder but can't create dashboards in it */
   readOnly?: boolean;
+  /** The folder picker section (team or starred folders) that lists this row outside its place in the tree */
+  sectionUID?: string;
 }
 
 interface RendererUserProps {

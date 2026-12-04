@@ -16,7 +16,7 @@ import { type ManagerKind } from '../../../features/apiserver/types';
 import { PAGE_SIZE } from '../../../features/browse-dashboards/api/constants';
 import { getPaginationPlaceholders } from '../../../features/browse-dashboards/state/utils';
 
-import { getRootFolderItem } from './utils';
+import { getRootFolderItem, getRowKey } from './utils';
 
 export interface UseFoldersQueryProps {
   isBrowsing: boolean;
@@ -153,7 +153,8 @@ export function useFoldersQuery({
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
       level: number,
-      parentManager?: ManagedResourceItem
+      parentManager?: ManagedResourceItem,
+      sectionUID?: string
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -167,7 +168,6 @@ export function useFoldersQuery({
 
       const list: DashboardsTreeItem[] = folders.flatMap((item) => {
         const name = item.name;
-        const folderIsOpen = openFolders[name];
         // Only a folder the server marks as not creatable is read only
         const readOnly = permission === 'create' && includePathToCreatable && item.field?.canCreate === false;
         const folder: DashboardViewItem = {
@@ -181,12 +181,14 @@ export function useFoldersQuery({
           managerId: item.managedBy?.id,
           parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
         };
+        const folderIsOpen = openFolders[getRowKey({ item: folder, sectionUID })];
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
           parentManager,
           disabled: item.name === sharedWithMeFolderToken || readOnly,
           readOnly,
+          sectionUID,
           item: folder,
         };
 
@@ -197,7 +199,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1, folder);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, folder, sectionUID);
           return [flatItem, ...childFlatItems];
         }
 
@@ -214,7 +216,7 @@ export function useFoldersQuery({
       return list;
     }
 
-    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem) {
+    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionUID?: string) {
       const response = state.responseByParent[parentUid];
       if (!response) {
         return [];
@@ -222,7 +224,7 @@ export function useFoldersQuery({
       if (isEmptyResponse(response)) {
         addEmptyFolder(parentUid);
       }
-      return createFlatList(parentUid, response, level, parentManager);
+      return createFlatList(parentUid, response, level, parentManager, sectionUID);
     }
 
     if (!isBrowsing) {
@@ -241,7 +243,7 @@ export function useFoldersQuery({
   return {
     emptyFolders,
     items: treeList,
-    /** The loaded subtree under a folder, for a row that lists the folder outside its place in the tree. */
+    /** The loaded subtree under a folder listed in a section, with open state kept per section. */
     listChildren,
     isLoading: state.isLoading,
     error: state.error ? new Error(getMessageFromError(state.error)) : undefined,
