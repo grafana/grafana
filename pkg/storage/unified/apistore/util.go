@@ -12,6 +12,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/storage"
 
@@ -115,28 +116,35 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 	}
 
 	if opts.Predicate.Field != nil && !opts.Predicate.Field.Empty() {
-		requirements := opts.Predicate.Field.Requirements()
-		for _, r := range requirements {
-			// Kubernetes treats missing fields as empty. Index term queries cannot
-			// express that, so leave empty comparisons to the decoded predicate.
-			if r.Value == "" {
-				continue
-			}
-			custom := r.Field != "metadata.name" && r.Field != "metadata.namespace"
-			if fieldsAfterDecode && custom {
-				continue
-			}
-			// The search adapters trim the term, so a value with surrounding
-			// whitespace would miss objects stored with it. The decoded predicate
-			// compares the literal value instead.
-			if custom && r.Value != strings.TrimSpace(r.Value) {
-				continue
-			}
-			req.Options.Fields = append(req.Options.Fields, &resourcepb.Requirement{
-				Key: r.Field, Operator: string(r.Operator), Values: []string{r.Value},
-			})
-		}
+		req.Options.Fields = append(req.Options.Fields, storageFieldRequirements(opts.Predicate.Field, fieldsAfterDecode)...)
 	}
 
 	return req, predicate, nil
+}
+
+// storageFieldRequirements are the field comparisons the search index can answer.
+// The rest are left to the predicate, which is applied to decoded objects.
+func storageFieldRequirements(selector fields.Selector, fieldsAfterDecode bool) []*resourcepb.Requirement {
+	var out []*resourcepb.Requirement
+	for _, r := range selector.Requirements() {
+		// Kubernetes treats missing fields as empty. Index term queries cannot
+		// express that, so leave empty comparisons to the decoded predicate.
+		if r.Value == "" {
+			continue
+		}
+		custom := r.Field != "metadata.name" && r.Field != "metadata.namespace"
+		if fieldsAfterDecode && custom {
+			continue
+		}
+		// The search adapters trim the term, so a value with surrounding
+		// whitespace would miss objects stored with it. The decoded predicate
+		// compares the literal value instead.
+		if custom && r.Value != strings.TrimSpace(r.Value) {
+			continue
+		}
+		out = append(out, &resourcepb.Requirement{
+			Key: r.Field, Operator: string(r.Operator), Values: []string{r.Value},
+		})
+	}
+	return out
 }
