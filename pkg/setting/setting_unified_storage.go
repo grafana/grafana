@@ -380,6 +380,10 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		cfg.Logger.Warn("kv_lease_ttl is above the maximum, overriding", "configured", cfg.KVLeaseTTL, "maximum", maximumKVLeaseTTL)
 		cfg.KVLeaseTTL = maximumKVLeaseTTL
 	}
+	// Lease implementation used by the storage backend: v1, dual or v2. Every
+	// instance sharing a database must be within one step of the others, so
+	// v1 and v2 never run at the same time. The backend rejects other values.
+	cfg.KVLeaseMode = section.Key("kv_lease_mode").MustString("v1")
 
 	cfg.MaxFileIndexAge = section.Key("max_file_index_age").MustDuration(0)
 	cfg.MinFileIndexBuildVersion = section.Key("min_file_index_build_version").MustString("")

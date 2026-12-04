@@ -8,6 +8,7 @@ const (
 	LastImportTimeSection         = "unified/lastimport"
 	PendingDeleteSection          = "unified/pendingdelete"
 	LeasesSection                 = "unified/leases"
+	LeasesV2Section               = "unified/leases-v2"
 	SearchSnapshotManifestSection = "search/snapshot-manifest"
 	SearchSnapshotDataSection     = "search/snapshot-data"
 	NATSPeersSection              = "nats/peers"
@@ -26,6 +27,7 @@ var AllSections = []string{
 	EventsSection,
 	LastImportTimeSection,
 	LeasesSection,
+	LeasesV2Section,
 	PendingDeleteSection,
 }
 
