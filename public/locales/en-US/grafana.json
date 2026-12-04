@@ -17420,6 +17420,24 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "comparison": {
+      "basis": "vs previous {{duration}}",
+      "down": "Down",
+      "tooltip-down": "Down",
+      "tooltip-flat": "No change",
+      "tooltip-up": "Up",
+      "up": "Up"
+    },
+    "comparison-options": {
+      "label-full": "Full",
+      "label-off": "Off",
+      "label-short": "Short"
+    },
+    "comparison-value-options": {
+      "label-absolute": "Absolute",
+      "label-both": "Both",
+      "label-percent": "Percent"
+    },
     "description-graph-mode": "Stat panel graph / sparkline mode",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
@@ -17435,6 +17453,8 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-comparison": "Comparison",
+    "name-comparison-value": "Comparison value",
     "name-graph-mode": "Graph mode",
     "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",

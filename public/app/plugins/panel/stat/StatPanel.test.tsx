@@ -141,7 +141,7 @@ describe.each([
     expect(container.querySelector('.uplot')).not.toBeInTheDocument();
   });
 
-  itUntilV2Parity('renders the value with percent change enabled', () => {
+  it('renders the value with percent change enabled', () => {
     const frame = createTimeSeriesFrame();
 
     renderStatPanel({ showPercentChange: true }, { series: [frame] });
