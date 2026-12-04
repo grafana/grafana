@@ -552,7 +552,7 @@ type searchServer struct {
 	minBuildVersion      *semver.Version
 	buildVersion         *semver.Version
 	searchFields         *SearchFieldsRegistry
-	hybridSearchConfig   *HybridSearchConfigRegistry
+	hybridSearchConfig   hybridSearchConfigSource
 	globalCoverage       *GlobalSearchCoverageRegistry
 	requiredFeatures     []IndexFeature
 
@@ -1174,7 +1174,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(errRes)
 	}
 
-	if err := s.validateVectorSearchNamespace(req.Key); err != nil {
+	if _, err := s.validateVectorSearchNamespace(req.Key); err != nil {
 		return nil, err
 	}
 	if errRes := requireUserNamespace(ctx, req.Key.Namespace); errRes != nil {
