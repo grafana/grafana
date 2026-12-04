@@ -476,12 +476,11 @@ func (service *legacyRuleService) CreateAlertRule(ctx context.Context, user iden
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	gated := rule
-	if generatedUID {
-		// A rule being created has no UID to report.
-		gated.UID = ""
-	}
-	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&gated}, manager); err != nil {
+	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
+		var rejection *models.RuleRejection
+		if generatedUID && errors.As(err, &rejection) {
+			rejection.ClearRuleUID(rule.UID)
+		}
 		return models.AlertRule{}, err
 	}
 	rule.Updated = time.Now()

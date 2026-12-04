@@ -595,17 +595,8 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 		})
 
 		t.Run("are rejected by a rule mutation validator, POST returns 400 with the structured rejection", func(t *testing.T) {
-			rejection := &models.RuleRejection{
-				Message: "1 of 1 alert rules do not meet an alert rule quality policy",
-				Details: []models.RuleRejectionDetail{{
-					Title:         "rule",
-					Policy:        "team-a",
-					MissingFields: []string{"annotations.summary"},
-				}},
-			}
 			env := createTestEnv(t, testConfig)
-			validator := &recordingRuleValidator{err: rejection}
-			env.ruleValidator = validator
+			env.ruleValidator = rejectingRuleValidator{}
 			sut := createProvisioningSrvSutFromEnv(t, &env)
 			rc := createTestRequestCtx()
 
@@ -624,8 +615,6 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 					"missingFields": ["annotations.summary"]
 				}]
 			}`, string(response.Body()))
-			require.Len(t, validator.rules, 1)
-			require.Empty(t, validator.rules[0].UID, "a rule being created has no UID")
 		})
 
 		t.Run("with notification settings", func(t *testing.T) {
@@ -3063,12 +3052,15 @@ func TestEscapeContactPointReturnsErrorOnInvalidSettings(t *testing.T) {
 	})
 }
 
-type recordingRuleValidator struct {
-	err   error
-	rules []*models.AlertRule
-}
+// rejectingRuleValidator rejects every rule, naming the UID it was given.
+type rejectingRuleValidator struct{}
 
-func (v *recordingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
-	v.rules = append(v.rules, rules...)
-	return v.err
+func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
+	for i, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
+			Index: i, RuleUID: rule.UID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
+		})
+	}
+	return rejection
 }

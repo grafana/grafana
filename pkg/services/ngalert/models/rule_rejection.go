@@ -18,6 +18,15 @@ type RuleRejectionDetail struct {
 	MissingFields []string `json:"missingFields"`
 }
 
+// ClearRuleUID blanks a UID the client never had, such as one generated for a new rule.
+func (e *RuleRejection) ClearRuleUID(uid string) {
+	for i := range e.Details {
+		if e.Details[i].RuleUID == uid {
+			e.Details[i].RuleUID = ""
+		}
+	}
+}
+
 func (e *RuleRejection) Error() string {
 	return fmt.Sprintf("%s: %s", ErrAlertRuleFailedValidation, e.Message)
 }
