@@ -13725,6 +13725,9 @@
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
     },
+    "resources": {
+      "title": "Resources"
+    },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",
       "title": "Saved queries"
