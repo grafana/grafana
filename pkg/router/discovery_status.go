@@ -25,6 +25,9 @@ const manifestDiscoveryStatus = manifestDiscoveryPrefix + "/status"
 // admins and access policies holding statusReadPermission can read it, and org admins in development. It lists every group, hidden ones too, and still holds no
 // credentials, addresses, URLs or error text: only names, states and counts.
 type routerStatusDoc struct {
+	// Pod names the pod that answered, from POD_NAME or else its hostname, so
+	// the status of several pods behind one Service can be told apart.
+	Pod          string             `json:"pod,omitempty"`
 	Ready        bool               `json:"ready"`
 	Reconciler   reconcilerDoc      `json:"reconciler"`
 	Breakers     breakerSettingsDoc `json:"breakers"`
@@ -204,6 +207,7 @@ func (r *GrafanaRouter) serveRouterStatus(w http.ResponseWriter, req *http.Reque
 
 func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 	doc := routerStatusDoc{
+		Pod:   r.podName,
 		Ready: r.Ready(req.Context()) == nil,
 		Reconciler: reconcilerDoc{
 			Phase:  phaseNames[starting],
