@@ -39,22 +39,11 @@ test('compact picker opens above a toolbar near the bottom', async ({ page }) =>
     .toBeLessThanOrEqual(button.y);
 });
 
-test('small-screen modal keeps its viewport cap and aligns absolute fields with tabs', async ({ page }) => {
+test('small-screen modal keeps its viewport cap', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto('/iframe.html?id=date-time-pickers-timerangepicker--compact&viewMode=story');
   await page.getByTestId(selectors.components.TimePicker.openButton).click();
   const picker = page.locator('#TimePickerContent');
   await expect(picker).toBeInViewport({ ratio: 1 });
   await expect.poll(async () => (await picker.boundingBox())!.height).toBe(668);
-  const relativeTab = page.getByRole('tab', { name: 'Relative', exact: true });
-  await page.getByRole('tab', { name: 'Absolute', exact: true }).click();
-  const from = page.getByTestId(selectors.components.TimePicker.fromField);
-  await expect(from).toBeVisible();
-  const inset = await from.evaluate((element) => {
-    return (
-      element.getBoundingClientRect().left - document.querySelector('#TimePickerContent')!.getBoundingClientRect().left
-    );
-  });
-  expect(inset).toBe(25);
-  await expect(relativeTab).toBeVisible();
 });

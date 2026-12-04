@@ -90,7 +90,7 @@ export function CompactTimePickerContent(props: Props) {
         role={hideQuickRanges ? undefined : 'tabpanel'}
         id={`${id}-panel`}
         aria-labelledby={hideQuickRanges ? undefined : `${id}-${activeTab}`}
-        className={cx(styles.content, activeTab === 'absolute' && styles.absoluteContent)}
+        className={styles.content}
       >
         {activeTab === 'relative' ? (
           <>
@@ -162,7 +162,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     boxShadow: theme.shadows.z3,
   }),
   tabs: css({ flexShrink: 0, padding: theme.spacing(0, 1) }),
-  absoluteContent: css({ padding: theme.spacing(2, 3) }),
   content: css({
     padding: theme.spacing(1),
     overflowY: 'auto',
