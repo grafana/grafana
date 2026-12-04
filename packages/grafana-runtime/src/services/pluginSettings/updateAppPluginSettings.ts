@@ -17,8 +17,8 @@ import { refetchCachedAppSettings, refetchCachedLegacySettings } from './refetch
 import { type Settings as v0alpha1Settings } from './types';
 
 // Enabling or disabling an app plugin changes which API groups the server serves.
-function invalidateAPIDiscoveryIfEnabledChanges(data: Partial<PluginMeta>): void {
-  if (data.enabled !== undefined) {
+function invalidateAPIDiscoveryIfEnabledChanges(stored: boolean, next: boolean): void {
+  if (stored !== next) {
     invalidateAPIDiscovery();
   }
 }
@@ -31,7 +31,8 @@ async function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>)
       logPluginSettingsError('PluginSettings: updating legacy plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
-  invalidateAPIDiscoveryIfEnabledChanges(data);
+  // The legacy endpoint stores an omitted `enabled` as false, so any update can enable or disable the app.
+  invalidateAPIDiscovery();
 }
 
 async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<v0alpha1Settings> {
@@ -62,7 +63,7 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
       logPluginSettingsError('PluginSettings: updating plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
-  invalidateAPIDiscoveryIfEnabledChanges(data);
+  invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
 
   return updated;
 }
